@@ -90,7 +90,7 @@ function mount(
   });
   act(() => {
     root.render(
-      createElement(PremiumBody, { view, section: "premium", ...extra }),
+      createElement(PremiumBody, { view, ...extra }),
     );
   });
   return container;
@@ -356,7 +356,7 @@ describe("what each screen offers", () => {
       ),
     ).not.toBeNull();
     expect(testAccount.textContent ?? "").toContain(
-      "Existing contexts and buckets are untouched",
+      "Its own bucket and search index only",
     );
   });
 
@@ -404,8 +404,8 @@ describe("what each screen offers", () => {
     expect(host.querySelector('[data-testid="premium-upgrade"]')).toBeNull();
     expect(host.querySelector('[data-testid="premium-manage"]')).toBeNull();
     expect(host.querySelector('[data-testid="premium-continue"]')).toBeNull();
-    // And it is the free plan, not a claim about a context that does not exist.
-    expect(host.textContent ?? "").toContain("free plan");
+    // And nothing claims a plan for a context that does not exist.
+    expect(host.textContent ?? "").not.toMatch(/premium is on|renews/i);
   });
 
   test("a member is never shown the owner's card being declined", () => {
@@ -599,13 +599,11 @@ describe("the return from Stripe", () => {
     expect(words).not.toContain("This context is on the free plan");
   });
 
-  test("a cancelled return may say it, because the two agree", () => {
-    // "No payment was taken" and "you are on the free plan" are the same fact
-    // told twice, which is reassurance rather than contradiction.
+  test("a cancelled return says nothing was taken and nothing changed", () => {
     const container = mount(view(), { returned: "cancelled" });
     const words = container.textContent ?? "";
     expect(words).toContain("No payment was taken");
-    expect(words).toContain("This workspace is on the free plan");
+    expect(words).toContain("nothing changed");
   });
 
   test("still waiting: different words, same spinner, and a clear instruction to stay", () => {

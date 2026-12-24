@@ -385,7 +385,6 @@ function BoardView({ board, compact }: { board: BoardId; compact: boolean }) {
         h(ConnectSourceDialog, {
           dataFolder: "data",
           taken: new Set<string>(),
-          sheet: compact,
           sources: ws.sources,
           onMake: async () => null,
           onMakeUrl: async () => null,

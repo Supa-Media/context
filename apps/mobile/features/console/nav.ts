@@ -473,6 +473,9 @@ const RENAMED_SETTINGS_SECTIONS: Record<string, SettingsSectionKey> = {
     must never appear in `SETTINGS_SECTIONS`, the list, or search results.
   */
   devices: "profile",
+  // Tex's three pages are one since 2026-12-22; links to the old two open it.
+  texHabits: "tex",
+  texApps: "tex",
   /*
     `appearance` the same way: the picker is gone, the app follows the device,
     and Profile is where the sentence saying so lives.
@@ -547,6 +550,11 @@ export function hrefFor(route: ConsoleRoute): string {
 export function routeForPath(pathname: string, options?: CleanUrlOptions): ConsoleRoute {
   const trimmed = pathname.split("?")[0]!.split("#")[0]!.replace(/\/+$/, "");
   if (trimmed === "" || trimmed === CONSOLE_ROOT) return LANDING_ROUTE;
+  // Agent Mail's address is a page of the workspace it names, whatever note follows (`mailPage/mailAddress.ts`).
+  if (trimmed.startsWith("/mail/")) {
+    const workspace = normalizeWorkspaceSlug(slugFromSegment(trimmed.split("/")[2] ?? ""));
+    return workspace === null ? LANDING_ROUTE : { kind: "context", slug: workspace, view: "browse" };
+  }
   if (!trimmed.startsWith("/console/")) return LANDING_ROUTE;
 
   const rest = trimmed.slice("/console/".length).split("/");

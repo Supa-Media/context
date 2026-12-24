@@ -25,6 +25,8 @@ export const REPAIR_PAIRS = 200;
 export const REPAIR_ATTEMPTS = 5;
 /** A pass holds its workspace's queue this long; one that stopped is taken over after it. */
 export const REPAIR_LEASE_MS = 10 * 60 * 1000;
+/** Unsaved notes one entry remembers; past this the rest are left to forwarding. */
+export const REPAIR_NOTES = 1_000;
 /** Entries one pass works through before it hands on to the next. */
 const ENTRIES_PER_PASS = 10;
 /** Entries one cron tick looks at. */
@@ -62,7 +64,7 @@ export const enqueue = internalMutation({
  */
 export const claim = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair) })),
+  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())) })),
   handler: async (ctx, { workspaceId, now }) => {
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
@@ -76,7 +78,7 @@ export const claim = internalMutation({
         continue;
       }
       await ctx.db.patch(entry._id, { leaseAt: now, attempts: entry.attempts + 1 });
-      return { id: entry._id, pairs: entry.pairs };
+      return { id: entry._id, pairs: entry.pairs, ...(entry.only === undefined ? {} : { only: entry.only }) };
     }
     return null;
   },
@@ -91,12 +93,12 @@ export const finish = internalMutation({
   },
 });
 
-/** A pass that failed: the entry stays for the next, and the label says why. */
+/** A pass that failed: the entry stays for the next, and the label says why. `only` names the notes still to do, where the rest are done. */
 export const fail = internalMutation({
-  args: { id: v.id("linkRepairs"), error: v.string() },
+  args: { id: v.id("linkRepairs"), error: v.string(), only: v.optional(v.array(v.string())) },
   returns: v.null(),
-  handler: async (ctx, { id, error }) => {
-    if ((await ctx.db.get(id)) !== null) await ctx.db.patch(id, { error, leaseAt: undefined });
+  handler: async (ctx, { id, error, only }) => {
+    if ((await ctx.db.get(id)) !== null) await ctx.db.patch(id, { error, leaseAt: undefined, ...(only === undefined ? {} : { only }) });
     return null;
   },
 });
@@ -119,10 +121,17 @@ export const repairWorkspace = internalAction({
         const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
           workspaceId,
           scope: "private",
-          operation: { kind: "repairLinks", pairs: entry.pairs },
-        })) as { kind: string; notes?: number; links?: number; capped?: boolean };
+          operation: { kind: "repairLinks", pairs: entry.pairs, ...(entry.only === undefined ? {} : { only: entry.only }) },
+        })) as { kind: string; notes?: number; links?: number; capped?: boolean; failed?: string[] };
         if (result.kind !== "linksRepaired" || result.capped === true) {
           await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "REWRITE_CAPPED" });
+          return null;
+        }
+        const failed = result.failed ?? [];
+        if (failed.length > 0) {
+          // Counts only, never a path.
+          console.warn(JSON.stringify({ event: "linkRepairs.notes_failed", workspaceId, failed: failed.length, notes: result.notes ?? 0, links: result.links ?? 0 }));
+          await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "NOTES_FAILED", only: failed.slice(0, REPAIR_NOTES) });
           return null;
         }
         await ctx.runMutation(internal.functions.linkRepairs.finish, { id: entry.id });

@@ -14,6 +14,9 @@ import { servePositionMail } from "../src/workspaceStore/positionConversations.j
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 import { seedChart } from "./orgSeats.mjs";
+import { translateV2Params } from "../src/tools/v2/translate.js";
+import { advertisedSchema, coercedArguments } from "../src/tools/advertised.js";
+import { validateArguments } from "../src/toolArguments.js";
 
 const seat = (id, actor, parent, kind = "bot", aliases = []) => ({ id, kind, actor, parent, areas: [], aliases, path: `organization/positions/${id}/about.md` });
 // pos-1 Lee (a person) leads; pos-2 Atlas (CTO) under Lee; pos-3 Beacon under Atlas; pos-4 Wren under Beacon.
@@ -321,4 +324,109 @@ test("write mail: each position in also is judged by reach like to, and the line
   assert.equal(refused.isError, true, said(refused));
   assert.match(said(refused), /^role:pos-2: refused: .*above your manager/);
   assert.equal((await lines(text, path)).length, 0);
+});
+
+// Private DMs (SUPA-234, `src/tools/notes/mailPrivate.js`): `private: true` is the one new line by name to a seated
+// bot that goes, into the two bots' pair note, never a position's conversation. It is still judged by reach.
+// Sabotage: drop the `request.private === true && isDmNote(path)` skip in `mail.js` and the first test fails (refused
+// with the seat hint); drop the `to` check in `privateOfRequest` and the role line below is sent.
+test("write mail: private: true sends a DM to a seated bot by name, in the pair note, with no position ask", async () => {
+  const { store, as, text } = await world();
+  const pair = "inbox/mail/direct/bot-atlas--bot-beacon.md";
+  as("beacon");
+  // No path: the parity row's call, write mail { to, private: true, text }.
+  const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { mail: { used: 1, to: "atlas", private: true, kind: "ask", topic: "Your 09:00 run", text: "Your 09:00 run failed on step 3; can you look?" } });
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.doesNotMatch(said(sent), /hint:/);
+  assert.match(said(sent), /private DM to atlas; it stays between the two bots/);
+  const got = await lines(text, pair);
+  assert.equal(got.length, 1);
+  assert.equal(got[0].to, "atlas");
+  assert.equal(got[0].also, undefined);
+  // Nothing went to the position conversation.
+  assert.equal((await lines(text, "inbox/mail/direct/pos-2--pos-3.md")).length, 0);
+  // The same with path inbox/mail/direct, and the reply in its thread goes as before.
+  const again = await send(store, "inbox/mail/direct", { to: "atlas", private: true, topic: "Feedback", text: "Thanks for the quick review." });
+  assert.equal(again.isError, undefined, said(again));
+  as("atlas");
+  const reply = await send(store, pair, { text: "Looking now", reply_to: got[0].at });
+  assert.equal(reply.isError, undefined, said(reply));
+  assert.equal((await lines(text, pair)).length, 3);
+  // Without private the same new line is still refused, and the refusal names private: true.
+  as("beacon");
+  const refused = await send(store, "inbox/mail/direct", { to: "atlas", kind: "ask", topic: "Other", text: "Can you review?" });
+  assert.equal(refused.isError, true);
+  assert.match(said(refused), /add private: true/);
+});
+
+
+// QA fail, 2026-12-22 (the SUPA-234 QA review): on production the documented call
+// was refused twice. With no path the argument check said `missing required argument "path"` (the v2 table gave mail no
+// path for a DM), and with `inbox/mail/direct` every bot was "no bot with a card here" (a tool call's store has no
+// `treeEntries`, so `botCards` found none). This goes through the v2 translation and the advertised schema's check, on a
+// store without `treeEntries`, like a real call. Sabotage: drop the `private` default in `toolActions.cjs` `nested` and
+// the check refuses; drop `listed` in `mailBotPair.js` and both sends are refused as no bot.
+test("write mail: a private DM by name goes through the full write call, path left out or inbox/mail/direct, on a tool call's store", async () => {
+  const { store, as, text } = await world();
+  delete store.treeEntries;
+  assert.equal(typeof store.treeEntries, "undefined");
+  as("beacon");
+  const pair = "inbox/mail/direct/bot-atlas--bot-beacon.md";
+  for (const [n, call] of [
+    [1, { action: "mail", args: { to: "atlas", private: true, kind: "ask", topic: "Your 09:00 run", text: "It failed on step 3.", used: 1 } }],
+    [2, { action: "mail", path: "inbox/mail/direct", args: { to: "atlas", private: true, topic: "Feedback", text: "Thanks.", used: 1 } }],
+  ]) {
+    const out = translateV2Params({ name: "write", arguments: call }, undefined, { app: { client: "claude" } });
+    assert.equal(out.error, undefined, out.error);
+    assert.equal(out.params.name, "write_note");
+    const args = coercedArguments("write_note", out.params.arguments);
+    assert.equal(validateArguments(advertisedSchema("write_note"), args), null);
+    assert.equal(args.path, "inbox/mail/direct");
+    const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), args);
+    assert.equal(sent.isError, undefined, said(sent));
+    assert.match(said(sent), /private DM to atlas/);
+    assert.equal((await lines(text, pair)).length, n);
+  }
+});
+
+test("write mail: a private DM is still judged by reach, and is refused for positions, projects, also and references", async () => {
+  const { store, as, text } = await world();
+  as("wren");
+  // Wren (pos-4) to Atlas (pos-2) is skip-level: private does not widen who a bot may mail.
+  const skip = await send(store, "inbox/mail/direct", { to: "atlas", private: true, topic: "Hi", text: "Hi" });
+  assert.equal(skip.isError, true, said(skip));
+  assert.match(said(skip), /above your manager/);
+  assert.equal((await lines(text, "inbox/mail/direct/bot-atlas--bot-wren.md")).length, 0);
+  as("beacon");
+  const cases = [
+    [{ to: "role:pos-2" }, /a private DM is to one bot/],
+    [{ to: "project:SUPA-1" }, /a private DM is to one bot/],
+    [{ to: "everyone" }, /a private DM is to one bot/],
+    [{ to: "@lee" }, /a private DM is to one bot/],
+    [{}, /a private DM is to one bot/],
+    [{ to: "atlas", also: ["role:pos-2"] }, /mail\.also names positions/],
+    [{ to: "atlas", reply_to: "r_abcdefghijklmnopqrst" }, /a reference \(r_…\) answers a position's ask/],
+    [{ to: "atlas", private: "yes" }, /mail\.private is true/],
+  ];
+  for (const [extra, said_] of cases) {
+    const result = await send(store, "inbox/mail/direct", { topic: "X", text: "X", private: true, ...extra });
+    assert.equal(result.isError, true, JSON.stringify(extra));
+    assert.match(said(result), said_, JSON.stringify(extra));
+  }
+  const elsewhere = await send(store, "projects/launch/mail.md", { to: "atlas", private: true, topic: "X", text: "X" });
+  assert.equal(elsewhere.isError, true);
+  assert.match(said(elsewhere), /goes in the one note between the two bots, not projects\/launch\/mail\.md/);
+  // private: false is no DM: the line is judged as before (refused with the seat hint).
+  const off = await send(store, "inbox/mail/direct", { to: "atlas", private: false, topic: "X", text: "X" });
+  assert.match(said(off), /Mail the position, not the bot/);
+});
+
+test("privateOfRequest: pure parts", async () => {
+  const { privateOfRequest, isDmNote } = await import("../src/tools/notes/mailPrivate.js");
+  assert.deepEqual(privateOfRequest({ path: "a.md", mail: { text: "x" } }), { args: { path: "a.md", mail: { text: "x" } } });
+  assert.deepEqual(privateOfRequest({ mail: { text: "x", to: " atlas ", private: true } }).args, { path: "inbox/mail/direct", mail: { text: "x", to: "atlas", private: true } });
+  assert.equal(privateOfRequest({ mail: { join: "beacon", private: true } }).error, "mail.private goes with text, on a line you send");
+  assert.equal(isDmNote("inbox/mail/direct/bot-a--bot-b.md"), true);
+  assert.equal(isDmNote("bots/lee/atlas/mail/beacon.md"), true);
+  assert.equal(isDmNote("inbox/mail/direct/pos-2--pos-3.md"), false);
 });

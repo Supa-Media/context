@@ -3,13 +3,12 @@ import { standingAt } from "./files/notFound";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { fonts, layout, radii, space, touchType } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { targetFolder } from "./files/tree";
 import { inboxFolder } from "./files/jobIcons/folderJobs";
 import { SelectActionsBar } from "./files/SelectActionsBar";
 import { useSelectBar } from "./files/selectActions";
 import { scopeLabel } from "./layout/SearchScope";
-import { NoteQuickBar, type NoteQuick, type NoteQuickId } from "./NoteQuickBar";
 import type { ConsoleData } from "./types";
 import { visibilityTierForRole } from "./visibility";
 import { trackButton } from "../observability/client";
@@ -36,6 +35,14 @@ export function quickNoteFolder(data: ConsoleData): string | null {
   const folder = targetFolder(data.files.listings, standingAt(data.files.selectedPath, data.files.notFound, data.files.listings));
   if (folder !== "") return folder;
   return inboxTakesNotes(data) ? quickNoteInbox(data) : null;
+}
+
+/** Make a note where the person is, at once; or ask where, when the Inbox is not theirs to write in. */
+export function newNoteHere(data: ConsoleData, onAskWhere: () => void): void {
+  trackButton("new_note");
+  const folder = quickNoteFolder(data);
+  if (folder === null) onAskWhere();
+  else data.files.createUntitled(folder, "note");
 }
 
 /**
@@ -93,9 +100,9 @@ export function inboxTakesNotes(data: ConsoleData): boolean {
  * keyboard's microphone key, which is there the moment search opens. A
  * microphone that does not listen reads as a broken one.
  *
- * **In a note the field gives way to the note's own actions** — Share, Move
- * (`NoteQuickBar`) — beside the same compose button (owner, same
- * review): searching from inside a note means leaving it.
+ * **A note has no bar under it** (Quiet, approved by the owner on 2026-12-22):
+ * its Share is in the bar over it, and Move and New note are behind that bar's
+ * •••. Until then a short row of the note's own actions stood here.
  *
  * The bar's room is `AppFrame`'s bottom slot, as it was; this draws what is in
  * it and decides nothing about whether it shows.
@@ -105,11 +112,8 @@ export function ConsoleBottomBar({
   onSearch,
   onCreate,
   onAskWhere,
-  note,
 }: {
   data: ConsoleData;
-  /** The open note's actions; given while a note — not a folder, not Home — is open. */
-  note?: { actions: readonly NoteQuick[]; onAction: (id: NoteQuickId) => void };
   /** Opens search, narrowed to `scope` — a folder's path — or across the workspace when `null`. */
   onSearch: (scope: string | null) => void;
   /**
@@ -121,7 +125,6 @@ export function ConsoleBottomBar({
   onAskWhere: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   // Rows picked on a folder page: their actions take the bar until the page leaves select mode (board 16).
   const picking = useSelectBar();
   const folder = quickNoteFolder(data);
@@ -135,42 +138,33 @@ export function ConsoleBottomBar({
   // A reader cannot write a note; the compose key is then only the sheet, if that has rows.
   const canNote = data.files.canEdit;
 
-  // A note with no action this person may take keeps the field rather than an empty capsule.
-  const quick = note !== undefined && note.actions.length > 0 ? note : null;
-
   if (picking !== null) return <SelectActionsBar bar={picking} />;
   return (
     <View
       style={styles.bar}
       testID="notes-bar"
       role="toolbar"
-      aria-label={quick === null ? "Search and new note" : "Note actions and new note"}
+      aria-label="Search and new note"
     >
-      {quick !== null ? (
-        <NoteQuickBar actions={quick.actions} onAction={quick.onAction} />
-      ) : (
-        <View style={styles.field}>
-          <Pressable
-            onPress={search}
-            accessibilityRole="button"
-            accessibilityLabel={scope === null ? "Search notes" : `Search in ${scopeLabel(scope)}`}
-            style={({ pressed }) => [styles.fieldPress, pressed ? styles.fieldPressed : null]}
-            testID="notes-bar-search"
-          >
-            <Icon name="search" size={18} color={colors.muted} />
-            <Text style={styles.placeholder} numberOfLines={1}>
-              {scope === null ? "Search everything" : `Search in ${scopeLabel(scope)}`}
-            </Text>
-          </Pressable>
-        </View>
-      )}
+      <View style={styles.field}>
+        <Pressable
+          onPress={search}
+          accessibilityRole="button"
+          accessibilityLabel={scope === null ? "Search notes" : `Search in ${scopeLabel(scope)}`}
+          style={({ pressed }) => [styles.fieldPress, pressed ? styles.fieldPressed : null]}
+          testID="notes-bar-search"
+        >
+          <Icon name="search" size={18} />
+          <Text style={styles.placeholder} numberOfLines={1}>
+            {scope === null ? "Search everything" : `Search in ${scopeLabel(scope)}`}
+          </Text>
+        </Pressable>
+      </View>
       {!canNote && onCreate === null ? null : (
         <Pressable
           onPress={() => {
             if (!canNote) return onCreate?.(folder ?? "");
-            trackButton("new_note");
-            if (folder === null) onAskWhere();
-            else data.files.createUntitled(folder, "note");
+            newNoteHere(data, onAskWhere);
           }}
           // The destination's names, asked for on the touch rather than the lift, so the note's name is chosen against them.
           onPressIn={canNote && folder !== null ? () => data.files.ensureListing(folder) : undefined}
@@ -181,7 +175,7 @@ export function ConsoleBottomBar({
           style={({ pressed }) => [styles.compose, pressed ? styles.composePressed : null]}
           testID="notes-bar-compose"
         >
-          <Icon name="compose" size={22} color={colors.text} />
+          <Icon name="compose" size={22} />
         </Pressable>
       )}
     </View>

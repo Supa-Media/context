@@ -148,7 +148,7 @@ function mountHome(width = 1280) {
 describe("the homepage is the console's frame", () => {
   test("the console's own controls are on it", () => {
     const home = mountHome();
-    for (const id of ["account-switcher", "browse-read", "browse-share", "console-status"]) {
+    for (const id of ["account-switcher", "note-bar", "browse-share", "note-actions", "console-status"]) {
       expect({ id, drawn: home.find(id) !== null }).toEqual({ id, drawn: true });
     }
     // The corner's + went on Dec 9 2026; its meeting and resume rows are at the top of the Meetings panel.
@@ -300,13 +300,13 @@ describe("the homepage is the console's frame", () => {
   });
 
   /*
-    Share moved into ••• on a phone (owner, 2026-09-27, screen 2): a visitor's
-    note-actions sheet offers Copy link, which is the same copy the pointer
-    Share makes, and nothing that would write outside the tab.
+    Share is a button on the phone's bar again (Quiet, 2026-12-22), and a
+    visitor's makes the same copy the pointer Share makes. ••• keeps reading and
+    offers nothing that would write outside the tab.
   */
-  test("a phone gets the console's phone chrome, and its Copy link copies too", async () => {
+  test("a phone gets the console's phone chrome, and its Share copies too", async () => {
     const home = mountHome(390);
-    expect(home.find("note-share")).toBeNull();
+    expect(home.find("note-share")).not.toBeNull();
     home.press(home.find("note-actions"));
     // A visitor can still read the page without its markup: ••• carries it.
     expect(home.find("note-action-read")).not.toBeNull();

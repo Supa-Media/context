@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 
 import worker from "../src/index.js";
+import { runnerBotOf } from "../src/http/mcpRoute.js";
 import { callOf, keyClass, mcpEntry } from "../src/mcp/mcpEntryPoint.js";
 import { handleMcp } from "../src/mcp/handlers.js";
 import { laySavePhase, phaseResult } from "../src/mcp/phase.js";
@@ -500,4 +501,10 @@ test("a tool call logs its name before it runs, never its arguments", async () =
   const startAt = logged.findIndex((line) => line.includes('"mcp_call_start"'));
   assert.ok(startAt === 0 || !logged.slice(0, startAt).some((line) => line.includes("tree_manifest")), "logged before the call's own work");
   assert.doesNotMatch(starts.map((line) => JSON.stringify(line)).join(), /1-projects|a\.md|secret/);
+});
+
+test("a managed bot's calls are logged with its mail name, from its grant's client id, and nobody else's are", () => {
+  assert.deepEqual(runnerBotOf({ actorClientId: "context_bot_runner_ledger" }), { bot: "ledger" });
+  for (const actorClientId of ["client_1", "context_bot_runner_", "context_bot_runner_Not A Name", "x_context_bot_runner_ledger", undefined]) assert.deepEqual(runnerBotOf({ actorClientId }), {});
+  assert.deepEqual(runnerBotOf(null), {});
 });

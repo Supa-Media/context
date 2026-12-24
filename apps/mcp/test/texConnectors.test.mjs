@@ -61,7 +61,7 @@ const action = (store, args, who = session()) => callTexAction({ name: "tex_conn
 const ALLOWED = [
   [{ read: "email_read", address: "dev@example.com", message_id: "abc123" }, ["email.read", "dev@example.com", "abc123", undefined]],
   [{ read: "email_read", address: "dev@example.com", message_id: "abc123", attachment: 2 }, ["email.read", "dev@example.com", "abc123", { attachment: 2 }]],
-  [{ read: "email_new", query: "after:1761156000 in:inbox", limit: 10 }, ["email.search", { query: "after:1761156000 in:inbox", limit: 10, outsideSync: false }]],
+  [{ read: "email_new", query: "after:1761156000 in:inbox", limit: 10 }, ["email.search", { query: "after:1761156000 in:inbox", limit: 10, outsideSync: false, all: true }]],
   [{ read: "calendar_day", date: "2026-10-22" }, ["calendar.days", { date: "2026-10-22", days: 1 }]],
   [{ read: "google_chat_recent", since: 1761156000000 }, ["googleChat.recent", { since: 1761156000000 }]],
   [{ read: "mail_health" }, ["mailHealth.read"]],

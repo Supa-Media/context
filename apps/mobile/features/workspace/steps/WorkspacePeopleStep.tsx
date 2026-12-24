@@ -1,24 +1,23 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { DeleteButton } from "../../design/components/DeleteButton";
-import { TextLink } from "../../design/components/TextLink";
-import { Card, Grow, Row } from "../../design/components/Card";
-import { ChoiceGroup, FormError, Notice, TextField } from "../../design/components/Input";
-import { Pill } from "../../design/components/Pill";
-import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import {
-  ASSIGNABLE_ROLES,
-  describeMembersFailure,
-  describeRole,
-  type AssignableRole,
-} from "../../console/members/members";
-import { describeInviteDraftRejection, peopleCaveat, peopleLede } from "../create";
+import { ROW_FACE } from "../../design/components/ListRow";
+import { View } from "react-native";
+import { PersonFace } from "../../console/faces/PersonFace";
+import { atName } from "../../console/format";
+import { describeMembersFailure, type AssignableRole } from "../../console/members/members";
+import { SettingsIcon } from "../../console/settings/rows/SettingsIcon";
+import { RowButton, SettingsRow } from "../../console/settings/rows/SettingsRow";
+import { FormError } from "../../design/components/Input";
+import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
+import { FlowButton, FlowField, FlowFoot, FlowGroup, FlowNote } from "../../flow/Flow";
+import { describeInviteDraftRejection, peopleCaveat } from "../create";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
 
+const CAN: ReadonlyArray<{ role: AssignableRole; pick: string; can: string }> = [
+  { role: "member", pick: "View", can: "Can view" },
+  { role: "editor", pick: "Edit", can: "Can edit" },
+];
+
 /**
- * Step 4 — the people. The step that makes this a workspace rather than a
+ * Step 5 — the people. The step that makes this a workspace rather than a
  * second personal workspace.
  *
  * ## Why the invitations are queued rather than sent one at a time
@@ -41,96 +40,77 @@ import type { CreateWorkspaceController } from "../useCreateWorkspace";
  * fact about the string and could not have been about who exists.
  *
  * **Imply anybody has access yet.** An invitation is an offer. Until it is
- * answered the workspace has one member, and this screen says "outstanding",
- * never "invited" and never a headcount.
+ * answered the workspace has one member, and the list is headed "Invited when you continue"
+ * and no row says anybody has joined.
  */
-export function WorkspacePeopleStep({
-  controller,
-}: {
-  controller: CreateWorkspaceController;
-}) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
+export function WorkspacePeopleStep({ controller }: { controller: CreateWorkspaceController }) {
   const { queued, sending, sendResult, draftRejection } = controller;
   const caveat = peopleCaveat(controller.shape);
-  const slug = controller.created?.slug ?? "this workspace";
 
   return (
-    <View>
-      <Text variant="rowSub" style={styles.lede}>
-        {peopleLede(slug)}
-      </Text>
-
-      {caveat ? (
-        <Notice tone="warn" style={styles.caveat}>
-          <Text variant="check" role="status" style={styles.warnText}>
-            {caveat}
-          </Text>
-        </Notice>
-      ) : null}
-
-      <TextField
-        label="Who"
-        value={controller.inviteDraft}
-        onChangeText={controller.setInviteDraft}
-        placeholder="@lk or lk@example.com"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-        editable={!sending}
-        onSubmitEditing={controller.addInvite}
-        error={draftRejection ? describeInviteDraftRejection(draftRejection) : undefined}
-        hint="A @name if they already use Context, an email address if they do not."
-        testID="workspace-invite-draft"
-        containerStyle={styles.field}
-      />
-
-      <ChoiceGroup<AssignableRole>
-        label="As"
-        options={ASSIGNABLE_ROLES.map((role) => ({
-          value: role.value,
-          label: role.label,
-          detail: role.detail,
-        }))}
-        value={controller.draftRole}
-        onChange={controller.setDraftRole}
-        disabled={sending}
-        style={styles.roles}
-        testID="workspace-invite-role"
-      />
-
-      <View style={styles.addRow}>
-        <Button
-          label="Add to the list"
-          disabled={sending}
-          onPress={controller.addInvite}
-          testID="workspace-invite-add"
-        />
-        <Text variant="foot" style={styles.addNote}>
-          Nothing is sent until you press Send below. Owners are not assignable here — handing a
-          workspace over is a separate, deliberate act.
-        </Text>
-      </View>
-
+    <>
       {queued.length > 0 ? (
-        <Card style={styles.list}>
-          {queued.map((invite, index) => (
-            <Row key={`${invite.invitee}-${index}`}>
-              <Grow>
-                <Text variant="rowTitle">{invite.invitee}</Text>
-                <Text variant="rowSub">{describeRole(invite.role)}</Text>
-              </Grow>
-              <Pill>{invite.role}</Pill>
-              <DeleteButton
-                accessibilityLabel={`Remove ${invite.invitee} from the list`}
-                disabled={sending}
-                onPress={() => controller.dropInvite(index)}
-                testID={`workspace-invite-remove-${index}`}
+        <FlowGroup title="Invited when you continue" testID="workspace-invite-list">
+          {queued.map((invite, index) => {
+            const email = invite.invitee.replace(/^@/, "").includes("@");
+            return (
+              <SettingsRow
+                key={`${invite.invitee}-${index}`}
+                picture={email ? <SettingsIcon name="mail" /> : <PersonFace name={atName(invite.invitee)} size={ROW_FACE} />}
+                title={email ? invite.invitee : atName(invite.invitee)}
+                value={CAN.find((entry) => entry.role === invite.role)?.can}
+                control={
+                  <RowButton
+                    label="Remove"
+                    accessibilityLabel={`Remove ${invite.invitee} from the list`}
+                    disabled={sending}
+                    onPress={() => controller.dropInvite(index)}
+                    testID={`workspace-invite-remove-${index}`}
+                  />
+                }
               />
-            </Row>
-          ))}
-        </Card>
+            );
+          })}
+        </FlowGroup>
       ) : null}
+
+      <FlowGroup title={queued.length > 0 ? "Someone else" : undefined}>
+        <FlowField
+          label="Username or email"
+          value={controller.inviteDraft}
+          onChangeText={controller.setInviteDraft}
+          placeholder="@name or name@example.com"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          editable={!sending}
+          onSubmitEditing={controller.addInvite}
+          error={draftRejection ? describeInviteDraftRejection(draftRejection) : undefined}
+          testID="workspace-invite-draft"
+        />
+        <SettingsRow
+          icon="pencil"
+          title="They can"
+          control={
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View role="radiogroup" aria-label="They can" style={{ flexDirection: "row", gap: 6 }}>
+                {CAN.map(({ role, pick }) => (
+                  <SwipeChoice
+                    key={role}
+                    radio
+                    label={pick}
+                    on={controller.draftRole === role}
+                    disabled={sending}
+                    onPress={() => controller.setDraftRole(role)}
+                    testID={`workspace-invite-role-${role}`}
+                  />
+                ))}
+              </View>
+              <RowButton label="Add" accessibilityLabel="Add to the list" disabled={sending} onPress={controller.addInvite} testID="workspace-invite-add" />
+            </View>
+          }
+        />
+      </FlowGroup>
 
       {/*
         A partial send. The successes are already real invitations — re-sending
@@ -139,62 +119,26 @@ export function WorkspacePeopleStep({
       */}
       {sendResult !== null && sendResult.failed.length > 0 ? (
         <FormError
-          headline={
-            sendResult.sent.length > 0
-              ? `${sendResult.sent.length} sent; ${sendResult.failed.length} did not.`
-              : "None of those could be sent."
-          }
+          headline={sendResult.sent.length > 0 ? `${sendResult.sent.length} sent; ${sendResult.failed.length} did not.` : "None of those could be sent."}
           next={describeMembersFailure(sendResult.failed[0]!.error).headline}
-          style={styles.failure}
         />
       ) : null}
 
-      <View style={styles.actions}>
-        <Button
-          label={
-            sending
-              ? "Sending…"
-              : queued.length === 0
-                ? "Continue"
-                : queued.length === 1
-                  ? "Send 1 invitation"
-                  : `Send ${queued.length} invitations`
-          }
-          variant="accent"
+      {caveat ? <FlowNote tone="warn">{caveat}</FlowNote> : null}
+
+      <FlowFoot>
+        {queued.length > 0 ? (
+          <FlowButton label="Skip" accessibilityLabel="Skip without inviting anyone" disabled={sending} onPress={controller.skipInvites} testID="workspace-invite-skip" />
+        ) : null}
+        <FlowButton
+          kind="primary"
+          label={sending ? "Sending…" : "Continue"}
+          accessibilityLabel={queued.length === 0 ? "Continue" : `Send ${queued.length} ${queued.length === 1 ? "invitation" : "invitations"} and continue`}
           disabled={sending}
           onPress={() => void controller.sendInvites()}
-          trailing={sending ? <ActivityIndicator color={colors.ink} size="small" /> : null}
           testID="workspace-invite-send"
         />
-        {queued.length > 0 ? (
-          <TextLink
-            label="Skip for now"
-            disabled={sending}
-            onPress={controller.skipInvites}
-            testID="workspace-invite-skip"
-          />
-        ) : null}
-      </View>
-
-      <Text variant="foot" style={styles.disclosure}>
-        Context never says whether a @name or an address belongs to a real account — that would
-        let anybody use this box to find out who is on the platform. An unanswered invitation is
-        the same silence either way.
-      </Text>
-    </View>
+      </FlowFoot>
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 18, lineHeight: leading(12.5, 1.7) },
-  caveat: { marginBottom: 16 },
-  warnText: { color: colors.warnText },
-  field: { marginBottom: 16 },
-  roles: { marginBottom: 16 },
-  addRow: { flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  addNote: { flex: 1, minWidth: 200 },
-  list: { marginTop: 16, gap: 10 },
-  failure: { marginTop: 16 },
-  actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14 },
-  disclosure: { marginTop: 18, lineHeight: leading(12.5, 1.7) },
-});

@@ -198,6 +198,9 @@ export function makeCellEditable(
     moveTo(row + 1, into, "end");
   };
 
+  /** The source has replaced the drawing since the last press ended. */
+  let revealed = false;
+
   cell.addEventListener("focus", () => {
     const drawn = drawnGrids.get(wrap);
     if (drawn !== undefined) drawn.focused = { row, column };
@@ -227,9 +230,23 @@ export function makeCellEditable(
     if ((cell.textContent ?? "") === source) return;
     cell.textContent = source;
     placeCaret(cell, "end");
+    revealed = true;
+  });
+
+  /*
+    A press puts the caret down after the focus it causes, at a place worked out
+    in the drawing the source has just replaced. In the blank part of a cell
+    that place is gone, and the caret fell to the front of the words. So it is
+    put back at their end once the press is over; a drag that selected something
+    is left alone.
+  */
+  cell.addEventListener("mouseup", () => {
+    if (revealed && cell.ownerDocument.defaultView?.getSelection()?.isCollapsed === true) placeCaret(cell, "end");
+    revealed = false;
   });
 
   cell.addEventListener("blur", () => {
+    revealed = false;
     cell.classList.remove("cm-lp-grid-source");
     /*
       Drawn again from the document rather than from what is in the element:

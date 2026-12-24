@@ -13,6 +13,12 @@
  * wakes (`isOwedAsk`). A bot with no webhook is nobody to call: the control plane does nothing for it.
  *
  * What it keeps: per bot, the newest arrival it woke for and when. Never a note, a path or a message.
+ *
+ * What a wake says (GB-276, Seyi 2026-12-23: a generic wake was dropped by a relay's filter, and a person's direct mail
+ * to its bot went unanswered): the most urgent waiting ask the bot reads at its own clearance (`reads`), a person's
+ * line their session staged first (`urgent`), then the one waiting longest: its sender, note, thread, topic and words (`line`), and every waiting note and
+ * sender it reads. With none it reads, only the bot, as before. `workspaceStore.js` passes every call through
+ * `hookClearance.js` again before it leaves.
  */
 
 /** How long an ask waits unread after its first call before its bot is woken again. */
@@ -28,15 +34,46 @@ const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_bot_wakes (bot TEXT PRIMARY KEY, 
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
+/** Senders and notes a wake lists, at most. */
+const WAKE_LIST_MAX = 20;
+
 /**
- * `{wake, run, told}` over the object's SQL. `inbox.unread(since)` lists `[{bot, at}]`, each owed ask that arrived at
+ * A wake's fields for the asks waiting for `bot`: the most urgent one it reads and the rest it reads, or `{}` when it
+ * reads none. First a person's line their own session staged (`urgent(bot, ask)`, `mailUrgency.js` `personUrgency`),
+ * then one signed with an `@handle`, then the one waiting longest. Only the first makes the wake `urgent`; a name on a
+ * line ranks it but proves nothing. `reads(bot, path)` is true only when sure; `line(ask)` is `{text?, topic?}`.
+ */
+export function wakeAsk(bot, asks, { reads = () => false, line = () => ({}), urgent = () => false } = {}) {
+  const readable = asks.filter((ask) => typeof ask.note === "string" && ask.note !== "" && reads(bot, ask.note) === true);
+  if (readable.length === 0) return {};
+  const staged = new Map(readable.map((ask) => [ask, urgent(bot, ask) === true]));
+  const person = (ask) => (staged.get(ask) ? 0 : typeof ask.from === "string" && ask.from.startsWith("@") ? 1 : 2);
+  const ranked = [...readable].sort((a, b) => person(a) - person(b) || a.at - b.at);
+  const top = ranked[0];
+  const words = top.from ? line(top) : {};
+  const notes = [...new Set(ranked.map((ask) => ask.note))].slice(0, WAKE_LIST_MAX);
+  const senders = [...new Set(ranked.map((ask) => ask.from).filter((from) => typeof from === "string" && from !== ""))].slice(0, WAKE_LIST_MAX);
+  return {
+    ...(typeof top.from === "string" && top.from !== "" ? { from: top.from } : {}),
+    note: top.note,
+    ...(typeof top.thread === "string" && top.thread !== "" ? { thread: top.thread } : {}),
+    ...(typeof words?.topic === "string" && top.thread ? { topic: words.topic } : {}),
+    ...(typeof words?.text === "string" ? { text: words.text } : {}),
+    urgent: staged.get(top) === true,
+    notes,
+    ...(senders.length > 0 ? { senders } : {}),
+  };
+}
+
+/**
+ * `{wake, run, told}` over the object's SQL. `inbox.unread(since)` lists `[{bot, at, note?, from?, thread?}]`, each owed ask that arrived at
  * or after `since` and is unread by its bot (`botInbox.js`). `tell({type: "wake", bot})` makes the call; `arm()`
  * re-arms the object's one alarm.
  *
  * @param {any} sql
- * @param {{inbox: {unread: (since: number) => {bot: string, at: number}[]} | null, tell: (message: {type: "wake", bot: string}) => unknown, arm?: () => void, now?: () => number}} deps
+ * @param {{inbox: {unread: (since: number) => {bot: string, at: number, note?: string | null, from?: string | null, thread?: string | null}[]} | null, tell: (message: {type: "wake", bot: string}) => unknown, arm?: () => void, now?: () => number, reads?: (bot: string, path: string) => boolean, line?: (ask: any) => {text?: string, topic?: string}, urgent?: (bot: string, ask: any) => boolean}} deps
  */
-export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now }) {
+export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, reads = () => false, line = () => ({}), urgent = () => false }) {
   for (const statement of SCHEMA) sql.exec(statement);
   let armedUntil = 0;
 
@@ -45,10 +82,11 @@ export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now }) {
     if (inbox === null || typeof inbox?.unread !== "function") return new Map();
     const woken = new Map(all(sql.exec("SELECT bot, newest, at FROM ws_bot_wakes")).map((row) => [row.bot, { newest: Number(row.newest), at: Number(row.at) }]));
     const out = new Map();
-    for (const { bot, at: arrived } of inbox.unread(at - WAKE_WINDOW_MS)) {
+    for (const ask of inbox.unread(at - WAKE_WINDOW_MS)) {
+      const { bot, at: arrived } = ask;
       if (!Number.isFinite(arrived) || arrived <= (woken.get(bot)?.newest ?? -Infinity)) continue;
       const was = out.get(bot);
-      out.set(bot, { first: Math.min(was?.first ?? arrived, arrived), newest: Math.max(was?.newest ?? arrived, arrived), lastWake: woken.get(bot)?.at ?? null });
+      out.set(bot, { first: Math.min(was?.first ?? arrived, arrived), newest: Math.max(was?.newest ?? arrived, arrived), lastWake: woken.get(bot)?.at ?? null, asks: [...(was?.asks ?? []), ask] });
     }
     return out;
   }
@@ -74,7 +112,13 @@ export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now }) {
         if (dueAt(each) > at) continue;
         sql.exec("INSERT INTO ws_bot_wakes (bot, newest, at) VALUES (?, ?, ?) ON CONFLICT(bot) DO UPDATE SET newest = excluded.newest, at = excluded.at", bot, each.newest, at);
         try {
-          tell({ type: "wake", bot });
+          let named = {};
+          try {
+            named = wakeAsk(bot, each.asks, { reads, line, urgent });
+          } catch {
+            // A wake that cannot name its ask still wakes the bot, as it did before.
+          }
+          tell({ type: "wake", bot, ...named });
         } catch {
           // A wake never fails the alarm; the bot's check still lists what waits.
         }

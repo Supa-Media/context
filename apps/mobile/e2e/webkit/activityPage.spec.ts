@@ -32,7 +32,7 @@ async function openActivity(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: /Open the whole history/ }).click();
 }
 
-test("the list opens as a page, centred on the note's own measure", async ({ page }) => {
+test("the list opens as a page, centred on the same line as the note", async ({ page }) => {
   // The note the fixture opens with, measured before anything moves.
   const note = await page.getByText("Tenancy is bucket-level").boundingBox();
 
@@ -43,10 +43,9 @@ test("the list opens as a page, centred on the note's own measure", async ({ pag
   const title = await heading.boundingBox();
   if (note === null || title === null) throw new Error("nothing drawn");
 
-  // The left edge of the activity page's text is the left edge of the note's
-  // text. One point of tolerance for sub-pixel rounding, and no more: this is
-  // a shared constant, so any real difference is two columns rather than one.
-  expect(Math.abs(title.x - note.x)).toBeLessThan(1.5);
+  // The note's own measure, so the two start on the same line. One point of
+  // tolerance for sub-pixel rounding, and no more.
+  expect(Math.abs(note.x - title.x)).toBeLessThan(1.5);
 
   // And it is genuinely centred rather than merely indented — there is as much
   // room to its right as to its left, within the region it was given.
@@ -62,5 +61,5 @@ test("it says it is a file, and that the file is yours", async ({ page }) => {
   // The sentence the whole design rests on, on the glass rather than in a
   // component test: a rendering that hides what it is rendering is how a
   // product ends up owning somebody's data by accident.
-  await expect(page.getByText(/a note in your own storage/)).toBeVisible();
+  await expect(page.getByText(/activity\.md, in your own storage/)).toBeVisible();
 });

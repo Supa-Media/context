@@ -47,7 +47,7 @@ const REASON = { mention: "mentioned you", owner: "started a thread on your note
 function itemLine(item) {
   const state = [item.unread ? "unread" : "answered", ...(item.overdue ? ["OVERDUE"] : []), ...(item.textChanged ? ["text changed"] : []), ...(item.resolved ? ["resolved"] : [])].join(", ");
   const via = item.via ? ` for ${item.via}` : "";
-  const who = item.bot ? ` (to ${item.bot})` : "";
+  const who = item.position ? ` (to role:${item.position}, a position you work)` : item.bot ? ` (to ${item.bot})` : "";
   const quote = item.quote ? ` on ${quoted(item.quote)}` : "";
   const words = item.text ? `: ${quoted(item.text)}` : "";
   return [

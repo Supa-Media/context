@@ -1,36 +1,32 @@
 import { useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform } from "react-native";
 import { useConvexAuth } from "convex/react";
-import { Button } from "../design/components/Button";
-import { Grow, Row } from "../design/components/Card";
-import { PageTitle } from "../design/components/PageTitle";
 import { Switch } from "../design/components/Switch";
-import { Text } from "../design/components/Text";
-import { space } from "../design/tokens";
-import { useThemedStyles, type Colors } from "../design/theme";
 import { useCanSendFeedback } from "./transport";
 import {
   setPreferences,
   useTelemetryPreferences,
   type TelemetryPreferences,
 } from "../observability/preferences";
+import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../console/settings/rows/SettingsRow";
+import type { SettingsIconName } from "../console/settings/rows/settingsDrawings";
 import { settingsSectionLabel } from "../console/settings/sections";
 import { openFeedback } from "./request";
 import { useTexSharing } from "./texSharing";
-import { radii } from "../design/tokens/radii";
 
 /**
- * Settings → Feedback: the same sentences as the early-beta notice,
- * and a switch for each thing it describes.
+ * Settings › Crash and usage reports: a switch for each thing the early-beta
+ * notice describes, and what is never collected.
  *
  * No shake row: shake-to-report needs a native module this build does not
  * carry, and a row that cannot work is left out rather than greyed.
  */
 export function FeedbackSettings({ workspaceId = null, endpoint = null }: { workspaceId?: string | null; endpoint?: string | null } = {}) {
-  const styles = useThemedStyles(makeStyles);
   const prefs = useTelemetryPreferences();
   const canReport = useCanSendFeedback();
   const [failed, setFailed] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [reading, setReading] = useState(false);
 
   const change = (patch: Partial<TelemetryPreferences>) => {
     setFailed(false);
@@ -51,131 +47,132 @@ export function FeedbackSettings({ workspaceId = null, endpoint = null }: { work
     setSharing(share).then((landed) => landed || setFailed(true));
   };
 
+  const countsOff = prefs?.screenCounts === false;
   return (
-    <View>
-      <PageTitle level={2} style={styles.head}>
-        {settingsSectionLabel("feedback")}
-      </PageTitle>
-      <Text variant="paneSub" style={styles.sub}>
-        Context is in early beta. These help us find and fix problems. They follow your
-        account to every device you sign in on.
-      </Text>
-
-      <View>
-        <SettingRow
-          first
+    <SettingsPage title={settingsSectionLabel("feedback")}>
+      <SettingsGroup>
+        <SwitchRow
+          icon="bug"
           title="Crash reports"
-          sub="What went wrong and on which screen, with names and text removed."
+          line="Names and text removed"
           value={prefs?.crashReports ?? true}
           disabled={loading}
           onChange={(crashReports) => change({ crashReports })}
           testID="privacy-crash-reports"
         />
-        <SettingRow
+        <SwitchRow
+          icon="grid"
           title="Screen counts"
-          sub="Which screens and buttons get used, and for how long, linked to your account, not your name or email."
+          line="Linked to your account"
           value={prefs?.screenCounts ?? true}
           disabled={loading}
           onChange={(screenCounts) => change({ screenCounts })}
           testID="privacy-screen-counts"
         />
         {web ? (
-          <SettingRow
-            title="Screen recordings, words hidden"
-            sub={
-              prefs?.screenCounts === false
-                ? "Off while screen counts are off."
-                : "Some visits, with every word and picture hidden."
-            }
-            value={(prefs?.recordings ?? true) && prefs?.screenCounts !== false}
-            disabled={loading || prefs?.screenCounts === false}
+          <SwitchRow
+            icon="video"
+            title="Screen recordings"
+            line={countsOff ? "Off while screen counts are off" : "Words and pictures hidden"}
+            value={(prefs?.recordings ?? true) && !countsOff}
+            disabled={loading || countsOff}
             onChange={(recordings) => change({ recordings })}
             testID="privacy-recordings"
           />
         ) : null}
-      </View>
-
-      {isAuthenticated && workspaceId !== null ? (
-        <View style={styles.texCard}>
-          <SettingRow
-            first
-            title="Share finished Tex conversations"
-            sub="When a conversation with Tex ends, the Context team can read it, with a score of how it went, to make Tex better. To try a fix they can text a test copy of it, where Tex reads your notes as it would for you; nothing done there changes your notes or reaches anyone. Off unless you turn it on. With it off, only the scores are kept, with no words and no name."
-            value={sharing === true}
-            disabled={sharing === undefined || sharing === null}
-            onChange={changeSharing}
-            testID="privacy-tex-conversations"
+        {isAuthenticated && workspaceId !== null ? (
+          <>
+            <SwitchRow
+              icon="chat"
+              title="Share finished Tex chats"
+              line="The Context team can read them"
+              value={sharing === true}
+              disabled={sharing === undefined || sharing === null}
+              // Turning it on is a yes to somebody reading: said in full first. Off is at once.
+              onChange={(next) => (next ? setAsking(true) : (setAsking(false), changeSharing(false)))}
+              testID="privacy-tex-conversations"
+            />
+            {asking && sharing !== true ? (
+              <RowDetail testID="privacy-tex-conversations-ask">
+                <RowNote>
+                  When a chat with Tex ends, the Context team can read it, with a score of how it went. To try a fix
+                  they can text a test copy, where Tex reads your notes as it would for you; nothing done there changes your
+                  notes or reaches anyone.
+                </RowNote>
+                <RowButtons>
+                  <RowButton
+                    label="Share"
+                    kind="primary"
+                    accessibilityLabel="Share finished Tex conversations with the Context team"
+                    onPress={() => {
+                      setAsking(false);
+                      changeSharing(true);
+                    }}
+                    testID="privacy-tex-conversations-share"
+                  />
+                  <RowButton label="Cancel" onPress={() => setAsking(false)} testID="privacy-tex-conversations-cancel" />
+                </RowButtons>
+              </RowDetail>
+            ) : null}
+          </>
+        ) : null}
+        {failed ? <RowProblem testID="privacy-save-failed">Couldn't save that change. Try again.</RowProblem> : null}
+        <SettingsRow
+          icon="shield"
+          title="What we never collect"
+          control={
+            <RowButton
+              label={reading ? "Close" : "Read"}
+              expanded={reading}
+              accessibilityLabel={reading ? "Close what we never collect" : "Read what we never collect"}
+              onPress={() => setReading(!reading)}
+              testID="privacy-never-collected"
+            />
+          }
+        />
+        {reading ? (
+          <RowDetail>
+            <RowNote>
+              Note text, titles, folder names, links, your email or your @handle, unless you put them in a report yourself, or
+              share Tex chats above.
+            </RowNote>
+          </RowDetail>
+        ) : null}
+        {canReport ? (
+          <SettingsRow
+            icon="mail"
+            title="Feedback"
+            control={<RowButton label="Send" accessibilityLabel="Send feedback" onPress={() => openFeedback("settings")} testID="privacy-send-feedback" />}
           />
-        </View>
-      ) : null}
-
-      {failed ? (
-        <Text variant="hint" style={styles.problem} testID="privacy-save-failed">
-          Couldn't save that change. Try again.
-        </Text>
-      ) : null}
-
-      <View style={styles.never}>
-        <Text variant="rowSub">
-          <Text variant="rowTitle">Never collected: </Text>
-          note text, titles, folder names, links, your email or your @handle, unless you put
-          them in a report yourself, or share Tex conversations above.
-        </Text>
-      </View>
-
-      {canReport ? (
-        <View style={styles.action}>
-          <Button label="Send feedback" onPress={() => openFeedback("settings")} testID="privacy-send-feedback" />
-        </View>
-      ) : null}
-    </View>
+        ) : null}
+      </SettingsGroup>
+    </SettingsPage>
   );
 }
 
-function SettingRow({
-  first = false,
+function SwitchRow({
+  icon,
   title,
-  sub,
+  line,
   value,
   disabled,
   onChange,
   testID,
 }: {
-  first?: boolean;
+  icon: SettingsIconName;
   title: string;
-  sub: string;
+  line: string;
   value: boolean;
   disabled: boolean;
   onChange: (next: boolean) => void;
   testID: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <Row divided={!first}>
-      <Grow>
-        <Text variant="rowTitle">{title}</Text>
-        <Text variant="rowSub" style={styles.rowSub}>
-          {sub}
-        </Text>
-      </Grow>
-      <Switch value={value} onValueChange={onChange} label={title} disabled={disabled} testID={testID} />
-    </Row>
+    <SettingsRow
+      icon={icon}
+      title={title}
+      value={line}
+      control={<Switch value={value} onValueChange={onChange} label={title} disabled={disabled} testID={testID} />}
+    />
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    head: { marginBottom: 4 },
-    texCard: { marginTop: space.x3 },
-    sub: { marginBottom: space.x3, maxWidth: 546 },
-    rowSub: { marginTop: 2, maxWidth: 520 },
-    problem: { marginTop: space.x2, color: colors.critText },
-    never: {
-      marginTop: space.x3,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderRadius: radii.sm,
-      backgroundColor: colors.surface3,
-    },
-    action: { marginTop: space.x3, alignItems: "flex-start" },
-  });

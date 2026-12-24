@@ -1,0 +1,128 @@
+# The runner simulator
+
+Plays whole days of the bot runner on your own machine and scores it out of 100. It is free: no model, network or
+container is used. (Asked for by Dev, 2026-12-23; the plan is SUPA-325.)
+
+```
+pnpm install
+pnpm sim                          20 random days, then the known failures
+pnpm sim --seed 7                 one day again, exactly as it was, with every gap
+pnpm sim --seed 7 --trace         the same, minute by minute
+pnpm sim --scenario after-main    one known failure
+pnpm sim --against ../main        the same days on another checkout too ("was" is that one)
+pnpm sim --var HUMAN_REPLY_SLOT=0 one of the runner Worker's settings changed
+pnpm sim --card coordinator=on    one line changed on every bot's card
+```
+
+`--against` takes a checkout with its own `pnpm install`. `--days`, `--hours`, `--calm` (no trouble) and `--json` also
+work. A pull request that changes the runner gets this beside its base in the Workers job's summary.
+
+## The score
+
+| Part | Points | Full marks |
+|---|---|---|
+| People answered | 30 | every message answered within a minute; at 30 minutes one earns nothing |
+| Asks closed | 20 | every ask between bots closed |
+| Tasks finished | 20 | every piece of work finished, its next steps with other bots included |
+| Stalls caught | 15 | a silent process noticed within 10 minutes and a poll; a stopped bot's person told |
+| Tokens per finished task | 10 | no more than the scripted work itself needs |
+| Helpers busy while work waits | 5 | no work waits while a helper is free |
+
+Above these come three scores of their own, each out of 100 with the raw numbers beside it (asked for by Dev,
+2026-12-23). They are not part of the runner score, so that one can still be compared with older runs.
+
+| Score | What the 100 means | Beside it |
+|---|---|---|
+| Tokens for the money | all the token money went to work that finished | dollars per finished task, and where the rest went: reading and handing out, stalls and second tries, work never finished |
+| Runtime for the money | some thread was making progress in every hour a box was up | box hours and their price per finished task |
+| Work done | every task and every project finished (the average of the two shares) | both counts; a project is 4 tasks given one after another |
+
+Every report ends with the numbers it assumes: model and box prices from the runner's own lists, and the tokens per
+turn, which are made up. Compare two versions with them; don't read them as a bill.
+
+It scores the runner, never a bot's judgment: the scripted bots always do the right thing when they get the chance.
+Compare two scores from the same command. The number alone depends on how much trouble the days hold.
+
+## What is real
+
+- **Real:** the `BotRunner` class and Worker, the box's work command, helper supervisor and reply slot, and the
+  gateway's mail delivery, wake limits, start check, card lookup, work list and mail write.
+- **Coordinators:** a card with `coordinator: on` runs the real loop and thread tools (`coordinator.mjs`,
+  `coordinatorTools.mjs`) once the checkout has them; only each wake's turn is played. Before that the card line does
+  nothing, as in production.
+- **Played:** the model (`bots.mjs`, a script that reports a token count per turn), Cloudflare's container and storage
+  (`world.mjs`), the mail itself (`context.mjs`) and time (`clock.mjs`). `box.mjs` follows the shell in `scripts.js`
+  and `harnesses.js` by hand, so **a change to `runCommand` or `withPool` needs the same change there**.
+- **Old threads:** `--scenario old-thread` deploys the runner between two runs. The copy that outlives the deploy is the
+  real one (`threadKeeper.js`, `threadRecords.mjs`); the conversation in it is one line the script wrote.
+- **Not covered yet:** Codex and Antigravity runs, a warm box's real snapshot, setup scripts, and what a real model
+  would decide.
+
+## Projects and pull requests, with the policies (`sim:org`)
+
+`pnpm sim:org` joins this simulator to the policy simulator (`apps/mcp/src/projects/orgSim`), for how many projects
+finish and pull requests merge in a day, a week and a month, at what cost and how good they are (asked for by Dev,
+2026-12-23).
+
+```
+pnpm sim:org                             as things stand
+pnpm sim:org --policy three-approvals    one policy changed, side by side (--list names them)
+pnpm sim:org --card coordinator=on       one line changed on every bot's card; --var and --against work too
+pnpm sim:org --started 30                30 projects started a day
+pnpm sim:org --grounding seats.json      each seat's own measured grounding
+pnpm sim:org --fit                       fit the waits of real projects again
+```
+
+1. The policy simulator runs 12 random months through the real approval code: who is asked what, and when.
+2. Four days of one month are played in full by the real runner code, with that mail, those builds and the usual trouble.
+3. The answer times, build times and costs those days showed replace the policy simulator's guesses, and it runs again,
+   until the number of finished projects settles (`join.mjs`).
+
+**Quality** follows Dev's definition (`QUALITY` in `org.mjs`): a person's review counts most, then each specialist whose
+comment changed the project, times how close that specialist is to a person at that moment and how well grounded it is, then every other comment. A
+comment is a vote, a brief sign-off or an escalation; asking an area's owner to deploy is not a review. Which comments
+change a project is a made-up rate until somebody measures it. A yes given after the code was merged changed nothing.
+
+**Closeness** (`contact.mjs`) runs from 0 to 1. Each message from a person closes half the distance left, and half of it
+fades in 3 days, so a seat nobody writes to falls to the floor and its comments add little. How often people write to
+each seat (`PEOPLE_WRITE`) is counted from real mail. The report lists every specialist with its closeness and when it
+last heard from a person. Two policies trade a person's time for it: `check-in-first` holds a project until its drifted
+voters have heard from their person, and `regular-check-ins` asks every 2 days and holds nothing.
+
+`org.mjs` also holds the made-up organization, the policy changes, the rates measured on a real organization
+(`MEASURED`, `TIMED`) and everything assumed (`ASSUMED`). Measure the rates again when they get old.
+
+**Grounding** (`grounding.mjs`) is how far a bot reads the notes before it writes, keeps them up, and backs its claims.
+It is counted, not simulated: `pnpm sim:grounding <folder>` reads copies of session and mail notes and prints the three
+rates for each bot. It cannot see helpers' own calls or whether a link backs the claim beside it, and it says "not
+measured" where it saw too little. Rename the bots of its `--json` answer to this organization's seats and pass the file
+to `--grounding`; a missing rate counts as 0.7. Keep real numbers out of this repository. A seat's grounding multiplies
+what its comments are worth, and a builder's sets how many pull requests are done again, which costs time and money.
+`--policy well-grounded` and `--policy badly-grounded` show what it is worth.
+
+**Waits** (`closing.mjs`). Real projects wait after the work is done, not before it: most briefs are approved after the
+first merge, and two thirds of a project's life comes after its last one, waiting for the last check and closing. The
+policy simulator has no such steps, so each of its projects is laid out again with those waits (`PRACTICE`), fitted to 44
+timed projects with a few that take days. Since context#1457 the bot that merges a project's last change closes it within
+2 hours, so that is the normal case here, assuming every bot does it in time; `--policy close-by-owner` is how it was
+when those projects were timed. The rule was left out of the fit, to check it: for the real projects it works out at 11.1
+hours on average, for the simulated ones about 12. `--policy briefs-first` runs the policies as written, with no brief approved late. Not modeled: CI waits, merge conflicts, and work whose size depends on its quality.
+
+**Baseline**, seed 1, Dec 24, 2026, with the 2-hour closing rule and no grounding file. Run it again after a change to the
+rates in `org.mjs` or to the runner, and update this.
+
+| | A day | A week | A month | A month, `--card coordinator=on` |
+| --- | --- | --- | --- | --- |
+| Projects finished | 10 | 67 | 286 | 285 |
+| Pull requests merged | 94 | 657 | 2,813 | 2,812 |
+| Cost at list price | $160 | $1,122 | $4,808 | $1,884 |
+
+Quality 11 of 100, and 10 with coordinators. Start to finish 11.9 hours on average and 4.3 in the middle case; with
+`close-by-owner`, 23.9 and 15.9. The real organization finished 7 a day when it was measured, so the simulator is somewhat
+optimistic. `pnpm sim` scores 86.1 on the same code and $1.53 a finished task; with coordinators, 94.9 and $0.76.
+
+## Adding to it
+
+A new failure from production goes in `SCENARIOS` in `days.mjs`; a new kind of trouble goes in `TROUBLE` there and
+`#happen` in `world.mjs`. `world.items` holds every item that reached a box, for checking that a signal arrived.
+Names and mail are made up, always.

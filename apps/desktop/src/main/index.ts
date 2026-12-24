@@ -222,12 +222,11 @@ async function main(): Promise<void> {
     having one.
 
     On macOS `activate` fires for a Dock click, an app-switcher pick and a
-    double-click on the `.app` while it is already running. The window is
-    *destroyed* when it is closed rather than hidden (see
-    `openConsoleWindowIfAsked`), so this has to be able to build it again — a
-    handler that only raised an existing window would leave the Dock tile inert
-    for the rest of the run, which is the same bug `openConsoleWindow` was
-    written for one level up, arriving through a different door.
+    double-click on the `.app` while it is already running. A closed window is
+    hidden (`core/shell/windowClose.ts`), so this usually shows it again as it
+    was. It must still be able to build one: a window that was never opened, or
+    whose page was lost, would otherwise leave the Dock tile inert for the rest
+    of the run, which is the bug `openConsoleWindow` was written for.
 
     On a `CONTEXT_DESKTOP_UI=renderer` launch there is no console window and the
     panel is the UI, so that is what a Dock click raises.

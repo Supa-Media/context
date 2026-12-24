@@ -46,6 +46,20 @@ test("measures gzip of every first-load file and ignores lazy chunks", () => {
   assert.equal(result.files.length, 4);
   assert.equal(result.gzip, 4 * gzipSync(body, { level: 9 }).length);
   assert.equal(result.raw, 20000);
+  assert.equal(result.starts, false);
+});
+
+test("fails a first load that never starts the app, however small", () => {
+  const stopped = measure(exportDir({ "__expo-metro-runtime-c.js": "a", "__common-a.js": "b", "entry-d.js": "__d(function(){},0,[]);", "mod-b.js": "d" }));
+  assert.equal(stopped.starts, false);
+  const verdict = judge(stopped);
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.report, /Never starts/);
+  const started = measure(exportDir({ "__expo-metro-runtime-c.js": "a", "__common-a.js": "b", "entry-d.js": "__d(function(){},0,[]);\n__r(514);\n__r(0);", "mod-b.js": "d" }));
+  assert.equal(started.starts, true);
+  assert.equal(judge(started).ok, true);
+  // A property or a longer name is not a run statement.
+  assert.equal(measure(exportDir({ "__expo-metro-runtime-c.js": "x.__r(1)", "__common-a.js": "my__r(2)", "entry-d.js": "c", "mod-b.js": "d" })).starts, false);
 });
 
 test("passes at the budget, fails one byte over", () => {
@@ -62,7 +76,7 @@ test("refuses an export that loads nothing, or a path outside it", () => {
 });
 
 test("the CLI exits 1 over budget and 0 within it", () => {
-  const dir = exportDir({ "__expo-metro-runtime-c.js": "a", "__common-a.js": "b", "entry-d.js": "c", "mod-b.js": "d" });
+  const dir = exportDir({ "__expo-metro-runtime-c.js": "a", "__common-a.js": "b", "entry-d.js": "__r(0);", "mod-b.js": "d" });
   const script = new URL("./web-first-load-budget.mjs", import.meta.url).pathname;
   assert.equal(spawnSync(process.execPath, [script, dir]).status, 0);
   assert.equal(spawnSync(process.execPath, [script, dir, "10"]).status, 1);
@@ -75,7 +89,7 @@ test("the budget sits above the measured flag-on first load", () => {
 
 test("in Actions, the CLI adds its report to the job summary", async () => {
   const { readFileSync } = await import("node:fs");
-  const dir = exportDir({ "__expo-metro-runtime-c.js": "a", "__common-a.js": "b", "entry-d.js": "c", "mod-b.js": "d" });
+  const dir = exportDir({ "__expo-metro-runtime-c.js": "a", "__common-a.js": "b", "entry-d.js": "__r(0);", "mod-b.js": "d" });
   const summary = join(dir, "summary.md");
   const script = new URL("./web-first-load-budget.mjs", import.meta.url).pathname;
   spawnSync(process.execPath, [script, dir], { env: { ...process.env, GITHUB_STEP_SUMMARY: summary } });

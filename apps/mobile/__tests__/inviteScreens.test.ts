@@ -5,6 +5,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 /**
  * `InviteBody` and `InviteListBody` use no router. Their modules do — and
@@ -59,6 +60,8 @@ import {
  */
 
 const NOW = 1_800_000_000_000;
+/** The page scrolls inside the safe area, as every route does. */
+const FRAME = { frame: { x: 0, y: 0, width: 1200, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
 const DAY = 24 * 60 * 60 * 1000;
 
 const AUTHED = { isLoading: false, isAuthenticated: true };
@@ -90,7 +93,7 @@ function mount(node: ReturnType<typeof createElement>): Screen {
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   act(() => {
-    root.render(node);
+    root.render(createElement(SafeAreaProvider, { initialMetrics: FRAME }, node));
   });
   const q = (testID: string) =>
     container.querySelector(`[data-testid="${testID}"]`) as HTMLElement | null;
@@ -244,20 +247,20 @@ describe("the invitation itself", () => {
 
   test("names the context, the role, and when the link runs out", () => {
     const screen = mountInvite(view);
-    // B2-01: the eyebrow, then the one thing being asked.
-    expect(screen.text).toContain("You've been invited");
-    expect(screen.q("invite-context")?.textContent).toContain("Ignite Media (@ignite)");
-    expect(screen.q("invite-context")?.textContent).toContain("IM");
-    expect(screen.q("invite-accept")?.textContent).toContain("Accept and open @ignite");
-    expect(screen.text).toContain("A member — can read notes.");
-    expect(screen.text).toContain("expires in 6 days");
+    expect(screen.text).toContain("Join Ignite Media");
+    // Nobody's handle to name, so the row says whose it is without one.
+    expect(screen.q("invite-context")?.textContent).toContain("From one of its owners@ignite");
+    expect(screen.q("invite-context")?.textContent).toContain("You can readMember");
+    expect(screen.q("invite-context")?.textContent).toContain("6 days leftDeclining uses up the link");
     screen.unmount();
   });
 
-  test("says accepting creates nothing of theirs, and where their own workspace comes from", () => {
-    const screen = mountInvite(view);
-    expect(screen.q("invite-foot")?.textContent).toContain("Nothing is created for you here");
-    expect(screen.q("invite-foot")?.textContent).toContain("workspace switcher");
+  test("names who sent it, and what they own, when they have a handle", () => {
+    const screen = mountInvite(
+      resolveInviteView({ token: "tok_live", auth: AUTHED, invitations: [invitation({ invitedByHandle: "mara" })], decision: IDLE, now: NOW }),
+    );
+    expect(screen.q("invite-context")?.textContent).toContain("From @maraOwner of @ignite");
+    expect(screen.q("invite-report")?.textContent).toBe("Report or block");
     screen.unmount();
   });
 
@@ -265,16 +268,6 @@ describe("the invitation itself", () => {
     const screen = mountInvite(view);
     expect(screen.text).not.toContain("usr_deadbeefdeadbeef");
     expect(screen.text).not.toContain("ws_1");
-    screen.unmount();
-  });
-
-  test("carries the overview, because this is where a stranger reads it", () => {
-    const screen = mountInvite(view);
-    expect(screen.q("context-overview")).not.toBeNull();
-    expect(screen.text).toContain("One context, every client");
-    // And the shared-buckets caveat travels with it, on the one screen where
-    // somebody is being handed access to somebody else's context.
-    expect(screen.text).toContain("coming soon");
     screen.unmount();
   });
 
@@ -308,7 +301,7 @@ describe("the invitation itself", () => {
     screen.click("invite-accept");
     screen.click("invite-decline");
     expect(chose).toEqual([]);
-    expect(screen.text).toContain("Accepting…");
+    expect(screen.text).toContain("Joining…");
     screen.unmount();
   });
 
@@ -348,9 +341,9 @@ describe("the bare /invite list", () => {
     }
     expect(screen.text).toContain("@ignite");
     expect(screen.text).toContain("@harbor-choir");
-    for (const token of ["a", "b"]) {
-      expectDeclineThenLitAccept(screen.q(`invite-decline-${token}`), screen.q(`invite-accept-${token}`));
-    }
+    // One solid button to a page: several invitations are several equal answers, so none is lit.
+    const fill = (testID: string) => window.getComputedStyle(screen.q(testID) as HTMLElement).backgroundColor;
+    for (const token of ["a", "b"]) expect(fill(`invite-accept-${token}`)).toBe(fill(`invite-decline-${token}`));
     screen.unmount();
   });
 

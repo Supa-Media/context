@@ -21,6 +21,7 @@ import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 import { renderAccess } from "../src/privacy/rowAccess.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { accessRowFingerprint } from "../../../packages/shared/src/accessRowFingerprint.cjs";
+import { shareCall } from "../src/workspaceStore/serveShares.js";
 
 // Fake identifiers only.
 const WS = "ws_one";
@@ -257,7 +258,11 @@ test("mode add merges with the held grantees and keeps the base; the email is ke
   );
   const held = store.access.set().rows.find((row) => row.token === PLAN);
   assert.equal(held.base, "private");
-  assert.deepEqual(held.grantees, [U, { kind: "email", id: "ana@example.test", role: "edit" }]);
+  // Both written by the owner, who is kept as each grant's writer (`grantedBy`).
+  assert.deepEqual(held.grantees, [
+    { ...U, grantedBy: OWNER.userId },
+    { kind: "email", id: "ana@example.test", role: "edit", grantedBy: OWNER.userId },
+  ]);
 });
 
 test("CONFLICT when expectedVersion is not the held one; NO_ROW for a path with no row; nothing queued", async () => {
@@ -444,4 +449,71 @@ test("expectedRow on a path with no row yet: a pending base set elsewhere is a C
   assert.equal(stale.body.row, accessRowFingerprint("private", []));
   assert.equal(store.access.set().pending.find((entry) => entry.path === "projects/new.md").base, "private");
   assert.equal((await write(store, { path: "projects/new.md", base: "team", actor: OWNER, expectedRow: accessRowFingerprint("private", []) })).body.ok, true);
+});
+
+// Who wrote each person's grant (`grantedBy`, SUPA-93 step 2): carried in with the control plane's set, kept through
+// the object's own writes, and never sent on to the mirror or the share list. Sabotage, confirmed to fail here:
+// `checkGrantee` dropping `grantedBy` (the held-set and kept-writer assertions fail), `withGranters` taking the held
+// writer for a changed role (the role-change assertion fails), and `grantOf` passing the held grantees through (the
+// share-list assertion fails).
+const GRANTED = { ...U, grantedBy: "user-sharer" };
+const MAILED = { kind: "email", id: "guest@example.test", role: "view", grantedBy: "user-sharer" };
+const PLAN_GRANTED = { token: PLAN, kind: "file", path: "projects/plan.md", base: null, grantees: [GRANTED, MAILED] };
+
+const heldPlan = (store) => store.access.set().rows.find((row) => row.token === PLAN);
+
+test("a pushed set keeps who wrote each person's grant, says it carries granters, and renders the same rules", async () => {
+  const { store, pushed } = await ready({ set: { rows: [FOLDER_TEAM, PLAN_GRANTED], granters: true } });
+  assert.equal(pushed.access.parity.audiences.member.equal, true, "who wrote a grant changes no rule");
+  assert.equal(pushed.access.parity.audiences.guest.equal, true);
+  assert.equal(store.access.set().granters, true);
+  assert.deepEqual(heldPlan(store).grantees, [GRANTED, MAILED]);
+});
+
+test("a set that does not say it carries granters is held as carrying none", async () => {
+  const { store } = await ready({ set: { rows: [FOLDER_TEAM, PLAN_GRANTED] } });
+  assert.equal(store.access.set().granters, false);
+});
+
+test("a writer on a group grant is dropped; a malformed writer on a person's grant refuses the set", async () => {
+  const group = { kind: "group", id: "group-1", role: "view", grantedBy: "user-sharer" };
+  const { store } = await ready({ set: { rows: [FOLDER_TEAM, { ...PLAN_GRANTED, grantees: [group] }], granters: true } });
+  assert.deepEqual(heldPlan(store).grantees, [{ kind: "group", id: "group-1", role: "view" }]);
+  const bad = setOf(7, [FOLDER_TEAM, { ...PLAN_GRANTED, grantees: [{ ...U, grantedBy: 42 }] }], { granters: true });
+  const answer = await push(store, bad);
+  assert.notEqual(answer.access?.kept, true, "a malformed set is never half kept");
+  assert.equal(store.access.version(), 5);
+});
+
+test("the object's own write keeps each held writer, names the actor for a new or changed grant, and sends the mirror no writer", async () => {
+  const { store, mirror } = await ready({ set: { rows: [FOLDER_TEAM, PLAN_GRANTED], granters: true } });
+  const NEW = { kind: "user", id: "user-new", role: "view" };
+  assert.deepEqual(await write(store, { path: "projects/plan.md", mode: "add", grantees: [NEW, { ...MAILED, role: "edit", grantedBy: "user-forged" }], actor: OWNER }), {
+    status: 200,
+    body: { ok: true, version: 6 },
+  });
+  const held = new Map(heldPlan(store).grantees.map((grantee) => [grantee.id, grantee]));
+  assert.equal(held.get(U.id).grantedBy, "user-sharer", "a grant left as it was keeps who wrote it");
+  assert.equal(held.get(NEW.id).grantedBy, OWNER.userId, "a new grant was written by the actor");
+  assert.equal(held.get(MAILED.id).grantedBy, OWNER.userId, "a changed role was written by the actor, never by what the caller sent");
+  assert.equal(store.access.set().granters, true, "the object's write keeps the set's word on granters");
+  const record = mirror.pending()[0].change.record;
+  for (const list of [record.grantees, record.added, record.removed]) {
+    for (const grantee of list) assert.deepEqual(Object.keys(grantee).sort(), ["id", "kind", "role"]);
+  }
+});
+
+test("a grant with no actor account names no writer", async () => {
+  const { store } = await ready({ set: { rows: [FOLDER_TEAM, PLAN_GRANTED], granters: true } });
+  const NEW = { kind: "user", id: "user-new", role: "view" };
+  await write(store, { path: "projects/plan.md", mode: "add", grantees: [NEW], actor: { role: "owner" } });
+  const added = heldPlan(store).grantees.find((grantee) => grantee.id === NEW.id);
+  assert.deepEqual(added, NEW);
+});
+
+test("the share list shows who and the role, never who wrote a grant", async () => {
+  const { store } = await ready({ set: { rows: [FOLDER_TEAM, PLAN_GRANTED], granters: true } });
+  store.rows.setHome("object");
+  const answer = await shareCall(store, "ws.share.list", { path: "projects/plan.md" }).json();
+  assert.deepEqual(answer.own.grantees, [U, { kind: "email", id: MAILED.id, role: "view" }]);
 });

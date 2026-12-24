@@ -9,7 +9,28 @@
  * cannot bring the row back.
  */
 
+import { forgetCardsLeft } from "./actorLinks.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
+
+/** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
+export const IS_ABOUT = "substr(path, -9) = '/about.md'";
+
+/**
+ * What a walk of the files under a folder needs of each row (`filesUnder`), so a listing of tens of thousands of notes
+ * does not carry every column: the whole row, what a listing shows and is judged by, the path alone, or the paths of
+ * the `about.md` notes alone.
+ */
+export const FILE_SHAPES = Object.freeze({
+  WHOLE: { columns: "*", out: rowOut },
+  LISTED: {
+    columns: "path, note_id, storage_key, etag, size, uploaded",
+    out: (row) => ({ path: row.path, noteId: row.note_id, storageKey: row.storage_key, etag: row.etag, size: numberOf(row.size), uploaded: numberOf(row.uploaded) }),
+  },
+  PATHS: { columns: "path", out: (row) => row },
+  ABOUTS: { columns: "path", out: (row) => row, index: "ws_rows_abouts", only: ` AND ${IS_ABOUT}` },
+});
+/** A listing's rows for the `about.md` notes alone (`manifest.js`, `only: "abouts"`), walked on their own index. */
+export const LISTED_ABOUTS = Object.freeze({ ...FILE_SHAPES.LISTED, index: "ws_rows_abouts", only: ` AND ${IS_ABOUT}` });
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_rows (
@@ -42,6 +63,11 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS ws_rows_live_folders ON ws_rows (path) WHERE gone = 0 AND kind = 'folder'`,
   // Live notes newest first, so a read of the latest few (`dateFacts.js` `styleFor`, on every save) stops at its
   // limit instead of sorting every row (@supa, 2026-12-16: ~30,000 rows a save).
+  // The live files in path order, and the `about.md` notes among them: every listing walks the first, and who holds
+  // which area is read from the second on every mail read (SUPA-292, 2026-12-23: both read whole rows of the tree).
+  // `gone` and `kind` are in them so a walk of the paths alone never opens a row.
+  `CREATE INDEX IF NOT EXISTS ws_rows_live_files ON ws_rows (path, gone, kind) WHERE gone = 0 AND kind = 'file'`,
+  `CREATE INDEX IF NOT EXISTS ws_rows_abouts ON ws_rows (path, gone, kind) WHERE gone = 0 AND kind = 'file' AND ${IS_ABOUT}`,
   `CREATE INDEX IF NOT EXISTS ws_rows_live_files_at ON ws_rows (at) WHERE gone = 0 AND kind = 'file'`,
   `CREATE TABLE IF NOT EXISTS ws_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ws_stage (epoch TEXT NOT NULL, id TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (epoch, id))`,
@@ -138,6 +164,8 @@ export class WorkspaceRowRefused extends Error {
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const text = (value, max = 4096) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");
 
+const numberOf = (value) => (value === null || value === undefined ? null : Number(value));
+
 function rowOut(row) {
   return {
     id: row.id,
@@ -226,6 +254,13 @@ export function workspaceRows(sql) {
   addOwnershipColumns(sql);
   const meta = (name) => all(sql.exec("SELECT value FROM ws_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
+  /**
+   * Each audience's rules as last parsed, with the text they were parsed from. Every call on the object judges by them
+   * (`serve.js` `judgeFor`), and parsing a long list of note rules again for each held the object from the next one
+   * (SUPA-292, 2026-12-23). The stored text is read and compared every time, so a rule changed by any path, or rolled
+   * back, is never answered from here.
+   */
+  const parsedText = new Map();
   const heldRow = (id) => all(sql.exec("SELECT * FROM ws_rows WHERE id = ?", id))[0] ?? null;
 
   /**
@@ -399,6 +434,8 @@ export function workspaceRows(sql) {
       // that leaves it out drops it as usual.
       for (const [id, before] of held) if (!copied.has(id)) keep(before);
       sql.exec("DELETE FROM ws_stage");
+      // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
+      forgetCardsLeft(sql);
       return { staged: page.length, swapped: true, rows: staged.length };
     },
     /** Live rows counted, and a SHA-256 over them in id order, so a copy can be compared without pulling every row. */
@@ -443,7 +480,12 @@ export function workspaceRows(sql) {
     rules(audience = "member") {
       if (!AUDIENCES.has(audience)) return null;
       const value = meta(`rules:${audience}`);
-      return value === null ? null : JSON.parse(value);
+      if (value === null) return null;
+      const held = parsedText.get(audience);
+      if (held?.value === value) return held.rules;
+      const rules = JSON.parse(value);
+      parsedText.set(audience, { value, rules });
+      return rules;
     },
     // Seek past each subfolder after its first file. A folder can be implicit,
     // so looking for explicit folder rows alone would lose valid prefixes.
@@ -502,18 +544,19 @@ export function workspaceRows(sql) {
     },
     /**
      * Every live file row under `prefix` (`""`: the whole tree) whose path sorts after `after`, for a listing
-     * (`manifest.js`). The range is on the path index; the caller judges and orders them.
+     * (`manifest.js`), carrying what `shape` names (`FILE_SHAPES`). The caller judges and orders them. `fromHere`
+     * starts at `after` itself instead of past it, for a walk that jumps over a subfolder (`manifest.js` `childrenPage`).
      */
-    filesUnder(prefix = "", after = null, limit = null) {
+    filesUnder(prefix = "", after = null, limit = null, shape = FILE_SHAPES.WHOLE, fromHere = false) {
       const from = typeof after === "string" && after > prefix ? after : prefix;
-      const inclusive = from === prefix;
+      const inclusive = from === prefix || fromHere === true;
       // `prefix` ends in "/", so every path under it sorts before the same prefix ending in "0" (the byte after "/").
       const end = prefix === "" ? null : `${prefix.slice(0, -1)}0`;
       // With `limit`: one page in path order, so a caller can read a big tree a page at a time (`grepHere.js`).
       const page = Number.isInteger(limit) && limit > 0 ? limit : null;
-      const query = `SELECT * FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}${page === null ? "" : " ORDER BY path LIMIT ?"}`;
+      const query = `SELECT ${shape.columns} FROM ws_rows INDEXED BY ${shape.index ?? "ws_rows_live_files"} WHERE gone = 0 AND kind = 'file'${shape.only ?? ""} AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}${page === null ? "" : " ORDER BY path LIMIT ?"}`;
       const binds = [from, ...(end === null ? [] : [end]), ...(page === null ? [] : [page])];
-      return all(sql.exec(query, ...binds)).map(rowOut);
+      return all(sql.exec(query, ...binds)).map(shape.out);
     },
     /** The live folders doing a job (`role`), oldest path first. */
     foldersByRole(role) {

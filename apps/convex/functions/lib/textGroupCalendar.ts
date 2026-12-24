@@ -26,6 +26,7 @@ import { contextsForGrant, resolveLiveGrant } from "./controlPlane/liveGrants";
 import { personalWorkspaceOf } from "./faces/people";
 import { speaksUpOf } from "./texChatRules";
 import { inChat } from "./textGroupMail";
+import { askerOf } from "./textGroupReach";
 
 /** The client every group grant is minted for; the audit names it beside the person. */
 const TEXTS_GROUP_CLIENT_ID = "context_texts_group";
@@ -193,16 +194,6 @@ async function askerCalendars(ctx: QueryCtx, group: Doc<"textGroups">, asker: Id
     connection,
     own: true as const,
   }));
-}
-
-/** Whose calendar this grant reads as its asker's own: the asker's id, or null for any other grant. */
-function askerOf(grant: { userId: Id<"users">; texGroup?: Doc<"oauthGrants">["texGroup"] }): Id<"users"> | null {
-  const chat = grant.texGroup;
-  if (chat === undefined || chat.reachFor !== "asker") return null;
-  // Held by the asker themselves: a guest's ask stands on the sponsor's grant, and so does an invited person's.
-  if (chat.taggerId === undefined || chat.taggerId !== grant.userId) return null;
-  if (chat.guestPhone !== undefined || chat.guestTagger === true || chat.invitedTaggerRole !== undefined) return null;
-  return grant.userId;
 }
 
 /** Shares and the asker's own calendars together, one row per address, the share first. */

@@ -10,7 +10,7 @@
  * it already is) are the ones worth pinning, and none of them need a renderer.
  */
 
-import { baseName, duplicateName, joinPath, parentPath } from "./paths";
+import { baseName, duplicateName, joinPath, moveTargetFor, parentPath } from "./paths";
 
 export type ClipboardMode = "copy" | "cut";
 
@@ -38,9 +38,8 @@ export type PastePlan =
  *  - **copy** into a folder that already has the name picks the next free
  *    "… copy" name, exactly as duplicating does. That is what every file
  *    manager does and what people expect.
- *  - **cut** into a folder that already has the name is **refused**. A move
- *    that renames itself out of a collision is a move that quietly did
- *    something other than what was asked, and the original is gone.
+ *  - **cut** into a folder that already has the name takes the next free
+ *    numbered one (`plan-2.md`), as every move does. Nothing is overwritten.
  */
 export function planPaste(
   clipboard: Clipboard | null,
@@ -60,21 +59,11 @@ export function planPaste(
     if (parentPath(path) === destinationFolder) {
       return { ok: false, reason: "It is already there." };
     }
-    if (taken.has(name)) {
-      return {
-        ok: false,
-        reason: `${label(destinationFolder)} already has something called ${name}. Rename one of them first.`,
-      };
-    }
-    return { ok: true, action: "move", from: path, to: joinPath(destinationFolder, name) };
+    return { ok: true, action: "move", from: path, to: moveTargetFor(path, destinationFolder, taken) };
   }
 
   const free = taken.has(name) ? duplicateName(name, taken) : name;
   return { ok: true, action: "copy", from: path, to: joinPath(destinationFolder, free) };
-}
-
-function label(folder: string): string {
-  return folder === "" ? "The root" : folder;
 }
 
 /**

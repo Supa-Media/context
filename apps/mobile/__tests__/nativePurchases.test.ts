@@ -34,7 +34,7 @@ for (const os of ["ios", "android"] as const) {
       expect(host.querySelector('[data-testid="choose-managed"]')).toBeNull();
       expect(host.textContent).not.toContain("$5");
       // Nothing is sold by it, so storage we run is offered on a phone too.
-      expect(host.textContent).toContain("Storage we run");
+      expect(host.textContent).toContain("With Context");
     } finally {
       act(() => root.unmount());
       Object.defineProperty(Platform, "OS", { configurable: true, value: before });
@@ -82,12 +82,12 @@ test("native shared-workspace creation can start storage we run", () => {
     connect: async () => ({ status: "bound" }), managed, onSkip: jest.fn(), onContinuePast: jest.fn() };
   try {
     act(() => root.render(createElement(WorkspaceStorageStepBody, props)));
-    expect(host.textContent).toContain("Storage we run");
+    expect(host.textContent).toContain("With Context");
     expect(host.textContent).not.toContain("$5");
     act(() => (host.querySelector('[data-testid="choose-ours"]') as HTMLElement).click());
     expect(startFree).toHaveBeenCalledTimes(1);
     act(() => root.render(createElement(WorkspaceStorageStepBody, { ...props, managed: { ...managed, mode: "settling", startedFree: true } })));
-    expect(host.textContent).toContain("Almost ready");
+    expect(host.textContent).toContain("opens in a few seconds");
     expect(host.textContent).not.toContain("Payment received");
   } finally {
     act(() => root.unmount());

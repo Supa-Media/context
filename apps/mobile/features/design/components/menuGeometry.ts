@@ -9,67 +9,67 @@
 import type { ViewStyle } from "react-native";
 import type { MenuItem } from "../../console/files/menu";
 import { space } from "../tokens";
-import { MARGIN, type Box } from "./popoverPlacement";
+import { menuIcon } from "./menuIcons";
+import { MARGIN, type Box, type Anchor } from "./popoverPlacement";
 
-/** Compact: this is a pointer target, and 44pt rows would make it a list. */
-export const ROW_HEIGHT = 32;
+/** A pointer row, drawn as tall as a list's (Dev, 2026-12-24). */
+export const ROW_HEIGHT = 44;
+/** The same row in a long menu, where rows at full height would not fit beside what they are about. */
+export const TIGHT_ROW_HEIGHT = 34;
+/** Past this many rows a pointer menu is a long one. */
+const TIGHT_PAST = 8;
+
+/** The small name over a group of rows. */
+export const GROUP_NAME_HEIGHT = 28;
+
+/** How tall a pointer row is in this menu. */
+export const pointerRowHeight = (items: readonly unknown[]): number => (items.length > TIGHT_PAST ? TIGHT_ROW_HEIGHT : ROW_HEIGHT);
 /**
  * The thumb target, and the floor rather than the aim: the padding takes an
  * ordinary single-line row past it, and this keeps a short label honest.
  */
-export const TOUCH_ROW_MIN_HEIGHT = 44;
-/** The hairline plus the air above and below it. */
-export const SEPARATOR_BLOCK = 1 + space.x1 * 2;
-/** The hairline plus the air a touch row's separator carries. */
-export const TOUCH_SEPARATOR_BLOCK = 1 + space.x2 * 2;
-/**
- * The title heading above a compact menu's rows: its padding, and one line of
- * body text. Measured against the 15px heading face the rows use.
- */
-export const HEADING_BLOCK = space.x2 * 2 + 20;
+export const TOUCH_ROW_MIN_HEIGHT = 48;
+/** The air between two groups. Every row is already ruled off from the next, so a group needs no rule of its own. */
+export const SEPARATOR_BLOCK = space.x2;
+/** One line of the menu's title, set at `t.h3`. */
+export const TITLE_LINE = 26;
+/** The title above a menu's rows: its line, and the air above and below it. */
+export const HEADING_BLOCK = space.x2 + TITLE_LINE + 6;
 /** The muted second line under the heading, when there is one. */
 export const HEADING_DETAIL_BLOCK = 18;
 /** The back row a compact submenu page opens with, and the rule under it. */
-export const BACK_ROW_BLOCK = TOUCH_ROW_MIN_HEIGHT + TOUCH_SEPARATOR_BLOCK;
+export const BACK_ROW_BLOCK = TOUCH_ROW_MIN_HEIGHT + SEPARATOR_BLOCK;
 /** The narrowest a compact menu is drawn: a thumb's worth of label beside its chevron. */
 export const COMPACT_MIN_WIDTH = 240;
-export const PADDING = 6;
-export const BORDER = 1;
-export const MIN_WIDTH = 250;
-export const MAX_WIDTH = 340;
+/** Above the first row and below the last. */
+export const PADDING = 8;
+/** Either side of a row's words; the lit row reaches `ROW_REACH` past them. */
+export const PADDING_X = 18;
+export const ROW_REACH = 8;
+export const MIN_WIDTH = 272;
+export const MAX_WIDTH = 360;
 /**
- * Roughly the advance width of the 13px UI face, used to size the box to its
+ * Roughly the advance width of the 15px UI face, used to size the box to its
  * longest row. An estimate, and the only one here — but it decides the box's
  * declared `width`, so whatever it estimates is what the browser then lays out.
  * Placement stays exact even when the guess is generous.
  */
-export const CHAR_WIDTH = 7;
-export const ROW_CHROME = 34;
-/**
- * The radio gutter's width plus its gap — what a `checked` row adds in front of
- * its label.
- *
- * Measured rather than left to the layout for the reason `DETAIL_BLOCK` is:
- * `widthFor` decides the box's declared `width`, and a row rendered wider than
- * it was measured is a label clipped mid-word. Every row in a group that has
- * one reserves it, including the unchecked ones, so three radio rows line up.
- */
-export const CHECK_BLOCK = 18;
+export const CHAR_WIDTH = 8;
+export const ROW_CHROME = PADDING_X * 2;
+/** The drawing in front of a row, and that plus the gap after it. */
+export const ICON_SIZE = 22;
+export const ICON_BLOCK = ICON_SIZE + 14;
 
 /**
  * What a `detail` line adds to a row.
  *
- * `treeMeta` is 10px on `leading(10, 1.55)` — 15.5 — plus the 2px gap the label
- * column puts between the two lines, rounded up. It is a *measured* addition
+ * `treeMeta` is 13px on a line of 20, less what the row had to spare. It is a *measured* addition
  * rather than slack: `heightFor` decides the box's declared height and that
  * height is what the flip-above-the-pointer decision reads, so a row rendered
  * taller than it was measured is a menu that runs off the bottom of the window
  * rather than flipping.
  */
 export const DETAIL_BLOCK = 18;
-
-/** A `leading` mark (a presence face, 24px) plus the row's gap after it. */
-export const LEADING_BLOCK = 24 + space.x3;
 
 /**
  * The height one row occupies, which is not the same for every row.
@@ -79,17 +79,20 @@ export const LEADING_BLOCK = 24 + space.x3;
  * block on top of it. The box scrolls rather than trusting these numbers past
  * its declared height, so they only need to be right enough to place the box.
  */
-export function rowHeight(item: MenuItem<string>, touch = false): number {
-  const detail = item.detail === undefined ? 0 : DETAIL_BLOCK;
-  return touch ? TOUCH_ROW_MIN_HEIGHT + detail : ROW_HEIGHT + detail;
+export function rowHeight(item: MenuItem<string>, height: number): number {
+  if (item.groupName === true) return GROUP_NAME_HEIGHT;
+  return height + (item.detail === undefined ? 0 : DETAIL_BLOCK);
 }
+
+/** Whether any row of this menu leads with a drawing, and so whether they all keep the room for one. */
+export const hasIcons = (items: readonly MenuItem<string>[]): boolean => items.some((item) => item.leading !== undefined || menuIcon(item.id) !== undefined);
 
 /** Where a compact menu's box is drawn wide: its widest row, at least `COMPACT_MIN_WIDTH`, inside the window. */
 export function compactWidthFor(items: readonly MenuItem<string>[], viewWidth: number): number {
   return Math.max(0, Math.min(viewWidth - MARGIN * 2, Math.max(COMPACT_MIN_WIDTH, widthFor(items))));
 }
 
-/** The heading a compact menu draws above its rows, or none when it has no title. */
+/** The heading a menu draws above its rows, or none when it has no title. */
 export function headingFor(title: string | undefined, titleDetail: string | undefined): number {
   if (title === undefined) return 0;
   return HEADING_BLOCK + (titleDetail === undefined ? 0 : HEADING_DETAIL_BLOCK);
@@ -97,10 +100,10 @@ export function headingFor(title: string | undefined, titleDetail: string | unde
 
 export function widthFor(items: readonly MenuItem<string>[]): number {
   let widest = MIN_WIDTH;
+  const gutter = hasIcons(items) ? ICON_BLOCK : 0;
   for (const item of items) {
     const chord = item.shortcut === undefined ? 0 : item.shortcut.length + 3;
     const chevron = item.items === undefined ? 0 : 2;
-    const gutter = (item.checked === undefined ? 0 : CHECK_BLOCK) + (item.leading === undefined ? 0 : LEADING_BLOCK);
     widest = Math.max(
       widest,
       (item.label.length + chord + chevron) * CHAR_WIDTH + ROW_CHROME + gutter,
@@ -117,18 +120,19 @@ export function widthFor(items: readonly MenuItem<string>[]): number {
 }
 
 export function heightFor(items: readonly MenuItem<string>[], touch = false): number {
-  const rule = touch ? TOUCH_SEPARATOR_BLOCK : SEPARATOR_BLOCK;
+  const height = touch ? TOUCH_ROW_MIN_HEIGHT : pointerRowHeight(items);
   const rules = items.filter((item) => item.separatorBefore === true).length;
-  const rows = items.reduce((total, item) => total + rowHeight(item, touch), 0);
-  return PADDING * 2 + BORDER * 2 + rows + rules * rule;
+  const rows = items.reduce((total, item) => total + rowHeight(item, height), 0);
+  return PADDING * 2 + rows + rules * SEPARATOR_BLOCK;
 }
 
 /** How far below the top of the box a given row's own top edge sits. */
 export function offsetOfRow(items: readonly MenuItem<string>[], index: number): number {
-  let offset = PADDING + BORDER;
+  const height = pointerRowHeight(items);
+  let offset = PADDING;
   for (let at = 0; at < index; at += 1) {
     if (items[at].separatorBefore === true) offset += SEPARATOR_BLOCK;
-    offset += rowHeight(items[at]);
+    offset += rowHeight(items[at], height);
   }
   if (items[index]?.separatorBefore === true) offset += SEPARATOR_BLOCK;
   return offset;
@@ -160,4 +164,13 @@ export function fixedAt(box: Box): ViewStyle {
 export function scrollDismisses(target: unknown, inside: readonly ({ contains: (node: never) => boolean } | null | undefined)[]): boolean {
   if (target === null || typeof target !== "object") return true;
   return !inside.some((box) => box !== null && box !== undefined && box.contains(target as never));
+}
+
+/** A button this close to the top is in the page's bar, which stays as it is while the page under it steps back. */
+const TOP_BAR = 72;
+
+/** Where a phone menu's page fade starts: under the button when that is in the top bar, or the whole page. */
+export function fadeFrom(anchor: Anchor | undefined): { top: number } {
+  const foot = anchor === undefined ? 0 : anchor.y + (anchor.height ?? 0);
+  return { top: anchor?.height !== undefined && foot <= TOP_BAR ? foot : 0 };
 }

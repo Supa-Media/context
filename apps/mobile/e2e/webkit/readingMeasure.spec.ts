@@ -211,7 +211,7 @@ test.describe("at a desktop console width", () => {
   });
 
   /**
-   * A FOLDER LISTING IS A PAGE IN THE SAME COLUMN, MEASURED AGAINST THE NOTE
+   * A FOLDER LISTING IS CENTRED WHERE THE NOTE IS, MEASURED AGAINST THE NOTE
    * ITSELF RATHER THAN AGAINST A NUMBER.
    *
    * Reported with two screenshots of the same window: a note, centred; and
@@ -219,14 +219,14 @@ test.describe("at a desktop console width", () => {
    * of it empty. Two pages in one frame laid out by two different rules.
    *
    * `__tests__/folderView.test.ts` holds the arithmetic — the column is
-   * `noteColumnWidth` and `noteGutterFor` centres that same width — and it
+   * `pageColumnWidth` and `pageGutterFor` centres that same width — and it
    * cannot hold this, for the reason at the top of this file: jsdom lays
    * nothing out, so it cannot tell a `max-width` that binds from one that does
    * not, and it certainly cannot compare two pages' left edges. So the claim is
    * made here in the only terms that mean anything, which are the note's own
-   * box: same width, same first character, in one engine at one width.
+   * box: a fixed step wider, about the same centre, in one engine at one width.
    */
-  test("a folder listing is the note's column, not the width of the pane", async ({ page }) => {
+  test("a folder listing is a column of its own, centred with the note's", async ({ page }) => {
     const note = await paragraph(page);
     const line = await page
       .locator(".cm-line", { hasText: "Tenancy is bucket-level" })
@@ -247,13 +247,13 @@ test.describe("at a desktop console width", () => {
     say("folder", { ...note, width: column.width });
 
     /*
-      The same column, to the point: one `noteColumnWidth`, and its left edge
-      on the character the note's first line starts at. A tight bound is honest
-      here for `paragraph`'s reason — the measure is a box the layout owns, and
-      nothing about it is the font's business.
+      Rows are not prose: 800 against the note's 640 (`pageColumnWidth`,
+      `noteColumnWidth`), about the same centre. A tight bound is honest here:
+      both are boxes the layout owns, and nothing about them is the font's
+      business.
     */
-    expect(Math.abs(column.width - line.width)).toBeLessThan(2);
-    expect(Math.abs(column.x - line.x)).toBeLessThan(2);
+    expect(Math.abs(column.width - line.width - 160)).toBeLessThan(2);
+    expect(Math.abs(line.x - column.x - 80)).toBeLessThan(2);
 
     // And there was real pane to be centred in, so this is not passing on a
     // window the column already fills.

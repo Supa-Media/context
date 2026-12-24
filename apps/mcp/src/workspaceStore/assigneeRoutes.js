@@ -89,6 +89,8 @@ export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegate
     sql.exec("INSERT INTO ws_assignee_routes (note_id, assignee, bot, at) VALUES (?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET assignee = excluded.assignee, bot = excluded.bot, at = excluded.at", noteId, handle ?? "", bot ?? "", at);
     const quiet = kept === null && created !== true;
     if (bot === null || quiet || !enabled()) return;
+    // Tex has no queue: the project is an ask on the person themself, for their Tex to go through (`principals.js`).
+    if (bot === "tex") return void owed.open({ source: "comment", noteId, thread: THREAD, owedBy: `@${handle}`, at });
     const due = at + ROLE_MAIL_DUE_MS;
     if (orgCore()) owed.open({ source: "comment", noteId, thread: THREAD, position: null, owedBy: `@${handle}`, handledBy: bot, power: POWER, via: "assistant", at, due });
     inbox()?.add?.({ bot, noteId, note: row.path, kind: "doc", at, ask: true, addressed: "one", threadKey: THREAD, due });

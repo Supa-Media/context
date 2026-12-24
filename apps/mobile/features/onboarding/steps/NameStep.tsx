@@ -1,181 +1,80 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { FormError, TextField } from "../../design/components/Input";
-import { Text } from "../../design/components/Text";
-import { fonts, leading, pointerType as t } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import {
-  isPreviewable,
-  nameConsequences,
-  nameFeedback,
-  rejectionFeedback,
-  NAME_MAX_LENGTH,
-  NAME_MIN_LENGTH,
-} from "../name";
+import { FormError } from "../../design/components/Input";
+import { FlowButton, FlowField, FlowFoot, FlowGroup } from "../../flow/Flow";
+import { nameFeedback, rejectionFeedback, NAME_MAX_LENGTH, NAME_MIN_LENGTH } from "../name";
 import type { OnboardingController } from "../useOnboarding";
 import { HeardChips } from "./HeardChips";
 
 /**
- * A-03 — claim your handle.
+ * Pick a username: the box, whether it is free, and Continue.
  *
- * The field and what the name becomes, and nothing else. **The name is the
- * workspace**, not a label on it, and the live preview says so better than
- * the paragraph that used to sit above the field did — the owner cut that
- * paragraph as too wordy (2026-09-27). The preview updates as they type.
- *
- * No per-account email address is shown: there is none (Dev, 2026-12-01; see
- * `onboardingScreens.test.ts`). The one sentence kept is how far it can change:
- * twice in a lifetime, and the old name stays theirs and keeps working
- * (`functions/lib/usernameChange.ts`, Dev2 2026-11-22). Finding that out later,
- * from a support reply, is the outcome it exists to prevent.
- *
- * ## Two rules about what is shown back
+ * **The name is the workspace**, not a label on it, and it is asked for as
+ * the one thing on the page. No per-account email address is shown: there is
+ * none (Dev, 2026-12-01; see `onboardingScreens.test.ts`).
  *
  * **A refused claim is a state of the field, not a panel below it.** The server
  * re-checks the name inside `createWorkspace`'s transaction and can refuse for
  * any of the reasons the live check can — reserved, malformed, genuinely taken.
  * So the failure goes back under the field with that reason's own sentence, and
  * the `FormError` panel is kept for the failures that are not about the name.
- *
- * **The consequences panel only renders a name that could be theirs.** It shows
- * a live note path, and rendering one for a name the field is currently
- * rejecting put `@ada fixture-person-4` on screen beside an error saying that
- * is not a valid name.
  */
 export function NameStep({
   controller,
   heard = <HeardChips />,
 }: {
   controller: OnboardingController;
-  /** "How did you hear about us?" under Claim; the fixture passes the row with no server behind it. */
+  /** "How did you hear about us?" under Continue; the fixture passes the row with no server behind it. */
   heard?: ReactNode;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
   const { name, setName, nameStatus: status, claiming, claimFailure } = controller;
   const rejection = claimFailure?.nameRejection;
   const feedback =
     rejection === undefined
       ? nameFeedback(status)
       : rejectionFeedback(rejection, status.kind === "empty" ? name : status.normalized);
-  const shown = nameConsequences(isPreviewable(status) ? status.normalized : "");
-  const available = rejection === undefined && status.kind === "available";
 
   return (
-    <View>
-      {/*
-        A-03's field: the `@` inside the box, and "✓ Available" at its end
-        rather than on a line of its own — the answer sits where the question
-        was typed. Every other answer (taken, reserved, malformed, a refusal
-        from the server) still gets the full sentence under the field, because
-        those are the ones that need explaining.
-      */}
-      <TextField
-        label="Your handle"
-        labelHidden
-        value={name}
-        onChangeText={setName}
-        placeholder="yourname"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="username"
-        maxLength={NAME_MAX_LENGTH}
-        editable={!claiming}
-        onSubmitEditing={() => {
-          if (controller.canClaim) void controller.claim();
-        }}
-        hint={`Lowercase letters, numbers and hyphens. ${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} characters.`}
-        leading={<Text style={styles.at}>@</Text>}
-        trailing={
-          available ? (
-            <Text style={styles.available} role="status" testID="welcome-name-available">
-              ✓ Available
-            </Text>
-          ) : null
-        }
-        style={[styles.input, feedback?.tone === "crit" ? styles.inputError : null]}
-        containerStyle={styles.field}
-        testID="welcome-name"
-      />
+    <>
+      <FlowGroup>
+        <FlowField
+          label="Username"
+          value={atShown(name)}
+          onChangeText={(typed) => setName(withoutAt(typed))}
+          placeholder="@yourname"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username"
+          maxLength={NAME_MAX_LENGTH + 1}
+          editable={!claiming}
+          onSubmitEditing={() => {
+            if (controller.canClaim) void controller.claim();
+          }}
+          hint={feedback?.tone === "neutral" ? feedback.message : `${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} lowercase letters, numbers and hyphens`}
+          error={feedback?.tone === "crit" ? feedback.message : undefined}
+          free={rejection === undefined && status.kind === "available"}
+          testID="welcome-name"
+        />
+      </FlowGroup>
 
-      {feedback && !available ? (
-        <Text
-          variant={feedback.tone === "crit" ? "error" : "rowSub"}
-          role={feedback.tone === "crit" ? "alert" : "status"}
-          style={styles.feedback}
-          testID="welcome-name-feedback"
-        >
-          {feedback.message}
-        </Text>
-      ) : null}
+      {/* Only the failures that are not about the name itself; a refused name is already under the field. */}
+      {claimFailure !== null && rejection === undefined ? <FormError headline={claimFailure.headline} next={claimFailure.next} /> : null}
 
-      <View style={styles.consequences}>
-        <Consequence label="Workspace" value={shown.context} first />
-        <Consequence label="A note in it" value={shown.path} />
-      </View>
-
-      <Text variant="foot" style={styles.permanent}>
-        You can change it twice later, and you keep the old one.
-      </Text>
-
-      {/*
-        Only the failures that are not about the name itself. A refused name is
-        already back under the field, in the feedback line, where the fix is.
-      */}
-      {claimFailure !== null && rejection === undefined ? (
-        <FormError headline={claimFailure.headline} next={claimFailure.next} style={styles.failure} />
-      ) : null}
-
-      <View style={styles.actions}>
-        <Button
-          label={
-            claiming ? "Claiming…" : status.kind === "available" ? `Claim @${status.normalized}` : "Claim your handle"
-          }
-          variant="accent"
+      <FlowFoot>
+        <FlowButton
+          kind="primary"
+          label={claiming ? "Claiming…" : "Continue"}
+          accessibilityLabel={status.kind === "available" ? `Claim @${status.normalized}` : "Continue"}
           disabled={!controller.canClaim}
           onPress={() => void controller.claim()}
-          trailing={claiming ? <ActivityIndicator color={colors.ink} size="small" /> : null}
           testID="welcome-name-submit"
         />
-      </View>
+      </FlowFoot>
 
       {heard}
-    </View>
+    </>
   );
 }
 
-/** One line of the preview: what it is, then the literal value. */
-function Consequence({ label, value, first = false }: { label: string; value: string; first?: boolean }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={[styles.consequence, !first && styles.consequenceRule]}>
-      <Text variant="rowSub" style={styles.consequenceLabel}>
-        {label}
-      </Text>
-      <Text style={styles.consequenceValue} selectable>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    // The shared boxed field (48 tall, 1px line, corner 10, no fill: the owner, Dec 8), with the `@` inside it.
-    field: { marginTop: 10 },
-    at: { fontFamily: fonts.mono, fontSize: t.lede, color: colors.muted },
-    input: { fontFamily: fonts.mono },
-    inputError: { borderColor: colors.crit },
-    available: { fontSize: t.meta, fontWeight: "600", color: colors.okText },
-    feedback: { marginTop: 8 },
-    // What the name becomes, as plain labelled rows on the paper: no tinted box (the approved mock).
-    consequences: { marginTop: 22, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line },
-    consequence: { paddingVertical: 10, gap: 3 },
-    consequenceRule: { borderTopWidth: 1, borderTopColor: colors.line },
-    consequenceLabel: { color: colors.text2 },
-    consequenceValue: { fontFamily: fonts.mono, fontSize: t.ui, color: colors.text },
-    permanent: { marginTop: 16, lineHeight: leading(12.5, 1.5), color: colors.text2 },
-    failure: { marginTop: 16 },
-    actions: { marginTop: 20, alignSelf: "stretch" },
-  });
+/** The box shows the name with its `@`, and hands up the name alone. */
+export const atShown = (name: string): string => (name === "" ? "" : `@${name}`);
+export const withoutAt = (typed: string): string => typed.replace(/^\s*@+/, "");

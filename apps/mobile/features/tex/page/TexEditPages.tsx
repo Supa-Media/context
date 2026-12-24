@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useState } from "react";
+import { RowFact } from "../../design/components/ListRow";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useColors, useThemedStyles } from "../../design/theme";
 import { useFieldFont } from "../../design/fieldFont";
+import { MoreMenu } from "../../design/components/MoreMenu";
 import { Switch } from "../../design/components/Switch";
 import { texPageType } from "../../design/tokens";
-import { Ghost, Hint, ListBox, ListRow, More, pageStyles, SubPage, T, useNow } from "./TexPageParts";
+import { Ghost, Hint, ListBox, ListRow, More, pageStyles, SubPage, T, useNow, useWide } from "./TexPageParts";
 import { day, isWhenField, whenField } from "./texPageFormat";
 import type { ViewProps } from "./TexPageBody";
 import { useTexList } from "./useTexPage";
@@ -17,10 +19,8 @@ import type { AboutLine, CheckIn, Routine, TexSwitches } from "./texPageTypes";
  * gateway refuses puts the row back and says so under the list.
  */
 
-const ROUTINES_LEAD = "Things Tex does on a schedule. Switch one off or remove it here.";
-const GROUP_ROUTINES_LEAD = "Things Tex does for this chat on a schedule. Anyone here can switch one off; text Tex in the chat to add or change one.";
-const ROUTINES_HINT = "To add or change a routine, text Tex, like “every Monday at 9, plan my week”.";
-const CHECKINS_LEAD = "When Tex looks in on you. Tap one to change or cancel it.";
+const ROUTINES_HINT = "To add one, text Tex";
+const GROUP_ROUTINES_HINT = "To add one, text Tex in the chat";
 const GROUP_CHECKINS_EMPTY = 'None set. Text Tex in the chat, like "check on us Sunday at 6".';
 const CHANGE_HINT = `To change this, text Tex, like "don't check Slack".`;
 /** Tex's own jobs, each with its switch (`switch.set`); Tex flips the same switch from a text. */
@@ -28,7 +28,6 @@ const SWITCH_ROWS = [
   { name: "housekeeping", title: "Tidy my notes", sub: "Once a day, with a way to undo each change" },
   { name: "dreams", title: "Update About me overnight", sub: "From what you texted that day" },
 ] as const;
-const ABOUT_LEAD = "What Tex knows about you, the one copy it reads on every text. Tap a line to fix or remove it.";
 const ABOUT_EMPTY = "Tex hasn't saved anything yet.";
 const SAVE_FAILED = "Couldn't save that. Try again.";
 
@@ -51,6 +50,7 @@ function SaveFailed() {
 
 export function RoutinesPage({ source, page, chat, group }: ViewProps) {
   const styles = useThemedStyles(makeStyles);
+  const wide = useWide();
   const { read } = useTexList(source, chat, "routines", page.changes);
   const [flips, setFlips] = useState<Record<string, boolean>>({});
   const [gone, setGone] = useState<Record<string, true>>({});
@@ -61,9 +61,8 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
   }, [read]);
 
   const title = group ? `Routines in ${group}` : "Routines";
-  const lead = group ? GROUP_ROUTINES_LEAD : ROUTINES_LEAD;
   const data = read?.kind === "ok" ? read.value : null;
-  if (data === null) return <SubPage title={title} lead={lead} testID="tex-routines" />;
+  if (data === null) return <SubPage title={title} testID="tex-routines" />;
   const items = data.items.filter((r) => !gone[r.id]);
 
   const toggle = async (r: Routine, on: boolean) => {
@@ -87,7 +86,7 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
   };
 
   return (
-    <SubPage title={title} lead={lead} testID="tex-routines">
+    <SubPage title={title} testID="tex-routines">
       {items.length > 0 ? (
         <ListBox>
           {items.map((r) => {
@@ -107,11 +106,14 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
                       label={r.title}
                       testID={`tex-routine-toggle-${r.id}`}
                     />
-                    <Pressable accessibilityRole="button" onPress={() => void remove(r.id)} style={styles.rm} testID={`tex-routine-remove-${r.id}`}>
-                      <T size={13} tone="crit">
-                        Remove
-                      </T>
-                    </Pressable>
+                    <MoreMenu
+                      label={`More for ${r.title}`}
+                      items={[{ id: "remove", label: "Remove", danger: true, testID: `tex-routine-remove-${r.id}` }]}
+                      onSelect={() => void remove(r.id)}
+                      touch={!wide}
+                      style={styles.more}
+                      testID={`tex-routine-more-${r.id}`}
+                    />
                   </View>
                 }
               />
@@ -120,7 +122,7 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
         </ListBox>
       ) : null}
       {failed ? <SaveFailed /> : null}
-      {group ? null : <Hint>{ROUTINES_HINT}</Hint>}
+      <Hint>{group ? GROUP_ROUTINES_HINT : ROUTINES_HINT}</Hint>
     </SubPage>
   );
 }
@@ -145,7 +147,7 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
 
   const title = group ? `Check-ins in ${group}` : "Check-ins";
   const data = read?.kind === "ok" ? read.value : null;
-  if (data === null) return <SubPage title={title} lead={CHECKINS_LEAD} testID="tex-checkins" />;
+  if (data === null) return <SubPage title={title} testID="tex-checkins" />;
 
   const rows = [...added, ...data.items].flatMap((c): CheckIn[] => {
     const e = edits[c.id];
@@ -218,28 +220,23 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
   const quiet = data.quietHours || null;
 
   return (
-    <SubPage title={title} lead={CHECKINS_LEAD} testID="tex-checkins">
+    <SubPage title={title} testID="tex-checkins">
       {rows.length > 0 ? (
         <ListBox>
           {rows.map((c) =>
             c.done ? (
-              <ListRow key={c.id} title={c.when} sub={c.result ? `${c.what} · ${c.result}` : c.what} right={<T size={13} tone="text2">Done</T>} />
+              <ListRow key={c.id} title={c.when} sub={c.result ? `${c.what} · ${c.result}` : c.what} right={<RowFact>Done</RowFact>} />
             ) : (
               <Fragment key={c.id}>
                 <ListRow
                   title={c.when}
                   sub={c.what}
-                  onPress={() => toggle(c.id)}
-                  testID={`tex-checkin-${c.id}`}
-                  right={
-                    <T size={13} tone="link" style={{ opacity: current === c.id ? 0 : 1 }}>
-                      Edit
-                    </T>
-                  }
+                  right={<Ghost label={current === c.id ? "Close" : "Edit"} onPress={() => toggle(c.id)} testID={`tex-checkin-${c.id}`} />}
                 />
                 {current === c.id ? (
                   <CheckinForm
                     key={`edit-${c.id}`}
+                    inList
                     testID={`tex-checkin-form-${c.id}`}
                     initial={{ when: c.at !== undefined ? whenField(c.at) : "", what: c.what }}
                     onSave={(when, what) => void saveEdit(c, when, what)}
@@ -253,7 +250,7 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
       ) : null}
       {failed ? <SaveFailed /> : null}
       <More testID="tex-checkin-add" style={{ paddingTop: 0 }} onPress={() => setOpenId(current === "new" ? null : "new")}>
-        + Add a check-in
+        Add a check-in
       </More>
       {current === "new" ? (
         <CheckinForm key="new" testID="tex-checkin-form-new" onSave={(when, what) => void addNew(when, what)} />
@@ -265,18 +262,16 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
               <ListRow
                 title="Looks at"
                 sub={looks}
-                onPress={() => setShowHow((v) => !v)}
                 testID="tex-checkins-looks"
-                right={<T size={13} tone="link">Change</T>}
+                right={<Ghost label="Change" onPress={() => setShowHow((v) => !v)} testID="tex-checkins-looks-change" />}
               />
             ) : null}
             {quiet ? (
               <ListRow
                 title="Quiet hours"
                 sub={quiet}
-                onPress={() => setShowHow((v) => !v)}
                 testID="tex-checkins-quiet"
-                right={<T size={13} tone="link">Change</T>}
+                right={<Ghost label="Change" onPress={() => setShowHow((v) => !v)} testID="tex-checkins-quiet-change" />}
               />
             ) : null}
           </ListBox>
@@ -313,11 +308,14 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
 /** The inline form under a check-in: when, what, and Save (plus cancel, for one that exists). */
 function CheckinForm({
   initial,
+  inList = false,
   onSave,
   onCancel,
   testID,
 }: {
   initial?: { when: string; what: string };
+  /** Under its row in the list, rather than on the page. */
+  inList?: boolean;
   onSave: (when: string, what: string) => void;
   onCancel?: () => void;
   testID: string;
@@ -327,11 +325,11 @@ function CheckinForm({
   const [what, setWhat] = useState(initial?.what ?? "");
   const ready = isWhenField(when) && what.trim() !== "";
   return (
-    <View style={styles.form} testID={testID}>
+    <View style={[styles.form, inList ? styles.inList : null]} testID={testID}>
       <Field label="When" value={when} onChangeText={setWhen} placeholder="2026-11-03 18:30" testID={`${testID}-when`} />
       <Field label="What Tex does" value={what} onChangeText={setWhat} testID={`${testID}-what`} />
       <View style={styles.fb}>
-        <Ghost label="Save" disabled={!ready} onPress={() => onSave(when.trim(), what.trim())} testID={`${testID}-save`} />
+        <Ghost primary label="Save" disabled={!ready} onPress={() => onSave(when.trim(), what.trim())} testID={`${testID}-save`} />
         {onCancel ? <Ghost label="Cancel this check-in" danger onPress={onCancel} testID={`${testID}-cancel`} /> : null}
       </View>
     </View>
@@ -352,19 +350,17 @@ function Field({
   testID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const page = useThemedStyles(pageStyles);
+  const page = pageStyles(useColors(), useWide());
   const field = useFieldFont(texPageType.field);
   return (
     <View style={styles.field}>
-      <T size={12} tone="muted">
-        {label}
-      </T>
+      <T weight="600">{label}</T>
       <TextInput
         accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        style={[page.input, styles.input, field]} testID={testID} />
+        style={[page.input, field]} testID={testID} />
     </View>
   );
 }
@@ -384,9 +380,8 @@ export function AboutPage({ source, page, chat, group }: ViewProps) {
   }, [read]);
 
   const title = group ? "About the group" : "About you";
-  const lead = group
-    ? `What Tex knows about ${group}, the one copy it reads in this chat. Only the people here can see it.`
-    : ABOUT_LEAD;
+  // Who else can read it is a fact about the group's page, not about how the page works.
+  const lead = group ? "Only the people in this chat can see it" : undefined;
   const data = read?.kind === "ok" ? read.value : null;
   if (data === null) return <SubPage title={title} lead={lead} testID="tex-about" />;
   const items = data.items.filter((a) => !gone[a.line]);
@@ -425,10 +420,10 @@ export function AboutPage({ source, page, chat, group }: ViewProps) {
             onPress={() => setOpen(open === a.line ? null : a.line)}
             testID={`tex-about-${a.line}`}
           >
-            <T size={16} serif line={1.55}>
+            <T>
               {texts[a.line] ?? a.text}
             </T>
-            <T size={12} tone="muted">
+            <T size={13} tone="muted">
               {`${a.source} · ${day(a.at, new Date(now))}${a.isNew ? " · new" : ""}`}
             </T>
           </Pressable>
@@ -456,26 +451,28 @@ export function AboutPage({ source, page, chat, group }: ViewProps) {
 /** The inline editor under an About line: the text, then Save and Remove. */
 function FactEditor({ text, onSave, onRemove, testID }: { text: string; onSave: (text: string) => void; onRemove: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
-  const page = useThemedStyles(pageStyles);
+  const page = pageStyles(useColors(), useWide());
   const [draft, setDraft] = useState(text);
   const field = useFieldFont(texPageType.field);
   return (
     <View style={styles.form} testID={testID}>
       <TextInput accessibilityLabel="Fix this line" value={draft} onChangeText={setDraft} style={[page.input, field]} testID={`${testID}-text`} />
       <View style={styles.fb}>
-        <Ghost label="Save" disabled={draft.trim() === ""} onPress={() => onSave(draft.trim())} testID={`${testID}-save`} />
+        <Ghost primary label="Save" disabled={draft.trim() === ""} onPress={() => onSave(draft.trim())} testID={`${testID}-save`} />
         <Ghost label="Remove" danger onPress={onRemove} testID={`${testID}-remove`} />
       </View>
     </View>
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
-    actions: { flexDirection: "row", alignItems: "center", gap: 12 },
-    rm: { paddingLeft: 4 },
-    form: { gap: 10, paddingTop: 4, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
-    field: { gap: 4 },
-    input: { paddingHorizontal: 10 },
+    actions: { flexDirection: "row", alignItems: "center", gap: 8 },
+    // Its dots end where the rows' words do.
+    more: { marginRight: -8 },
+    form: { gap: 10, paddingTop: 4, paddingBottom: 14 },
+    // In a list the form lines up with the rows' words, not their hover fill.
+    inList: { paddingHorizontal: 12 },
+    field: { gap: 6 },
     fb: { flexDirection: "row", gap: 8 },
   });

@@ -1,6 +1,7 @@
-import { useAction } from "convex/react";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@context/convex/_generated/api";
+import type { Id } from "@context/convex/_generated/dataModel";
+import type { GrantRefresh } from "../../agent/consoleGrantCache";
+import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { gatewayOriginFrom } from "../../meetings/gateway";
 import { decodeAgentActivity, type AgentActivityView } from "./agentActivity";
 import { takeAnnouncement } from "../map/live/announce";
@@ -36,7 +37,7 @@ export function useAgentActivity(
    */
   pollMs: number = AGENT_ACTIVITY_POLL_MS,
 ): AgentActivityView | undefined {
-  const mint = useAction(api.functions.agentGrant.mintConsoleGrant);
+  const mint = useConsoleGrant();
   const [view, setView] = useState<{ workspaceId: string; view: AgentActivityView } | null>(null);
   const mintRef = useRef(mint);
   mintRef.current = mint;
@@ -49,7 +50,8 @@ export function useAgentActivity(
     }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let grant: { accessToken: string; expiresAt: number } | null = null;
+    // The grant every other part of the console holds for this workspace, never one of its own.
+    let refresh: GrantRefresh = false;
 
     let inFlight = false;
     // One timer at a time, however the last read was started.
@@ -65,18 +67,18 @@ export function useAgentActivity(
       }
       inFlight = true;
       try {
-        if (grant === null || grant.expiresAt - Date.now() < 60_000) {
-          grant = await mintRef.current({ workspaceId: workspaceId as never });
-        }
+        const { accessToken } = await mintRef.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh);
+        refresh = false;
         // The open note and a finished create or move ride along (`map/live/announce.ts`).
         const told = takeAnnouncement(workspaceId);
         const response = await fetch(new URL(`/agent-activity${told.query}`, origin).toString(), {
-          headers: { authorization: `Bearer ${grant.accessToken}` },
+          headers: { authorization: `Bearer ${accessToken}` },
         }).catch((error: unknown) => {
           told.restore();
           throw error;
         });
         if (!response.ok) told.restore();
+        if (response.status === 401) refresh = { rejected: accessToken };
         if (response.ok && !stopped) {
           setView({ workspaceId, view: decodeAgentActivity(await response.json()) });
         }

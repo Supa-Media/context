@@ -6,10 +6,12 @@
  * when there is no Convex client and the managed-storage offer when there is.
  */
 
-import { View } from "react-native";
-import { useConvex } from "convex/react";
+import { useState } from "react";
+import { useConvex, useQuery } from "convex/react";
+import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { StorageActions } from "../types";
+import { RowButton, SettingsRow } from "../settings/rows/SettingsRow";
 import { StorageChoice } from "./StorageChoice";
 import { VaultImport } from "./VaultImport";
 import { useManagedOffer } from "../../onboarding/useManagedOffer";
@@ -105,14 +107,39 @@ function SettingsStorageChoiceLive({
 /** Existing owners get the same create-only importer after storage is live. */
 export function SettingsVaultImport({ workspaceId }: { workspaceId: string }) {
   const client = useConvex();
-  if (client === undefined) return null;
+  return client === undefined ? null : <VaultImportRow workspaceId={workspaceId as Id<"workspaces">} />;
+}
+
+/** How far an unfinished import got, and whether it is still going. Replacing deletes first, and says so. */
+export function progressLine(job: { status: string; completedFiles: number; totalFiles: number; replacement?: { phase: string; totalObjects: number; deletedObjects: number } }): string {
+  const { replacement } = job;
+  const clearing = replacement !== undefined && replacement.phase !== "uploading";
+  if (clearing && replacement.phase === "counting") return job.status === "paused" ? "Stopped while counting files" : "Counting files";
+  const count = clearing ? `${replacement.deletedObjects} of ${replacement.totalObjects} files deleted` : `${job.completedFiles} of ${job.totalFiles} files`;
+  return job.status === "paused" ? `Stopped at ${count}` : `${count} so far`;
+}
+
+function VaultImportRow({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
+  const job = useQuery(api.functions.files.latestVaultImportJob, { workspaceId });
+  // One under way, or one that stopped partway, says how far it got on the row that opens it.
+  const unfinished = job !== undefined && job !== null && job.status !== "complete";
+  const [open, setOpen] = useState(false);
   return (
-    <View style={{ marginTop: 24 }}>
-      <VaultImport
-        workspaceId={workspaceId as Id<"workspaces">}
-        existingData
-        testIDPrefix="settings-vault"
+    <>
+      <SettingsRow
+        icon="folder"
+        title="Obsidian vault"
+        value={unfinished ? progressLine(job) : "Bring your notes in"}
+        control={
+          <RowButton
+            label={unfinished ? "Open" : "Import"}
+            accessibilityLabel={unfinished ? "Open the vault import" : "Import an Obsidian vault"}
+            onPress={() => setOpen(true)}
+            testID="settings-vault-open"
+          />
+        }
       />
-    </View>
+      <VaultImport workspaceId={workspaceId} open={open} onClose={() => setOpen(false)} testIDPrefix="settings-vault" />
+    </>
   );
 }

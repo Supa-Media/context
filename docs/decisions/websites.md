@@ -357,15 +357,15 @@ anything else. **`/@seyi` alone stays the frozen card on context.lc and asks
 nobody**, because a bare handle is guessable and unbounded; a site's home page
 unfurls as itself at the site's own domain, and its other pages at
 `/@seyi/<page>` too. The two routes are pinned in `httpRoutes.test.ts` with
-their four fields.
+their fields.
 
 The card is the site's, not ours (`lib/siteCardArt.ts`): Paper, the title in
 the site's heading serif, the name in its header sans, no Context mark. It is
 drawn on request and cached at the edge under a version that digests what it
 draws, so a retitled page is a new image URL; nothing is written to the
 bucket. A page whose name or title the card faces cannot draw carries no image
-tags at all, rather than wearing Context's card. Pages cannot pick their own
-image yet, because the public site does not load images.
+tags at all, rather than wearing Context's card. A site can choose its own
+picture with `image:` ([preview-image](./websites/preview-image.md)).
 
 `siteCard.test.ts` fails if a members-only, draft or switched-off page answers,
 if a signed-in request is answered as its member, or if the card draws
@@ -472,7 +472,7 @@ from the list makes Share's link open an app screen. `homeSite.test.ts` reads
 homepage was `app/index.tsx` every page a visitor opened mounted a new copy of
 it: `‹` and Recent stayed dimmed on a phone, and in-tab edits were dropped
 anyway. The homepage is drawn by `app/(home)/_layout.tsx`, which Expo Router
-keeps across its screens' pushes (the way `(app)/console/_layout` keeps the
+keeps across its screens' pushes (the way `(app)/(workspace)/_layout` keeps the
 console); `app/(home)/index.tsx` draws nothing and is only the history entry,
 and `HomeShell` reads the page with `useGlobalSearchParams`. Moving it back
 into the index screen fails `e2e/webkit/homeNavigation.spec.ts`.
@@ -533,9 +533,9 @@ Whoever can Publish chooses what a page embeds, so a leaf named on a page is
 published even when the same picture is also pasted into a private note: the
 leaf is a content hash, which nobody can name without having seen the picture.
 
-**What a simplification costs.** Serving pictures from a URL makes each view a
-request the visitor did not ask for and needs a route that answers for leaves;
-one that answered for any leaf would publish every picture in the store.
+**What a simplification costs.** A route that answered for any leaf would
+publish every picture in the store, so a large picture's own address
+([picture-addresses](./websites/picture-addresses.md)) never names one.
 `apps/convex/__tests__/websiteImages.test.ts`,
 `apps/mobile/__tests__/websiteImages.test.ts` and
 `infra/router/src/homeSite.test.ts` fail if a leaf the page does not embed, one

@@ -45,7 +45,7 @@ export async function sharePreviewHandler(
 ): Promise<Response> {
   const body = await readJsonBody(request);
   const token = body === null ? null : stringField(body, "token");
-  if (token === null) return json({ title: null, openToAnyone: false, cover: null });
+  if (token === null) return json({ title: null, openToAnyone: false, cover: null, card: null });
 
   const result = await ctx.runQuery(api.functions.shares.previewTitleForToken, {
     token,
@@ -55,7 +55,7 @@ export async function sharePreviewHandler(
   // nobody looked at — which is why `structure.test.ts` pins this handler's
   // fields by name and refuses one.
   // `cover`: a linked page's cover version (`lib/shares/pageCover.ts`), `null` otherwise.
-  return json({ title: result.title, openToAnyone: result.openToAnyone, cover: "cover" in result ? (result.cover ?? null) : null });
+  return json({ title: result.title, openToAnyone: result.openToAnyone, cover: "cover" in result ? (result.cover ?? null) : null, card: "card" in result ? (result.card ?? null) : null });
 }
 
 /**
@@ -133,7 +133,7 @@ export async function shareNotePreviewHandler(
   const slug = body === null ? null : stringField(body, "slug");
   const path = body === null ? null : stringField(body, "path");
   if (slug === null || path === null) {
-    return json({ title: null, cardToken: null, children: [], cover: null });
+    return json({ title: null, cardToken: null, children: [], cover: null, card: null });
   }
 
   const result = await ctx.runQuery(api.functions.shares.previewForNote, {
@@ -149,5 +149,7 @@ export async function shareNotePreviewHandler(
     children: result.children,
     // A linked page's cover version (`lib/shares/pageCover.ts`), `null` otherwise.
     cover: "cover" in result ? (result.cover ?? null) : null,
+    // The picture's name (`shareCardName`), one of a fixed set the edge holds.
+    card: "card" in result ? (result.card ?? null) : null,
   });
 }

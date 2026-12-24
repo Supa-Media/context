@@ -206,7 +206,7 @@ export function GmailDoneView({
                   label="Add another Gmail"
                   variant="decision"
                   disabled={adding || !canAdd}
-                  leading={adding ? <ActivityIndicator color={colors.text} size="small" /> : <Icon name="plus" size={16} color={colors.text} />}
+                  leading={adding ? <ActivityIndicator color={colors.text} size="small" /> : <Icon name="plus" size={16} />}
                   onPress={onAddAnother}
                   testID="gmail-done-another"
                 />

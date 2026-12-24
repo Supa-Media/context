@@ -86,6 +86,7 @@ jobs:
         working-directory: apps/mobile
         env:
           EXPO_PUBLIC_CODE_SPLIT: "1"
+          EXPO_WEB_VENDOR_CHUNK: "1"
           EXPO_PUBLIC_CONVEX_URL: "https://web-budget.invalid"
         run: pnpm exec expo export --platform web --output-dir web-budget
 

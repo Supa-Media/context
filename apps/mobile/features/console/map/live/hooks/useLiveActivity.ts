@@ -1,12 +1,11 @@
-import { useAction } from "convex/react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@context/convex/_generated/api";
+import { useEffect, useMemo, useState } from "react";
 import { gatewayOriginFrom } from "../../../../meetings/gateway";
 import type { AgentActivityView } from "../../../agents/agentActivity";
 import { actorsFromActivity, eventsFromActivity, mergeEvents } from "../convert";
 import type { MapActor } from "../engine";
 import { createActivityPoller, MAP_POLL_MS, type ActivityPoller } from "../livePoller";
 import type { MapEvent } from "../types";
+import { useMapGateway } from "./useMapGateway";
 
 /** How much live history the map keeps: enough for "4 min ago", and no more. */
 const KEEP_MS = 30 * 60_000;
@@ -27,9 +26,7 @@ const EMPTY: LiveActivity = { actors: [], events: [], views: new Map() };
  * replay, and asks every workspace again at once when the tab comes back.
  */
 export function useLiveActivity(workspaceIds: readonly string[], endpoint: string | null, enabled: boolean): LiveActivity {
-  const mint = useAction(api.functions.agentGrant.mintConsoleGrant);
-  const mintRef = useRef(mint);
-  mintRef.current = mint;
+  const gateway = useMapGateway();
   const [state, setState] = useState<{ views: Map<string, { view: AgentActivityView; at: number }>; events: MapEvent[] }>(
     () => ({ views: new Map(), events: [] }),
   );
@@ -43,11 +40,7 @@ export function useLiveActivity(workspaceIds: readonly string[], endpoint: strin
     const pollers: ActivityPoller[] = workspaceIds.map((workspaceId) =>
       createActivityPoller(workspaceId, {
         origin,
-        mint: async (id) => await mintRef.current({ workspaceId: id as never }),
-        fetchJson: async (url, token) => {
-          const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
-          return response.ok ? ((await response.json()) as unknown) : null;
-        },
+        ...gateway,
         hidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
         now: () => Date.now(),
         setTimer: (fn, ms) => setTimeout(fn, ms),

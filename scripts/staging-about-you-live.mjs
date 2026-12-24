@@ -5,7 +5,7 @@
  * in a synthetic environment with a fake number, not a real one.
  *
  * Runs from `.github/workflows/about-you-staging.yml` (manual, main only). Each scenario takes its own fresh
- * fictional 555-01XX number, sets it up with the fixed name-first exchange (`staging-text-signup-live.mjs`), waits
+ * fictional 555-01XX number, sets it up by text (`staging-text-signup-live.mjs`), waits
  * for the notes-ready text, and then answers as one kind of new person:
  *
  *   - typed:   types what they do and one thing for this week;
@@ -32,7 +32,7 @@
  * Staging (`stagingGuard`), or a pull request's preview with `APP_ENV=preview` (`previewTarget`, from
  * `.github/workflows/about-you-preview.yml`). Since tex#445 (2026-12-05) staging Tex runs on production Context and
  * answers only the staff test persona, so a never-seen number can no longer be set up there; a preview has its own
- * Convex deployment, runs name-first setup by default (`lib/textSetup/nameFirst.ts`) and its own texts simulator.
+ * Convex deployment, asks the about-you before Gmail by default (`lib/textSetup/nameFirst.ts`) and its own texts simulator.
  * Prints scenario names, step codes, counts and timings; never an account id, a key, a link, a code or anybody's
  * words. The accounts it makes stay on that synthetic deployment under their fictional numbers.
  */

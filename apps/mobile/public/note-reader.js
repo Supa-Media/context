@@ -5,13 +5,14 @@
   at a note's console address (`infra/router/src/noteReader.ts`). With a
   signed-in session on this device, it reads the note through the gateway
   exactly as the app does (`features/console/files/gatewayNoteRead.ts`) and
-  draws it over the ground. The app takes over from `window.__noteReader` and
-  the `note-reader:ready` event, and removes the element once its own editor
+  draws it over the ground: first the app's own bars, at once, then the words
+  (`note-reader-page.js`, `note-reader-text.js`), each where the app will put
+  it. The app takes over from `window.__noteReader` and the
+  `note-reader:ready` event, and removes the element once its own editor
   shows the note. Any failure, or eight seconds with nothing shown, removes the
   element and leaves the app to open the note as it always has.
 
-  The grant is held in memory only: never stored, never logged. Every piece of
-  the note is escaped; no HTML in a note reaches the page.
+  The grant is held in memory only: never stored, never logged.
 
   Plain, dependency-free and not built: a file served as it is written.
   `infra/router/src/noteReaderScript.test.ts` runs its pure parts.
@@ -21,7 +22,15 @@
   "use strict";
 
   var DEADLINE_MS = 8000;
-  // A shown note never outstays the app: if the app has not taken over by then, it goes anyway.
+  // Bars with no words to come wait this long for the app's own.
+  var FRAME_WAIT_MS = 10000;
+  // The app's own bars come with grey lines and no note bar while it reads the note. The reader's stay over those, for
+  // at most this long, and go once nothing has been loading for a moment. An editor that shows the note takes them
+  // away itself (`noteReaderHandoff.ts`).
+  var LOADING_MAX_MS = 6000;
+  var REST_MS = 800;
+  // A shown note never outstays the app: once the app's bars are there and it has not taken over by then, it goes
+  // anyway. On a load so slow that they are not, it waits as long again rather than leaving a blank page.
   var SHOWN_MAX_MS = 20000;
   var JWT_KEY = "__convexAuthJWT";
   // `@convex-dev/auth` keeps the refresh token beside the JWT, and takes a browser lock of this same name around
@@ -100,120 +109,6 @@
     return out;
   }
 
-  function escapeHtml(text) {
-    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  }
-
-  /** A link target allowed through: http(s), mailto, or a relative address with no scheme. */
-  function safeHref(href) {
-    var h = String(href).trim();
-    // A control character before a scheme is dropped by the browser, so `\u0001javascript:` would run.
-    // eslint-disable-next-line no-control-regex -- a placeholder and a guard, never a note's own text
-    if (/[\u0000-\u001f\u007f]/.test(h)) return null;
-    if (/^(https?:|mailto:)/i.test(h)) return h;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(h) || /^\/\//.test(h)) return null;
-    return h;
-  }
-
-  /** Inline Markdown, escaped first: code and links are set aside so no later rule reaches inside them. */
-  function inline(raw) {
-    var held = [];
-    function hold(html) {
-      held.push(html);
-      return "\u0000" + (held.length - 1) + "\u0000";
-    }
-    // eslint-disable-next-line no-control-regex -- a placeholder and a guard, never a note's own text
-    var text = String(raw).replace(/\u0000/g, "");
-    text = text.replace(/`([^`]+)`/g, function (_, code) { return hold("<code>" + escapeHtml(code) + "</code>"); });
-    text = text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, function (_, target, label) {
-      return hold('<span class="nr-wiki">' + escapeHtml(label || target) + "</span>");
-    });
-    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (_, label, href) {
-      var safe = safeHref(href);
-      return hold(safe === null ? escapeHtml(label) : '<a href="' + escapeHtml(safe) + '" rel="noopener noreferrer" target="_blank">' + escapeHtml(label) + "</a>");
-    });
-    text = escapeHtml(text);
-    text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
-    text = text.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/(^|[^\w])_([^_\s][^_]*)_(?!\w)/g, "$1<em>$2</em>");
-    text = text.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-    // eslint-disable-next-line no-control-regex -- a placeholder and a guard, never a note's own text
-    return text.replace(/\u0000(\d+)\u0000/g, function (_, i) { return held[Number(i)]; });
-  }
-
-  /** The note's Markdown without its front matter. */
-  function withoutFrontMatter(markdown) {
-    var text = String(markdown).replace(/\r\n/g, "\n");
-    if (text.indexOf("---\n") !== 0) return text;
-    var end = text.indexOf("\n---", 4);
-    if (end === -1) return text;
-    var after = text.indexOf("\n", end + 4);
-    return after === -1 ? "" : text.slice(after + 1);
-  }
-
-  var BLOCK_START = /^(#{1,6}\s|```|~~~|>|\s*[-*+]\s|\s*\d+[.)]\s|(-{3,}|\*{3,}|_{3,})\s*$)/;
-
-  /** A small, safe Markdown to HTML: everything escaped, no raw HTML through. */
-  function markdownToHtml(markdown) {
-    var lines = withoutFrontMatter(markdown).split("\n");
-    var out = [];
-    var i = 0;
-    while (i < lines.length) {
-      var line = lines[i];
-      if (line.trim() === "") { i += 1; continue; }
-      var fence = /^(```|~~~)/.exec(line);
-      if (fence) {
-        var code = [];
-        i += 1;
-        while (i < lines.length && lines[i].indexOf(fence[1]) !== 0) { code.push(lines[i]); i += 1; }
-        i += 1;
-        out.push("<pre><code>" + escapeHtml(code.join("\n")) + "</code></pre>");
-        continue;
-      }
-      var heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
-      if (heading) {
-        var level = heading[1].length;
-        out.push("<h" + level + ">" + inline(heading[2]) + "</h" + level + ">");
-        i += 1;
-        continue;
-      }
-      if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out.push("<hr>"); i += 1; continue; }
-      if (/^>/.test(line)) {
-        var quote = [];
-        while (i < lines.length && /^>/.test(lines[i])) { quote.push(lines[i].replace(/^>\s?/, "")); i += 1; }
-        out.push("<blockquote>" + markdownToHtml(quote.join("\n")) + "</blockquote>");
-        continue;
-      }
-      var listKind = /^\s*[-*+]\s/.test(line) ? "ul" : /^\s*\d+[.)]\s/.test(line) ? "ol" : null;
-      if (listKind) {
-        var marker = listKind === "ul" ? /^\s*[-*+]\s+/ : /^\s*\d+[.)]\s+/;
-        var items = [];
-        while (i < lines.length && marker.test(lines[i])) {
-          var item = lines[i].replace(marker, "");
-          var task = /^\[([ xX])\]\s+/.exec(item);
-          items.push(
-            task
-              ? '<li class="nr-task"><span class="nr-box">' + (task[1] === " " ? "\u2610" : "\u2611") + "</span> " + inline(item.slice(task[0].length)) + "</li>"
-              : "<li>" + inline(item) + "</li>",
-          );
-          i += 1;
-        }
-        out.push("<" + listKind + ">" + items.join("") + "</" + listKind + ">");
-        continue;
-      }
-      var para = [];
-      while (i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !BLOCK_START.test(lines[i]))) { para.push(lines[i]); i += 1; }
-      out.push("<p>" + inline(para.join(" ")) + "</p>");
-    }
-    return out.join("\n");
-  }
-
-  /** The title the page shows: the file's name without its extension. */
-  function titleFor(path) {
-    var name = String(path).split("/").pop() || "";
-    var dot = name.lastIndexOf(".");
-    return dot > 0 ? name.slice(0, dot) : name;
-  }
-
   var api = {
     parseAddress: parseAddress,
     jwtKey: jwtKey,
@@ -222,9 +117,6 @@
     usableJwt: usableJwt,
     noteReadUrl: noteReadUrl,
     readNoteAnswer: readNoteAnswer,
-    escapeHtml: escapeHtml,
-    markdownToHtml: markdownToHtml,
-    titleFor: titleFor,
   };
   if (typeof module === "object" && module && module.exports) {
     module.exports = api;
@@ -234,12 +126,20 @@
   // ─── In the page ──────────────────────────────────────────────────────────
 
   var el = document.getElementById("note-reader");
+  var page = window.__noteReaderPage;
+  var text = window.__noteReaderText;
+  // `mail-ahead.js` signs in exactly as this does, on a page with no note to read.
+  window.__readerSession = { signedIn: signedIn, convex: convex, post: post };
   if (!el) return;
   var done = false;
   var abort = typeof AbortController === "function" ? new AbortController() : null;
 
   var startedAt = Date.now();
+  /** This page's console, in letters, digits and dashes: the app takes it over with the grant (`useConsoleGrant.ts`). */
+  var instanceId = "reader-" + startedAt.toString(36) + "-" + Math.random().toString(36).slice(2);
   var renewed = false;
+  var barred = false;
+  var openedAt = window.location.pathname;
 
   /*
     Why the reader stopped, as one fixed word, for the app to count (`noteReaderHandoff.ts`): never an address, a
@@ -264,7 +164,24 @@
     done = true;
     outcome(typeof word === "string" ? word : "late");
     if (abort) abort.abort();
-    if (el.parentNode) el.parentNode.removeChild(el);
+    leave(word === "no-sign-in" ? 0 : FRAME_WAIT_MS);
+  }
+
+  /*
+    Bars already on the screen stay until the app's own are there, rather than going out and coming back. Somebody
+    with no session, or whom the app has sent to another page, is let through at once, and nothing waits past the limit.
+  */
+  function leave(waitMs, restMs) {
+    var rest = 0;
+    if (barred && waitMs > 0 && document.querySelector('[data-testid="app-frame"]')) {
+      rest = document.querySelector('[data-testid="note-loading"]') ? 0 : (restMs || 0) + 50;
+      waitMs = Math.min(waitMs, LOADING_MAX_MS);
+    }
+    if (!barred || waitMs <= 0 || window.location.pathname !== openedAt || rest >= REST_MS) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      return;
+    }
+    setTimeout(function () { leave(waitMs - 50, rest); }, 50);
   }
 
   var deadline = setTimeout(function () { giveUp("late"); }, DEADLINE_MS);
@@ -288,44 +205,6 @@
       if (answer.status !== 200 || !answer.body || answer.body.status !== "success") throw new Error("control plane");
       return answer.body.value;
     });
-  }
-
-  function stylesheet() {
-    var ground = document.getElementById("context-ground");
-    var style = document.createElement("style");
-    if (ground && ground.nonce) style.nonce = ground.nonce;
-    style.textContent =
-      "#note-reader{position:fixed;inset:0;z-index:2147483000;overflow:auto;-webkit-overflow-scrolling:touch;" +
-      "background:#FBF8F1;color:#1A1714;font-family:Libron,ui-serif,Georgia,serif;font-size:16px;line-height:24px}" +
-      "html[data-appearance=dark] #note-reader{background:#1C1A17;color:#EDE8E0}" +
-      "@media (prefers-color-scheme:dark){html:not([data-appearance=light]) #note-reader{background:#1C1A17;color:#EDE8E0}}" +
-      "#note-reader .nr-page{max-width:40em;margin:0 auto;padding:14px 16px 32px}" +
-      "@media (max-width:879.98px) and (pointer:coarse){#note-reader .nr-page{padding:8px 24px 32px;line-height:1.5}#note-reader .nr-title{font-size:28px}}" +
-      "#note-reader .nr-title{font-size:32px;line-height:1.2;letter-spacing:-0.015em;font-weight:600;margin:16px 0 12px}" +
-      "#note-reader h1{font-size:1.6em}#note-reader h2{font-size:1.35em}#note-reader h3{font-size:1.15em}" +
-      "#note-reader h1,#note-reader h2,#note-reader h3,#note-reader h4,#note-reader h5,#note-reader h6{line-height:1.3;font-weight:600;margin:1.2em 0 .4em}" +
-      "#note-reader p,#note-reader ul,#note-reader ol,#note-reader blockquote,#note-reader pre{margin:0 0 .75em}" +
-      "#note-reader ul,#note-reader ol{padding-left:1.4em}#note-reader li.nr-task{list-style:none;margin-left:-1.4em}" +
-      "#note-reader a{color:#2A45CF}html[data-appearance=dark] #note-reader a{color:#8A9BF2}" +
-      "@media (prefers-color-scheme:dark){html:not([data-appearance=light]) #note-reader a{color:#8A9BF2}}" +
-      "#note-reader code,#note-reader pre{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.875em}" +
-      "#note-reader pre{overflow-x:auto;padding:12px;border-radius:6px;background:rgba(127,127,127,.1)}" +
-      "#note-reader blockquote{border-left:3px solid rgba(127,127,127,.35);padding-left:12px;opacity:.85}" +
-      "#note-reader hr{border:0;border-top:1px solid rgba(127,127,127,.3);margin:1.5em 0}";
-    return style;
-  }
-
-  function show(address, read) {
-    var body = markdownToHtml(read.text);
-    var startsWithTitle = /^<h1>/.test(body);
-    el.innerHTML =
-      '<article class="nr-page" aria-label="' + escapeHtml(titleFor(read.path)) + '">' +
-      (startsWithTitle ? "" : '<h1 class="nr-title">' + escapeHtml(titleFor(read.path)) + "</h1>") +
-      body.replace(/^<h1>/, '<h1 class="nr-title">') +
-      "</article>";
-    el.insertBefore(stylesheet(), el.firstChild);
-    el.removeAttribute("hidden");
-    el.setAttribute("data-state", "shown");
   }
 
   function stored(key) {
@@ -371,6 +250,12 @@
     var convexUrl = el.getAttribute("data-convex-url");
     var readUrl = address && noteReadUrl(el.getAttribute("data-mcp-endpoint") || "", address.slug);
     if (!address || !convexUrl || !readUrl) return giveUp("no-address");
+    // The bars go up at once for somebody who has a session here, usable or not yet renewed; nobody else sees them.
+    address.kind = el.getAttribute("data-kind");
+    if (stored(jwtKey(convexUrl)) || stored(refreshKey(convexUrl))) {
+      page.drawFrame(el, address, window, text);
+      barred = true;
+    }
     var jwt = await signedIn(convexUrl);
     if (!jwt) return giveUp("no-sign-in");
 
@@ -379,22 +264,25 @@
       ? workspaces.filter(function (w) { return w && w.slug === address.slug && typeof w.workspaceId === "string"; })[0]
       : null;
     if (!workspace) return giveUp("no-workspace");
-    var grant = await convex(convexUrl, "action", "functions/agentGrant:mintConsoleGrant", { workspaceId: workspace.workspaceId }, jwt);
+    page.setRole(el, workspace.role);
+    // Named, as each console's is: a grant minted with no instance is cancelled by the next one with none, and the app
+    // asks for one (its activity poll) while this read is still out.
+    var mint = { workspaceId: workspace.workspaceId, consoleInstanceId: instanceId };
+    var grant = await convex(convexUrl, "action", "functions/agentGrant:mintConsoleGrant", mint, jwt);
     if (!grant || typeof grant.accessToken !== "string" || grant.accessToken === "") return giveUp("no-grant");
 
     var answer = await post(readUrl, { path: address.path }, grant.accessToken);
     var read = answer.status === 200 ? readNoteAnswer(answer.body) : null;
     if (!read || read.encrypted || done || !el.isConnected) return giveUp("no-read");
 
-    show(address, read);
+    page.drawNote(el, read, text);
+    el.setAttribute("data-state", "shown");
     done = true;
     outcome("shown");
     clearTimeout(deadline);
-    window.__noteReader = { slug: address.slug, path: address.path, workspaceId: workspace.workspaceId, read: read, grant: grant };
+    window.__noteReader = { slug: address.slug, path: address.path, workspaceId: workspace.workspaceId, read: read, grant: grant, consoleInstanceId: instanceId };
     window.dispatchEvent(new Event("note-reader:ready"));
-    setTimeout(function () {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    }, SHOWN_MAX_MS);
+    setTimeout(function () { leave(SHOWN_MAX_MS); }, SHOWN_MAX_MS);
   }
 
   // The reason is dropped: an error here can carry an address or a token.

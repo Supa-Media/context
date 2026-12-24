@@ -1,3 +1,4 @@
+import { errorWords } from "../../console/files/browser/errorWords";
 import { nextRecorderState } from "@context/meetings/recorder";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import type { DesktopBridge, DesktopCapabilities } from "@context/desktop-bridge";
@@ -342,5 +343,5 @@ function requireSessionId(options: CaptureOptions | undefined): string {
 
 /** The shell's own sentence when it wrote one, ours otherwise. */
 function messageOf(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
+  return errorWords(error, fallback);
 }

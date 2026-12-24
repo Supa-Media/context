@@ -27,7 +27,7 @@ import {
   sealedCovers,
   visibilityOf,
 } from "../privacy/engine.js";
-import { parsedRules } from "./serve.js";
+import { parsedRules } from "./parsedRules.js";
 import {
   compareListingEntries,
   folderJobs,

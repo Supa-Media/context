@@ -11,7 +11,7 @@
  *    did. A ready event that lands after that is ignored: the app's own read is already on its way.
  *  - **The grant is seeded once,** in memory, into the console's grant cache for the same workspace, so the app does
  *    not mint a second one straight away. It is never stored and never logged.
- *  - **The overlay goes** when the app's editor shows a note, when the app opens a note other than the reader's, or
+ *  - **The overlay goes** when the app's editor shows a note (at the line the person had scrolled it to, `handOver`), when the app opens a note other than the reader's, or
  *    `NOTE_READER_BACKSTOP_MS` after the hand-off is installed, whichever comes first.
  *
  * Pure apart from the host it is given; `noteReaderHandoff()` is the one bound to the page.
@@ -44,6 +44,10 @@ export function noteReaderOutcome(value: unknown): NoteReaderOutcome | null {
   const took = typeof ms === "number" && Number.isFinite(ms) && ms >= 0 ? Math.min(Math.round(ms), 60_000) : 0;
   return { outcome: word, ms: took, renewed: renewed === true };
 }
+/** What scrolls in the reader, and in the app: a phone's page, else the editor itself. */
+const NOTE_READER_SCROLLER = ".nr-scroll";
+const APP_SCROLLERS = ['[data-testid="note-scroll"]', ".cm-scroller"] as const;
+const HAND_OVER_FRAMES = 60;
 /** However the app's open goes, the overlay never outstays this. */
 export const NOTE_READER_BACKSTOP_MS = 10_000;
 
@@ -62,7 +66,11 @@ export interface NoteReaderValue {
 export interface NoteReaderHost {
   __noteReader?: unknown;
   __noteReaderOutcome?: unknown;
-  document?: { getElementById(id: string): { remove(): void } | null };
+  document?: {
+    getElementById(id: string): { remove(): void; querySelector?(selector: string): { scrollTop: number } | null } | null;
+    querySelector?(selector: string): { scrollTop: number; scrollHeight: number; clientHeight: number } | null;
+  };
+  requestAnimationFrame?(fn: () => void): unknown;
   addEventListener?(type: string, listener: () => void): void;
   setTimeout(fn: () => void, ms: number): unknown;
 }
@@ -103,8 +111,12 @@ export interface NoteReaderHandoff {
   takeGrant(workspaceId: string): { grant: ConsoleGrant; consoleInstanceId?: string } | null;
   /** The console instance the reader minted for, without taking anything. */
   instanceId(): string | undefined;
+  /** Signed out: hold nothing the reader left. */
+  forget(): void;
   /** Take the overlay away. Safe to call any number of times. */
   dismiss(): void;
+  /** The app's editor shows the note: take the overlay away, with the note scrolled to where the person had read to. */
+  handOver(): void;
 }
 
 export function createNoteReaderHandoff(
@@ -148,6 +160,27 @@ export function createNoteReaderHandoff(
     host.document?.getElementById(NOTE_READER_OVERLAY_ID)?.remove();
   };
 
+  /*
+    The app's editor is here. A person who has scrolled the reader is kept at their line: the overlay waits, for a
+    second at the most, until the app's scroller is tall enough to stand where theirs does.
+  */
+  let handing = false;
+  const handOver = (): void => {
+    if (handing) return;
+    const overlay = host.document?.getElementById(NOTE_READER_OVERLAY_ID) ?? null;
+    const at = overlay?.querySelector?.(NOTE_READER_SCROLLER)?.scrollTop ?? 0;
+    if (at <= 0 || host.requestAnimationFrame === undefined) return dismiss();
+    handing = true;
+    let frames = 0;
+    const settle = (): void => {
+      const scroller = APP_SCROLLERS.map((selector) => host.document?.querySelector?.(selector) ?? null).find((each) => each !== null) ?? null;
+      if (scroller !== null && scroller.scrollHeight - scroller.clientHeight >= at) scroller.scrollTop = at;
+      else if (frames++ < HAND_OVER_FRAMES) return void host.requestAnimationFrame!(settle);
+      dismiss();
+    };
+    settle();
+  };
+
   // Once the app has opened a note the read is too late and dropped; the grant may still save a mint.
   host.addEventListener?.(NOTE_READER_READY_EVENT, collect);
   host.addEventListener?.(NOTE_READER_OUTCOME_EVENT, reportOutcome);
@@ -180,11 +213,20 @@ export function createNoteReaderHandoff(
       if (grant === null && !grantTaken) collect();
       return grant?.consoleInstanceId;
     },
+    forget() {
+      // What the reader left on the page goes with what was already collected.
+      collect();
+      readClosed = true;
+      read = null;
+      grant = null;
+      grantTaken = true;
+    },
     dismiss,
+    handOver,
   };
 }
 
-const inert: NoteReaderHandoff = { takeRead: () => null, takeGrant: () => null, instanceId: () => undefined, dismiss: () => {} };
+const inert: NoteReaderHandoff = { takeRead: () => null, takeGrant: () => null, instanceId: () => undefined, forget: () => {}, dismiss: () => {}, handOver: () => {} };
 let bound: NoteReaderHandoff | null = null;
 
 /** The hand-off for this page: a no-op off the web, installed (backstop timer, ready listener) on first use. */

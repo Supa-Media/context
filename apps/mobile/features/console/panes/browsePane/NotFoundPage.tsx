@@ -20,7 +20,6 @@ export function NotFoundPage({
   compact,
   nav,
   onNavigate,
-  pathBar,
   notices,
 }: {
   path: string;
@@ -30,7 +29,6 @@ export function NotFoundPage({
   compact: boolean;
   nav: ReturnType<typeof useConsoleNav>;
   onNavigate?: BrowsePaneProps["onNavigate"];
-  pathBar?: ReactNode;
   notices?: ReactNode;
 }) {
   return (
@@ -40,12 +38,10 @@ export function NotFoundPage({
       rootLabel={contextLabel}
       listings={files.listings}
       ensureListing={files.ensureListing}
-      compact={compact}
       // The root is Home, not a selection of "".
       onOpen={(to) => (to === "" ? files.deselect() : files.select(to))}
       onSearch={onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, slug === undefined ? [] : [slug]))}
       onBack={!compact && nav?.canBack === true ? nav.back : undefined}
-      pathBar={pathBar}
       notices={notices}
     />
   );

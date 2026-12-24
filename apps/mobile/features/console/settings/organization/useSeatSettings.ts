@@ -8,6 +8,7 @@
  * dropping assistant powers left with a vacant end; nobody else changes the grants.
  */
 
+import { errorWords } from "../../files/browser/errorWords";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
@@ -148,7 +149,7 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
         setCard(nextCard);
         if (said) setError(said);
       } catch (issue) {
-        if (live.current) setError(issue instanceof Error ? issue.message : "The workspace couldn’t complete this change.");
+        if (live.current) setError(errorWords(issue, "The workspace couldn’t complete this change."));
       } finally {
         pending.current = false;
         if (live.current) setBusy(false);

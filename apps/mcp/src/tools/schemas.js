@@ -33,6 +33,8 @@ import { texLineToolDefinitions } from "./schemas/texLine.js";
 import { fillDatesToolDefinitions } from "./schemas/fillDates.js";
 import { projectIdsToolDefinitions } from "./schemas/projectIds.js";
 import { mailArchiveToolDefinitions } from "./schemas/mailArchive.js";
+import { asksToolDefinitions } from "./schemas/asks.js";
+import { mailPinsToolDefinitions } from "./schemas/mailPins.js";
 import { dataSyncToolDefinitions } from "./schemas/dataSync.js";
 import { areaToolDefinitions } from "./schemas/areas.js";
 import { deviceToolDefinitions } from "./schemas/devices.js";
@@ -67,6 +69,8 @@ export function baseToolDefinitions() {
     ...projectIdsToolDefinitions(),
     projectAuthorityDefinition,
     ...mailArchiveToolDefinitions(),
+    ...asksToolDefinitions(),
+    ...mailPinsToolDefinitions(),
     ...dataSyncToolDefinitions(),
     ...areaToolDefinitions(),
     ...deviceToolDefinitions(),

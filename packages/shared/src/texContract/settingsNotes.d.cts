@@ -20,7 +20,7 @@ export declare function splitNote(text: unknown): { front: string[] | null; body
 export declare function joinNote(front: string[] | null, body: string): string;
 export declare function setKey(front: string[], key: string, value: string | null): string[];
 export declare function withFrontKey(text: string, key: string, value: string | null): string;
-export declare function readCheckinSettings(call: Call): Promise<{ looksAt: string[]; paused: boolean; quietHours?: string }>;
+export declare function readCheckinSettings(call: Call): Promise<{ looksAt: string[]; paused: boolean; quietHours?: string; times?: number[] }>;
 export declare function readSwitches(call: Call): Promise<{ housekeeping: boolean; dreams: boolean }>;
 export declare function switchSet(call: Call, name: string, on: boolean): Promise<Done>;
 export declare function frontSet(call: Call, path: string, key: string, value: string | null): Promise<Done>;

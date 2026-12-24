@@ -191,7 +191,7 @@ describe("boards 02, 02b and 02c", () => {
     },
   });
   const dialog = (extra: Record<string, unknown>) =>
-    h(ConnectSourceDialog, { dataFolder: "data", taken: new Set<string>(), sheet: false, onMake: async () => null, onMakeUrl: async () => null, onConnectApp: async () => null, sources: [], onClose: () => {}, ...extra });
+    h(ConnectSourceDialog, { dataFolder: "data", taken: new Set<string>(), onMake: async () => null, onMakeUrl: async () => null, onConnectApp: async () => null, sources: [], onClose: () => {}, ...extra });
 
   test("only an owner on the web sees GitHub; its form shows the three datasets, then the picker starts syncing the pick", async () => {
     await mount(dialog({}));
@@ -201,10 +201,10 @@ describe("boards 02, 02b and 02c", () => {
     await mount(dialog({ github: flow(picked) }));
     await press("connect-app-github");
     for (const dataset of ["pull-requests", "deploys", "workflow-runs"]) expect(find(`github-set-${dataset}`)).not.toBeNull();
-    expect(document.body.textContent).toContain("Can't change code, settings or secrets");
+    expect(document.body.textContent).toContain("Read-only, every hour");
     await press("connect-github-make");
     // Just connected: the first sync is still to come, so the picker says so.
-    expect(document.body.textContent).toContain("Syncing for the first time… then every hour");
+    expect(document.body.textContent).toContain("Syncing for the first time, then every hour");
     expect(find("github-repos")?.textContent).toContain("supa/site");
     expect(find("github-repo-supa/app")?.getAttribute("aria-checked")).toBe("true");
     expect(find("github-repo-supa/site")?.getAttribute("aria-checked")).toBe("false");

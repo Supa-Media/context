@@ -134,15 +134,13 @@ describe("previewFor: only the marketing routes get their own card", () => {
 
   it("/login and /login/ are one route", () => {
     expect(previewFor("/login/")).toBe(previewFor("/login"));
-    expect(previewFor("/login").title).toBe("Sign in — Context");
+    expect(previewFor("/login").title).toBe("Sign in to Context");
   });
 
   it.each([
     "/@alice",
     "/@alice/1-projects/roadmap.md",
     "/w/acme",
-    "/console",
-    "/console/storage",
     "/share/abc123",
     "/totally-made-up",
     "/does/not/exist/at/all",
@@ -271,13 +269,14 @@ describe("renderPreviewHtml: the tags crawlers actually read", () => {
     expect(meta(html, "property", "og:image:alt")).toHaveLength(1);
   });
 
-  it("uses the same card on every route", () => {
-    // The image must not vary by slug either — a per-workspace card would leak
+  it("shows the product picture on the homepage and no picture on a link that only opens something", () => {
+    // An image must not vary by slug either — a per-workspace card would leak
     // through the picture what the text is careful not to say.
-    const images = ["/", "/login", "/@alice", "/nope"].map(
-      (p) => meta(previewHtml(p), "property", "og:image")[0],
-    );
-    expect(new Set(images).size).toBe(1);
+    expect(meta(html, "property", "og:image")).toEqual(["https://context.lc/og/card.png"]);
+    for (const path of ["/login", "/@alice", "/nope", "/console/@alice"]) {
+      expect(previewHtml(path)).not.toContain("og:image");
+      expect(meta(previewHtml(path), "name", "twitter:card")).toEqual(["summary"]);
+    }
   });
 
   it("is a complete, well-formed document", () => {

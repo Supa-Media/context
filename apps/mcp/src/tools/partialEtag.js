@@ -20,7 +20,7 @@
  * far under the character bar), unless it says `replace: "whole"`.
  */
 
-import { noteStructure } from "../notes/sections.js";
+import { noteStructure, ownLines } from "../notes/sections.js";
 
 export const PARTIAL_ETAG_SUFFIX = ";part";
 
@@ -122,14 +122,11 @@ export function takePartialEtags(name, args) {
 }
 
 /**
- * How many lines of `text` have something on them, above its machine blocks (comments, mail): a whole save that
+ * How many lines of `text` have something on them, outside its machine blocks (comments, mail): a whole save that
  * leaves those out keeps them (`notes/write.js`), so they are never lines it would remove.
  */
 function wordLines(text) {
-  const { lines, machineStart } = noteStructure(text);
-  let count = 0;
-  for (const line of machineStart === null ? lines : lines.slice(0, machineStart - 1)) if (line.trim() !== "") count++;
-  return count;
+  return ownLines(noteStructure(text)).filter((line) => line.trim() !== "").length;
 }
 
 const FIXES =

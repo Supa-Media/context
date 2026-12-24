@@ -6,7 +6,8 @@
  *
  * Dropping the `sees` check fails "a note the reader cannot open is left out". Offering "On it" on a team row fails
  * "team: ... never theirs to claim". Answering the reader's own id instead of "you" fails "yours: ..." and "a bound
- * bot's inbox". Dropping the overdue rank fails "overdue first".
+ * bot's inbox". Dropping the overdue rank fails "overdue first". Paging from the start each time (`after` ignored) fails
+ * "past 200, the rest come with next".
  */
 
 import assert from "node:assert/strict";
@@ -171,4 +172,51 @@ test("project_authority takes owed (a read) and claim (a write, with an id)", ()
   assert.equal(validateArguments(authoritySchema, { action: "claim", id: "mail:n:t:x" }), null);
   assert.equal(readsProjectAuthority({ action: "owed" }), true);
   assert.equal(readsProjectAuthority({ action: "claim" }), false);
+});
+
+test("a position review is a row of its own: its rv- id, its topic, owed by position, and gone once decided", async () => {
+  const { positionReviews } = await import("../src/workspaceStore/positionReviews.js");
+  const w = world();
+  const reviews = positionReviews(w.sql);
+  // Planner (pos-2) asks the Chief (pos-1, the reader) to review; a second review owed by Designer is the team's.
+  assert.equal(reviews.request({ actors: ["planner"], as: "pos-2", id: "rv-plan", topic: "Release checklist", revision: 4, require: [{ position: "pos-1" }], holds: ["finance"], at: NOW - 20 * MIN }).ok, true);
+  assert.equal(reviews.request({ actors: ["planner"], as: "pos-2", id: "rv-copy", topic: "Copy pass", revision: 1, require: [{ position: "pos-3" }], at: NOW - 10 * MIN }).ok, true);
+  // No note backs a review, so `pathOf` knows nothing of it; the row is still listed, by position.
+  const answer = list(w);
+  assert.equal(answer.yours.length, 1);
+  const mine = answer.yours[0];
+  assert.deepEqual([mine.source, mine.path, mine.topic, mine.position.id, mine.owedBy, mine.mayClaim], ["review", "rv-plan", "Release checklist", "pos-1", "you", true]);
+  // The Chief oversees Designer (held) but is not in that review: the row is counted, its topic is not shown.
+  assert.deepEqual(answer.team.map((item) => [item.path, item.topic, item.position.id]), [["rv-copy", null, "pos-3"]]);
+  assert.equal(list(w, [OTHER]).yours[0].topic, "Copy pass");
+  assert.deepEqual(claimOwed(w.sql, { id: mine.id, actors: [ME], sees, pathOf, now: NOW }), { ok: true, claimed: true });
+  // Someone outside the chain sees neither.
+  assert.deepEqual([list(w, ["outsider"]).yours.length, list(w, ["outsider"]).team.length], [0, 0]);
+  // A note row keeps its note's path and no topic.
+  w.owed.open({ source: "mail", noteId: "n-open", thread: "t9", owedBy: ME, at: NOW - MIN });
+  assert.equal("topic" in list(w).yours.find((item) => item.source === "mail"), false);
+  // Deciding clears the row.
+  assert.equal(reviews.vote({ actors: [ME], as: "pos-1", id: "rv-plan", revision: 4, outcome: "approve", at: NOW }).status, "approved");
+  assert.equal(list(w).yours.some((item) => item.path === "rv-plan"), false);
+});
+
+test("past 200, the rest come with next: each once, in order, counted the same on every page (SUPA-292)", () => {
+  const w = world();
+  for (let n = 0; n < 450; n += 1) w.owed.open({ source: "mail", noteId: "n-open", thread: `t${n}`, position: "pos-1", owedBy: ME, at: NOW - (n + 1) * MIN, due: n % 9 === 0 ? NOW - MIN : NOW + MIN });
+  for (let n = 0; n < 210; n += 1) w.owed.open({ source: "mail", noteId: "n-open", thread: `p${n}`, position: "pos-2", owedBy: "planner", at: NOW - (n + 1) * MIN });
+  const store = { sql: w.sql, rows: { byNoteId: (id) => (PATHS[id] ? { path: PATHS[id] } : null) } };
+  const got = { yours: [], team: [] };
+  let pages = 0;
+  for (let next = undefined; next !== null; pages += 1) {
+    const answer = serveOwed(store, { actors: [ME], ...(next === undefined ? {} : { next }) }, sees);
+    assert.equal(answer.ok, true);
+    assert.equal(answer.counts.yours.open, 450);
+    assert.equal(answer.more, typeof answer.next === "string");
+    for (const key of ["yours", "team"]) got[key].push(...answer[key].map((item) => item.id));
+    next = answer.next ?? null;
+  }
+  assert.equal(pages, 3);
+  assert.deepEqual([got.yours.length, new Set(got.yours).size, got.team.length, new Set(got.team).size], [450, 450, 210, 210]);
+  for (const next of ["", "nonsense", "{}", 7, JSON.stringify({ now: NOW, yours: ["x"] })]) assert.equal(serveOwed(store, { actors: [ME], next }, sees).error, "bad-call", String(next));
+  assert.equal(validateArguments(authoritySchema, { action: "owed", next: "c" }) ?? null, null);
 });

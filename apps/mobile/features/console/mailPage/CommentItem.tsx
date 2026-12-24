@@ -11,6 +11,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text as Span, View } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
+import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { Button } from "../../design/components/Button";
@@ -114,7 +116,7 @@ export function CommentItem({
     <>
       {ask !== null ? (
         <Pressable onPress={() => void followAs("mute")} accessibilityRole="button" accessibilityLabel="Mute this thread" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, !wide && styles.touch, hovered && styles.hover]} testID="comment-mute">
-          <Icon name="bellOff" size={wide ? 14 : 18} color={colors.text2} />
+          <Icon name="bellOff" size={wide ? 14 : 18} />
           <Text variant="treeMeta" style={[styles.quietWord, !wide && styles.touchWord]}>
             Mute
           </Text>
@@ -163,20 +165,13 @@ export function CommentItem({
       {actions}
       {openNote}
       {onClose !== undefined ? (
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Agent Mail" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, hovered && styles.hover]} testID="mail-close">
-          <Text variant="treeMeta" style={styles.quietWord}>
-            Close
-          </Text>
-        </Pressable>
+        <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
       ) : null}
     </View>
   ) : (
     <View style={styles.phoneHead}>
       {onBack !== undefined ? (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Comments" style={styles.back} testID="mail-back">
-          <Icon name="chevronLeft" size={20} color={colors.accent} />
-          <Text style={styles.backWord}>Comments</Text>
-        </Pressable>
+        <BackButton alone to="Comments" onPress={onBack} touch testID="mail-back" />
       ) : null}
       <Text style={styles.phoneTitle} numberOfLines={2}>
         {title}
@@ -275,7 +270,7 @@ export function CommentItem({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    pane: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.ground },
+    pane: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.noteSheet },
     head: { height: MAIL_BAR, flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
     titleRow: { flexDirection: "row", alignItems: "center", gap: space.x2, minWidth: 0 },
@@ -289,8 +284,6 @@ const makeStyles = (colors: Colors) =>
     touch: { minHeight: 44, justifyContent: "center", borderRadius: radii.control },
     touchWord: { fontSize: touchType.ui },
     phoneHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: space.x1 },
-    back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
-    backWord: { color: colors.noteLink, fontSize: touchType.ui },
     phoneTitle: { fontSize: touchType.h3, fontWeight: "700", color: colors.text },
     phoneMeta: { fontSize: pointerType.ui },
     phoneActions: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x2, flexWrap: "wrap" },

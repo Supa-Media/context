@@ -57,3 +57,14 @@ test("a spent or expired ticket is the control plane's refusal, passed on", asyn
   assert.equal(response.status, 403);
   assert.match((await response.json()).error, /already used/);
 });
+
+test("the ticket may ride in X-Upload-Ticket when Authorization is not a ticket", async () => {
+  const { calls, controlPlane } = plane();
+  const response = await handleBotHookUpload(
+    put("Bearer grok-secret-fbb2\n", { "x-upload-ticket": TICKET, authorization: "Bearer gateway credential" }),
+    {},
+    { controlPlane },
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [[TICKET, "Bearer grok-secret-fbb2"]]);
+});

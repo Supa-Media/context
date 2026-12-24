@@ -56,6 +56,7 @@
 
 import { decodeLinkTarget, type LinkTarget } from "../linkMarkdown";
 import type { LineState } from "../lineState";
+import type { BotFaceMap } from "../../faces/botIdentity";
 import type { HeldLink } from "../linkHold";
 
 export const PROTOCOL_VERSION = 1;
@@ -408,7 +409,7 @@ export type ToGuest =
    * comment signed with a bot's name is drawn with the bot's picture. Desired state, resent on `ready`; absent, as an
    * older host sends it, every bot is drawn as an agent.
    */
-  | { v: number; type: "bots"; faces: Record<string, { name: string; src: string | null }> }
+  | { v: number; type: "bots"; faces: BotFaceMap }
   /**
    * Whether this surface can read notes for a ```list block. `false` leaves
    * every list as its source, which is what the guest did before lists

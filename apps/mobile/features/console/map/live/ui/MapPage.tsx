@@ -116,7 +116,7 @@ function DesktopMap({
                 <Chip
                   label={`Selected: ${isolateForDisplay(page.book.title(open.workspaceId, open.path))}`}
                   accessibilityLabel={`Unselect ${page.book.title(open.workspaceId, open.path)}`}
-                  trailing={<Icon name="close" size={12} color={colors.text2} />}
+                  trailing={<Icon name="close" size={12} />}
                   onPress={peek.close}
                   testID="map-selected"
                 />
@@ -158,7 +158,7 @@ function MapNotice({ page, bottom }: { page: MapPageState; bottom: number }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    page: { flex: 1, minHeight: 0, backgroundColor: colors.pageSurface },
+    page: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
     body: { flex: 1, minHeight: 0, flexDirection: "row" },
     column: { flex: 1, minWidth: 0, minHeight: 0 },
     canvasBox: { flex: 1, minHeight: 0, position: "relative", overflow: "hidden", backgroundColor: colors.surface2 },

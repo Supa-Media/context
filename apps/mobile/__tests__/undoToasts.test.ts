@@ -215,7 +215,7 @@ describe("an operation with an inverse offers it", () => {
     await settle();
 
     expect(browser.toasts).toHaveLength(1);
-    expect(browser.toasts[0]!.message).toBe("Moved note.md to trash.");
+    expect(browser.toasts[0]!.message).toBe("Moved note to trash");
     expect(calls.filter((call) => call.name === name("deleteEntry"))).toEqual([]);
 
     await act(async () => browser.toasts[0]!.undo!());
@@ -274,11 +274,11 @@ describe("an operation with an inverse offers it", () => {
     expect(browser.notice).not.toBeNull();
   });
 
-  test("an operation whose listing did not reload offers nothing either", async () => {
+  test("a move the server confirmed keeps its Undo when the folder does not reload", async () => {
     /*
-      The mutation landed; the tree on screen may be wrong. An undo offered
-      against a listing we have just told the person not to trust is an undo
-      aimed at a path we cannot vouch for, so the notice wins outright.
+      The row is already drawn where the move put it, so nothing on screen is
+      out of date and the path Undo goes back from is the server's own answer.
+      It said the list "did not reload" over a tree that was right.
     */
     unmount = mount();
     await settle();
@@ -295,20 +295,22 @@ describe("an operation with an inverse offers it", () => {
     await act(async () => browser.move(NOTE, "2-areas"));
     await settle();
 
-    expect(browser.toasts).toEqual([]);
-    expect(browser.notice).toContain("did not reload");
+    expect(browser.notice).toBeNull();
+    expect(browser.toasts.map((toast) => toast.message)).toEqual(["Moved to areas."]);
+    expect(browser.toasts[0]!.undo).toBeDefined();
   });
 
   test("an operation with no inverse offers none", async () => {
-    // Duplicate creates something new; there is nothing to put back. Its
-    // absence here is what stops "every operation gets a toast" from creeping
-    // in as a convention.
+    // Duplicate creates something new; there is nothing to put back. What
+    // it says fades on its own rather than standing above the note.
     unmount = mount();
     await settle();
 
     await act(async () => browser.duplicate(NOTE));
     await settle();
 
-    expect(browser.toasts).toEqual([]);
+    expect(browser.notice).toBeNull();
+    expect(browser.toasts).toHaveLength(1);
+    expect(browser.toasts[0]!.undo).toBeUndefined();
   });
 });

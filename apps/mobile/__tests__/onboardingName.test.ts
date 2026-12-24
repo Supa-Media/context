@@ -2,8 +2,6 @@ import { describe, expect, test } from "@jest/globals";
 import {
   NAME_MAX_LENGTH,
   canClaim,
-  isPreviewable,
-  nameConsequences,
   nameFeedback,
   nameStatus,
   normalizedName,
@@ -176,52 +174,6 @@ describe("what the field says", () => {
       tone: "neutral",
       message: "Checking…",
     });
-  });
-});
-
-describe("what the name becomes", () => {
-  test("the context and the path, and no email address (Dev, 2026-12-01)", () => {
-    expect(nameConsequences("fixture-person-1")).toEqual({
-      context: "@fixture-person-1",
-      path: "@fixture-person-1/1-projects/note.md",
-    });
-  });
-
-  test("an empty field still shows the shape, with a placeholder", () => {
-    const shown = nameConsequences("");
-    expect(shown.context).toBe("@yourname");
-    expect(shown.path).toBe("@yourname/1-projects/note.md");
-  });
-});
-
-describe("showing the name back as the thing it will become", () => {
-  test("a well-formed name is previewed, including while the check is in flight", () => {
-    // The panel filling in as you type is the point of the panel.
-    expect(isPreviewable(nameStatus("fixture-person-1", undefined))).toBe(true);
-    expect(isPreviewable(nameStatus("fixture-person-1", free))).toBe(true);
-  });
-
-  test("a malformed name is not, because the address it implies cannot exist", () => {
-    // "Ada Lovelace" normalized rendered `fixture-person-1 fixture-person-4@context.lc` as a live
-    // capture address, directly beside the error saying that is not a name.
-    const status = nameStatus("Ada Lovelace", undefined);
-    expect(status.kind).toBe("malformed");
-    expect(isPreviewable(status)).toBe(false);
-  });
-
-  test("a taken or reserved name is not previewed either — that address is not theirs", () => {
-    expect(
-      isPreviewable(nameStatus("fixture-person-1", { available: false, normalized: "fixture-person-1", reason: "taken" })),
-    ).toBe(false);
-    expect(
-      isPreviewable(
-        nameStatus("support", { available: false, normalized: "support", reason: "reserved" }),
-      ),
-    ).toBe(false);
-  });
-
-  test("an empty field is not previewed, so the placeholder shows", () => {
-    expect(isPreviewable(nameStatus("", undefined))).toBe(false);
   });
 });
 

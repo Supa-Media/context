@@ -111,7 +111,19 @@ describe("what the listing shows", () => {
           kind: null,
         },
       ],
+      own: null,
+      also: new Map(),
     });
+  });
+
+  test("what waits in the person's own workspace is read field by field, and unreadable is unanswered", () => {
+    const text = { id: "t_1", tool: "send_email", summary: "send an email", created_at: 1_700_000_000_000, expires_at: 1_700_000_900_000, args: { text: SENTINEL } };
+    const read = readListing(200, { approvals: [], own: { here: false, approvals: [entry()], texts: [text] } });
+    expect(read).toMatchObject({ kind: "listed", own: { approvals: [{ id: "ap_1" }], texts: [{ id: "t_1", tool: "send_email", summary: "send an email", createdAt: 1_700_000_000_000, expiresAt: 1_700_000_900_000 }] } });
+    expect(JSON.stringify(read)).not.toContain(SENTINEL);
+    for (const own of [null, "x", {}, { approvals: [], texts: [{ id: "t_1" }] }, { approvals: [{ id: "a" }], texts: [] }]) {
+      expect(readListing(200, { approvals: [entry()], own })).toMatchObject({ kind: "listed", approvals: [{ id: "ap_1" }], own: null });
+    }
   });
 
   test("a saved key's first-use ask is read as one, and its answer says so", () => {
@@ -135,7 +147,7 @@ describe("what the listing shows", () => {
   });
 
   test("an empty listing is a listing, not a failure", () => {
-    expect(readListing(200, { approvals: [] })).toEqual({ kind: "listed", approvals: [] });
+    expect(readListing(200, { approvals: [] })).toEqual({ kind: "listed", approvals: [], own: null, also: new Map() });
   });
 
   test("a field the server did not name stays off the screen", () => {

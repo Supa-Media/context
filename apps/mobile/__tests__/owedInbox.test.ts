@@ -18,6 +18,7 @@ const item = (over: Partial<OwedItem> = {}): OwedItem => ({
   source: "mail",
   path: "areas/ops/mail/planner.md",
   thread: "t_1",
+  topic: null,
   position: { id: "pos-1", title: "Chief" },
   owedBy: "you",
   handledBy: null,
@@ -61,7 +62,7 @@ describe("the Owed tab", () => {
   });
 
   test("your own claim reads You're on it; a bot's names the bot", () => {
-    expect(owedStatus(item({ state: "working", startedBy: "you" }), NOW)).toEqual({ words: "You're on it", tone: "ok" });
+    expect(owedStatus(item({ state: "working", startedBy: "you" }), NOW)).toEqual({ words: "You're on it", tone: "track" });
     expect(owedStatus(item({ state: "working", startedBy: "muse" }), NOW).words).toBe("Muse is on it");
     expect(owedStatus(item({ state: "blocked", blockedOn: "Release lead", blockedUntil: NOW + H }), NOW)).toEqual({ words: "Blocked on Release lead", tone: "blocked" });
   });

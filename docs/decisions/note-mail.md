@@ -124,7 +124,10 @@ a background job Tex started, mail is no longer only checked on a rhythm.
 - **Loop guards, from the note's own mail:** at most 20 lines from one
   sender to one recipient an hour, and asks at most 3 deep (an ask sent
   while answering an ask is one deeper). Answers are never refused for
-  depth.
+  depth. A reply to a person who wrote in the thread within the hour passes the
+  hourly count, three lines for each line of theirs: on 2026-12-23 a bot that
+  had sent 20 lines held its answer to a person for ten minutes. A line to
+  another agent never passes it, nor do agents with no person writing.
 - **Parallel by default.** A big ask whose parts can run side by side is
   split into task notes and started as one job per part in the same turn,
   each naming the project's note in `start_background_job`'s `mail`; each
@@ -447,39 +450,51 @@ Tested by `apps/mcp/test/askStates.test.mjs` ("an ask to a bot that is no member
 `apps/mcp/test/botLogins.test.mjs` ("…is joined for the sender…", "…no member of another area's mail is refused…") and
 `apps/mcp/test/mailRedeliver.test.mjs`.
 
-## Existing mail is archived and started fresh, open threads carried over (Seyi and Sayo, 2026-12-02)
+## Threads closed for a week leave the live note (SUPA-292, approved by Seyi, 2026-12-22)
 
-`projects/mail-threading/appendix.md` §4. Threads launched on 2026-12-03 and closed old untitled asks only by reading
-(`mailThreads.cjs` `archiveOld`), so every live mail note still held its whole history. `manage mail_archive`
-(`tools/mailArchive.js`, planned by `mail/archive.js`) is the move itself, an owner's, run once a month at most:
+Every send rewrites its whole note and its editing history, so a note that keeps every thread it ever held gets slower
+with each one. `manage mail_archive` (`tools/mailArchive.js`, planned by `mail/archive.js`), an owner's, moves out the
+threads closed for seven days or more:
 
-- the note's whole text is copied byte for byte to `archive/mail-<yyyy>-<mm>/<same path>`, at the note's own visibility
-  (`team` only where the note reads `team`, otherwise `private`: a note held back to a group or a person is archived
-  private, never wider), and only then is the live note rewritten, against the version read;
-- the live note keeps its words above the mail and, in its mail block, every join and leave line and every line of each
-  thread the open view lists (waiting, open, or answered within the day), as written, so ids, states, waits and replies
-  read exactly as before; an untitled opener is given a topic from its first words, and each carried opener names
-  where its earlier mail went;
-- a note whose threads would read differently after (ids, states, open-ask count by the one counter the views use) is
-  left as it is and named; dry run is the default; a second run changes nothing.
+- a thread's lines go, as written, to the note's copy at `archive/mail-<yyyy>-<mm>/<same path>`, at the note's own
+  visibility (`team` only where the note reads `team`, otherwise `private`: a note held back to a group or a person is
+  archived private, never wider). The copy is saved and read back before the live note is rewritten, against the version
+  read; a line the copy already has is not added twice, so a run that lost a race is finished by the next;
+- everything else in the live note stays byte for byte: its own words, every join and leave line, every open thread and
+  every thread closed more recently;
+- a note whose remaining threads would read differently after is left as it is and named. Two openers whose times give
+  one short id are told apart by order, so the first stays until both can go;
+- dry run is the default; a second run changes nothing.
+
+This replaces the first archive (Seyi and Sayo, 2026-12-02), which copied the whole note and moved every closed thread,
+minutes old or not. It could not run twice in a month, since the copy it had already made held other mail, and it passed
+over direct and group conversations, the longest notes of all. The copies it made stay, and are added to.
 
 Archived mail is a record: `mailFoldersOf`, `threadsUnder`, the tally, the Mail page (`mailIndex.js`) and the bot watch
 (`botMail.js`, so the inbox, scorecards and routines) skip `archive/`, and `write action mail` refuses a mail note
 there. The bot watch also tells nobody when a save leaves an older line newest, which is what the rewrite does when the
-newest line was in a closed thread. Tested by `apps/mcp/test/mailArchive.test.mjs`.
+newest line was in a moved thread. Tested by `apps/mcp/test/mailArchive.test.mjs`.
 
-**One call fits one request, and the run goes on call by call (2026-12-05).** The first real run on a workspace of
-about 400 mail notes ended in Cloudflare's 1102 ("Worker exceeded resource limits") after 2 notes. A run now lists
-the mail by each note's thread counts and size (`ws.mail.threads` with `counts`), never every thread of every note
-held for the whole run; passes over a note with nothing closed without reading it or its archive copy; and stops
-before it starts a note once it archived `limit` notes (40), read `BYTE_BUDGET` of mail (512 KB) or spent 20 s,
-naming the rest as `left`; the first note of a call always runs. A save that fails outright ends the call with what
-it did said, and the next call reads that note again. `status: true` reads no note: what is left, and the open asks
-across the workspace's mail, which every call also reports before and after. The work is not handed to the workspace
-object to finish on its alarm: that would be a second writer of notes beside the save path, which this move uses so
-that history, backup, facts, search and audit follow each write as any save's do.
+### Why the archive ran out of memory (2026-12-05)
 
-2026-12-05: #297 reverted: production still ran out of memory at 1 note; limit 2 (#292) is the known-good setting until the cause is found.
+Every real run of more than two notes ended in Cloudflare's 1102, "Worker exceeded memory limit": the gateway's 128 MB
+isolate, never the workspace object. What the incident's own logs and measurements say (#292, #297, #298, #326, #362):
+
+- **There was little room to begin with.** The usage counter's tokenizer held about 68 MB in every isolate that had
+  served one tool call, and peaked near 90 MB while it was built. #326 removed it the same day, and memory kills across
+  the gateway fell by about 90%; #362 stopped the save of a 10 MB activity history beside every write, and they reached
+  zero.
+- **The archive filled the rest.** It rewrote whole notes and whole copies, two saves a note, and each save hands the
+  gateway the note, its editing history and their backup copies to write behind the response. A run handed over every
+  note's at once, so they were all held until the last had landed, beside a listing of every thread of every note.
+
+#297 tried to fix it and made it worse. It ran before #326, so it still built a tokenizer, a smaller one, and waited for
+each note's work inside the run; which of the two tipped it over was never measured. Both causes outside the archive are fixed, but nobody has run a large archive in production since, so the
+archive is built not to need the room back: two notes a call unless asked for more, at most `MOVE_BYTES` (128 KB) moved
+from a note at a time, into copies that stop at `COPY_BYTES` (256 KB) and go on in `<path>--2.md`. The listing answers
+counts, a note with nothing old is not read, and a run stops at `BYTE_BUDGET` or `TIME_BUDGET_MS` and names what is
+left. The work stays in the gateway's save path and off the object's alarm: that would be a second writer of notes
+beside the path that keeps history, backup, facts, search and audit with each write.
 
 ## Every ask names its reader, and one waiting count per bot (agent mail v2 B, Seyi, 2026-12-05)
 
@@ -596,35 +611,8 @@ assistant, fails `apps/mcp/test/obligationFollowUps.test.mjs`.
 
 ## Position conversations, and an ask answered by its reference (SUPA-234, Dev2, 2026-12-16)
 
-Mail between two positions lives in one note, `inbox/mail/direct/pos-A--pos-B.md`, the numbers sorted numerically, so
-either side writes to the same place and a rename or a new holder moves nothing. A bot writes there with `write mail`,
-`path: "inbox/mail/direct"` and `to: "role:<position>"` (`position` names the one it writes as when it works several); the
-note is made on its first line. A person's own connection, bound as no bot, writes there the same way as the position
-it holds (Dev2, 2026-12-16): the workspace object takes the account only from the reader, never from the tool's
-arguments, and a person never answers through the assistant or manager path a bot uses for a vacant seat. Only an `ask` is owed in a conversation; any other line there is an FYI that owes
-nothing (an answer in a thread still wakes the position it is addressed to).
-
-Every ask held by a position carries an opaque **reference** (`r_` and 20 characters), bound in the workspace object
-(`workspaceStore/positionConversations.js`, table `ws_mail_refs`) to the note, the thread and the position that owes
-it; check-ins list it as the ask's `reply_to`. A reply that passes it lands in that ask's own note and thread, legacy
-notes included, settles that ask alone and returns its Step 0 receipt; a retry returns the same receipt and writes
-nothing. A reply that names no reference settles nothing: it is a new topic, and the sender is shown the open asks it
-may have meant, by reference. Nothing is ever settled by subject (SUPA-225). Who may answer is read from the live chart
-on every call: the holder, or the Executive assistant with its person's `mail` power (or the manager's assistant mail
-was routed to); a vacancy's asks are worked by its first held manager position; a former holder can do nothing at once.
-A reference that is unknown, or not the acting position's, is a bare "stale", so it never names a hidden thread. Every
-bot-held position's ask now also opens an obligation, and the row clearing in its thread is its receipt, so a new
-holder's answer settles what the former one left open.
-
-**One ask owed by several positions** (2026-12-22): `write mail { to: "role:<a>", also: ["role:<b>"], kind: "ask" }` writes
-one line whose text names the others after its topic (`[topic: X] [also: role:pos-5] …`), so older readers (Tex's copy
-of `mail.cjs`) still parse it. Each `also` name is read from the chart and judged by reach like `to`; a typed marker is
-refused. Each position gets its own reference and settles only its own ask (`positionGroupMail.test.mjs`).
-
-Not yet: a person answering by reference through MCP (people answer in the thread, in the app), a helper answering for
-its bot's position, groups and private DMs. A simplification that settled an ask by topic, or let another position use
-a reference, fails `apps/mcp/test/orgCoreAcceptance.test.mjs` (the SUPA-225 replay against the real store) and
-`apps/mcp/test/positionMessaging.test.mjs`.
+Moved to [note-mail-positions](./note-mail-positions.md): one note per pair of positions, an ask answered by its
+opaque reference, one ask owed by several positions (`also`) and private DMs between two bots (`private: true`).
 
 ## A project's mail lives in the project, and its owner answers it (Dev2, 2026-12-16)
 

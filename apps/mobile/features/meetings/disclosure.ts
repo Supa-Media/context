@@ -39,15 +39,9 @@ export const MIC_ONLY_LINE =
   "With your permission, AI transcribes the audio, which is never kept. On headphones, the far side of a call is not recorded.";
 
 /**
- * What a build that takes the machine's own audio records, always.
- *
- * There is no switch beside it: the call's audio is recorded wherever a build
- * can take it (owner's decision, 2026-10-01).
- */
-export const CALL_AUDIO_SENTENCE = "With your permission, AI transcribes the audio, which is never kept. Both sides of a call are recorded.";
-
-/**
- * The same, in a browser, where the call's audio costs a share prompt.
+ * What a browser records, where the call's audio costs a share prompt. There
+ * is no switch beside it: the call's audio is recorded wherever a build can
+ * take it (owner's decision, 2026-10-01).
  *
  * The words match the picker's own ("Entire screen", "Also share system
  * audio"), because that is the screen somebody will be looking at.

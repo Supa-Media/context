@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { agentTextsNoteCardHandler } from "../functions/lib/gatewayRoutes/noteCard";
-import { CARD_SUBTITLE_TEXTED, cardElement } from "../functions/lib/cardArt";
+import { notePose } from "../functions/lib/cardArt";
 
 function ctxRendering(bytes: ArrayBuffer | Error) {
   const runAction = vi.fn(async () => {
@@ -11,16 +11,16 @@ function ctxRendering(bytes: ArrayBuffer | Error) {
 }
 
 describe("POST /agent-texts/note-card", () => {
-  it("draws the note's name and workspace with the texted line, and hands back the PNG", async () => {
+  it("draws the note's name on notebook paper when no path is given, and hands back the PNG", async () => {
     const { ctx, runAction } = ctxRendering(new Uint8Array([137, 80, 78, 71]).buffer);
     const response = await agentTextsNoteCardHandler(ctx, { title: "Launch plan", slug: "nora" });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ png: btoa(String.fromCharCode(137, 80, 78, 71)) });
     expect(runAction).toHaveBeenCalledWith(expect.anything(), {
       title: "Launch plan",
-      handle: "@nora",
-      kind: "note",
-      subtitle: CARD_SUBTITLE_TEXTED,
+      folder: "",
+      board: "notebook",
+      pose: notePose("Launch plan"),
     });
   });
 
@@ -40,15 +40,5 @@ describe("POST /agent-texts/note-card", () => {
   it("answers 404 when the renderer fails, so the link still goes alone", async () => {
     const { ctx } = ctxRendering(new Error("no wasm"));
     expect((await agentTextsNoteCardHandler(ctx, { title: "Plan", slug: "nora" })).status).toBe(404);
-  });
-});
-
-describe("the texted card's line", () => {
-  it("replaces the share line only when asked", () => {
-    const shared = JSON.stringify(cardElement({ title: "Plan", handle: "@nora", kind: "note", children: [] }));
-    const texted = JSON.stringify(cardElement({ title: "Plan", handle: "@nora", kind: "note", children: [], subtitle: CARD_SUBTITLE_TEXTED }));
-    expect(shared).toContain("Shared with you");
-    expect(texted).toContain(CARD_SUBTITLE_TEXTED);
-    expect(texted).not.toContain("Shared with you");
   });
 });

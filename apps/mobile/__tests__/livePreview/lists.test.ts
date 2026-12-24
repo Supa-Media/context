@@ -19,8 +19,8 @@ import { completedTasks, decorationsFor, hangingIndents, listGlyphs, livePreview
  *   the deepest-item rule dropped, so a nested line takes its parent's indent  1
  *   the reveal check dropped, so a bullet stays a bullet under the caret       1
  *   the ordered-list guard dropped, so `1.` is redrawn as a bullet             1
- *   the trailing space left out of the column count, so wrapped text lands     4
- *     one character left of its own first letter
+ *   a bullet's step dropped from the indent, so wrapped text starts at the     4
+ *     margin under its own bullet
  */
 describe("a list is drawn as a list", () => {
   /** The hanging indent for each line, keyed by the line's own text. */
@@ -28,35 +28,34 @@ describe("a list is drawn as a list", () => {
     const state = stateFor(doc);
     const out: Record<string, number> = {};
     for (const indent of hangingIndents(state)) {
-      out[state.doc.lineAt(indent.from).text] = indent.columns;
+      out[state.doc.lineAt(indent.from).text] = indent.indent;
     }
     return out;
   }
 
   test("a wrapped item clears its own marker", () => {
-    // `- ` is two columns, so the second line of the item starts two columns in
-    // rather than underneath the bullet.
-    expect(indentsByLine("- one")).toEqual({ "- one": 2 });
+    // The bullet is drawn 24 points wide whatever the face, so a wrapped line starts there too.
+    expect(indentsByLine("- one")).toEqual({ "- one": 24 });
   });
 
   test("a wider marker indents further", () => {
-    // The whole reason this is measured rather than a constant: `10.` is four
-    // columns of marker and space, `- ` is two.
-    expect(indentsByLine("10. ten")).toEqual({ "10. ten": 4 });
+    // `1.` fits the 24 points a bullet has; every digit more takes 8.
+    expect(indentsByLine("1. one")).toEqual({ "1. one": 24 });
+    expect(indentsByLine("10. ten")).toEqual({ "10. ten": 32 });
   });
 
   test("a nested item takes its own indent, not its parent's", () => {
     /*
       The parent `ListItem` spans the child's lines too, so both want to indent
       them. The deepest item is the last writer — if that rule goes, the nested
-      line is indented by 2 instead of 6 and a nested list reads as a flat one.
+      line is indented by 24 instead of 48 and a nested list reads as a flat one.
     */
-    expect(indentsByLine("- one\n  - two")).toEqual({ "- one": 2, "  - two": 4 });
+    expect(indentsByLine("- one\n  - two")).toEqual({ "- one": 24, "  - two": 48 });
   });
 
   test("an item's continuation lines are indented with it", () => {
     const doc = "- one\n  still one";
-    expect(indentsByLine(doc)).toEqual({ "- one": 2, "  still one": 2 });
+    expect(indentsByLine(doc)).toEqual({ "- one": 24, "  still one": 24 });
   });
 
   test("a paragraph outside a list gets no indent at all", () => {
@@ -81,7 +80,7 @@ describe("a list is drawn as a list", () => {
   /**
    * THE DRAWN MARKERS MUST NOT TAKE THE HANGING INDENT TWICE.
    *
-   * The indent is `padding-left: Nch` with `text-indent: -Nch` on the line, and
+   * The indent is `padding-left` with the same negative `text-indent` on the line, and
    * `text-indent` is **inherited**. Both markers are inline-level boxes with
    * their own inner line box, so each applied the line's negative indent a
    * second time inside itself: measured in a browser at 390pt, the bullet glyph
@@ -110,25 +109,25 @@ describe("a list is drawn as a list", () => {
   });
 
   test("a task's wrapped lines clear its checkbox, not just its bullet", () => {
-    // The bullet is hidden, so `[ ] ` is four columns: three for the box, one space.
-    expect(indentsByLine("- [ ] a task")).toEqual({ "- [ ] a task": 4 });
-    expect(indentsByLine("- [x] done")).toEqual({ "- [x] done": 4 });
+    // The bullet is hidden, so what is left is the 16 point box and 12 of air.
+    expect(indentsByLine("- [ ] a task")).toEqual({ "- [ ] a task": 28 });
+    expect(indentsByLine("- [x] done")).toEqual({ "- [x] done": 28 });
   });
 
   test("a nested task clears its own indent as well as its box", () => {
-    expect(indentsByLine("- one\n  - [ ] two")).toEqual({ "- one": 2, "  - [ ] two": 6 });
+    expect(indentsByLine("- one\n  - [ ] two")).toEqual({ "- one": 24, "  - [ ] two": 52 });
   });
 
   test("an ordered task keeps its number, so it still clears the marker", () => {
-    // `1.` stays visible, so the count keeps the whole `1. [ ] ` prefix.
-    expect(indentsByLine("1. [ ] a task")).toEqual({ "1. [ ] a task": 7 });
+    // `1.` stays visible, so its room comes before the box's.
+    expect(indentsByLine("1. [ ] a task")).toEqual({ "1. [ ] a task": 52 });
   });
 
-  test("...and a plain item beside one is still two", () => {
+  test("...and a plain item beside one is still a bullet wide", () => {
     // The negative control: reading the task marker must not widen every item.
     expect(indentsByLine("- [ ] a task\n- plain")).toEqual({
-      "- [ ] a task": 4,
-      "- plain": 2,
+      "- [ ] a task": 28,
+      "- plain": 24,
     });
   });
 

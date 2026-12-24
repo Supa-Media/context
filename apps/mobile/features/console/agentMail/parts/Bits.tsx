@@ -1,0 +1,115 @@
+/** The small pieces the page's columns share. */
+
+import type { ReactNode } from "react";
+import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { BackButton } from "../../../design/components/BackButton";
+import { Button } from "../../../design/components/Button";
+import { CloseButton } from "../../../design/components/CloseButton";
+import { Icon, type IconName } from "../../../design/components/Icon";
+import { StatusIcon } from "../../../design/components/StatusWords";
+import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
+import { space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useMailLook } from "./look";
+
+/** A square icon key in a bar. */
+export function Key({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
+  const look = useMailLook();
+  return (
+    <Button
+      kind="icon"
+      size={look.compact ? "lg" : "sm"}
+      label={label}
+      onPress={onPress}
+      style={{ width: look.key, height: look.key, alignSelf: "center" }}
+      icon={({ color }) => <Icon name={icon} size={look.icon} color={color} />}
+      testID={testID}
+    />
+  );
+}
+
+/** The app's one Back, as the chevron alone: a bar here has a face and a name straight after it. */
+export function BackKey({ to, onPress, testID }: { to: string; onPress: () => void; testID?: string }) {
+  return <BackButton bare to={to} onPress={onPress} touch={useMailLook().compact} testID={testID} />;
+}
+
+/** The app's one Close, at the size this window needs. */
+export function CloseKey({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  return <CloseButton label={label} onPress={onPress} touch={useMailLook().compact} testID={testID} />;
+}
+
+export function Bar({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  const look = useMailLook();
+  return <View style={[bits.bar, look.compact ? bits.barTouch : null, style]}>{children}</View>;
+}
+
+/** Words that are waiting on somebody: the clock every waiting status has, then the words at the size around them. `more` is never cut short. */
+export function Waiting({ words, more = null, size, bold = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; style?: ViewStyle }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={[bits.waiting, style]}>
+      <StatusIcon tone="waiting" />
+      <Named words={words} more={more} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} rest={bits.onLine} />
+    </View>
+  );
+}
+
+/** A chat's name on one line: a long one is cut before its "+9", which stays. */
+export function Named({ words, more, style, rest }: { words: string; more: string | null; style: StyleProp<TextStyle>; rest?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[bits.named, rest]}>
+      <Text numberOfLines={1} style={[style, bits.shrink]}>{words}</Text>
+      {more === null ? null : <Text style={[style, bits.more]}>{more}</Text>}
+    </View>
+  );
+}
+
+/** `inset`: over rows that carry their own side padding, so it lines up with what is in them. */
+export function Head({ words, first = false, inset = 0, end = null }: { words: string; first?: boolean; inset?: number; end?: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  const head = (
+    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: look.row, paddingHorizontal: inset }, first && bits.firstHead]}>
+      {words}
+    </Text>
+  );
+  return end === null ? head : <View>{head}<View style={[bits.headEnd, { right: inset }]}>{end}</View></View>;
+}
+
+/** A loading line's inset at a list's foot, so the kit's `Loading` lines up with the rows above it. */
+export const listInset = { paddingHorizontal: space.x2 } as const;
+
+/** A read that did not answer, and the way to ask again. */
+export function DidNotLoad({ what, retry }: { what: string; retry: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  return (
+    <View style={bits.failed} role="alert">
+      <Text style={[styles.muted, { fontSize: look.sub }]}>{`${what} didn’t load.`}</Text>
+      <TextLink label="Try again" onPress={retry} style={{ fontSize: look.sub }} />
+    </View>
+  );
+}
+
+const bits = StyleSheet.create({
+  bar: { flexDirection: "row", alignItems: "center", height: 44, flexShrink: 0, paddingHorizontal: space.x2, gap: space.x1 },
+  barTouch: { height: 48, paddingHorizontal: space.x1 },
+  waiting: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", maxWidth: "100%", flexShrink: 1 },
+  /** The words, not the icon before them, are what a role beside this line sits level with. */
+  onLine: { alignSelf: "baseline" },
+  named: { flexDirection: "row", flexShrink: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  more: { flexShrink: 0, marginLeft: 5 },
+  bold: { fontWeight: "600" },
+  firstHead: { marginTop: 0 },
+  // Laid over the heading's own line, so its coming and going moves no row.
+  headEnd: { position: "absolute", bottom: space.x1, height: 18, justifyContent: "center" },
+  failed: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x3, paddingVertical: space.x2 },
+});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    ink: { color: colors.text },
+    muted: { color: colors.muted },
+    head: { color: colors.text, fontWeight: "600", lineHeight: 20, marginTop: space.x3, marginBottom: space.x1 },
+  });

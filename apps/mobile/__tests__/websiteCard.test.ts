@@ -22,7 +22,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { WebsiteStateView } from "@context/shared";
-import { WebsiteCard } from "../features/console/settings/panels/WebsiteCard";
+import { WebsiteRows } from "../features/console/settings/panels/WebsiteCard";
 import type { WebsiteActions, WebsiteCardView } from "../features/console/website/useWebsite";
 import { describeWebsiteFailure, websiteAddress, websiteWarning } from "../features/console/website/website";
 
@@ -40,7 +40,7 @@ function mount(view: WebsiteCardView): HTMLElement {
     act(() => root.unmount());
     container.remove();
   });
-  act(() => root.render(createElement(WebsiteCard, { view, origin: "https://context.lc" })));
+  act(() => root.render(createElement(WebsiteRows, { view, origin: "https://context.lc" })));
   return container;
 }
 
@@ -63,6 +63,7 @@ const actions = (fail?: Error): WebsiteActions => ({
 });
 
 const button = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-testid="website-switch"]');
+const confirm = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-testid="website-confirm"]');
 const press = async (element: HTMLElement) => {
   await act(async () => {
     element.click();
@@ -95,12 +96,12 @@ describe("the words", () => {
   });
 });
 
-describe("the card", () => {
-  test("off, an owner sees where it would open and one button", () => {
+describe("the rows", () => {
+  test("off, an owner sees where it would open and one switch", () => {
     const root = mount({ state: off(), failed: false, actions: actions() });
-    expect(root.textContent).toContain("Your site will open at context.lc/@acme");
+    expect(root.textContent).toContain("Addresscontext.lc/@acme");
     expect(root.querySelector('[data-testid="website-pill"]')?.textContent).toBe("Off");
-    expect(button(root)?.textContent).toBe("Turn on");
+    expect(button(root)?.getAttribute("aria-checked")).toBe("false");
   });
 
   test("turning on arms first, says what happens, then calls the server once", async () => {
@@ -109,8 +110,7 @@ describe("the card", () => {
     await press(button(root)!);
     expect(act1.enable).not.toHaveBeenCalled();
     expect(root.querySelector('[data-testid="website-warning"]')?.textContent).toMatch(/website\/index\.md/);
-    expect(button(root)?.textContent).toBe("Confirm");
-    await press(button(root)!);
+    await press(confirm(root)!);
     expect(act1.enable).toHaveBeenCalledTimes(1);
   });
 
@@ -118,12 +118,12 @@ describe("the card", () => {
     const act1 = actions();
     const root = mount({ state: on(), failed: false, actions: act1 });
     expect(root.querySelector('[data-testid="website-pill"]')?.textContent).toBe("Live");
-    expect(root.textContent).toContain("https://context.lc/@acme");
+    expect(root.textContent).toContain("Addresscontext.lc/@acme");
     expect(root.querySelector('[data-testid="website-open"]')).not.toBeNull();
     await press(button(root)!);
     expect(act1.disable).not.toHaveBeenCalled();
     expect(root.querySelector('[data-testid="website-warning"]')?.textContent).toMatch(/stops showing pages/);
-    await press(button(root)!);
+    await press(confirm(root)!);
     expect(act1.disable).toHaveBeenCalledTimes(1);
   });
 
@@ -131,14 +131,14 @@ describe("the card", () => {
     for (const state of [off(false), on(false)]) {
       const root = mount({ state, failed: false });
       expect(button(root)).toBeNull();
-      expect(root.textContent).toMatch(/Only an owner of this workspace can change its website/);
+      expect(root.querySelector('[data-testid="website-pill"]')?.textContent).toBe(state.state === "enabled" ? "Live" : "Off");
     }
   });
 
   test("a failed switch is said in words", async () => {
     const root = mount({ state: off(), failed: false, actions: actions(new Error("storage")) });
     await press(button(root)!);
-    await press(button(root)!);
+    await press(confirm(root)!);
     expect(root.textContent).toMatch(/didn't turn on/);
   });
 

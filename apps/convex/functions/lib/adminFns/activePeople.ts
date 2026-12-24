@@ -42,10 +42,11 @@ export function activeRange(window: number, now: number): { from: string; to: st
 
 /** The SQL asked of Analytics Engine: fixed names and a number only. Exported for the test. */
 export function activeWritersQuery(dataset: string, since: number): string {
-  return `SELECT index1 AS user, toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, sum(_sample_interval * double1) AS n FROM ${dataset} WHERE timestamp >= toDateTime(${Math.floor(since / 1000)}) AND blob1 = 'person-note' AND blob3 = 'app' GROUP BY user, day LIMIT 50000 FORMAT JSON`;
+  return `SELECT index1 AS user, toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, max(timestamp) AS last, sum(_sample_interval * double1) AS n FROM ${dataset} WHERE timestamp >= toDateTime(${Math.floor(since / 1000)}) AND blob1 = 'person-note' AND blob3 = 'app' GROUP BY user, day LIMIT 50000 FORMAT JSON`;
 }
 
-export type Writer = { userId: string; day: string };
+/** An account-day with a save in it, and when the last one was. */
+export type Writer = { userId: string; day: string; at: number };
 
 /** Each account-day with a note saved in the app since `from`, or why they could not be read. */
 export async function activeWriters(env: TexStatsEnv, from: string, fetchImpl: Fetcher = globalThis.fetch): Promise<Writer[] | string> {
@@ -63,7 +64,9 @@ export function writersOf(rows: Row[]): Writer[] {
     const userId = typeof row.user === "string" ? row.user : "";
     const day = typeof row.day === "string" ? row.day.slice(0, 10) : "";
     const n = typeof row.n === "number" ? row.n : Number(row.n);
-    if (userId && DAY.test(day) && Number.isFinite(n) && n > 0) out.push({ userId, day });
+    // "2026-12-08 01:10:07", in UTC with nothing saying so.
+    const at = typeof row.last === "string" ? Date.parse(`${row.last.replace(" ", "T")}Z`) : NaN;
+    if (userId && DAY.test(day) && Number.isFinite(at) && Number.isFinite(n) && n > 0) out.push({ userId, day, at });
   }
   return out;
 }
@@ -75,8 +78,11 @@ export const activePeopleValidator = v.object({
   people: v.array(
     v.object({
       handle: v.union(v.string(), v.null()),
-      /** The last UTC day they were active in the range. */
-      lastActive: v.string(),
+      /**
+       * When they were last active in the range. A moment and not a day: the reader's own clock says which day it was,
+       * and a UTC day read "Yesterday" from 7 PM in New York (Sayo, 2026-12-13).
+       */
+      lastAt: v.number(),
       activeDays: v.number(),
       /** Staff, a Tex developer, or a test or synthetic account (`lib/staffAccounts.ts`). */
       staff: v.boolean(),
@@ -88,25 +94,28 @@ export type ActivePeople = Infer<typeof activePeopleValidator>;
 
 export const activeArgsValidator = v.object({
   window: v.number(),
-  writers: v.array(v.object({ userId: v.string(), day: v.string() })),
+  writers: v.array(v.object({ userId: v.string(), day: v.string(), at: v.number() })),
 });
 
 /** Everyone active between `from` and today: their own texts here, joined with the app saves the action read. */
 export async function activePeopleHandler(ctx: QueryCtx, now: number, window: number, writers: Writer[]): Promise<ActivePeople> {
   const { from, to, days } = activeRange(window, now);
   let truncated = writers.length > ACTIVE_WRITER_CAP;
-  const byUser = new Map<string, Set<string>>();
-  const mark = (userId: string, day: string) => {
+  const byUser = new Map<string, { days: Set<string>; lastAt: number }>();
+  const mark = (userId: string, day: string, at: number) => {
     if (day < from || day > to) return;
-    let set = byUser.get(userId);
-    if (!set) byUser.set(userId, (set = new Set()));
-    set.add(day);
+    let seen = byUser.get(userId);
+    if (!seen) byUser.set(userId, (seen = { days: new Set(), lastAt: at }));
+    seen.days.add(day);
+    seen.lastAt = Math.max(seen.lastAt, at);
   };
 
   const owners = new Map<Id<"workspaces">, string | null>();
   const turns = await ctx.db
     .query("agentTurnMarks")
     .withIndex("by_at", (q) => q.gte("at", Date.parse(`${from}T00:00:00Z`)))
+    // Newest first: past the cap it is the oldest that are left out, never the ones that say who is here now.
+    .order("desc")
     .take(ACTIVE_TURN_SCAN + 1);
   if (turns.length > ACTIVE_TURN_SCAN) truncated = true;
   for (const turn of turns.slice(0, ACTIVE_TURN_SCAN)) {
@@ -118,26 +127,25 @@ export async function activePeopleHandler(ctx: QueryCtx, now: number, window: nu
       owners.set(turn.workspaceId, workspace?.kind === "personal" ? (workspace.createdBy as string) : null);
     }
     const userId = owners.get(turn.workspaceId);
-    if (userId) mark(userId, dayKey(turn.at));
+    if (userId) mark(userId, dayKey(turn.at), turn.at);
   }
   for (const writer of writers.slice(0, ACTIVE_WRITER_CAP)) {
     const userId = ctx.db.normalizeId("users", writer.userId);
-    if (userId !== null) mark(userId, writer.day);
+    if (userId !== null) mark(userId, writer.day, writer.at);
   }
 
   const test = await testUserIds(ctx);
   const staff = await staffUserIds(ctx);
   const people: ActivePeople["people"] = [];
-  for (const [userId, set] of byUser) {
+  for (const [userId, seen] of byUser) {
     const id = userId as Id<"users">;
     if (test.has(id) || (await ctx.db.get(id)) === null) continue;
-    const sorted = [...set].sort();
-    people.push({ handle: await usernameOf(ctx, id), lastActive: sorted[sorted.length - 1], activeDays: sorted.length, staff: staff.has(id) });
+    people.push({ handle: await usernameOf(ctx, id), lastAt: seen.lastAt, activeDays: seen.days.size, staff: staff.has(id) });
   }
   people.sort(
     (a, b) =>
       b.activeDays - a.activeDays ||
-      b.lastActive.localeCompare(a.lastActive) ||
+      b.lastAt - a.lastAt ||
       (a.handle ?? "￿").localeCompare(b.handle ?? "￿"),
   );
   return { from, to, days, people, truncated };

@@ -63,8 +63,8 @@ describe("TextField", () => {
     expect(fontSizeAt(390)).toBe("16px");
   });
 
-  test("keeps the console's 15px on a desktop", () => {
-    expect(fontSizeAt(1280)).toBe("15px");
+  test("is 16px at the large size on a desktop too", () => {
+    expect(fontSizeAt(1280)).toBe("16px");
   });
 });
 
@@ -97,7 +97,8 @@ function sources(dir: string): string[] {
 describe("every TextInput in the app", () => {
   const root = join(__dirname, "..");
   const withFields = [...sources(join(root, "features")), ...sources(join(root, "app"))]
-    .filter((path) => readFileSync(path, "utf8").includes("<TextInput"))
+    // The element, not a type such as `NativeSyntheticEvent<TextInputKeyPressEventData>`.
+    .filter((path) => /<TextInput\b/.test(readFileSync(path, "utf8")))
     .map((path) => relative(root, path));
 
   test("the scan finds the fields it is meant to hold", () => {

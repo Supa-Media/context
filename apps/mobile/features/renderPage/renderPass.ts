@@ -12,6 +12,8 @@
  */
 
 export const RENDER_PASS_PROVIDER = "render-pass";
+/** The console, and Agent Mail over it. */
+const OURS = /^\/(?:console|mail)\//;
 const PASS_SHAPE = /^[0-9a-f]{64}$/;
 
 export interface RenderPass {
@@ -24,7 +26,7 @@ export type RenderState = "signing-in" | "signed-in" | "shown" | "refused";
 /** A console path on this origin, or null: the browser built it, and it still may not lead anywhere else. */
 export function consolePath(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2_000) return null;
-  if (!value.startsWith("/console/") || value.includes("\\") || [...value].some((ch) => ch.charCodeAt(0) < 0x20)) return null;
+  if (!OURS.test(value) || value.includes("\\") || [...value].some((ch) => ch.charCodeAt(0) < 0x20)) return null;
   return value;
 }
 
@@ -53,7 +55,7 @@ export function isRenderLanding(
   signedIn: boolean,
 ): boolean {
   if (scope === undefined || !signedIn || scope.__contextRender !== undefined) return false;
-  if (!pathname.startsWith("/console/")) return false;
+  if (!OURS.test(pathname)) return false;
   const raw = scope.__CONTEXT_RENDER__ as { to?: unknown } | undefined;
   return !!raw && typeof raw === "object" && consolePath(raw.to) !== null;
 }

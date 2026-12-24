@@ -157,6 +157,17 @@ export function shortWhen(createdAt: number, now: number): string {
   return when.getFullYear() === day.getFullYear() ? date : `${date}, ${when.getFullYear()}`;
 }
 
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+/** The same moment at the end of a list's row: "25 min", "2 hr", "Yesterday", "Tue", "Oct 3". */
+export function rowWhen(createdAt: number, now: number): string {
+  const said = shortWhen(createdAt, now);
+  if (said.endsWith("m ago")) return said.replace("m ago", " min");
+  if (said.endsWith("h ago")) return said.replace(/^0h ago$/, "1 hr").replace("h ago", " hr");
+  if (said === "Just now" || said === "Yesterday") return said === "Just now" ? "Now" : said;
+  return dayBucket(createdAt, now) === "This week" ? DAYS[new Date(createdAt).getDay()]! : said;
+}
+
 /** Narrow the list to what a typed filter names: the title, the sharer, or the workspace. */
 export function matchesFilter(item: SharedItem, query: string): boolean {
   const needle = query.trim().toLowerCase();
@@ -269,4 +280,17 @@ export function withObjectTitles(items: SharedItem[], titles: readonly ObjectTit
     const title = byNote.get(`${item.workspaceId}\u0000${item.entryPath}`);
     return title === undefined || title === item.title ? item : { ...item, title };
   });
+}
+
+/** A listed grant the object judging its workspace refuses (`sharedTitles.now` with `hidden`). */
+export interface HiddenGrant {
+  workspaceId: string;
+  noteId: string;
+}
+
+/** The rows without the grants their workspace objects refuse. Shares, and every other grant, are kept. */
+export function withoutHiddenGrants(items: SharedItem[], hidden: readonly HiddenGrant[]): SharedItem[] {
+  if (hidden.length === 0) return items;
+  const refused = new Set(hidden.map((grant) => `${grant.workspaceId}\u0000${grant.noteId}`));
+  return items.filter((item) => item.kind !== "grant" || !refused.has(`${item.workspaceId}\u0000${item.noteId}`));
 }

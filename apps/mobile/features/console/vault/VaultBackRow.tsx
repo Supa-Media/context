@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { radii } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 
 /**
  * The one head row of a screen inside the Vault: a key, a key being edited,
@@ -33,7 +33,6 @@ export function VaultBackRow({
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const words = (
     <View style={styles.words}>
       <Text variant="paneTitle" style={styles.title} numberOfLines={1}>
@@ -56,7 +55,7 @@ export function VaultBackRow({
           testID={testID}
           style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [styles.back, (hovered || pressed) && styles.hover]}
         >
-          <Icon name="chevronLeft" size={16} color={colors.muted} />
+          <Icon name="chevronLeft" size={16} />
           {words}
         </Pressable>
       ) : (

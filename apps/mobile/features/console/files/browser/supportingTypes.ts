@@ -122,16 +122,21 @@ export interface BesideEditing {
   beside?: string | null;
 }
 
-/**
- * The open note, moved to the trash while it was on screen (design A,
- * Dev2 2026-10-14, project file `trashed-note/`). It stays in the editor,
- * dimmed and read-only, with Restore where Share was, rather than closing.
- */
+/** A note that just closed because this person deleted it, or the folder it was in. */
+export interface LeftNote {
+  path: string;
+  /** The folder what was deleted sat in, where a phone goes back to. */
+  folder: string;
+}
+
+/** A note in the trash that is on screen: read-only, with Restore (`useTrashedNote`). */
 export interface TrashedNote {
   /** Where the note was, and where Restore puts it back. */
   path: string;
-  /** The trash key it went to, or `null` while this tab's own delete is on its way. */
-  trash: string | null;
+  /** The trash key it went to. */
+  trash: string;
+  /** Whether it went while the person was reading it, rather than being opened from the trash. */
+  whileOpen?: boolean;
   /** When it went. */
   at: number;
   /** Whether the person looking at it moved it there. */
@@ -140,14 +145,15 @@ export interface TrashedNote {
   byName: string | null;
   /** When the trash erases it for good (`trash.ts`); absent until the server has said. */
   eraseAt?: number | null;
-  /**
-   * Takes back a delete still waiting in this device's queue, and answers
-   * whether it could: `false` once it is on its way. Only while it waits.
-   */
-  undoQueued?: () => boolean;
 }
 
 export interface TrashedEditing {
+  /** The open note this person's own delete just closed: the tab strip keeps its place and picks where to go. */
+  left?: LeftNote | null;
+  /** `left` has happened and the strip has not said what opens instead: the address waits for it. */
+  leaving?: boolean;
+  /** Where the strip went after `left` (`null`: nowhere), so Undo can tell that from the person moving on. */
+  landed?: (path: string | null) => void;
   /** The open note when it is in the trash, or null. Absent where nothing is ever trashed in place. */
   trashed?: TrashedNote | null;
   /** Put the trashed note back where it was, and go on editing it there. */

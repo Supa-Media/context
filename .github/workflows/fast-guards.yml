@@ -253,6 +253,8 @@ jobs:
           # What a manual job prints into its own public log is the same rule:
           # the image probe repeats a provider's prose, and prose quotes ids.
           node --test scripts/image-model-probe.test.mjs
+          # The made-up asks the quiet-ask judge is tried on, and the sums that say where it was wrong.
+          node --test scripts/ask-age-probe.test.mjs
           # The staging Google events job prints to its public log only event and reason words.
           node --test scripts/google-connect-events.test.mjs
           # The reach-based test selection precheck runs before a push (scripts/precheck-tests.mjs), proved on a
@@ -323,6 +325,10 @@ jobs:
           fi
           node scripts/pr-ui-guide.mjs --self-test
           node scripts/pr-ui-guide.mjs
+          # Which lane it is in, small, medium or large (trial to 2026-12-30, scripts/pr-size.mjs): fails only when
+          # the description names a faster lane than the change is in.
+          node scripts/pr-size.mjs --self-test
+          node scripts/pr-size.mjs
 
       # A pull request that adds shell logic to a workflow's run steps changes a test that runs that step, or says how
       # the step ran before the merge: workflow steps are otherwise first run on main, which made them twice as likely

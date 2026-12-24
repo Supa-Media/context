@@ -5,9 +5,11 @@
  */
 
 import { useCallback, useEffect, useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
+import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
-import { pointerType, radii, space, touchType } from "../../design/tokens";
+import { space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { MailComposer } from "./MailComposer";
 import { MailMessage } from "./MailMessage";
@@ -63,11 +65,7 @@ export function ThreadPanel({
     <View style={[styles.panel, phone ? styles.panelPhone : styles.panelWide]} testID="mail-thread-panel">
       <View style={[styles.head, !phone && { height: bar }]}>
         {phone ? (
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Back to the conversation" style={styles.back} testID="mail-thread-back">
-            <Text variant="tree" style={styles.link}>
-              ‹
-            </Text>
-          </Pressable>
+          <BackButton to="the conversation" onPress={onClose} bare touch testID="mail-thread-back" />
         ) : null}
         <View style={styles.grow}>
           <Text variant="tree" style={styles.title}>
@@ -78,17 +76,7 @@ export function ThreadPanel({
           </Text>
         </View>
         {!phone ? (
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Close the thread"
-            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.hover]}
-            testID="mail-thread-close"
-          >
-            <Text variant="tree" style={styles.muted}>
-              ×
-            </Text>
-          </Pressable>
+          <CloseButton onPress={onClose} label="Close the thread" testID="mail-thread-close" />
         ) : null}
       </View>
       <ScrollView ref={scroller} style={styles.scroll} contentContainerStyle={styles.inner} onContentSizeChange={toEnd}>
@@ -129,7 +117,7 @@ export function ThreadPanel({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    panel: { minHeight: 0, backgroundColor: colors.pageSurface },
+    panel: { minHeight: 0, backgroundColor: colors.noteSheet },
     panelWide: {
       width: THREAD_PANEL,
       flexShrink: 0,
@@ -146,18 +134,10 @@ const makeStyles = (colors: Colors) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.line,
     },
-    back: { paddingRight: space.x1 },
-    link: { color: colors.accent, fontSize: pointerType.body + 6 },
     grow: { flexGrow: 1, flexShrink: 1, gap: 2 },
     // The thread's title: sans 17 semibold, as the mail thread head (rules.md).
     title: { fontWeight: "600", fontSize: touchType.lede },
     muted: { color: colors.muted },
-    close: {
-      paddingVertical: space.x1,
-      paddingHorizontal: space.x2,
-      borderRadius: radii.control,
-    },
-    hover: { backgroundColor: colors.chrome },
     scroll: { flex: 1 },
     inner: { paddingBottom: space.x3 },
     count: {

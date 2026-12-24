@@ -91,8 +91,8 @@ const sheet = (colors: Colors) =>
     rowHover: { backgroundColor: colors.chipFill },
     body: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     name: { color: colors.text2 },
-    meta: { color: colors.chromeMuted },
-    when: { color: colors.chromeMuted, flexShrink: 0 },
+    meta: { color: colors.frameMuted },
+    when: { color: colors.frameMuted, flexShrink: 0 },
     stack: { flexDirection: "row", alignItems: "center" },
     stacked: { marginLeft: -3 },
   });

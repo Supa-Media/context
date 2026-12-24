@@ -1,26 +1,20 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Text } from "../../design/components/Text";
-import { TextLink } from "../../design/components/TextLink";
-import { leading, pointerType as t, radii, space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { RowButton, SettingsRow } from "../../console/settings/rows/SettingsRow";
 import { ConnectForm } from "../../console/storage/ConnectForm";
 import type { ConnectFormValues } from "../../console/storage/connect";
+import { FlowGroup, FlowNote } from "../../flow/Flow";
 
 /**
- * B1-01 — "Show us what's already there", for somebody who picked "I have a
- * bucket" on the fork.
+ * For somebody who picked their own bucket: its form, or storage we run after
+ * all.
  *
- * The canvas says "we list your bucket, read-only — nothing is written". The
- * connect probe is not read-only: it writes one temporary object under
+ * The connect probe is not read-only: it writes one temporary object under
  * `.context/probes/` and removes it, because that is the only way to learn
  * whether the bucket honours conditional writes. So this says exactly that,
  * the same sentence the dry-run report repeats afterwards.
  *
- * The vault row is not a button. An Obsidian vault needs somewhere to go, so
- * its import runs once a bucket is connected, from Settings → Storage — and a
- * card that looked choosable here would be a card that does nothing.
+ * The vault row has no button. An Obsidian vault needs somewhere to go, so its
+ * import runs once a bucket is connected, from Settings › Storage.
  */
 export function PointAtBucket({
   connect,
@@ -30,74 +24,38 @@ export function PointAtBucket({
   /** Present only where this owner can start a bucket we run instead. */
   onPickFree?: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
 
   return (
-    <View>
-      <Text variant="rowSub" style={styles.lede}>
-        We list your bucket and check we can write to it — one temporary test object, written
-        and removed. Nothing of yours is written, moved or renamed, and we show you what we found
-        before anything else happens.
-      </Text>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(true)}
-        style={[styles.card, styles.cardOn]}
-        testID="point-at-bucket"
-      >
-        <Text style={styles.cardTitle}>Cloudflare R2 · Amazon S3 · anything S3-compatible</Text>
-        <Text variant="rowSub" style={styles.cardSub}>
-          Endpoint, region, bucket and a key. We check what it supports and show you.
-        </Text>
-      </Pressable>
-
-      <View style={[styles.card, styles.cardQuiet]} testID="point-at-vault">
-        <Text style={styles.cardTitle}>Obsidian vault on this device</Text>
-        <Text variant="rowSub" style={styles.cardSub}>
-          Connect the bucket it should live in first, then import the vault from Settings →
-          Storage. Nothing leaves your machine until you say so.
-        </Text>
-      </View>
-
-      {open ? (
-        <View style={styles.form}>
-          <ConnectForm connect={connect} onCancel={() => setOpen(false)} />
-        </View>
-      ) : (
-        <View style={styles.actions}>
-          <Button
-            label="Point at my bucket →"
-            variant="accent"
-            onPress={() => setOpen(true)}
-            testID="point-at-bucket-open"
+    <>
+      <FlowGroup>
+        <SettingsRow
+          icon="key"
+          title="Your bucket"
+          value="S3, R2 or any S3-compatible"
+          testID="point-at-bucket"
+          control={
+            <RowButton
+              label={open ? "Close" : "Connect"}
+              accessibilityLabel={open ? "Close the bucket form" : "Connect your bucket"}
+              expanded={open}
+              onPress={() => setOpen((now) => !now)}
+              testID="point-at-bucket-open"
+            />
+          }
+        />
+        <SettingsRow icon="folder" title="Obsidian vault" value="Import it after, from Settings › Storage" testID="point-at-vault" />
+        {onPickFree ? (
+          <SettingsRow
+            icon="drive"
+            title="With Context instead"
+            value="Run for you"
+            control={<RowButton label="Choose" accessibilityLabel="Keep notes with Context instead" onPress={onPickFree} testID="point-at-bucket-free" />}
           />
-          {onPickFree ? (
-            <TextLink label="Start on a bucket we run instead" onPress={onPickFree} testID="point-at-bucket-free" />
-          ) : null}
-        </View>
-      )}
-    </View>
+        ) : null}
+      </FlowGroup>
+      {open ? <ConnectForm connect={connect} onCancel={() => setOpen(false)} /> : null}
+      <FlowNote>We check it with one temporary test object, written and removed. Nothing of yours changes.</FlowNote>
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    lede: { color: colors.text2, fontSize: t.lede, lineHeight: leading(15, 1.6), marginBottom: space.x5 },
-    card: {
-      borderWidth: 1,
-      borderRadius: radii.card,
-      paddingVertical: 18,
-      paddingHorizontal: 18,
-      marginBottom: 10,
-      gap: 4,
-    },
-    cardOn: { borderColor: colors.accent, backgroundColor: colors.hintWash },
-    cardQuiet: { borderColor: colors.line, backgroundColor: colors.well },
-    cardTitle: { fontSize: t.lede, fontWeight: "600", color: colors.text },
-    cardSub: { color: colors.text2 },
-    form: { marginTop: space.x4 },
-    actions: { marginTop: space.x4, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  });

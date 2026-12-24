@@ -2,10 +2,10 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { askSentence, linkShareLine, noteOf, waitingHead } from "../../approvals/askWords";
 import { askedLine, clientLine, expiryLine } from "../../approvals/copy";
 import type { Approval, DecisionAction } from "../../approvals/gateway";
 import type { ApprovalCardState } from "./approvalTimeline";
-import { WAITING_HEAD } from "./TexAskCard";
 import { AskButton, AskFace, SendingLine, type FaceField, type FaceHead } from "./TexAskFace";
 
 /**
@@ -13,7 +13,7 @@ import { AskButton, AskFace, SendingLine, type FaceField, type FaceHead } from "
  *
  * Draws what it is given and decides nothing: a press goes back up through `onDecide`, and the hook owns whether it
  * took. The tool's name and its raw arguments are not drawn. A `send_email` call is drawn as its fields and its body;
- * any other call as its summary and its detail. A vault payment's card and a vault key's first use run nothing, so
+ * any other call as a sentence, the path of the note it is about, and its detail. A vault payment's card and a vault key's first use run nothing, so
  * they say so and carry no buttons beyond the decision.
  */
 export function TexApprovalCard({
@@ -36,8 +36,9 @@ export function TexApprovalCard({
   const email = emailOf(approval);
   const sendLabel = email !== null ? "Send" : "Go ahead";
 
-  const head = headOf(approval.id, state);
-  const fields: FaceField[] | undefined = email !== null ? emailFields(email) : undefined;
+  const head = headOf(approval, state);
+  const about = noteOf(approval);
+  const fields: FaceField[] | undefined = email !== null ? emailFields(email) : about === null ? undefined : [{ label: "Note", value: about }];
 
   const actions = waiting ? (
     busy ? (
@@ -99,7 +100,8 @@ export function TexApprovalCard({
       testID={`tex-approval-${approval.id}`}
       head={head}
       fields={fields}
-      title={email === null ? approval.summary : undefined}
+      title={email === null ? askSentence(approval) : undefined}
+      under={linkShareLine(approval.summary) ?? undefined}
       body={
         email !== null
           ? { value: email.body, testID: `tex-approval-body-${approval.id}`, label: "Email text" }
@@ -114,9 +116,9 @@ export function TexApprovalCard({
 }
 
 /** The head for each state. Settled cards keep their words: Approved, Declined, or No longer waiting. */
-function headOf(id: string, state: ApprovalCardState): FaceHead {
+function headOf({ id, summary }: Approval, state: ApprovalCardState): FaceHead {
   const testID = `tex-approval-state-${id}`;
-  if (state === "pending" || state === "busy") return { tone: "warn", icon: "lock", text: WAITING_HEAD };
+  if (state === "pending" || state === "busy") return { tone: "warn", icon: "lock", text: waitingHead(summary) };
   if (state === "approved") return { tone: "ok", icon: "check", text: "Approved", testID };
   if (state === "declined") return { tone: "muted", icon: null, text: "Declined", testID };
   return { tone: "muted", icon: null, text: "No longer waiting", testID };

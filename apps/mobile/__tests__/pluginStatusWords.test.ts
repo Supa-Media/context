@@ -15,7 +15,6 @@ describe("plugin statuses are words", () => {
     const source = readFileSync(join(__dirname, "..", "features", "console", "settings", "panels", file), "utf8");
     expect(source).not.toMatch(/components\/Pill"/);
     expect(source).not.toMatch(/components\/Dot"/);
-    expect(source).toContain("<StatusWords");
   });
 
   test("no Settings panel draws a Pill or a Dot", () => {

@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { radii, space, texChatType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 
 const KIB = 1024;
 const MIB = 1024 * 1024;
@@ -43,10 +43,9 @@ export function TexChatFileChip({
   removeTestID,
 }: TexChatFileChipProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const body = (
     <>
-      <Icon name="file" size={14} color={colors.muted} />
+      <Icon name="file" size={14} />
       <Text variant="meta" style={styles.name} numberOfLines={1}>
         {name}
       </Text>
@@ -63,7 +62,7 @@ export function TexChatFileChip({
           style={styles.remove}
           testID={removeTestID}
         >
-          <Icon name="close" size={12} color={colors.muted} />
+          <Icon name="close" size={12} />
         </Pressable>
       ) : null}
     </>

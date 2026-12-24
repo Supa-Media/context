@@ -11,7 +11,7 @@ import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, pointerType as t, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { useRightClick } from "./rightClick";
 import { crumbsFor, type Crumb } from "./crumbs";
 import { NameField } from "./NameField";
@@ -82,8 +82,14 @@ export function Breadcrumb({
   onFolderMenu,
   history,
   rename,
+  quiet = false,
 }: {
   path: string;
+  /**
+   * Over a note (`NoteBar`): the folders only, in the app's own type and with no room of its own, since the bar
+   * around it is what has a height.
+   */
+  quiet?: boolean;
   /**
    * The open note's name, editable in place: the leaf becomes a field, and
    * on a pointer layout the leaf is drawn at all, which it otherwise is not
@@ -150,7 +156,6 @@ export function Breadcrumb({
   };
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const windowWidth = useWindowDimensions().width;
   const compact = densityFor(windowWidth) === "compact";
   /*
@@ -181,21 +186,19 @@ export function Breadcrumb({
   const folders = compact || rename !== undefined ? crumbs : crumbs.filter((crumb) => crumb.kind === "folder");
 
   return (
-    <View style={[styles.bar, compact && styles.barCompact]}>
+    <View style={[styles.bar, compact && styles.barCompact, quiet && styles.barQuiet]}>
       {history === undefined ? null : (
         <View style={styles.history}>
           <Step
             direction="back"
             enabled={history.canBack}
             onPress={history.onBack}
-            colors={colors}
             styles={styles}
           />
           <Step
             direction="forward"
             enabled={history.canForward}
             onPress={history.onForward}
-            colors={colors}
             styles={styles}
           />
         </View>
@@ -210,7 +213,7 @@ export function Breadcrumb({
             bucket root, which is precisely the addressing this product does
             not use.
           */}
-          {index === 0 ? null : <Separator />}
+          {index === 0 ? null : <Separator quiet={quiet} />}
           <Segment
             crumb={crumb}
             onSelectFolder={onSelectFolder}
@@ -219,6 +222,7 @@ export function Breadcrumb({
             titled={title !== undefined}
             rename={rename}
             compact={compact}
+            quiet={quiet}
           />
         </Fragment>
       ))}
@@ -258,8 +262,10 @@ function Segment({
   titled,
   rename,
   compact,
+  quiet,
 }: {
   crumb: Crumb;
+  quiet: boolean;
   /** See `Breadcrumb`'s own prop. Only the leaf takes it. */
   rename?: { name: string; onCommit: (typed: string) => void };
   compact: boolean;
@@ -322,7 +328,7 @@ function Segment({
   }
 
   return (
-    <View ref={rightClick.ref} collapsable={false}>
+    <View ref={rightClick.ref} collapsable={false} style={quiet ? styles.yields : undefined}>
       <PressRow
         accessibilityLabel={`Open ${crumb.path}`}
         onPress={() => onSelectFolder?.(crumb.path)}
@@ -331,7 +337,7 @@ function Segment({
         hoverStyle={styles.segmentHover}
         testID={`breadcrumb-folder-${crumb.path}`}
       >
-        <Text variant="mono" style={styles.folder} numberOfLines={1}>
+        <Text variant={quiet ? "meta" : "mono"} style={quiet ? styles.folderQuiet : styles.folder} numberOfLines={1}>
           {crumb.label}
         </Text>
       </PressRow>
@@ -361,13 +367,11 @@ function Step({
   direction,
   enabled,
   onPress,
-  colors,
   styles,
 }: {
   direction: "back" | "forward";
   enabled: boolean;
   onPress: () => void;
-  colors: Colors;
   styles: ReturnType<typeof makeStyles>;
 }) {
   return (
@@ -376,7 +380,7 @@ function Step({
       onPress={enabled ? onPress : undefined}
       // Drawn, and honest about having nothing behind it. See `PressRow`.
       disabled={!enabled}
-      style={styles.step}
+      style={[styles.step, !enabled && styles.stepOff]}
       hoverStyle={enabled ? styles.stepHover : undefined}
       radius={radii.md}
       // The drawn box is 24pt and the target is not: `minTouchTarget` is bought
@@ -386,16 +390,15 @@ function Step({
       <Icon
         name={direction === "back" ? "chevronLeft" : "chevronRight"}
         size={13}
-        color={enabled ? colors.chromeMuted : colors.line}
       />
     </PressRow>
   );
 }
 
-function Separator() {
+function Separator({ quiet }: { quiet: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text variant="mono" style={styles.separator} aria-hidden>
+    <Text variant={quiet ? "meta" : "mono"} style={quiet ? styles.separatorQuiet : styles.separator} aria-hidden>
       /
     </Text>
   );
@@ -444,6 +447,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  /** Faint, and still a pair somebody can see: at the hairline's own colour it read as a hole before the path. */
+  stepOff: { opacity: 0.45 },
   stepHover: { backgroundColor: colors.surface2 },
   bar: {
     flexDirection: "row",
@@ -454,6 +459,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingRight: space.x4,
     backgroundColor: "transparent",
   },
+  barQuiet: { paddingTop: 0, paddingBottom: 0, gap: 2 },
   /** See the file comment. */
   barCompact: {
     paddingHorizontal: layout.readingMargin,
@@ -481,6 +487,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   segment: { paddingHorizontal: 3, paddingVertical: 1, borderRadius: radii.xs },
   segmentHover: { backgroundColor: colors.surface3 },
   folder: { color: colors.muted, fontSize: t.label },
+  // Over a note a long path gives way, one ellipsis per folder, before the controls beside it do.
+  yields: { flexShrink: 1, minWidth: 0 },
+  folderQuiet: { color: colors.muted },
+  separatorQuiet: { color: colors.chromeMuted },
   leaf: { color: colors.text, fontSize: t.label },
   /** The name as a field: the path's monospace, with room for the tint. */
   leafField: { fontFamily: fonts.mono, paddingHorizontal: 3, paddingVertical: 1 },

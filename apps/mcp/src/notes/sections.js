@@ -13,9 +13,11 @@
  *  - ATX (`## Plan`) and setext (`Plan` over `===` or `---`) headings;
  *  - never inside a code fence (``` or ~~~), an HTML comment, front matter, or
  *    a captured message's untrusted fence (`<!-- context:untrusted-communication begin … -->`);
- *  - a note's machine blocks (the ```comments and ```mail fences at its end)
- *    belong to no section, so replacing a section can never take a thread or a
- *    mail record with it.
+ *  - a note's machine blocks (its ```comments and ```mail fences) belong to no
+ *    section, so replacing a section can never take a thread or a mail record
+ *    with it. They are usually at the note's end, but text can follow one (a
+ *    note added to by hand, or by a client that appends), and that text is the
+ *    note's like any other.
  */
 
 import { FENCE_MARKER } from "../../../../packages/communications/src/note.js";
@@ -40,17 +42,18 @@ const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const MESSAGE_ANCHOR = /\{#(msg-[0-9a-f]+)\}\s*$/;
 
 /**
- * The structure of a note: its lines, its headings and where its machine blocks
- * start. Lines are 1-based, counted on the text exactly as given.
+ * The structure of a note: its lines, its headings and its machine blocks, each
+ * the lines `start..end` of one fence, wherever in the note it is. Lines are
+ * 1-based, counted on the text exactly as given.
  *
  * @returns {{ lines: string[], headings: Array<{ line: number, level: number, text: string, key: string, anchor: string|null }>,
- *   frontMatter: { start: number, end: number } | null, machineStart: number | null }}
+ *   frontMatter: { start: number, end: number } | null, machine: Array<{ start: number, end: number, info: string }> }}
  */
 export function noteStructure(text) {
   const lines = String(text ?? "").split("\n");
   const headings = [];
   let frontMatter = null;
-  let machineStart = null;
+  const machine = [];
   let fence = null;
   let inComment = false;
   let inComms = false;
@@ -65,6 +68,7 @@ export function noteStructure(text) {
   for (; index < lines.length; index++) {
     const line = lines[index];
     if (fence) {
+      if (fence.block) fence.block.end = index + 1;
       if (closesFence(line, fence)) fence = null;
       continue;
     }
@@ -84,7 +88,10 @@ export function noteStructure(text) {
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
       fence = { char: open[1][0], size: open[1].length };
       const info = open[2].trim().split(/\s+/)[0];
-      if (machineStart === null && MACHINE_INFO.has(info)) machineStart = index + 1;
+      if (MACHINE_INFO.has(info)) {
+        fence.block = { start: index + 1, end: index + 1, info };
+        machine.push(fence.block);
+      }
       continue;
     }
     const opened = line.lastIndexOf("<!--");
@@ -104,8 +111,23 @@ export function noteStructure(text) {
       index++;
     }
   }
-  // A machine block before the last heading would be odd; a section still never runs into one.
-  return { lines, headings, frontMatter, machineStart };
+  return { lines, headings, frontMatter, machine };
+}
+
+/** The last line at or before `end`, and after `floor`, with the note's own words on it: blanks and machine blocks there are passed over. */
+export function lastOwnLine({ lines, machine }, end, floor = 0) {
+  while (end > floor) {
+    const block = machine.find((each) => each.start <= end && end <= each.end);
+    if (block) end = block.start - 1;
+    else if (lines[end - 1].trim() === "") end--;
+    else break;
+  }
+  return Math.max(end, floor);
+}
+
+/** The note's lines outside its machine blocks. */
+export function ownLines({ lines, machine }) {
+  return lines.filter((_, at) => !machine.some((block) => block.start <= at + 1 && at + 1 <= block.end));
 }
 
 function closesFence(line, fence) {
@@ -143,21 +165,25 @@ export function headingKey(text) {
     .toLowerCase();
 }
 
-/** The last line (1-based, inclusive) of the section a heading opens. */
-function sectionEnd(structure, at) {
-  const { headings, lines, machineStart } = structure;
+/**
+ * The section a heading opens, as its lines (1-based, inclusive). `end` is where it is read and replaced to: a
+ * machine block inside it stops it there, so a replace never takes one. `last` is its last line of words, past any
+ * such block, which is how far an edit looks and where an append goes.
+ */
+function sectionAt(structure, at) {
+  const { headings, lines, machine } = structure;
   const own = headings[at];
-  let end = lines.length;
+  let last = lines.length;
   for (let next = at + 1; next < headings.length; next++) {
     if (headings[next].level <= own.level) {
-      end = headings[next].line - 1;
+      last = headings[next].line - 1;
       break;
     }
   }
-  if (machineStart !== null && machineStart > own.line && machineStart - 1 < end) end = machineStart - 1;
   // A trailing blank line belongs to the gap, not the section.
-  while (end > own.line && lines[end - 1].trim() === "") end--;
-  return end;
+  last = lastOwnLine(structure, last, own.line);
+  const block = machine.find((each) => each.start > own.line && each.start <= last);
+  return { start: own.line, end: block ? lastOwnLine(structure, block.start - 1, own.line) : last, last, heading: own };
 }
 
 /**
@@ -180,7 +206,7 @@ export function parseSectionQuery(query) {
 /**
  * The section a query names.
  *
- * @returns {{ start: number, end: number, heading: object } | { error: string }}
+ * @returns {{ start: number, end: number, last: number, heading: object } | { error: string }}
  */
 export function findSection(structure, query) {
   const parsed = parseSectionQuery(query);
@@ -189,7 +215,7 @@ export function findSection(structure, query) {
   if (parsed.line !== undefined) {
     const at = headings.findIndex((entry) => entry.line === parsed.line);
     if (at === -1) return { error: `no heading starts at line ${parsed.line}. ${headingList(headings)}` };
-    return { start: headings[at].line, end: sectionEnd(structure, at), heading: headings[at] };
+    return sectionAt(structure, at);
   }
   const wanted = parsed.segments.map((segment) => (/^msg-[0-9a-f]+$/.test(segment) ? { anchor: segment } : { key: headingKey(segment) }));
   const matches = [];
@@ -198,8 +224,7 @@ export function findSection(structure, query) {
     if (ancestorsMatch(headings, at, wanted.slice(0, -1))) matches.push(at);
   }
   if (matches.length === 1) {
-    const at = matches[0];
-    return { start: headings[at].line, end: sectionEnd(structure, at), heading: headings[at] };
+    return sectionAt(structure, matches[0]);
   }
   const named = parsed.segments.join(" > ");
   if (matches.length === 0) return { error: `no heading "${clip(named)}" in this note. ${headingList(headings)}` };
@@ -317,7 +342,7 @@ export function renderOutline(structure, { depth = 2 } = {}) {
   for (let at = 0; at < headings.length; at++) {
     const entry = headings[at];
     if (entry.level > deepest) continue;
-    const end = sectionEnd(structure, at);
+    const { end } = sectionAt(structure, at);
     let under = 0;
     for (let next = at + 1; next < headings.length && headings[next].line <= end; next++) if (headings[next].level > deepest) under++;
     const indent = "  ".repeat(entry.level - top);

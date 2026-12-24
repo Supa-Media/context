@@ -104,9 +104,10 @@ function covers(folder, wanted) {
  * at all.
  *
  * @param {object} store a session-bound store
- * @param {{timeoutMs?: number}} [options] how long each page may take, where nobody waits on it (a check-in)
+ * @param {{timeoutMs?: number, narrow?: boolean}} [options] how long each page may take, where nobody waits on it (a
+ *   check-in); `narrow` adds `treeEntriesUnder` (flag `mcp.orient-narrow-listing`)
  */
-function servedListingStore(store, { timeoutMs } = {}) {
+function servedListingStore(store, { timeoutMs, narrow = false } = {}) {
   if (typeof store?.treeManifest !== "function") return store?.treeListing ? barrierListing(store) : refusedListing(store);
   /** Folder → its keys, sorted (a promise of them), for each subtree read so far in this call. */
   const subtrees = new Map();
@@ -167,6 +168,30 @@ function servedListingStore(store, { timeoutMs } = {}) {
   listing.treeKeys = async () => (await keysUnder("")).map((entry) => entry.path);
   /** Every key the tree holds for this grant, as listed objects (`orient`'s survey); throws likewise. */
   listing.treeEntries = async () => (await keysUnder("")).map(objectOf);
+  if (narrow) {
+    /**
+     * The keys under the named folders only, as listed objects, each folder its own listing read side by side; a
+     * folder already covered by an earlier read in this call reuses it. Where every key is not needed (orient's area
+     * seats and a bot's check-in), this replaces `treeEntries`, whose whole-tree listing reads every row the workspace
+     * object holds (`ws.rows.manifest` with no folder: 53M rows in 15 h of production, 2026-12-22). `""` is the whole tree.
+     */
+    listing.treeEntriesUnder = async (folders) => {
+      const wanted = [...new Set((folders ?? []).map((folder) => String(folder ?? "").replace(/^\/+|\/+$/g, "")))];
+      if (wanted.length === 0) return [];
+      if (wanted.includes("")) return await listing.treeEntries();
+      const lists = await Promise.all(wanted.map((folder) => keysUnder(`${folder}/`)));
+      const seen = new Set();
+      const out = [];
+      for (const entries of lists) {
+        for (const entry of entries ?? []) {
+          if (seen.has(entry.path) || !wanted.some((folder) => entry.path.startsWith(`${folder}/`))) continue;
+          seen.add(entry.path);
+          out.push(entry);
+        }
+      }
+      return out.sort((a, b) => compareKeys(a.path, b.path)).map(objectOf);
+    };
+  }
   listing.list = async (options = {}) => {
     const prefix = options.prefix ?? "";
     const entries = await keysUnder(prefix);

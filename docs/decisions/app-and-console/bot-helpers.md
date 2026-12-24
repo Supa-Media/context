@@ -70,6 +70,12 @@ Claude by way of grok".
   read its note's mail between steps; the delivery line says "Read at its next check". An ended helper's thread
   has no box, only "Done at 11:20 am." Where the panel opens outside the Bots page (an area, the bot's own folder
   page), a helper opens in Agent Mail, the same note's mail.
+- **A managed run's helpers are there too, on by default** (SUPA-325; Seyi, 2026-12-23: "I wanted each bot to
+  effectively be a coordinator of many threads"). `helperPool.mjs` writes one note per helper, so a bot Context runs
+  shows its helpers in the same panel. A card opts out with `helper_notes: off`; the runner Worker's `HELPER_NOTES`
+  at `0` turns it off for every bot. How each helper reports is in
+  [bot-threads](./bot-threads.md).
+
 **What a simplification would cost.** Letting the helper use the bot's own
 connection makes it the bot: its work signs as the bot and nobody can tell the
 bot from its helper. Handing the token back in the tool's answer puts a live

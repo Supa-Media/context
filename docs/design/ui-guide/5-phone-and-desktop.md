@@ -1,6 +1,6 @@
 # 5. Phone and desktop
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: one design at two densities. Under 880 wide is the phone layout, on any device: the touch type scale, 44 targets, menus that open from their button, and the phone shell. Nothing is cut or overlaps at 390.** **Sayo's picks (Dec 8):** the paper look on the phone too (R15); wide tables become stacked rows with labels and a thin divider, no card boxes (call 3); menus open from the button you tapped. **Call 9, picked A (Sayo, 11:46 PM ET Dec 8):** a short question is a small centred card; a form is a full page with Back. No bottom sheets.
 
@@ -11,8 +11,8 @@ Thing,Desktop,Phone
 Colours,"Paper (light) and graphite (dark)","The same paper and graphite (R15: Sayo, Dec 8; Seyi, 7:49 AM ET Dec 9). This replaces the Oct 15 rule of Apple's system white, black and greys (phoneColors.ts), which the code still uses until it is rolled out"
 Type,"Pointer scale: ui 13, title 30","Touch scale: ui 16, lede and body 17, title 28, page titles 34"
 Targets,"Pointer; row height 36","44 everywhere (hard floor 24); row height 48"
-Navigation,"Explorer, path, right rail","Bottom bar of two keys, Search and New, drawn flat with a plain New key, as in chrome #681 (Steve Jobs, 10:10 PM ET Dec 9). A five-key bar is in no approved mock: if one is wanted later, it starts as its own mock and goes to Sayo first"
-Note actions,"Menus and the toolbar","Top right: read/edit and •••; ••• opens its menu from the button (today it opens a sheet)"
+Navigation,"Explorer, path, right rail","Bottom bar of two keys, Search and New, drawn flat with a plain New key, as in chrome #681 (Steve Jobs, 10:10 PM ET Dec 9). Lists only: an open note has no bottom bar, and New note is in its ••• (Quiet, Seyi, Dec 22; section 12). A five-key bar is in no approved mock: if one is wanted later, it starts as its own mock and goes to Sayo first"
+Note actions,"Share and •••","Top right: Share and •••; ••• opens its menu from the button "
 Account,"Account button bottom left","Avatar top left; its menu opens from it"
 Dialogs and long forms,"Centred card, 460, corner 16","Phone: a centred card for a short question, a full page with Back for a form (call 9 A)"
 Menus and pickers,Popover at the pointer,"Opens from the button you tapped (Sayo, Dec 8), sized for 44 rows"

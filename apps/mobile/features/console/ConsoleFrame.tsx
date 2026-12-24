@@ -8,12 +8,13 @@ import {
   type SetStateAction,
 } from "react";
 import { useWindowDimensions } from "react-native";
-import { ToastHost } from "../design/components/Toast";
+import { FrameToastHost } from "../app/FrameToastHost";
 import { AppFrame } from "../app/AppFrame";
 import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
 import { useReferralMenu } from "../referrals/useReferralMenu";
 import { WhatsNewHost, type WhatsNewEntry } from "./whatsNew/WhatsNewHost";
+import { QuietBoundary } from "../app/QuietBoundary";
 import { SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
 import { SHARED_HREF } from "./shared/sharedInbox";
 import { onShared, sharedFrameSlots } from "./shared/sharedSlots";
@@ -63,6 +64,10 @@ import { NoteActionsSheet } from "./layout/NoteActionsSheet";
 import { useMenuAnchor } from "../design/components/menuAnchor";
 import type { Anchor } from "../design/components/popoverPlacement";
 import { noteActionItems } from "./layout/noteActions";
+import { newNoteHere } from "./ConsoleBottomBar";
+import { isPagePath } from "@context/shared/src/pages/index.cjs";
+import { usePageAsText } from "./files/pageView/pageText";
+import { PAGE_VIEW_AVAILABLE } from "./files/pageView/PageView";
 import {
   consoleAsidePanel,
   consoleBottomBar,
@@ -85,6 +90,8 @@ import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
+import { useMailFillsWindow } from "./agentMail/fillsWindow";
+import type { MailAddress } from "./mailPage/mailAddress";
 import { MailRouteProvider, mailRouteFacts, mailTabLabel, useConsoleMailRoute } from "./mailPage/MailRouteContext";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
@@ -94,7 +101,7 @@ import { useSyncSheetRequests } from "./files/syncSheetRequest";
 /**
  * The console's frame, with whatever data it is handed.
  *
- * This was the body of `app/(app)/console/_layout.tsx`, and it is still that
+ * This was the body of `app/(app)/(workspace)/_layout.tsx`, and it is still that
  * route's whole screen: the route file keeps what only a real console URL has
  * (the live Convex data, which context the address names, the quick note) and
  * renders this around its `<Slot/>`.
@@ -132,7 +139,8 @@ export function ConsoleFrame({
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Org chart page; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page
+    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Org chart page; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
+    mailAt?: MailAddress | null; // `/mail/<workspace>/<note path>`: the Mail page, and what it shows
   };
   /** The pane: the route's `<Slot/>`, or the homepage's `BrowsePane`. */
   children: ReactNode;
@@ -239,7 +247,7 @@ export function ConsoleFrame({
   // because a subfolder of the context you left is never loaded in the one you
   // arrive at — and the strip showed one context's note names under another
   // context's name.
-  const tabs = useTabs(data.files, data.selectedContextId);
+  const tabs = useTabs(data.files, data.selectedContextId, densityFor(width) === "compact");
   const texSeen = useTexSeen(data, () => tabs.state.tabs.map((t) => t.path));
   const { history, step } = useConsoleHistory({
     data,
@@ -315,7 +323,8 @@ export function ConsoleFrame({
     selectedPath: data.files.selectedPath,
   });
   const mailFacts = mailRouteFacts(data, visitor);
-  const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailFacts); // `?mail=1`, same slot
+  const mailRoute = useConsoleMailRoute(router, params.mailAt ?? (params.mailOpen === true ? true : null), mailFacts); // `/mail/<workspace>`, same slot
+  const mailWhole = useMailFillsWindow(mailRoute); // Agent Mail leaves only the right rail and the bottom bar, and on a phone nothing.
   const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
 
   const { selectedEntry } = noteTargetsFor({ data });
@@ -346,6 +355,18 @@ export function ConsoleFrame({
     }).length > 0
       ? selectedEntry
       : null;
+  /*
+    The note the phone's bar is over (`PhoneNoteBar`), and `null` where the note is not what is on screen: under the
+    map or the Mail page, or a page, whose bar is nothing but ‹ and ••• over its cover (owner, 2026-10-27).
+  */
+  const phoneNote =
+    phone && browsing && selectedEntry?.kind === "file" && mapRoute?.open !== true && mailRoute?.open !== true
+      ? selectedEntry
+      : null;
+  const asText = usePageAsText(phoneNote?.path);
+  const paperNote = phoneNote !== null && !(PAGE_VIEW_AVAILABLE && isPagePath(phoneNote.path) && !asText) ? phoneNote : null;
+  // A phone's bar is on the page's own paper everywhere in Browse, but over a page's cover and the map.
+  const overCover = mapRoute?.open === true || (phoneNote !== null && paperNote === null);
   useEffect(() => {
     if (actionsEntry === null) setActionsOpen(false);
   }, [actionsEntry]);
@@ -377,9 +398,10 @@ export function ConsoleFrame({
   const whatsNewShown = data.whatsNew === true && visitor === undefined && !data.demo;
   const [whatsNewEntry, setWhatsNewEntry] = useState<WhatsNewEntry | null>(null);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  // @shared's row, the same way: the host reports whether anything is new.
+  // @shared's row: the host reports whether anything is new, and loads the list only where it shows.
   const sharedShown = data.sharedInbox === true && visitor === undefined && !data.demo;
   const [sharedEntry, setSharedEntry] = useState<SharedEntry>({ unseen: 0 });
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   /*
     One set of handlers, two triggers.
@@ -451,10 +473,10 @@ export function ConsoleFrame({
       whatsNewShown && whatsNewEntry !== null
         ? { ...whatsNewEntry, onOpen: () => setWhatsNewOpen(true) }
         : undefined,
-    shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onOpen: () => router.push(SHARED_HREF) } : undefined,
+    shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onMenu: setAccountMenuOpen, onOpen: () => router.push(SHARED_HREF) } : undefined,
   };
 
-  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, onNewMeeting: startMeeting, resume: resumeRow });
+  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, warmTex: !mailWhole, onNewMeeting: startMeeting, resume: resumeRow });
   // An account's own surface, and a visitor has no account.
   const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere }) : null;
   return (
@@ -479,15 +501,17 @@ export function ConsoleFrame({
         plugin actually asks.
       */}
       {whatsNewShown ? (
-        <WhatsNewHost
-          open={whatsNewOpen}
-          onClose={() => setWhatsNewOpen(false)}
-          onEntry={setWhatsNewEntry}
-        />
+        <QuietBoundary>
+          <WhatsNewHost
+            open={whatsNewOpen}
+            onClose={() => setWhatsNewOpen(false)}
+            onEntry={setWhatsNewEntry}
+          />
+        </QuietBoundary>
       ) : null}
-      {sharedShown ? <SharedInboxHost onEntry={setSharedEntry} /> : null}
+      {sharedShown && (sharedHere || accountMenuOpen) ? <QuietBoundary><SharedInboxHost onEntry={setSharedEntry} /></QuietBoundary> : null}
       {/* The time zone routines fall back to, kept in step with this device (`routines/TimeZoneSync.tsx`). */}
-      {data.routines === true && visitor === undefined && !data.demo ? <TimeZoneSync /> : null}
+      {data.routines === true && visitor === undefined && !data.demo ? <QuietBoundary><TimeZoneSync /></QuietBoundary> : null}
       <PluginSuggestDialog runtime={data.pluginRuntime} />
       <PluginTextDialog runtime={data.pluginRuntime} />
       <PluginSettingsPane runtime={data.pluginRuntime} />
@@ -515,7 +539,7 @@ export function ConsoleFrame({
           slot rather than an empty one.
         */
         tabs={
-          browsing && !phone && tabs.state.tabs.length > 0 ? (
+          browsing && !phone && !mailWhole && tabs.state.tabs.length > 0 ? (
             <TabStrip
               state={tabs.state}
               onActivate={tabs.activate}
@@ -527,17 +551,20 @@ export function ConsoleFrame({
             />
           ) : undefined
         }
-        topTrailing={consoleTopTrailing({
+        wholePage={mailWhole}
+        topTrailing={mailWhole ? undefined : consoleTopTrailing({
           phone, showMeetings, data, insideContext, current, router,
           onOpenActions: actionsEntry === null ? undefined : () => {
             actionsButton.measure(setActionsAt);
             setActionsOpen(true);
           },
           actionsRef: actionsButton.ref,
+          note: paperNote === null ? null : { entry: paperNote, contextLabel, setBarDialog },
         })}
         // Search is on the right rail where there is one (Dev2, 2026-11-20).
         onSearch={insideContext && aside === undefined ? () => setPaletteOpen(true) : undefined}
-        syncSlot={consoleSyncSlot({ phone, browsing, data, setSyncOpen })}
+        syncSlot={consoleSyncSlot({ phone, browsing, data, setSyncOpen, note: paperNote })}
+        paperBar={phone && browsing && !overCover}
         /*
           The phone's top-left account slot: one component for a member and a
           visitor, opening the switcher's own rows as a bottom sheet — see
@@ -547,7 +574,7 @@ export function ConsoleFrame({
           switching, and neither could say the other's rows). On any page below
           Home it is ‹ back instead, naming where it goes (owner, 2026-10-01).
         */
-        accountSlot={consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage })}
+        accountSlot={consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage, overCover })}
         /*
           `browsing`, not `insideContext`.
 
@@ -560,12 +587,12 @@ export function ConsoleFrame({
         */
         aside={aside}
         {...(sharedHere ? sharedFrameSlots(sharedEntry, router, <SwitcherMenu {...switcherProps} />) : {
-          explorer: consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
-          status: <Status data={data} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
+          explorer: mailWhole ? undefined : consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
+          status: <Status data={data} aboutNote={!mailWhole} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
         })}
         bottomBar={consoleBottomBar({
           browsing, data, setPaletteOpen, setSearchScope, canCreate, setBarDialog, mapOpen: mapRoute?.open === true,
-          note: phone && selectedEntry?.kind === "file" ? { entry: selectedEntry, contextLabel } : null,
+          noteOpen: phoneNote !== null,
         })}
       >
         <Shortcuts
@@ -643,6 +670,7 @@ export function ConsoleFrame({
             {...(actionsAt === undefined ? {} : { anchor: actionsAt })}
             contextLabel={contextLabel}
             setBarDialog={setBarDialog}
+            onNewNote={() => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" }))}
             onDismiss={() => setActionsOpen(false)}
           />
         ) : null}
@@ -660,11 +688,9 @@ export function ConsoleFrame({
           toolbar and the keyboard — and a toast that lives inside the pane
           would be absent on the one layout where the tree is a drawer over it.
 
-          `bottomInset` is left at its default: this renders inside `AppFrame`'s
-          editor region, which already ends where the toolbar begins, and the
-          toolbar already owns the safe area. See `ToastHost`.
+          Clear of the phone's floating toolbar: see `FrameToastHost`.
         */}
-        <ToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
+        <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
 
         {/*
           The panel, opened by anything above the frame that cannot reach

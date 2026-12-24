@@ -2,7 +2,7 @@
 
 By Urkel, Dec 9, 2026. **Status: approved by Sayo, 12:24 AM ET Dec 9. This guide is the rule.**
 
-This is the plain-text copy for the repository. The live mocks and every review comment stay in the Context project `projects/context-ui-ux-guide/`; the guide there leads, and a rule changes there first, then here in the pull request that follows it ([section 9](./9-how-agents-use-this.md)).
+This is the plain-text copy for the repository. The live mocks and every review comment stay in `resources/design/ui-guide/` in Context; the guide there leads, and a rule changes there first, then here in the pull request that follows it ([section 9](./9-how-agents-use-this.md)).
 
 > **Minimal and stylish at the same time.** Keep the screen quiet, and let one or two hand-drawn marks give it character. If a mark isn't helping, take it out.
 
@@ -23,7 +23,7 @@ Sayo, 9:37 PM ET Dec 8: re-evaluate what has already been defined. He answered e
 ```csv
 #,Area,Today's rule,Decided,Alternatives,Recommendation,Sayo (Dec 8)
 R1,The style,"Pencil and paper (A): today's tokens, Libron serif titles, pencil marks, Tex blue main button","Sayo, Dec 8","B Graphite (cool, precise, black buttons); C Soft (lavender, round, shadows)","Keep A: it is the only one that looks like Context and nobody else",Picked: pencil and paper
-R2,Colour,"Warm white ground #FFFDF9, ink text, Tex blue accent; hue only for meaning","Sayo, Dec 4","Brand paper ground #EDE4D3 (the icon's paper); cool neutral white with period blue #2F7BF5","Keep warm white: paper without the beige cast on a full screen",Kept
+R2,Colour,"Warm white ground #FFFDF9, ink text, Tex blue accent; hue only for meaning","Sayo, Dec 4","Brand paper ground #EDE4D3 (the icon's paper); cool neutral white with period blue #2F7BF5","Keep warm white: paper without the beige cast on a full screen","Kept for the page. On desktop the frame around it is beige #F4F1EA (Dev, Dec 22), reversing #681"
 R3,Type sizes,"11 / 12 / 13 / 15 / 16 / 19 / 23 / 30 (34 phone page title)","Sayo, Dec 4","Five sizes 12 / 14 / 16 / 20 / 28; roomier 13 / 14 / 18 / 21 / 34","Keep, and fold the four side scales onto it",Kept
 R4,Faces,"Instrument Sans interface; Libron for note text and titles; mono only for what you copy","Owner Oct 11; Sayo Dec 8","Titles in Instrument Sans too (one face for everything but note text)","Keep Libron titles: the clearest paper-and-pencil signal",Kept
 R5,Spacing,"Option A: 4 / 8 / 12 / 16 / 24 / 32, row height 32, gutters 32","Sayo, Dec 1","B a 4pt scale on a 24 line; a roomier density","Keep A, and drop the stray 20 and 28 tokens",Kept

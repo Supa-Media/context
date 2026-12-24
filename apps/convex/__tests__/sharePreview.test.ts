@@ -22,6 +22,7 @@
  *     adding "just the workspace name" and publishing it to the internet.
  */
 
+import { shareCardName } from "../functions/lib/cardArt";
 import { describe, expect, test } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -141,6 +142,7 @@ describe("what an unauthenticated crawler is told", () => {
     expect(await preview(t, token)).toEqual({
       title: "Implementation handoff",
       openToAnyone: false,
+      card: shareCardName({}, "Implementation handoff"),
     });
   });
 
@@ -154,6 +156,7 @@ describe("what an unauthenticated crawler is told", () => {
     expect(await preview(t, token)).toEqual({
       title: "Chapter transition — for Juno",
       openToAnyone: false,
+      card: shareCardName({}, "Chapter transition — for Juno"),
     });
   });
 
@@ -165,6 +168,7 @@ describe("what an unauthenticated crawler is told", () => {
     expect(await preview(t, token)).toEqual({
       title: "Implementation handoff",
       openToAnyone: false,
+      card: shareCardName({}, "Implementation handoff"),
     });
   });
 
@@ -184,7 +188,7 @@ describe("what an unauthenticated crawler is told", () => {
     const token = await shareWith(t, ownerId, workspaceId);
 
     const result = await preview(t, token);
-    expect(Object.keys(result).sort()).toEqual(["openToAnyone", "title"]);
+    expect(Object.keys(result).sort()).toEqual(["card", "openToAnyone", "title"]);
     const serialised = JSON.stringify(result);
     expect(serialised).not.toContain("owner-workspace");
     expect(serialised).not.toContain("1-projects");
@@ -270,6 +274,7 @@ describe("the title never comes from the note", () => {
     expect(await preview(t, token)).toEqual({
       title: "Implementation handoff",
       openToAnyone: false,
+      card: shareCardName({}, "Implementation handoff"),
     });
   });
 });

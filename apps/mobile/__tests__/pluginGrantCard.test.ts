@@ -309,8 +309,8 @@ describe("revoke takes two presses", () => {
     });
     press(container, "Revoke");
     expect(revoked).toHaveLength(0);
-    expect(container.textContent).toContain("press again");
-    press(container, "press again");
+    expect(container.textContent).toContain("Confirm");
+    press(container, "Confirm");
     expect(revoked).toEqual(["highlightr-plugin"]);
   });
 

@@ -1,14 +1,16 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { leading as lineHeightOf } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { SketchBox } from "./sketch/SketchBox";
 import { Text } from "./Text";
+import { TouchSlop } from "./TouchSlop";
 
 /**
  * One of a few views, or one answer of two or three: the words in a row, the
- * current one underlined in pencil, plain ink (UI guide, 3-components "View
- * switch"; owner, 2026-12-08: "the words, the current one underlined in
- * pencil, plain ink, replacing the grey slider").
+ * current one behind a highlighter (UI guide, 3-components "View switch"; Dev,
+ * 2026-12-24, replacing the pencil underline: "not a fan of underlined words
+ * that much anymore"). The highlighter means picked, here as everywhere.
  *
  * This is the one switch. The grey segmented tracks it replaces (the staff
  * console's chip track and window picker, the vault's track, the map bar's track, and the
@@ -41,9 +43,10 @@ export function ViewSwitch<T extends string>({
   testID,
   optionTestID,
   minOptionHeight,
+  labelSize,
 }: {
   options: ReadonlyArray<ViewSwitchOption<T>>;
-  /** `null` when the current view is none of these, so no word is underlined. */
+  /** `null` when the current view is none of these, so no word is marked. */
   value: T | null;
   onChange: (value: T) => void;
   /** What is being chosen, for a screen reader: "Show this folder as". */
@@ -57,6 +60,8 @@ export function ViewSwitch<T extends string>({
   /** Each word's test id; defaults to `${testID}-${value}`. */
   optionTestID?: (value: T) => string | undefined;
   minOptionHeight?: number;
+  /** The words' size where a phone's bar draws them larger; the `ui` size otherwise. */
+  labelSize?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -69,6 +74,7 @@ export function ViewSwitch<T extends string>({
           tab={role === "tablist"}
           disabled={disabled}
           minHeight={minOptionHeight}
+          labelSize={labelSize}
           onPress={() => onChange(option.value)}
           testID={optionTestID !== undefined ? optionTestID(option.value) : testID === undefined ? undefined : `${testID}-${option.value}`}
         />
@@ -85,6 +91,7 @@ function SwitchWord<T extends string>({
   onPress,
   testID,
   minHeight,
+  labelSize,
 }: {
   option: ViewSwitchOption<T>;
   on: boolean;
@@ -93,6 +100,7 @@ function SwitchWord<T extends string>({
   onPress: () => void;
   testID?: string;
   minHeight?: number;
+  labelSize?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -119,11 +127,12 @@ function SwitchWord<T extends string>({
       ]}
       testID={testID}
     >
-      {/* The word is measured by its box, and the pencil underline is drawn under the chosen one only (as `LoopChoice` does). */}
-      <SketchBox look={on ? "underline" : null} color={colors.text} seed={option.label} style={styles.wordBox} testID={testID === undefined ? undefined : `${testID}-word`}>
+      <TouchSlop y={minHeight === undefined ? 10 : 0} x={6} />
+      {/* The word is measured by its box, and the highlighter is drawn behind the chosen one only (as `SwipeChoice` does). */}
+      <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={option.label} style={styles.wordBox} testID={testID === undefined ? undefined : `${testID}-word`}>
         {option.leading}
         {option.label === "" ? null : (
-          <Text variant="tree" numberOfLines={1} style={[styles.word, hovered && !disabled && styles.wordHover, on && styles.wordOn]}>
+          <Text variant="tree" numberOfLines={1} style={[styles.word, hovered && !disabled && styles.wordHover, on && styles.wordOn, labelSize !== undefined && { fontSize: labelSize, lineHeight: lineHeightOf(labelSize, 1.4) }]}>
             {option.label}
             {count === null ? "" : ` ${count}`}
           </Text>
@@ -135,16 +144,14 @@ function SwitchWord<T extends string>({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // Plain words in a row, 16 apart: no track, no raised segment.
-    row: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 16 },
+    // Plain words in a row, 22 apart: no track, no raised segment.
+    row: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 22 },
     wrap: { flexWrap: "wrap", flexShrink: 1, rowGap: 8 },
-    // The words are the `tree` text (the `ui` size); the chosen one is ink and the rest `text2`.
-    word: { color: colors.text2, fontVariant: ["tabular-nums"] },
+    word: { color: colors.muted, fontVariant: ["tabular-nums"] },
     wordHover: { color: colors.text },
-    // The current one is ink at 600 as well as underlined, as the mock draws it.
-    wordOn: { color: colors.text, fontWeight: "600" },
-    // The underline is drawn 6 in from each side and 3 up from the bottom, so the box carries that room and gives it back, keeping the words where they were.
-    wordBox: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, marginHorizontal: -6, paddingBottom: 5, marginBottom: -5 },
+    wordOn: { color: colors.pickInk, fontWeight: "600" },
+    // The room the highlighter reaches past the word, given back so the words stay where they were.
+    wordBox: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 24, paddingHorizontal: 6, marginHorizontal: -6 },
     pressed: { opacity: 0.82 },
     disabled: { opacity: 0.45 },
   });

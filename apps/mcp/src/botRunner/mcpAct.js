@@ -7,6 +7,8 @@
  * - `{op: "wake", bot}`: dispatch immediately for an unbound owner connection when status advertises manual.
  * - `{op: "raise", bot}`: today's limit goes up by one step, until midnight ET.
  * - `{op: "reset", bot}`: drops the bot's kept workspace (`~/work` and its session history); its next run starts fresh.
+ * - `{op: "stop", bot}`: stops the run going now and destroys its container, so a wedged run ends now; queued mail
+ *   starts the next run. The kept workspace stays.
  * - Codex: add harness codex on both login ops. The user enters the device code on OpenAI. Finish with loginId only.
  * - `{op: "login-start", bot}`: starts `claude setup-token`; answers the sign-in link to hand the person.
  * - `{op: "login-finish", bot, loginId, code}`: the code Claude showed the person; the token is sealed in the vault.
@@ -20,6 +22,10 @@
  *   environment (`?environment=<name>`), which the app opens on its Add secret form with Value focused. Like a key, a
  *   network secret never passes through an agent, and never rides in the link: only the environment's name does.
  *
+ * - `{op: "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot,
+ *   environment, harness?, account?}`: the environment's own Claude and ChatGPT sign-in pool (SUPA-300, `environmentSignInAct.js`).
+ *   The answer is the provider's handoff (a link and loginId, or OpenAI's device code) and status only; a token never.
+ *
  * The run settings (runs on, harness, model, billing, plan, daily limit) are lines on the bot's card, which `write`
  * already changes.
  */
@@ -28,7 +34,7 @@ import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import noteAppLink from "../../../../packages/shared/src/noteAppLink.cjs";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { toolError, toolText } from "../tools/results.js";
-import { askOfBody, runAct, runnerOn } from "./appRoute.js";
+import { askOfBody, BUSY, runAct, runnerOn } from "./appRoute.js";
 import { runnerCard } from "./cards.js";
 
 const { noteLinkUrl } = noteAppLink;
@@ -36,7 +42,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret ops and host for secret-remove.';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -54,7 +60,8 @@ export async function toolBotRun(store, raw, session) {
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
   if (status !== 200) return toolError(`${body.error === "forbidden" ? "refused: this connection can't change how the bot runs" : `refused: ${body.message ?? "not done"}`}`);
-  return toolText(JSON.stringify(ask.harness === "codex" || ask.harness === "antigravity" || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
+  if (ask.op.startsWith("environment-")) return toolText(JSON.stringify(environmentAnswerOf(ask, body)));
+  return toolText(JSON.stringify(["codex", "antigravity", "claude-code"].includes(ask.harness) || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
 }
 
 /** What the agent is told beside each answer, so it does the next step with the person. */
@@ -64,8 +71,29 @@ function answerOf(op, body) {
     return { ...body, next: "Give the person url. They sign in to Claude there and copy the code it shows; pass that code back with login-finish and this loginId." };
   }
   if (op === "reset") return { ...body, next: "The bot's next run starts fresh: its kept workspace is gone." };
+  if (op === "stop") return { ...body, next: body.stopped ? "The run was stopped. Mail still queued starts the bot's next run; check with bot_run { op: \"live\", bot }." : "No run was going, so nothing was stopped." };
   if (op === "login-finish") return { ...body, next: "The Claude sign-in is saved for this bot. Nobody saw the token." };
   if (op === "secrets") return { ...body, next: 'Values are never shown. To add one, call bot_run { op: "secret-link", bot, environment } and give the person the link.' };
+  return body;
+}
+
+/** An environment sign-in's answer, with the next step for the agent to take with the person. */
+function environmentAnswerOf(ask, body) {
+  if (body.on === false) return answerOf(ask.op, body);
+  if (ask.op === "environment-login-start") {
+    return {
+      ...body,
+      next: ask.harness === "codex"
+        ? `Show the person the OpenAI url and one-time code privately. After they approve, call environment-login-finish with this environment, harness codex${body.account ? `, account ${body.account}` : ""} and loginId only; repeat while pending. Never ask for a password or token.`
+        : ask.harness === "antigravity"
+          ? `Give the person Google's url privately. Never ask for a Google code in chat. Poll environment-login-finish with this environment, harness antigravity${body.account ? `, account ${body.account}` : ""} and loginId only (or pass the single-use code privately from Context).`
+          : `Give the person url privately. They sign in to Claude there and copy the code it shows; pass it back with environment-login-finish, harness claude-code${body.account ? `, account ${body.account}` : ""} and this loginId.`,
+    };
+  }
+  if (ask.op === "environment-login-finish" && body.state === "connected") {
+    return { ...body, next: `Saved${body.account ? ` as ${body.account}` : ""} for the ${ask.environment} environment. Its bots with no ${ask.harness === "codex" ? "ChatGPT" : ask.harness === "antigravity" ? "Antigravity" : "Claude"} sign-in of their own share it. Nobody saw the credential.` };
+  }
+  if (ask.op === "environment-login-finish") return { ...body, next: "Wait for the person to approve, then repeat environment-login-finish with the same loginId." };
   return body;
 }
 
@@ -81,7 +109,8 @@ async function keyLink(store, raw, session, { environment } = {}) {
   const where = environment === undefined ? "paste the key in its Keys row" : `paste a network secret for the ${environment} environment in its Add secret form`;
   if (!hasScope(session, SCOPE_READ)) return toolError("refused: this connection can't change how the bot runs");
   if (!runnerOn(store?.env)) return toolText(JSON.stringify(answerOf("key", { on: false })));
-  const card = await runnerCard(store, raw.bot).catch(() => null);
+  const card = await runnerCard(store, raw.bot).catch(() => undefined);
+  if (card === undefined) return toolError(`refused: ${BUSY}`);
   if (card === null) return toolError(`refused: no bot card is ${raw.bot}. Add the bot first.`);
   if (!card.mine) return toolError("refused: only the bot's own person changes how it runs.");
   const origin = typeof store?.appOrigin === "string" ? store.appOrigin : null;

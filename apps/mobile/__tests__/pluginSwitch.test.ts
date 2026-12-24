@@ -186,7 +186,7 @@ const theSwitch = (container: HTMLElement, id = PLUGIN_ID) =>
   container.querySelector(`[data-testid='plugin-switch-${id}']`) as HTMLElement | null;
 
 const theDoor = (container: HTMLElement, id = PLUGIN_ID) =>
-  container.querySelector(`[data-testid='plugin-primary-${id}']`) as HTMLElement | null;
+  container.querySelector(`[data-testid='plugin-details-${id}']`) as HTMLElement | null;
 
 describe("a complete action is a switch", () => {
   test("a running plugin's row is a switch that is on, and flicking it stops the plugin", async () => {
@@ -239,20 +239,17 @@ describe("a complete action is a switch", () => {
 });
 
 describe("a choice is still a door", () => {
-  test("a plugin nobody has approved has no switch — the press opens the consent screen", () => {
+  test("a plugin nobody has approved has no switch, only the way to its page", () => {
     const container = panel({
       grants: { grants: [], loading: false, egress: false, actions: CAN_GRANT },
       runtime: { states: [], loading: false, actions: { start: async () => {}, stop: async () => {}, run: () => {} } },
     });
 
     expect(theSwitch(container)).toBeNull();
-    const door = theDoor(container);
-    expect(door).not.toBeNull();
-    // The ellipsis is the punctuation that carries "this opens something".
-    expect(door!.textContent).toMatch(/…$/);
+    expect(theDoor(container)).not.toBeNull();
   });
 
-  test("a plugin Context cannot run has neither a switch nor a press", () => {
+  test("a plugin Context cannot run has no switch", () => {
     const container = panel({
       view: inventory(plugin({ verdict: "wont-run" })),
       grants: { grants: [], loading: false, egress: false, actions: CAN_GRANT },
@@ -260,7 +257,6 @@ describe("a choice is still a door", () => {
     });
 
     expect(theSwitch(container)).toBeNull();
-    expect(theDoor(container)).toBeNull();
   });
 
   test("a reader whose console cannot start anything is offered no switch", () => {
@@ -274,7 +270,7 @@ describe("a choice is still a door", () => {
 });
 
 describe("the switch is the control, and the pill is the state", () => {
-  test("the switch is drawn in ink, never in the accent or the healthy tone", () => {
+  test("the switch is drawn in Context blue, never in the healthy tone", () => {
     const container = panel({
       grants: { grants: [grant()], loading: false, egress: false, actions: CAN_GRANT },
       runtime: {
@@ -289,8 +285,7 @@ describe("the switch is the control, and the pill is the state", () => {
     ) as HTMLElement;
     const paint = window.getComputedStyle(track).backgroundColor;
     // This panel is laid out at a phone's width, so the palette in force is the phone one.
-    expect(paint).toBe(rgb(darkPhoneColors.text));
-    expect(paint).not.toBe(rgb(darkPhoneColors.accent));
+    expect(paint).toBe(rgb(darkPhoneColors.switchOn));
     expect(paint).not.toBe(rgb(darkPhoneColors.ok));
   });
 

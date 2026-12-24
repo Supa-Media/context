@@ -1,8 +1,9 @@
+import { CloseButton } from "./CloseButton";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts, layout, leading, radii, space, touchType, tracking } from "../tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useThemedStyles, type Colors, type Shadows } from "../theme";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 
@@ -40,7 +41,6 @@ export function PaletteSheet({
   /** Scope chips, headings, notices and the list, top to bottom. */
   children: ReactNode;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   return (
@@ -61,18 +61,10 @@ export function PaletteSheet({
         <View style={styles.body}>{children}</View>
         <View style={styles.bar}>
           <View style={styles.field}>
-            <Icon name="search" size={18} color={colors.muted} />
+            <Icon name="search" size={18} />
             {field}
           </View>
-          <Pressable
-            onPress={onDismiss}
-            accessibilityRole="button"
-            accessibilityLabel="Close search"
-            style={({ pressed }) => [styles.close, pressed ? styles.pressed : null]}
-            testID="palette-cancel"
-          >
-            <Icon name="close" size={20} color={colors.text} />
-          </Pressable>
+          <CloseButton onPress={onDismiss} label="Close search" touch testID="palette-cancel" />
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -118,14 +110,4 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       backgroundColor: colors.cardSurface,
       boxShadow: shadows.floating,
     },
-    close: {
-      width: FIELD_HEIGHT,
-      height: FIELD_HEIGHT,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.cardSurface,
-      boxShadow: shadows.floating,
-    },
-    pressed: { opacity: 0.6 },
   });

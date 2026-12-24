@@ -1,12 +1,8 @@
 import { useCallback, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
 import { GoogleConnectionsCard } from "../../google/GoogleConnectionsCard";
 import { LiveOldCopies } from "../../google/LiveOldCopies";
 import { selectedContext, type ConsoleData } from "../../types";
-import { WorkspaceRefusalCard } from "./PanelHead";
+import { SettingsGroup, SettingsRow } from "../rows/SettingsRow";
 
 /**
  * Mail and calendar: the Google accounts the AI reads and, while the owner has
@@ -17,7 +13,6 @@ import { WorkspaceRefusalCard } from "./PanelHead";
  * absent for anybody who is not the owner.
  */
 export function SourcesPanel({ data }: { data: ConsoleData }) {
-  const styles = useThemedStyles(makeStyles);
   const current = selectedContext(data);
   const personal = current?.kind === "personal";
   const [oldCopiesOpen, setOldCopiesOpen] = useState(false);
@@ -29,35 +24,23 @@ export function SourcesPanel({ data }: { data: ConsoleData }) {
     return <LiveOldCopies workspaceId={oldCopies} open onOpen={() => {}} onClose={closeOldCopies} />;
   }
 
+  if (!personal) {
+    return (
+      <SettingsGroup title="Mail and calendar">
+        <SettingsRow icon="mail" title="Mail and calendar" value="In your personal workspace" />
+      </SettingsGroup>
+    );
+  }
   return (
-    <>
-      <Text variant="eyebrow" style={styles.head}>
-        Mail and calendar
-      </Text>
-
-      {personal ? (
-        <View style={styles.stack}>
-          <GoogleConnectionsCard
-            connections={data.googleConnections}
-            actions={data.googleActions}
-            loading={data.loading}
-          />
-          {oldCopies === null ? null : (
-            <LiveOldCopies workspaceId={oldCopies} open={false} onOpen={() => setOldCopiesOpen(true)} onClose={() => {}} />
-          )}
-        </View>
-      ) : (
-        <WorkspaceRefusalCard title="Mail and calendar belong to a personal workspace">
-          A shared workspace has no mailbox or calendar of its own.
-          Notes reach it when someone moves them here.
-        </WorkspaceRefusalCard>
-      )}
-    </>
+    <GoogleConnectionsCard
+      connections={data.googleConnections}
+      actions={data.googleActions}
+      loading={data.loading}
+      old={
+        oldCopies === null ? null : (
+          <LiveOldCopies workspaceId={oldCopies} open={false} onOpen={() => setOldCopiesOpen(true)} onClose={() => {}} />
+        )
+      }
+    />
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    head: { marginTop: space.x5, marginBottom: space.x2 },
-    stack: { gap: space.x3 },
-  });

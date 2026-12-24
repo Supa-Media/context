@@ -13,6 +13,7 @@
  * build step between this file and the code it is checking.
  */
 
+import { runTokensChecks } from "./tokens.test.mjs";
 import { runSettingsChecks } from "./settings.test.mjs";
 import { runBlocklistChecks } from "./blocklist.test.mjs";
 import { runConsentChecks } from "./consent.test.mjs";
@@ -47,6 +48,7 @@ import { runConsoleBridgeChecks } from "./consoleBridge.test.mjs";
 import { runPackagingChecks } from "./packaging.test.mjs";
 import { runUpdatePolicyChecks } from "./updatePolicy.test.mjs";
 import { runUpdaterBehaviorChecks } from "./updaterBehavior.test.mjs";
+import { runWindowCloseChecks } from "./windowClose.test.mjs";
 import { runUpdatePromptChecks } from "./updatePrompt.test.mjs";
 import { runAppShellChecks } from "./appShell.test.mjs";
 import { runImessageAppleTimeChecks } from "./imessageAppleTime.test.mjs";
@@ -153,6 +155,7 @@ function skip(label, why) {
   check("...and a rejected promise is caught the same way", reported.length === 2 && reported[1].includes("later"));
 }
 
+await suite("runTokensChecks", () => runTokensChecks(check));
 await suite("runSettingsChecks", () => runSettingsChecks(check));
 await suite("runBlocklistChecks", () => runBlocklistChecks(check));
 await suite("runConsentChecks", () => runConsentChecks(check));
@@ -185,6 +188,7 @@ await suite("runTrayOnlyChecks", () => runTrayOnlyChecks(check));
 await suite("runMirrorChecks", () => runMirrorChecks(check));
 await suite("runUpdatePolicyChecks", () => runUpdatePolicyChecks(check));
 await suite("runUpdaterBehaviorChecks", () => runUpdaterBehaviorChecks(check));
+await suite("runWindowCloseChecks", () => runWindowCloseChecks(check));
 await suite("runUpdatePromptChecks", () => runUpdatePromptChecks(check));
 await suite("runConsoleBridgeChecks", () => runConsoleBridgeChecks(check));
 await suite("runContractChecks", () => runContractChecks(check, skip));

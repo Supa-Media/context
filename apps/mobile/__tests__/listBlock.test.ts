@@ -25,6 +25,7 @@ import { planListRewrite } from "../features/console/files/listBlock/edit";
 import { draftConfig, propertyNames, propertyValues } from "../features/console/files/listBlock/panel";
 import { layout } from "../features/design/tokens";
 import { editorMenuItems } from "../features/console/files/editorMenu";
+import { parsed } from "./livePreview/fixtures";
 
 const NOTE = [
   "# Supa Media",
@@ -55,11 +56,11 @@ function hostWith(overrides: Partial<ListHostContext> = {}): ListHostContext {
 
 function stateFor(doc: string, options: { cursor?: number; host?: ListHostContext | null } = {}): EditorState {
   const { cursor = 0, host = hostWith() } = options;
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: { anchor: cursor },
     extensions: [markdownLanguage(), ...(host === undefined ? [] : [listHost.of({ current: host })])],
-  });
+  }));
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -225,11 +226,11 @@ describe("the words", () => {
 describe("inserting one", () => {
   function viewFor(doc: string, cursor: number, selfPath: string | null): EditorView {
     return new EditorView({
-      state: EditorState.create({
+      state: parsed(EditorState.create({
         doc,
         selection: { anchor: cursor },
         extensions: [markdownLanguage(), listHost.of({ current: hostWith({ selfPath }) })],
-      }),
+      })),
     });
   }
 
@@ -271,7 +272,7 @@ describe("changing a list from its caption", () => {
     document.body.append(parent);
     return new EditorView({
       parent,
-      state: EditorState.create({
+      state: parsed(EditorState.create({
         doc,
         selection: { anchor: 0 },
         extensions: [
@@ -280,7 +281,7 @@ describe("changing a list from its caption", () => {
           listHost.of({ current: host }),
           EditorState.readOnly.of(options.readOnly === true),
         ],
-      }),
+      })),
     });
   }
   const panelOf = (view: EditorView) => view.dom.querySelector<HTMLElement>(".cm-lp-list-panel");

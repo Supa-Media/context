@@ -13,8 +13,7 @@ import {
   SERVER_INSTRUCTIONS,
 } from "./instructions.js";
 import { isVisibleNote } from "../orient/survey.js";
-import { listImmediateLayout } from "../notes/storage.js";
-import { servedListingStore } from "../tree/served.js";
+import { levelLayout } from "../tree/level.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { namedWithRest } from "../orient/render.js";
 import { readFrontPage } from "../orient/frontPage.js";
@@ -53,8 +52,9 @@ export async function instructionsForSession(store, session) {
     const { rules, overrides } = privacy;
     const [frontPage, root] = await Promise.all([
       readFrontPage(store, scope, rules, overrides, INSTRUCTIONS_INDEX_CHAR_CAP),
-      // The names come from the Convex tree: in a keyed workspace the bucket's root is `notes/` and `files/`.
-      listImmediateLayout(servedListingStore(store)),
+      // The names come from the tree, one level of it (`tree/level.js`): in a keyed workspace the bucket's root is
+      // `notes/` and `files/`, and the whole tree is ten thousand keys read for a dozen names.
+      levelLayout(store),
     ]);
 
     const folders = root.prefixes

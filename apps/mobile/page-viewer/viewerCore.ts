@@ -51,6 +51,21 @@ export function appLinkFor(address: PageAddress | null): string {
   return `/note/@${encodeURIComponent(address.slug)}/${address.path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/**
+ * Where a page link goes once its page was converted to a note (SUPA-286), or
+ * null to draw what was read. The conversion renames `<name>.page.md` to
+ * `<name>.md`, and the read the viewer makes follows the forwarding ledger
+ * after the same access check, so it answers with the note at its new name.
+ * A plain note is not drawn as a page: it opens in the app at its own link.
+ * Only the path the server answered with is used, never one built here, so
+ * this can name nothing the reader could not already read.
+ */
+export function convertedNoteLink(address: PageAddress | null, readPath: unknown): string | null {
+  if (address === null || typeof readPath !== "string" || readPath === "" || readPath === address.path) return null;
+  if (/\.page\.md$/i.test(readPath)) return null;
+  return appLinkFor({ slug: address.slug, path: readPath });
+}
+
 /** The key suffix the app's sign-in uses for this control plane (`@convex-dev/auth`'s namespace is its URL). */
 export function authKeys(convexUrl: string): { jwt: string; refresh: string } {
   const namespace = convexUrl.replace(/[^a-zA-Z0-9]/g, "");

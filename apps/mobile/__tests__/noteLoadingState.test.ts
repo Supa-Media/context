@@ -203,10 +203,30 @@ describe("the loading state wears the note's own colour", () => {
   });
 
   test("and so does the plain copy the page shows before the app", () => {
-    const reader = readFileSync(join(__dirname, "../public/note-reader.js"), "utf8");
-    expect(reader).toContain(`"background:${lightColors.noteSheet};`);
-    expect(reader.split(`#note-reader{background:${darkColors.noteSheet};`)).toHaveLength(3);
+    const page = readFileSync(join(__dirname, "../public/note-reader-page.js"), "utf8");
+    expect(page).toContain("background:var(--noteSheet)");
+    expect(page).toContain(`noteSheet: "${lightColors.noteSheet}"`);
+    expect(page).toContain(`noteSheet: "${darkColors.noteSheet}"`);
   });
+});
+
+describe("a folder and a note are one page", () => {
+  // Dev, 2026-12-22, on a folder darker than the note opened from it: "lets make them the same".
+  for (const [name, width] of [["a phone", 390], ["a laptop", 1440]] as const) {
+    test(`on ${name}, a folder is painted the note's own colour`, () => {
+      const container = mount({ selectedPath: NOTE.slice(0, NOTE.lastIndexOf("/")) }, width);
+      let node = container.querySelector('[data-testid="document-scroll"], [data-testid="browse-scroll"]') as HTMLElement | null;
+      expect(node).not.toBeNull();
+      const clear = ["", "transparent", "rgba(0, 0, 0, 0)"];
+      while (node !== null && clear.includes(getComputedStyle(node).backgroundColor)) node = node.parentElement;
+      const sheets = [lightColors.noteSheet, darkColors.noteSheet].map((hex) => {
+        const probe = document.createElement("div");
+        probe.style.backgroundColor = hex;
+        return probe.style.backgroundColor;
+      });
+      expect(sheets).toContain(node === null ? "none" : getComputedStyle(node).backgroundColor);
+    });
+  }
 });
 
 describe("opening a note with nothing on screen before it", () => {

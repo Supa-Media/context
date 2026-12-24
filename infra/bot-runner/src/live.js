@@ -9,6 +9,7 @@
 
 import { RUN_DIR } from "./container.js";
 import { EVENT_READERS } from "./transcript.js";
+import { within } from "./within.js";
 
 export const LIVE_MS = 10_000;
 export const HEARTBEAT_MS = 120_000;
@@ -168,4 +169,58 @@ export function parseProbe(output) {
     }
   }
   return null;
+}
+
+/** Bounded mid-run inspection of the active container: recent events, stderr/setup tails, helpers, processes. */
+export async function liveOf(runner) {
+  const state = await runner.read("state", "idle");
+  const run = await runner.read("run");
+  const lastRunAt = await runner.read("lastRunAt");
+  const queue = await runner.read("queue", []);
+  const queueLength = Array.isArray(queue) ? queue.length : 0;
+  if (!runner.ctx.container.running || (state !== "running" && state !== "finishing")) {
+    return { running: false, state, lastRunAt, elapsedMs: null, queueLength, active: null };
+  }
+  const now = Date.now();
+  try {
+    const out = await within(runner.ctx.container.exec(liveCommand(run?.harness), { stderr: "ignore" }).then((p) => p.output()), LIVE_MS, "live");
+    const snapshot = parseLive(new TextDecoder().decode(out.stdout), { state, run, queueLength, now: Date.now() });
+    if (!snapshot.error) await runner.storage.put("liveSnapshot", { startedAt: run?.startedAt ?? null, snapshot });
+    return snapshot;
+  } catch {
+    const startedAt = Number.isFinite(run?.startedAt) ? run.startedAt : null;
+    const previous = await runner.read("liveSnapshot");
+    if (previous?.snapshot && previous.startedAt === startedAt) {
+      return { ...previous.snapshot, state, queueLength, stale: true, error: "live_probe_timeout", timedOutStep: "container.exec live probe (10s bound)" };
+    }
+    return {
+      running: true,
+      state,
+      harness: typeof run?.harness === "string" ? run.harness : null,
+      model: typeof run?.model === "string" ? run.model : null,
+      startedAt,
+      elapsedMs: startedAt !== null ? Math.max(0, now - startedAt) : null,
+      queueLength,
+      error: "live_probe_timeout",
+      timedOutStep: "container.exec live probe (10s bound)",
+    };
+  }
+}
+
+/** The periodic mid-run log line: ids, counts and times only. */
+export function heartbeatOf({ run, who, status, helpers, probe, now }) {
+  return {
+    event: "run_heartbeat",
+    ...(who?.bot ? { bot: who.bot } : {}),
+    harness: run.harness,
+    model: run.model,
+    phase: status || "running",
+    elapsedSec: Math.max(0, Math.round((now - run.startedAt) / 1000)),
+    ...(probe ? {
+      outBytes: probe.outBytes,
+      errBytes: probe.errBytes,
+      idleSec: probe.outMtimeMs > 0 ? Math.max(0, Math.round((now - probe.outMtimeMs) / 1000)) : null,
+    } : {}),
+    ...(helpers ? { helpersRunning: helpers.running, helpersStarted: helpers.started, helpersFailed: helpers.failed } : {}),
+  };
 }

@@ -561,3 +561,98 @@ Reversing it: `__tests__/linkHold.test.ts` fails (sabotaged: the late lift
 ignored fails 1, the iOS selection path removed fails 1, Edit link writing the
 selection instead of the words fails 2, the bridge skipping its check fails 1),
 and `e2e/webkit/editor.spec.ts`'s hold case fails in a real engine.
+
+### A note link shows the app's bars first, then the words, and nothing moves (2026-12-22)
+
+Dev, 2026-12-22: "it loads a version that has no chrome at all, so when the full
+page loads, its a jarring transition", and, shown the mock on a phone and a
+computer, "sure build now".
+
+A note link is drawn before the app has started by three plain scripts
+(`apps/mobile/public/note-reader*.js`, added by the router). The bare page they
+used to draw moved the title 100 to 133 points when the app arrived.
+
+- **The bars go up at once**, before the note is read, for anybody with a
+  session on this device: the phone's one bar over the note, or the computer's
+  tab, note bar, tree column, rail and status row. They are a picture until
+  the app draws the working ones over them. ‹ is a real link meanwhile.
+- **Controls that depend on a role wait for the role**, so nobody is shown a
+  Share they do not have.
+- **The words land where the editor will put them**: one block for each line of
+  the file, at the editor's sizes, with the air between two blocks that
+  `livePreview/rhythm.ts` gives them, and the details line under the title.
+  What the app draws another way (a page, a drawing, a sheet) gets the
+  bars alone, and a picture or a diagram inside a note gets an empty box, so
+  the text under one of those can still move once.
+- **The app keeps its side still too.** Its details line keeps its height when
+  it is empty ([quiet note page](./quiet-note-page.md)), so what only the app
+  knows, such as who changed the note last, joins it without moving the text,
+  and somebody who has scrolled is kept at their line (`noteReaderHandoff`,
+  `handOver`).
+- **A copy that gives up keeps its bars** until the app's are there and nothing
+  is loading under them: for at most six seconds of the app's grey lines, and
+  ten seconds with no app at all. Taking them away as soon as the app's frame
+  mounted showed bars, then grey lines with no bar, then bars again.
+  They go at once if the app has gone to another page, and somebody whose
+  sign-in cannot be renewed is let through to the sign-in page at once.
+- **The bars' icons are the app's own drawings**, box for box, held to
+  `design/components/icons` by a test. Redrawn by eye they moved by one to four
+  points at the hand-over.
+- **The editor reads a note's opening to the end before it draws it**
+  (`livePreview/parseOpening.ts`). CodeMirror gives its grammar 20ms, which a
+  page still starting spends on nothing: the note was drawn as raw Markdown and
+  every line moved up to a second later.
+- **The reader mints for a console instance of its own** and hands that to the
+  app with the grant. A grant minted with no instance is cancelled by the next
+  one with none, and the app's activity poll asks for one as it starts, so the
+  reader's read was refused and the copy never showed.
+
+The scripts can import nothing, so their numbers and rules are a copy.
+`__tests__/noteReaderPage.test.ts` holds the numbers to the design tokens and
+the details to `chipModel.ts`, and `__tests__/livePreview/noteReaderRhythm.test.ts`
+compares the air and the list indents with the editor's on the same notes: a
+redesign of the bars or the editor fails there until the copy follows it.
+
+Reversing it: `noteReaderPage.test.ts` fails when a measure, a colour or the
+layout rule drifts, `noteReaderRhythm.test.ts` when a gap does,
+`noteReaderHandoff.test.ts` when the scroll is dropped,
+`infra/router/src/noteReaderRenewal.test.ts` when the instance or the wait for
+the app's bars is, and
+`infra/router/src/noteReaderText.test.ts` when a line of the note stops being a
+line, or a note's own HTML gets through.
+
+### A note about to be typed in is drawn that way from the start (2026-12-24)
+
+A note this person may write opens read-only until its shared document arrives,
+because a keystroke before then belongs to nothing. It used to be *drawn* as a
+reader's until then too, and a second later the page moved: a csv block gained
+its handles (49 px), the tip appeared under a long table (50 px), a table with
+empty cells changed height on a phone (24 px), and a form gave way to its source.
+
+So there are two questions now, and code in the editor has to pick one:
+
+- **May this be written?** `state.readOnly`. Every write, every cell that takes
+  a caret, every plan. Nothing about this moved.
+- **What shape is it drawn in?** `drawnForTyping(state)`
+  (`livePreview/typingSoon.ts`), which is also true while typing is on its way.
+
+A reader, reading mode, a note in the trash and an encrypted one are not on
+their way to anything and are drawn as they always were. The phone app's editor
+is not told yet, so it still redraws once. `typingSoon.test.ts` compares the two
+drawings and holds that nothing can be typed into the first.
+
+### A note's name is placed before the first frame, not after it (2026-12-24)
+
+A note with no `# Heading` of its own has its name drawn by React over the
+editor's column, and where it starts comes from the column's measured width
+(`noteGutterFor(docWidth)`). That width came from `onLayout` alone, which on
+the web answers after the paint, and the editor is keyed by the note's path, so
+it started again from zero with every note opened. Each note therefore drew its
+name once at the far left of the pane and moved it into the column a frame
+later. On a wide window that is a jump of a couple of hundred points, and it
+was reported from a screen recording.
+
+`useDocWidth` now also reads the column's box in a layout effect, which runs
+before that first paint. `onLayout` still keeps the width right afterwards and
+is still the only source on native. `notePage.spec.ts` keeps every frame's
+answer from before the page draws anything and holds that there is only one.

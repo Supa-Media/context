@@ -1,16 +1,10 @@
-import { useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Fragment, useState } from "react";
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../../../design/components/Button";
-import { StatusWords } from "../../../design/components/StatusWords";
-import { Grow, Row } from "../../../design/components/Card";
 import { TextField } from "../../../design/components/Input";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "../../../auth/CodeBoxes";
-import { EMAILS_INTRO, confirmError, startError } from "./signInEmails";
+import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsRow } from "../rows/SettingsRow";
+import { confirmError, startError } from "./signInEmails";
 
 /**
  * "Emails you sign in with" (Dev2, 2026-10-09, board s5): one account per
@@ -19,15 +13,14 @@ import { EMAILS_INTRO, confirmError, startError } from "./signInEmails";
  * this only asks and says what it answered.
  */
 export function SignInEmailsCard() {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { isAuthenticated } = useConvexAuth();
-  const emails =useQuery(api.functions.signInEmails.myEmails, isAuthenticated ? {} : "skip");
+  const emails = useQuery(api.functions.signInEmails.myEmails, isAuthenticated ? {} : "skip");
   const startAdd = useAction(api.functions.signInEmails.startAddEmail);
   const confirmAdd = useAction(api.functions.signInEmails.confirmAddEmail);
   const remove = useMutation(api.functions.signInEmails.removeEmail);
   const setMail = useMutation(api.functions.signInEmails.setMailEmail);
 
+  const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -75,124 +68,102 @@ export function SignInEmailsCard() {
   }
 
   return (
-    <View testID="sign-in-emails">
-      <Text variant="eyebrow" style={styles.head}>
-        Emails you sign in with
-      </Text>
-      <Text variant="rowSub" style={styles.sub}>
-        {EMAILS_INTRO}
-      </Text>
-      <View>
-        {emails === undefined ? (
-          <Row>
-            <ActivityIndicator color={colors.text2} size="small" />
-          </Row>
-        ) : (
-          emails.map((row, index) => (
-            <Row key={row.email} divided={index > 0}>
-              <Grow>
-                <Text variant="mono">{row.email}</Text>
-              </Grow>
-              {row.mail ? (
-                <StatusWords tone="quiet">Mail goes here</StatusWords>
-              ) : (
-                <View style={styles.actions}>
-                  <Button
+    <>
+      {emails === undefined ? (
+        <SettingsRow icon="mail" title="Email" value="Loading" />
+      ) : (
+        emails.map((row, index) => (
+          <Fragment key={row.email}>
+            <SettingsRow
+              icon="mail"
+              title={row.email}
+              value={row.mail ? "Mail goes here" : null}
+              control={
+                row.mail ? null : (
+                  <RowButton
+                    label={open === row.email ? "Close" : "Change"}
+                    accessibilityLabel={`Change ${row.email}`}
+                    expanded={open === row.email}
+                    onPress={() => setOpen(open === row.email ? null : row.email)}
+                    testID={`sign-in-email-change-${index}`}
+                  />
+                )
+              }
+            />
+            {open === row.email && !row.mail ? (
+              <RowDetail>
+                <RowButtons>
+                  <RowButton
                     label="Send mail here"
                     disabled={busy}
-                    onPress={() => void run(() => setMail({ email: row.email }).then(() => undefined))}
+                    onPress={() => void run(() => setMail({ email: row.email }).then(() => setOpen(null)))}
                     testID={`sign-in-email-mail-${index}`}
                   />
-                  <Button
+                  <RowButton
                     label="Remove"
+                    accessibilityLabel={`Remove ${row.email}`}
+                    tone="danger"
                     disabled={busy}
-                    onPress={() => void run(() => remove({ email: row.email }).then(() => undefined))}
+                    onPress={() => void run(() => remove({ email: row.email }).then(() => setOpen(null)))}
                     testID={`sign-in-email-remove-${index}`}
                   />
-                </View>
-              )}
-            </Row>
-          ))
-        )}
-        {adding ? (
-          <View style={styles.adding}>
-            {sentTo === null ? (
-              <>
-                <TextField
-                  label="Email to add"
-                  value={draft}
-                  onChangeText={setDraft}
-                  placeholder="you@example.com"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  editable={!busy}
-                  onSubmitEditing={() => void send()}
-                  testID="sign-in-email-draft"
-                />
-                <View style={styles.actions}>
-                  <Button label="Cancel" disabled={busy} onPress={reset} />
-                  <Button
-                    label="Email me a code"
-                    variant="accent"
-                    disabled={busy || draft.trim() === ""}
-                    onPress={() => void send()}
-                    testID="sign-in-email-send"
-                  />
-                </View>
-              </>
-            ) : (
-              <>
-                <Text variant="rowSub">
-                  We sent a code to <Text variant="rowTitle">{sentTo}</Text>. It expires in ten minutes.
-                </Text>
-                <CodeBoxes
-                  value={code}
-                  editable={!busy}
-                  onChange={(value) => {
-                    setCode(value);
-                    if (value.length === OTP_LENGTH) void confirm(value);
-                  }}
-                  testID="sign-in-email-code"
-                />
-                <View style={styles.actions}>
-                  <Button label="Cancel" disabled={busy} onPress={reset} />
-                  <Button label="Send a new code" disabled={busy} onPress={() => void send()} />
-                </View>
-              </>
-            )}
-          </View>
-        ) : (
-          <Row divided={emails !== undefined && emails.length > 0}>
-            <Grow>
-              <Text variant="rowSub">
-                {emails !== undefined && emails.length === 1
-                  ? "A backup email gets you back in if you lose this one, and work or school mail shared with it finds you."
-                  : "Add a work or school email so things shared with it find you."}
-              </Text>
-            </Grow>
-            <Button
-              label={emails !== undefined && emails.length === 1 ? "Add a backup email" : "Add an email"}
-              onPress={() => setAdding(true)}
-              testID="sign-in-email-add"
-            />
-          </Row>
-        )}
-      </View>
-      {error === null ? null : (
-        <Text variant="error" role="alert" style={styles.error}>
-          {error}
-        </Text>
+                </RowButtons>
+              </RowDetail>
+            ) : null}
+          </Fragment>
+        ))
       )}
-    </View>
+      <SettingsRow
+        icon="mail"
+        title={emails !== undefined && emails.length === 1 ? "Backup email" : "Another email"}
+        control={
+          adding ? null : (
+            <RowButton label="Add" accessibilityLabel="Add an email you sign in with" onPress={() => setAdding(true)} testID="sign-in-email-add" />
+          )
+        }
+      />
+      {adding ? (
+        <RowDetail>
+          {sentTo === null ? (
+            <>
+              <TextField
+                label="Email to add"
+                value={draft}
+                onChangeText={setDraft}
+                placeholder="you@example.com"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                editable={!busy}
+                onSubmitEditing={() => void send()}
+                testID="sign-in-email-draft"
+              />
+              <RowButtons>
+                <RowButton label="Send code" disabled={busy || draft.trim() === ""} onPress={() => void send()} testID="sign-in-email-send" />
+                <RowButton label="Cancel" disabled={busy} onPress={reset} />
+              </RowButtons>
+            </>
+          ) : (
+            <>
+              <RowNote>{`Code sent to ${sentTo}. It lasts ten minutes.`}</RowNote>
+              <CodeBoxes
+                value={code}
+                editable={!busy}
+                onChange={(value) => {
+                  setCode(value);
+                  if (value.length === OTP_LENGTH) void confirm(value);
+                }}
+                testID="sign-in-email-code"
+              />
+              <RowButtons>
+                <RowButton label="New code" disabled={busy} onPress={() => void send()} />
+                <RowButton label="Cancel" disabled={busy} onPress={reset} />
+              </RowButtons>
+            </>
+          )}
+        </RowDetail>
+      ) : null}
+      {error === null ? null : <RowProblem>{error}</RowProblem>}
+    </>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    head: { marginBottom: space.x2 },
-    sub: { marginBottom: space.x3 },
-    actions: { flexDirection: "row", gap: space.x2, flexWrap: "wrap" },
-    adding: { padding: space.x3, gap: space.x3 },
-    error: { marginTop: space.x2 },
-  });

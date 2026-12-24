@@ -14,6 +14,7 @@ import { MCP_ENDPOINT } from "../placeholderData";
 import { SINCE, type MailNoteRow, type MailWaiting, type Seen } from "./model";
 import type { MailRead } from "./receipts";
 import type { MailHit } from "./MailThread";
+import { forgetAllUnread } from "./unreadMail";
 
 /** How often an open console asks again for the mail. */
 export const MAIL_REFRESH_MS = 2 * 60_000;
@@ -219,6 +220,7 @@ export function forgetMail(): void {
   for (const entry of entries.values()) if (entry.retry !== null) clearTimeout(entry.retry);
   entries.clear();
   seenStores.clear();
+  forgetAllUnread();
 }
 
 /** Where the notes come from in place of the gateway: a fixture's. */

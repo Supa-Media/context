@@ -8,10 +8,10 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
-import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../../design/components/Text";
 import { layout, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 
 export interface Way<T extends string> {
   readonly id: T;
@@ -19,7 +19,7 @@ export interface Way<T extends string> {
   readonly disabled?: boolean;
 }
 
-/** One of a few words, the pick ringed in pencil (`LoopChoice`, UI guide section 3: no capsule and no fill). */
+/** One of a few words, the pick swiped with the highlighter (`SwipeChoice`, UI guide section 3: no capsule and no fill). */
 export function Ways<T extends string>({ options, value, onPick, label, testID }: { options: readonly Way<T>[]; value: T; onPick: (id: T) => void; label: string; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -36,7 +36,7 @@ export function Ways<T extends string>({ options, value, onPick, label, testID }
             style={off ? styles.off : undefined}
             testID={`${testID}-${option.id}`}
           >
-            <LoopChoice label={option.label} on={value === option.id} onPress={() => onPick(option.id)} style={styles.wayTarget} />
+            <SwipeChoice label={option.label} on={value === option.id} onPress={() => onPick(option.id)} style={styles.wayTarget} />
           </View>
         );
       })}
@@ -47,7 +47,6 @@ export function Ways<T extends string>({ options, value, onPick, label, testID }
 /** A short list to pick one from, each with a check and its meta on the right (a model and its price). */
 export function OptionRows<T extends string>({ options, value, onPick, label, testID }: { options: readonly (Way<T> & { meta?: string })[]; value: T; onPick: (id: T) => void; label: string; testID: string }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View style={styles.options} role="radiogroup" accessibilityLabel={label}>
       {options.map((option) => {
@@ -61,7 +60,7 @@ export function OptionRows<T extends string>({ options, value, onPick, label, te
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.option, on && styles.optionOn, hovered === true && !on && styles.optionHover]}
             testID={`${testID}-${option.id}`}
           >
-            <View style={styles.check}>{on ? <Icon name="check" size={12} color={colors.text} /> : null}</View>
+            <View style={styles.check}>{on ? <Icon name="check" size={12} /> : null}</View>
             <Text variant="tree" style={styles.optionWord} numberOfLines={1}>
               {option.label}
             </Text>

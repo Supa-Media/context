@@ -1,6 +1,6 @@
 // `POST /files/granted-read` and `POST /files/granted-list` (src/live/grantReadRoute.js): an outsider's grant judged and read in the
-// granting workspace's object. Proves: the flag off, a dead token, a token for another person, a reader with blocks,
-// the reserved reviewer and a workspace not on its object all answer 409 `not_object` (Convex judges, as before); a
+// granting workspace's object. Proves: the flag off, a dead token, a token for another person, a reader with blocks
+// the control plane does not name or whose object's rows do not name their writers, the reserved reviewer and a workspace not on its object all answer 409 `not_object` (Convex judges, as before); a
 // view grant reads the note with its comment threads taken out and no etag, an edit grant keeps them and gets the
 // etag; a revoked grant is refused at once with 404; a held-back note, a missing one and another workspace's note
 // answer byte-identical 404s; a folder grant lists only what the guest sees; the reader's addresses come from the
@@ -11,6 +11,9 @@
 // the flag check (the flag test fails), skipping the reader-matches-
 // session check (the other-person test fails), skipping the blocks check (the not_object test fails), dropping the
 // console-client check (the 403 test fails), and returning the text unstripped for a viewer (the comments test fails).
+// A reader with blocks is judged by the object once the control plane names who they blocked and the object's rows
+// name each grant's writer: a grant the blocked person wrote is a 404, one somebody else wrote still reads (SUPA-93
+// step 2). Sabotage: not passing `blocked` on to the object (the blocked-writer read returns 200, and that test fails).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -84,11 +87,12 @@ function seed(ns, workspaceId, { homes = "object" } = {}) {
   return store;
 }
 
-function grant(store, version, { revokeQ1 = false } = {}) {
+function grant(store, version, { revokeQ1 = false, writer = undefined } = {}) {
   store.access.put({
     version,
+    ...(writer ? { granters: true } : {}),
     rows: [
-      { token: ID(1), kind: "folder", path: "clients", base: null, grantees: [{ kind: "user", id: OUTSIDER, role: "view" }] },
+      { token: ID(1), kind: "folder", path: "clients", base: null, grantees: [{ kind: "user", id: OUTSIDER, role: "view", ...(writer ? { grantedBy: writer } : {}) }] },
       { token: ID(3), kind: "file", path: "clients/held.md", base: "private", grantees: [] },
       ...(revokeQ1 ? [] : [{ token: ID(6), kind: "file", path: "plans/q1.md", base: null, grantees: [{ kind: "email", id: "outsider2@example.test", role: "view" }] }]),
       { token: ID(7), kind: "file", path: "plans/edit.md", base: null, grantees: [{ kind: "user", id: OUTSIDER, role: "edit" }] },
@@ -224,7 +228,9 @@ test("what the object cannot judge yet goes back to Convex as not_object", { ski
   const someoneElse = controlPlaneOf({ userId: "uSomeoneElse", emails: [], blocks: false, reviewer: false });
   assert.deepEqual(await call(GRANT_READ_PATH, body, { ns, controlPlane: someoneElse }), notObject, "a token for another person");
   const blocks = controlPlaneOf({ userId: OUTSIDER, emails: [], blocks: true, reviewer: false });
-  assert.deepEqual(await call(GRANT_READ_PATH, body, { ns, controlPlane: blocks }), notObject, "a reader who blocked somebody");
+  assert.deepEqual(await call(GRANT_READ_PATH, body, { ns, controlPlane: blocks }), notObject, "a reader who blocked somebody, not named");
+  const named = controlPlaneOf({ userId: OUTSIDER, emails: [], blocks: true, blocked: ["uBlocked1"], reviewer: false });
+  assert.deepEqual(await call(GRANT_READ_PATH, body, { ns, controlPlane: named }), notObject, "a reader with blocks, rows with no writers");
   const reviewer = controlPlaneOf({ userId: OUTSIDER, emails: [], blocks: false, reviewer: true });
   assert.deepEqual(await call(GRANT_READ_PATH, body, { ns, controlPlane: reviewer }), notObject, "the reserved reviewer");
   const bucket = namespace();
@@ -245,4 +251,17 @@ test("a malformed body is a 400, a read-less session a 403, and only POST is tak
   }
   const get = await handleGrantRoute(new Request(`https://mcp.example.test${GRANT_READ_PATH}`), GRANT_READ_PATH, sessionOf(), { env: { WORKSPACE_STORE: ns }, controlPlane: controlPlaneOf() });
   assert.equal(get.status, 405);
+});
+
+test("a reader with blocks is judged by the object when its rows name each grant's writer", { skip }, async () => {
+  const { ns, w1 } = world();
+  grant(w1, 6, { writer: "uBlocked1" });
+  const body = { workspaceId: "w1", path: "clients/acme.md" };
+  const blocker = controlPlaneOf({ userId: OUTSIDER, emails: [], blocks: true, blocked: ["uBlocked1"], reviewer: false });
+  assert.deepEqual(await call(GRANT_READ_PATH, body, { ns, controlPlane: blocker }), { status: 404, body: { error: "share_unavailable" } }, "a grant the blocked person wrote");
+  // The edit grant on plans/edit.md records no writer, so it is kept.
+  assert.equal((await call(GRANT_READ_PATH, { workspaceId: "w1", path: "plans/edit.md" }, { ns, controlPlane: blocker })).status, 200);
+  // Somebody else blocked: the folder grant reads as before.
+  const other = controlPlaneOf({ userId: OUTSIDER, emails: [], blocks: true, blocked: ["uSomeoneElse"], reviewer: false });
+  assert.equal((await call(GRANT_READ_PATH, body, { ns, controlPlane: other })).status, 200);
 });

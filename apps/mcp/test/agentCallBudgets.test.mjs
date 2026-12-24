@@ -9,8 +9,9 @@ import { translateFetch, translateSearch } from "../src/tools/v2/searchFetch.js"
 import { openedFromObject } from "../src/store/objectBinding.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
-async function fixture(extraAreas) {
+async function fixture(extraAreas, flags = []) {
   const ops = [];
+  const manifestFolders = [];
   const workspaceId = "ws_fixture";
   const notes = {
     "index.md": "# Audit fixture\n\nA local workspace.",
@@ -55,7 +56,10 @@ async function fixture(extraAreas) {
         return {
           async fetch(request) {
             const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call")));
-            const key = op === "ws.facts" ? `${op}:${(await request.clone().json()).ask}` : op;
+            const body = op === "ws.facts" || op === "ws.rows.manifest" ? await request.clone().json() : null;
+            const key = op === "ws.facts" ? `${op}:${body.ask}` : op;
+            // Which folder a listing asked for: "" is the whole tree, a scan of every row the object holds.
+            if (op === "ws.rows.manifest") manifestFolders.push(body.folder ?? "");
             const entry = { op: key, status: null };
             ops.push(entry);
             const response = await object.fetch(request);
@@ -110,7 +114,7 @@ async function fixture(extraAreas) {
   };
   const session = {
     workspaceId, workspaceSlug: "fixture", scopes: ["context:read", "context:write"], accessToken: "fixture",
-    actorUserId: "user_fixture", scope: "team", role: "editor", grantedGroups: [], workspaceKind: "shared",
+    actorUserId: "user_fixture", scope: "team", role: "editor", grantedGroups: [], workspaceKind: "shared", flags,
   };
   const pending = await openedFromObject(session, env, control);
   assert.equal(pending.reason, "none_kept");
@@ -124,6 +128,7 @@ async function fixture(extraAreas) {
   assert.equal(kept.kept, true);
   return async function run(name, args, bound = true) {
     ops.length = 0;
+    manifestFolders.length = 0;
     const grantId = bound ? "grant_bound" : "grant_plain";
     const actorClientId = bound ? "context_bot_runner_grok-bot" : "fixture_reader";
     const requestSession = { ...session, grantId, actorClientId };
@@ -148,7 +153,7 @@ async function fixture(extraAreas) {
     assert.ok(ops.every(({ status }) => status === 200), JSON.stringify(ops));
     const byOp = {};
     for (const { op } of ops) byOp[op] = (byOp[op] ?? 0) + 1;
-    return { text, byOp };
+    return { text, byOp, folders: [...manifestFolders].sort() };
   };
 }
 
@@ -193,4 +198,32 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
     });
   }
   assert.equal(external.mock.callCount(), 0);
+});
+
+// Orient's area seats and a bot's check-in list only the folders they read (flag `mcp.orient-narrow-listing`): the
+// whole-tree listing they asked for read every row the workspace object holds (`ws.rows.manifest` with no folder,
+// 53.2M rows in 15 h of production, MCP Speed Budgets run 50998523504, 2026-12-22). Same answers, flag on or off.
+test("orient's overview and a bot's check-in never list the whole tree with mcp.orient-narrow-listing on", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const checkIn = { for: "Grok Bot", check: true };
+  const off = await fixture(10);
+  const on = await fixture(10, ["mcp.orient-narrow-listing"]);
+  const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
+  for (const [label, args, bound, folders] of [
+    ["overview", {}, false, ["areas"]],
+    ["unbound check", checkIn, false, ["areas", "bots", "organization/policies", "policies"]],
+    ["runner first check", checkIn, true, ["areas", "bots", "organization/policies", "policies"]],
+  ]) {
+    await t.test(label, async () => {
+      const before = await off("orient", args, bound);
+      const after = await on("orient", args, bound);
+      assert.ok(before.folders.includes(""), `with the flag off the whole tree is listed: ${JSON.stringify(before.folders)}`);
+      assert.deepEqual(after.folders, folders);
+      // Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way.
+      const same = (text) => text.replace(stamp, "").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
+      assert.equal(same(after.text), same(before.text));
+    });
+  }
 });

@@ -10,8 +10,7 @@ import {
   removeInvite,
   setInviteRole,
   slugSuggestion,
-  SLUG_COPY,
-  workspaceNameConsequences,
+  workspaceStepBefore,
   workspaceStepProgress,
   workspaceStepsFor,
   imageStepOffersPhoto,
@@ -105,6 +104,21 @@ describe("which steps a run has", () => {
  * A caveat, never a silence. An invitation sent from a workspace with no
  * working bucket is a real invitation that lands somebody in an empty context.
  */
+describe("Back, only where it can really go back", () => {
+  test("never past a claimed name, a connected bucket or folders that were written", () => {
+    const connected = { storage: "connected" } as const;
+    for (const step of ["name", "storage", "layout", "done"] as const) expect(workspaceStepBefore(step, connected, false)).toBeNull();
+    expect(workspaceStepBefore("image", connected, true)).toBeNull();
+    expect(workspaceStepBefore("image", { storage: "unverified" }, false)).toBeNull();
+  });
+
+  test("to the choice that was skipped, and to the picture from the people", () => {
+    expect(workspaceStepBefore("image", { storage: "connected" }, false)).toBe("layout");
+    expect(workspaceStepBefore("image", { storage: "skipped" }, false)).toBe("storage");
+    expect(workspaceStepBefore("people", { storage: "connected" }, true)).toBe("image");
+  });
+});
+
 describe("the storage caveat on the people step", () => {
   test("says nothing when there is nothing to say", () => {
     expect(peopleCaveat({ storage: "connected" })).toBeNull();
@@ -113,7 +127,7 @@ describe("the storage caveat on the people step", () => {
   test.each(["skipped", "unverified"] as const)("%s warns, and differently", (storage) => {
     const caveat = peopleCaveat({ storage });
     expect(caveat).not.toBeNull();
-    expect(caveat).toContain("invitation");
+    expect(caveat).toContain("whoever joins");
   });
 
   test("the two failures do not read the same, because the next move differs", () => {
@@ -164,21 +178,6 @@ describe("the handle a display name suggests", () => {
  * lands in a personal context and nowhere else — so a third row here would
  * promise a mailbox that will never receive anything.
  */
-describe("what a workspace's name becomes", () => {
-  test("is the handle and the path, and nothing that receives mail", () => {
-    const shown = workspaceNameConsequences("acme-eng");
-    expect(shown).toEqual({
-      context: "@acme-eng",
-      path: "@acme-eng/projects/kickoff.md",
-    });
-    expect(Object.values(shown).join(" ")).not.toContain("@context.lc");
-  });
-
-  test("falls back to a placeholder rather than rendering a bare @", () => {
-    expect(workspaceNameConsequences("").context).toBe("@workspace");
-  });
-});
-
 describe("when the create button is live", () => {
   const ready = { displayName: "Acme Engineering", nameReady: true, creating: false };
 
@@ -427,11 +426,11 @@ describe("how the last screen reports the sending", () => {
     expect(describeInvitesSent(0)).toBeNull();
   });
 
-  test("counts outstanding offers, never people with access", () => {
-    expect(describeInvitesSent(1)).toContain("outstanding");
-    expect(describeInvitesSent(4)).toContain("4 invitations are outstanding");
+  test("counts invitations, never people with access", () => {
+    expect(describeInvitesSent(1)).toBe("1 person invited");
+    expect(describeInvitesSent(4)).toBe("4 people invited");
     for (const count of [1, 4]) {
-      expect(describeInvitesSent(count)).not.toMatch(/have access|members now|joined/i);
+      expect(describeInvitesSent(count)).not.toMatch(/have access|members|joined/i);
     }
   });
 });
@@ -439,24 +438,3 @@ describe("how the last screen reports the sending", () => {
 /* -------------------------------------------------------------------------- */
 /*                       the copy that names a workspace                      */
 /* -------------------------------------------------------------------------- */
-
-/**
- * The bug this pins is invisible in a diff, in a typecheck and in a lint run.
- *
- * JSX collapses whitespace across the lines of a text child. It does **not**
- * touch the contents of a template literal in an expression container — and any
- * sentence that interpolates the handle has to be one. React Native does not
- * collapse whitespace either, so a wrapped template literal renders as a hard
- * newline plus the source file's own indentation, mid-sentence, on screen.
- * Every one of these ledes shipped that way in the first draft.
- */
-describe("a sentence that names the workspace is one line", () => {
-  test.each(SLUG_COPY)("%p", (copy) => {
-    const rendered = copy("acme-eng");
-    expect(rendered).not.toContain("\n");
-    expect(rendered).not.toMatch(/ {2}/);
-    // …and the interpolation actually happened, rather than the handle being
-    // dropped by a refactor that made these constants.
-    expect(rendered).toContain("acme-eng");
-  });
-});

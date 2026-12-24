@@ -59,6 +59,10 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. Off by default; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
+  "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
+  "runner.session-diagnostics": { label: "Runner session diagnostics", description: "Show helper and failed tool summaries in session notes.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
   "mail.in-notes": {
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",
@@ -109,7 +113,21 @@ const FLAGS = Object.freeze({
     label: "Tree copy stopped",
     description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
     added: "2026-12-09",
-    expires: "2026-12-24",
+    expires: "2027-01-20",
+  },
+  "files.privacy-from-object": {
+    label: "Privacy judged from the workspace object",
+    description: "When the gateway opens a workspace on its object and already holds the reader's access rules from that object, Convex no longer renders the same rules from its own copy. Only for a workspace whose every member has the flag, or everyone.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    staff: true,
+  },
+  "shares.grants-from-object": {
+    label: "Grants judged by the workspace object",
+    description: "Reading, saving or listing a note granted to somebody outside the workspace asks the workspace object whether the grant still opens it, instead of Convex's copy of the rows. Only for an object-home workspace whose every member has the flag, or everyone.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    staff: true,
   },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
@@ -123,6 +141,27 @@ const FLAGS = Object.freeze({
     description: "When new mail lands in a person's own mailbox and they text Tex, Context sends Tex one typed signal per message (ids, arrival time, read, sent by them, who started the thread, their last reply to the sender; never a body, subject or address), so Tex's look-ahead can text them about an important unread mail within minutes.",
     added: "2026-12-09",
     expires: "2026-12-24",
+    defaultOn: true,
+  },
+  "tex.group-rule-a": {
+    label: "Group chats read what everyone in them may read (rule A)",
+    description: "In a Tex group chat, each workspace the chat reaches carries every person's own standing, so Tex opens a note only when everyone in the chat can open it and changes it only when the asker can also edit it. Off: the chat keeps the older team-tier rule.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
+  "design.kit-loading": {
+    label: "One shared loading state",
+    description: "A screen that waits draws the kit's Loading: quiet for the first second, then a spinner and what is happening, centred in a waiting pane. On for everyone; set its console row to off to show the words at once, at the side, as before.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: true,
+  },
+  "mail.agent-mail-app": {
+    label: "Agent Mail as a full-page app",
+    description: "The Mail button opens the new Agent Mail page (Asks, Inbox and Team, with threads that load a page at a time) instead of the older mail page. On for everyone; set its console row to off to go back to the older page.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
     defaultOn: true,
   },
   "pages.context-style": {
@@ -153,6 +192,55 @@ const FLAGS = Object.freeze({
     expires: "2026-12-28",
     defaultOn: true,
   },
+  "mcp.review-sheet-once": {
+    label: "Review pass reads each lifecycle sheet once",
+    description: "A bot runner's work check-in reads each project's lifecycle sheet once for the whole review pass, instead of twice per authority rule, each read replaying the note's editing history.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
+  "mcp.review-candidates-only": {
+    label: "Review pass reads only rules with an open review",
+    description: "A bot runner's work check-in reads the lifecycle sheets of only the projects with a review open for it, instead of every project the organization chart has a rule for.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
+  "mcp.authority-markdown-reads": {
+    label: "Org chart reads notes' Markdown only",
+    description: "The org chart and review pass that orient and a bot's check-in read in the background read position notes, area about.md notes and lifecycle sheets as stored Markdown, without replaying each note's editing history.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
+  "mcp.fetch-one-hop": {
+    label: "Fetch reads its note beside the open",
+    description: "A fetch of one note asks the workspace to read it in the same call that opens the workspace for the request, instead of opening first and reading after.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    defaultOn: true,
+  },
+  "mcp.check-sweep-behind": {
+    label: "Check-ins wait briefly for the lifecycle sweep",
+    description: "A bot check-in waits at most 300 ms for stale lifecycle sheets to be handed over; the reads still on their way finish after the answer is sent, so the next check-in lists their steps, instead of every check-in waiting up to 3 seconds.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    defaultOn: true,
+  },
+  "mcp.orient-batched-reads": {
+    label: "Orient batches its note reads",
+    description: "Within one orient call, bot cards and assistant cards are read once instead of once per area owner, area owners' seats are looked up a few at a time, and a bot check-in hands over stale lifecycle sheets with one lookup and parallel reads instead of one sheet at a time.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    defaultOn: true,
+  },
+  "mcp.orient-narrow-listing": {
+    label: "Orient lists only the folders it reads",
+    description: "Orient's area seats and a bot's check-in list only the areas, bots and policies folders, instead of every note in the workspace.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
   "mcp.waiting-prefetch": {
     label: "Waiting count asked beside a read",
     description: "A bot's read-only call (fetch, search) asks how much mail waits for it while the call runs, instead of after the answer is in.",
@@ -166,6 +254,14 @@ const FLAGS = Object.freeze({
     added: "2026-12-21",
     expires: "2026-12-28",
     defaultOn: true,
+  },
+  "app.browser-copy": {
+    label: "Browser copy of opened notes",
+    description: "A note this browser opened before shows at once, read-only and marked as a copy, while the current version is fetched; the copy is dropped when access is refused and at sign-out (SUPA-272 option C).",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: false,
+    staff: true,
   },
 });
 

@@ -24,9 +24,9 @@ describe("areaStatus", () => {
     expect(areaStatus(null, "Ada")).toBeNull();
   });
 
-  test("a good verdict is On track, in the green tone, whichever good kind it is", () => {
+  test("a good verdict is On track, in its own tone, whichever good kind it is", () => {
     for (const kind of ["exceeds", "on", "pace"] as const) {
-      expect(areaStatus(verdictFor(kind), null)).toEqual({ tone: "ok", words: "On track" });
+      expect(areaStatus(verdictFor(kind), null)).toEqual({ tone: "track", words: "On track" });
     }
   });
 
@@ -44,7 +44,7 @@ describe("areaStatus", () => {
 
   test("a real verdict from a value and a target maps the same way", () => {
     const now = Date.UTC(2026, 11, 10);
-    expect(areaStatus(verdictOf("$420", "under $600", null, now), null)).toEqual({ tone: "ok", words: "On track" });
+    expect(areaStatus(verdictOf("$420", "under $600", null, now), null)).toEqual({ tone: "track", words: "On track" });
     expect(areaStatus(verdictOf("$640", "under $600", null, now), null)).toEqual({ tone: "blocked", words: "Needs a look" });
     expect(areaStatus(verdictOf("36", "at least 40", null, now), null)).toEqual({ tone: "waiting", words: "Under target" });
     expect(areaStatus(verdictOf(null, "at least 40", null, now), null)).toBeNull();

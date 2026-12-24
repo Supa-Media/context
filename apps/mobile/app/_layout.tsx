@@ -6,13 +6,15 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SupaConvexProvider } from "@supa-media/core/providers";
 import { ErrorBoundary } from "../features/app/ErrorBoundary";
 import { Observability } from "../features/observability/Observability";
-import { resetObservabilityUser } from "../features/observability/client";
+import { noteNobodySignedIn } from "../features/observability/client";
 import { RootShellTitleBand } from "../features/app/ShellTitleBandView";
 import { holdSplash, releaseSplash } from "../features/app/splash";
 import { shouldHandleCodeHere } from "../features/auth/handleCode";
 import { useSignInDevice } from "../features/auth/useSignInDevice";
 // Kept before the first link push replaces the URL: where this browser first came from (`firstTouch.ts`).
 import "../features/auth/firstTouch";
+// Before the router first draws, which is when it starts its record of steps.
+import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
 import { keepAppShellOffline } from "../features/offline/appShell";
 import { useColors, useScheme } from "../features/design/theme";
@@ -159,7 +161,7 @@ function AppGround() {
   // cleanup. Clear vendor identity as soon as Convex resolves that state, so a
   // later account on the same device cannot inherit the previous user's ID.
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) resetObservabilityUser();
+    if (!isLoading && !isAuthenticated) noteNobodySignedIn();
   }, [isAuthenticated, isLoading]);
 
   return (

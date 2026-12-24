@@ -32,18 +32,15 @@ export interface FolderJobsAnswer {
 }
 
 /** The groups in the order they are drawn, each with its jobs. */
-export function groupedJobs(answer: FolderJobsAnswer): { group: JobGroup; label: string; hint: string; jobs: FolderJobRow[] }[] {
+export function groupedJobs(answer: FolderJobsAnswer): { group: JobGroup; label: string; jobs: FolderJobRow[] }[] {
   const groups: JobGroup[] = ["needed", "made", "optional"];
   return groups
-    .map((group) => ({ group, label: GROUP_LABEL[group], hint: GROUP_HINT[group], jobs: answer.jobs.filter((row) => row.group === group) }))
+    .map((group) => ({ group, label: GROUP_TITLE[group], jobs: answer.jobs.filter((row) => row.group === group) }))
     .filter((entry) => entry.jobs.length > 0);
 }
 
-const GROUP_HINT: Readonly<Record<JobGroup, string>> = {
-  needed: "Always one each. They can move, never be removed.",
-  made: "Context makes these the first time they're used.",
-  optional: "Add them if they're useful.",
-};
+/** The board's words for the first group: these can move and never go away. */
+const GROUP_TITLE: Readonly<Record<JobGroup, string>> = { ...GROUP_LABEL, needed: "Always there" };
 
 /** A folder path as the crumbs it is drawn with: `Life › Personal › Assistant`. */
 export function pathCrumbs(path: string): string {
@@ -53,7 +50,7 @@ export function pathCrumbs(path: string): string {
 /** The sentence under the Inbox: its own folders, which stay where they are (owner, 2026-10-18). */
 export function inboxPartsLine(answer: FolderJobsAnswer): string {
   const labels = answer.inboxParts.map((part) => part.label);
-  return `${labels.join(", ")} stay in the Inbox and can't be moved. Add your own notes and folders beside them.`;
+  return `${labels.join(", ")} stay in the Inbox.`;
 }
 
 /** What "Use this folder as…" offers for `path`: the jobs it could take, and the one it does now. */

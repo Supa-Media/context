@@ -21,6 +21,7 @@ import { describe, expect, jest, test } from "@jest/globals";
 import { act } from "react";
 import { parseMail } from "@context/shared/src/mail.cjs";
 import { endedWords, helpersOf, progressOf, progressWords } from "../features/console/files/folderPage/areas/botHelpers";
+import { helperDelivery } from "../features/botChat/BotChatView";
 import { fakeIO, page, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 
@@ -114,6 +115,37 @@ describe("a helper's progress and end, from its note", () => {
     const [, ended] = helpersOf({ name: "Steve Jobs", card: { path: "bots/steve-jobs/about.md" } }, HELPER_NOTES);
     expect(ended!.mail).toBe("claude-via-steve-jo-a3f1");
     expect(endedWords(ended!)).toMatch(/^Done at \d{1,2}:\d{2}\s?(am|pm)\.$/i);
+  });
+});
+
+describe("a managed run's helper: Seen once its hook handed a line over (SUPA-273)", () => {
+  const card = { name: "Steve Jobs", card: { path: "bots/steve-jobs/about.md" } };
+  const managed = (harness: string, more: Record<string, string> = {}) =>
+    helpersOf(card, [{ path: LIVE, properties: { kind: "helper", helper: "Claude", task: "projects/p/about.md (code)", status: "working", started: before(12), ends: soon, harness, ...more } }])[0]!;
+
+  test("a Claude Code helper is live, and its seen: line is when the newest handed-over line was written", () => {
+    const seen = before(2);
+    const helper = managed("claude-code", { seen });
+    expect(helper.live).toBe(true);
+    expect(helper.seenAt).toBe(Date.parse(seen));
+    expect(managed("claude-code", { seen: "none" }).seenAt).toBeNull();
+    expect(helperDelivery(helper, Date.parse(seen))).toBe("Seen");
+    expect(helperDelivery(helper, Date.parse(seen) - 60_000)).toBe("Seen");
+    expect(helperDelivery(helper, Date.parse(seen) + 60_000)).toBe("Read at its next check");
+  });
+
+  test("a Codex or Antigravity helper has no live delivery, and says so", () => {
+    for (const harness of ["codex", "antigravity"]) {
+      const helper = managed(harness);
+      expect(helper.live).toBe(false);
+      expect(helperDelivery({ seenAt: helper.seenAt ?? null, afterFinish: helper.live === false }, Date.now())).toBe("Read after it finishes");
+    }
+  });
+
+  test("a start_helper helper, with no harness line, keeps its words", () => {
+    const [helper] = helpersOf(card, HELPER_NOTES);
+    expect(helper!.live).toBeUndefined();
+    expect(helperDelivery({ seenAt: helper!.seenAt ?? null, afterFinish: helper!.live === false }, Date.now())).toBe("Read at its next check");
   });
 });
 

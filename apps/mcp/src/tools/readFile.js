@@ -26,6 +26,7 @@ import { effectiveVisibility, canSee } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { normalizePath } from "../notes/paths.js";
 import { probeWithLegacyFallback } from "../notes/storage.js";
+import { noteFileKind } from "../../../../packages/shared/src/noteFiles.cjs";
 import { toolError, toolText } from "./results.js";
 // What a file's words are, shared with Tex (`packages/shared/src/texContract/fileWords.cjs`).
 import { READABLE_FILE_TYPES, MAX_FILE_BYTES, MAX_FILE_CHARS, QUOTATION, fileWords, PICTURE_PAGES, PICTURE_PAGES_UNSEEN, wordsWithoutPages, MAX_PICTURE_PAGES, pageCount, pdfHasNoWords, pdfPagesPart, typeOfFile, readableFileType } from "../../../../packages/shared/src/texContract/fileWords.cjs";
@@ -40,6 +41,9 @@ export { READABLE_FILE_TYPES, MAX_FILE_BYTES, MAX_FILE_CHARS, QUOTATION, fileWor
  */
 const PICTURE_IN_NOTE =
   'A picture a note embeds as ![[name]] is opened through that note: fetch the note\'s path with args { image: "<name>" }.';
+/** The same for a file attached to a message, `![[file-<hash>.pdf|Budget.pdf]]` (`notes/noteFiles.js`). */
+const FILE_IN_NOTE =
+  'A file attached to a message as ![[name]] is opened through the note the message is in: fetch the note\'s path with args { image: "<name>" }.';
 const embeddedPictureName = (path) => !path.includes("/") && readableFileType(path)?.startsWith("image/") === true;
 
 const megabytes = (n) => `${Math.round((n / (1024 * 1024)) * 10) / 10} MB`;
@@ -55,7 +59,7 @@ export async function toolReadFile(store, scope, rules, overrides, pathArg, from
   const seen = canSee(path, scope, rules, overrides);
   const present = Boolean(await probeWithLegacyFallback(store, path));
   const obj = seen && present ? await getWithLegacyFallback(store, path) : null;
-  if (!seen || !present || !obj) return toolError(embeddedPictureName(path) ? `not found. ${PICTURE_IN_NOTE}` : "not found");
+  if (!seen || !present || !obj) return toolError(noteFileKind(path) !== null ? `not found. ${FILE_IN_NOTE}` : embeddedPictureName(path) ? `not found. ${PICTURE_IN_NOTE}` : "not found");
 
   const declared = Number.isFinite(obj.size) ? obj.size : 0;
   if (declared > MAX_FILE_BYTES) return tooLarge(path, declared);

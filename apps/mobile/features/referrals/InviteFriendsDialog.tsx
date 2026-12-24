@@ -128,7 +128,6 @@ export function InviteFriendsView({
           <TextField
             label="Friend's email"
             labelHidden
-            size="md"
             containerStyle={styles.emailField}
             value={email}
             onChangeText={setEmail}

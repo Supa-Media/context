@@ -1,7 +1,8 @@
 /**
  * In-app feedback: the report a signed-in person sends from the bug button,
  * the account menu, Settings or the broken page, taken in and sent on to
- * Sentry from here.
+ * a private note and, during the move to PostHog, Sentry
+ * (`lib/feedback/route.ts`).
  *
  * ## Why the control plane sits in the path
  *
@@ -43,7 +44,8 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { action, query } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { deliverFeedback, feedbackTarget } from "./lib/feedback/deliver";
+import { deliverFeedback } from "./lib/feedback/deliver";
+import { feedbackRoute, takesFeedback } from "./lib/feedback/route";
 import { parseFeedbackReport } from "./lib/feedback/report";
 import { ackReportAnswersHandler, closeReportHandler, pendingReportAnswersHandler, queueReportAnswerHandler } from "./lib/feedback/answers";
 
@@ -67,7 +69,7 @@ export const feedbackAvailable = query({
   returns: v.boolean(),
   handler: async (ctx) => {
     if ((await getAuthUserId(ctx)) === null) return false;
-    return feedbackTarget() !== null;
+    return await takesFeedback(ctx);
   },
 });
 
@@ -90,13 +92,13 @@ export const submitFeedback = action({
     if (userId === null) {
       throw new ConvexError({ code: "FEEDBACK_UNAUTHENTICATED", message: "Sign in to send a report." });
     }
-    const sentry = feedbackTarget();
-    if (sentry === null) {
+    const route = await feedbackRoute(ctx, userId);
+    if (route === null) {
       throw new ConvexError({ code: "FEEDBACK_NOT_CONFIGURED", message: "This deployment takes no reports." });
     }
     const report = parseFeedbackReport(args);
 
-    return await deliverFeedback(ctx, { sentry, userId, report });
+    return await deliverFeedback(ctx, { ...route(report), userId, report });
   },
 });
 

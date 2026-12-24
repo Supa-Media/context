@@ -37,6 +37,36 @@ const funnel = v.object({
 });
 const outcome = v.object({ event: v.string(), result: v.string(), attempts: v.number(), people: v.number() });
 
+/** Sessions and the people behind them (PostHog's merged persons). */
+const reach = v.object({ visits: v.number(), unique: v.number() });
+
+const audienceSite = v.object({
+  /** A host, or `both`: somebody on both is one person there once they signed in. */
+  site: v.string(),
+  /** Not signed in when they came, and somebody scrolled, tapped or typed. */
+  people: reach,
+  signedIn: reach,
+  /** Left without doing anything the page could see. */
+  unclear: reach,
+  /** Crawlers and automated browsers the SDK recognized; in no other figure. */
+  bots: v.number(),
+  /** Visits by `people` that started in each hour of the week, Monday 12 AM first, Eastern Time: 168 of them. */
+  hours: v.array(v.number()),
+  /** Visits by `people` from each source in `VISIT_SOURCES`, most first. */
+  sources: v.array(v.object({ source: v.string(), visits: v.number() })),
+});
+
+const audience = v.object({
+  /** What was counted, in ms: whole days (UTC) as the tiles count them, or the last 24 clock hours. */
+  from: v.number(),
+  until: v.number(),
+  /** The first visit whose source was recorded, in ms; `null` before there is one. */
+  since: v.union(v.number(), v.null()),
+  sites: v.array(audienceSite),
+});
+
+export type UsageAudience = Infer<typeof audience>;
+export type UsageAudienceSite = Infer<typeof audienceSite>;
 export type UsageFunnel = Infer<typeof funnel>;
 export type UsageOutcome = Infer<typeof outcome>;
 
@@ -60,6 +90,8 @@ export const usageAnalyticsValidator = v.union(
     // Optional for a frontend receiving the new bundle before its backend.
     funnels: v.optional(v.array(funnel)),
     outcomes: v.optional(v.array(outcome)),
+    /** `null` when PostHog could not count it; the rest of the page still stands. */
+    audience: v.optional(v.union(audience, v.null())),
   }),
 );
 

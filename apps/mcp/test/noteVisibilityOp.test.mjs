@@ -196,7 +196,7 @@ test("a note with a user grant keeps the grant and keeps its base when set to th
   });
   const held = store.access.set().rows.find((row) => row.token === PLAN);
   assert.equal(held.base, "team", "a listed note keeps its own base, not inherit");
-  assert.deepEqual(held.grantees, [U]);
+  assert.deepEqual(held.grantees, [{ ...U, grantedBy: OWNER.userId }], "the grant keeps who wrote it through the visibility change");
   assert.equal(mirror.pending()[1].change.record.base, "team");
 });
 

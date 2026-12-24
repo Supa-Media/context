@@ -5,7 +5,8 @@
  */
 
 import { EDITOR_BUNDLE } from "../bundle.generated";
-import { layout } from "../../../../design/tokens";
+import { layout, touchType } from "../../../../design/tokens";
+import { pointerType } from "../../../../design/tokens/typeScale";
 import type { Colors } from "../../../../design/theme";
 import { themeOfGround } from "../../mockFrame/host";
 
@@ -47,15 +48,16 @@ export function themeVars(
     // The sheet the note sits on: the note's own colour, the same one the
     // native pane paints behind the editor (see `noteSheet` in colors.ts).
     "--lp-bg": colors.noteSheet,
-    // The web half draws body text in `text2` beside a file tree and in `text`
-    // on a phone, where the note is the whole screen. Same rule here.
-    "--lp-content": compact ? colors.text : colors.text2,
+    // The note's words are drawn in full ink at every size, as the web half does.
+    "--lp-content": colors.text,
     "--lp-heading": colors.text,
     "--lp-muted": colors.text2,
     "--lp-link": colors.noteLink,
+    "--lp-check": colors.switchOn,
+    "--lp-check-ink": colors.switchKnob,
     // How faded a link to a note that does not exist is; see `noteLinks.ts`.
     "--lp-missing": themeOfGround(colors.ground) === "dark" ? "0.75" : "0.55",
-    "--lp-code-bg": colors.well,
+    "--lp-code-bg": colors.chipFill,
     // `==highlighted==` words; see `markWash`.
     "--lp-mark": colors.markWash,
     // `#tags` written in the text: the accent, as tag chips are everywhere else.
@@ -98,6 +100,8 @@ export function themeVars(
     // Inside the web view we *are* a browser, so the system stack is available
     // and is what the rest of the app is already drawn in.
     "--lp-body": "-apple-system, system-ui, sans-serif",
+    // The small lines the page draws itself: a table's header, a callout's head.
+    "--lp-ui": "-apple-system, system-ui, sans-serif",
     "--lp-mono": `${mono ?? "ui-monospace"}, ui-monospace, Menlo, monospace`,
 
     /*
@@ -110,14 +114,15 @@ export function themeVars(
       wide pane, which is what it was. One size is also one thing to keep in
       step rather than two.
     */
-    "--lp-size": "16px",
-    // 16px on a 24px line box on every screen (the note's body spec).
-    "--lp-leading": "1.5",
+    "--lp-size": compact ? `${touchType.body}px` : `${layout.noteFontSize}px`,
+    // 16 on a 24 line; 17 on 26 on a phone, which is held further away (Quiet, 2026-12-22).
+    "--lp-leading": compact ? "26px" : "24px",
     // The title: 28 on a phone, 32 on a pointer (touchType / pointerType noteTitle).
     "--lp-title": compact ? "28px" : "32px",
-    "--lp-pad-top": compact ? "8px" : "14px",
-    "--lp-pad-x": compact ? "24px" : "16px",
-    "--lp-pad-bottom": compact ? "32px" : "14px",
+    "--lp-h2": compact ? `${touchType.h2}px` : `${pointerType.h2}px`,
+    "--lp-pad-top": compact ? "12px" : "24px",
+    "--lp-pad-x": compact ? "20px" : `${layout.notePadX}px`,
+    "--lp-pad-bottom": compact ? "96px" : "160px",
 
     /*
       The reading measure — the note's line length, which is the one value

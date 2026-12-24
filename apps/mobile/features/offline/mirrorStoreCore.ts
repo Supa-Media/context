@@ -41,8 +41,18 @@ import { memoryStore, type KeyValueStore } from "./memory";
  * sign-out wants.
  */
 
-/** A body slot: the note as the bucket last had it, an ancestor held for a merge, or a picture kept here (`devicePictures.ts`). */
-export type MirrorSlot = "current" | "base" | "pictures";
+/** A body slot: the note as the bucket last had it, an ancestor held for a merge, a picture kept here (`devicePictures.ts`), or what the lists read out of the notes (`mirrorLists.ts`). */
+export type MirrorSlot = "current" | "base" | "pictures" | "lists";
+
+/** Where the `lists` slot keeps its one record (`mirrorLists.ts`). */
+export const KEPT_LISTS_PATH = "notes.json";
+
+const keptListsDropped = new Set<string>();
+
+/** Whether a removed body took the kept lists with it since this was last asked. Asking clears it. */
+export function takeKeptListsDropped(scope: CacheScope, workspaceId: string): boolean {
+  return keptListsDropped.delete(`${scope}\u001f${workspaceId}`);
+}
 
 export interface MirrorRoot {
   scope: CacheScope;
@@ -133,8 +143,21 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
       run(() => raw.readBody(scope, workspaceId, slot, path)).catch(() => null),
     writeBody: (epoch, scope, workspaceId, slot, path, text) =>
       gated(epoch, () => raw.writeBody(scope, workspaceId, slot, path, text)),
+    /*
+      A note whose words go takes what the lists read out of them with it, now
+      and here, so no caller that removes a body can forget to. The whole
+      record rather than one line of it: a note is removed because it was
+      sealed, deleted or sent back online-only, and "its title is still on
+      disk until somebody opens Home" is the thing this must not be. The lists
+      write it again from what they still hold (`mirrorLists.ts`).
+    */
     removeBody: (scope, workspaceId, slot, path) =>
-      run(() => raw.removeBody(scope, workspaceId, slot, path)),
+      run(async () => {
+        await raw.removeBody(scope, workspaceId, slot, path);
+        if (slot !== "current" && slot !== "lists") return;
+        keptListsDropped.add(`${scope}${SEP}${workspaceId}`);
+        if (slot === "current") await raw.removeBody(scope, workspaceId, "lists", KEPT_LISTS_PATH);
+      }),
     roots: () => run(() => raw.roots()),
     forgetWorkspace: (workspaceId) => run(() => raw.forgetWorkspace(workspaceId)),
     clearAll: () => run(() => raw.clearAll()),

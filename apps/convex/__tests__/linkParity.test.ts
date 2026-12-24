@@ -67,6 +67,9 @@ const CORPUS = [
   "empty target [x]()",
   "two on one line [[./sibling]] [[../../2-products/context-lc/overview]]",
   "a sibling [[./sibling]] and a cousin [[../other/thing]]",
+  '---\nactor: "[[2-products/context-lc/overview]]"\n---\nfront matter, rooted',
+  '---\nactor: "[Bot](../../2-products/context-lc/overview.md)"\n---\nfront matter, relative',
+  "---\nactor: [[2-products/context-lc/overview|Bot]]\n---\nfront matter, unquoted",
   "loose names [[Eve]], [[Love Thy Neighbor]], [[Unique_Name]] and [[OVERVIEW]]",
 ];
 

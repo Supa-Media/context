@@ -95,7 +95,8 @@ test("a folder's buttons share its title's row, and the corner has no second •
 test("Move from a note is the place picker sheet, naming where it goes", async ({ page }) => {
   await openLegal(page);
   await touch(page, "folder-row");
-  await touch(page, "note-quick-moveTo");
+  await touch(page, "note-actions");
+  await touch(page, "note-action-move");
   await expect(page.getByTestId("dialog-sheet")).toBeVisible();
   await expect(page.getByLabel("Find a folder", { exact: true })).toBeVisible();
   await expect(page.getByTestId("dialog-sheet")).toContainText("Here now");

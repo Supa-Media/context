@@ -35,7 +35,6 @@ import { trackButton } from "../../observability/client";
  * — the notes' words, and their names — and the label says the same.
  */
 export function SearchTrigger({ onPress }: { onPress: () => void }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   return (
@@ -51,7 +50,7 @@ export function SearchTrigger({ onPress }: { onPress: () => void }) {
       testID="frame-search"
       style={[styles.search, hovered && styles.searchHover]}
     >
-      <Icon name="search" size={13} color={colors.chromeMuted} />
+      <Icon name="search" size={13} />
       <Text variant="rowSub" numberOfLines={1} style={styles.searchWord}>
         Search notes and names
       </Text>
@@ -148,7 +147,7 @@ export function FrameIconButton({
         on && { backgroundColor: colors.accentDim },
       ]}
     >
-      <Icon name={icon} size={round || grouped ? 20 : 17} color={on ? colors.accent : colors.text2} />
+      <Icon name={icon} size={round || grouped ? 20 : 17} />
     </Pressable>
   );
 }

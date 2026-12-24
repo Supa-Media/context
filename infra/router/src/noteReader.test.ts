@@ -62,14 +62,16 @@ describe("the switch", () => {
 });
 
 describe("the injection", () => {
-  it("puts the element and the script right after <body>, with the two addresses", () => {
+  it("puts the element and the scripts, in the order they need each other, right after <body>, with the two addresses", () => {
     const out = withNoteReader("<html><body class=x><div id=\"root\"></div></body></html>", {
       convexUrl: "https://example-deployment.convex.cloud",
       mcpEndpoint: 'https://mcp.example.test/mcp"><script>',
     }, { slug: "alpha-preview", path: 'a/My "Note".md' })!;
     expect(out).toBe(
       "<html><body class=x>" +
-        '\n    <div id="note-reader" data-state="loading" data-convex-url="https://example-deployment.convex.cloud" data-mcp-endpoint="https://mcp.example.test/mcp&quot;&gt;&lt;script&gt;" data-slug="alpha-preview" data-path="a/My &quot;Note&quot;.md" hidden></div>' +
+        '\n    <div id="note-reader" data-state="loading" data-convex-url="https://example-deployment.convex.cloud" data-mcp-endpoint="https://mcp.example.test/mcp&quot;&gt;&lt;script&gt;" data-slug="alpha-preview" data-path="a/My &quot;Note&quot;.md" data-kind="note" hidden></div>' +
+        '\n    <script src="/note-reader-text.js" defer></script>' +
+        '\n    <script src="/note-reader-page.js" defer></script>' +
         '\n    <script src="/note-reader.js" defer></script>' +
         '<div id="root"></div></body></html>',
     );
@@ -87,7 +89,7 @@ describe("the shell", () => {
     const plain = await navigate("/console/@alpha-preview");
     const note = await navigate("/console/@alpha-preview?note=a.md");
     const html = await note.text();
-    expect(html).toContain('<div id="note-reader" data-state="loading" data-convex-url="https://example-deployment.convex.cloud" data-mcp-endpoint="https://mcp.context.lc/mcp" data-slug="alpha-preview" data-path="a.md" hidden></div>');
+    expect(html).toContain('<div id="note-reader" data-state="loading" data-convex-url="https://example-deployment.convex.cloud" data-mcp-endpoint="https://mcp.context.lc/mcp" data-slug="alpha-preview" data-path="a.md" data-kind="note" hidden></div>');
     expect(html).toContain('<script src="/note-reader.js" defer></script>');
     expect(html.indexOf("note-reader")).toBeGreaterThan(html.indexOf("<body>"));
     expect(note.headers.get("Content-Security-Policy")).toBe(plain.headers.get("Content-Security-Policy"));

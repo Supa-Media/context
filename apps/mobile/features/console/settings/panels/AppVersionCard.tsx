@@ -1,13 +1,9 @@
+import { errorWords } from "../../files/browser/errorWords";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
-import { Button } from "../../../design/components/Button";
-import { Grow, Row } from "../../../design/components/Card";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
 import { checkLine, versionLines, type CheckState } from "../../../updates/appVersion";
+import { RowButton, RowProblem, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
 
 /**
  * Which copy of the app this phone runs, and a way to fetch the newest one
@@ -16,7 +12,6 @@ import { checkLine, versionLines, type CheckState } from "../../../updates/appVe
  * (`AppVersionCard.web.tsx`) draws nothing.
  */
 export function AppVersionCard() {
-  const styles = useThemedStyles(makeStyles);
   const [check, setCheck] = useState<CheckState>({ kind: "idle" });
   const lines = versionLines({
     version: Application.nativeApplicationVersion,
@@ -42,62 +37,35 @@ export function AppVersionCard() {
       await Updates.fetchUpdateAsync();
       setCheck({ kind: "ready" });
     } catch (error) {
-      setCheck({ kind: "failed", message: error instanceof Error ? error.message : String(error) });
+      setCheck({ kind: "failed", message: errorWords(error, "The check didn’t finish. Try again.") });
     }
   };
   const said = checkLine(check);
 
   return (
-    <View style={styles.spaced}>
-      <Text variant="eyebrow" style={styles.head}>
-        This app
-      </Text>
-      <View>
-        <Row>
-          <Grow>
-            <Text variant="rowTitle">Version</Text>
-          </Grow>
-          <Text variant="mono" testID="app-version">
-            {lines.app}
-          </Text>
-        </Row>
-        <Row divided>
-          <Grow>
-            <Text variant="rowTitle">Update</Text>
-            <Text variant="rowSub" style={styles.rowSub}>
-              {lines.detail}
-            </Text>
-          </Grow>
-          <Text variant="mono" testID="app-update">
-            {lines.update}
-          </Text>
-        </Row>
-        {lines.warning ? (
-          <Row divided>
-            <Text variant="rowSub">{lines.warning}</Text>
-          </Row>
-        ) : null}
-        <Row divided>
-          <Grow>{said ? <Text variant="rowSub">{said}</Text> : null}</Grow>
-          {check.kind === "ready" ? (
-            <Button label="Restart" onPress={() => void Updates.reloadAsync()} testID="app-update-restart" />
+    <SettingsGroup title="This app">
+      <SettingsRow icon="phone" title="Version" value={lines.app} valueTestID="app-version" />
+      <SettingsRow
+        icon="clock"
+        title="Update"
+        value={said ?? [lines.update, lines.detail].filter(Boolean).join(" · ")}
+        valueTestID="app-update"
+        wrap={check.kind === "failed"}
+        control={
+          check.kind === "ready" ? (
+            <RowButton label="Restart" onPress={() => void Updates.reloadAsync()} testID="app-update-restart" />
           ) : (
-            <Button
-              label="Check for update"
+            <RowButton
+              label={check.kind === "checking" ? "Checking" : "Check"}
+              accessibilityLabel="Check for an update"
               disabled={!Updates.isEnabled || check.kind === "checking"}
               onPress={() => void checkNow()}
               testID="app-update-check"
             />
-          )}
-        </Row>
-      </View>
-    </View>
+          )
+        }
+      />
+      {lines.warning ? <RowProblem>{lines.warning}</RowProblem> : null}
+    </SettingsGroup>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    spaced: { marginTop: space.x3 },
-    head: { marginBottom: space.x2 },
-    rowSub: { marginTop: 2 },
-  });

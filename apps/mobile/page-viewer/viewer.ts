@@ -22,7 +22,7 @@
 
 import { PAGE_CHANNEL, dialUrl, pageFrameUrls, readPageMessage } from "../features/console/files/pageView/pageWire";
 import { webUrl } from "../features/console/files/webUrl";
-import { appLinkFor, authKeys, callBody, pageAddressFrom, pageTitle, pictureDataUrl, tokenLasts } from "./viewerCore";
+import { appLinkFor, authKeys, convertedNoteLink, callBody, pageAddressFrom, pageTitle, pictureDataUrl, tokenLasts } from "./viewerCore";
 
 declare const VIEWER_CONVEX_URL: string;
 
@@ -102,7 +102,10 @@ async function open(): Promise<void> {
   const workspace = (await call("query", "functions/names:resolveMyName", { name: address.slug }, token)) as { workspaceId?: unknown } | null;
   const workspaceId = typeof workspace?.workspaceId === "string" ? workspace.workspaceId : null;
   if (workspaceId === null) return leave();
-  const file = (await call("action", "functions/files:readNote", { workspaceId, path: address.path }, token)) as { text?: unknown; encrypted?: unknown } | null;
+  const file = (await call("action", "functions/files:readNote", { workspaceId, path: address.path }, token)) as { path?: unknown; text?: unknown; encrypted?: unknown } | null;
+  // A page converted to a note (SUPA-286): the read was forwarded to its new name, which opens in the app.
+  const converted = convertedNoteLink(address, file?.path);
+  if (converted !== null) return window.location.replace(converted);
   if (typeof file?.text !== "string" || file.encrypted === true) return leave();
   draw(file.text, { token, workspaceId, notePath: address.path });
 }

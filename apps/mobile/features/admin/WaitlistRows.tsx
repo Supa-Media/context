@@ -8,11 +8,11 @@
  */
 
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button, Text, leading, radii, space, useColors, useThemedStyles, type Colors } from "../design";
-import { Icon } from "../design/components/Icon";
+import { Button, Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
+import { CheckBox } from "../design/components/CheckBox";
 import { pointerType } from "../design/tokens";
 import { useCompact, usePanelPad } from "./AdminKit";
-import { TableRow, type Column } from "./AdminTable";
+import { TableRow, type Column } from "../design/components/Table";
 import {
   editedAgo,
   highlightParts,
@@ -256,8 +256,6 @@ function PickBox({
   onPick: () => void;
   testID?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <Pressable
       onPress={onPick}
@@ -265,10 +263,9 @@ function PickBox({
       aria-checked={picked}
       accessibilityLabel={label}
       hitSlop={10}
-      style={[styles.box, picked && styles.boxOn]}
       testID={testID}
     >
-      {picked ? <Icon name="check" size={10} color={colors.white} /> : null}
+      <CheckBox on={picked} />
     </Pressable>
   );
 }
@@ -291,16 +288,4 @@ const makeStyles = (colors: Colors) =>
     },
     ruled: { borderTopWidth: 1, borderTopColor: colors.line },
     main: { flex: 1, minWidth: 0, gap: 2 },
-
-    box: {
-      width: 16,
-      height: 16,
-      flexShrink: 0,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1.5,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xs,
-    },
-    boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   });

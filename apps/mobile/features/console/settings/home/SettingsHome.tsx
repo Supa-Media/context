@@ -1,78 +1,33 @@
+import { ROW_FACE } from "../../../design/components/ListRow";
 import { useCallback, useEffect, useState } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../../../design/components/Button";
-import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { useCopy } from "../../../design/useCopy";
-import { useColors, type Colors } from "../../../design/theme";
-import { fonts, pointerType, space } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { fonts, pointerType } from "../../../design/tokens";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
-import { PageTitle } from "../panels/FlatRows";
+import { useTelemetryPreferences, type TelemetryPreferences } from "../../../observability/preferences";
 import { atName } from "../../format";
 import { useWorkspaceIcons } from "../../useWorkspaceIcons";
 import { WorkspaceMark } from "../../WorkspaceMark";
 import { selectedContext, type ConsoleContext, type ConsoleData } from "../../types";
 import { AppearancePicker } from "../panels/AppearancePicker";
+import { QuietHoursSource } from "../panels/TexHabits";
 import { downloadEverything } from "../downloadEverything";
 import { LiveRowValueSource, type LiveRowValues } from "../liveRowValues";
+import { RowButton, RowDetail, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 import type { SettingsSectionKey, SettingsSectionSpec } from "../sections";
 import { settingsHome, type HomeRow, type HomeSection } from "./homeModel";
 import { radii } from "../../../design/tokens/radii";
 
 /**
- * The settings home's palette: the app's own, so the page reads as the same
- * app as the notes behind it (Dev2, 2026-11-12: the landing page's paper "does
- * not match the rest of the app"). Tiles take the app's washes.
- */
-export function useHomeColors(): HomeColors {
-  return homeColorsFor(useColors());
-}
-
-export interface HomeColors {
-  ground: string;
-  text: string;
-  muted: string;
-  hair: string;
-  buttonLine: string;
-  blue: string;
-  /** The highlighter behind the workspace you are in: `hereWash`, the guide's own blue (section 4). */
-  highlight: string;
-  danger: string;
-  dangerWash: string;
-  tiles: Record<"peach" | "sage" | "butter" | "lilac" | "sky" | "tint", string>;
-  tileInk: string;
-}
-
-const homeColorCache = new WeakMap<Colors, HomeColors>();
-function homeColorsFor(c: Colors): HomeColors {
-  let out = homeColorCache.get(c);
-  if (out === undefined) {
-    out = {
-      ground: c.ground,
-      text: c.text,
-      muted: c.muted,
-      hair: c.line,
-      buttonLine: c.lineStrong,
-      blue: c.accentText,
-      highlight: c.hereWash,
-      danger: c.critText,
-      dangerWash: c.critWash,
-      tiles: { peach: c.warnWash, sage: c.okWash, butter: c.markWash, lilac: c.sharedWash, sky: c.hintWash, tint: c.chipFill },
-      tileInk: c.text,
-    };
-    homeColorCache.set(c, out);
-  }
-  return out;
-}
-
-/**
- * Settings as one page: every section on one scroll, each row a name, one line
- * and one action (Dev2, 2026-11-12; `homeModel.ts` holds what it says and
- * why). Pressing a row's action that opens a page asks for that section, the
- * same `onSelect` the old index used, so every panel and every
- * `?settings=<key>` link is unchanged.
+ * Settings as one page: every section on one scroll, each row a name, its
+ * value and one action (Dev2, 2026-11-12; `homeModel.ts` holds what it says
+ * and why), drawn with the same rows as the pages it opens
+ * (`rows/SettingsRow.tsx`). Pressing a row asks for its section through the
+ * same `onSelect` every `?settings=<key>` link uses.
  */
 export function SettingsHome({
   data,
@@ -87,19 +42,22 @@ export function SettingsHome({
   onSwitchContext?: (slug: string) => void;
   onSignOut?: () => void;
 }) {
-  const c = useHomeColors();
-  const styles = makeStyles(c);
+  const styles = useThemedStyles(makeStyles);
   const current = selectedContext(data);
+  const personal = data.contexts.find((context) => context.kind === "personal" && context.role === "owner");
   const client = useConvex();
   const live = !data.demo && client !== undefined;
   const [values, setValues] = useState<LiveRowValues>({});
   const onValues = useCallback((next: LiveRowValues) => setValues(next), []);
   const [texLine, setTexLine] = useState<string | null>(null);
+  const [quietHours, setQuietHours] = useState<string | null>(null);
   const home = settingsHome({
     data,
     sections,
     texLine,
     live: values,
+    quietHours,
+    reports: reportsLine(useTelemetryPreferences()),
     canSignOut: onSignOut !== undefined,
   });
   return (
@@ -110,21 +68,30 @@ export function SettingsHome({
     >
       {live && current !== null ? <LiveRowValueSource workspaceId={current.id} onValues={onValues} /> : null}
       {live ? <TexLineSource onLine={setTexLine} /> : null}
+      {live && personal !== undefined ? <QuietHoursSource workspaceId={personal.id} handle={personal.slug} onQuietHours={setQuietHours} /> : null}
       <View style={styles.page}>
-        <PageTitle testID="settings-home-title">Settings</PageTitle>
-        {home.map((section) => (
-          <Section
-            key={section.id}
-            section={section}
-            data={data}
-            onSelect={onSelect}
-            onSwitchContext={onSwitchContext}
-            onSignOut={onSignOut}
-          />
-        ))}
+        <SettingsPage title="Settings" titleTestID="settings-home-title">
+          {home.map((section) => (
+            <Section
+              key={section.id}
+              section={section}
+              data={data}
+              onSelect={onSelect}
+              onSwitchContext={onSwitchContext}
+              onSignOut={onSignOut}
+            />
+          ))}
+        </SettingsPage>
       </View>
     </ScrollView>
   );
+}
+
+/** Crash reports and screen counts in a word; nothing before the switches have been read. */
+export function reportsLine(prefs: TelemetryPreferences | null): string | null {
+  if (prefs === null) return null;
+  if (prefs.crashReports && prefs.screenCounts) return "On";
+  return prefs.crashReports || prefs.screenCounts ? "Some on" : "Off";
 }
 
 /** Reads this person's Tex line. Mounted only where there is a client. */
@@ -148,14 +115,9 @@ function Section({
   onSwitchContext?: (slug: string) => void;
   onSignOut?: () => void;
 }) {
-  const c = useHomeColors();
-  const styles = makeStyles(c);
   const current = selectedContext(data);
   return (
-    <View style={styles.section} testID={`settings-group-${section.id}`}>
-      <Text role="heading" aria-level={2} style={styles.h2}>
-        {section.title}
-      </Text>
+    <SettingsGroup title={section.title} testID={`settings-group-${section.id}`}>
       {section.scope === "workspace" && current !== null ? (
         <WorkspacePicker
           contexts={data.contexts}
@@ -165,26 +127,24 @@ function Section({
           }}
         />
       ) : null}
-      <View>
-        {section.rows.map((entry, index) => (
-          <Row key={entry.id} row={entry} divided={index > 0 || section.scope === "workspace"} data={data} onSelect={onSelect} onSignOut={onSignOut} />
-        ))}
-      </View>
-    </View>
+      {section.rows.map((entry) => (
+        <HomeRowView key={entry.id} row={entry} data={data} onSelect={onSelect} onSignOut={onSignOut} />
+      ))}
+    </SettingsGroup>
   );
 }
 
 /** "Shared · Owner": what kind of workspace, and what this person can do in it. */
 export function workspaceCaption(context: ConsoleContext): string {
   const kind = context.kind === "shared" ? "Shared" : context.role === "owner" ? "Personal" : "Someone else's";
-  const role = context.role === "owner" ? "Owner" : context.role === "editor" ? "Can edit" : "View only";
+  const role = context.role === "owner" ? "Owner" : context.role === "editor" ? "Can edit" : "Can view";
   return `${kind} · ${role}`;
 }
 
 /**
- * Every workspace this person has, at the head of the page: the one picked is
- * the one the "This workspace" section shows, and picking another switches the
- * app to it, the same switch as the account menu's.
+ * The workspace the section below belongs to, and Switch, which lists the
+ * others in place. Picking one switches the app to it, the same switch as the
+ * account menu's.
  */
 function WorkspacePicker({
   contexts,
@@ -195,258 +155,129 @@ function WorkspacePicker({
   current: ConsoleContext;
   onSwitch: (slug: string) => void;
 }) {
-  const c = useHomeColors();
-  const styles = makeStyles(c);
+  const colors = useColors();
+  const styles = useThemedStyles(makeStyles);
   const iconFor = useWorkspaceIcons();
   const [open, setOpen] = useState(false);
+  const toggle = () => setOpen((was) => !was);
   return (
-    <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Workspace ${atName(current.slug)}`}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        onPress={() => setOpen((was) => !was)}
-        style={styles.pick}
-        testID="settings-workspace-switcher"
-      >
-        <WorkspaceMark label={atName(current.slug)} tone={current.status} icon={iconFor(current)} />
-        <View style={styles.grow}>
-          <View style={styles.pickName}>
-            <Text style={styles.pickLabel} numberOfLines={1}>
-              {atName(current.slug)}
-            </Text>
-            <Icon name={open ? "chevronUp" : "chevronDown"} size={14} color={c.muted} />
-          </View>
-          <Text style={styles.line}>{workspaceCaption(current)}</Text>
-        </View>
-      </Pressable>
+    <>
+      <SettingsRow
+        title={atName(current.slug)}
+        value={workspaceCaption(current)}
+        picture={<WorkspaceMark label={atName(current.slug)} tone={current.status} icon={iconFor(current)} size={ROW_FACE} />}
+        onPress={contexts.length > 1 ? toggle : undefined}
+        control={
+          contexts.length > 1 ? (
+            <RowButton
+              label={open ? "Done" : "Switch"}
+              accessibilityLabel={`Workspace ${atName(current.slug)}. Switch workspace`}
+              hasPopup="menu"
+              expanded={open}
+              onPress={toggle}
+              testID="settings-workspace-switcher"
+            />
+          ) : null
+        }
+      />
       {open ? (
-        <View style={styles.menu} role="menu" aria-label="Workspace">
-          {contexts.map((context) => {
-            const here = context.id === current.id;
-            return (
-              <Pressable
-                key={context.id}
-                role="menuitem"
-                aria-checked={here}
-                aria-current={here}
-                accessibilityLabel={atName(context.slug)}
-                onPress={() => {
-                  setOpen(false);
-                  onSwitch(context.slug);
-                }}
-                style={styles.option}
-                testID={`settings-context-${context.slug}`}
-              >
-                <WorkspaceMark label={atName(context.slug)} tone={context.status} icon={iconFor(context)} />
-                <View style={styles.grow}>
-                  {/* The workspace you are in has a highlighter swipe behind its name, not a check (UI guide, section 4). */}
-                  <SketchBox
-                    look={here ? "marker" : null}
-                    color={c.highlight}
-                    opaque
-                    seed={`workspace-here:${context.slug}`}
-                    style={styles.markBox}
-                  >
-                    <Text style={styles.title} numberOfLines={1}>
-                      {atName(context.slug)}
-                    </Text>
-                  </SketchBox>
-                  <Text style={styles.line}>{workspaceCaption(context)}</Text>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
+        <RowDetail>
+          <View style={styles.menu} role="menu" aria-label="Workspace">
+            {contexts.map((context) => {
+              const here = context.id === current.id;
+              return (
+                <Pressable
+                  key={context.id}
+                  role="menuitem"
+                  aria-checked={here}
+                  aria-current={here}
+                  accessibilityLabel={atName(context.slug)}
+                  onPress={() => {
+                    setOpen(false);
+                    onSwitch(context.slug);
+                  }}
+                  style={styles.option}
+                  testID={`settings-context-${context.slug}`}
+                >
+                  <WorkspaceMark label={atName(context.slug)} tone={context.status} icon={iconFor(context)} />
+                  <View style={styles.grow}>
+                    {/* The workspace you are in has a highlighter swipe behind its name, not a check (UI guide, section 4). */}
+                    <SketchBox
+                      look={here ? "marker" : null}
+                      color={colors.pickWash}
+                      opaque
+                      seed={`workspace-here:${context.slug}`}
+                      style={styles.markBox}
+                    >
+                      <Text style={styles.optionName} numberOfLines={1}>
+                        {atName(context.slug)}
+                      </Text>
+                    </SketchBox>
+                    <Text style={styles.optionLine}>{workspaceCaption(context)}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </RowDetail>
       ) : null}
-    </View>
+    </>
   );
 }
 
-function Row({
+function HomeRowView({
   row,
-  divided,
   data,
   onSelect,
   onSignOut,
 }: {
   row: HomeRow;
-  divided: boolean;
   data: ConsoleData;
   onSelect: (key: SettingsSectionKey) => void;
   onSignOut?: () => void;
 }) {
-  const c = useHomeColors();
-  const styles = makeStyles(c);
-  const action = row.action;
-  /*
-    A row that opens a page is pressable across its whole width, not only on
-    its button: the button says what happens, the row is the target a thumb
-    actually lands on. In-place actions keep to their own control, so a stray
-    tap on the words never signs anybody out.
-  */
-  const opens = action.kind === "open" ? () => onSelect(action.key) : undefined;
-  const body = (
-    <>
-      {row.tile !== undefined ? (
-        <View
-          style={[styles.tile, row.tile.round ? styles.tileRound : null, { backgroundColor: c.tiles[row.tile.tone] }]}
-          aria-hidden
-        >
-          <Text style={styles.tileLetter}>{row.tile.letter}</Text>
-        </View>
-      ) : row.icon !== undefined ? (
-        <View style={styles.mark} aria-hidden>
-          <Icon name={row.icon} size={18} color={c.muted} />
-        </View>
-      ) : null}
-      <View style={styles.grow}>
-        <Text style={styles.title} numberOfLines={2}>
-          {row.title}
-        </Text>
-        {row.line === null ? null : <Text style={styles.line}>{row.line}</Text>}
-      </View>
-      <RowAction row={row} data={data} onSignOut={onSignOut} />
-    </>
-  );
-  if (opens !== undefined) {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={row.title}
-        onPress={opens}
-        style={[styles.row, divided ? styles.divided : null]}
-        testID={`settings-section-${row.id}`}
-      >
-        {body}
-      </Pressable>
-    );
-  }
-  return (
-    <View style={[styles.row, divided ? styles.divided : null]} testID={`settings-row-${row.id}`}>
-      {body}
-    </View>
-  );
-}
-
-function RowAction({
-  row,
-  data,
-  onSignOut,
-}: {
-  row: HomeRow;
-  data: ConsoleData;
-  onSignOut?: () => void;
-}) {
-  const c = useHomeColors();
-  const styles = makeStyles(c);
-  const action = row.action;
+  const { action } = row;
+  const base = { title: row.title, value: row.line, icon: row.icon };
   switch (action.kind) {
-    case "open":
-      /* A link is words in the link blue, no box: Writing and Messages backup (UI guide, section 3). */
-      if (action.link === true) {
-        return (
-          <Text style={styles.link} testID={`settings-action-${row.id}`}>
-            {action.label}
-          </Text>
-        );
-      }
-      /* The whole row is the button; its label is drawn as one, never a button inside a button. */
+    case "open": {
+      const open = () => onSelect(action.key);
       return (
-        <View style={[styles.button, action.danger ? styles.buttonDanger : null]} testID={`settings-action-${row.id}`}>
-          <Text style={[styles.buttonLabel, action.danger ? styles.buttonLabelDanger : null]}>{action.label}</Text>
-        </View>
+        <SettingsRow
+          {...base}
+          onPress={open}
+          control={
+            <RowButton label={action.label} accessibilityLabel={`${action.label} ${row.title}`} onPress={open} testID={`settings-action-${row.id}`} />
+          }
+          testID={`settings-section-${row.id}`}
+        />
       );
+    }
+    /* In-place actions keep to their own control, so a stray tap on the words never signs anybody out. */
     case "copy":
-      return <CopyButton text={action.text} label={`Copy ${row.title.toLowerCase()}`} testID={`settings-copy-${row.id}`} />;
+      return <SettingsRow {...base} control={<CopyButton text={action.text} label={`Copy ${row.title.toLowerCase()}`} testID={`settings-copy-${row.id}`} />} testID={`settings-row-${row.id}`} />;
     case "appearance":
-      return <AppearancePicker />;
+      return <SettingsRow {...base} control={<AppearancePicker />} testID={`settings-row-${row.id}`} />;
     case "download":
-      return <HomeButton label="Download" onPress={() => downloadEverything(data)} testID="settings-download" />;
+      return <SettingsRow {...base} control={<RowButton label="Download" onPress={() => downloadEverything(data)} testID="settings-download" />} testID={`settings-row-${row.id}`} />;
     case "signOut":
-      return <HomeButton label="Sign out" onPress={() => onSignOut?.()} testID="settings-sign-out" />;
-    case "none":
-      return null;
+      return <SettingsRow {...base} control={<RowButton label="Sign out" onPress={() => onSignOut?.()} testID="settings-sign-out" />} testID={`settings-row-${row.id}`} />;
   }
 }
 
-function HomeButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  return <Button kind="quiet" size="md" label={label} style={{ alignSelf: "center" }} onPress={onPress} testID={testID} />;
-}
-
-function CopyButton({ text, label, testID }: { text: string; label: string; testID?: string }) {
-  const c = useHomeColors();
-  const styles = makeStyles(c);
+/** Copy, which says so in place for a moment. */
+export function CopyButton({ text, label, testID }: { text: string; label: string; testID?: string }) {
   const { label: state, copy } = useCopy(text, "Copy");
-  const done = state !== "Copy";
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={done ? state : label}
-      onPress={copy}
-      style={styles.copy}
-      testID={testID}
-    >
-      {done ? <Text style={styles.byText}>{state}</Text> : <Icon name="copy" size={16} color={c.muted} />}
-    </Pressable>
-  );
+  return <RowButton label={state} accessibilityLabel={state === "Copy" ? label : state} onPress={copy} testID={testID} />;
 }
 
-const cache = new Map<HomeColors, ReturnType<typeof build>>();
-function makeStyles(c: HomeColors) {
-  let styles = cache.get(c);
-  if (styles === undefined) {
-    styles = build(c);
-    cache.set(c, styles);
-  }
-  return styles;
-}
-
-function build(c: HomeColors) {
-  return StyleSheet.create({
-    scroll: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 72 },
-    /* One 600 column; groups are 24 apart (UI guide, section 4). */
-    page: { width: "100%", maxWidth: 600, alignSelf: "center", gap: space.x6 },
-    section: { gap: space.x1 },
-    /* Sentence case, small, muted and semibold: a group's name, not a heading that shouts. */
-    h2: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: c.muted, marginBottom: 2 },
-    pick: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, alignSelf: "flex-start" },
-    pickName: { flexDirection: "row", alignItems: "center", gap: 6 },
-    pickLabel: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 22, fontWeight: "600", color: c.text },
-    menu: {
-      borderWidth: 1,
-      borderColor: c.buttonLine,
-      borderRadius: radii.card,
-      padding: 4,
-      marginBottom: 8,
-      backgroundColor: c.ground,
-    },
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    scroll: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 48 },
+    page: { width: "100%", maxWidth: 600, alignSelf: "center" },
+    menu: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, padding: 4, backgroundColor: colors.ground },
     option: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 8, borderRadius: radii.sm },
-    row: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, minHeight: 56 },
-    divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.hair },
-    mark: { width: 18, alignItems: "center" },
     markBox: { alignSelf: "flex-start", paddingHorizontal: 2 },
-    tile: { width: 26, height: 26, borderRadius: radii.sm, alignItems: "center", justifyContent: "center", marginHorizontal: -3 },
-    tileRound: { width: 34, height: 34, borderRadius: 17, marginHorizontal: -7 },
-    tileLetter: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: c.tileInk },
     grow: { flex: 1, minWidth: 0, gap: 2 },
-    title: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: c.text },
-    line: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: c.muted },
-    /* The quiet button: a 1px outline, 10 corners, 28 tall (UI guide, section 3). */
-    button: {
-      height: 28,
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: c.buttonLine,
-      borderRadius: radii.control,
-      paddingHorizontal: 12,
-    },
-    link: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: c.blue },
-    buttonDanger: { borderColor: "transparent", backgroundColor: c.dangerWash },
-    buttonLabel: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 17, fontWeight: "500", color: c.text },
-    buttonLabelDanger: { color: c.danger },
-    copy: { minWidth: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
-    byText: { fontFamily: fonts.body, fontSize: pointerType.meta, color: c.muted },
+    optionName: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: colors.text },
+    optionLine: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.muted },
   });
-}

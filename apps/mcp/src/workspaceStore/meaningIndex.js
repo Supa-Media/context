@@ -31,7 +31,7 @@ import { effectiveVisibility } from "../privacy/engine.js";
 import { isIndexableNote } from "../search/indexable.js";
 import { meaningPassages, meaningTierFor } from "../search/meaning/project.js";
 import { EMBED_BATCH, MEANING_DIMENSIONS } from "../search/meaning/embed.js";
-import { parsedRules } from "./serve.js";
+import { parsedRules } from "./parsedRules.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
 import { changeLog, PERSON_TEX_KEY } from "./changeLog.js";
 import { snippetFromText } from "../search/meaning/snippet.js";

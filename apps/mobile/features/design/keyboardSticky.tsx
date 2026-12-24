@@ -34,17 +34,21 @@
  * and both now pay both.
  */
 
-import { StyleSheet } from "react-native";
+import { useContext } from "react";
+import { StyleSheet, View } from "react-native";
 import {
   KeyboardController,
   KeyboardStickyView,
   useKeyboardState,
 } from "react-native-keyboard-controller";
+import { KeyboardRoomMade } from "./keyboardRoom";
 import type { KeyboardStickyProps } from "./keyboardSticky.web";
 
 export type { KeyboardStickyProps };
 
 export function KeyboardSticky({ children, style, testID }: KeyboardStickyProps) {
+  // A page that already ends above the keyboard has this at its foot: lifted again, it would float a keyboard higher.
+  if (useContext(KeyboardRoomMade)) return <View style={[styles.sticky, style]} testID={testID}>{children}</View>;
   return (
     <KeyboardStickyView style={[styles.sticky, style]} testID={testID}>
       {children}

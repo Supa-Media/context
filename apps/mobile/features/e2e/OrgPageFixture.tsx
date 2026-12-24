@@ -66,7 +66,7 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
   };
   return (
     <OrgRouteProvider value={route}>
-      <View style={[styles.frame, { backgroundColor: colors.pageSurface }]}>
+      <View style={[styles.frame, { backgroundColor: colors.noteSheet }]}>
         <View style={styles.page}>
           {open ? (
             <OrgPage

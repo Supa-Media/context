@@ -12,6 +12,7 @@
  * A whole copy (`snapshot`) owes the person objects nothing: copying every person's reach is its own step.
  */
 
+import { serveBotLogins } from "./botLogins.js";
 import { ACCESS_OPS, AccessRowRefused, ROW_KEYS, aliasList } from "./access.js";
 
 const IDENTITY = "identity";
@@ -106,6 +107,9 @@ async function answered(store, result) {
  * `store.transact(work)` runs `work` in one storage transaction.
  */
 export async function serveMembersCall(store, op, fields) {
+  // The bot logins held here, and the ones whose connection has ended (`botLogins.js`).
+  const logins = serveBotLogins(store, op, fields);
+  if (logins !== null) return Response.json(logins);
   const members = store.members;
   if (!members) return null;
   const transact = typeof store.transact === "function" ? store.transact : (work) => work();

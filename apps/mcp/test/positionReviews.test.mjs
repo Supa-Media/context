@@ -144,3 +144,18 @@ test("withdrawing after changes were asked clears what the requester owed", () =
   const open = sql.exec("SELECT thread FROM ws_obligations WHERE note_id = 'rv-c' AND receipt IS NULL").toArray();
   assert.deepEqual(open, []);
 });
+
+test("a review may name the note and thread it is about; the store keeps the path and id, never words", () => {
+  const { reviews } = world();
+  const base = { actors: ["bot-d"], as: "pos-4", topic: "T", revision: 1, require: [{ position: "pos-2" }], at: 10 };
+  assert.equal(reviews.request({ ...base, id: "rv-a", note: "projects/x/brief.md", thread: "t_1" }).ok, true);
+  assert.deepEqual(
+    (({ note, thread }) => ({ note, thread }))(reviews.view({ actors: ["bot-b"], id: "rv-a", at: 11 })),
+    { note: "projects/x/brief.md", thread: "t_1" },
+  );
+  assert.equal(reviews.request({ ...base, id: "rv-b", note: "projects/x/brief.md" }).ok, true);
+  assert.equal("thread" in reviews.view({ actors: ["bot-b"], id: "rv-b", at: 11 }), false);
+  assert.equal("note" in (reviews.request({ ...base, id: "rv-c" }), reviews.view({ actors: ["bot-b"], id: "rv-c", at: 11 })), false);
+  for (const bad of [{ note: "../x.md" }, { note: "/x.md" }, { note: "a//b.md" }, { thread: "t_1" }, { note: "a.md", thread: "bad thread" }])
+    assert.equal(reviews.request({ ...base, id: "rv-z", ...bad }).error, "bad-call", JSON.stringify(bad));
+});

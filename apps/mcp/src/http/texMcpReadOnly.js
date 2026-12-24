@@ -46,7 +46,9 @@ export function testChatTurn(meta, session = null) {
  * Tex's actions a test chat's turn may still make, each with the ops it may ask (`null`: every op), all of them reads
  * of the person's records or the turn's own bookkeeping: the session its token stands for (`tex_session`), the turn's
  * name and the words its sharing judge reads (`tex_turn` `open`, kept by Context for the turn alone), a web search
- * (`tex_web`), whether the team sees a path and the tree's jobs (`tex_notes`), and the desk read (`tex_desk` `read`).
+ * (`tex_web`), whether the team sees a path, the tree's jobs and the tree itself, which a check-in run in a test chat
+ * tells what changed from (`tex_notes`), the desk read (`tex_desk` `read`), and one note of Tex's setup (`tex_setup`
+ * `read`), which every real turn reads: refused, a test turn ran on the built-in words with none of Tex's skills.
  * The op is read from the field each action names it by.
  */
 const TEST_CHAT_ACTIONS = Object.freeze(
@@ -54,10 +56,14 @@ const TEST_CHAT_ACTIONS = Object.freeze(
     ["tex_web", null],
     ["tex_session", null],
     ["tex_turn", { field: "op", ops: new Set(["open"]) }],
-    ["tex_notes", { field: "do", ops: new Set(["team_can_see", "tree_jobs"]) }],
+    ["tex_notes", { field: "do", ops: new Set(["team_can_see", "tree_changed", "tree_entries", "tree_jobs"]) }],
     ["tex_desk", { field: "op", ops: new Set(["read"]) }],
+    ["tex_setup", { field: "op", ops: new Set(["read"]) }],
   ]),
 );
+
+/** The ops of `asks` that only read (`tools/asks.js`). */
+const ASKS_READS = new Set(["list", "rules"]);
 
 function testChatMayAct(params) {
   if (!TEST_CHAT_ACTIONS.has(params?.name)) return false;
@@ -67,7 +73,7 @@ function testChatMayAct(params) {
 
 /**
  * The refusal for one of Tex's actions on a test chat's turn (`_meta.testChat`), or null. Tex's actions keep the
- * person's own records (ledger, asks, setup, desk, notes), so a test turn may only make the reads listed above.
+ * person's own records (ledger, asks, desk, notes), so a test turn may only make the reads listed above.
  */
 export function texMcpTestChatActionRefusal(params, meta, session = null) {
   if (!testChatTurn(meta, session) || testChatMayAct(params)) return null;
@@ -86,6 +92,9 @@ export function texMcpWriteRefusal(params, store, session, { legacy = false, met
   // A six call that does not translate names its own tool: `write` and `manage` are writes, `fetch` and `search` reads.
   const name = error ? params?.name : call?.name;
   if (typeof name === "string" && !toolIsWriting(name)) return null;
+  // `asks` is a write by its name; its list and its rules only read, and a test chat sorts the person's real list
+  // (SUPA-292). Its close, leave and teach stay refused here: the test chat keeps those itself.
+  if (testChat && name === "asks" && ASKS_READS.has(call?.arguments?.op)) return null;
   if (testChat) return toolError("Not run: a Lab test chat's turn only reads through Context's door, and its writes are kept in the test chat.");
   return toolError("The Context app's own connection only reads through Tex's door, so this call is refused. Use a read, or make the change in the app.");
 }

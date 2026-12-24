@@ -1,17 +1,13 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
-import { Grow, Row } from "../../../design/components/Card";
 import { Switch } from "../../../design/components/Switch";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles } from "../../../design/theme";
 import type { GoogleConnection } from "../../google/GoogleConnectionsCard";
 import { ASK_BEFORE_OPTIONS, askBeforeKey, askBeforeMs, type AskBefore } from "../../../meetings/joinPreferences";
 import { refreshScheduledMeetings } from "../../../meetings/scheduled";
 import { setShellAskBefore } from "../../../meetings/shellCalendar";
+import { RowProblem, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
 import { PickMenu } from "./PickMenu";
 
 /**
@@ -76,79 +72,44 @@ export function MeetingJoinSettingsView({
   onToggle: (address: string, on: boolean) => void;
   onAsk: (key: AskBefore) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View>
-      <Text variant="eyebrow" style={styles.head}>
-        Joining from your calendar
-      </Text>
-      <Text variant="paneSub" style={styles.sub}>
-        Meetings on these calendars show Join and take notes. Nothing records until you press it.
-      </Text>
-      <View>
-        {calendars.length === 0 ? (
-          <Row>
-            <Grow>
-              <Text variant="rowTitle">No calendar connected</Text>
-              <Text variant="rowSub" style={styles.rowSub}>
-                Connect Google in Settings › Mail and calendar to join meetings from here.
-              </Text>
-            </Grow>
-          </Row>
-        ) : (
-          calendars.map((email, index) => {
-            const address = email.toLowerCase();
-            const on = !off.includes(address);
-            return (
-              <Row key={address} divided={index > 0}>
-                <Grow>
-                  <Text variant="rowTitle" numberOfLines={1}>
-                    {email}
-                  </Text>
-                  <Text variant="rowSub" style={styles.rowSub}>
-                    {on ? "Its meetings offer Join" : "Its meetings are not offered"}
-                  </Text>
-                </Grow>
-                <Switch
-                  value={on}
-                  onValueChange={(next) => onToggle(address, next)}
-                  label={`Join meetings from ${email}`}
-                  testID={`meeting-join-calendar-${index}`}
-                />
-              </Row>
-            );
-          })
-        )}
-        <Row divided>
-          <Grow>
-            <Text variant="rowTitle">Ask on the Mac</Text>
-            <Text variant="rowSub" style={styles.rowSub}>
-              The Mac app asks once, with Join and take notes or Not now.
-            </Text>
-          </Grow>
+    <SettingsGroup title="Offer to join from">
+      {calendars.length === 0 ? <SettingsRow logo="google" title="No calendar connected" value="Connect Google in Connected apps" /> : null}
+      {calendars.map((email, index) => {
+        const address = email.toLowerCase();
+        return (
+          <SettingsRow
+            key={address}
+            logo="google"
+            title={email}
+            value="Calendar"
+            control={
+              <Switch
+                value={!off.includes(address)}
+                onValueChange={(next) => onToggle(address, next)}
+                label={`Join meetings from ${email}`}
+                testID={`meeting-join-calendar-${index}`}
+              />
+            }
+          />
+        );
+      })}
+      <SettingsRow
+        icon="bell"
+        title="Ask on the Mac"
+        value={ASK_BEFORE_OPTIONS.find((option) => option.key === ask)?.label ?? "1 minute before"}
+        control={
           <PickMenu
-            label={ASK_BEFORE_OPTIONS.find((option) => option.key === ask)?.label ?? "1 minute before"}
+            label="Change"
             options={ASK_BEFORE_OPTIONS}
             selected={ask}
             onPick={onAsk}
             accessibilityLabel="When the Mac app asks before a meeting"
             testID="meeting-join-ask"
           />
-        </Row>
-      </View>
-      {problem ? (
-        <Text variant="hint" style={styles.problem} testID="meeting-join-unsaved">
-          Couldn't save that. Check your connection and try again.
-        </Text>
-      ) : null}
-    </View>
+        }
+      />
+      {problem ? <RowProblem testID="meeting-join-unsaved">Couldn't save that. Check your connection and try again.</RowProblem> : null}
+    </SettingsGroup>
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    head: { marginTop: space.x6 },
-    sub: { marginBottom: space.x3, maxWidth: 546 },
-    rowSub: { marginTop: 2 },
-    problem: { marginTop: space.x2 },
-  });

@@ -222,3 +222,23 @@ test("orient { about: \"org\" } is the org section alone, for a bot runner's fir
   store.objectReading.client.mail.bound = async () => ({ served: true, bots: [] });
   assert.match(said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { about: "org" })), /No position note seats this connection's bots/);
 });
+
+// @supa, 2026-12-24: the org section listed the whole tree, ten thousand keys, to read the policies.
+// Sabotage: drop `POLICIES_ROOTS` from either `visibleEntries` call in `orient/tool.js` → the whole tree is asked.
+test("the org section lists the policies' folders alone where the listing can narrow", async () => {
+  const store = seatedWorld(ORG_GUIDE_REVISION + 60_000);
+  const whole = store.treeEntries;
+  const asked = [];
+  store.treeEntries = async () => {
+    asked.push("whole");
+    return await whole();
+  };
+  store.treeEntriesUnder = async (folders) => {
+    asked.push(folders);
+    return (await whole()).filter(({ key }) => folders.some((folder) => key.startsWith(`${folder}/`)));
+  };
+  const narrow = said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { about: "org" }));
+  assert.ok(!asked.includes("whole"), JSON.stringify(asked));
+  assert.ok(asked.some((folders) => Array.isArray(folders) && folders.includes("organization/policies") && folders.includes("policies")));
+  assert.equal(narrow, said(await toolOrient(seatedWorld(ORG_GUIDE_REVISION + 60_000), "team", RULES, new PrivacyOverrides(), { about: "org" })));
+});

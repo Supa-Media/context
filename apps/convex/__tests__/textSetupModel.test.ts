@@ -14,7 +14,7 @@ import { plainName } from "../functions/lib/textSetup/nameFirst";
  *
  * ## Sabotage record (temporary local edits, reverted; failures measured)
  *
- *   `modelStep` judging the word with `setupAvailability` (word lists)    1
+ *   `modelStep` refusing a greeting or a bare "good" (word lists)          1
  *   peek counting against the hour (peek path removed)                    1
  *   SMS pick in the model flow set up without its code                    1
  */

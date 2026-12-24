@@ -54,8 +54,23 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The Convex CLI stops its own typecheck after about 95 seconds, and this
+      # one takes 82 to 91, so good deploys failed (runs 51418087400 and
+      # 51491325920). It runs here first instead, with no such limit and from
+      # CI's saved result, and a type error still stops the deploy.
+      - name: Restore the Convex typecheck
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/convex/.tsbuildinfo
+          key: convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
+
+      - name: Typecheck what the deploy pushes
+        run: pnpm exec tsc --project apps/convex
+
       - name: Deploy to Convex
-        run: npx convex deploy
+        run: npx convex deploy --typecheck=disable
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
 
@@ -170,12 +185,13 @@ jobs:
           GOOGLE_AGENT_CLIENT_ACTIVE: ${{ vars.GOOGLE_AGENT_CLIENT_ACTIVE || secrets.GOOGLE_AGENT_CLIENT_ACTIVE }}
           # Google sign-in (sign-in step 3, `functions/oneSignIn.ts`): the web
           # client people sign in to Context with, and the switch that turns the
-          # one sign-in on. Absent is a working state: with CONTEXT_ONE_SIGNIN
-          # not `on`, or either half of the client unset, `/auth/google/*`
-          # answers 404 and the sign-in page offers no Google.
+          # one sign-in on. Production runs it without Google (Dev, 2026-12-24):
+          # `no-google` answers 404 at `/auth/google/*` whatever client is set.
+          # The GitHub variable overrides it: `on` adds Google, `off` brings
+          # back the old sign-in page.
           AUTH_GOOGLE_ID: ${{ vars.AUTH_GOOGLE_ID || secrets.AUTH_GOOGLE_ID }}
           AUTH_GOOGLE_SECRET: ${{ secrets.AUTH_GOOGLE_SECRET }}
-          CONTEXT_ONE_SIGNIN: ${{ vars.CONTEXT_ONE_SIGNIN || secrets.CONTEXT_ONE_SIGNIN }}
+          CONTEXT_ONE_SIGNIN: ${{ vars.CONTEXT_ONE_SIGNIN || secrets.CONTEXT_ONE_SIGNIN || 'no-google' }}
           # `required` closes the staff console to staff with no authenticator
           # (`docs/decisions/identity-and-access/staff-second-factor.md`).
           # Absent: enrolled staff step up, the rest are offered enrollment.
@@ -273,6 +289,8 @@ jobs:
           # working state: the tab says PostHog isn't connected.
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          # The public, write-only project token, for errors and feedback counts (SUPA-256).
+          POSTHOG_PROJECT_TOKEN: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY || secrets.EXPO_PUBLIC_POSTHOG_KEY }}
           # Tex's saved browser profiles (`functions/browserProfiles.ts`): the
           # same Browserbase key the screenshot Worker drives browsers with,
           # here to make each profile and delete it with its account,
@@ -342,7 +360,7 @@ jobs:
             CUSTOM_DOMAINS_ZONE_ID CUSTOM_DOMAINS_TARGET \
             FEEDBACK_SENTRY_DSN X_PIXEL_TOKEN \
             META_CAPI_TOKEN CLOUDFLARE_ANALYTICS_TOKEN CLOUDFLARE_ANALYTICS_ACCOUNT_ID \
-            POSTHOG_PERSONAL_API_KEY POSTHOG_PROJECT_ID \
+            POSTHOG_PERSONAL_API_KEY POSTHOG_PROJECT_ID POSTHOG_PROJECT_TOKEN \
             BROWSERBASE_API_KEY BROWSERBASE_PROJECT_ID BROWSER_USE_API_KEY \
             STORAGE_MOVER_ORIGIN REPORTS_EMAIL SIGNUP_ALERTS_EMAIL SIGNUP_CHANNEL_SPLIT SIGN_IN_DEVICES \
             TEST_ACCOUNT_EMAIL

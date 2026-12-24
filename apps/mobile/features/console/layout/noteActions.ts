@@ -5,7 +5,7 @@ import type { FileEntry } from "../files/types";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
 /**
- * The phone's note actions: what the top bar's ••• offers about the open note.
+ * A note's actions: what ••• offers about the open note, on the phone's bar and on a pointer layout's (`NoteBar`).
  *
  * Approved by the owner on 2026-09-27 (the phone artboards, screen 7). iPhone
  * Safari has no right-click, and the note's verbs were reachable on a phone
@@ -30,7 +30,7 @@ import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
  * visitor's edits stay in their tab, so they may rename and move there, and
  * copy the page's link; they have no workspace to share into and no archive.
  */
-export type NoteActionId = "read" | "pageText" | "share" | "rename" | "moveTo" | "addProperty" | "copyText" | "subscribe" | "copyLink" | "archive" | "restore";
+export type NoteActionId = "newNote" | "read" | "pageText" | "share" | "rename" | "moveTo" | "addProperty" | "copyText" | "subscribe" | "copyLink" | "archive" | "restore";
 
 export interface NoteActionContext {
   /** The note or folder that is open. */
@@ -57,6 +57,10 @@ export interface NoteActionContext {
    * wide head's icon row; absent, and no row, until the comments door says where they stand.
    */
   subscribed?: boolean;
+  /** Share is a button in the bar this menu opens from, so it is not also a row (`NoteBar`, `PhoneNoteBar`). */
+  shareInBar?: boolean;
+  /** The phone's, whose note has no bottom bar to hold the compose key (Quiet, 2026-12-22). */
+  newNote?: boolean;
 }
 
 export function noteActionItems({
@@ -67,15 +71,19 @@ export function noteActionItems({
   reading,
   pageAsText,
   subscribed,
+  shareInBar = false,
+  newNote = false,
 }: NoteActionContext): MenuItem<NoteActionId>[] {
   const writable = canEdit && !entry.readOnly;
   const archived = restoreTargetFor(entry.path) !== null;
   const items: MenuItem<NoteActionId>[] = [];
 
+  if (newNote && canEdit) items.push({ id: "newNote", label: "New note", testID: "note-action-new" });
+
   /*
-    Reading mode, first. It was an eye in the top bar beside •••; the owner's
+    Reading mode, first of the note's own. It was an eye in the top bar beside •••; the owner's
     redesign of that bar (2026-10-13) found it the least important button
-    there, so it is a row now. Any note can be read, a read-only one included,
+    there, so it is a row now, on a pointer layout too since 2026-12-22. Any note can be read, a read-only one included,
     so it has no permission to check. Named as the act, as the eye's label was.
   */
   const page = pageAsText !== undefined && entry.kind === "file";
@@ -89,7 +97,7 @@ export function noteActionItems({
     });
   }
 
-  if (!visitor && canShare && !entry.readOnly) {
+  if (!shareInBar && !visitor && canShare && !entry.readOnly) {
     items.push({ id: "share", label: "Share…", testID: "note-action-share" });
   }
   if (writable) {

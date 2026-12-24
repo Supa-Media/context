@@ -68,6 +68,9 @@ function nested(key) {
     else if (key === "mail" && typeof out.mail.to === "string") {
       const project = /^\s*project\s*:\s*(\S+)\s*$/i.exec(out.mail.to);
       if (project !== null) out.path = project[1];
+      // A private DM to one bot (`to: "<bot>", private: true`) needs no path either: it goes in the two bots' pair
+      // note, found from the folder they share (`apps/mcp/src/tools/notes/mailPrivate.js`, SUPA-234).
+      else if (out.mail.private === true) out.path = "inbox/mail/direct";
     }
     return out;
   };
@@ -124,7 +127,7 @@ const ACTIONS = {
     },
     comment: { tool: "write_note", summary: "Comment on words in a note, reply, resolve or delete.", take: nested("comment") },
     rows: { tool: "write_note", summary: "Add, change or delete rows of a sheet (.csv): args { append } or { update: { match, set } } or { delete: { match } }.", take: sheetRows },
-    mail: { tool: "write_note", summary: "Join a note's mail or send mail to agents working on it.", take: nested("mail") },
+    mail: { tool: "write_note", summary: "Join a note's mail or send mail to agents working on it; start a group chat of people and bots (path inbox/mail/groups, members, group: its name), or change one (its path, with group, add or remove and no text).", take: nested("mail") },
     upload: {
       tool: "write_note",
       summary: "Get upload commands for image files too big to send inline.",
@@ -213,7 +216,7 @@ const ACTIONS = {
     },
     area: {
       tool: "set_area",
-      summary: "Managed bot_run with harness antigravity supports create (name and bot, paused direct mail), status, login-start, login-finish (poll loginId, no codes in chat), login-cancel, models, select or test (exact model), refresh, disconnect or restore-account (accountRef, revision), pause, resume and restore-paused (revision). Use switch with testId and revision for the next run. Managed bot_run {bot, op, harness:'codex'}: status, login-start (owner enters code at returned OpenAI URL), login-finish (loginId only), models, test (model), disconnect (revision). Switch with bot, testId and revision. Test claude-code to return. Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
+      summary: "Managed bot_run with harness antigravity supports create (name and bot, paused direct mail), status, login-start, login-finish (poll loginId, no codes in chat), login-cancel, models, select or test (exact model), refresh, disconnect or restore-account (accountRef, revision), pause, resume and restore-paused (revision). Use switch with testId and revision for the next run. Managed bot_run {bot, op, harness:'codex'}: status, login-start (owner enters code at returned OpenAI URL), login-finish (loginId only), models, test (model), disconnect (revision). Switch with bot, testId and revision. Test claude-code to return. An environment's own Claude or ChatGPT sign-in, used by the person's bots there that have none of their own: bot_run {bot, environment} environment-status, or with harness claude-code or codex environment-login-start, environment-login-finish (finishing again replaces) and environment-disconnect. Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },
@@ -221,6 +224,16 @@ const ACTIONS = {
     mail_archive: {
       tool: "mail_archive",
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",
+      take: plain,
+    },
+    asks: {
+      tool: "asks",
+      summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one; leave the ones they must decide, close settled ones, reopen one still needed, and teach a standing rule for a kind of ask.",
+      take: plain,
+    },
+    mail_pins: {
+      tool: "mail_pins",
+      summary: "List the chats this person pinned to the top of Agent Mail, or pin or unpin one (chat: a position, a @handle, a bot or a mail note).",
       take: plain,
     },
     data_sync: {

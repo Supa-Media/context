@@ -219,7 +219,7 @@ function dataWith(over: Partial<FileBrowser> = {}, entry: Partial<FolderListing[
 
 /**
  * A pane that can be re-rendered, which is the only way to reach the case
- * below: `<Slot/>` in `app/(app)/console/_layout.tsx` reconciles by component
+ * below: `<Slot/>` in `app/(app)/(workspace)/_layout.tsx` reconciles by component
  * type with **no `key`**, so this component and its `sharing` state survive
  * `/console/@a` → `/console/@b`. A fresh mount per assertion cannot see that.
  */
@@ -259,18 +259,27 @@ async function settle(): Promise<void> {
 
 const SHEET = "areas/merch/backer-gift-codes.csv";
 
-describe("the header's copy button", () => {
-  test("sits immediately before Share, named for what it does", () => {
+/**
+ * Copy text is a row behind ••• (Quiet, 2026-12-22). It was an icon beside
+ * Share; the bar over a note holds only where it is, who is here, Share and •••.
+ */
+function copyFromMenu(): void {
+  press("note-actions");
+  press("note-action-copy-text");
+}
+
+describe("the note's Copy text", () => {
+  test("is a row in ••• beside Share, named for what it does", () => {
     const { pane } = open(NOTE);
-    const copy = pane.querySelector('[data-testid="browse-copy-text"]');
-    expect(copy?.getAttribute("aria-label")).toBe("Copy text");
-    expect(copy?.nextElementSibling?.getAttribute("data-testid")).toBe("browse-share");
+    expect(pane.querySelector('[data-testid="browse-copy-text"]')).toBeNull();
+    press("note-actions");
+    expect(document.body.querySelector('[data-testid="note-action-copy-text"]')?.textContent).toBe("Copy text");
   });
 
   test("copies a note's raw Markdown and says so", async () => {
     mockStored[NOTE] = "---\nvisibility: team\n---\n# Plan\n\n- **ship** it\n";
     const { said } = open(NOTE);
-    press("browse-copy-text");
+    copyFromMenu();
     await settle();
     expect(mockReads).toEqual([{ workspaceId: "w1", path: NOTE }]);
     expect(mockCopied).toEqual([mockStored[NOTE]]);
@@ -280,14 +289,14 @@ describe("the header's copy button", () => {
   test("copies a sheet's raw CSV", async () => {
     mockStored[SHEET] = "code,shippingCode\nPWB-AAAA-BBBB,PWS-CCCC-DDDD\n";
     open(SHEET);
-    press("browse-copy-text");
+    copyFromMenu();
     await settle();
     expect(mockCopied).toEqual([mockStored[SHEET]]);
   });
 
   test("says when the copy failed, and claims nothing", async () => {
     const { said } = open(NOTE);
-    press("browse-copy-text");
+    copyFromMenu();
     await settle();
     expect(mockCopied).toEqual([]);
     expect(said).toEqual(["Couldn't copy the text."]);
@@ -296,18 +305,21 @@ describe("the header's copy button", () => {
   test("is there for a file this person may not share: copying is a read", () => {
     const { pane } = open(NOTE, { canShare: false });
     expect(pane.querySelector('[data-testid="browse-share"]')).toBeNull();
-    expect(pane.querySelector('[data-testid="browse-copy-text"]')).not.toBeNull();
+    press("note-actions");
+    expect(document.body.querySelector('[data-testid="note-action-copy-text"]')).not.toBeNull();
   });
 
-  test("is not drawn before the editor holds the open file, so it never copies another note", () => {
-    const data = dataWith({ editor: { ...emptyEditor, path: "other.md" } as FileBrowser["editor"] });
-    const pane = mount(createElement(BrowsePane, { data }));
-    expect(pane.querySelector('[data-testid="browse-share"]')).not.toBeNull();
-    expect(pane.querySelector('[data-testid="browse-copy-text"]')).toBeNull();
+  test("copies the file on screen while the editor still holds another one", async () => {
+    mockStored[NOTE] = "# Plan\n";
+    open(NOTE, { editor: { ...emptyEditor, path: "other.md" } as FileBrowser["editor"] });
+    copyFromMenu();
+    await settle();
+    expect(mockReads).toEqual([{ workspaceId: "w1", path: NOTE }]);
+    expect(mockCopied).toEqual([mockStored[NOTE]]);
   });
 
   test("is not drawn on a folder, which has no text", () => {
     const { pane } = open("1-projects/sub", {}, { kind: "folder" } as Partial<FolderListing["entries"][number]>);
-    expect(pane.querySelector('[data-testid="browse-copy-text"]')).toBeNull();
+    expect(pane.querySelector('[data-testid="note-actions"]')).toBeNull();
   });
 });

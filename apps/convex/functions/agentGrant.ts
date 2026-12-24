@@ -1,10 +1,9 @@
-import { getAuthUserId } from "./lib/signedIn";
 import { ConvexError, v } from "convex/values";
 import { action, type MutationCtx } from "../_generated/server";
 import { internalMutation, internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import type { ObjectType } from "convex/values";
-import { keepConnection, objectPair, switchedPerson } from "./lib/accessHandOff/objectMint";
-import { requireSwitched } from "./accessConnections";
+import { keepConnection, objectPair, openConnectionsAhead, signedInPerson } from "./lib/accessHandOff/objectMint";
+import { heldConnection, requireSwitched } from "./accessConnections";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
@@ -146,8 +145,9 @@ export const mintConsoleGrant = action({
     ctx,
     args,
   ): Promise<{ accessToken: string; expiresAt: number; scopes: string[] }> => {
-    const userId = await getAuthUserId(ctx);
-    if (userId === null) {
+    // Who is signed in and where their connections are decided, in one trip: every read in the app waits for this mint.
+    const person = await signedInPerson(ctx);
+    if (person === null) {
       throw new ConvexError({ code: "NOT_AUTHENTICATED", message: "Not authenticated" });
     }
 
@@ -155,12 +155,13 @@ export const mintConsoleGrant = action({
       throw new ConvexError({ code: "INVALID_ARGUMENT", message: "Invalid console instance." });
     }
     // A person whose connections live in their object gets a token naming it (`lib/accessHandOff/objectMint.ts`).
-    const personal = await switchedPerson(ctx, userId as Id<"users">);
+    const { userId, sessionId, personal } = person;
     const accessToken = personal === null ? `cat_${randomOpaqueToken(32)}` : objectPair(personal).accessToken;
     const expiresAt = Date.now() + CONSOLE_GRANT_TTL_MS;
 
     const grant = {
-        actorUserId: userId as Id<"users">,
+        actorUserId: userId,
+        authSessionId: sessionId,
         consoleInstanceId: args.consoleInstanceId,
         workspaceId: args.workspaceId,
         hashedAccessToken: await hashToken(accessToken),
@@ -179,8 +180,16 @@ export const mintConsoleGrant = action({
         expiresAt,
     };
     if (personal !== null) {
-      const { granted, grantId } = await ctx.runMutation(internal.functions.agentGrant.applyConsoleGrantBehind, grant);
-      await keepConnection(ctx, personal, grantId, userId as Id<"users">);
+      const door = openConnectionsAhead(ctx, personal);
+      let made: { granted: string[]; grantId: Id<"oauthGrants">; connection: unknown };
+      try {
+        made = await ctx.runMutation(internal.functions.agentGrant.applyConsoleGrantBehind, grant);
+      } catch (error) {
+        await door.settled;
+        throw error;
+      }
+      const { granted, grantId, connection } = made;
+      await keepConnection(ctx, personal, grantId, userId, door.open, connection);
       return { accessToken, expiresAt, scopes: granted };
     }
     const scopes: string[] = await ctx.runMutation(internal.functions.agentGrant.applyConsoleGrant, grant);
@@ -199,6 +208,7 @@ export const mintConsoleGrant = action({
  */
 const applyConsoleGrantArgs = {
   actorUserId: v.id("users"),
+  authSessionId: v.id("authSessions"),
   consoleInstanceId: v.optional(v.string()),
   workspaceId: v.id("workspaces"),
   hashedAccessToken: v.string(),
@@ -215,10 +225,11 @@ export const applyConsoleGrant = internalMutation({
 /** `applyConsoleGrant` written behind a switched person's object (`lib/accessHandOff/objectMint.ts`). */
 export const applyConsoleGrantBehind = internalMutationWriteBehind({
   args: applyConsoleGrantArgs,
-  returns: v.object({ granted: v.array(v.string()), grantId: v.id("oauthGrants") }),
+  returns: v.object({ granted: v.array(v.string()), grantId: v.id("oauthGrants"), connection: v.any() }),
   handler: async (ctx, args) => {
     await requireSwitched(ctx, args.actorUserId);
-    return await applyConsoleGrantWork(ctx, args);
+    const made = await applyConsoleGrantWork(ctx, args);
+    return { ...made, connection: await heldConnection(ctx, made.grantId) };
   },
 });
 
@@ -233,6 +244,12 @@ async function applyConsoleGrantWork(
     limit: CONSOLE_MINT_LIMIT,
     windowMs: CONSOLE_MINT_WINDOW_MS,
   });
+
+  // The session, read here too: signed out while this mint was on its way, it gets no token to outlive it.
+  const session = await ctx.db.get(args.authSessionId);
+  if (session === null || session.userId !== args.actorUserId || session.expirationTime <= Date.now()) {
+    throw new ConvexError({ code: "NOT_AUTHENTICATED", message: "Not authenticated" });
+  }
 
   // Membership, read here rather than taken from the caller. Not a member is
   // identical to no such workspace, by construction.
@@ -298,6 +315,7 @@ async function applyConsoleGrantWork(
       userId: args.actorUserId,
       clientId: CONSOLE_CLIENT_ID,
       consoleInstanceId: args.consoleInstanceId,
+      authSessionId: args.authSessionId,
       scopes: granted,
       hashedRefreshToken: args.hashedRefreshToken,
       hashedAccessToken: args.hashedAccessToken,
@@ -310,6 +328,7 @@ async function applyConsoleGrantWork(
     await forgetGrantResolveCache(ctx, { hashedAccessToken: reusable.hashedAccessToken });
     await ctx.db.patch(reusable._id, {
       consoleInstanceId: args.consoleInstanceId,
+      authSessionId: args.authSessionId,
       // Re-clamped every time, so a role that narrowed since the last mint
       // narrows the grant rather than leaving yesterday's scopes in place.
       scopes: granted,

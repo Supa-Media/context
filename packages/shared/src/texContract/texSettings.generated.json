@@ -6,6 +6,7 @@
   "settings": [
     {"key":"talk","section":"Tex","where":["1:1","group"],"byText":true,"via":"tex_instructions"},
     {"key":"checkins","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
+    {"key":"checkin_times","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
     {"key":"quiet_hours","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
     {"key":"pings","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
     {"key":"overnight","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},

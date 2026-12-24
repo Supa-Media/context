@@ -45,11 +45,13 @@ export const accessObjectOutboxTables = {
      * (`lib/usernameChange.ts`). It takes nothing away and shares the queue for its order and retries.
      * `role`: `userId`'s role in `workspaceId` becomes `role`, a change touching the owner role (making or stepping down
      * a co-owner, `lib/workspaces/coOwners.ts`), put in the object first and written to Convex behind it.
+     * `signout`: `authSessionId` was signed out, and the app's own tokens it minted go (`accessHandOff/signedOut.ts`).
      */
-    kind: v.union(v.literal("account"), v.literal("workspace"), v.literal("leave"), v.literal("fold"), v.literal("ungroup"), v.literal("rename"), v.literal("role")),
+    kind: v.union(v.literal("account"), v.literal("workspace"), v.literal("leave"), v.literal("fold"), v.literal("ungroup"), v.literal("rename"), v.literal("role"), v.literal("signout")),
     /** `role`: the role `userId` gets, and who changed it. */
     role: v.optional(v.union(v.literal("owner"), v.literal("editor"), v.literal("member"))),
     actorId: v.optional(v.id("users")),
+    authSessionId: v.optional(v.id("authSessions")),
     userId: v.optional(v.id("users")),
     /** `ungroup`: `userIds` leave `groupId` in `workspaceId`, or the whole group goes (`accessHandOff/ungroup.ts`). */
     groupId: v.optional(v.id("workspaceGroups")),

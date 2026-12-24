@@ -1,9 +1,9 @@
 /**
  * The pasted pictures a published page shows, carried with the page.
  *
- * A site loads no images (`docs/decisions/websites.md`), so an `![[paste-….png]]`
- * a page embeds arrives inside the answer, as a `data:` URL, the way its emoji
- * do (`./emoji.ts`). Only leaves the published text embeds outside code are
+ * An `![[paste-….png]]` a page embeds arrives inside the answer, as a `data:`
+ * URL, the way its emoji do (`./emoji.ts`); the router gives a large one its own
+ * address (`infra/router/src/sitePictures.ts`, `docs/decisions/websites.md`). Only leaves the published text embeds outside code are
  * read (`publishedImageLeaves`): publishing a page publishes the pictures in
  * it and no other object in the store. A leaf with no object, a read that
  * fails, or a picture over the caps is simply absent, and the page says so

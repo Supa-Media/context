@@ -51,7 +51,7 @@ test("the bot mails its own person, as itself, in their mail with it; the grant 
   const { arguments: args } = calls.mailed[0];
   assert.equal(args.action, "mail");
   assert.equal(args.path, "bots/nora/ledger/mail/nora.md");
-  assert.match(args.args.text, /Open my panel on the Bots page/);
+  assert.match(args.args.text, /open my panel on the Bots page/);
   assert.equal(args.args.text.includes("Its last 3 runs failed."), false, "the gateway's words, not the runner's");
   assert.deepEqual(calls.bound, [{ bot: "ledger", name: "Ledger" }]);
   assert.equal(calls.minted, 1);
@@ -64,6 +64,8 @@ test("every problem the runner names has its own plain sentence and subject", as
     await serveRunnerGate(alert({ why }), env, deps);
     const { text, topic } = calls.mailed[0].arguments.args;
     assert.ok(text.length > 20 && topic.length > 5, why);
+    assert.match(text, /^Automatic notice/, why);
+    assert.match(text, /What I need from you:|You don't need to do anything/, why);
   }
 });
 

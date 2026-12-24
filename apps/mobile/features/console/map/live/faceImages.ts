@@ -1,6 +1,7 @@
 import { defaultFace } from "../../faces/defaultFace";
 import type { ShownFace } from "../../faces/faceStore";
-import { botIdentityFor } from "../../faces/botIdentity";
+import { agentShown, botTileSrc } from "../../faces/botIdentity";
+import { EYE_WHITE } from "../../faces/botCharacter";
 import type { FaceFor, Who } from "./engine/draw/primitives";
 
 /** A person's chosen face by name: `faceStore`'s on the web, the host's copy inside the phone's web view. */
@@ -8,12 +9,12 @@ export type FaceLookup = (name: string) => ShownFace | undefined;
 
 /**
  * People's faces as canvas images, for the map engine's `faceFor`: the photo
- * or emoji they chose (`faceStore`), else the Supa mark on the ground their
+ * or emoji they chose (`faceStore`), else the brush drawing and ground their
  * handle hashes to (`defaultFace`), the same face `PersonFace` draws.
  *
  * A bot (an agent `drawFace` names by its bot) is the logo the bot directory
  * holds for it (`faces/botIdentity.ts`), a data URI, so the web view needs no
- * network for it either; with none, null, and the engine draws its initial.
+ * network for it either; with none, its own character (`faces/botCharacter.ts`).
  *
  * Images load asynchronously; until one has, the engine draws a silhouette,
  * and `onReady` asks for a redraw once it lands. Browser-only (it makes DOM
@@ -34,7 +35,7 @@ export function createFaceImages(onReady: () => void, lookup: FaceLookup, size =
     onReady();
   };
 
-  const load = (key: string, src: string, ground: string | null, fallback?: () => void) => {
+  const load = (key: string, src: string, ground: string | null, fallback?: () => void, scale = 1) => {
     const img = new Image();
     img.decoding = "async";
     img.onload = () =>
@@ -44,7 +45,7 @@ export function createFaceImages(onReady: () => void, lookup: FaceLookup, size =
           ctx.fillRect(0, 0, size, size);
         }
         // Cover the square, like `object-fit: cover`.
-        const k = Math.max(size / img.naturalWidth, size / img.naturalHeight);
+        const k = Math.max(size / img.naturalWidth, size / img.naturalHeight) * scale;
         const w = img.naturalWidth * k;
         const h = img.naturalHeight * k;
         ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
@@ -55,17 +56,18 @@ export function createFaceImages(onReady: () => void, lookup: FaceLookup, size =
 
   const fn = ((who: Who) => {
     if (who.kind !== "person") {
-      const bot = botIdentityFor(who.bot) ?? botIdentityFor(who.name);
+      const shown = agentShown(who.name, who.bot);
       // Only a picture already read into a data URI (`useBotDirectory`): the map never fetches a bot's logo itself.
-      if (bot === undefined) return null;
-      // No logo read yet: the Supa mark on the ground its name hashes to, the shared face's fallback (UI guide 3),
-      // never a grey tile or a letter.
+      // One on a person's grant that no bot says it is stays unbound, as the panel beside the map draws it.
+      if (shown.kind === "unbound") return null;
+      const bot = shown.bot;
+      // No logo: its own character, small enough to sit inside the tile, never a grey tile or a letter.
       if (bot.src === null || !bot.src.startsWith("data:image/")) {
-        const stand = `bot-mark:${bot.name}`;
+        const drawn = botTileSrc(bot.name);
+        const stand = `bot-mark:${drawn}`;
         if (cache.has(stand)) return cache.get(stand) ?? null;
         cache.set(stand, null);
-        const mark = defaultFace(bot.name);
-        load(stand, mark.logo, mark.ground);
+        load(stand, drawn, EYE_WHITE, undefined, 0.8);
         return null;
       }
       const key = `bot:${bot.src}`;

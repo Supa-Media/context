@@ -90,6 +90,28 @@ class TitleHint extends WidgetType {
   }
 }
 
+/** What an empty note says where its first words go: it names the one thing about writing here nobody would guess. */
+export const BODY_PLACEHOLDER = "Start writing, or press / for headings, lists and tasks";
+
+class PlaceholderBody extends WidgetType {
+  eq(): boolean {
+    return true;
+  }
+
+  toDOM(): HTMLElement {
+    const words = document.createElement("span");
+    words.className = "cm-untitled-body";
+    // The title's own fade, for the same reason.
+    words.style.opacity = "0.4";
+    words.textContent = BODY_PLACEHOLDER;
+    return words;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
 /** Where the empty title is, while the note's title has no words yet. */
 export function emptyTitle(state: EditorState): { from: number; to: number; textFrom: number } | null {
   const range = titleRange(state);
@@ -127,6 +149,14 @@ function decorate(state: EditorState, hint: string | null): DecorationSet {
   if (hint !== null && rest === "") {
     marks.push(Decoration.widget({ widget: new TitleHint(hint), block: true, side: 1 }).range(range.to));
   }
+  /*
+    And where the first words go, on the note's own last line, until there are
+    some. Beside the caret like the title's, so the first letter typed there is
+    typed into an empty line. Not for a note nobody here may write in.
+  */
+  if (rest === "" && !state.readOnly && state.doc.lineAt(range.to).number < state.doc.lines) {
+    marks.push(Decoration.widget({ widget: new PlaceholderBody(), side: 1 }).range(state.doc.length));
+  }
   return Decoration.set(marks, true);
 }
 
@@ -135,7 +165,7 @@ const field = StateField.define<{ hint: string | null; decorations: DecorationSe
   update(value, transaction) {
     let hint = value.hint;
     for (const effect of transaction.effects) if (effect.is(setTitleHint)) hint = effect.value;
-    if (hint === value.hint && !transaction.docChanged) return value;
+    if (hint === value.hint && !transaction.docChanged && transaction.state.readOnly === transaction.startState.readOnly) return value;
     return { hint, decorations: decorate(transaction.state, hint) };
   },
   provide: (self) => EditorView.decorations.from(self, (value) => value.decorations),

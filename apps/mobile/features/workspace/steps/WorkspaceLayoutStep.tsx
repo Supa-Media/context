@@ -1,168 +1,118 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { RowButton, RowButtons, RowDetail, RowNote, RowPick, SettingsRow } from "../../console/settings/rows/SettingsRow";
+import type { SettingsIconName } from "../../console/settings/rows/settingsDrawings";
 import { DeleteButton } from "../../design/components/DeleteButton";
-import { TextLink } from "../../design/components/TextLink";
-import { Card } from "../../design/components/Card";
-import { ChoiceGroup, FormError, TextField } from "../../design/components/Input";
-import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import {
-  DESCRIPTION_PURPOSE,
-  addFolderRow,
-  canAddFolderRow,
-  paraFolderLines,
-  removeFolderRow,
-  setFolderRow,
-} from "../../onboarding/structure";
-import { WORKSPACE_LAYOUT_NOTE, WORKSPACE_PRIVACY_NOTE } from "../create";
-import { DEFAULT_PRESET, WORKSPACE_PRESETS, type WorkspacePresetKey } from "../presets";
+import { FormError, TextField } from "../../design/components/Input";
+import { space } from "../../design/tokens";
+import { FlowButton, FlowFoot, FlowGroup } from "../../flow/Flow";
+import { addFolderRow, canAddFolderRow, paraFolderLines, removeFolderRow, setFolderRow } from "../../onboarding/structure";
+import { WORKSPACE_PRIVACY_NOTE } from "../create";
+import { WORKSPACE_PRESETS, type WorkspacePresetKey } from "../presets";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
+
+/** Each kind's drawing. */
+const KIND_ICON: Record<WorkspacePresetKey, SettingsIconName> = {
+  business: "people",
+  product: "grid",
+  project: "clock",
+  para: "archive",
+  custom: "plus",
+};
 
 /**
  * Step 3 — what kind of workspace this is, and the folders that follow.
  *
- * ## Why the presets are not PARA
- *
  * PARA sorts one person's work by how permanent it is, which is the right
  * question for a person and the wrong one for a company — see `../presets`. So
- * the step asks what the workspace is for, the default is a business shape
- * (clients and teams), PARA is offered for teams that already use it, and every
- * kind is editable in place: choosing "Business" and renaming `3-clients` is
- * the common case, not an escape hatch.
+ * the step asks what the workspace is for, starts on a business, and says what
+ * folders that lays down. Change opens them to rename, add to or remove; the
+ * standard kind has no Change, because the control plane owns that list.
  *
- * The rows are the same editor onboarding uses, with the same validator, for
- * the same reason: a folder name here becomes a key prefix in somebody's own
- * bucket, and there must be exactly one set of rules about what may be one.
- *
- * ## The privacy line is not the same line onboarding shows
- *
- * Onboarding's says everything starts private. A workspace's folders start
- * team-visible, and `private` in a workspace means *owners* rather than
- * *me* — which is the thing somebody will otherwise learn by marking a folder
- * private and locking out their co-lead. See `WORKSPACE_PRIVACY_NOTE`.
+ * The editor is the one onboarding uses, with the same validator: a folder
+ * name here becomes a path in somebody's own storage, and there is exactly one
+ * set of rules about what may be one.
  */
-export function WorkspaceLayoutStep({
-  controller,
-}: {
-  controller: CreateWorkspaceController;
-}) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const { preset, applying, structureFailure } = controller;
+export function WorkspaceLayoutStep({ controller }: { controller: CreateWorkspaceController }) {
+  const { preset, applying, structureFailure, folders } = controller;
+  const [changing, setChanging] = useState(false);
+  const own = preset === "custom";
+  const editing = own || (changing && preset !== "para");
+  const names = (preset === "para" ? paraFolderLines().map((line) => line.folder) : folders.map((row) => row.name.trim())).filter((name) => name !== "");
 
   return (
-    <View>
-      <Text variant="rowSub" style={styles.lede}>
-        The bucket is empty, so the workspace starts with folders for what it is for. Pick the
-        kind closest to how the team already works; the folders below are yours to rename, add
-        to, or remove before anything is written.
-      </Text>
+    <>
+      <FlowGroup testID="workspace-preset">
+        {WORKSPACE_PRESETS.map((kind) => (
+          <SettingsRow
+            key={kind.key}
+            icon={KIND_ICON[kind.key]}
+            title={kind.label}
+            value={kind.summary}
+            chosen={kind.key === preset}
+            control={
+              <RowPick
+                chosen={kind.key === preset}
+                name={kind.label}
+                disabled={applying}
+                onPress={() => controller.setPreset(kind.key)}
+                testID={`workspace-preset-${kind.key}`}
+              />
+            }
+          />
+        ))}
+      </FlowGroup>
 
-      <ChoiceGroup<WorkspacePresetKey>
-        label="Kind of workspace"
-        options={WORKSPACE_PRESETS.map((entry) => ({
-          value: entry.key,
-          label: entry.key === DEFAULT_PRESET ? `${entry.label} (recommended)` : entry.label,
-          detail: entry.summary,
-        }))}
-        value={preset}
-        onChange={controller.setPreset}
-        disabled={applying}
-        testID="workspace-preset"
-      />
-
-      {preset === "para" ? <ParaPreview /> : <FolderRows controller={controller} />}
-
-      <Text variant="foot" style={styles.note}>
-        {WORKSPACE_PRIVACY_NOTE}
-      </Text>
-      <Text variant="foot" style={styles.noteTight}>
-        {WORKSPACE_LAYOUT_NOTE}
-      </Text>
-
-      {structureFailure ? (
-        <FormError
-          headline={structureFailure.headline}
-          next={structureFailure.next}
-          style={styles.failure}
+      <FlowGroup title="It starts with">
+        <SettingsRow
+          icon="folder"
+          title={names.length === 0 ? "No folders yet" : `${names.length} ${names.length === 1 ? "folder" : "folders"}`}
+          value={names.length === 0 ? "Name at least one" : folderNames(names)}
+          testID="workspace-folders"
+          control={
+            own || preset === "para" ? null : (
+              <RowButton
+                label={changing ? "Close" : "Change"}
+                accessibilityLabel={changing ? "Close the folders" : "Change the folders"}
+                expanded={changing}
+                disabled={applying}
+                onPress={() => setChanging((open) => !open)}
+                testID="workspace-folders-change"
+              />
+            )
+          }
         />
-      ) : null}
+        {editing ? <FolderRows controller={controller} /> : null}
+      </FlowGroup>
 
-      <View style={styles.actions}>
-        <Button
-          label={applying ? "Creating…" : "Create these"}
-          variant="accent"
+      {structureFailure ? <FormError headline={structureFailure.headline} next={structureFailure.next} /> : null}
+
+      <FlowFoot>
+        <FlowButton label="Skip" accessibilityLabel="Skip the folders" disabled={applying} onPress={controller.skipStructure} testID="workspace-layout-skip" />
+        <FlowButton
+          kind="primary"
+          label={applying ? "Creating…" : "Continue"}
+          accessibilityLabel="Create these folders and continue"
           disabled={!controller.canApply}
           onPress={() => void controller.applyStructure()}
-          trailing={applying ? <ActivityIndicator color={colors.ink} size="small" /> : null}
           testID="workspace-layout-submit"
         />
-        <TextLink
-          label="Skip for now"
-          disabled={applying}
-          onPress={controller.skipStructure}
-          testID="workspace-layout-skip"
-        />
-      </View>
-    </View>
+      </FlowFoot>
+    </>
   );
 }
 
-/** What PARA actually creates, from the control plane's own folder list. */
-function ParaPreview() {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Card style={styles.preview}>
-      {paraFolderLines().map(({ folder, line }) => (
-        <View key={folder} style={styles.previewRow}>
-          <Text variant="mono" style={styles.previewName}>
-            {`${folder}/`}
-          </Text>
-          <Text variant="rowSub" style={styles.previewLine}>
-            {line}
-          </Text>
-        </View>
-      ))}
-      <View style={styles.previewRow}>
-        <Text variant="mono" style={styles.previewName}>
-          index.md
-        </Text>
-        <Text variant="rowSub" style={styles.previewLine}>
-          The manifest — what this workspace is and how it is organised.
-        </Text>
-      </View>
-      <View style={styles.previewRow}>
-        <Text variant="mono" style={styles.previewName}>
-          privacy.md
-        </Text>
-        <Text variant="rowSub" style={styles.previewLine}>
-          What a connected AI client may see. These folders start open to the workspace.
-        </Text>
-      </View>
-    </Card>
-  );
+/** "Inbox, Projects, Areas, Clients": the names as the tree will show them. */
+function folderNames(names: readonly string[]): string {
+  return names.map((name) => name.charAt(0).toUpperCase() + name.slice(1)).join(", ");
 }
 
-/**
- * The preset's folders, editable.
- *
- * Not a preview and not a locked list: a preset is a starting *value* for this
- * editor, so the same rows serve every kind that names folders and "Something else".
- * That is why the heading below says what it says — somebody who picked a
- * preset should see immediately that these are theirs to change, rather than
- * hunting for a "customise" button.
- */
+/** The folders, open to change. A kind is a starting value for these rows, never a locked list. */
 function FolderRows({ controller }: { controller: CreateWorkspaceController }) {
-  const styles = useThemedStyles(makeStyles);
   const { folders, folderErrors, applying, setFolders } = controller;
 
   return (
-    <View style={styles.custom}>
-      <Text variant="rowSub" style={styles.customLede}>
-        {DESCRIPTION_PURPOSE}
-      </Text>
-
+    <RowDetail testID="workspace-folder-editor">
       {folders.map((row, index) => (
         <View key={index} style={styles.folderRow}>
           <TextField
@@ -171,7 +121,7 @@ function FolderRows({ controller }: { controller: CreateWorkspaceController }) {
             accessibilityLabel={`Folder ${index + 1} name`}
             value={row.name}
             onChangeText={(text) => setFolders(setFolderRow(folders, index, { name: text }))}
-            placeholder="3-handbook"
+            placeholder="handbook"
             autoCapitalize="none"
             autoCorrect={false}
             editable={!applying}
@@ -183,10 +133,8 @@ function FolderRows({ controller }: { controller: CreateWorkspaceController }) {
             label={index === 0 ? "What goes in it" : ""}
             accessibilityLabel={`Folder ${index + 1} description`}
             value={row.description}
-            onChangeText={(text) =>
-              setFolders(setFolderRow(folders, index, { description: text }))
-            }
-            placeholder="How this company works: decisions, policies, onboarding"
+            onChangeText={(text) => setFolders(setFolderRow(folders, index, { description: text }))}
+            placeholder="Decisions, policies, onboarding"
             editable={!applying}
             testID={`workspace-folder-description-${index}`}
           />
@@ -200,39 +148,23 @@ function FolderRows({ controller }: { controller: CreateWorkspaceController }) {
           </View>
         </View>
       ))}
-
-      <View style={styles.addRow}>
-        <Button
-          label="Add a folder"
+      <RowButtons>
+        <RowButton
+          label="Add folder"
           disabled={applying || !canAddFolderRow(folders)}
           onPress={() => setFolders(addFolderRow(folders))}
           testID="workspace-folder-add"
         />
-        <Text variant="foot" style={styles.addNote}>
-          Name at least one. Fewer, clearer folders beat a taxonomy nobody files into.
-        </Text>
-      </View>
-    </View>
+      </RowButtons>
+      <RowNote>{WORKSPACE_PRIVACY_NOTE}</RowNote>
+    </RowDetail>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 18, lineHeight: leading(12.5, 1.7) },
-  preview: { marginTop: 16, gap: 10 },
-  previewRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
-  previewName: { color: colors.text2, minWidth: 96 },
-  previewLine: { flex: 1, minWidth: 180 },
-  custom: { marginTop: 16 },
-  customLede: { marginBottom: 14, lineHeight: leading(12.5, 1.7) },
-  folderRow: { flexDirection: "row", gap: 10, flexWrap: "wrap", marginBottom: 12 },
-  folderName: { flexGrow: 1, flexBasis: 150 },
-  folderDescription: { flexGrow: 3, flexBasis: 240 },
+const styles = StyleSheet.create({
+  folderRow: { flexDirection: "row", gap: space.x2, flexWrap: "wrap" },
+  folderName: { flexGrow: 1, flexBasis: 110 },
+  folderDescription: { flexGrow: 3, flexBasis: 200 },
   remove: { justifyContent: "center" },
   removeFirst: { justifyContent: "flex-end", paddingBottom: 4 },
-  addRow: { flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  addNote: { flex: 1, minWidth: 200 },
-  note: { marginTop: 18, lineHeight: leading(12.5, 1.7) },
-  noteTight: { marginTop: 8, lineHeight: leading(12.5, 1.7) },
-  failure: { marginTop: 16 },
-  actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14 },
 });

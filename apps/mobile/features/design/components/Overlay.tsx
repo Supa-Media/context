@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -11,8 +10,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
 import { useReducedMotion } from "../useReducedMotion";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { BackButton } from "./BackButton";
+import { CloseButton } from "./CloseButton";
 import { Text } from "./Text";
 import { fonts, layout, radii, space, touchType } from "../tokens";
 
@@ -63,7 +62,6 @@ export function Overlay({
   badge,
   closeLabel = "Close",
   trailing,
-  breadcrumb,
   sidebar,
   sidebarWidth = layout.railWidth,
   children,
@@ -91,15 +89,6 @@ export function Overlay({
   closeLabel?: string;
   /** Anything before the close button. */
   trailing?: ReactNode;
-  /**
-   * The address, stated in the bar — `settings / plugins`.
-   *
-   * A full page has to say which page it is, and this one has an address
-   * already: every section is `?settings=<key>`. Drawn in the mono face
-   * because it is a path rather than a sentence, and because that is what
-   * makes a screenshot in a support thread name its own screen.
-   */
-  breadcrumb?: string;
   /**
    * The section list, drawn beside the content at pointer widths.
    *
@@ -174,7 +163,7 @@ export function Overlay({
    */
   /*
     A phone's top page — no Back, a title — draws that title large under the
-    bar, on the same black as everything below it, with a round close at the
+    bar, on the same black as everything below it, with a close at the
     top right: the iPhone's own Settings (Dev2, 2026-11-06, board 2, replacing
     a grey bar with a small title over a black page). A pushed page keeps the
     bar's Back and names itself in its own content.
@@ -183,30 +172,9 @@ export function Overlay({
   const head = (
     <View style={compact ? styles.phoneHead : styles.head}>
       {onBack === undefined ? null : backLabel === undefined ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={onBack}
-          style={styles.close}
-          testID={testID ? `${testID}-back` : undefined}
-        >
-          <Icon name="chevronLeft" size={16} color={colors.noteLink} />
-        </Pressable>
+        <BackButton to="Back" label="Back" bare touch onPress={onBack} testID={testID ? `${testID}-back` : undefined} />
       ) : (
-        /*
-          The way back is an outline button labelled with the parent ("‹ Settings"), the
-          shared Button, which rings only for keyboard focus: the focus a sheet moves
-          to its first control at load draws no box (UI guide, 3-components).
-        */
-        <Button
-          kind="quiet"
-          size="sm"
-          label={backLabel}
-          accessibilityLabel="Back"
-          leading={<Icon name="chevronLeft" size={16} color={colors.text2} />}
-          onPress={onBack}
-          testID={testID ? `${testID}-back` : undefined}
-        />
+        <BackButton to={backLabel} touch onPress={onBack} testID={testID ? `${testID}-back` : undefined} />
       )}
       {title === undefined || large ? null : (
         <Text
@@ -222,21 +190,8 @@ export function Overlay({
       {badge}
       <View style={styles.grow} />
       {trailing}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={closeLabel}
-        onPress={onDismiss}
-        style={styles.close}
-        testID={testID ? `${testID}-close` : undefined}
-      >
-        {compact ? (
-          <View style={styles.roundClose}>
-            <Icon name="close" size={15} />
-          </View>
-        ) : (
-          <Icon name="close" size={16} />
-        )}
-      </Pressable>
+      {/* One or the other: a page opened from another has its Back, the first one its Close. */}
+      {onBack === undefined ? <CloseButton label={closeLabel} onPress={onDismiss} touch testID={testID ? `${testID}-close` : undefined} /> : null}
     </View>
   );
 
@@ -299,29 +254,13 @@ export function Overlay({
         back control, not a back and a second "Notes" exit at the right edge).
         Escape still closes the whole page (`onRequestClose`).
       */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={onBack === undefined ? closeLabel : (backLabel ?? "Back")}
+      <BackButton
+        to={onBack === undefined ? "Notes" : (backLabel ?? "Back")}
+        label={onBack === undefined ? closeLabel : backLabel === undefined ? "Back" : undefined}
         onPress={onBack ?? onDismiss}
-        style={styles.out}
         testID={testID ? (onBack === undefined ? `${testID}-close` : `${testID}-back`) : undefined}
-      >
-        <Icon name="chevronLeft" size={15} color={colors.muted} />
-        <Text variant="rail" style={styles.outLabel} numberOfLines={1}>
-          {onBack === undefined ? "Notes" : (backLabel ?? "Back")}
-        </Text>
-      </Pressable>
+      />
       {badge}
-      {breadcrumb === undefined ? null : (
-        <Text
-          variant="mono"
-          style={styles.crumb}
-          numberOfLines={1}
-          testID={testID ? `${testID}-breadcrumb` : undefined}
-        >
-          {breadcrumb}
-        </Text>
-      )}
       <View style={styles.grow} />
       {trailing}
     </View>
@@ -355,7 +294,7 @@ export function Overlay({
             <View style={[styles.side, { width: sidebarWidth }]}>{sidebar}</View>
           )}
           <View
-            style={styles.main}
+            style={[styles.main, sidebar === undefined ? null : styles.mainBesideList]}
             testID={testID ? `${testID}-pane` : undefined}
           >
             {children}
@@ -391,18 +330,6 @@ const makeStyles = (colors: Colors) =>
       edges; on a page that fills the window nothing is, so the control has to
       say what comes back.
     */
-    out: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x1,
-      height: 32,
-      paddingLeft: space.x2,
-      paddingRight: space.x3,
-      borderRadius: radii.md,
-      backgroundColor: colors.surface,
-    },
-    outLabel: { color: colors.text2 },
-    crumb: { color: colors.muted, flexShrink: 1 },
     head: {
       minHeight: layout.topBarHeight,
       flexDirection: "row",
@@ -421,21 +348,12 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: space.x2,
-      paddingLeft: space.x4,
-      paddingRight: space.x3,
-    },
-    /** Inside a 44pt target, drawn as a 34pt circle in the cards' grey. */
-    roundClose: {
-      width: 34,
-      height: 34,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radii.pill,
-      backgroundColor: colors.cardSurface,
+      paddingLeft: space.x5,
+      paddingRight: 6,
     },
     largeTitle: {
       fontFamily: fonts.body,
-      fontSize: touchType.page,
+      fontSize: touchType.title,
       fontWeight: "700",
       letterSpacing: -0.4,
       color: colors.text,
@@ -443,13 +361,6 @@ const makeStyles = (colors: Colors) =>
       paddingBottom: space.x2,
     },
     grow: { flexGrow: 1 },
-    close: {
-      width: layout.minTouchTarget,
-      height: layout.minTouchTarget,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radii.md,
-    },
     body: { flex: 1, flexDirection: "row", minHeight: 0 },
     /*
       No rule down the side of the list. It sits on `ground` and the pane sits
@@ -459,7 +370,8 @@ const makeStyles = (colors: Colors) =>
     */
     side: { backgroundColor: colors.ground },
     /*
-      The one corner left on the surface. The pane is the page's content and
+      Beside a list, the one corner left on the surface; alone, the page is one
+      flat ground (the settings board, 2026-12-22). The pane is the page's content and
       the bar and list are its chrome, so it turns that corner the way a
       window's content area does; the other three run to the edges because
       there is nothing out there to round away from.
@@ -467,9 +379,8 @@ const makeStyles = (colors: Colors) =>
     main: {
       flex: 1,
       minWidth: 0,
-      backgroundColor: colors.surface,
-      borderTopLeftRadius: radii.card,
     },
+    mainBesideList: { backgroundColor: colors.surface, borderTopLeftRadius: radii.card },
     phone: { flex: 1, backgroundColor: colors.ground },
     phoneBody: { flex: 1, minHeight: 0 },
   });

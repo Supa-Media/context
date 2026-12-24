@@ -77,13 +77,14 @@ export const layout = {
    * 16px, so the measure cannot bind there and the padding governs. Two values
    * would be two things to keep in step for no gain.
    *
-   * 50em (800px) since 2026-11-24: the owner compared the Areas page with its
-   * prototype, whose column is about 800 wide, and asked for that column
-   * everywhere ("lets try widening the column everywhere"). Every page, note
-   * and folder alike, is this one column, so the title, the lists and the
-   * note's text keep one left edge.
+   * It was 50 (800px) from 2026-11-24, when one column was widened for every
+   * page at once. A note went back to 40 (640px) with the Quiet redesign the
+   * owner approved on 2026-12-22: a page of prose wants a line of about 75
+   * characters, and lists of rows do not. Those keep `pageMeasureEm`.
    */
-  readingMeasureEm: 50,
+  readingMeasureEm: 40,
+  /** The column a page of rows is drawn in (a folder, activity): 800px, asked for on 2026-11-24. */
+  pageMeasureEm: 50,
 
   /**
    * The gutter the web editor's scroller keeps either side of the measure.
@@ -99,7 +100,9 @@ export const layout = {
    * is a phone's reading margin, where the measure never binds and the gutter
    * is the whole of what governs the column.
    */
-  notePadX: 16,
+  notePadX: 32,
+  /** The same gutter beside a page of rows (`pageMeasureEm`), which is wider and starts nearer the edge. */
+  pagePadX: 16,
 
   /**
    * The note's own type size, in the web editor.
@@ -212,6 +215,15 @@ export const layout = {
    * independent literals is an equality that quietly stops being true.
    */
   topBarHeight: MIN_TOUCH_TARGET + 1,
+
+  /** The bar over an open note on a pointer layout: its path, who is here, Share and ••• (`NoteBar`). */
+  noteBarHeight: 48,
+
+  /** The phone's bar over an open note, on the note's own paper: ‹, its folder, Share and •••. */
+  phoneNoteBarHeight: 52,
+
+  /** The writing keys over a phone's keyboard: one flush row (`NoteAccessory`). */
+  writingKeysHeight: 48,
   statusBarHeight: 26,
   /**
    * The account button at the foot of the file tree, hairline included.
@@ -529,6 +541,13 @@ export const layout = {
    * not say what was wrong.
    */
   readingMargin: 25,
+
+  /**
+   * The phone note page's own side margin (Quiet, 2026-12-22): the text in the editor, and every band drawn around
+   * it by React (a title from the file's name, the details line, the status row). Home, Inbox and folder pages keep
+   * `readingMargin`.
+   */
+  noteMargin: 20,
 } as const;
 
 /**

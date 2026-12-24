@@ -116,7 +116,9 @@ export function parseFeedbackReport(input: FeedbackReportInput): FeedbackReport 
     activity = input.activity;
   }
 
-  if (input.errorEventId !== undefined && !EVENT_ID_PATTERN.test(input.errorEventId)) refuse("errorEventId");
+  // PostHog returns canonical UUIDs; native Sentry still returns 32 hex digits.
+  if (input.errorEventId !== undefined && !EVENT_ID_PATTERN.test(input.errorEventId)
+      && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.errorEventId)) refuse("errorEventId");
 
   let screenshot: FeedbackReport["screenshot"];
   if (input.screenshot !== undefined || input.screenshotType !== undefined) {

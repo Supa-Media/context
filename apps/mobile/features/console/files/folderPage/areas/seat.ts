@@ -28,7 +28,7 @@
  */
 
 import { botKind, botLabel, reachKind, type ReachKind } from "@context/shared/src/areaBots.cjs";
-import { botShortName } from "@context/shared/src/areaRoutines.cjs";
+import { botShortName, isAssistant } from "@context/shared/src/areaRoutines.cjs";
 import { botCardShape, botCardsOf, findBotCard, type BotCard } from "@context/shared/src/botFolders.cjs";
 import { botRuntime, checkMinutes, isPaused, managedBatchOf, type BotRuntime } from "@context/shared/src/botPresence.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
@@ -146,6 +146,8 @@ export interface Card {
    */
   readonly bot: string;
   readonly belongsTo: string;
+  /** A person's executive assistant, as their card's `delegate:` line names it. */
+  readonly assistant?: string;
   readonly reach: ReachKind;
   /**
    * A bot's logo: the name of a picture stored in the workspace, which the
@@ -537,6 +539,7 @@ export function cardOf(holder: string, kind: Card["kind"], root: string, notes: 
     vault: text(props.vault),
     bot: botKind(text(props.bot)),
     belongsTo: text(props.belongs_to),
+    ...(said === "person" && text(props.delegate) !== "" ? { assistant: text(props.delegate) } : {}),
     reach: reachKind(text(props.reach), text(props.bot)),
     avatar: text(props.avatar),
     avatarDark: text(props["avatar-dark"]),
@@ -550,6 +553,22 @@ export function cardOf(holder: string, kind: Card["kind"], root: string, notes: 
     path,
   };
 }
+
+/**
+ * What the panel calls the bot an area's `delegate:` line names: the owner's executive assistant when their own card
+ * names the same bot, else a bot that acts for them in this area only. With nobody named, the seat is an assistant's.
+ */
+export function actingLabel(delegate: string | null, owner: Pick<Card, "assistant"> | null): string {
+  return delegate === null || delegate.trim() === "" || isAssistant(delegate, owner?.assistant) ? "Executive assistant" : "Acts for owner";
+}
+
+/** The executive assistant a person's card names, or null: who an area of theirs shows when it names no bot. */
+export function assistantOf(owner: Pick<Card, "kind" | "assistant"> | null): string | null {
+  return owner?.kind === "person" ? owner.assistant ?? null : null;
+}
+
+/** Picking no bot for an area whose owner has an executive assistant: the assistant is still shown, so not "Nobody". */
+export const NO_OTHER_BOT = "No other bot";
 
 /** The lines a card writes. A person's card has no access lines and an agent's no phone; empty lines are removed. */
 export function cardChanges(card: Card): Change[] {
@@ -596,16 +615,4 @@ export function reachLine(card: Card): string {
     if (card.vault !== "") out.push(`login in the vault: ${card.vault}`);
   }
   return out.join(" · ");
-}
-
-/**
- * The bots a Delegate menu offers, the area owner's own first, each half in the order given. A delegate acts for the
- * owner, so their bots are the likely pick, and in a workspace with many bots they are no longer below the fold (Sayo,
- * 2026-12-08: "i can't even scroll to see my own bots").
- */
-export function ownersBotsFirst(bots: readonly string[], owner: string | null, belongsTo: (bot: string) => string): string[] {
-  const key = (word: string) => word.trim().toLowerCase();
-  if (owner === null || key(owner) === "") return [...bots];
-  const theirs = bots.filter((bot) => key(belongsTo(bot)) === key(owner));
-  return [...theirs, ...bots.filter((bot) => !theirs.includes(bot))];
 }

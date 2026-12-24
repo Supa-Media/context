@@ -17,7 +17,7 @@
 import { noteProperties, setNoteProperty } from "../../../../../../mcp/src/lists.js";
 import type { PropertyValue } from "../../listBlock/model";
 import { splitNote } from "../../frontmatter";
-import { dueOf, dueWord, estimateOf, ownersOf, priorityOf, priorityWord, tagsOf } from "../../folderPage/taskProps";
+import { dueOf, dueWord, type Due, estimateOf, ownersOf, priorityOf, priorityWord, tagsOf } from "../../folderPage/taskProps";
 
 /**
  * Whether a note gets chips at all: not a website page, whose front matter is
@@ -31,7 +31,7 @@ export function chipsFit(path: string): boolean {
 }
 
 /** The properties a chip stands for, in the order they are drawn. */
-export const CHIP_KEYS = ["status", "owner", "priority", "due", "estimate", "tags"] as const;
+export const CHIP_KEYS = ["owner", "due", "status", "priority", "estimate", "tags"] as const;
 export type ChipKey = (typeof CHIP_KEYS)[number];
 
 /** Drawn as their own faint chip when unset; the rest wait under More. */
@@ -89,6 +89,23 @@ function first(value: PropertyValue | undefined): string {
 }
 
 /**
+ * A status in the words the lists use (`folderPage/statusWhy.ts`, UI guide 7):
+ * never a bare "In progress", and `on-track` is how a file spells "On track".
+ */
+export function statusLabel(status: string): string {
+  const said = status.replace(/[-_]+/g, " ");
+  return /^in progress$/i.test(said) ? "On track" : said.charAt(0).toUpperCase() + said.slice(1);
+}
+
+/** A day near enough to have a name says it is due; any other is the date, written out. */
+function dueLabel(due: Due, now: number): string {
+  const word = dueWord(due, now);
+  if (!/\d/.test(word)) return word === "Today" ? "Due today" : `Due ${word}`;
+  const month = new Date(due.year, due.month - 1, due.day).toLocaleString("en-US", { month: "long" });
+  return due.year === new Date(now).getFullYear() ? `${month} ${due.day}` : `${month} ${due.day}, ${due.year}`;
+}
+
+/**
  * One property as its chip, or null when the note has no value for it that a
  * chip can show — a `priority: soon` is no priority, as it is on a list row,
  * and its line is still in the file for the Properties card to show.
@@ -97,7 +114,7 @@ function chipFor(key: ChipKey, properties: Properties, now: number): SetChip | n
   switch (key) {
     case "status": {
       const status = first(properties.status);
-      return status === "" ? null : { key, label: status, raw: status };
+      return status === "" ? null : { key, label: statusLabel(status), raw: status };
     }
     case "owner": {
       const owners = ownersOf(properties);
@@ -111,7 +128,7 @@ function chipFor(key: ChipKey, properties: Properties, now: number): SetChip | n
     }
     case "due": {
       const due = dueOf(properties);
-      return due === null ? null : { key, label: `Due ${dueWord(due, now)}`, raw: first(properties.due) };
+      return due === null ? null : { key, label: dueLabel(due, now), raw: first(properties.due) };
     }
     case "estimate": {
       const estimate = estimateOf(properties);

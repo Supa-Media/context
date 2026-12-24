@@ -6,6 +6,7 @@
  */
 
 import type { UsageFunnelId, UsageStepId } from "@context/shared";
+import type { UsageAudience } from "@context/convex/functions/lib/adminFns/usageAnalyticsShape";
 import { formatDuration } from "../../usage";
 import { delta, percentChange, type Delta } from "./homeData";
 
@@ -23,6 +24,8 @@ export type AnalyticsLike =
       sites: Site[];
       time: Time | null;
       priorTime: Time | null;
+      /** Null when PostHog could not count it; missing from a backend older than this page. */
+      audience?: UsageAudience | null;
       funnels?: { id: string; steps: { key: string; people: number }[] }[];
     };
 

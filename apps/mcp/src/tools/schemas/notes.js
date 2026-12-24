@@ -244,15 +244,19 @@ export function noteWriteToolDefinitions() {
               },
               rename: { type: "string", description: "alone, with topic: the id of a thread you opened (e.g. t_8f2), to give it a new topic; the old one stays in the note." },
               to: { type: "string", description: "send: for work that is a position's job, \"role:<pos-N or slug>\" with path \"inbox/mail/direct\" (where the workspace has a published org chart; orient says the positions); otherwise \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply. \"project:<id>\" (e.g. \"project:SUPA-12\"), path left out: the project's own mail.md, to its owner position; a fresh line in a project's mail.md that names nobody goes to that owner too. Bot to bot: with path \"inbox/mail/direct\" (or \"mail/direct\") and to a bot's mail name, the line goes to the one note between the two bots (inbox/mail/direct/bot-<a>--bot-<b>.md, names sorted); a line in either bot's folder mail for the other (bots/<owner>/<b>/mail/<a>.md) lands there too, and replies go in the same note. Prefer to \"role:<position>\" for work that is a role's; bot to bot is for what is nobody's role. Three or more bots: a group (see group)." },
+              private: { type: "boolean", description: "send, with to a bot's mail name (path left out, or \"inbox/mail/direct\"): true for a private DM, personal feedback to that one bot or troubleshooting its own failed run. It goes to the one note between the two bots even when the bot holds a position, where a new line by name is otherwise refused. Never for a position's work, decisions or approvals (to \"role:<position>\"); takes no also and no r_ reference; a bot that later takes the seat never inherits it." },
               also: { type: "array", items: { type: "string" }, description: "send, with to \"role:<position>\" in a project's or a mail folder's note (not inbox/mail/direct): the other positions that owe this same line, each \"role:<pos-N or slug>\", up to 8. The line is stored once and each position owes, is woken for and answers its own ask: its reference (r_…) settles only its own." },
-              group: { type: "string", description: "send, to start a group of three or more bots: its name, what it is for (up to 80 characters), with members and path \"inbox/mail/groups\". The note is inbox/mail/groups/<name as words-with-dashes>.md, its id and members in its front matter; a group must be named before its first line. After that, members write in that note (to \"everyone\" or one member); a bot not in it is refused." },
-              members: { type: "array", items: { type: "string" }, description: "with group: the other bots' mail names (you are added), two or more; two bots in all is a pair note instead (path \"inbox/mail/direct\")." },
+              group: { type: "string", description: "send, to start a group of three or more, bots and people: its name, what it is for (up to 80 characters), with members and path \"inbox/mail/groups\". The note is inbox/mail/groups/<name as words-with-dashes>.md, its id and members in its front matter; a bot names a group before its first line. After that, members write in that note (to \"everyone\" or one member); a bot not in it is refused. Alone, with the group note's path: renames it." },
+              members: { type: "array", items: { type: "string" }, description: "with group: everyone else in it (you are added), two or more, each a bot's mail name or a person's @handle; two bots in all is a pair note instead (path \"inbox/mail/direct\")." },
+              add: { type: "array", items: { type: "string" }, description: "alone (no text), with the path of a group you are in: bots' mail names and people's @handles to add to it." },
+              remove: { type: "array", items: { type: "string" }, description: "alone (no text), with the path of a group you are in: members to take out of it, yourself included." },
               kind: {
                 type: "string",
                 enum: ["note", "ask", "interrupt", "ack"],
                 description:
                   "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread; an ack in an ask you owe (or by its r_ reference) marks you working on it for two hours, without answering it. A line to one bot by name already counts as an ask on its scorecard.",
               },
+              approval: { type: "boolean", description: "send, with to: true when you need a yes before something goes ahead (spending, a release, a message outside, a deletion). It is an ask, its row in Asks says Approval, and closing it never counts as a yes: wait for the answer. A formal review is an approval already." },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {
                 type: "string",
@@ -285,7 +289,7 @@ export function noteWriteToolDefinitions() {
               read_only: {
                 type: "boolean",
                 description:
-                  "alone, without join or text: true makes this note's mail read-only, a memo only its area's owner and delegate post in (everyone else still reads it); false opens it again. Only that owner or delegate may change it.",
+                  "alone, without join or text: true makes this note's mail read-only, a memo only its area's owner and the bot acting for them post in (everyone else still reads it); false opens it again. Only that owner or bot may change it.",
               },
               close: {
                 type: ["boolean", "string"],
@@ -354,6 +358,7 @@ export function noteWriteToolDefinitions() {
               "Comment on this note instead of rewriting it; pass this without content. " +
               "add highlights the quoted words and starts a thread; reply, resolve, reopen and delete act on a thread by the id read_note lists. " +
               "An @name in text, or in mention, makes it a comment for that person or bot (fetch comments: lists yours); someone who can't open the note can't be mentioned. " +
+              "@role:pos-N asks a position: whoever works it now, and after a handover whoever works it then. " +
               "subscribe / unsubscribe follow a whole note's new threads; mute / unmute one thread (with thread). Replying or resolving answers what waited for you there. " +
               "On a sheet (.csv) add names a cell: row (from 1, the sheet's first row) or line (the file line read_sheet prints, 2 for the first row), and column; quote and occurrence are for notes. " +
               "The gateway writes the anchor and the log line into the note itself, signed with your bot's name (the app's name for a connection bound as no bot).",
@@ -378,7 +383,7 @@ export function noteWriteToolDefinitions() {
                 type: "array",
                 items: { type: "string" },
                 maxItems: 10,
-                description: "add and reply: people or bots to ask, by @handle or bot name; each is tagged in the comment's words.",
+                description: "add and reply: people, bots or positions to ask, by @handle, bot name or role:pos-N; each is tagged in the comment's words.",
               },
               text: { type: "string", description: "add and reply: what you are saying, up to 5000 characters." },
               row: { type: "integer", minimum: 1, description: "add on a sheet (.csv): the row to comment on, counted from 1 (the sheet's first row is 1). Pass row or line, not both." },

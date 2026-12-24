@@ -53,7 +53,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { cardElement, CARD_HEIGHT, CARD_WIDTH } from "./lib/cardArt";
+import { cardSvg, CARD_WIDTH, notePose } from "./lib/cardArt";
 import { cardFont } from "./lib/cardFont/instrumentSans";
 import { siteSerifFont } from "./lib/cardFont/instrumentSerif";
 import { siteCardElement, SITE_CARD_HEIGHT, SITE_CARD_WIDTH } from "./lib/siteCardArt";
@@ -61,57 +61,25 @@ import { libronFont } from "./lib/cardFont/libron";
 import { noteCardElement, NOTE_CARD_HEIGHT, NOTE_CARD_WIDTH } from "./lib/noteCardArt";
 
 /**
- * Render a title into a 1200×630 PNG.
+ * Render a share's card into a 1200x630 PNG (`lib/cardArt.ts`).
  *
- * INTERNAL. There is no public path to this: an endpoint that drew whatever
- * text it was handed would make context.lc an arbitrary-text image generator
- * wearing our own branding, which is a phishing asset rather than a feature.
- * The only caller resolves the title from a share token it looked up itself.
+ * INTERNAL. `title` only chooses what Tex is doing: no word it holds is drawn,
+ * so this cannot put anybody's text on a context.lc picture. That is also why
+ * it needs no font and no satori.
  *
- * Returns bytes rather than writing them, so this stays testable and stays
- * credential-free.
+ * Returns bytes rather than writing them, so this stays credential-free.
  */
 export const renderCard = internalAction({
   args: {
     title: v.string(),
-    /**
-     * What a folder link's card names beside its own name.
-     *
-     * Already filtered to what a `team` reader may see and already bounded by
-     * `boundPreviewChildren` before it reaches this action — this module draws
-     * what it is handed and derives no bound of its own, for the reason the
-     * whole file is credential-free: a renderer that re-decided a security
-     * question would be a second place for that question to be answered wrong.
-     *
-     * Optional so every existing caller and every note share is unchanged.
-     */
-    children: v.optional(v.array(v.string())),
-    /**
-     * The workspace as `@name`, drawn as the card's lockup.
-     *
-     * Optional and `null`-able, and this module asks no questions about either:
-     * whether a handle may appear on a given link's card is decided in
-     * `shareCard.ts`, where the share row is, and a renderer that re-derived it
-     * would be a second place for a disclosure rule to live.
-     */
-    handle: v.optional(v.union(v.string(), v.null())),
-    /** The chip in the corner. Derived from the share row, never from a note. */
-    kind: v.optional(
-      v.union(v.literal("note"), v.literal("folder"), v.literal("form")),
-    ),
-    /** The line under the title, for a card Tex texts (`CARD_SUBTITLE_TEXTED`). */
-    subtitle: v.optional(v.string()),
+    /** What the link opens, as drawn (`drawnKind`). Derived from the share row, never from a note. */
+    kind: v.union(v.literal("note"), v.literal("folder"), v.literal("form")),
   },
   returns: v.bytes(),
   handler: async (ctx, args): Promise<ArrayBuffer> => {
-    // Imported inside the handler, not at module scope. Both packages are
-    // `externalPackages` in `convex.json`, and a top-level import of an
-    // external package is evaluated on every function *definition* rather than
-    // on call — which would put a wasm compile in the deployment's cold path
-    // for functions that never render anything.
-    const satori = (await import("satori")).default;
+    // Imported on call, not at module scope: a top-level import would put a
+    // wasm compile in the cold path of functions that never render.
     const { initWasm, Resvg } = await import("@resvg/resvg-wasm");
-
     const storageId = await ctx.runQuery(internal.functions.cardAssets.wasmAsset, {});
     if (storageId === null) {
       throw new Error(
@@ -119,65 +87,16 @@ export const renderCard = internalAction({
       );
     }
     await ensureWasm(ctx, initWasm, storageId);
-
-    const svg = await satori(
-      cardElement({
-        title: args.title,
-        handle: args.handle ?? null,
-        kind: args.kind ?? "note",
-        children: args.children ?? [],
-        ...(args.subtitle === undefined ? {} : { subtitle: args.subtitle }),
-      }) as never,
-      {
-        width: CARD_WIDTH,
-        height: CARD_HEIGHT,
-        fonts: [
-          {
-            // The face `cardArt.ts` names in `fontFamily`, and the only one
-            // registered: a name that disagrees with the tree is a card drawn
-            // in satori's own fallback, silently.
-            name: "Instrument Sans",
-            data: cardFont() as unknown as ArrayBuffer,
-            weight: 600,
-            style: "normal",
-          },
-        ],
-        /**
-       * THE LINE. Without it satori goes to the network on a glyph miss —
-       * Google Fonts for a fallback face, jsDelivr for Twemoji. That would be a
-       * hidden third-party dependency inside a *customer's* render path, note
-       * titles sent to two CDNs, latency an attacker chooses (20 ms ASCII,
-       * 725 ms Japanese), and a hard crash on Arabic. It also keeps satori's
-       * remote fetcher out of the path entirely, so whatever it does with a
-       * URL is never reached.
-       *
-       * The cost is that an uncovered glyph draws as tofu, which is why the
-       * caller checks coverage before asking for a render.
-       */
-        loadAdditionalAsset: async () => "",
-      },
-    );
-
-    const png = new Resvg(svg, {
-      fitTo: { mode: "width", value: CARD_WIDTH },
-    })
-      .render()
-      .asPng();
-
-    // Copied into a fresh ArrayBuffer rather than handed over as a view:
-    // `v.bytes()` wants an ArrayBuffer, and a Uint8Array's underlying buffer
-    // can be larger than the view when it comes from a pool.
-    return png.buffer.slice(
-      png.byteOffset,
-      png.byteOffset + png.byteLength,
-    ) as ArrayBuffer;
+    const png = new Resvg(cardSvg(args.kind, notePose(args.title)), { fitTo: { mode: "width", value: CARD_WIDTH } }).render().asPng();
+    return png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer;
   },
 });
 
 /**
  * Render a website page's link card into a 1200x630 PNG.
  *
- * INTERNAL, like `renderCard`, and for the same reason: the only caller
+ * INTERNAL: an endpoint that drew whatever text it was handed would make
+ * context.lc an arbitrary-text image generator in our branding. The only caller
  * resolves the page itself (`publicRoutes/siteCards.ts`) and passes what that
  * page publishes, so nobody can hand this text to draw.
  */
@@ -201,7 +120,11 @@ export const renderSiteCard = internalAction({
         { name: "Instrument Serif", data: siteSerifFont() as unknown as ArrayBuffer, weight: 400, style: "normal" },
         { name: "Instrument Sans", data: cardFont() as unknown as ArrayBuffer, weight: 600, style: "normal" },
       ],
-      // No network on a glyph miss; see `renderCard`.
+      // THE LINE. Without it satori goes to the network on a glyph miss:
+      // Google Fonts for a fallback face, jsDelivr for Twemoji. That would send
+      // a customer's titles to two CDNs from inside their render path. The cost
+      // is that an uncovered glyph draws as tofu, so the caller checks coverage
+      // before asking for a render.
       loadAdditionalAsset: async () => "",
     });
     const png = new Resvg(svg, { fitTo: { mode: "width", value: SITE_CARD_WIDTH } }).render().asPng();
@@ -244,7 +167,7 @@ export const renderNoteCard = internalAction({
         { name: "Libron", data: libronFont() as unknown as ArrayBuffer, weight: 400, style: "normal" },
         { name: "Instrument Sans", data: cardFont() as unknown as ArrayBuffer, weight: 600, style: "normal" },
       ],
-      // No network on a glyph miss; see `renderCard`.
+      // No network on a glyph miss; see `renderSiteCard`.
       loadAdditionalAsset: async () => "",
     });
     const png = new Resvg(svg, { fitTo: { mode: "width", value: NOTE_CARD_WIDTH } }).render().asPng();

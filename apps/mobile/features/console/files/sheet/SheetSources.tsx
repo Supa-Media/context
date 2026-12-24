@@ -28,6 +28,7 @@ import { edgeOrigin } from "../../../site/edgeAddress";
 import { PLATFORM_ORIGIN } from "../../../site/host";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import { selectedContext } from "../../types";
+import { Loading } from "../../../design/components/Loading";
 
 /** Where rows are sent: this page's own origin when the router serves it, else the platform's. */
 export function sheetRowsEndpoint(origin: string | null = edgeOrigin()): string {
@@ -175,7 +176,7 @@ export function SheetSourcesDialog({
         <View style={styles.block}>
           <Text variant="rowTitle">Keys in use</Text>
           {sources === undefined ? (
-            <Text variant="meta" style={styles.muted}>Loading…</Text>
+            <Loading words="Loading keys" />
           ) : sources.length === 0 ? (
             <Text variant="meta" style={styles.muted}>None yet.</Text>
           ) : (

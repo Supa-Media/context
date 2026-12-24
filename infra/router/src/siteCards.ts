@@ -10,9 +10,14 @@
 
 import { GENERIC_PREVIEW, renderPreviewHtml } from "./preview";
 import { notFoundResponse } from "./publicPages";
-import { parseSitePreview, previewForSitePage, type SitePreviewAnswer } from "./preview/sites";
+import { parseSitePreview, SITE_CARD_TYPES, previewForSitePage, type SitePreviewAnswer } from "./preview/sites";
 
-const PREVIEW_TIMEOUT_MS = 2_500;
+/**
+ * Longer than the other previews' 2.5 s: this one reads the page and the
+ * picture its site chose, and giving up answers with a bare product title
+ * that the chat then keeps.
+ */
+const PREVIEW_TIMEOUT_MS = 6_000;
 /** A render is a page read and a satori pass; leave it room on a cold start. */
 const CARD_TIMEOUT_MS = 8_000;
 const CARD_CACHE_SECONDS = 3600;
@@ -163,6 +168,7 @@ export async function siteCardResponse(
   }
   if (convexOrigin === null || card.version === null) return missingCard();
   let bytes: ArrayBuffer;
+  let type: string;
   try {
     const signal = timeout(CARD_TIMEOUT_MS);
     const response = await fetch(`${convexOrigin}/site/card`, {
@@ -172,6 +178,9 @@ export async function siteCardResponse(
       ...(signal ? { signal } : {}),
     });
     if (!response.ok) return missingCard();
+    // A picture the site chose keeps its own type; nothing else is passed on.
+    type = response.headers.get("Content-Type") ?? "";
+    if (!SITE_CARD_TYPES.has(type)) return missingCard();
     bytes = await response.arrayBuffer();
     if (bytes.byteLength === 0) return missingCard();
   } catch {
@@ -180,7 +189,7 @@ export async function siteCardResponse(
   const response = new Response(bytes, {
     status: 200,
     headers: {
-      "Content-Type": "image/png",
+      "Content-Type": type,
       "Cache-Control": `public, max-age=${CARD_CACHE_SECONDS}`,
       "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet",
       "X-Content-Type-Options": "nosniff",

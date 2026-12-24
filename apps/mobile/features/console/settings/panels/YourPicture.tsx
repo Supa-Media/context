@@ -1,27 +1,23 @@
+import { ROW_FACE } from "../../../design/components/ListRow";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { useConvex } from "convex/react";
 
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../../../design/components/Button";
-import { Text } from "../../../design/components/Text";
-import { radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
 import { FaceView } from "../../faces/PersonFace";
 import { useMyFace } from "../../faces/useFace";
+import { RowButton, RowButtons, RowDetail, RowProblem, SettingsRow } from "../rows/SettingsRow";
 import { pickSquarePhoto } from "./pickSquarePhoto";
 
 /**
- * "Your picture": the face other people see beside your name.
+ * The Picture row: the face other people see beside your name.
  *
  * It is your personal workspace's icon unless you upload a photo, which then
  * wins and is saved with your account rather than in any bucket, so it shows
  * wherever your notes are stored (Dev2, 2026-09-28). With neither, you are the
- * Supa mark on your handle's colour. It lives on Settings › Profile, because it
+ * brush drawing on your handle's colour. It lives on Settings › Profile, because it
  * is the person's, not the workspace's; the workspace picture is on General.
  */
 export function YourPicture() {
-  const styles = useThemedStyles(makeStyles);
   const mine = useMyFace();
   /*
     `useConvex` rather than `useAction`, because this panel is also mounted
@@ -32,6 +28,7 @@ export function YourPicture() {
   const convex = useConvex() as ReturnType<typeof useConvex> | undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   if (convex === undefined) return null;
 
   async function run(work: () => Promise<unknown>) {
@@ -59,65 +56,40 @@ export function YourPicture() {
     );
   }
 
-  const [title, detail] = mine.uploaded
-    ? ["People see your photo", "Saved with your account, so it always shows, wherever your notes are stored."]
-    : mine.face === undefined
-      ? ["People see the Supa face in your colour", "Pick your personal workspace's picture, or upload a photo."]
-      : ["People see your workspace picture", "Change it on your personal workspace's General page, or upload a photo."];
-
+  const startUpload = () => void upload();
   return (
-    <View testID="your-picture">
-      <Text variant="listGroup" style={styles.heading}>
-        Your picture
-      </Text>
-      <View style={styles.card}>
-        <FaceView face={mine.face} name={mine.handle} size={48} testID="your-picture-face" />
-        <View style={styles.words}>
-          <Text variant="rowTitle">{title}</Text>
-          <Text variant="rowSub">{detail}</Text>
-        </View>
-        <View style={styles.actions}>
-          <Button
-            label={mine.uploaded ? "Change photo" : "Upload a photo"}
-            onPress={() => void upload()}
+    <>
+      <SettingsRow
+        title="Picture"
+        value={mine.uploaded ? "Your photo" : mine.face === undefined ? null : "Your workspace's picture"}
+        picture={<FaceView face={mine.face} name={mine.handle} size={ROW_FACE} testID="your-picture-face" />}
+        testID="your-picture"
+        control={
+          <RowButton
+            label={open ? "Close" : "Change"}
+            accessibilityLabel="Change your picture"
             disabled={busy}
-            testID="your-picture-upload"
+            // With no photo of their own there is one thing to do, so Change does it.
+            onPress={mine.uploaded ? () => setOpen(!open) : startUpload}
+            testID={mine.uploaded ? "your-picture-change" : "your-picture-upload"}
           />
-          {mine.uploaded ? (
-            <Button
-              label="Remove photo"
+        }
+      />
+      {open && mine.uploaded ? (
+        <RowDetail>
+          <RowButtons>
+            <RowButton label="New photo" onPress={startUpload} disabled={busy} testID="your-picture-upload" />
+            <RowButton
+              label="Remove"
+              accessibilityLabel="Remove your photo"
               onPress={() => void run(() => convex.mutation(api.functions.faces.clearMyPhoto, {}))}
               disabled={busy}
               testID="your-picture-clear"
             />
-          ) : null}
-        </View>
-      </View>
-      {error === null ? null : (
-        <Text variant="rowSub" style={styles.error} testID="your-picture-error">
-          {error}
-        </Text>
-      )}
-    </View>
+          </RowButtons>
+        </RowDetail>
+      ) : null}
+      {error === null ? null : <RowProblem testID="your-picture-error">{error}</RowProblem>}
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    heading: { marginTop: 0, marginBottom: space.x2 },
-    card: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      alignItems: "center",
-      gap: space.x3,
-      padding: space.x3,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-      maxWidth: 560,
-    },
-    words: { flex: 1, minWidth: 180, gap: 2 },
-    actions: { flexDirection: "row", gap: space.x2 },
-    error: { marginTop: space.x2, color: colors.critText },
-  });

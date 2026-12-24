@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { TexComputerState } from "../useTexComputer";
 import { Back, NowContext, T, WIDE_PX, WideContext } from "./TexPageParts";
@@ -17,6 +17,7 @@ import type { TexPageSource } from "./texPageSource";
 import type { TexPageState } from "./useTexPage";
 import type { SubView } from "./texPageTypes";
 import type { HistoryChoice } from "../history/historyChoice";
+import { Loading } from "../../design/components/Loading";
 
 /** Where on the page the person is: the chat, and a sub-page or a job, or neither for the first screen. */
 export interface Place {
@@ -106,9 +107,7 @@ export function TexPageBody({
     body = <Notice title="Tex's page can't be reached right now" line="Try again in a moment." />;
   } else if (overview === null) {
     body = (
-      <View style={styles.wait}>
-        <ActivityIndicator size="small" />
-      </View>
+      <Loading words="Loading Tex" place="pane" />
     );
   } else if (place.job) {
     body = (
@@ -123,7 +122,7 @@ export function TexPageBody({
     body = (
       <>
         {underMachines ? (
-          <Back onPress={() => go({ chat: place.chat, view: "machines" })} label="‹ Your machines" />
+          <Back onPress={() => go({ chat: place.chat, view: "machines" })} to="Your machines" />
         ) : (
           <Back onPress={home} />
         )}
@@ -138,7 +137,7 @@ export function TexPageBody({
   if (exit && !place.job && !place.view) {
     body = (
       <>
-        <Back onPress={exit} label="‹ Notes" testID="tex-exit" />
+        <Back onPress={exit} to="Notes" testID="tex-exit" />
         {body}
       </>
     );
@@ -146,8 +145,10 @@ export function TexPageBody({
 
   // History owns its scroller, so its filters stay put and it opens on the newest line (`HistoryPage`): the page around it holds still.
   const ownsScroll = overview !== null && page.phase !== "notYours" && !place.job && place.view === "history";
+  // The first wait fills the page, so the pane Loading sits mid-height, as the asks column's does (`waitFill`).
+  const waiting = overview === null && page.phase !== "notYours" && page.phase !== "failed";
   const column = (
-    <View style={[styles.pg, wide ? styles.pgWide : null, ownsScroll ? styles.pgFill : null]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View style={[styles.pg, wide ? styles.pgWide : null, ownsScroll ? styles.pgFill : null, waiting ? styles.waitFill : null]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {body}
     </View>
   );
@@ -217,10 +218,10 @@ function SubViewPage({
 function Notice({ title, line }: { title: string; line: string }) {
   return (
     <View style={{ gap: 8, paddingVertical: 40 }} testID="tex-page-notice">
-      <T size={22} serif line={1.25}>
+      <T size={20} serif weight="600" line={1.25}>
         {title}
       </T>
-      <T size={14} tone="muted">
+      <T tone="muted">
         {line}
       </T>
     </View>
@@ -234,5 +235,5 @@ const makeStyles = (colors: Colors) =>
     pg: { width: "100%", maxWidth: 720, alignSelf: "center", paddingTop: 18, paddingHorizontal: 18, paddingBottom: 30, gap: 22 },
     pgWide: { paddingTop: 30, paddingHorizontal: 32, paddingBottom: 40 },
     pgFill: { flex: 1, minHeight: 0, gap: 12, paddingBottom: 12 },
-    wait: { paddingVertical: 60, alignItems: "center" },
+    waitFill: { flexGrow: 1 },
   });

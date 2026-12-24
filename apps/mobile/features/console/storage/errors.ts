@@ -15,6 +15,7 @@
  * inventing advice.
  */
 
+import { errorWords } from "../files/browser/errorWords";
 export interface StorageFailure {
   /** What happened, in one line. */
   headline: string;
@@ -154,7 +155,7 @@ export function convexErrorParts(error: unknown): {
     };
   }
   if (typeof data === "string") return { code: undefined, message: data };
-  if (error instanceof Error) return { code: undefined, message: error.message };
+  if (error instanceof Error) return { code: undefined, message: errorWords(error, "") || undefined };
   return { code: undefined, message: undefined };
 }
 

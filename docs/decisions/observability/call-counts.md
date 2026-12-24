@@ -92,3 +92,23 @@ minute's sum is exact and an op's median says which op reads them. Why: on 2026-
 million rows an hour at three quarters of a CPU, every open took 3 to 8 seconds, and the `object` counts could not say
 which op was scanning. Test: `test/callCounts.test.mjs` (drop the `costed` call in `workspaceStore.js` and the
 point-count assertion fails).
+
+**One stretch of time (2026-12-23).** Actions → Mail read timings takes a start and a length, and prints what the
+busiest object answered in it beside how long Agent Mail's reads took (`scripts/object-load.mjs`): op names, routes and
+numbers, never which object. Why: mail reads that cost milliseconds took up to 5 seconds one evening, and the daily
+report could not say what ran in those minutes.
+
+**What it computes (2026-12-23).** Actions → Workspace object profile samples the busiest object with Cloudflare's own
+profiler for up to 50 seconds, and prints function names and milliseconds (`scripts/object-profile.mjs`), never which
+object. Why: an object's clock stands still while it computes, so `cost`'s milliseconds are only its waits. That morning
+half of Agent Mail's reads waited over half a second for the object while every op it ran said 0 ms, and rows read did
+not follow the slow minutes.
+
+
+**What the first profile found (2026-12-23).** With nobody reading mail the object computed for 12 of 50 seconds. A
+quarter of that was walks of the files under a folder carrying every column of every row, and most of the rest was
+parsing the same privacy rules, and folding their note paths again, on every call. Rules are now parsed once while
+their stored text stands (the text is still read and compared on each call, so a change or a rollback is never missed),
+and a walk names the columns it needs and reads them from an index of the live files (`rows.js` `FILE_SHAPES`). On a made-up
+tree of 20,000 notes and 1,500 note rules: judging one path went from 5.1 to 0.13 ms, and finding who holds which area
+from 102 to 0.3 ms. Test: `test/objectReadCost.test.mjs`.

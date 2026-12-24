@@ -169,7 +169,7 @@ describe("share links: the one card that may say something", () => {
 
   it("a title reaches the card", () => {
     const meta = previewForShare("Chapter transition");
-    expect(meta.title).toBe("Chapter transition — Context");
+    expect(meta.title).toBe("Chapter transition");
   });
 
   /**
@@ -244,10 +244,8 @@ describe("share links: the one card that may say something", () => {
     expect(meta(html, "property", "og:url")).toEqual(["https://context.lc/"]);
     // Still out of search results.
     expect(meta(html, "name", "robots")).toEqual(["noindex, nofollow"]);
-    // Still the product's own card image.
-    expect(meta(html, "property", "og:image")).toEqual([
-      "https://context.lc/og/card.png",
-    ]);
+    // No picture of its own means none at all.
+    expect(meta(html, "property", "og:image")).toEqual([]);
     // And nothing beyond the title: no owner, no path, no context name.
     expect(html).not.toContain("1-projects");
     expect(html).not.toContain("@");
@@ -267,7 +265,7 @@ describe("share links: the one card that may say something", () => {
    */
   it("a very long title is truncated here too", () => {
     const meta = previewForShare("x".repeat(500));
-    expect(meta.title.length).toBeLessThanOrEqual(60 + " — Context".length);
+    expect(meta.title.length).toBeLessThanOrEqual(60);
   });
 });
 
@@ -435,9 +433,9 @@ describe("a readable team link", () => {
   });
 
   it("a linked note gets its title, and its card", () => {
-    const meta = previewForNote("Chapter transition", "a".repeat(64));
-    expect(meta.title).toBe("Chapter transition — Context");
-    expect(meta.imageUrl).toContain(`/og/s/${"a".repeat(64)}.png`);
+    const meta = previewForNote("Chapter transition", "a".repeat(64), [], null, "note-trip");
+    expect(meta.title).toBe("Chapter transition");
+    expect(meta.imageUrl).toBe("https://context.lc/og/share-note-trip.png");
   });
 
   /**
@@ -456,9 +454,9 @@ describe("a readable team link", () => {
   );
 
   it("a console URL with no note is still frozen", () => {
-    for (const pathname of ["/console/@nora", "/console/@nora/settings", "/console"]) {
-      expect(previewHtml(pathname)).toBe(previewHtml("/@alice"));
-    }
+    expect(previewHtml("/console/@nora")).toBe(previewHtml("/console"));
+    expect(previewHtml("/console/@nora")).toBe(previewHtml("/console/@nobody-here"));
+    expect(previewHtml("/console/@nora/settings")).toBe(previewHtml("/console/@nobody-here/settings"));
   });
 
   it("still refuses everything the frozen card refuses", () => {

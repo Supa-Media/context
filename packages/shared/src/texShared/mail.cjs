@@ -49,6 +49,9 @@
  * still reads the line, addressed to its first position; the message is stored once and each position owes its own
  * answer (`apps/mcp/src/workspaceStore/positionMail.js`).
  *
+ * An ask that wants a yes before something goes ahead (Seyi, 2026-12-22) is an approval: `[approval]` after the topic
+ * and the other positions, `[topic: Launch] [approval] Can we…`. It is part of the text for the same reason.
+ *
  * ## Why append-only, and why here
  *
  * Every write is an insertion at the end of the block, which the collaborative
@@ -63,6 +66,7 @@
 "use strict";
 
 const comments = require("./comments.cjs");
+const { conversationSides } = require("./mailConversation.cjs");
 
 const MAIL_INFO = "mail";
 const EVERYONE = "everyone";
@@ -90,6 +94,9 @@ const TOPIC_RE = /^\[topic: ([^\]\n]{1,80})\](?: |$)/;
 const MAX_TOPIC = 80;
 /** The other positions a line is owed by, after its topic (if any) at the start of its text. */
 const ALSO_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\] )?\\[also: (${POSITION}(?:, ${POSITION})*)\\](?: |$)`);
+/** An ask that is an approval, after its topic and other positions (if any) at the start of its text. */
+const APPROVAL_TAG = "[approval]";
+const APPROVAL_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\](?: |$))?(?:\\[also: ${POSITION}(?:, ${POSITION})*\\](?: |$))?\\[approval\\](?: |$)`);
 /** The most positions one line may name besides its `to`. */
 const MAX_ALSO = 8;
 const LINE_RE = new RegExp(
@@ -153,6 +160,7 @@ function parseMail(text) {
       // Only a line that names other positions carries `also`, so every other line reads exactly as before.
       const also = match[4] || !match[5].startsWith("role:") ? [] : alsoOf(match[9], match[5]);
       if (also.length) last.also = also;
+      if (!match[4] && approvalOf(match[9])) last.approval = true;
       events.push(last);
       continue;
     }
@@ -200,6 +208,11 @@ function alsoOf(text, to = null) {
   const out = [];
   for (const address of match[1].split(", ")) if (address !== to && !out.includes(address) && out.length < MAX_ALSO) out.push(address);
   return out;
+}
+
+/** Whether a message's text says it is an approval. */
+function approvalOf(text) {
+  return APPROVAL_RE.test(typeof text === "string" ? text : "");
 }
 
 /** `body` with `[also: …]` put after its topic, or at its start; `{error}` when an address is not a position. */
@@ -342,7 +355,12 @@ function appendMail(text, entry) {
     if (!formatted) return { error: "mail.text is empty" };
     // Only `also` names the other positions: a text that says `[also: …]` itself would owe them unchecked.
     if (ALSO_RE.test(formatted)) return { error: "mail.text may not start with [also: …]; pass the other positions in mail.also" };
-    const named = withAlso(formatted, entry?.also, to);
+    // Likewise the approval tag: it goes on an ask, and only `approval` puts it there.
+    if (approvalOf(formatted)) return { error: "mail.text may not start with [approval]; pass mail.approval: true" };
+    if (entry?.approval === true && mailKind !== "ask") return { error: 'mail.approval goes with kind "ask"' };
+    const topic = entry?.approval === true ? (TOPIC_RE.exec(formatted)?.[0] ?? "") : null;
+    const marked = topic === null ? formatted : `${topic}${topic === "" || topic.endsWith(" ") ? "" : " "}${APPROVAL_TAG} ${formatted.slice(topic.length)}`.trimEnd();
+    const named = withAlso(marked, entry?.also, to);
     if (named.error) return { error: named.error };
     const body = named.body;
     if (body.length > MAX_TEXT) return { error: `mail.text is too long; keep a message under ${MAX_TEXT} characters` };
@@ -495,7 +513,14 @@ function askDepth(events, from) {
  * 2026-11-28). An ask to a name waits until that name writes to its sender or to everyone; an ask to everyone waits
  * until anybody else writes. Only the note's own lines decide it, as `askDepth` does.
  */
-function openAsk(events) {
+/**
+ * `place`: the note's path or chat. In a position conversation (`mailConversation.cjs`) a position's side is whoever
+ * writes as it, so `grok-bot`'s reply answers an ask to `role:pos-9`; and that side's reply to everyone that is an ask
+ * asks the other side, so it stays open, owed by the other side.
+ */
+function openAsk(events, place = null) {
+  const sides = conversationSides(events, place);
+  const same = (a, b) => (sides === null ? a === b : sides.same(a, b));
   const open = [];
   for (const event of events) {
     // An ask to a name that left the note's mail waits on nobody any more.
@@ -506,10 +531,20 @@ function openAsk(events) {
     if (event.kind !== "mail" || SILENT_KINDS.includes(event.mailKind)) continue;
     for (let index = open.length - 1; index >= 0; index -= 1) {
       const ask = open[index];
-      const fromAsked = ask.to === EVERYONE ? event.from !== ask.from : event.from === ask.to;
-      if (fromAsked && (event.to === ask.from || event.to === EVERYONE)) open.splice(index, 1);
+      const fromAsked = ask.to === EVERYONE ? event.from !== ask.from : same(event.from, ask.to);
+      if (!fromAsked) continue;
+      if (sides !== null && event.mailKind === "ask" && (event.to === EVERYONE || same(event.to, ask.from))) {
+        // An ask back to the other side: this ask is answered, and the reply is pushed below as the open one.
+        open.splice(index, 1);
+        continue;
+      }
+      if (same(event.to, ask.from) || event.to === EVERYONE) open.splice(index, 1);
     }
-    if ((event.mailKind ?? "note") === "ask") open.push({ at: event.at, from: event.from, to: event.to });
+    if ((event.mailKind ?? "note") === "ask") {
+      let to = event.to;
+      if (sides !== null && event.replyTo && (to === EVERYONE || to === event.from)) to = sides.otherSideOf(event.from) ?? to;
+      open.push({ at: event.at, from: event.from, to });
+    }
   }
   return open.length === 0 ? null : open[open.length - 1];
 }
@@ -522,6 +557,7 @@ module.exports = {
   threadIdOf,
   topicOf,
   alsoOf,
+  approvalOf,
   MAX_ALSO,
   MAIL_INFO,
   EVERYONE,

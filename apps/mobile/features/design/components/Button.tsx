@@ -1,8 +1,9 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
-import { leading, pointerType as t, radii } from "../tokens";
+import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
+import { leading as lineHeightOf, pointerType as t, radii, touchType } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
+import { TouchSlop } from "./TouchSlop";
 import { Text, type TextVariant } from "./Text";
 
 export { PressRow } from "./PressRow";
@@ -13,14 +14,16 @@ export { PressRow } from "./PressRow";
  * heights between 26 and 44).
  *
  * - `size`: `sm` 28 for toolbars and rows, `md` 36 for dialogs and forms (the
- *   default), `lg` 44 for a phone and full-width actions. The corner follows
+ *   default), `lg` 48 for a phone and full-width actions. The corner follows
  *   Input: 10 at every size since the owner's 2026-12-08 pick (was 6 at 28 and 36).
  * - `kind`: `primary` is the one default action: Tex blue on paper, the cream
  *   inverse fill on the dark board (the owner, 2026-12-08). Was the inverse fill (`white`
  *   fill, `ink` label) because `accent` is reserved for "here, active, yours";
  *   `quiet` is everything else, `.mini`'s materials; `icon` is a square that is
  *   borderless until hover, and takes its glyph from `icon`.
- * - `tone: "danger"` fills a primary red for a step that cannot be undone.
+ * - `tone: "danger"` is the ordinary outlined button with red words, whichever
+ *   kind it is, the last step of a delete included: a red fill was "too extreme
+ *   compared to the rest of the app" (Dev, 2026-12-24).
  *
  * Primary is a matter of weight and colour, never of size: a Cancel and a
  * confirm side by side are the same box, so saying no is as easy as yes.
@@ -33,8 +36,8 @@ export { PressRow } from "./PressRow";
  *
  * `mini`, `danger`, `dialog`, `dialogPrimary` and `dialogDanger` are the same
  * shapes under their old names, so the 246 callers that spell them moved onto
- * the three sizes without a diff of their own: `mini` is quiet small, `danger`
- * is primary danger small, and the dialog trio is quiet / primary / primary
+ * the three sizes without a diff of their own: `mini` is quiet, `danger`
+ * is quiet with red words, and the dialog trio is quiet / primary / primary
  * danger at the dialog's size. Prefer `kind` and `size` in new code.
  *
  * `white`, `accent`, `ghost`, `decision` and `decisionPrimary` stay outside the
@@ -62,8 +65,8 @@ type Shape = { kind: ButtonKind; tone?: "danger"; size?: ButtonSize; dialog?: tr
 
 /** The older names, as a kind and (where the name fixed one) a size. */
 const SHAPE_OF: Partial<Record<ButtonVariant, Shape>> = {
-  mini: { kind: "quiet", size: "sm" },
-  danger: { kind: "primary", tone: "danger", size: "sm" },
+  mini: { kind: "quiet", size: "md" },
+  danger: { kind: "quiet", tone: "danger", size: "md" },
   dialog: { kind: "quiet", dialog: true },
   dialogPrimary: { kind: "primary", dialog: true },
   dialogDanger: { kind: "primary", tone: "danger", dialog: true },
@@ -87,8 +90,8 @@ const heroLabel: Record<HeroVariant, TextVariant> = {
   decisionPrimary: "cta",
 };
 
-const HEIGHT: Record<ButtonSize, number> = { sm: 28, md: 36, lg: 44 };
-const GLYPH: Record<ButtonSize, number> = { sm: 14, md: 16, lg: 18 };
+const HEIGHT: Record<ButtonSize, number> = { sm: 28, md: 36, lg: 48 };
+const GLYPH: Record<ButtonSize, number> = { sm: 16, md: 20, lg: 20 };
 /** What each size adds above and below to reach a 44 touch target. */
 const TOUCH_SLOP: Record<ButtonSize, { top: number; bottom: number }> = {
   sm: { top: 8, bottom: 8 },
@@ -119,11 +122,15 @@ export interface ButtonProps {
   kind?: ButtonKind;
   size?: ButtonSize;
   tone?: "danger";
-  /** The glyph of an icon button. */
+  /** The glyph of an icon button, or the one before a button's words. */
   icon?: (props: { size: number; color: string }) => ReactNode;
   /** Older names; see the note above `ButtonVariant`. */
   variant?: ButtonVariant;
   disabled?: boolean;
+  /** The words' size where a row of settings sets its own; the button's size decides otherwise. */
+  labelSize?: number;
+  /** The words in the quiet colour, for a button that says which one is chosen now. */
+  labelMuted?: boolean;
   /** Rendered after the label — e.g. the ghost link's `↗`. */
   trailing?: ReactNode;
   /** Rendered before the label. */
@@ -154,6 +161,8 @@ function SizedButton({
   size,
   icon,
   disabled = false,
+  labelSize,
+  labelMuted = false,
   trailing,
   leading,
   style,
@@ -169,9 +178,8 @@ function SizedButton({
   const [focused, setFocused] = useState(false);
   const drawn: ButtonSize =
     size ?? group?.size ?? (shape.dialog === true ? dialogSize : null) ?? shape.size ?? "md";
-  const { kind } = shape;
   const danger = shape.tone === "danger";
-  const glyphColor = hovered ? styles.iconHover.color : styles.iconRest.color;
+  const kind = danger && shape.kind === "primary" ? "quiet" : shape.kind;
 
   return (
     <Pressable
@@ -196,7 +204,6 @@ function SizedButton({
         styles[drawn],
         kind === "icon" && { width: HEIGHT[drawn], paddingHorizontal: 0 },
         styles[kind],
-        danger && styles.danger,
         hovered && kind === "quiet" && styles.quietHover,
         hovered && kind === "primary" && styles.primaryHover,
         hovered && kind === "icon" && styles.iconHoverBox,
@@ -204,22 +211,29 @@ function SizedButton({
         group?.fill === "column" && styles.fillColumn,
         pressed && styles.pressed,
         disabled && styles.disabled,
-        disabled && kind === "primary" && !danger && styles.primaryDisabled,
+        disabled && kind === "primary" && styles.primaryDisabled,
         style,
       ]}
     >
       {kind === "icon" ? (
-        icon?.({ size: GLYPH[drawn], color: glyphColor })
+        icon?.({ size: GLYPH[drawn], color: styles.iconInk.color })
       ) : (
         <>
           {leading}
+          {icon?.({
+            size: drawn === "sm" ? 14 : 16,
+            color: disabled && kind === "primary" ? styles.primaryDisabledLabel.color : kind === "primary" ? styles.primaryLabel.color : danger ? styles.dangerLabel.color : styles.iconInk.color,
+          })}
           <Text
             variant="mini"
             numberOfLines={1}
             style={[
               styles[`${drawn}Label`],
+              labelSize !== undefined && { fontSize: labelSize, lineHeight: lineHeightOf(labelSize, 1.4) },
+              labelMuted && styles.mutedLabel,
               kind === "primary" && styles.primaryLabel,
-              disabled && kind === "primary" && !danger && styles.primaryDisabledLabel,
+              danger && styles.dangerLabel,
+              disabled && kind === "primary" && styles.primaryDisabledLabel,
             ]}
           >
             {label}
@@ -227,6 +241,7 @@ function SizedButton({
           {trailing}
         </>
       )}
+      <TouchSlop y={TOUCH_SLOP[drawn].top} />
       <FocusRing visible={focused && !disabled} radius={radiusOf(drawn)} />
     </Pressable>
   );
@@ -248,36 +263,42 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
     outlineStyle: "none",
   } as never,
   sm: { height: HEIGHT.sm, gap: 6, paddingHorizontal: 10, borderRadius: radiusOf("sm") },
-  md: { height: HEIGHT.md, gap: 7, paddingHorizontal: 14, borderRadius: radiusOf("md") },
+  md: { height: HEIGHT.md, gap: 8, paddingHorizontal: 16, borderRadius: radiusOf("md") },
   lg: { height: HEIGHT.lg, gap: 8, paddingHorizontal: 18, borderRadius: radiusOf("lg") },
-  smLabel: { fontSize: t.meta, lineHeight: leading(t.meta, 1.4) },
-  mdLabel: { fontSize: t.ui, lineHeight: leading(t.ui, 1.4) },
-  lgLabel: { fontSize: t.lede, lineHeight: leading(t.lede, 1.4) },
+  smLabel: { fontSize: t.meta, lineHeight: lineHeightOf(t.meta, 1.4) },
+  mdLabel: { fontSize: t.ui, lineHeight: lineHeightOf(t.ui, 1.4) },
+  lgLabel: { fontSize: touchType.ui, lineHeight: lineHeightOf(touchType.ui, 1.4) },
+
+  mutedLabel: { color: colors.muted },
 
   primary: { borderColor: colors.primaryFill, backgroundColor: colors.primaryFill },
   /** A disabled primary is neutral in both themes, never a faded accent. */
   primaryDisabled: { borderColor: colors.primaryDisabledFill, backgroundColor: colors.primaryDisabledFill, opacity: 1 },
   primaryDisabledLabel: { color: colors.primaryDisabledLabel },
-  danger: { borderColor: colors.crit, backgroundColor: colors.crit },
   primaryLabel: { color: colors.primaryLabel },
   primaryHover: { opacity: 0.9 },
 
   // Every other action: the same button as a 1px outline, no fill (the owner, 2026-12-08).
   quiet: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
-  /** A theme colour, so the edge brightens on paper as well as on graphite. */
-  quietHover: { borderColor: colors.muted },
+  quietHover: { backgroundColor: colors.chipFill },
+  dangerLabel: { color: colors.crit },
 
   icon: { backgroundColor: "transparent" },
-  iconHoverBox: { backgroundColor: colors.surface3 },
-  iconRest: { color: colors.muted },
-  iconHover: { color: colors.text },
+  iconHoverBox: { backgroundColor: colors.chipFill },
+  iconInk: { color: colors.accent },
 
   /**
-   * A share of a phone sheet's action row: what is left is split evenly on
-   * top of each label's own width, so "Cancel" beside "Change passphrase"
-   * never cuts the longer one short.
+   * An equal share of a phone dialog's action row (Dev, 2026-12-24). A label
+   * that needs more than half keeps its whole width, so "Cancel" beside
+   * "Change passphrase" never cuts the longer one short. Only the web can say
+   * both; elsewhere the spare room is split on top of each label's width.
    */
-  fill: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", alignSelf: "stretch" },
+  fill: {
+    flexGrow: 1,
+    flexShrink: 1,
+    alignSelf: "stretch",
+    ...(Platform.OS === "web" ? { flexBasis: 0, minWidth: "auto" as const } : { flexBasis: "auto" as const }),
+  },
   /** A full-width row of a stacked sheet's actions. */
   fillColumn: { alignSelf: "stretch" },
   pressed: { opacity: 0.82 },

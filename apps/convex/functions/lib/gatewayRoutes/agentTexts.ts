@@ -127,19 +127,19 @@ export async function agentTextsInviteHandler(
 }
 
 /**
- * `POST /agent-texts/setup` — `{ phone, candidate? }` → one step of setting
- * the phone up by text (`functions/textSetup.ts`). `candidate` is the one word
- * the person texted, never the message. A finished setup carries the new
- * workspace's console link. A creation that loses a race for the handle reads
- * as `taken`; any other failure is `not_eligible`, so the Worker falls back to
- * the sign-in link rather than saying the setup worked.
+ * `POST /agent-texts/setup` — `{ phone, flow: "model", said? | peek?, sms? }`
+ * → one step of setting the phone up by text (`functions/textSetup.ts`), as
+ * Tex's onboarding turn read it. `said` is one thing held to its shape here:
+ * `name`, `word` (the username) or `code` (six digits, hashed here and never
+ * passed on), never the message. `peek: true` answers where setup stands. A
+ * finished setup carries the new workspace's console link. A creation that
+ * loses a race for the handle reads as `taken`; any other failure is
+ * `not_eligible`, so the Worker falls back to the sign-in link rather than
+ * saying the setup worked.
  *
- * Name first (`lib/textSetup/nameFirst.ts`): `flow: "name"`, `sms: true` for
- * a green text, and `said`, what the Worker cut out of the text, each part
- * held to its shape here: `word` (one word), `name` (a short name),
- * `introduced`, `yes`, and `code` (six digits, hashed here and never passed
- * on). Over SMS a fresh code is minted for every step; it is kept, as a keyed
- * hash, only when a picked handle waits on it, and only then texted back.
+ * `sms: true` marks a green text. Over SMS a fresh code is minted for every
+ * step; it is kept, as a keyed hash, only when a picked handle waits on it,
+ * and only then texted back.
  */
 export async function agentTextsSetupHandler(
   ctx: ActionCtx,
@@ -147,24 +147,20 @@ export async function agentTextsSetupHandler(
 ): Promise<Response> {
   const phone = stringField(body, "phone");
   if (phone === null) return badRequest();
-  const raw = body.candidate;
-  if (raw !== undefined && (typeof raw !== "string" || raw.length === 0 || raw.length > 64)) return badRequest();
-  const flow = body.flow;
-  if (flow !== undefined && flow !== "name" && flow !== "model") return badRequest();
+  // The one flow there is: Tex's onboarding turn read the text (the word-list flows went on 2026-12-22).
+  if (body.flow !== "model") return badRequest();
   const sms = body.sms;
   if (sms !== undefined && typeof sms !== "boolean") return badRequest();
   // Where setup stands, for Tex's onboarding turn: no step is taken and nothing is minted.
   const peek = body.peek;
-  if (peek !== undefined && (peek !== true || flow !== "model" || body.said !== undefined)) return badRequest();
+  if (peek !== undefined && (peek !== true || body.said !== undefined)) return badRequest();
   const said = await saidOf(phone, body.said);
   if (said === null) return badRequest();
-  const code = flow !== undefined && sms === true && peek !== true ? newCode() : undefined;
+  const code = sms === true && peek !== true ? newCode() : undefined;
   let answer: SetupAnswer;
   try {
     answer = await ctx.runMutation(internal.functions.textSetup.answerSetupText, {
       phone,
-      ...(raw === undefined ? {} : { candidate: raw }),
-      ...(flow === undefined ? {} : { flow }),
       ...(peek === true ? { peek } : {}),
       ...(said === undefined ? {} : { said }),
       ...(sms === true ? { sms } : {}),
@@ -183,7 +179,7 @@ export async function agentTextsSetupHandler(
   return json(origin === null ? answer : { ...answer, url: `${origin}/console/${answer.handle}` });
 }
 
-const SAID_KEYS = new Set(["word", "name", "introduced", "yes", "code"]);
+const SAID_KEYS = new Set(["word", "name", "code"]);
 
 /** `said` held to its shape, the code hashed; `undefined` when absent, `null` when malformed. */
 async function saidOf(phone: string, raw: unknown): Promise<Said | undefined | null> {
@@ -191,17 +187,13 @@ async function saidOf(phone: string, raw: unknown): Promise<Said | undefined | n
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const said = raw as Record<string, unknown>;
   if (Object.keys(said).some((key) => !SAID_KEYS.has(key))) return null;
-  const { word, name, introduced, yes, code } = said;
+  const { word, name, code } = said;
   if (word !== undefined && (typeof word !== "string" || word.length === 0 || word.length > 64 || /\s/.test(word))) return null;
   if (name !== undefined && (typeof name !== "string" || name.length === 0 || name.length > 80)) return null;
-  if (introduced !== undefined && typeof introduced !== "boolean") return null;
-  if (yes !== undefined && typeof yes !== "boolean") return null;
   if (code !== undefined && (typeof code !== "string" || !/^[0-9]{6}$/.test(code))) return null;
   return {
     ...(word === undefined ? {} : { word }),
     ...(name === undefined ? {} : { name }),
-    ...(introduced === true ? { introduced } : {}),
-    ...(yes === true ? { yes } : {}),
     ...(code === undefined ? {} : { codeHash: await hashOneTimeCode("text-setup", `${phone}:${code}`) }),
   };
 }
@@ -214,9 +206,8 @@ async function saidOf(phone: string, raw: unknown): Promise<Said | undefined | n
  * in the URL once and only its hash is stored.
  *
  * `steps: ["about_you"]`: the Worker can ask the short about-you before Gmail
- * (Tex onboarding A2 step 4; Tex's `worker/setupSteps.ts`). Where the
- * name-first setup runs (`nameFirstSetupOn`: staging and previews until the
- * first-session texts are signed off), a ready answer adds `next: "about_you"`,
+ * (Tex onboarding A2 step 4; Tex's `worker/ready.ts`). Where
+ * `nameFirstSetupOn` says so (staging, previews and `TEX_NAME_FIRST_SETUP=on`), a ready answer adds `next: "about_you"`,
  * and the Worker sends the link later, when Tex offers Gmail. Elsewhere the
  * answer is as before.
  */

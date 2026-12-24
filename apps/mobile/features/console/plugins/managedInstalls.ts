@@ -68,22 +68,6 @@ export function installedRows(
     : [];
 }
 
-/** `name version`, or just the name when the pointer names no release. */
-export function installLabel(install: ManagedInstall): string {
-  return install.version === null ? install.id : `${install.id} ${install.version}`;
-}
-
-/**
- * The line under the list of installs, and it is careful about one thing.
- *
- * This read says what is installed and nothing about whether any of it runs.
- * A person who reads "2 plugins installed" and assumes they are working has
- * been misled by omission, so the sentence that names the count is the same
- * sentence that points at the check.
- */
-export const INSTALLED_NOTE =
-  "Installed here by Context. Reading them tells you what each one can actually do in this context.";
-
 /** What to say when the pointer read itself failed. */
 export function installsFailureNote(reason: string): string {
   return `${reason} — this says nothing about whether they are installed, only that the list could not be read.`;

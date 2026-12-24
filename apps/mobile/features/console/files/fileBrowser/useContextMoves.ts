@@ -12,7 +12,7 @@
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -36,14 +36,17 @@ type ContextMovesDeps =
     | "startContextMoveAction"
     | "workspaceId"
   >
-  & Pick<BrowserStateValues, "dispatch" | "selectedPath" | "setNotice" | "setSelectedPath">
+  & Pick<BrowserStateValues, "dispatch" | "drawRemoval" | "selectedPath" | "setNotice" | "setSelectedPath">
   & Pick<OfflineQueueValues, "listingsRef">
   & Pick<ListingsValues, "refresh">
   & Pick<RunOperationValues, "run">;
 
+/** How long a move under way may go without a word before its row is drawn again. Every pass writes one. */
+const MOVE_QUIET_MS = 15 * 60_000;
+
 export function useContextMoves(deps: ContextMovesDeps) {
   const {
-    options, dismissContextMoveMutation, dispatch, listFiles, listingsRef, refresh,
+    options, dismissContextMoveMutation, dispatch, drawRemoval, listFiles, listingsRef, refresh,
     resumeContextMoveAction, run, selectedPath, setNotice, setSelectedPath, startContextMoveAction,
     workspaceId,
   } = deps;
@@ -109,6 +112,8 @@ export function useContextMoves(deps: ContextMovesDeps) {
       ...(row.error === undefined ? {} : { error: row.error }),
     }));
   }, [moveRows, options.destinations]);
+  const contextMovesRef = useRef(contextMoves);
+  contextMovesRef.current = contextMoves;
 
   /*
     A MOVE THAT FINISHED SOMEWHERE ELSE STILL HAS TO SHOW UP HERE.
@@ -124,12 +129,50 @@ export function useContextMoves(deps: ContextMovesDeps) {
     in the list for its day does not re-refresh on every paint.
   */
   const settledMoves = useRef(new Set<string>());
+  const [checkedMoves, recheckMoves] = useState(0);
+  /** Rows taken off the tree on the press, until their move settles. */
+  const leaving = useRef(new Map<string, ReturnType<typeof drawRemoval>>());
+  const settleRow = useCallback((move: ContextMoveProgress) => {
+    const row = leaving.current.get(move.id);
+    leaving.current.delete(move.id);
+    // Anything that stayed is drawn again; the refresh beside this says what it is.
+    if (move.status === "complete" && move.skipped.length === 0) row?.landed();
+    else row?.refused();
+  }, []);
+  // The overlays went with the workspace they were drawn over.
   useEffect(() => {
+    leaving.current.clear();
+  }, [workspaceId]);
+  useEffect(() => {
+    /*
+      A move under way keeps its row off the tree however it got that way: the
+      press, Try again on one that stopped, or a page opened while it runs. It
+      is unsettled again too, or a retry that lands would refresh nothing.
+
+      Only while the server is heard from: one that died without failing stays
+      `moving` for good, and its notes, still here, must not look deleted.
+    */
+    let quietAt = Infinity;
+    for (const row of moveRows ?? []) {
+      if (row.status !== "moving") continue;
+      settledMoves.current.delete(row.moveId);
+      const quiet = row.updatedAt + MOVE_QUIET_MS;
+      if (quiet <= Date.now()) {
+        leaving.current.get(row.moveId)?.refused();
+        leaving.current.delete(row.moveId);
+        continue;
+      }
+      quietAt = Math.min(quietAt, quiet);
+      if (!leaving.current.has(row.moveId)) leaving.current.set(row.moveId, drawRemoval(row.from));
+    }
+    const recheck = quietAt === Infinity ? undefined : setTimeout(() => recheckMoves((n) => n + 1), quietAt - Date.now());
+    const stop = () => clearTimeout(recheck);
     const done = contextMoves.filter((move) => move.status !== "moving");
     const fresh = done.filter((move) => !settledMoves.current.has(move.id));
     for (const move of done) settledMoves.current.add(move.id);
-    if (fresh.length === 0) return;
+    if (fresh.length === 0) return stop;
     for (const move of fresh) {
+      settleRow(move);
       // `cascadeFrom` as well as the parent, because what moved was often a
       // folder: its own listing and every loaded listing beneath it describe a
       // subtree that is not there any more. The parent alone takes the row out
@@ -142,7 +185,8 @@ export function useContextMoves(deps: ContextMovesDeps) {
         }),
       );
     }
-  }, [contextMoves, refresh]);
+    return stop;
+  }, [checkedMoves, contextMoves, drawRemoval, moveRows, refresh, settleRow]);
 
   const moveToContext = useCallback(
     (path: string, contextId: string, destinationFolder: string) => {
@@ -151,31 +195,35 @@ export function useContextMoves(deps: ContextMovesDeps) {
         return setNotice("You can only move things into a context you can write to.");
       }
       const to = joinPath(destinationFolder, baseName(path));
+      const row = drawRemoval(path);
       void run(async () => {
-        await startContextMoveAction({
+        const { moveId } = await startContextMoveAction({
           sourceWorkspaceId: workspaceId!,
           from: path,
           destinationWorkspaceId: contextId as Id<"workspaces">,
           to,
         });
-        // No message: `run` would pin it as a second notice with its own Dismiss,
-        // and the move's own line (`contextMoves`) already says it is moving.
-        return { touched: [path] };
-      });
-      if (selectedPath === path) {
+        // The subscription can hear of the move first, and has drawn it itself.
+        if (leaving.current.has(moveId)) row.refused();
+        else leaving.current.set(moveId, row);
+        const settled = contextMovesRef.current.find((move) => move.id === moveId && move.status !== "moving");
+        if (settled !== undefined) settleRow(settled);
+        // No message: the row leaving the tree is what says it.
+        return { touched: [path], drawn: true };
+      }, row.refused, undefined, { leaving: path });
+      if (selectedPath !== null && (selectedPath === path || selectedPath.startsWith(`${path}/`))) {
         setSelectedPath(null);
         dispatch({ type: "closed" });
       }
     },
-    [moveDestinations, run, selectedPath, startContextMoveAction, workspaceId],
+    [drawRemoval, moveDestinations, run, selectedPath, settleRow, startContextMoveAction, workspaceId],
   );
 
   const resumeContextMove = useCallback(
     (id: string) => {
       void run(async () => {
         await resumeContextMoveAction({ moveId: id as Id<"contextMoves"> });
-        // No message. `run` would leave it as a sticky notice with its own
-        // Dismiss, and the row flipping back to `moving` already says it.
+        // No message: the notice goes and the row leaves the tree again, as on the first press.
         return { touched: [] };
       });
     },

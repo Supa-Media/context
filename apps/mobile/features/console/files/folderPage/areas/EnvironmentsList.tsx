@@ -1,21 +1,18 @@
 /**
  * The Bots page's Environments, under the reader's bots (the bot runner mocks, screens 6 and 7): each of their
- * environments with what it lets a run reach ("Only these hosts · 2 repos · 1 secret") and which bots use it, its rows
- * set in to the bots' text column; "+ New environment" under them. A press opens it in the side panel
+ * environments with what it lets a run reach ("Only these hosts · 2 repos · 1 secret") and which bots use it; "+ New environment" under them. A press opens it in the side panel
  * (`EnvironmentPanel.tsx`).
  */
 
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { GroupHeading, ListGroup, ListRow, RowFact } from "../../../../design/components/ListRow";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { Bot } from "./bots";
 import { summaryWords, titleOf, usedWords, type EnvironmentSummary } from "./environments";
 import type { BotRunIO } from "./useBotRunIO";
-
-/** A bot row's face (28) and the gap after it: where the bots' names start. */
-const TEXT_COLUMN = 28 + space.x3;
 
 export interface EnvironmentsListProps {
   environments: readonly EnvironmentSummary[];
@@ -34,37 +31,31 @@ export function EnvironmentsList({ environments, bots, selected, onOpen, canAdd,
   const counts = useSecretCounts(run, secretsBot, environments);
   return (
     <View style={styles.group} testID="bots-environments">
-      <Text variant="eyebrow" style={styles.title}>Environments</Text>
+      <GroupHeading>Environments</GroupHeading>
       {environments.length === 0 ? (
-        <Text variant="treeMeta" style={[styles.muted, styles.empty]} testID="bots-environments-empty">
+        <Text variant="treeMeta" style={styles.muted} testID="bots-environments-empty">
           No environments yet.
         </Text>
       ) : (
-        environments.map((env) => (
-          <Pressable
-            key={env.name}
-            onPress={() => onOpen(env.name)}
-            accessibilityRole="button"
-            accessibilityLabel={`${titleOf(env.name)}, ${summaryWords(env, counts.get(env.name))}`}
-            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected === env.name) && styles.rowOn]}
-            testID={`bots-environment-${env.name}`}
-          >
-            <View style={styles.text}>
-              <Text variant="tree" style={styles.name} numberOfLines={1}>{titleOf(env.name)}</Text>
-              <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID={`bots-environment-summary-${env.name}`}>
-                {summaryWords(env, counts.get(env.name))}
-              </Text>
-            </View>
-            <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-              {usedWords(bots.filter((bot) => bot.environment === env.name).map((bot) => bot.shown))}
-            </Text>
-          </Pressable>
-        ))
+        <ListGroup>
+          {environments.map((env) => (
+            <ListRow
+              key={env.name}
+              icon="laptop"
+              title={titleOf(env.name)}
+              sub={<RowFact testID={`bots-environment-summary-${env.name}`}>{summaryWords(env, counts.get(env.name))}</RowFact>}
+              side={usedWords(bots.filter((bot) => bot.environment === env.name).map((bot) => bot.shown))}
+              picked={selected === env.name}
+              onPress={() => onOpen(env.name)}
+              testID={`bots-environment-${env.name}`}
+            />
+          ))}
+        </ListGroup>
       )}
       {canAdd ? (
-        <Pressable onPress={() => onOpen(null)} accessibilityRole="button" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, styles.addRow, hovered && styles.rowOn]} testID="bots-environment-new">
-          <Text variant="tree" style={styles.addWord}>+ New environment</Text>
-        </Pressable>
+        <ListGroup>
+          <ListRow icon="plus" title="New environment" picked={selected === null} onPress={() => onOpen(null)} testID="bots-environment-new" />
+        </ListGroup>
       ) : null}
     </View>
   );
@@ -91,13 +82,5 @@ export function useSecretCounts(run: BotRunIO | undefined, bot: string | null, e
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     group: { gap: 2, marginTop: space.x6 },
-    title: { marginBottom: space.x1 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 52, paddingVertical: 6, paddingLeft: TEXT_COLUMN + space.x2, paddingRight: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
-    rowOn: { backgroundColor: colors.chipFill },
-    text: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    name: { fontWeight: "600" },
     muted: { color: colors.muted },
-    empty: { paddingLeft: TEXT_COLUMN },
-    addRow: { minHeight: 40, marginTop: space.x1, paddingLeft: space.x2 },
-    addWord: { color: colors.noteLink },
   });

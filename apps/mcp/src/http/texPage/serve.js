@@ -29,9 +29,10 @@ import { groupTagOf } from "./browser.js";
 import { readPageRecords } from "../../texStore/pageRecords.js";
 import { pokeTexPage } from "../../texStore/pageLive.js";
 import { json } from "../responses.js";
-import { answerPageAsk, fetchPageJobs, jobDetail, jobSummary, jobsOverview, slotsOf, steerPageJob } from "./jobs.js";
+import { answerPageAsk, fetchPageJobs, jobDetail, jobSummary, jobsOverview, slotsOf, steerPageJob, tellCheckInTimes } from "./jobs.js";
 import * as notes from "./notes.js";
 import { readHabits, settingSet } from "../../../../../packages/shared/src/texContract/settingHabits.cjs";
+import { DEFAULT_CHECK_IN_TIMES, readCheckInTimes } from "../../../../../packages/shared/src/texContract/checkInTimes.cjs";
 import { importInstructions, readInstructions, setInstructions } from "../../../../../packages/shared/src/texContract/instructionsNote.cjs";
 import { ledgerView } from "./ledger.js";
 import { ledgerFor } from "../../texStore/wire.js";
@@ -256,7 +257,7 @@ async function act(env, controlPlane, session, page, chat, call, action) {
     case "setting.set":
       // Their own chat only, like a texted `send setting`: these switches are theirs.
       if (chat.kind !== "me") return { ok: false, error: "invalid" };
-      return await settingSet(call, action.key, action.value);
+      return await changeSetting(env, session, call, action.key, action.value);
     case "about.fix":
       if (!chat.about) return { ok: false, error: "not_found" };
       return await notes.aboutFix(call, chat.about, action.line, action.text);
@@ -273,6 +274,16 @@ async function act(env, controlPlane, session, page, chat, call, action) {
       return answer?.status === "done" ? { ok: true } : { ok: false, error: answer?.status ?? "unavailable" };
     }
   }
+}
+
+/**
+ * One by-text setting saved to its note. New check-in times also go to Tex's own schedule at once, for the person the
+ * session is and nobody the call names; the note, already saved, is what counts if that misses.
+ */
+export async function changeSetting(env, session, call, key, value) {
+  const saved = await settingSet(call, key, value);
+  if (saved.ok && key === "checkin_times") await tellCheckInTimes(env, session.actorUserId, readCheckInTimes(value) ?? [...DEFAULT_CHECK_IN_TIMES]);
+  return saved;
 }
 
 /**

@@ -167,11 +167,10 @@ test("a phone opens settings on its list, and a row pushes its page", async ({ p
   await openMore(page, "workspace");
   await page.getByTestId("settings-section-workspace").tap();
   await expect(page.getByRole("heading", { name: "General", exact: true })).toBeVisible();
-  // The kind is a row in the facts card under the name, matched by testID
-  // so the section list's previews can never satisfy it.
-  await expect(page.getByTestId("overview-facts")).toContainText("Personal workspace");
+  // The workspace's own rows, matched by testID so the section list's previews can never satisfy it.
+  await expect(page.getByTestId("overview-identity")).toContainText("Address");
   await expect(page.getByTestId("settings-sections")).toHaveCount(0);
-  await page.getByLabel("Back", { exact: true }).tap();
+  await page.getByLabel("Back to Settings", { exact: true }).tap();
   await expect(page.getByTestId("settings-sections")).toBeVisible();
   await expect(page.getByTestId("overview-identity")).toHaveCount(0);
 
@@ -179,11 +178,13 @@ test("a phone opens settings on its list, and a row pushes its page", async ({ p
   // wiring the fixture stands in for `router.setParams({ settings })` with.
   await openMore(page, "workspace");
   await page.getByTestId("settings-section-storage").tap();
-  await expect(page.getByText(/Plain files in storage you own/)).toBeVisible();
+  await expect(page.getByTestId("storage-capabilities")).toBeVisible();
   await expect(page.getByTestId("settings-sections")).toHaveCount(0);
 
   // Closing leaves the console exactly where it was — the note behind the
   // overlay was never navigated away from.
+  // A section has its Back and the list its Close, never both.
+  await page.getByLabel("Back to Settings", { exact: true }).tap();
   await page.getByLabel("Close settings", { exact: true }).tap();
   await expect(page.getByTestId("settings-overlay")).toHaveCount(0);
   await expect(page.getByTestId("note-scroll")).toBeVisible();
@@ -216,65 +217,14 @@ test("the phone's section labels are left-aligned, not centred", async ({ page }
 
   for (let index = 0; index < count; index++) {
     const row = rows.nth(index);
-    const label = (await row.getAttribute("aria-label")) ?? "";
+    // The row's name is its first line; the button on its right carries the accessible name.
+    const label = ((await row.innerText()).split("\n")[0] ?? "").trim();
     expect(label).not.toBe("");
     const offset = await labelOffset(row, label);
     expect(
       `${label}: ${offset < LEFT_EDGE ? "left-aligned" : `starts ${Math.round(offset)}pt in`}`,
     ).toBe(`${label}: left-aligned`);
   }
-});
-
-/**
- * The plugins toolbar at a phone's width, measured rather than described.
- *
- * The search box and its three filters became one wrapping row when the card
- * around them went. At 1280 that is a field with three chips beside it;
- * at 390 the chips take 300pt of the row and the field wraps to whatever is
- * left, which shipped as an 84pt box reading "Name, ⌄" — a search field too
- * narrow to show a word of what you typed.
- *
- * jsdom cannot see this: the styles are correct, the row is correct, and the
- * only thing wrong is the arithmetic of a real engine laying out real chips.
- * That is this directory's whole remit.
- */
-test("the plugins search box is not squeezed by its filters on a phone", async ({ page }) => {
-  await openConsole(page);
-  await tap(page, ACCOUNT_MENU);
-  await page.getByTestId(ACCOUNT_SETTINGS).tap();
-  await expect(page.getByTestId("settings-overlay")).toBeVisible();
-  /*
-    Settings opens on its list, and Plugins is on it — the same step
-    `a phone opens settings on its list` walks.
-
-    Plugins is deprecated in the console (`plugins/experiment.ts`) and off the
-    list for a context that has never touched one. The fixture is the demo
-    console, which has five vault plugins and a built-in switched off, so the
-    row is here for the reason a real user's would be — `pluginsInUse`, not the
-    experiment flag, which this build deliberately leaves unset. If this line
-    ever fails to find the row, check the fixture's plugin views before
-    changing the selector. It sits under the workspace's "More".
-  */
-  await openMore(page, "workspace");
-  await page.getByTestId("settings-section-plugins").tap();
-
-  const field = page.getByTestId("plugins-query");
-  await expect(field).toBeVisible();
-  const box = await field.boundingBox();
-  const viewport = page.viewportSize();
-  if (box === null || viewport === null) throw new Error("no box for the search field");
-
-  /*
-    Most of the row, which on a wrapped row means the chips went to their own
-    line. A fraction rather than a pixel count so the assertion survives a
-    change of gutter.
-
-    Proved red, then green, which is what this directory asks of a case like
-    this: with the field back on `flex: 1` — `flex-basis: 0`, which is what
-    `Grow` compiles to and what shipped — this reads 22% of the width against
-    the 21% measured in the screenshot that started it. With the basis, 78%.
-  */
-  expect(box.width / viewport.width).toBeGreaterThan(0.6);
 });
 
 test.describe("at a pointer width", () => {
@@ -300,7 +250,7 @@ test.describe("at a pointer width", () => {
 
     await openMore(page, "workspace");
     await page.getByTestId("settings-section-storage").click();
-    await expect(page.getByText(/Plain files in storage you own/)).toBeVisible();
+    await expect(page.getByTestId("storage-capabilities")).toBeVisible();
     await expect(page.getByTestId("settings-sections")).toHaveCount(0);
     await page.getByTestId("settings-overlay-back").click();
     await expect(page.getByTestId("settings-sections")).toBeVisible();
@@ -357,7 +307,7 @@ test.describe("at a pointer width", () => {
  * of defect this directory exists for, and the reason the two examples in this
  * file's header shipped past a green suite.
  *
- * The fixture reads `?checkout=` exactly as `(app)/console/_layout.tsx` does,
+ * The fixture reads `?checkout=` exactly as `(app)/(workspace)/_layout.tsx` does,
  * and hands it to the same overlay. Context is free now (2026-10-20), so the
  * Plan row is listed only for such a return, from a checkout opened before the
  * switch; the rest of the priced path is dormant.
@@ -377,7 +327,7 @@ test.describe("back from Stripe", () => {
     await expect(notice).toContainText("Payment received");
 
     /*
-      Above the plan card, not below it. Somebody who has just paid reads the
+      At the top of the plan row, or above it, never below. Somebody who has just paid reads the
       first thing on the section; a reassurance under a card that still says
       "free plan" is a reassurance they meet second, after the alarm.
     */
@@ -385,7 +335,7 @@ test.describe("back from Stripe", () => {
     const titleBox = await page.getByTestId("premium-title").boundingBox();
     expect(noticeBox).not.toBeNull();
     expect(titleBox).not.toBeNull();
-    expect(noticeBox!.y).toBeLessThan(titleBox!.y);
+    expect(noticeBox!.y).toBeLessThanOrEqual(titleBox!.y);
 
     // And the promise that may never be conditional is still there beneath it.
     await expect(page.getByTestId("premium-export-promise")).toBeVisible();

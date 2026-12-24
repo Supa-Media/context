@@ -6,7 +6,7 @@
  * that reports a defect the product does not have, and hides one it does."*
  *
  * `E2EFixtureScreen` builds its `VoicePage` under a comment saying it is wired
- * "exactly as `(app)/console/_layout.tsx` wires it", and for a while it was —
+ * "exactly as `(app)/(workspace)/_layout.tsx` wires it", and for a while it was —
  * until the layout learned to answer the sheet's audience line from the note's
  * own `visibility` and the fixture went on not mentioning it.
  *

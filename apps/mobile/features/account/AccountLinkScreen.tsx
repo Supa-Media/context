@@ -6,7 +6,8 @@ import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
 import { useThemedStyles } from "../design/theme";
-import { InvitePage, Title } from "../invite/InviteScreen";
+import { InvitePage } from "../invite/LinkPage";
+import { Title } from "../invite/Title";
 import { firstParam } from "../invite/invite";
 
 /**

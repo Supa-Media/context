@@ -1,5 +1,13 @@
 import type { FolderListSource } from "../../listBlock/model";
+import type { PropertyRow } from "../propertyEdit";
+import type { SetProperty } from "../PropertyFields";
 import type { ChipEdit } from "./PropertyChips";
+
+/** "Claude changed this at 9:31", and where the rest of the activity is. */
+export interface LastChange {
+  readonly text: string;
+  readonly onOpen?: () => void;
+}
 
 /** What either placement of the chips is handed (`ChipsPlacement.tsx`, `.web.tsx`). */
 export interface ChipsPlacementProps {
@@ -14,9 +22,11 @@ export interface ChipsPlacementProps {
   now: number;
   edit: ChipEdit | undefined;
   source: FolderListSource | undefined;
-  /** In the Projects folder: the task properties are offered (`PropertyChips`). */
-  tracks: boolean;
-  onOther?: () => void;
+  /** Whether the common properties are read out on the line (`chipsFit`). */
+  offers: boolean;
+  rows: PropertyRow[];
+  onSet?: SetProperty;
+  addAsked: number;
   /** Who changed the note last when it was not the reader's own hand (`LastChangeLine`). */
-  lastChange?: { text: string; onOpen?: () => void } | null;
+  lastChange?: LastChange | null;
 }

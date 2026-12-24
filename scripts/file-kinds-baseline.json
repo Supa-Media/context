@@ -85,7 +85,7 @@
   "apps/mcp/src/tools/visibility.js": 1,
   "apps/mcp/src/tree/links.js": 1,
   "apps/mcp/src/tree/neighbors.js": 1,
-  "apps/mobile/app/(app)/console/[slug]/index.tsx": 1,
+  "apps/mobile/features/console/BrowseScreen.tsx": 1,
   "apps/mobile/features/admin/aiCatalog.ts": 2,
   "apps/mobile/features/console/activity/activity.ts": 2,
   "apps/mobile/features/console/advanced/auditActivity.ts": 1,

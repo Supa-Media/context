@@ -49,6 +49,13 @@ crons = ["23 9 * * *"]
 
 [vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
+# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): each workspace object keeps a row per mail message and
+# thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
+# the rows are dropped and mail is read from the notes as before.
+CONTEXT_MAIL_ROWS = "on"
+# Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
+# (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
+CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
@@ -149,6 +156,20 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
 # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
 CONTEXT_ORG_CORE = "on"
+# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
+# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`): a position note saved without `pos:` gets the
+# next free pos-N, under CONTEXT_ORG_CORE. "on" or a list of workspace names; clear it to roll back (seats keep their numbers).
+CONTEXT_POSITION_NUMBERS = "on"
+# A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
+# names, under CONTEXT_ORG_CORE. @supa first, as the pilot; "off" rolls it back.
+CONTEXT_COMMENT_ROLES = "@supa"
+# Project index (SUPA-310, src/workspaceStore/projectIndex.js): the Projects List's rollback switch, read on every
+# request. "shadow" answers the old way, builds the index and logs any difference (event project_index_parity);
+# "serve" answers from the index, the old way whenever it cannot answer for certain; "off" reads every note row as
+# before. Serve since 2026-12-23: zero list and lifecycle differences over 100+ compared loads in shadow (SUPA-310). Remove by 2026-12-30.
+CONTEXT_PROJECT_INDEX = "serve"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
@@ -616,6 +637,13 @@ workers_dev = true
 
 [env.staging.vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
+# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): each workspace object keeps a row per mail message and
+# thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
+# the rows are dropped and mail is read from the notes as before.
+CONTEXT_MAIL_ROWS = "on"
+# Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
+# (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
+CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner), as in production.
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
@@ -657,6 +685,14 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
 # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
 CONTEXT_ORG_CORE = "on"
+# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
+# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`), as in production.
+CONTEXT_POSITION_NUMBERS = "on"
+# A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
+# names, under CONTEXT_ORG_CORE. As in production.
+CONTEXT_COMMENT_ROLES = "off"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
@@ -795,6 +831,13 @@ workers_dev = true
 
 [env.preview.vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
+# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): each workspace object keeps a row per mail message and
+# thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
+# the rows are dropped and mail is read from the notes as before.
+CONTEXT_MAIL_ROWS = "on"
+# Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
+# (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
+CONTEXT_MAIL_TIDY = "on"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.
@@ -832,6 +875,17 @@ CONTEXT_BUG_ROUTING = "on"
 CONTEXT_DELEGATE_SEAT = "on"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): on, as in production.
 CONTEXT_ORG_CORE = "on"
+# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
+# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`), as in production.
+CONTEXT_POSITION_NUMBERS = "on"
+# A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
+# names, under CONTEXT_ORG_CORE. On in previews so it can be tried.
+CONTEXT_COMMENT_ROLES = "on"
+# Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
+# Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
+CONTEXT_PROJECT_INDEX = "serve"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"

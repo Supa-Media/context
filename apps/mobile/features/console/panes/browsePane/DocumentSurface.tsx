@@ -25,11 +25,12 @@ export function DocumentSurface({
   padding,
   openDocument,
   notices,
-  pathBar,
   fill = false,
+  flush = false,
   onSwipeHome,
   topPage = "",
   noteComing = null,
+  centred = false,
 }: {
   selected: ReturnType<typeof entryAt>;
   compact: boolean;
@@ -37,7 +38,6 @@ export function DocumentSurface({
   padding: ReturnType<typeof useSurfacePadding>;
   openDocument: ReactNode;
   notices: ReactNode;
-  pathBar: ReactNode;
   /**
    * A page that fills the slot edge to edge and scrolls nothing (the live
    * map): no page scroller, no reading margin. On a phone it is still one
@@ -45,6 +45,8 @@ export function DocumentSurface({
    * under them, since a canvas cannot pay for chrome in content padding.
    */
   fill?: boolean;
+  /** A pointer layout's written note, whose editor brings the page's padding itself. */
+  flush?: boolean;
   /** A phone's swipe in from the left edge: straight Home. Absent on Home. */
   onSwipeHome?: () => void;
   /** The page key when nothing is selected: Inbox (`""`) or Folders (`FOLDERS_PAGE`). */
@@ -54,6 +56,8 @@ export function DocumentSurface({
    * top bar for the loading bars, which bring no scroller of their own; the slide counts it as the note's page already.
    */
   noteComing?: string | null;
+  /** A page of a few words in the middle of the pane (`DidntOpenNote`): it fills the region, and scrolls only on a screen too short for it. */
+  centred?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   /**
@@ -154,7 +158,17 @@ export function DocumentSurface({
         */
         <EdgeSwipeHome onHome={onSwipeHome}>
           <PageSlide pageKey={pageKey} directionOf={slideDirection} testID="page-slide">
-            {selected !== null && selected.kind === "file" && noteComing === null ? (
+            {centred ? (
+              <ScreenViewport padding={padding} style={styles.statusBand}>
+                <ScrollView
+                  key={pageKey}
+                  style={styles.scroll}
+                  contentContainerStyle={{ flexGrow: 1, paddingTop: padding.content.top, paddingBottom: padding.content.bottom }}
+                >
+                  {openDocument}
+                </ScrollView>
+              </ScreenViewport>
+            ) : selected !== null && selected.kind === "file" && noteComing === null ? (
               openDocument
             ) : (
               /*
@@ -163,7 +177,7 @@ export function DocumentSurface({
               together on the content, the whole inset scrolled away with the
               listing and the folder's rows rode up under the clock.
             */
-              <ScreenViewport padding={padding} style={noteComing !== null ? styles.noteRegion : styles.statusBand}>
+              <ScreenViewport padding={padding} style={styles.statusBand}>
                 <ScrollView
                   /*
                     One scroller per page. It was one for every page, so a
@@ -175,7 +189,7 @@ export function DocumentSurface({
                   contentOffset={startAt}
                   onScroll={(event) => rememberScroll(pageKey, event.nativeEvent.contentOffset.y)}
                   scrollEventThrottle={64}
-                  style={noteComing !== null ? [styles.scroll, styles.noteRegion] : styles.scroll}
+                  style={styles.scroll}
                   contentContainerStyle={{
                     paddingTop: padding.content.top,
                     paddingBottom: padding.content.bottom,
@@ -186,12 +200,6 @@ export function DocumentSurface({
                   }}
                   testID="browse-scroll"
                 >
-                  {/*
-                  `pathBar` was the folder path, and is now only who else is in
-                  the note: the way up is the ‹ back button at the top left (see
-                  `BrowsePathBar`, owner's review 2026-10-01).
-                */}
-                  {pathBar}
                   {notices}
                   <View style={styles.bodyCompact}>{openDocument}</View>
                 </ScrollView>
@@ -199,10 +207,10 @@ export function DocumentSurface({
             )}
           </PageSlide>
         </EdgeSwipeHome>
-      ) : documentOwnsScroller ? (
+      ) : documentOwnsScroller && !centred ? (
         <>
           {notices}
-          <View style={styles.body}>{openDocument}</View>
+          <View style={flush ? styles.bodyFlush : styles.body}>{openDocument}</View>
         </>
       ) : (
         /*

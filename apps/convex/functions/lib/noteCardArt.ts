@@ -80,7 +80,7 @@ export function backdropSvg(board: NoteBoard): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${NOTE_BOARDS[board].ground}"/>${backdropMarks(board)}</svg>`;
 }
 
-const dataUri = (svg: string) => `data:image/svg+xml;base64,${btoa(svg)}`;
+export const svgDataUri = (svg: string) => `data:image/svg+xml;base64,${btoa(svg)}`;
 
 /** Tex in `pose` in this backdrop's ink, or the # tile when there is no pose. */
 export function cornerSvg(board: NoteBoard, pose: TexPose | null): string {
@@ -116,7 +116,7 @@ export function noteCardElement(facts: NoteCardFacts) {
     props: {
       style: { display: "flex", position: "relative", width: W, height: H, backgroundColor: colors.ground },
       children: [
-        { type: "img", props: { src: dataUri(backdropSvg(facts.board)), width: W, height: H, style: { position: "absolute", left: 0, top: 0 } } },
+        { type: "img", props: { src: svgDataUri(backdropSvg(facts.board)), width: W, height: H, style: { position: "absolute", left: 0, top: 0 } } },
         {
           type: "div",
           props: {
@@ -151,7 +151,7 @@ export function noteCardElement(facts: NoteCardFacts) {
                 },
               },
             ]),
-        { type: "img", props: { src: dataUri(cornerSvg(facts.board, facts.pose)), width: corner.width, height: corner.height, style: { position: "absolute", right: corner.right, top: corner.top } } },
+        { type: "img", props: { src: svgDataUri(cornerSvg(facts.board, facts.pose)), width: corner.width, height: corner.height, style: { position: "absolute", right: corner.right, top: corner.top } } },
       ],
     },
   };

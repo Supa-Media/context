@@ -34,13 +34,14 @@ import {
   decorationsFor,
   markdownLanguage,
 } from "../features/console/files/livePreview";
+import { parsed } from "./livePreview/fixtures";
 
 function stateFor(doc: string, cursor?: number): EditorState {
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     extensions: [markdownLanguage()],
     ...(cursor === undefined ? {} : { selection: { anchor: Math.min(cursor, doc.length) } }),
-  });
+  }));
 }
 
 /** Every class a line decoration puts on the line starting at `from`. */

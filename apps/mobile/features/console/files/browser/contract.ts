@@ -406,6 +406,13 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    */
   unreadable?: string | null;
   /**
+   * The selected note, when the server was too busy to read it at every try
+   * (`fileBrowser/retryRead.ts`) and this device has no copy: the pane draws
+   * `DidntOpenNote` in its place. Still set while it is asked again, when
+   * `opening` is that path too. Optional: the demo has no bucket.
+   */
+  didntOpen?: string | null;
+  /**
    * The note the URL or a link asked for, when its read came back
    * `FILE_NOT_FOUND`: the pane draws `NotFoundNote` where it would be, and no
    * notice is raised for it. Optional: the demo has no bucket.
@@ -879,18 +886,14 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * unlisted link and the only Copy button in reach handed over the *team*
    * URL, which shows nothing at all to the person it was sent to.
    *
-   * A copy has to be confirmed and cannot be seen — the clipboard is invisible
-   * — so this answers with the words as well as the outcome, and the **caller
-   * decides where they go**. That is not ceremony: a success is reported by the
-   * pane, after the dialog closes, and a failure has to be reported *inside*
-   * the dialog, because the dialog stays open and a notice raised behind a
-   * modal is a message nobody can read. Raising it here for both was the
-   * version that looked finished and left a person tapping a button that did
-   * nothing at all.
+   * A copy that worked says nothing (Sayo, 2026-12-15): `message` is `null`
+   * and the dialog closes. A clipboard that refused answers with the words,
+   * and the **caller decides where they go**: *inside* the dialog, because it
+   * stays open and a notice raised behind a modal is a message nobody can read.
    *
-   * `message` is `null` when the link could not be made: the server has
-   * already said why, and saying "couldn't copy" over the top of a real
-   * refusal replaces it with a symptom.
+   * `message` is `null` with `ok` false when the link could not be made: the
+   * server has already said why, and saying "couldn't copy" over the top of a
+   * real refusal replaces it with a symptom.
    */
   copyShareLink: (
     target:

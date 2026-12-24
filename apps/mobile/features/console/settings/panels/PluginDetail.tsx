@@ -1,9 +1,6 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
-import { Text } from "../../../design/components/Text";
-import { radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { View } from "react-native";
+import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 import { PluginGrantCard } from "./PluginGrantCard";
 import { PluginManagedCard } from "./PluginManagedCard";
 import { PluginRuntimeCard } from "./PluginRuntimeCard";
@@ -11,6 +8,8 @@ import type { RuntimeView } from "../../plugins/runtime";
 import type { BrowseView } from "../../plugins/lifecycle";
 import type { GrantsView } from "../../plugins/grants";
 import {
+  FLOOR_NOTE,
+  SCOPE_NOTE,
   limitationSummary,
   namedEvidence,
   pluginBlurb,
@@ -67,7 +66,6 @@ export function PluginDetail({
   runtime: RuntimeView;
   onBack: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   /*
     Still a fold, and still closed. The list is no longer the thing it was
     protecting — but five sentences of "not yet, so that part will not work"
@@ -84,152 +82,65 @@ export function PluginDetail({
 
   return (
     <View testID={`plugin-detail-${plugin.id}`}>
-      {/*
-        A breadcrumb rather than a chip reading "‹ All plugins".
+      <SettingsPage title={plugin.name} back={{ to: "All plugins", label: "Back to all plugins", onPress: onBack, testID: "plugin-detail-back" }}>
+        <SettingsGroup>
+          <SettingsRow
+            icon="pencil"
+            title="About"
+            value={[plugin.version, plugin.author].filter(Boolean).join(" · ") || plugin.id}
+          />
+          {blurb || from ? (
+            <RowDetail>
+              {blurb ? <RowNote testID={`plugin-blurb-${plugin.id}`}>{blurb}</RowNote> : null}
+              {from ? <RowNote>{from}</RowNote> : null}
+            </RowDetail>
+          ) : null}
+        </SettingsGroup>
 
-        The pane above already says Plugins — that is the section you are in —
-        so the old chip was a third thing on the screen naming the same place,
-        and it named it differently from both of them. A crumb says where you
-        are *and* where back goes in one line, which is what the settings bar
-        one level up does with `@seyi / settings / plugins`.
-      */}
-      <View style={styles.crumbs}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back to all plugins"
-          onPress={onBack}
-          style={styles.crumbBack}
-          testID="plugin-detail-back"
-        >
-          <Text variant="mini" style={styles.crumbLink}>
-            Plugins
-          </Text>
-        </Pressable>
-        <Text variant="mini" style={styles.crumbSep} aria-hidden>
-          /
-        </Text>
-        <Text variant="mini" style={styles.crumbHere} numberOfLines={1}>
-          {plugin.name}
-        </Text>
-      </View>
-
-      <View>
-        <Text variant="paneTitle" role="heading" aria-level={3}>
-          {plugin.name}
-        </Text>
-        <Text variant="treeMeta" style={styles.meta}>
-          {[plugin.id, plugin.version ? `v${plugin.version}` : null, plugin.author]
-            .filter(Boolean)
-            .join(" · ")}
-        </Text>
-
-        {blurb ? (
-          <Text variant="rowSub" style={styles.line} testID={`plugin-blurb-${plugin.id}`}>
-            {blurb}
-          </Text>
-        ) : null}
-
-        {from ? (
-          <Text variant="rowSub" style={styles.line}>
-            {from}
-          </Text>
-        ) : null}
-      </View>
-
-      {/*
-        The scan, whole. It is one card rather than loose lines under the name
-        because it is one claim — what reading this bundle found — and the
-        floor under it (`FLOOR_NOTE`, on the list) applies to all of it.
-      */}
-      <View style={styles.group}>
-        <Text variant="listGroup">{verdictHeading(plugin.verdict)}</Text>
-        <Text variant="rowSub" style={styles.line}>
-          {verdictBlurb(plugin.verdict)}
-        </Text>
-
-        {plugin.manifestError ? (
-          <Text variant="rowSub" style={styles.line}>
-            {plugin.manifestError}
-          </Text>
-        ) : null}
-
-        {findings.map((finding) => (
-          <Text key={finding.id} variant="rowSub" style={styles.line}>
-            {`${finding.id} — ${finding.reason}`}
-          </Text>
-        ))}
-
-        {plugin.hosts && plugin.hosts.length > 0 ? (
-          <Text variant="rowSub" style={styles.line}>
-            {`Hosts it names: ${plugin.hosts.join(", ")}`}
-          </Text>
-        ) : null}
-
-        {limits === null || limitsOpen
-          ? plugin.limitations.map((limitation, index) => (
-              <Text key={`${plugin.id}-limitation-${index}`} variant="rowSub" style={styles.line}>
-                {limitation}
-              </Text>
-            ))
-          : null}
-
-        {limits !== null ? (
-          <View style={styles.action}>
-            <Button
-              label={limitsOpen ? "Hide the details" : limits}
-              variant="mini"
-              onPress={() => setLimitsOpen((was) => !was)}
+        {/* What reading this bundle found. Consent is given against it, so none of it is shortened. */}
+        <SettingsGroup title="What it can do here">
+          <SettingsRow icon="shield" title={verdictHeading(plugin.verdict)} value={read} />
+          <RowDetail>
+            <RowNote>{verdictBlurb(plugin.verdict)}</RowNote>
+            {plugin.manifestError ? <RowNote>{plugin.manifestError}</RowNote> : null}
+            {findings.map((finding) => (
+              <RowNote key={finding.id}>{`${finding.id}: ${finding.reason}`}</RowNote>
+            ))}
+            {plugin.hosts && plugin.hosts.length > 0 ? <RowNote>{`Hosts it names: ${plugin.hosts.join(", ")}`}</RowNote> : null}
+            {limits === null || limitsOpen
+              ? plugin.limitations.map((limitation, index) => <RowNote key={`limitation-${index}`}>{limitation}</RowNote>)
+              : null}
+            {plugin.notes.map((note, index) => (
+              <RowNote key={`note-${index}`}>{note}</RowNote>
+            ))}
+            {/* Exactly one of two things: the route that still works, or the note that it runs here. */}
+            <RowNote>{route ?? pending}</RowNote>
+            <RowNote>{SCOPE_NOTE}</RowNote>
+            <RowNote>{FLOOR_NOTE}</RowNote>
+          </RowDetail>
+          {limits !== null ? (
+            <SettingsRow
+              nested
+              title={limits}
+              control={
+                <RowButton
+                  label={limitsOpen ? "Close" : "View"}
+                  expanded={limitsOpen}
+                  accessibilityLabel={limitsOpen ? "Hide the limits" : limits}
+                  onPress={() => setLimitsOpen((was) => !was)}
+                  testID="plugin-limits"
+                />
+              }
             />
-          </View>
-        ) : null}
+          ) : null}
+        </SettingsGroup>
 
-        {plugin.notes.map((note, index) => (
-          <Text key={`${plugin.id}-note-${index}`} variant="rowSub" style={styles.line}>
-            {note}
-          </Text>
-        ))}
-
-        {read ? (
-          <Text variant="rowSub" style={styles.line}>
-            {read}
-          </Text>
-        ) : null}
-
-        {/*
-          The closing line is exactly one of two things and never both: the
-          route that still works, or — for the two verdicts Context can run —
-          the note saying so. Both come from the pure module, so "a plugin is
-          never left on its refusal" stays a property a test can hold.
-        */}
-        <Text variant="hint" style={styles.close}>
-          {route ?? pending}
-        </Text>
-      </View>
-
-      <View style={styles.group}>
-        <PluginRuntimeCard plugin={plugin} view={runtime} grants={grants} />
-        <PluginGrantCard plugin={plugin} view={grants} runtime={runtime} />
-        <PluginManagedCard plugin={plugin} view={browse} />
-      </View>
+        <SettingsGroup title="Access">
+          <PluginRuntimeCard plugin={plugin} view={runtime} grants={grants} />
+          <PluginGrantCard plugin={plugin} view={grants} runtime={runtime} />
+          <PluginManagedCard plugin={plugin} view={browse} />
+        </SettingsGroup>
+      </SettingsPage>
     </View>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    crumbs: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x2,
-      marginBottom: space.x3,
-    },
-    crumbBack: { marginLeft: -space.x1, paddingHorizontal: space.x1, borderRadius: radii.xs },
-    crumbLink: { color: colors.noteLink },
-    crumbSep: { color: colors.muted },
-    crumbHere: { color: colors.text2, flexShrink: 1 },
-    meta: { marginTop: 2, color: colors.muted },
-    line: { marginTop: 4 },
-    close: { marginTop: 7 },
-    action: { marginTop: 13, alignItems: "flex-start" },
-    group: { marginTop: 11 },
-  });

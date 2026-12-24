@@ -2,7 +2,7 @@ import type { RouteEntryPoint } from "./reachability";
 
 /**
  * The pages that open in the console's document slot over Browse as a query
- * parameter on `/console/[slug]` — the live map (`?map=1`), Mail (`?mail=1`),
+ * parameter on `/console/[slug]` — the live map (`?map=1`)
  * and Trash (`?trash=1`) — and what reaches each, split out of
  * `reachability.ts` to keep that file under the size limit. (The org page is no longer here: it opens from the organization folder, Dev2
  * 2026-12-16, and `?org=1` is kept only for old links.) Spread back into
@@ -39,51 +39,6 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
     ],
     region: "screen",
     densities: POINTER,
-  },
-  /*
-    The Mail page is `?mail=1` on this page, in the document slot, as the
-    Trash page is (`mailPage/MailRouteContext.tsx`): the Mail button under
-    the map on the right rail (the owner's boards, 2026-11-25), and on a
-    phone, which has no rail, a row of the @name menu beside the Vault.
-  */
-  {
-    surface:
-      "the Mail page, from the Mail button under the map on the right rail",
-    control: {
-      file: "features/console/aside/AsideStrip.tsx",
-      contains: ['testID="aside-strip-mail"', "onPress={mailRoute.toggle}"],
-    },
-    navigation: [
-      {
-        file: "features/console/mailPage/MailRouteContext.tsx",
-        contains: [
-          'router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined, org: undefined })',
-        ],
-      },
-    ],
-    region: "screen",
-    densities: POINTER,
-  },
-  {
-    surface: "the Mail page, from Mail in the @name menu on a phone",
-    control: {
-      file: "features/console/SwitcherMenu.tsx",
-      contains: [
-        'trigger === "phone"',
-        "phone && mail !== undefined",
-        'else if (id === "mail") mail?.openMail();',
-      ],
-    },
-    navigation: [
-      {
-        file: "features/console/mailPage/MailRouteContext.tsx",
-        contains: [
-          'router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined, org: undefined })',
-        ],
-      },
-    ],
-    region: "account",
-    densities: PHONE,
   },
   /*
     The Trash page is `?trash=1` on this page, in the document slot, as

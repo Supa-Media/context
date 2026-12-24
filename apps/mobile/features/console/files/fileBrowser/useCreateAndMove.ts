@@ -19,9 +19,9 @@ import {
   describeMoveProblem,
   describeNameProblem,
   displayName,
-  isMarkdown,
   opensAsDocument,
   joinPath,
+  moveTargetFor,
   parentPath,
 } from "../paths";
 import { findEntry, namesIn } from "../tree";
@@ -35,9 +35,11 @@ import {
   subtreeOf,
   undoFolderCreate,
 } from "../optimistic";
+import { moveToFreeName } from "./moveToFreeName";
 import {
   FOLDER_WAITING,
   NOT_ON_DEVICE,
+  asAnotherName,
   claimedMessage,
   collision,
   folderLabel,
@@ -49,7 +51,7 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { OpenNoteValues } from "./useOpenNote";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
-import type { TrashedNoteValues } from "./useTrashedNote";
+import { lineName, type LeavingValues } from "./useLeaving";
 
 type CreateAndMoveDeps =
   & { options: FileBrowserOptions }
@@ -59,26 +61,23 @@ type CreateAndMoveDeps =
     | "autosave"
     | "dispatch"
     | "drawLocally"
-    | "editorRef"
-    | "nextToastId"
     | "noteRenamed"
     | "selectedPathRef"
     | "setExpanded"
     | "setNotice"
     | "setSelectedPath"
-    | "setToasts"
   >
-  & Pick<OfflineQueueValues, "listings" | "listingsRef" | "offlineRef">
+  & Pick<OfflineQueueValues, "listings" | "listingsRef" | "offlineRef" | "onOpLanded">
   & Pick<OpenNoteValues, "select">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
-  & Pick<TrashedNoteValues, "markTrashed">;
+  & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "returned">;
 
 export function useCreateAndMove(deps: CreateAndMoveDeps) {
   const {
-    options, autosave, createDirectory, deviceEtag, dispatch, drawLocally, editorRef, isFolderPath, listings,
-    listingsRef, markTrashed, moveEntry, nextToastId, noteRenamed, offlineRef, queuedToast,
-    run, select, selectedPathRef, setExpanded, setNotice, setSelectedPath, setToasts, undoNewFolder, viaQueue,
+    options, autosave, bringBack, createDirectory, deviceEtag, dispatch, drawLocally, isFolderPath, listings,
+    leave, listingsRef, moveEntry, noteRenamed, offlineRef, onOpLanded, queuedToast, quietLine, returned,
+    run, select, selectedPathRef, setExpanded, setNotice, setSelectedPath, undoNewFolder, viaQueue,
     workspaceId,
   } = deps;
 
@@ -186,20 +185,51 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
     [autosave, noteRenamed, queuedToast, select],
   );
 
+  /**
+   * The line for a delete waiting in this device's queue. Undo takes it back
+   * out; once it is on its way it cannot be, so Undo waits for it to land and
+   * restores it from where it went.
+   */
+  const queuedTrashLine = useCallback(
+    (path: string, open: string | null, takeBack: (() => boolean) | undefined) => {
+      const waits = offlineRef.current.reachability === "offline";
+      let stop = () => {};
+      const landed = new Promise<string>((resolve) => {
+        stop = onOpLanded((done) => {
+          if (done.path !== path || done.trash === undefined) return;
+          stop();
+          resolve(done.trash);
+        });
+      });
+      quietLine({
+        icon: waits ? "offline" : "trash",
+        message: waits ? `Will move ${lineName(path)} to trash when online` : `Moved ${lineName(path)} to trash`,
+        undo: () => {
+          if (takeBack?.() === true) {
+            stop();
+            returned(path, open);
+          } else bringBack(path, open, () => landed);
+        },
+      });
+      if (!waits) offlineRef.current.drain();
+    },
+    [bringBack, onOpLanded, quietLine, returned],
+  );
+
   const queueFolderRemovalOf = useCallback(
     (path: string, kind: "trash" | "archive") => {
       autosave.flush();
       const queued = offlineRef.current.queueFolderRemoval({ kind, path });
       if (!queued.ok) return setNotice(FOLDER_WAITING);
+      if (kind === "trash") return queuedTrashLine(path, leave([path]), queued.undo);
       const shown = selectedPathRef.current;
       if (shown !== null && within(shown, path)) {
         setSelectedPath(null);
         dispatch({ type: "closed" });
       }
-      const name = folderLabel(baseName(path));
-      queuedToast(kind === "trash" ? `Deleted ${name}. Waiting to sync.` : `Archived ${name}. Waiting to sync.`, queued.undo);
+      queuedToast(`Archived ${folderLabel(baseName(path))}. Waiting to sync.`, queued.undo);
     },
-    [autosave, queuedToast],
+    [autosave, leave, queuedToast, queuedTrashLine],
   );
 
   /**
@@ -251,47 +281,34 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
           setNotice(etag === null ? NOT_ON_DEVICE : claimedMessage(displayName(baseName(path))));
           return;
         }
-        const name = displayName(baseName(path));
         const dropped = queued.dropped;
-        /*
-          The note on screen stays there as a trashed note, as an online
-          delete leaves it (`useTrashedNote`), and that replaces the toast:
-          Restore takes it back out of the queue until it is sent, and from
-          the trash once it has landed.
-        */
-        const open = selectedPathRef.current === path && editorRef.current.path === path && isMarkdown(path);
-        if (open && kind === "trash" && dropped === undefined && queued.undo !== undefined) {
-          markTrashed({ path, trash: null, at: Date.now(), byYou: true, byName: null, undoQueued: queued.undo });
-          return;
-        }
-        if (selectedPathRef.current === path) {
-          setSelectedPath(null);
-          dispatch({ type: "closed" });
-        }
-        if (dropped !== undefined) {
+        if (kind === "trash") {
+          const open = leave([path]);
+          if (dropped === undefined) return queuedTrashLine(path, open, queued.undo);
           /*
             A note created here and deleted before it was sent: nothing reaches
             the bucket, and its text is gone from the device. The undo is the
             only way back, so it is offered — putting the create back exactly as
             it was, unless something has taken the name since.
           */
-          nextToastId.current += 1;
-          setToasts([
-            {
-              id: `queued-${nextToastId.current}`,
-              message: `Deleted ${name}. It had not synced, so nothing was sent.`,
-              undo: () => offlineRef.current.restoreCreate(dropped),
+          quietLine({
+            icon: "trash",
+            message: `Deleted ${lineName(path)}. It had not synced, so nothing was sent`,
+            undo: () => {
+              offlineRef.current.restoreCreate(dropped);
+              returned(path, open);
             },
-          ]);
+          });
           return;
         }
-        queuedToast(
-          kind === "trash" ? `Deleted ${name}. Waiting to sync.` : `Archived ${name}. Waiting to sync.`,
-          queued.undo,
-        );
+        if (selectedPathRef.current === path) {
+          setSelectedPath(null);
+          dispatch({ type: "closed" });
+        }
+        queuedToast(`Archived ${displayName(baseName(path))}. Waiting to sync.`, queued.undo);
       })();
     },
-    [autosave, deviceEtag, isFolderPath, markTrashed, options.canEdit, queueFolderRemovalOf, queuedToast],
+    [autosave, deviceEtag, isFolderPath, leave, options.canEdit, queueFolderRemovalOf, queuedToast, queuedTrashLine, quietLine, returned],
   );
 
   const createFolder = useCallback(
@@ -368,19 +385,17 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
   */
   const move = useCallback(
     (path: string, destinationFolder: string): Promise<boolean> => {
-      const problem = describeMoveProblem(
-        path,
-        destinationFolder,
-        namesIn(listings, destinationFolder),
-      );
+      const problem = describeMoveProblem(path, destinationFolder);
       if (problem !== null) {
         setNotice(problem);
         return Promise.resolve(false);
       }
-      const to = joinPath(destinationFolder, path.slice(path.lastIndexOf("/") + 1));
+      const to = moveTargetFor(path, destinationFolder, namesIn(listings, destinationFolder));
       const from = parentPath(path);
+      // Says the name only when the move had to change it.
+      const movedTo = (at: string) => `Moved to ${folderLabel(destinationFolder)}${asAnotherName(path, at)}.`;
       if (viaQueue(path)) {
-        queueMoveOf(path, to, `Moved to ${folderLabel(destinationFolder)}.`);
+        queueMoveOf(path, to, movedTo(to));
         return Promise.resolve(false);
       }
       const result = moveResult(path, to);
@@ -394,35 +409,38 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
       const pageFollows = (from: string) => selectedPathRef.current === from && listings[from] !== undefined;
       const follows = pageFollows(path);
       const undoDraw = follows ? drawListingMove(path, to) : drawMove(path, to);
+      let landed = to;
       return run(async () => {
-        await moveEntry({ workspaceId: workspaceId!, from: path, to });
+        landed = await moveToFreeName(to, (at) => moveEntry({ workspaceId: workspaceId!, from: path, to: at }));
         // Drawn on the live map: a move made here reaches no tool call's record.
-        announceDid(workspaceId ?? null, { kind: "move", from: path, to });
+        announceDid(workspaceId ?? null, { kind: "move", from: path, to: landed });
         return {
           ...result,
-          message: `Moved to ${folderLabel(destinationFolder)}.`,
+          touched: [path, landed],
+          ...(result.cascadeFrom === undefined ? { drawn: true } : { cascadeFrom: landed }),
+          message: movedTo(landed),
           // `moveEntry` is its own inverse — the same action with the ends
           // swapped — so this is the real operation and not a re-derivation of
           // it. It goes through `run` for the same reason the move did: a
           // failure has to reach the notice line, and the tree has to reload.
           undo: () => {
             // Verdict first — see `moveResult`.
-            const back = moveResult(to, path);
-            const followsBack = selectedPathRef.current === to;
-            const undoUndo = followsBack ? drawListingMove(to, path) : drawMove(to, path);
+            const back = moveResult(landed, path);
+            const followsBack = selectedPathRef.current === landed;
+            const undoUndo = followsBack ? drawListingMove(landed, path) : drawMove(landed, path);
             void run(
               async () => {
-                await moveEntry({ workspaceId: workspaceId!, from: to, to: path });
+                await moveEntry({ workspaceId: workspaceId!, from: landed, to: path });
                 return { ...back, message: `Moved back to ${folderLabel(from)}.` };
               },
               undoUndo,
             ).then((ok) => {
-              if (ok && followsBack && selectedPathRef.current === to) select(path);
+              if (ok && followsBack && selectedPathRef.current === landed) select(path);
             });
           },
         };
-      }, undoDraw).then((ok) => {
-        if (ok && follows && selectedPathRef.current === path) select(to);
+      }, undoDraw, undefined, { leaving: path }).then((ok) => {
+        if (ok && follows && selectedPathRef.current === path) select(landed);
         return ok;
       });
     },

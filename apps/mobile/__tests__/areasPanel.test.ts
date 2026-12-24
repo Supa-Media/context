@@ -191,7 +191,7 @@ describe("the Areas side panel", () => {
     await mount(host(writes, { notes }), LISTING);
     await press(one("area-row-areas/finance"));
     const panel = strip(one("area-panel").textContent);
-    for (const word of ["Owner", "Delegate", "Modes", "Phone", "Email", "Needs approval"]) expect(panel).toContain(word);
+    for (const word of ["Owner", "Executive assistant", "Modes", "Phone", "Email", "Needs approval"]) expect(panel).toContain(word);
     // Helper is gone (the owner, 2026-11-25): one delegate per area.
     expect(panel).not.toContain("Helper");
     expect(all("area-panel-helper")).toHaveLength(0);
@@ -203,15 +203,17 @@ describe("the Areas side panel", () => {
     // (the owner, 2026-11-25: "1 delegate per area please"). It is written on the area, not the person's card.
     await press(one("area-panel-delegate"));
     await settle();
-    expect(all("menu-item-@tess")).toHaveLength(0);
-    await press(one("menu-item-Claude"));
+    expect(all("seat-pick-@tess")).toHaveLength(0);
+    await press(one("seat-picker-more"));
+    await press(one("seat-pick-Claude"));
+    expect(all("seat-picker")).toHaveLength(0);
     const seat = (key: string) => writes.filter(([path, k]) => path === "areas/finance/about.md" && k === key).map(([, , value]) => value);
     expect(seat("delegate").at(-1)).toBe("Claude");
     expect(card("delegation").filter((value) => value !== null)).toEqual([]);
-    // The owner drops the workspace's people.
+    // The owner's list has the workspace's people.
     await press(one("area-panel-owner"));
     await settle();
-    await press(one("menu-item-@tess"));
+    await press(one("seat-pick-@tess"));
     expect(seat("owner").at(-1)).toBe("@tess");
     await press(one("area-panel-add-rule"));
     await typeInto(one("area-panel-rule-new"), "Spending over $20 needs approval.");
@@ -229,7 +231,7 @@ describe("the Areas side panel", () => {
     await press(one("area-row-areas/finance"));
     await press(one("area-panel-owner"));
     await settle();
-    await press(one("menu-item-__add_bot__"));
+    await press(one("seat-picker-add-bot"));
     expect(all("area-panel-add-bot")).toHaveLength(1);
     await press(one("area-panel-add-bot-whose"));
     await settle();
@@ -272,10 +274,12 @@ describe("the Areas side panel", () => {
     // Its card names no webhook, so it checks in; it never has.
     expect(strip(one("area-panel-bot-status").textContent)).toContain("Not checking yet");
     expect(strip(one("area-panel-bot-open").textContent)).toBe("Set it up on Finance's page");
-    // The owner menu lists it with whose bot it is.
+    // The owner's list has it under whose bot it is, with what it is and what it holds.
     await press(one("area-panel-owner"));
     await settle();
-    expect(strip(one("menu-item-Finance").textContent)).toContain("@nora's Muse");
+    expect(strip(one("seat-picker").textContent)).toContain("Nora's bots");
+    expect(strip(one("seat-pick-Finance").textContent)).toContain("Muse · Holds Finance");
+    expect(one("seat-pick-Finance").getAttribute("aria-checked")).toBe("true");
   });
 
   test("a bot is drawn with the logo its card names, and one without a logo gets Upload logo and is told to add its own", async () => {
@@ -389,6 +393,14 @@ describe("the Areas side panel", () => {
     expect(strip(one("area-row-areas/quality").textContent)).toContain("Quality · Tex Quality · Tex reply quality");
     expect(all("owner-face-logo")).toHaveLength(0);
     expect(reads).not.toContain("bots/tex-quality/about.md upload-55ce2aa2414a28d4.webp");
+  });
+
+  test("an area with no line of its own names the owner's executive assistant from their card, never Nobody", async () => {
+    windowOf(1440);
+    const notes = [...AREAS.map((note) => (note.path === "areas/about.md" ? { ...note, properties: { agents: ["Claude"] } } : note)).filter((note) => note.path !== "areas/people/nora.md"), { path: "areas/people/nora.md", properties: { kind: "person", delegate: "Claude" }, updatedAt: 1 }];
+    await mount(host([], { notes }), LISTING);
+    await press(one("area-row-areas/finance"));
+    expect(strip(one("area-panel").textContent)).toContain("Executive assistantClaude");
   });
 
   test("an area's delegate bot shows as its delegate, acting for the area's owner there", async () => {

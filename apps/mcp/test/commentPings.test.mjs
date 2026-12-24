@@ -312,7 +312,7 @@ test("personSees judges a member by their own rows and fails closed where the ob
   const store = (memberRole) => ({
     rows: { home: () => "object", rules: () => rules },
     members: { home: () => "object", member: (id) => (id === "u1" && memberRole ? { userId: "u1", role: memberRole, groups: [] } : null), groupTokens: () => new Set() },
-    access: { judged: () => [] },
+    access: { judgedNaming: () => [] },
   });
   assert.equal(personSees(store("member"), "u1", "projects/plan.md"), true);
   assert.equal(personSees(store("member"), "u1", "private/mine.md"), false);

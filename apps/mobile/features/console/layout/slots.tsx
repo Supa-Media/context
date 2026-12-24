@@ -2,13 +2,6 @@ import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { AsidePanel } from "../aside/AsidePanel";
 import { ownPersonalContext } from "../identity";
 import { ConsoleBottomBar } from "../ConsoleBottomBar";
-import { noteQuickActions, type NoteQuickId } from "../NoteQuickBar";
-import type { FileEntry } from "../files/types";
-import { noteActionItems } from "./noteActions";
-import { runNoteAction } from "./NoteActionsSheet";
-import { isPagePath } from "@context/shared/src/pages/index.cjs";
-import { PAGE_VIEW_AVAILABLE } from "../files/pageView/PageView";
-import { pageAsText } from "../files/pageView/pageText";
 import { Explorer, type Dialog } from "../files/Explorer";
 import type { TreePick } from "../files/selection";
 import { saveChip } from "../files/status";
@@ -23,6 +16,8 @@ import { SwitcherMenu } from "../SwitcherMenu";
 import { selectedContext, type ConsoleData } from "../types";
 import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { dataSourceOffered } from "../files/dataSource";
+import type { FileEntry } from "../files/types";
+import { PhoneNoteSay } from "./PhoneNoteBar";
 import type { ConsoleRouter } from "./types";
 import type { ConsoleAside } from "./useConsoleAside";
 import type { SeenBody } from "../../tex/chat/appChatSeen";
@@ -39,7 +34,10 @@ export function consoleSyncSlot({
   browsing,
   data,
   setSyncOpen,
+  note = null,
 }: {
+  /** The note under the phone's bar: its word is drawn on the bar's own paper, as words (`PhoneNoteSay`). */
+  note?: FileEntry | null;
   phone: boolean;
   browsing: boolean;
   data: ConsoleData;
@@ -55,11 +53,12 @@ export function consoleSyncSlot({
     Browse is where a note is opened. `AppFrame` refuses the slot at a
     pointer density on its own, where the strip and `SaveMark` say it.
   */
+  if (note !== null) return <PhoneNoteSay data={data} entry={note} onOpenSync={() => setSyncOpen(true)} />;
   return (
     phone && browsing ? (
       <SyncPill
         sync={data.files.sync}
-        save={saveChip({ editor: data.files.editor, now: Date.now() })}
+        save={saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null })}
         onPress={() => setSyncOpen(true)}
       />
     ) : undefined
@@ -82,7 +81,10 @@ export function consoleAccountSlot({
   map,
   view = "inbox",
   previous = null,
+  overCover = false,
 }: {
+  /** The bar lies over a page's cover or the map, not on paper: ‹ is a round key there. */
+  overCover?: boolean;
   phone: boolean;
   browsing: boolean;
   data: ConsoleData;
@@ -109,7 +111,7 @@ export function consoleAccountSlot({
         goToLevel(target, data.files);
       }}
       after={switcherProps.onSignIn !== undefined ? account : undefined}
-      bare={isPagePath(data.files.selectedPath ?? "") && PAGE_VIEW_AVAILABLE && !pageAsText(data.files.selectedPath ?? "")}
+      over={overCover}
     />
   );
 }
@@ -122,6 +124,7 @@ export function consoleAsidePanel({
   joinMeeting = null,
   onSearch = null,
   texSeen = null,
+  warmTex = true,
   vaultAt = null,
   texAt = null,
   vaultIn = null,
@@ -130,6 +133,8 @@ export function consoleAsidePanel({
 }: {
   data: ConsoleData;
   meetingsAt: number | null;
+  /** Whether the Tex chat may load before it is opened (`AsidePanel`). */
+  warmTex?: boolean;
   /** When `?vault=1` last asked for the Vault tab. */
   vaultAt?: number | null;
   /** When `?tex=1` last asked for the Tex tab. */
@@ -185,6 +190,7 @@ export function consoleAsidePanel({
       <AsidePanel
         started={meetingsAt}
         tex={tex}
+        warmTex={warmTex}
         vault={vaultIn === null || data.demo ? null : { workspaceId: vaultIn }}
         vaultAt={vaultAt}
         texAt={texAt}
@@ -314,7 +320,7 @@ export function consoleBottomBar({
   setSearchScope,
   canCreate,
   setBarDialog,
-  note,
+  noteOpen,
   mapOpen = false,
 }: {
   browsing: boolean;
@@ -326,34 +332,15 @@ export function consoleBottomBar({
   canCreate: boolean;
   setBarDialog: Dispatch<SetStateAction<Dialog>>;
   /**
-   * The note on screen, for the phone's note bar: its entry, the workspace's
-   * label its actions name. `null` on Home, on a folder, and off a phone.
+   * A note is on screen, which on a phone has no bar under it (Quiet, approved by the owner on 2026-12-22): the words
+   * run to the bottom of the glass. Share is in the bar over the note, and New note and Move are rows behind its •••.
    */
-  note: { entry: FileEntry; contextLabel: string } | null;
+  noteOpen: boolean;
 }) {
-  const quick =
-    note === null
-      ? undefined
-      : {
-          actions: noteQuickActions(
-            noteActionItems({
-              entry: note.entry,
-              canEdit: data.files.canEdit,
-              canShare: data.files.canShare,
-              visitor: data.visitor !== undefined,
-            }).map((item) => item.id),
-          ),
-          onAction: (id: NoteQuickId) =>
-            runNoteAction(id, { data, entry: note.entry, contextLabel: note.contextLabel, setBarDialog }),
-        };
-  // A page opens as nothing but the page: no bar of note actions or compose button under it (owner, 2026-10-27);
-  // its ••• sheet has them. Shown as text ("Edit as text"), it is a note being edited and gets the bar back.
-  const page = note !== null && PAGE_VIEW_AVAILABLE && isPagePath(note.entry.path) && !pageAsText(note.entry.path);
   return (
-    browsing && !mapOpen && !page ? (
+    browsing && !mapOpen && !noteOpen ? (
       <ConsoleBottomBar
         data={data}
-        note={quick}
         onSearch={(scope) => {
           setSearchScope(scope);
           setPaletteOpen(true);

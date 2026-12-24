@@ -35,7 +35,9 @@ import { botInbox } from "./botInbox.js";
 import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
 import { cutOverOf } from "./cutOver.js";
+import { texSitsFor } from "./texAssistant.js";
 import { botHandover } from "./botHandover.js";
+import { seatActorAt } from "./orgChart.js";
 import { POSITIONS_ROOT, isPositionFolder, positionHolderBot, positionRoutineOf } from "./positionRoutines.js";
 
 const { cardMailName } = botFolders;
@@ -149,7 +151,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()) });
+  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()), texSits: (handle) => texSitsFor(sql, handle) });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
@@ -173,7 +175,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     if (!about || about.sealed) return null;
     // A position's routine goes to whoever holds the seat now; a seat has no share of a week to spend.
     if (isPositionFolder(area)) {
-      const holder = positionHolderBot(about.props);
+      const holder = positionHolderBot(about.props, () => seatActorAt(sql, `${area}/about.md`));
       if (holder === null) return null;
       const name = bots.mailOf(holder) ?? mailJoinName(holder);
       return { bot: holder, name, cap: null, used: usedIn(name, area, weekOf(at, DEFAULT_ROUTINE_ZONE)) };
@@ -385,7 +387,12 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       // Webhook retries, escalations and dead letters for unseen asks (`askStates.js`); never holds a routine back.
       try {
         const asks = states.run(at);
-        if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) console.log(JSON.stringify({ event: "ask_states_run", retried: asks.retried.length, escalated: asks.escalated.length, dead: asks.dead.length }));
+        if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) {
+          // Each dead letter by bot, note id, thread and reason (never a path or words), so a log read can count them.
+          const deadLetters = asks.dead.slice(0, 20).map(({ bot, noteId, thread, reason, self }) => ({ bot, noteId, thread, reason, self }));
+          const selfAddressed = asks.dead.filter(({ self }) => self === true).length;
+          console.log(JSON.stringify({ event: "ask_states_run", retried: asks.retried.length, escalated: asks.escalated.length, dead: asks.dead.length, selfAddressed, deadLetters }));
+        }
       } catch (error) {
         console.log(JSON.stringify({ event: "ask_states_failed", reason: String(error?.name ?? "Error") }));
       }

@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import type { DevlogWeek } from "@context/shared";
 import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
-import { WhatsNewPanel } from "../console/whatsNew/WhatsNewPanel";
+import { WhatsNewPanel } from "../console/whatsNew/WhatsNewPanelEntry";
 import type { WhatsNewState } from "../console/whatsNew/whatsNew";
 import { useThemedStyles, type Colors } from "../design/theme";
 

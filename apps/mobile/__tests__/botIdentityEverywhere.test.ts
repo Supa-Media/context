@@ -181,6 +181,6 @@ describe("a folder's faces", () => {
       { key: "unbound:@ada", name: "@ada (unbound)", agent: true },
       { key: "agent:tex", name: "Tex", agent: true },
     ]);
-    expect(view.latest?.text).toBe("@ada (unbound) revised brief");
+    expect(view.latest?.text).toBe("@ada (unbound) changed brief");
   });
 });

@@ -1,13 +1,15 @@
 import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { G, Path, Svg } from "react-native-svg";
 
 import { Text } from "../../design/components/Text";
-import { defaultFace } from "./defaultFace";
+import { DEFAULT_FACE_INK } from "../../design/tokens/colors";
+import { DRAWING_WIDTH, defaultFace, drawingPlace } from "./defaultFace";
 import type { ShownFace } from "./faceStore";
 import { useFace } from "./useFace";
 
 /**
  * A person, drawn as their face: a photo, their workspace's emoji, or the
- * Supa mark on a ground colour from their handle. Never initials (Dev2,
+ * brush drawing their handle picks. Never initials (Dev2,
  * 2026-09-28: "I really hate the SE SH").
  *
  * Circular and `size` square. The name is not drawn or announced here: every
@@ -63,12 +65,18 @@ export function FaceView({
   );
 }
 
-/** The Supa mark on the handle's ground; `defaultFace.ts` has the rule. */
+/** The brush drawing on the handle's ground; `defaultFace.ts` has the rule. */
 function DefaultFigure({ name, size, testID }: { name: string | null | undefined; size: number; testID: string }) {
-  const face = defaultFace(name);
+  const { ground, drawing } = defaultFace(name);
   return (
-    <View style={[styles.fill, { backgroundColor: face.ground }]} testID={testID}>
-      <Image source={{ uri: face.logo }} style={{ width: size, height: size }} />
+    <View style={[styles.fill, { backgroundColor: ground }]} testID={testID}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <G transform={drawingPlace(drawing)} fill="none" stroke={DEFAULT_FACE_INK} strokeWidth={DRAWING_WIDTH} strokeLinecap="round" strokeLinejoin="round">
+          {drawing.paths.map((d) => (
+            <Path key={d} d={d} />
+          ))}
+        </G>
+      </Svg>
     </View>
   );
 }

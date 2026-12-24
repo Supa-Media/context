@@ -14,11 +14,11 @@ import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { OwnerSearch } from "../../owners";
 import { Chip, ReachFields } from "./ReachFields";
 import { SeatAgentPicker, SeatKindPicker, SeatPersonPicker, ownerKindOf, type OwnerKind } from "./SeatOwnerPicker";
-import { MODES, MODE_TIPS, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, MODE_TIPS, NO_OTHER_BOT, actingLabel, assistantOf, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 export interface SeatDialogProps {
   seat: Seat;
@@ -104,6 +104,7 @@ export function SeatDialog({ seat, cardFor, isAgent, people, agents, label, canE
   }, [onClose]);
 
   const ownerWord = owner.trim();
+  const ownersAssistant = ownerWord === "" ? null : assistantOf(cardFor(ownerWord, "person"));
   const delegateWord = delegate.trim();
 
   const changeOwner = (word: string) => {
@@ -164,8 +165,8 @@ export function SeatDialog({ seat, cardFor, isAgent, people, agents, label, canE
         </Block>
 
         {kind === "person" && ownerWord !== "" ? (
-          <Block title="Delegate" hint="Optional: one bot that acts for them in this area.">
-            <SeatAgentPicker value={delegate} agents={agents} label={label} canEdit={canEdit} noneLabel="None" fieldLabel="Agent" onAgent={changeDelegate} testID="seat-delegate-input" />
+          <Block title={actingLabel(delegateWord, cardFor(ownerWord, "person"))} hint={ownersAssistant === null ? "Optional: one bot that acts for them in this area." : `${label(ownersAssistant)} is ${label(ownerWord)}'s executive assistant. Pick a bot only if another should act here.`}>
+            <SeatAgentPicker value={delegate} agents={agents} label={label} canEdit={canEdit} noneLabel={ownersAssistant === null ? "None" : NO_OTHER_BOT} fieldLabel="Agent" onAgent={changeDelegate} testID="seat-delegate-input" />
             {delegateCard === null ? null : (
               <Block title={`How to reach ${label(delegateWord)}`}>
                 <ReachFields
@@ -325,10 +326,9 @@ function Block({ title, hint, children }: { title: string; hint?: string; childr
 
 /** The trailing × on a metric or rule row. */
 function Remove({ label, onPress }: { label: string; onPress: () => void }) {
-  const colors = useColors();
   return (
     <Pressable role="button" accessibilityLabel={label} onPress={onPress} hitSlop={8}>
-      <Icon name="close" size={14} color={colors.muted} />
+      <Icon name="close" size={14} />
     </Pressable>
   );
 }

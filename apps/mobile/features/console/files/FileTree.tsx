@@ -1,5 +1,5 @@
 import { useMapFolderCount } from "../map/live/mapCounts";
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { HereMark } from "../../design/components/HereMark";
@@ -16,6 +16,7 @@ import { useRowInteractions } from "./rowInteractions";
 import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
 import { TreeFolderGlyph } from "./TreeFolderGlyph";
 import { TreeDropLine } from "./TreeDropLine";
+import { sameRowProps, useSteadyHandlers } from "./treeRowMemo";
 import { AgentMark, withAgentMark } from "../agents/AgentMark";
 import type { AgentMarkKind } from "../agents/agentActivity";
 import type { TreeRow } from "./tree";
@@ -172,44 +173,54 @@ export function FileTree({
     `useArrivals` for why a folder opening or a workspace loading does not.
   */
   const arrived = useArrivals(rows.map((row) => row.key));
+  // The same functions every time, so a row nothing happened to is not drawn again: see `treeRowMemo.ts`.
+  const steady = useSteadyHandlers({ onSelect, onToggle, onMenu, onPick, onIconPress, onIconIntent, onIntent });
+  const dragging = useSteadyHandlers({
+    onDragStart: drag?.onDragStart,
+    onDragOver: drag?.onDragOver,
+    onDragLeave: drag?.onDragLeave,
+    onDrop: drag?.onDrop,
+    onDragEnd: drag?.onDragEnd,
+  });
   return (
     <>
-      {rows.map((row) => (
-        <Reveal key={row.key} open appear={arrived.has(row.key)}>
-          {treeRow(row)}
-        </Reveal>
-      ))}
+      {rows.map((row) =>
+        row.kind === "loading" || row.kind === "empty" ? (
+          <Reveal key={row.key} open appear={arrived.has(row.key)}>
+            <View style={[styles.node, { paddingLeft: indentFor(row.depth + 1) }]}>
+              <Text variant="treeMeta">{row.label}</Text>
+            </View>
+          </Reveal>
+        ) : (
+          treeRow(row)
+        ),
+      )}
     </>
   );
 
   function treeRow(row: TreeRow) {
-    if (row.kind === "loading" || row.kind === "empty") {
-      return (
-        <View
-          style={[styles.node, { paddingLeft: indentFor(row.depth + 1) }]}
-        >
-          <Text variant="treeMeta">{row.label}</Text>
-        </View>
-      );
-    }
-
     return (
-      <FileRow
+      <TreeItem
+        key={row.key}
         row={row}
-        onSelect={onSelect}
-        onToggle={onToggle}
-        onMenu={onMenu}
-        onPick={onPick}
-        drag={drag}
+        appear={arrived.has(row.key)}
+        onSelect={steady.onSelect}
+        onToggle={steady.onToggle}
+        onMenu={steady.onMenu}
+        onPick={steady.onPick}
+        dragging={dragging}
+        // Asked here rather than in the row: the answers depend on more than the row.
+        canDrag={drag !== undefined && drag.canDrag(row)}
+        canDrop={drag !== undefined && drag.canDrop(row)}
         drop={dropTarget !== null && dropTarget.path === row.path ? dropTarget.zone : null}
         sync={row.kind === "file" ? (pendingStateFor?.(row.path) ?? null) : null}
         marked={markedPaths?.has(row.path) ?? false}
         agent={agentMarks?.get(row.path) ?? null}
         workspaceId={workspaceId}
         folderIcon={row.kind === "folder" || isNoteRow(row) ? (iconOf?.(row.path) ?? null) : null}
-        onIconPress={onIconPress}
-        onIconIntent={onIconIntent}
-        onIntent={onIntent}
+        onIconPress={steady.onIconPress}
+        onIconIntent={steady.onIconIntent}
+        onIntent={steady.onIntent}
       />
     );
   }
@@ -228,6 +239,15 @@ export interface TreeDragHandlers {
   canDrop: (row: TreeRow) => boolean;
 }
 
+/** A row and the box it eases in with, drawn again only when something it shows changes. */
+const TreeItem = memo(function TreeItem({ appear, ...row }: Parameters<typeof FileRow>[0] & { appear: boolean }) {
+  return (
+    <Reveal open appear={appear}>
+      <FileRow {...row} />
+    </Reveal>
+  );
+}, sameRowProps);
+
 /**
  * One row.
  *
@@ -240,7 +260,9 @@ function FileRow({
   onToggle,
   onMenu,
   onPick,
-  drag,
+  dragging,
+  canDrag,
+  canDrop,
   drop,
   sync,
   marked,
@@ -265,7 +287,9 @@ function FileRow({
   onToggle: (path: string) => void;
   onMenu?: (row: TreeRow, anchor: { x: number; y: number }) => void;
   onPick?: (path: string, gesture: PickGesture) => void;
-  drag?: TreeDragHandlers;
+  dragging: Partial<Omit<TreeDragHandlers, "canDrag" | "canDrop">>;
+  canDrag: boolean;
+  canDrop: boolean;
   /** Where a drop on this row would land, or `null` when none is over it. */
   drop: DropZone | null;
   /** This note's edit is not in the bucket yet. `null` for one that is. */
@@ -288,13 +312,13 @@ function FileRow({
     // put in the browser menu's place.
     onMenu: onMenu === undefined ? undefined : (anchor) => onMenu(row, anchor),
     onPick: onPick === undefined ? undefined : (gesture) => onPick(row.path, gesture),
-    canDrag: drag !== undefined && drag.canDrag(row),
-    canDrop: drag !== undefined && drag.canDrop(row),
-    onDragStart: drag?.onDragStart ?? noopPath,
-    onDragOver: drag?.onDragOver ?? noopDrop,
-    onDragLeave: drag?.onDragLeave ?? noopPath,
-    onDrop: drag?.onDrop ?? noopDrop,
-    onDragEnd: drag?.onDragEnd ?? noopVoid,
+    canDrag,
+    canDrop,
+    onDragStart: dragging.onDragStart ?? noopPath,
+    onDragOver: dragging.onDragOver ?? noopDrop,
+    onDragLeave: dragging.onDragLeave ?? noopPath,
+    onDrop: dragging.onDrop ?? noopDrop,
+    onDragEnd: dragging.onDragEnd ?? noopVoid,
   });
 
   return (
@@ -351,10 +375,12 @@ function FileRow({
         {/*
           The open note's name sits on the "where you are" highlighter
           (`HereMark`), drawn behind the name only. Its own row is not washed:
-          the UI guide keeps the row plain and marks the name.
+          the UI guide keeps the row plain and marks the name. Only a note or
+          file is marked, never a folder (Sayo, 2026-12-23: "folders don't need
+          highlights, only actual files do").
         */}
-        {row.selected ? (
-          <HereMark seed={row.path} testID="tree-here">
+        {row.selected && row.kind !== "folder" ? (
+          <HereMark seed={row.path} group="tree" testID="tree-here">
             <Text variant="tree" numberOfLines={1} style={[styles.label, styles.nodeSelectedLabel]}>
               {name}
             </Text>
@@ -551,7 +577,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderRadius: radii.sm,
   },
   nodeGrow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  nodeHover: { backgroundColor: colors.surface3 },
+  nodeHover: { backgroundColor: colors.rowSelected },
   /** The open note's name: in `text` and heavier, on the `HereMark` highlighter. */
   nodeSelectedLabel: { color: colors.text, fontWeight: "600" },
   /** Something new under a name: the name is bold, not dotted (UI guide: no dots). */
@@ -560,10 +586,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   glyph: { width: 16, marginRight: 4, alignItems: "center", justifyContent: "center" },
   /** Shrinks before the sync mark after it does — a long name ellipsises, the mark stays. */
   label: { flexShrink: 1, minWidth: 0, color: colors.text2 },
-  sheetExt: { color: colors.chromeMuted, marginLeft: "auto", paddingLeft: 6 },
+  sheetExt: { color: colors.frameMuted, marginLeft: "auto", paddingLeft: 6 },
 
   /** The live map's count on a top folder, in the tree's quiet meta type, tabular so it does not jitter. */
-  mapCount: { marginLeft: space.x2, color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
+  mapCount: { marginLeft: space.x2, color: colors.frameMuted, fontVariant: ["tabular-nums"] },
 
   /**
    * The trailing metadata's box.

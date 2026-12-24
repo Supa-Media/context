@@ -133,6 +133,12 @@ const CLEARED_ELSEWHERE: Record<string, () => Promise<boolean>> = {
     readings), in this tab's `sessionStorage`, so a reload draws the page at once.
   */
   pages: sessionCleared("context.lc.pages.v1:team:w1"),
+  /*
+    Agent Mail's first drawing (`savedMail.ts`): who each chat is with and what
+    each ask is called, in this tab's `sessionStorage`, so a reload draws the
+    lists at once. Never a message's words.
+  */
+  mail: sessionCleared("context.lc.mail.v1:w1:private:@ada"),
 };
 
 /** Every `context.lc.<namespace>` this app's source writes, wherever it writes it. */

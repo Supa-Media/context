@@ -7,6 +7,7 @@
  * and close() stopping everything.
  */
 
+import type { GrantRefresh } from "../features/agent/consoleGrantCache";
 import { describe, expect, test } from "@jest/globals";
 import {
   AccessRefusal,
@@ -37,7 +38,9 @@ function harness() {
   const sockets: Fake[] = [];
   const timers: Array<{ fn: () => void; ms: number }> = [];
   const topics: Array<[string, unknown]> = [];
-  const refreshes: boolean[] = [];
+  const refreshes: GrantRefresh[] = [];
+  /** `true` for each ticket the gateway refuses, in turn. */
+  const refusedTickets: boolean[] = [];
   const flush = async () => {
     for (let i = 0; i < 10; i += 1) await Promise.resolve();
   };
@@ -49,7 +52,10 @@ function harness() {
       return "T";
     },
     onTopic: (topic, rows) => topics.push([topic, rows]),
-    ticket: async (token) => `ticket-${token}`,
+    ticket: async (token) => {
+      if (refusedTickets.shift()) throw Object.assign(new Error("refused"), { status: 401 });
+      return `ticket-${token}`;
+    },
     open: (url, protocols) => {
       const socket: Fake = {
         url,
@@ -107,7 +113,7 @@ function harness() {
     },
     (error: unknown) => error,
   );
-  return { access, sockets, timers, topics, refreshes, flush, opened, ops, message, runRetry, refused };
+  return { access, sockets, timers, topics, refreshes, refusedTickets, flush, opened, ops, message, runRetry, refused };
 }
 
 describe("the access socket to the object", () => {
@@ -221,18 +227,18 @@ describe("the access socket to the object", () => {
     expect(h.sockets).toHaveLength(2);
   });
 
-  test("a close to be authorized again reconnects at once with a fresh grant", async () => {
+  test("a close to be authorized again reconnects at once with the same grant", async () => {
     const h = harness();
     await h.flush();
     h.opened(h.sockets[0]);
     h.sockets[0].onclose?.({ code: 4001 });
     expect(await h.runRetry()).toBe(0);
     await h.flush();
-    expect(h.refreshes).toEqual([false, true]);
+    expect(h.refreshes).toEqual([false, false]);
     expect(h.sockets).toHaveLength(2);
   });
 
-  test("a socket refused before it opened asks for a new grant once, then waits the long time after three failures", async () => {
+  test("a socket refused before it opened keeps the grant its ticket was just bought with, and waits the long time after three failures", async () => {
     const h = harness();
     await h.flush();
     h.sockets[0].onclose?.({ code: 1006 });
@@ -244,7 +250,18 @@ describe("the access socket to the object", () => {
     expect(first).toBe(500);
     expect(second).toBe(1_000);
     expect(third).toBe(NOT_SERVED_RETRY_MS);
-    expect(h.refreshes).toEqual([false, true, false, false]);
+    expect(h.refreshes).toEqual([false, false, false, false]);
+  });
+
+  test("a token refused at the ticket is named, so everyone holding it gets one replacement", async () => {
+    const h = harness();
+    h.refusedTickets.push(true);
+    await h.flush();
+    expect(h.sockets).toHaveLength(0);
+    await h.runRetry();
+    await h.flush();
+    expect(h.refreshes).toEqual([false, { rejected: expect.any(String) }]);
+    expect(h.sockets).toHaveLength(1);
   });
 
   test("close() closes with 1000, reconnects nothing, and a timer that fires later does nothing", async () => {

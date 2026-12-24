@@ -11,6 +11,7 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { fonts, layout, leading, pointerType as t, space, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser } from "../observability/client";
 import { confirmError, startError } from "../console/settings/panels/signInEmails";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
@@ -86,6 +87,8 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
   const signInAgain = () => {
     void (async () => {
       await signOut();
+      // Anything asked for while signing out went with it.
+      forgetConsoleGrants();
       resetObservabilityUser();
       router.replace("/login");
     })();

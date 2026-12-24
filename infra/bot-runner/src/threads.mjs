@@ -1,0 +1,251 @@
+// A bot's threads (its helpers), as one small file in the box and as processes (SUPA-325, lane E).
+//
+// `/tmp/botrun/threads.json` is what the bot's coordinator and the runner's signals read. `helperPool.mjs` is its only
+// writer, by rename, so a reader never sees half a file; nothing here is saved to a Durable Object. Each thread:
+//
+//   id              "t-<group>", one thread for good: numbers go on across runs (`threadRecords.mjs`)
+//   name, task      the name its coordinator gave it, else one from the assignment's note path and step; `task` is that
+//                   path, or null when it has no clean one
+//   state           working | waiting (on a person) | review (ended with a pull request it opened) | done | failed
+//   model, startedAt, lastProgressAt, endedAt (null while it runs), pr ("owner/repo#12" or null)
+//   steps           its checklist, [{ text, state: todo | doing | done }] (`threadSteps.mjs`)
+//   reason          failed only: helperOutcome's fixed word
+//
+// An ended thread stays in the file until the run ends. `lastProgressAt` moves on any output or tool call, and while
+// the thread's processes use real CPU, so a long silent build is not quiet.
+import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const NOTE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/;
+const PULL = /https:\/\/github\.com\/([\w.-]{1,100}\/[\w.-]{1,100})\/pull\/(\d{1,9})\b/;
+// Only a command that opens one: a list or a review names other people's pull requests.
+const OPENS_PULL = /\bgh\s+pr\s+create\b|\bgh\s+api\b(?=[^\n]*\/pulls(?![/\w?]))(?=[^\n]*(?:\s-[fF]\s|--field|--raw-field|--input|POST))/;
+
+/** Every process's CPU counts as progress past this share of one core, well above a session waiting on its model. */
+const BUSY_SHARE = 0.05;
+const TICKS_PER_SECOND = 100;
+
+/** The name its coordinator gave it, or "projects/card-lookup/about.md" at step code: "Card lookup (code)". */
+export function threadName(tasks) {
+  // eslint-disable-next-line no-control-regex
+  const given = typeof tasks?.[0]?.name === "string" ? tasks[0].name.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 80) : "";
+  if (given) return given;
+  const task = (Array.isArray(tasks) ? tasks : []).find((each) => cleanNote(each?.note));
+  if (!task) return "Managed work";
+  const parts = task.note.split("/");
+  const file = parts.pop().replace(/\.[a-z]+$/, "");
+  const words = (["about", "brief", "index"].includes(file) && parts.length ? parts.pop() : file).replace(/[-_]+/g, " ").trim();
+  const step = typeof task.step === "string" && /^[a-z0-9-]{1,40}$/.test(task.step) ? ` (${task.step})` : "";
+  return (words.charAt(0).toUpperCase() + words.slice(1)).slice(0, 80) + step;
+}
+
+const cleanNote = (note) => typeof note === "string" && NOTE.test(note) && !note.includes("..");
+
+/** The pull request a command opened, "owner/repo#12", from the command and what it printed; null for any other command. */
+export function openedPull(command, output) {
+  if (typeof command !== "string" || !OPENS_PULL.test(command)) return null;
+  const match = PULL.exec(String(output ?? ""));
+  return match ? `${match[1]}#${match[2]}` : null;
+}
+
+/** Whether the coordinator asked for this thread to stop (`work stop t-3` writes `thread-stop/3`). */
+export const stopAsked = (dir, group) => existsSync(join(dir, "thread-stop", String(group)));
+
+/** The run's threads and their file. A failed write never stops a thread: the next one carries the same rows. */
+export function threadBoard(dir, now = Date.now) {
+  const file = join(dir, "threads.json");
+  const threads = [];
+  let written = "";
+  const flush = () => {
+    const text = JSON.stringify({ threads });
+    if (text === written) return;
+    try {
+      // Readable by the bot's group: an Antigravity coordinator runs as another user.
+      writeFileSync(file + ".tmp", text, { mode: 0o640 });
+      renameSync(file + ".tmp", file);
+      written = text;
+    } catch { /* reporting only */ }
+  };
+  flush();
+  return {
+    flush,
+    add({ group, model, tasks }) {
+      const at = now();
+      const row = {
+        id: "t-" + group, name: threadName(tasks), task: tasks.find((task) => cleanNote(task?.note))?.note ?? null,
+        state: "working", model: model ?? null, startedAt: at, lastProgressAt: at, endedAt: null, pr: null, steps: [],
+      };
+      threads.push(row);
+      flush();
+      return {
+        progress() { row.lastProgressAt = now(); },
+        /** What the thread itself last said (`threadSteps.mjs`): its checklist, and whether it waits on a person. */
+        report({ steps, state }) {
+          if (row.endedAt !== null) return;
+          row.steps = steps;
+          row.state = state;
+        },
+        opened(pr) {
+          if (!pr || row.pr === pr) return;
+          row.pr = pr;
+          flush();
+        },
+        finish(result) {
+          row.endedAt = now();
+          if (result?.status !== "done") {
+            row.state = "failed";
+            row.reason = result?.reason ?? "error";
+          } else if (row.state !== "waiting") row.state = row.pr ? "review" : "done";
+          flush();
+          return row;
+        },
+      };
+    },
+  };
+}
+
+/**
+ * Every process now, by pid: parent, process group, CPU ticks, resident KiB, and the KiB only it holds (`own`, without
+ * the program files several processes share). A process that ends mid-read is skipped.
+ */
+export function processTable(proc = "/proc") {
+  const table = new Map();
+  let names;
+  try { names = readdirSync(proc); } catch { return table; }
+  for (const name of names) {
+    if (!/^\d+$/.test(name)) continue;
+    try {
+      const stat = readFileSync(join(proc, name, "stat"), "utf8");
+      // After the command name's closing parenthesis: state, ppid, pgrp, and utime and stime at 11 and 12.
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      const status = readFileSync(join(proc, name, "status"), "utf8");
+      const kib = (key) => { const match = new RegExp(`^${key}:\\s+(\\d+) kB`, "m").exec(status); return match ? Number(match[1]) : null; };
+      const rss = kib("VmRSS") ?? 0;
+      const anon = kib("RssAnon");
+      table.set(Number(name), {
+        ppid: Number(fields[1]), group: Number(fields[2]), ticks: (Number(fields[11]) || 0) + (Number(fields[12]) || 0),
+        rss, own: anon === null ? rss : anon + (kib("RssShmem") ?? 0),
+      });
+    } catch { /* the process ended */ }
+  }
+  return table;
+}
+
+/**
+ * A thread's processes: the one the pool started, everything under it, and everything in a process group it was seen
+ * using. Claude Code runs each command in a group of its own, so the first group alone misses every build; a command
+ * whose parent has died is still found by its group. `groups` is the thread's own set, kept between calls.
+ */
+export function threadProcesses(table, root, groups) {
+  const children = new Map();
+  for (const [pid, { ppid }] of table) children.set(ppid, [...(children.get(ppid) ?? []), pid]);
+  const found = new Set();
+  const visit = (pid) => {
+    if (found.has(pid) || !table.has(pid)) return;
+    found.add(pid);
+    groups.add(table.get(pid).group);
+    for (const child of children.get(pid) ?? []) visit(child);
+  };
+  groups.add(root);
+  visit(root);
+  const ours = table.get(process.pid)?.group;
+  groups.delete(ours);
+  // A process found by its group may have children in groups not seen yet, which `visit` adds; a Set iterates those too.
+  for (const group of groups) for (const [pid, each] of table) if (each.group === group) visit(pid);
+  groups.delete(ours);
+  // A group with nothing left in it is forgotten, so its number, used again by someone else, is never this thread's.
+  const live = new Set([...table.values()].map((each) => each.group));
+  for (const group of groups) if (!live.has(group)) groups.delete(group);
+  return found;
+}
+
+/** One reading of a thread's processes: resident and own memory in KiB, and whether they used real CPU since the last. */
+export function readThread(table, watch, root, at = Date.now()) {
+  let rss = 0, own = 0, used = 0;
+  const ticks = new Map();
+  for (const pid of threadProcesses(table, root, watch.groups)) {
+    const each = table.get(pid);
+    rss += each.rss;
+    own += each.own;
+    ticks.set(pid, each.ticks);
+    used += Math.max(0, each.ticks - (watch.ticks?.get(pid) ?? 0));
+  }
+  const seconds = watch.at === undefined ? 0 : (at - watch.at) / 1000;
+  const busy = seconds > 0 && used >= BUSY_SHARE * seconds * TICKS_PER_SECOND;
+  watch.ticks = ticks;
+  watch.at = at;
+  return { rss, own, busy };
+}
+
+/** Shells and wrappers that only carry another command. */
+const CARRIERS = new Set(["bash", "sh", "dash", "env", "timeout", "nice", "sudo", "heavy-lock.sh"]);
+
+/** A process's command in a few words, "tsc --noEmit", or null for a shell that only carries another command. */
+export function commandWords(argv) {
+  const rest = argv.filter(Boolean);
+  const base = (word) => word.split("/").pop();
+  if (/^node(js|22)?$/.test(base(rest[0] ?? ""))) {
+    const script = rest.findIndex((word, i) => i > 0 && !word.startsWith("-"));
+    // `node -e "..."` is named by its program only: the text after it is a whole script.
+    if (script < 0 || rest.slice(1, script).some((word) => /^(-e|-p|--eval|--print)$/.test(word))) return "node script";
+    rest.splice(0, script);
+  }
+  if (!rest.length) return null;
+  if (CARRIERS.has(base(rest[0])) && !/^[^-].*\.sh$/.test(rest[1] ?? "")) return null;
+  const words = [base(rest[0]).replace(/\.[cm]?js$/, ""), ...rest.slice(1, 6)].join(" ").replace(/\s+/g, " ");
+  return words.length > 100 ? words.slice(0, 100) + "..." : words;
+}
+
+/**
+ * What a thread was running, for the coordinator that has to start it again: its largest process, and the command the
+ * thread started that process with. Null when only its own session is left to name. The caller scrubs it.
+ */
+export function heaviestOf(table, root, groups, proc = "/proc") {
+  const argv = (pid) => { try { return readFileSync(join(proc, String(pid), "cmdline"), "utf8").split("\0"); } catch { return []; } };
+  const pids = [...threadProcesses(table, root, groups)].filter((pid) => table.has(pid)).sort((a, b) => table.get(b).own - table.get(a).own);
+  // The session is what the pool started, or that shell's one child; every command it runs is in a group of its own.
+  const session = table.get(root)?.group;
+  const top = pids.find((pid) => table.get(pid).group !== session);
+  if (top === undefined) return null;
+  const process_ = commandWords(argv(top)) ?? "a shell";
+  let command = process_;
+  for (let pid = top, i = 0; i < 64 && table.has(pid) && table.get(pid).group !== session; pid = table.get(pid).ppid, i++) command = commandWords(argv(pid)) ?? command;
+  return { command, process: process_, mib: Math.round(table.get(top).own / 1024) };
+}
+
+/** Kills every process of a thread, builds included. */
+export function killThread(root, groups) {
+  const signal = (pid) => { try { process.kill(pid, "SIGKILL"); } catch { /* already gone, or another user's */ } };
+  // Read before the first kill: a command whose parent is gone can no longer be found from it.
+  const pids = Number.isSafeInteger(root) ? threadProcesses(processTable(), root, groups) : [];
+  signal(-root);
+  for (const pid of pids) signal(pid);
+}
+
+/** The box keeps this much for itself, and this much for the coordinator (`heavy-lock.sh` RESERVE and LIGHT_MIB). */
+const KEPT_MIB = 1024 + 512;
+/**
+ * The most one thread may hold. This repository's app typecheck alone peaks at 4.4 GiB in a fresh checkout and its
+ * session at 0.5 GiB, so 4 GiB stopped builders doing ordinary work (Anvil and Forge, 2026-12-24).
+ */
+export const THREAD_MEMORY_MIB = 6144;
+
+/**
+ * The most memory one thread may hold, in MiB, or 0 for no limit: 6 GiB, or on a small box what is left beside the
+ * coordinator. HELPER_MEMORY_LIMIT=0 turns it off. Antigravity threads run as another user the pool can't stop, so
+ * they have none; the kernel still picks them before the coordinator (`preferForOom`).
+ */
+export function threadMemoryLimit(env = process.env, { meminfo = "/proc/meminfo", cgroup = "/sys/fs/cgroup/memory.max" } = {}) {
+  if (env.HELPER_MEMORY_LIMIT === "0" || env.HELPER_HARNESS === "antigravity") return 0;
+  const read = (file) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
+  const total = Number(/^MemTotal:\s+(\d+) kB/m.exec(read(meminfo))?.[1] ?? 0) / 1024;
+  const max = /^\d{1,15}$/.test(read(cgroup).trim()) ? Number(read(cgroup)) / 1048576 : 0;
+  const fixed = /^\d+$/.test(env.BOX_MEMORY_MIB ?? "") ? Number(env.BOX_MEMORY_MIB) : 0;
+  const box = fixed || Math.min(...[total, max].filter((mib) => mib > 0), Infinity);
+  return Math.floor(Math.max(1024, Math.min(THREAD_MEMORY_MIB, box - KEPT_MIB)));
+}
+
+/** When the box runs out all at once, the kernel ends a thread's process, never the coordinator. Children inherit it. */
+export function preferForOom(pid, proc = "/proc") {
+  try { writeFileSync(join(proc, String(pid), "oom_score_adj"), "500"); } catch { /* the limit still holds */ }
+}

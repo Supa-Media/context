@@ -36,6 +36,7 @@ import {
   baseName,
   describeMoveProblem,
   describeNameProblem,
+  displayName,
   isMarkdown,
   moveTargetFor,
 } from "./paths";
@@ -95,7 +96,7 @@ export function contextDropTarget(slug: string, currentSlug: string | null): Dro
  * Whether this drop can happen, and exactly what it would do.
  *
  * All-or-nothing across `source.paths`. A multi-select drag where one path
- * collides refuses the **whole** drop and names the offending path, rather
+ * cannot go refuses the **whole** drop and names the note, rather
  * than moving the four that fit and leaving the fifth behind: a partially
  * applied move is the thing somebody spends an afternoon undoing, and it is
  * indistinguishable afterwards from a move they made on purpose.
@@ -158,13 +159,12 @@ export function canDrop(
    * Names already in the destination, grown as the plan is built. Two dragged
    * rows called `notes.md` land in the same folder: the second copy has to see
    * the first one's chosen name or both would be planned as `notes copy.md`,
-   * and the second move has to be refused rather than silently overwrite.
+   * and the second move has to take a name of its own rather than overwrite.
    *
    * An unloaded destination (a collapsed folder nobody has expanded) yields an
-   * empty set, so a collision there is invisible to this layer and the server
-   * answers `DESTINATION_EXISTS`. That is the honest degradation: refusing
-   * every drop onto a folder that has not been fetched would be worse, and
-   * pretending the set is complete would be a lie.
+   * empty set, so a collision there is invisible to this layer; the server
+   * answers `DESTINATION_EXISTS` and the move tries the next name then
+   * (`moveToFreeName`).
    */
   const taken = new Set(namesIn(listings, destination));
   const moves: { from: string; to: string }[] = [];
@@ -177,27 +177,27 @@ export function canDrop(
        * into its own folder, which is a duplicate and perfectly legal.
        */
       const plan = planPaste(put("copy", from), destination, taken);
-      if (!plan.ok) return { ok: false, reason: `${from}: ${plan.reason}` };
+      if (!plan.ok) return { ok: false, reason: about(from, plan.reason) };
       taken.add(baseName(plan.to));
       moves.push({ from: plan.from, to: plan.to });
       continue;
     }
 
-    /**
-     * The move branch is `describeMoveProblem`, which is the same asymmetry
-     * `planPaste`'s cut branch encodes and must stay consistent with it: a
-     * **copy** onto a collision renames itself, a **move** onto a collision is
-     * refused. A move that quietly renamed itself out of a collision did
-     * something other than what was asked, and the original is already gone.
-     */
-    const problem = describeMoveProblem(from, destination, taken);
-    if (problem !== null) return { ok: false, reason: `${from}: ${problem}` };
-    const to = moveTargetFor(from, destination);
+    // A move onto a taken name takes the next free one, `plan-2.md`, where a
+    // copy says "copy": both notes are kept and nobody renames one first.
+    const problem = describeMoveProblem(from, destination);
+    if (problem !== null) return { ok: false, reason: about(from, problem) };
+    const to = moveTargetFor(from, destination, taken);
     taken.add(baseName(to));
     moves.push({ from, to });
   }
 
   return { ok: true, action: copying ? "copy" : "move", moves };
+}
+
+/** Which of several it is about, by the name the tree shows and never its path. */
+function about(from: string, reason: string): string {
+  return `${displayName(baseName(from))}: ${reason}`;
 }
 
 /**

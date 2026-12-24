@@ -77,11 +77,11 @@ describe("a signed note link's tags", () => {
     expect(await html(LINK)).toContain('<meta property="og:title" content="A note in Context">');
   });
 
-  it("keep the product picture for a name the card cannot draw", async () => {
+  it("carry no picture for a name the card cannot draw", async () => {
     preview = () => Response.json({ title: "1 Timothy 1", description: "", card: false });
     const page = await html(LINK);
     expect(page).toContain('<meta property="og:title" content="1 Timothy 1">');
-    expect(page).toContain("/og/card.png");
+    expect(page).not.toContain("og:image");
     expect(asked.some((call) => call.path === "/note/card")).toBe(false);
   });
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Modal, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { castActors, setCastPace, splitWebsiteCast, type CastPaceName } from "@context/shared";
 import type { PresenceMember } from "../console/presence/protocol";
+import { BackButton } from "../design/components/BackButton";
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
@@ -143,20 +144,7 @@ export function CastStudio({
       <View ref={ground} style={styles.ground} tabIndex={-1} testID="cast-studio">
         <View style={styles.top}>
           <View style={styles.topSide}>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Back to note"
-              style={styles.back}
-              testID="studio-back"
-            >
-              <Icon name="chevronLeft" size={16} />
-              {fullHeader ? (
-                <Text variant="rowSub" style={styles.muted}>
-                  Back to note
-                </Text>
-              ) : null}
-            </Pressable>
+            <BackButton to="Note" onPress={onClose} label="Back to note" bare={!fullHeader} testID="studio-back" />
             <View style={styles.titleBox}>
               <Text variant="rowTitle" numberOfLines={1}>
                 {title}
@@ -269,7 +257,6 @@ const makeStyles = (colors: Colors) =>
     topEnd: { justifyContent: "flex-end", gap: space.x2 },
     // Only "more" and Record: they keep their size and the title takes the rest.
     topEndNarrow: { flex: 0, flexShrink: 0 },
-    back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, minWidth: 44, paddingRight: space.x2 },
     titleBox: { minWidth: 0, flexShrink: 1 },
     muted: { color: colors.muted },
     sounds: { alignSelf: "center" },
@@ -277,5 +264,5 @@ const makeStyles = (colors: Colors) =>
     frameGlyphOn: { borderColor: colors.text },
     recordDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.crit },
     body: { flex: 1, flexDirection: "row", minHeight: 0 },
-    main: { flex: 1, minWidth: 0, paddingTop: space.x5, paddingHorizontal: space.x5, backgroundColor: colors.chromeSurface },
+    main: { flex: 1, minWidth: 0, paddingTop: space.x5, paddingHorizontal: space.x5, backgroundColor: colors.cardSurface },
   });

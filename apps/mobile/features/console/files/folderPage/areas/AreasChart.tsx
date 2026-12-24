@@ -257,7 +257,6 @@ function PhoneTree({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string
 
 /** The ⋯ in a box's corner: faint until the box is hovered, always shown on a phone. */
 function More({ seat, ctx, shown, onHover, style }: { seat: Seat; ctx: Ctx; shown: boolean; onHover: () => void; style: object }) {
-  const colors = useColors();
   return (
     <Pressable
       onPress={(event: GestureResponderEvent) => ctx.onMenu(seat, pointOf(event))}
@@ -266,7 +265,7 @@ function More({ seat, ctx, shown, onHover, style }: { seat: Seat; ctx: Ctx; show
       hitSlop={8}
       style={[style, { opacity: shown || ctx.compact ? 1 : 0.45 }]}
     >
-      <Icon name="more" size={14} color={colors.muted} />
+      <Icon name="more" size={14} />
     </Pressable>
   );
 }
@@ -279,7 +278,6 @@ function ownerLine(seat: Seat, ctx: Ctx): string {
 /** The open folder's box: its name, who holds it, its metric and how many areas it has. Pressing it opens the seat options. */
 function RootBox({ node, title, ctx }: { node: AreaNode; title: string; ctx: Ctx }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { seat } = node;
   const headline = headlineOf(seat, ctx.readingOf(seat));
   const reachText = seat.owner === null ? "" : ctx.reach(seat.owner);
@@ -300,7 +298,7 @@ function RootBox({ node, title, ctx }: { node: AreaNode; title: string; ctx: Ctx
           <Text variant="rowTitle" numberOfLines={1} style={styles.rootName}>
             {title}
           </Text>
-          <Icon name="more" size={14} color={colors.muted} />
+          <Icon name="more" size={14} />
         </View>
         <View style={styles.ownerRow} accessibilityHint={reachText === "" ? undefined : reachText} {...hoverTitle(reachText)}>
           <OwnerFace face={ctx.faceOf(seat.owner)} size={16} />
@@ -339,7 +337,6 @@ function SeatMail({ seat }: { seat: Seat }) {
 /** An area's box: name and holder, its metric, and a foot. Unowned, a dashed box offering Assign owner. */
 function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ctx: Ctx; fold?: { open: boolean; toggle: () => void } }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [hovered, setHovered] = useState(false);
   const { seat } = node;
   const title = areaTitle(seat.name);
@@ -386,7 +383,7 @@ function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ct
           <Text variant="treeMeta" numberOfLines={1} style={[styles.small, styles.foldText]}>
             {insideWords(node.areas.length)}
           </Text>
-          <Icon name={fold.open ? "chevronUp" : "chevronDown"} size={12} color={colors.muted} />
+          <Icon name={fold.open ? "chevronUp" : "chevronDown"} size={12} />
         </Pressable>
       )}
       <More seat={seat} ctx={ctx} shown={hovered} onHover={() => setHovered(true)} style={styles.more} />
@@ -399,7 +396,7 @@ function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ct
           style={[styles.addSub, { opacity: hovered ? 1 : 0 }]}
           testID={`area-add-sub-${seat.folder}`}
         >
-          <Icon name="plus" size={12} color={colors.muted} />
+          <Icon name="plus" size={12} />
         </Pressable>
       )}
     </View>
@@ -526,7 +523,7 @@ function SubBox({ node, ctx, fold }: { node: AreaNode; ctx: Ctx; fold?: { open: 
           <Text variant="treeMeta" numberOfLines={1} style={[styles.small, styles.foldText]}>
             {insideWords(node.areas.length)}
           </Text>
-          <Icon name={fold.open ? "chevronUp" : "chevronDown"} size={12} color={colors.muted} />
+          <Icon name={fold.open ? "chevronUp" : "chevronDown"} size={12} />
         </Pressable>
       )}
       <More seat={seat} ctx={ctx} shown={hovered} onHover={() => setHovered(true)} style={styles.subMore} />
@@ -561,7 +558,7 @@ function AddLine({ label, onPress }: { label: string; onPress: () => void }) {
   const colors = useColors();
   return (
     <Pressable onPress={onPress} role="button" style={styles.addLine} testID="area-add">
-      <Icon name="plus" size={12} color={colors.accentText} />
+      <Icon name="plus" size={12} />
       <Text variant="tree" style={{ color: colors.noteLink }}>
         {label}
       </Text>
@@ -599,14 +596,14 @@ const makeStyles = (colors: Colors) =>
     spineOn: { bottom: 0 },
     elbow: { position: "absolute", left: -10, top: 25, width: 10, height: LINE, backgroundColor: colors.lineStrong },
 
-    rootBox: { borderRadius: radii.card, backgroundColor: colors.cardSurface, borderWidth: 1, borderColor: colors.line, paddingVertical: 10, paddingHorizontal: 12, gap: 6, minWidth: 240 },
+    rootBox: { borderRadius: radii.card, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, paddingVertical: 10, paddingHorizontal: 12, gap: 6, minWidth: 240 },
     rootBoxPhone: { borderRadius: radii.tile, padding: 16 },
     rootTop: { flexDirection: "row", alignItems: "center", gap: 8 },
     rootName: { flexGrow: 1, flexShrink: 1, fontSize: areasType.value, lineHeight: 20, color: colors.text },
     rootOwner: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: 16, color: colors.text2 },
     ownerRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
 
-    box: { position: "relative", backgroundColor: colors.cardSurface, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, minWidth: 0 },
+    box: { position: "relative", backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, minWidth: 0 },
     boxPhone: { borderRadius: radii.tile },
     boxHover: { borderColor: colors.lineStrong },
     body: { paddingVertical: 10, paddingHorizontal: 12, gap: 8 },

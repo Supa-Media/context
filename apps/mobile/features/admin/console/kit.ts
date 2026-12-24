@@ -6,6 +6,7 @@
  * Everything a person or the database wrote goes through `esc`. A page never puts a value into
  * HTML any other way.
  */
+import { drawGraphs } from "./graph";
 import { IC } from "./icons";
 import { S, days, store } from "./state";
 import { face, pencil, status, type Tone } from "./marks";
@@ -106,12 +107,13 @@ export function spark(v: number[], _c = "c1", W = 90, H = 22) {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="overflow:visible;display:block" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
 }
 
-/** Chart text is drawn in viewBox units; this keeps it at 11px whatever width the chart ends up. */
+/** Chart text is drawn in viewBox units; this keeps it at 11px whatever width the chart ends up. Line graphs draw here too. */
 export function fitCharts(root: ParentNode) {
   root.querySelectorAll("svg.chart").forEach((s) => {
     const k = 640 / ((s as SVGElement).clientWidth || 640);
     s.querySelectorAll("text").forEach((t) => t.setAttribute("font-size", (11 * k).toFixed(1)));
   });
+  drawGraphs(root);
 }
 
 /** A person: their face (the grey person; never their initial), name, and the line under it (the artifact shows @handle, else email, else phone). */

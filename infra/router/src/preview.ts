@@ -26,8 +26,9 @@
  *
  * So the rule here is not "fetch less" — it is **fetch nothing**:
  *
- *   Every path that is not one of the handful of public marketing routes in
- *   PREVIEW_ROUTES below renders GENERIC_PREVIEW: one frozen object, one
+ *   Every path that is neither a public marketing route (PREVIEW_ROUTES) nor one
+ *   of the link shapes in `preview/linkCards.ts`, which each have one frozen
+ *   card for every token, renders GENERIC_PREVIEW: one frozen object, one
  *   constant string, byte for byte, whether the name in the URL belongs to a
  *   real workspace, a private one, or nothing at all.
  *
@@ -65,26 +66,24 @@ export {
   ORIGIN,
   SITE_NAME,
   OG_CARD_PATH,
-  CONNECT_SLACK_CARD_PATH,
-  GOOGLE_CONNECT_GUIDE_PATH,
   GENERIC_PREVIEW,
   normalisePath,
-  previewFor,
   escapeHtml,
   renderPreviewHtml,
   type PreviewMeta,
 } from "./preview/meta";
+
+export { GOOGLE_CONNECT_GUIDE_PATH, LINK_CARD_NAMES, linkCardFrom, previewFor, type LinkCardName } from "./preview/linkCards";
 
 export {
   SHARE_PREFIX,
   shareTokenFrom,
   previewForShare,
   SHARE_CARD_PREFIX,
-  shareCardPath,
-  cardSignature,
-  hashTitle,
   shareCardTokenFrom,
 } from "./preview/shareLinks";
+
+export { SHARE_CARDS, shareCardFrom, shareCardOf, type ShareCard } from "./preview/shareCards";
 
 export { consoleNoteFrom, noteLinkFrom, NOTE_LINK_PREVIEW, previewForNote, PRODUCT_MANDATED_PATHS } from "./preview/notes";
 

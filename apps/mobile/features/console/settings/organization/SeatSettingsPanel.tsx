@@ -13,10 +13,10 @@
 
 import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../../design/components/CloseButton";
 import { Button, PressRow } from "../../../design/components/Button";
-import { Icon } from "../../../design/components/Icon";
 import { TextField } from "../../../design/components/Input";
-import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { StatusWords } from "../../../design/components/StatusWords";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
@@ -131,7 +131,7 @@ export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill =
           </Text>
           <Text variant="rowSub">{sub}</Text>
         </View>
-        <Button kind="icon" label="Close" onPress={onClose} icon={({ size, color }) => <Icon name="close" size={size} color={color} />} testID="seat-settings-close" />
+        <CloseButton onPress={onClose} testID="seat-settings-close" />
       </View>
       )}
       <ScrollView contentContainerStyle={[styles.body, bare && styles.bareBody]}>
@@ -191,7 +191,7 @@ export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill =
               <>
                 <View style={styles.row} role="radiogroup" aria-label="How it runs">
                   {RUN_MODES.map(({ mode, label }) => (
-                    <LoopChoice
+                    <SwipeChoice
                       key={mode}
                       radio
                       label={label}

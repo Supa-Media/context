@@ -37,7 +37,21 @@ export function objectFirstComments(options, { resolveHandles = null } = {}) {
       return null;
     }
   };
+  /** The accounts of the people named, `[{ handle, userId }]`, as the control plane knows them; [] where it can't say. */
+  const accountsOf = async (handles) => {
+    if (handles.length === 0 || typeof resolveHandles !== "function") return [];
+    try {
+      const asked = await resolveHandles(handles);
+      return (asked?.ok === true && Array.isArray(asked.resolved) ? asked.resolved : [])
+        .filter((entry) => entry?.grantee?.kind === "user" && typeof entry.grantee.id === "string")
+        .map((entry) => ({ handle: entry.handle, userId: entry.grantee.id }));
+    } catch (error) {
+      log("workspace_object_comments_failed", { workspaceId, action: "resolve", error: error?.name ?? "Error" });
+      return [];
+    }
+  };
   return {
+    accountsOf,
     /**
      * `{items, counts, subscriptions}` for `reader`, or null. `filter`: all | unread | mentions | subscribed.
      * `subscriptions`: the paths of the notes `reader` subscribed to and may open.
@@ -56,16 +70,8 @@ export function objectFirstComments(options, { resolveHandles = null } = {}) {
       let answer = await ask("check", { path, names });
       if (answer === null || answer.found !== true) return answer;
       const unknown = (answer.names ?? []).filter((each) => each.kind === "person" && each.ok !== true).map((each) => each.name);
-      if (unknown.length === 0 || typeof resolveHandles !== "function") return answer;
-      try {
-        const asked = await resolveHandles(unknown);
-        const resolved = (asked?.ok === true && Array.isArray(asked.resolved) ? asked.resolved : [])
-          .filter((entry) => entry?.grantee?.kind === "user" && typeof entry.grantee.id === "string")
-          .map((entry) => ({ handle: entry.handle, userId: entry.grantee.id }));
-        if (resolved.length > 0) answer = (await ask("check", { path, names, resolved })) ?? answer;
-      } catch (error) {
-        log("workspace_object_comments_failed", { workspaceId, action: "resolve", error: error?.name ?? "Error" });
-      }
+      const resolved = await accountsOf(unknown);
+      if (resolved.length > 0) answer = (await ask("check", { path, names, resolved })) ?? answer;
       return answer;
     },
     /** Subscribe, Unsubscribe, Mute or clear for `reader`: `{found, ok}`, or null. */
@@ -75,6 +81,13 @@ export function objectFirstComments(options, { resolveHandles = null } = {}) {
     /** `reader` replied or resolved in `path` (one thread, or every thread with none): `{found, answered}`, or null. */
     async answer(who, path, thread = null) {
       return await ask("answer", { reader: who, path, ...(thread ? { thread } : {}) });
+    },
+    /**
+     * The bot `who` is bound as looked at a comment, up to the one written `at`, and has nothing to say to it:
+     * `{found, answered}`, or null. `answered` is 0 for a person's comment, which only a reply settles.
+     */
+    async settle(who, path, thread, at) {
+      return await ask("answer", { reader: who, path, thread, settledAt: at });
     },
     /**
      * Who made the mocks of the note at `path`, from the gateway's own save (`tools/notes/mockMaker.js`): `fences`

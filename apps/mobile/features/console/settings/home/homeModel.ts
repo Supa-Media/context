@@ -17,17 +17,16 @@
  *
  * ## Everything above the Workspace section follows you
  *
- * Text Tex, Account, Tex and AI apps are this person's, the same in every
+ * Account, Tex and AI apps are this person's, the same in every
  * workspace. The Workspace section is headed by its picker, and every row in
  * it belongs to the workspace picked there (Dev2, 2026-11-12: "no way to
  * switch workspaces or see how settings affect different workspaces").
  *
- * ## The Tex rows come from one list
+ * ## Pages reached from another page
  *
- * `TEX_SETTINGS` (`packages/shared/src/texContract/texSettings.cjs`) is the list Tex reads
- * when somebody texts it a change. Its `via: "setting"` rows are the switches
- * on "Check-ins, quiet hours and more" (`panels/TexHabits.tsx`), which write
- * the same notes a text does; a test holds the two lists equal.
+ * Meetings, Built-in folders and Custom emoji are rows on General, and
+ * Messages backup is a row on Tex's page (`folded` in `sections.ts`; the
+ * settings board, approved by the owner, 2026-12-22), so the home stays short.
  *
  * ## Titles are the pages' own names
  *
@@ -36,43 +35,37 @@
  * "Settings → People & sharing", and the row is where that path has to land.
  */
 
-import type { IconName } from "../../../design/components/Icon";
+import type { SettingsIconName } from "../rows/settingsDrawings";
 import { atName } from "../../format";
-import { selectedContext, type ConsoleData } from "../../types";
+import { selectedContext, type ConsoleContext, type ConsoleData } from "../../types";
 import { settingsPreview } from "../previews";
-import type { SettingsSectionKey, SettingsSectionSpec } from "../sections";
-
-/** A lettermark tile's ground, named for the brand's swatches. */
-export type TileTone = "peach" | "sage" | "butter" | "lilac" | "sky" | "tint";
+import { isFoldedSection, type SettingsSectionKey, type SettingsSectionSpec } from "../sections";
 
 /** What the row's one control does. */
 export type HomeAction =
-  /** Opens that section's page; `link` draws it as a blue text link, not a box. */
-  | { kind: "open"; key: SettingsSectionKey; label: string; danger?: boolean; link?: boolean }
-  /** Copies `text`; the button is the copy glyph. */
+  /** Opens that section's page. */
+  | { kind: "open"; key: SettingsSectionKey; label: string }
+  /** Copies `text`. */
   | { kind: "copy"; text: string }
   /** The look picker, in place. */
   | { kind: "appearance" }
   /** The whole workspace as folders. */
   | { kind: "download" }
-  | { kind: "signOut" }
-  /** Nothing to press: the row states a fact. */
-  | { kind: "none" };
+  | { kind: "signOut" };
 
 export interface HomeRow {
   id: string;
   title: string;
   /** One line under the title; `null` draws the title alone. */
   line: string | null;
-  icon?: IconName;
-  /** A lettermark in place of the icon, for a thing rather than a setting. */
-  tile?: { letter: string; tone: TileTone; round?: boolean };
+  icon: SettingsIconName;
   action: HomeAction;
 }
 
 export interface HomeSection {
   id: string;
-  title: string;
+  /** Absent on the last section, whose one row says it all. */
+  title?: string;
   /**
    * Whom the section's settings reach: every workspace this person has, or
    * only the one picked at the top of the page (Dev2, 2026-11-12: "no way to
@@ -90,6 +83,10 @@ export interface HomeInputs {
   texLine?: string | null;
   /** Plan and Website, which read subscriptions (`LiveRowValueSource`). */
   live?: { premium?: string | null; website?: string | null };
+  /** This person's quiet hours, as they said them to Tex; `null` when unread or off. */
+  quietHours?: string | null;
+  /** The crash and usage switches in a word: "On", "Off" or "Some on". */
+  reports?: string | null;
   canSignOut: boolean;
 }
 
@@ -99,16 +96,14 @@ export interface HomeInputs {
  * `line` is the fallback when the context has no value to state; a value from
  * `settingsPreview` wins, because "3 people" answers more than a description.
  */
-const OPEN_ROWS: Record<SettingsSectionKey, { title: string; line: string; action: string; icon: IconName; link?: true }> = {
+const OPEN_ROWS: Record<SettingsSectionKey, { title: string; line: string; action: string; icon: SettingsIconName }> = {
   profile: { title: "Profile", line: "", action: "Change", icon: "person" },
-  tex: { title: "How Tex talks", line: "", action: "Change", icon: "chat" },
-  texApps: { title: "Apps Tex uses", line: "", action: "Manage", icon: "link" },
-  texHabits: { title: "Check-ins, quiet hours and more", line: "", action: "Change", icon: "sparkle" },
-  messages: { title: "Messages backup", line: "", action: "Open ›", icon: "phone", link: true },
-  invitations: { title: "Invitations", line: "", action: "Open", icon: "mailOpen" },
+  tex: { title: "Voice and check-ins", line: "", action: "Change", icon: "chat" },
+  messages: { title: "Messages backup", line: "", action: "Manage", icon: "phone" },
+  invitations: { title: "Invitations", line: "", action: "View", icon: "mail" },
   feedback: { title: "Crash and usage reports", line: "", action: "Change", icon: "bug" },
-  spelling: { title: "Writing", line: "Markdown, spelling", action: "Open ›", icon: "pencil", link: true },
-  organization: { title: "Organization", line: "Positions, areas, and project approvals", action: "Open", icon: "folder" },
+  spelling: { title: "Writing", line: "Markdown, spelling", action: "Change", icon: "pencil" },
+  organization: { title: "Organization", line: "Positions and areas", action: "Open", icon: "grid" },
   workspace: { title: "General", line: "", action: "Change", icon: "home" },
   sharing: { title: "People & sharing", line: "", action: "Manage", icon: "people" },
   integrations: { title: "Connected apps", line: "", action: "Manage", icon: "grid" },
@@ -135,7 +130,7 @@ function openRow(key: SettingsSectionKey, data: ConsoleData, live: HomeInputs["l
     title: spec.title,
     line: value ?? (spec.line === "" ? null : spec.line),
     icon: spec.icon,
-    action: { kind: "open", key, label: spec.action, ...(spec.link === true ? { link: true } : {}) },
+    action: { kind: "open", key, label: spec.action },
   };
 }
 
@@ -147,32 +142,27 @@ function integrationsLine(data: ConsoleData): string | null {
   return count === "1" ? "1 app" : `${count} apps`;
 }
 
-export function settingsHome({ data, sections, texLine = null, live, canSignOut }: HomeInputs): HomeSection[] {
-  const has = (key: SettingsSectionKey) => sections.some((entry) => entry.key === key);
+export function settingsHome({ data, sections, texLine = null, live, quietHours = null, reports = null, canSignOut }: HomeInputs): HomeSection[] {
+  const has = (key: SettingsSectionKey) => sections.some((entry) => entry.key === key && !isFoldedSection(entry));
   const open = (key: SettingsSectionKey) => openRow(key, data, live);
   const pick = (keys: readonly SettingsSectionKey[]) => keys.filter(has).map(open);
   const current = selectedContext(data);
+  const personal = data.contexts.find((context) => context.kind === "personal" && context.role === "owner");
   const out: HomeSection[] = [];
 
-  /* Text Tex: the ways in, each one copied rather than opened. */
-  const ways: HomeRow[] = [];
-  if (texLine !== null && texLine !== "") {
-    ways.push({ id: "tex-line", title: "Messages", line: readableLine(texLine), icon: "chat", action: { kind: "copy", text: texLine } });
-  }
-  if (ways.length > 0) out.push({ id: "reach", title: "Text Tex", scope: "everywhere", rows: ways });
-
   /* Account: you, everywhere. */
-  const account: HomeRow[] = [];
-  if (has("profile")) {
-    account.push({ id: "profile", title: "Name", line: data.viewer.name, icon: "person", action: { kind: "open", key: "profile", label: "Change" } });
-  }
+  const account: HomeRow[] = pick(["profile"]).map((row) => ({ ...row, line: profileLine(data.viewer.name, personal) }));
   account.push({ id: "appearance", title: "Appearance", line: null, icon: "sun", action: { kind: "appearance" } });
   account.push(...pick(["invitations", "spelling"]));
   out.push({ id: "account", title: "Account", scope: "everywhere", rows: account });
 
-  /* Tex: what it does for you, everywhere. Check-ins, quiet hours and the rest of what Tex changes by text have switches too. */
-  const tex = pick(["tex", "texHabits", "texApps", "messages"]);
-  out.push({ id: "tex", title: "Tex", scope: "everywhere", rows: tex });
+  /* Tex: his number to copy, and one page for everything he does for you. */
+  const tex: HomeRow[] = [];
+  if (texLine !== null && texLine !== "") {
+    tex.push({ id: "tex-line", title: "Phone number", line: readableLine(texLine), icon: "phone", action: { kind: "copy", text: texLine } });
+  }
+  tex.push(...pick(["tex"]).map((row) => ({ ...row, line: quietHours === null || quietHours === "" ? null : `Quiet ${quietHours}` })));
+  if (tex.length > 0) out.push({ id: "tex", title: "Tex", scope: "everywhere", rows: tex });
 
   /* AI apps: one connection reaches every workspace this person is in. */
   if (has("integrations")) out.push({ id: "ai", title: "AI apps", scope: "everywhere", rows: pick(["integrations"]) });
@@ -180,10 +170,7 @@ export function settingsHome({ data, sections, texLine = null, live, canSignOut 
   /* The workspace picked at the head of this section; everything in it is that workspace's own. */
   if (current !== null) {
     const general = pick(["workspace"]).map((row) => ({ ...row, line: current.displayName || atName(current.slug) }));
-    const rows = [
-      ...general,
-      ...pick(["sharing", "organization", "website", "premium", "storage", "meetings", "folders", "emoji", "plugins", "activity"]),
-    ];
+    const rows = [...general, ...pick(["sharing", "organization", "website", "premium", "storage", "plugins", "activity"])];
     /* Leaving is never more than one press (non-negotiable #1), and it is this workspace's. */
     rows.push({
       id: "download",
@@ -196,22 +183,28 @@ export function settingsHome({ data, sections, texLine = null, live, canSignOut 
   }
 
   /* Data controls. */
-  if (has("feedback")) out.push({ id: "privacy", title: "Data controls", scope: "everywhere", rows: pick(["feedback"]) });
+  if (has("feedback")) {
+    out.push({ id: "privacy", title: "Data controls", scope: "everywhere", rows: pick(["feedback"]).map((row) => ({ ...row, line: reports })) });
+  }
 
-  /* Account management: signing out and leaving for good. */
-  const yours: HomeRow[] = [];
-  if (canSignOut) yours.push({ id: "sign-out", title: "Sign out", line: "This device", action: { kind: "signOut" } });
-  if (has("profile") && data.deleteAccount !== undefined) {
-    yours.push({
-      id: "delete-account",
-      title: "Delete account",
-      line: "Deletes your account and personal workspace",
-      action: { kind: "open", key: "profile", label: "Delete", danger: true },
+  /* Signing out, last. Deleting the account is on Profile, where the account is. */
+  if (canSignOut) {
+    out.push({
+      id: "sign-out",
+      scope: "everywhere",
+      rows: [{ id: "sign-out", title: "Sign out", line: "This device", icon: "out", action: { kind: "signOut" } }],
     });
   }
-  if (yours.length > 0) out.push({ id: "data", title: "Account management", scope: "everywhere", rows: yours });
 
   return out;
+}
+
+/** "Ada Lovelace · @ada": who you are, once each. */
+function profileLine(name: string, personal: ConsoleContext | undefined): string {
+  if (personal === undefined) return name;
+  const handle = atName(personal.slug);
+  const shown = personal.displayName?.trim() || name;
+  return shown === handle || shown === personal.slug ? handle : `${shown} · ${handle}`;
 }
 
 /** "+15555550177" as people write it; anything else as given. */

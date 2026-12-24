@@ -20,6 +20,7 @@ jest.mock("../features/console/files/data/DataFolderPage", () => ({ DataFolderPa
 jest.mock("../features/console/files/ShareDialog", () => ({ ShareDialog: function ShareDialog() {} }));
 jest.mock("../features/console/files/ConflictResolver", () => ({ ConflictResolver: function ConflictResolver() {} }));
 jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: function MeetingsTab() {} }));
+jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
 
 import * as AdminPaneEntry from "../features/admin/AdminPaneEntry";
 import * as AdminPaneModule from "../features/admin/AdminPane";
@@ -44,6 +45,8 @@ import * as ConflictResolverEntry from "../features/console/files/ConflictResolv
 import * as ConflictResolverModule from "../features/console/files/ConflictResolver";
 import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
 import * as MeetingsTabModule from "../features/console/aside/MeetingsTab";
+import * as TexChatTabEntry from "../features/tex/chat/TexChatTabEntry";
+import * as TexChatTabModule from "../features/tex/chat/TexChatTab";
 
 describe("code split entries with the flag off", () => {
   it("leaves the flag off by default", () => {
@@ -89,6 +92,7 @@ describe("code split entries with the flag off", () => {
 
   it("hands the aside the same Meetings tab as before", () => {
     expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingsTabModule.MeetingsTab);
+    expect(TexChatTabEntry.TexChatTab).toBe(TexChatTabModule.TexChatTab);
   });
 
   it("hands note views the same conflict view as before", () => {

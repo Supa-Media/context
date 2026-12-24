@@ -9,7 +9,7 @@
 
 import botTranscript from "../../../packages/shared/src/botTranscript.cjs";
 
-const { cleanEvents } = botTranscript;
+const { cleanEvents, scrubSecrets } = botTranscript;
 
 export const RUN_OUTPUT = "/tmp/botrun/out.jsonl";
 
@@ -41,6 +41,7 @@ export function readerOf(harness) {
   return [
     "const __name = (target) => target;",
     `const read = ${reader.toString()};`,
+    `const scrub = ${scrubSecrets.toString()};`,
     'let s = "";',
     'process.stdin.setEncoding("utf8");',
     'process.stdin.on("data", (d) => { s += d; }).on("end", () => {',
@@ -49,7 +50,7 @@ export function readerOf(harness) {
     // Cut to what the gateway keeps here, inside the box, so a long run's answer never outgrows the exec output.
     "    const kept = [];",
     "    let size = 2;",
-    "    for (const event of read(s)) {",
+    "    for (const event of read(s, scrub)) {",
     "      size += JSON.stringify(event).length + 1;",
     `      if (size > ${MAX_EVENTS_CHARS}) break;`,
     "      kept.push(event);",

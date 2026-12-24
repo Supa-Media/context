@@ -10,11 +10,9 @@
  *     return in `PluginsPanel` used to end the panel — a member got "only an
  *     owner can read this", a bucket with no `.obsidian/` got "no plugins" —
  *     while the context was running four plugins the whole time.
- *  2. **A switch says what it costs before it is pressed.** `switchConsequence`
- *     prints in both states, and its words come from the gateway's own
- *     catalogue, so the promise on screen and the behaviour of the tool gate
- *     cannot drift apart.
- *  3. **A reader who cannot change anything is told so, and shown no control.**
+ *  2. **A row is a name and its switch.** The state is on the switch, and the
+ *     group's heading counts both halves (settings board, 2026-12-22).
+ *  3. **A reader who cannot change anything reads On or Off, and is shown no control.**
  *     Not a disabled button: a greyed switch invites somebody to go looking for
  *     the permission that enables it, and the answer is "ask an owner".
  */
@@ -27,14 +25,7 @@ import { PluginsPanel } from "../features/console/settings/panels/PluginsPanel";
 import type { ManagedInstallsView } from "../features/console/plugins/managedInstalls";
 import {
   contextCountLabel,
-  contextEmptyNote,
-  filterContextPlugins,
-  manageBlocker,
-  matchesVaultQuery,
   settingsErrorNote,
-  showsContext,
-  showsObsidian,
-  switchConsequence,
   switchLabel,
   type ContextPlugin,
   type ContextPluginsView,
@@ -114,8 +105,8 @@ function ready(over: Partial<Extract<ContextPluginsView, { state: "ready" }>> = 
   };
 }
 
-function card(view: ContextPluginsView, query = ""): HTMLElement {
-  return mount(createElement(ContextPluginsCard, { view, query }));
+function card(view: ContextPluginsView): HTMLElement {
+  return mount(createElement(ContextPluginsCard, { view }));
 }
 
 function controlLabels(container: HTMLElement): string[] {
@@ -126,15 +117,8 @@ function controlLabels(container: HTMLElement): string[] {
 
 describe("the wording, without mounting anything", () => {
   test("the count says both halves once anything is off", () => {
-    expect(contextCountLabel([FORMS, MEETINGS, DRAWINGS])).toBe("2 on · 1 off");
+    expect(contextCountLabel([FORMS, MEETINGS, DRAWINGS])).toBe("2 on, 1 off");
     expect(contextCountLabel([FORMS, DRAWINGS])).toBe("2 on");
-  });
-
-  test("the consequence is printed for both states, worded for the one it is in", () => {
-    expect(switchConsequence(FORMS)).toContain("If you turn this off");
-    expect(switchConsequence(FORMS)).toContain(FORMS.offMeans);
-    expect(switchConsequence(MEETINGS)).toContain("Off.");
-    expect(switchConsequence(MEETINGS)).toContain(MEETINGS.offMeans);
   });
 
   test("the button says what pressing it does, never what the state is", () => {
@@ -145,34 +129,6 @@ describe("the wording, without mounting anything", () => {
     expect(switchLabel(MEETINGS)).toBe("Turn on");
   });
 
-  test("the box matches a tool name, not only a title", () => {
-    // Somebody who read `submit_form` in an agent's output and wants to know
-    // where it came from types that, not "Markdown forms".
-    expect(filterContextPlugins([FORMS, MEETINGS], "submit_form")).toEqual([FORMS]);
-    expect(filterContextPlugins([FORMS, MEETINGS], "meet")).toEqual([MEETINGS]);
-    expect(filterContextPlugins([FORMS, MEETINGS], "context-forms")).toEqual([FORMS]);
-    expect(filterContextPlugins([FORMS, MEETINGS], "")).toHaveLength(2);
-  });
-
-  test("and the same box narrows the vault's list", () => {
-    const vault = { id: "obsidian-git", name: "Obsidian Git", author: "Vinzent" };
-    expect(matchesVaultQuery(vault, "git")).toBe(true);
-    expect(matchesVaultQuery(vault, "vinzent")).toBe(true);
-    expect(matchesVaultQuery(vault, "forms")).toBe(false);
-    expect(matchesVaultQuery(vault, "  ")).toBe(true);
-  });
-
-  test("the filter shows one half, the other, or both", () => {
-    expect([showsContext("all"), showsObsidian("all")]).toEqual([true, true]);
-    expect([showsContext("context"), showsObsidian("context")]).toEqual([true, false]);
-    expect([showsContext("obsidian"), showsObsidian("obsidian")]).toEqual([false, true]);
-  });
-
-  test("an empty list says which kind of empty it is", () => {
-    expect(contextEmptyNote("")).not.toContain('""');
-    expect(contextEmptyNote("templater")).toContain("templater");
-  });
-
   test("an unreadable settings file is named, and says nothing was changed", () => {
     expect(settingsErrorNote(null)).toBeNull();
     const note = settingsErrorNote("not valid JSON") ?? "";
@@ -180,41 +136,29 @@ describe("the wording, without mounting anything", () => {
     expect(note).toContain("default");
     expect(note).toContain("Nothing was changed");
   });
-
-  test("a reader who cannot manage is told who can", () => {
-    expect(manageBlocker(true)).toBeNull();
-    expect(manageBlocker(false)).toContain("owner");
-  });
 });
 
 describe("the card", () => {
-  test("draws every plugin with its state marked twice", () => {
+  test("draws every plugin with its state on the switch, and in words where there is none", () => {
     const container = card(ready());
     const text = container.textContent ?? "";
     expect(text).toContain("Markdown forms");
     expect(text).toContain("Meetings");
-    expect(text).toContain("2 on · 1 off");
-    // Not colour alone: the switch carries the state (aria-checked), and the
-    // consequence under it says it in words ("Off." when it is off).
+    expect(text).toContain("2 on, 1 off");
+    // Not colour alone: the switch carries the state (aria-checked).
     const forms = container.querySelector("[data-testid='context-plugin-toggle-context-forms']");
     expect(forms?.getAttribute("aria-checked")).toBe("true");
-    expect(container.querySelector("[data-testid='context-plugin-context-meetings']")?.textContent).toContain("Off.");
+    const meetings = container.querySelector("[data-testid='context-plugin-toggle-context-meetings']");
+    expect(meetings?.getAttribute("aria-checked")).toBe("false");
     // A reader with no switch is told the state in words.
     const member = card(ready({ canManage: false, actions: undefined })).textContent ?? "";
     expect(member).toContain("On");
     expect(member).toContain("Off");
   });
 
-  test("the consequence is on screen before anything is pressed", () => {
-    const text = card(ready()).textContent ?? "";
-    expect(text).toContain("If you turn this off");
-    expect(text).toContain("the four form tools disappear");
-  });
-
-  test("a member sees the list, no switches, and why", () => {
+  test("a member sees the list and its state, and no switches", () => {
     const container = card(ready({ canManage: false, actions: undefined }));
     expect(container.textContent).toContain("Markdown forms");
-    expect(container.textContent).toContain("Only an owner of this context");
     // No control at all rather than a disabled one.
     expect(controlLabels(container)).toHaveLength(0);
   });
@@ -260,21 +204,14 @@ describe("the card", () => {
 
   test("an unreadable settings file says every row is a default", () => {
     const container = card(ready({ settingsError: "not valid JSON" }));
-    expect(container.querySelector("[data-testid='context-plugins-settings-error']")).not.toBeNull();
+    expect(container.textContent).toContain("These are showing their defaults");
     expect(container.textContent).toContain("not valid JSON");
   });
 
-  test("a failure here says the notes are unaffected", () => {
+  test("a failure here says nothing was changed", () => {
     const container = card({ state: "failed", reason: "storage: 403" });
     expect(container.textContent).toContain("storage: 403");
-    expect(container.textContent).toContain("notes are unaffected");
-  });
-
-  test("typing narrows the list and says so when nothing is left", () => {
-    expect(card(ready(), "meet").textContent).not.toContain("Markdown forms");
-    const empty = card(ready(), "templater");
-    expect(empty.querySelector("[data-testid='context-plugins-empty']")).not.toBeNull();
-    expect(empty.textContent).toContain("templater");
+    expect(container.textContent).toContain("Nothing was changed.");
   });
 });
 
@@ -309,7 +246,7 @@ describe("the built-ins survive every state the vault half can be in", () => {
   */
   test("a reader the inventory is withheld from still sees what their context runs", () => {
     const container = panel({ state: "withheld" });
-    expect(container.textContent).toContain("Only an owner can read this");
+    expect(container.textContent).toContain("Only an owner can see these");
     expect(container.textContent).toContain("Markdown forms");
   });
 
@@ -318,10 +255,7 @@ describe("the built-ins survive every state the vault half can be in", () => {
       state: "ready",
       inventory: { found: 0, scanned: 0, truncated: false, checkedAt: "2026-09-14", plugins: [] },
     });
-    // Reworded when the panel stopped claiming it only looks in `.obsidian/`.
-    // What this test is about is unchanged: the vault half's empty state is on
-    // screen and the built-ins beside it survived it.
-    expect(container.textContent).toContain("No plugins in this bucket");
+    expect(container.textContent).toContain("No plugins found");
     expect(container.textContent).toContain("Markdown forms");
   });
 
@@ -333,44 +267,8 @@ describe("the built-ins survive every state the vault half can be in", () => {
 
   test("a scan nobody has run does not hide them behind a button", () => {
     const container = panel({ state: "idle" });
-    expect(container.textContent).toContain("Check my plugins");
+    expect(container.textContent).toContain("Check what plugins can do");
     expect(container.textContent).toContain("Markdown forms");
-  });
-});
-
-describe("one box and one filter over both halves", () => {
-  function press(container: HTMLElement, testID: string) {
-    const node = container.querySelector(`[data-testid='${testID}']`);
-    act(() => {
-      node?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-  }
-
-  test("the Context filter puts the vault half away, and back", () => {
-    const container = panel({ state: "withheld" });
-    press(container, "plugins-filter-context");
-    expect(container.textContent).toContain("Markdown forms");
-    expect(container.textContent).not.toContain("Only an owner can read this");
-    press(container, "plugins-filter-all");
-    expect(container.textContent).toContain("Only an owner can read this");
-  });
-
-  test("the Obsidian filter puts the built-ins away", () => {
-    const container = panel({ state: "withheld" });
-    press(container, "plugins-filter-obsidian");
-    expect(container.textContent).not.toContain("Markdown forms");
-    expect(container.textContent).toContain("Only an owner can read this");
-  });
-
-  test("the current filter is marked by the ink loop and its state, not a tint", () => {
-    // The mock's choice: plain words, a hand loop round the picked one, and
-    // the pick said to a screen reader too. No chip, no accent fill.
-    const container = panel({ state: "withheld" });
-    const all = container.querySelector("[data-testid='plugins-filter-all']");
-    expect(all?.getAttribute("aria-pressed")).toBe("true");
-    expect(all?.getAttribute("aria-label")).toContain("showing");
-    expect(all?.textContent).not.toContain("✓");
-    expect(container.querySelector("[data-testid='plugins-filter-obsidian']")?.getAttribute("aria-pressed")).toBe("false");
   });
 });
 
@@ -387,20 +285,8 @@ describe("one box and one filter over both halves", () => {
  * with a button reading "Turn off" makes the reader compute the state from the
  * verb — and the pill beside it, which does say the state, then disagrees in
  * tense with the control next to it.
- *
- * **What does not change is the consequence.** `switchConsequence` prints in
- * both states and stays on the row, above the control. That is property 2 in
- * this file's header and it is why these rows are taller than the design's:
- * these plugins change what every connected client of every member can do, and
- * a cost that appears only after the press is a switch somebody presses to
- * find out. The design drew the vault list, where the depth is one press away
- * on a screen of its own; this list has no such screen.
- *
- * **The search box is a toolbar, not a card.** It was a full-width `Card` with
- * a labelled field and three chips under it — the first thing on the pane,
- * above every plugin, at a moment when nobody has typed anything.
  */
-describe("the pane is shaped like the design, except where the design is wrong about it", () => {
+describe("a row's control is a switch", () => {
   const control = (container: HTMLElement, id: string) =>
     container.querySelector(`[data-testid='context-plugin-toggle-${id}']`) as HTMLElement | null;
 
@@ -419,23 +305,6 @@ describe("the pane is shaped like the design, except where the design is wrong a
     expect(label).not.toContain("Turn off");
   });
 
-  /*
-    The rule this file's header calls property 2, held against the redraw that
-    is most likely to drop it: a compact row is exactly what you get by moving
-    this sentence somewhere else.
-  */
-  test("the consequence is still on the row, in both states", () => {
-    const text = card(ready()).textContent ?? "";
-    expect(text).toContain(switchConsequence(FORMS));
-    expect(text).toContain(switchConsequence(MEETINGS));
-  });
-
-  test("a reader with no switch gets the two-line row, without the consequence", () => {
-    const text = card(ready({ canManage: false, actions: undefined })).textContent ?? "";
-    expect(text).toContain("Markdown forms");
-    expect(text).not.toContain(switchConsequence(FORMS));
-  });
-
   test("a reader who cannot manage is shown no switch at all", () => {
     const container = card(ready({ canManage: false, actions: undefined }));
     expect(container.querySelectorAll("[role='switch']").length).toBe(0);
@@ -446,19 +315,5 @@ describe("the pane is shaped like the design, except where the design is wrong a
     const busy = control(container, "context-forms")!;
     expect(busy.getAttribute("aria-disabled")).toBe("true");
     expect((busy.getAttribute("aria-label") ?? "").toLowerCase()).toContain("saving");
-  });
-
-  test("the search and its filters are a toolbar, not a card above the plugins", () => {
-    const container = panel({ state: "idle" });
-    const toolbar = container.querySelector("[data-testid='plugins-toolbar']") as HTMLElement | null;
-    expect(toolbar).not.toBeNull();
-    expect(toolbar!.querySelector("[data-testid='plugins-query']")).not.toBeNull();
-    for (const value of ["all", "context", "obsidian"]) {
-      expect(toolbar!.querySelector(`[data-testid='plugins-filter-${value}']`)).not.toBeNull();
-    }
-    const style = window.getComputedStyle(toolbar!);
-    const paint = style.backgroundColor;
-    expect(paint === "" || paint === "rgba(0, 0, 0, 0)" || paint === "transparent").toBe(true);
-    expect(style.borderTopWidth === "" || style.borderTopWidth === "0px").toBe(true);
   });
 });

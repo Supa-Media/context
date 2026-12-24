@@ -178,9 +178,12 @@ describe("Rule A QA chat (SUPA-209)", () => {
       expect(JSON.stringify(row.roomRoles)).not.toMatch(/@/);
     }
   });
-  test("with CONTEXT_GROUP_RULE_A off, the room carries no people and no roles", async () => {
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "off");
+  test("with tex.group-rule-a off, the room carries no people and no roles", async () => {
     const t = setupTest();
+    const staff = await createUser(t, "staff-made-up@example.invalid");
+    await t.run(async ctx => {
+      await ctx.db.insert("featureFlags", { flagId: "tex.group-rule-a", mode: "off", updatedAt: 1, updatedBy: staff });
+    });
     const { ruleAChat } = await t.mutation(internal.functions.stagingPersonas.prepare, {});
     expect(ruleAChat.covered).toBe(false);
     for (const row of [...ruleAChat.rooms.beta, ...ruleAChat.rooms.gamma]) {

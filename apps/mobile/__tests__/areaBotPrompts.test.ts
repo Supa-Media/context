@@ -93,7 +93,7 @@ describe("a delegate's prompt", () => {
   test("an area's delegate acts for its person owner there, and asks them first", () => {
     // The owner, 2026-11-25: "1 delegate per area please".
     const one = areaPrompt({ bot: "Finance", kind: "grok", whose: "@nora", workspace: "supa", area: "areas/finance", title: "Finance", modes: ["Doer"], actsFor: "@wren" });
-    expect(one).toContain('You act for @wren in the area "Finance" (areas/finance) in the Context workspace @supa: @wren owns it and you are its delegate.');
+    expect(one).toContain('You act for @wren in the area "Finance" (areas/finance) in the Context workspace @supa: @wren owns it and you act for them there.');
     expect(one).toContain("Ask @wren before anything this area's approval rules name.");
     const several = areasPrompt({
       bot: "Finance",

@@ -7,8 +7,8 @@ import { useThemedStyles, type Colors } from "../theme";
  * A card: a group of facts on a page, never the page itself (UI guide,
  * 3-components "A group of facts"; Sayo's approved mock, Dec 9, 2026).
  *
- * The mock's `.card`: a hairline edge in `lineStrong`, corner 10 on every
- * width, the page's own paper (`surface`) inside, padding 12 × 14, and no
+ * The mock's `.card`: a hairline edge in `lineStrong`, corner 14 on every
+ * width (Dev, 2026-12-24), the page's own paper (`surface`) inside, padding 18, and no
  * shadow. It is not a tinted box: the edge says where the group starts and
  * ends, the paper stays the page's. Settings pages and whole screens are not
  * cards (R10): they are flat rows on the page.
@@ -83,10 +83,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   card: {
     borderWidth: 1,
     borderColor: colors.lineStrong,
-    borderRadius: radii.card,
+    borderRadius: radii.popup,
     backgroundColor: colors.surface,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    padding: 18,
   },
   row: {
     flexDirection: "row",

@@ -317,13 +317,6 @@ export function groupPlugins(plugins: ConsolePlugin[]): PluginGroup[] {
   })).filter((group) => group.plugins.length > 0);
 }
 
-/** Every verdict, including the zeroes — the summary strip draws all five or none. */
-export function verdictCounts(plugins: ConsolePlugin[]): Record<PluginVerdict, number> {
-  const counts = { runs: 0, "needs-approval": 0, "files-only": 0, "wont-run": 0, unknown: 0 };
-  for (const plugin of plugins) counts[plugin.verdict] += 1;
-  return counts;
-}
-
 /**
  * How many were found, as a string that cannot lie.
  *
@@ -380,23 +373,6 @@ export function readLabel(plugin: ConsolePlugin): string | null {
 /* -------------------------------------------------------------------------- */
 /*                              the settings row                              */
 /* -------------------------------------------------------------------------- */
-
-/**
- * What the Plugins row says about itself in the settings list.
- *
- * `null` for everything that is not a completed read, under `previews.ts`'s own
- * rule: *a preview is a claim, so it is never invented out of an absence*. An
- * unavailable console and a failed read are both absences, and "0" would be a
- * sentence about somebody's vault that nobody checked.
- */
-export function pluginsPreview(view: PluginsView): string | null {
-  if (view.state !== "ready") return null;
-  const { inventory } = view;
-  if (inventory.found === 0) return "None found";
-  const runs = verdictCounts(inventory.plugins).runs;
-  if (runs === 0) return `${foundLabel(inventory)} found`;
-  return `${runs} run${runs === 1 ? "s" : ""} here`;
-}
 
 /**
  * The chip a verdict wears: a tone, and whether its border is drawn dashed.

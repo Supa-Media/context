@@ -3,12 +3,13 @@ import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
+import { TouchSlop } from "./TouchSlop";
 
-/** The drawn track: a small ink switch, 30 wide by 18 high. */
-export const SWITCH_WIDTH = 30;
-export const SWITCH_HEIGHT = 18;
-/** The knob is 14 with a 2px inset on every side: 18 − 2 × 2 = 14 high, and the travel is the 26 inside the inset less the knob. */
-export const SWITCH_KNOB = 14;
+/** The drawn track: 36 wide by 22 high. */
+export const SWITCH_WIDTH = 44;
+export const SWITCH_HEIGHT = 26;
+/** The knob is 15, with 5.5 of air on every side. */
+export const SWITCH_KNOB = 15;
 /** The press target: 44 × 44, reached with `hitSlop` so the drawn part keeps its size. */
 export const SWITCH_HIT = 44;
 const SWITCH_HIT_SLOP = {
@@ -32,16 +33,17 @@ const SWITCH_HIT_SLOP = {
  *
  * ## The colours
  *
- * A small ink switch, not a coloured one. On is the page's ink (`text`) filled
- * with a paper (`ground`) knob; off is an outline in ink (`text`) with an ink
- * knob, so it shows on light and dark grounds alike. The accent and the status tones are not used: a switch that turned
- * green when the thing was healthy would be a status light somebody can press,
- * and the two really do come apart. The control says what you set; a pill
- * beside it says what happened.
+ * On is Context's blue with a paper knob; off is a grey outline with a grey
+ * knob, so the two differ in fill and in side as well as in hue (the owner,
+ * 2026-12-22, of the ink switch: "why are these black instead of our context
+ * blue"). The status tones are not used: a switch that turned green when the
+ * thing was healthy would be a status light somebody can press, and the two
+ * really do come apart. The control says what you set; the words beside it say
+ * what happened.
  *
  * ## Geometry
  *
- * 30×18 with a 14px knob and a 2px inset (a 1px outline plus 1px of padding):
+ * 44×26 with a 15px knob and a 5.5px inset (a 1.5px outline plus 4px of padding):
  * the knob's travel is the padding, so there is no offset constant to keep in
  * step with the width. `hitSlop` takes the press target to 44×44 without the
  * drawn control having to grow — the same trick the icon buttons use.
@@ -91,6 +93,7 @@ export function Switch({
       testID={testID}
       style={[styles.hit, style]}
     >
+      <TouchSlop y={SWITCH_HIT_SLOP.top} />
       <View
         aria-hidden
         testID={testID === undefined ? undefined : `${testID}-track`}
@@ -109,31 +112,31 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
   },
-  /* A 1px outline and 1px of padding make the knob's inset 2px from the outer edge. Off has no fill: the track is the outline. */
+  /* A 1.5px outline and 4px of padding make the knob's inset. Off has no fill: the track is the outline. */
   track: {
     width: SWITCH_WIDTH,
     height: SWITCH_HEIGHT,
     borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.text,
-    padding: 1,
+    borderWidth: 1.5,
+    borderColor: colors.controlLine,
+    padding: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-start",
   },
   trackOn: {
-    backgroundColor: colors.text,
-    borderColor: colors.text,
+    backgroundColor: colors.switchOn,
+    borderColor: colors.switchOn,
     justifyContent: "flex-end",
   },
   knob: {
     width: SWITCH_KNOB,
     height: SWITCH_KNOB,
     borderRadius: radii.pill,
-    backgroundColor: colors.text,
+    backgroundColor: colors.controlLine,
   },
   knobOn: {
-    backgroundColor: colors.ground,
+    backgroundColor: colors.switchKnob,
   },
   disabled: {
     opacity: 0.5,

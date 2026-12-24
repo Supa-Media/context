@@ -589,7 +589,7 @@ describe("what an unlisted link unfurls as", () => {
 
     expect(
       await f.t.query(api.functions.shares.previewTitleForToken, { token }),
-    ).toEqual({ title: "Overview", openToAnyone: true });
+    ).toEqual({ title: "Overview", openToAnyone: true, card: "note-reading" });
   });
 
   /**

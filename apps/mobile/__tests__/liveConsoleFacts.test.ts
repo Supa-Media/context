@@ -9,7 +9,8 @@ import { describe, expect, test } from "@jest/globals";
 // React refuses to run `act` without this, and warns on every call otherwise.
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { act, createElement } from "react";
+import { act, createElement, Fragment } from "react";
+import { SETTINGS_SECTIONS } from "../features/console/settings/sections";
 import { createRoot } from "react-dom/client";
 import { ConvexProvider } from "convex/react";
 import { getFunctionName } from "convex/server";
@@ -131,7 +132,13 @@ function renderSettings(useData: () => ConsoleData): { data: ConsoleData; text: 
 
   function Harness() {
     latest = useData();
-    return createElement(SettingsPane, { data: latest, onClose: () => {} });
+    const data = latest;
+    // Every page, one under the other: what a page may claim is the subject, not which page it is on.
+    return createElement(
+      Fragment,
+      null,
+      SETTINGS_SECTIONS.map(({ key }) => createElement(SettingsPane, { key, data, section: key })),
+    );
   }
 
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -166,15 +173,11 @@ describe("the signed-in console states no fact it cannot answer", () => {
 
   test("the claims that are genuinely derived are untouched", () => {
     // The point of removing the fakes is that what is left can be believed, so
-    // the true check mark and the real binding fields have to still be there.
+    // the real binding's row has to still be there.
     const { text } = renderSettings(useLiveConsoleData);
-    expect(text).toContain("Two people editing at once can't overwrite each other");
-    // The provider, named as a company on the card's line; the bucket and the
-    // key are connection details behind a toggle (storagePanel.test.ts opens it).
-    expect(text).toContain("Your own Cloudflare storage");
-    expect(text).toContain("workspace");
-    expect(text).toContain("Healthy");
-    expect(text).toContain("Connected");
+    // The provider, named as a company on the row; the bucket and the key are
+    // connection details behind View (storagePanel.test.ts opens it).
+    expect(text).toContain("Cloudflare storageHealthy");
   });
 
   /**
@@ -270,7 +273,7 @@ describe("the signed-out demo keeps its invented numbers", () => {
     const { data, text } = renderSettings(useDemoConsoleData);
     expect(data.demo).toBe(true);
     expect(text).toContain("1,284 files");
-    expect(text).toContain("Older versions aren't kept");
+    expect(text).toContain("Older versionsNot kept");
   });
 
   test("the demo still has four tiles", () => {

@@ -2,12 +2,13 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
-import { type Colors, useColors, useThemedStyles } from "../../design/theme";
+import { type Colors, useThemedStyles } from "../../design/theme";
 import { space } from "../../design/tokens";
 import { toFileError } from "../files/browser";
 import { useObjectMoves } from "../files/useObjectMoves";
@@ -24,7 +25,7 @@ import {
   trashName,
   type TrashItem,
 } from "./trashCopy";
-import { radii } from "../../design/tokens/radii";
+import { Loading } from "../../design/components/Loading";
 
 /**
  * The Trash page (design A, Dev2 2026-10-17, project file `trash-page/`):
@@ -52,7 +53,6 @@ export function TrashPage({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { listing, refused } = useTrashListing(workspaceId);
   const restoreAction = useAction(api.functions.files.restoreTrashEntry);
   const objectMoves = useObjectMoves();
@@ -107,9 +107,7 @@ export function TrashPage({
             {trashCopy.ledeEnd}
           </Text>
         </View>
-        <Pressable role="button" accessibilityLabel={trashCopy.close} onPress={onClose} style={styles.close} testID="trash-close">
-          <Icon name="close" size={16} color={colors.chromeMuted} />
-        </Pressable>
+        <CloseButton onPress={onClose} label={trashCopy.close} touch={compact} testID="trash-close" />
       </View>
 
       {failure !== null || refused ? (
@@ -120,7 +118,7 @@ export function TrashPage({
 
       {restored.map((item) => (
         <View key={`back:${item.trash}`} style={styles.row} testID="trash-restored">
-          <Icon name="check" size={14} color={colors.accent} />
+          <Icon name="check" size={14} />
           <View style={styles.rowText}>
             <Text variant="rowTitle" numberOfLines={1}>{trashName(item)}</Text>
             <Text variant="meta" style={styles.muted} numberOfLines={1}>
@@ -132,7 +130,7 @@ export function TrashPage({
       ))}
 
       {refused ? null : listing === undefined ? (
-        <ActivityIndicator size="small" color={colors.muted} />
+        <Loading words="Loading the trash" />
       ) : items.length === 0 ? (
         <Text variant="body" style={styles.muted} testID="trash-empty">
           {trashCopy.empty}
@@ -184,7 +182,6 @@ function TrashRow({
   onOpen?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const soon = erasedSoon(item.eraseAt, now);
   const meta = compact
     ? [item.kind === "folder" ? trashCopy.notes(item.notes) : null, item.byYou ? "You" : (item.byName ?? "Someone"), fromLabel(item.path)]
@@ -204,7 +201,7 @@ function TrashRow({
   );
   return (
     <View style={styles.row} testID="trash-row">
-      <Icon name={item.kind === "folder" ? "folder" : "file"} size={14} color={colors.chromeMuted} />
+      <Icon name={item.kind === "folder" ? "folder" : "file"} size={14} />
       {onOpen !== undefined ? (
         <Pressable role="link" accessibilityLabel={`Open ${trashName(item)}`} onPress={onOpen} style={styles.rowPress}>
           {name}
@@ -221,7 +218,7 @@ function TrashRow({
           variant="dialog"
           disabled={disabled}
           onPress={onRestore}
-          leading={<Icon name="undo" size={12} color={colors.text} />}
+          leading={<Icon name="undo" size={12} />}
           testID="trash-restore"
         />
       )}
@@ -236,7 +233,6 @@ const makeStyles = (colors: Colors) =>
     headText: { flex: 1, minWidth: 0, gap: space.x2 },
     lede: { color: colors.chromeMuted },
     bold: { color: colors.critText, fontWeight: "700" },
-    close: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     failure: { color: colors.critText },
     group: { gap: space.x1 },
     eyebrow: { color: colors.chromeMuted, marginTop: space.x2 },

@@ -418,7 +418,7 @@ test("Google uses shared preparation and inbox with scoped repos even if logging
     assert.equal(launch.env.REPOS, "org/site");
     assert.equal(launch.env.SETUP, "echo fixture");
     assert.equal(launch.env.SLOW_INBOX_READ, "1");
-    assert.match(launch.script, /git clone[\s\S]+agy-headless\.mjs/);
+    assert.match(launch.script, /git clone[\s\S]+sudo -n -u agy \/usr\/local\/bin\/agy-run/);
     assert.doesNotMatch(JSON.stringify(launch), /fixture-key|fixture-data|fixture-inject/);
     if (!throwing) assert.deepEqual(events.filter(e => e.outcome === "ok").map(e => e.stage),
       ["eligibility", "container", "profile", "models", "quota"]);
@@ -432,7 +432,7 @@ test("Google runs without a selected environment still launch the normal harness
   const { launch, events, runner } = await harnessStart({ override: { environment: null, secrets: [] } });
   assert.ok(!events.some(e => e.stage === "dev_bypass"));
   assert.match(launch.env.PROMPT, /native file and command/);
-  assert.match(launch.script, /agy-headless\.mjs >/);
+  assert.match(launch.script, /sudo -n -u agy \/usr\/local\/bin\/agy-run >/);
   assert.equal(launch.env.REPOS, "");
   await runner.endRun(WHO);
 });
@@ -488,17 +488,16 @@ test("setup-only environments reach both harnesses unchanged", async () => {
   }
 });
 
+const onImage = (box, data) => { box.images = { base: "fixture-image" }; data.set("boxImage", "fixture-image"); };
 test("Google keeps a swept workspace, restores it and restores the profile again on the next run", async () => {
   for (const sweep of [0, 4]) {
     const { runner, box, data, calls } = await harnessStart();
-    box.images = { base: "fixture-image" };
+    onImage(box, data);
     const steps = [];
     const exec = box.exec;
     box.exec = async (argv, options) => {
-      if (argv[2]?.includes("agy-profile.mjs clean")) {
-        steps.push("sweep");
-        return { exitCode: sweep };
-      }
+      if (argv[2]?.includes("agy-profile.mjs clean")) { assert.equal(options?.user, "1001:1001"); steps.push("clean"); return { exitCode: sweep }; }
+      if (argv[2]?.includes("[ -e /tmp/botrun/clean ]")) { steps.push("sweep"); return { exitCode: 0 }; }
       if (argv[0] === "true") steps.push("workspace ready");
       if (options.env?.PROFILE_DATA) steps.push("profile restore");
       if (options.env?.PROMPT) steps.push("launch");
@@ -511,22 +510,22 @@ test("Google keeps a swept workspace, restores it and restores the profile again
     assert.equal(box.running, false);
     assert.equal(calls.at(-1).path, "/runner/end");
     if (sweep) {
-      assert.deepEqual(steps, ["sweep"]);
+      assert.deepEqual(steps, ["clean"]);
       assert.equal(data.has("workspace"), false);
       continue;
     }
-    assert.deepEqual(steps, ["sweep", "snapshot"]);
+    assert.deepEqual(steps, ["clean", "sweep", "snapshot"]);
     assert.doesNotMatch(JSON.stringify(data.get("workspace")), /fixture-key|fixture-data/);
     await runner.startRun(WHO, [{ type: "routine", note: "next.md" }]);
     assert.deepEqual(box.startOptions.containerSnapshot, { id: "fixture-snapshot" });
-    assert.deepEqual(steps.slice(2), ["workspace ready", "profile restore", "launch"]);
+    assert.deepEqual(steps.slice(3), ["workspace ready", "profile restore", "launch"]);
     await runner.endRun(WHO);
   }
 });
 
 for (const harness of ["claude-code", "codex", "antigravity"]) test(harness + " skips snapshots without a confirmed exit", async () => {
   const { runner, box, data, calls } = await harnessStart({ override: { harness } });
-  box.images = { base: "fixture-image" };
+  onImage(box, data);
   data.set("run", { ...data.get("run"), startedAt: 1 });
   const previous = { snapshot: { id: "previous" }, image: "fixture-image", at: 1 };
   data.set("workspace", previous);
@@ -552,15 +551,16 @@ test("the three supported harnesses use their own launcher and the shared kept-w
       ...(harness === "antigravity" ? {} : { profile: undefined }),
     } });
     assert.equal(data.get("state"), "running", harness);
-    assert.ok(launch.script.includes(harness === "antigravity" ? "agy-headless.mjs" : harness === "codex" ? "codex" : "claude -p"), harness);
+    assert.ok(launch.script.includes(harness === "antigravity" ? "sudo -n -u agy /usr/local/bin/agy-run" : harness === "codex" ? "codex" : "claude -p"), harness);
     assert.equal(launch.env.REPOS, "org/site", harness);
 
-    box.images = { base: "fixture-image" };
+    onImage(box, data);
     const steps = [];
     box.exec = async argv => {
       if (argv[2]?.includes("[ -e /tmp/botrun/clean ]")) {
-        assert.equal(argv[2].includes("agy-profile.mjs clean"), harness === "antigravity");
-        steps.push("sweep");
+        const isClean = argv[2].includes("agy-profile.mjs clean");
+        if (isClean) assert.equal(harness, "antigravity");
+        steps.push(isClean ? "clean" : "sweep");
         return { exitCode: 0 };
       }
       const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? "0" : "";
@@ -570,7 +570,7 @@ test("the three supported harnesses use their own launcher and the shared kept-w
     await runner.poll();
     assert.equal(box.running, false, harness);
     assert.deepEqual(data.get("workspace")?.snapshot, { id: `snapshot-${harness}` }, harness);
-    assert.deepEqual(steps, ["sweep", "snapshot"], harness);
+    assert.deepEqual(steps, harness === "antigravity" ? ["clean", "sweep", "snapshot"] : ["sweep", "snapshot"], harness);
     assert.equal(calls.at(-1).path, "/runner/end", harness);
   }
 });
@@ -585,8 +585,8 @@ test("an unknown explicit harness fails closed and ends its grant without launch
 
 test("run_stage traces six real runner stages across polls without raw inputs or repeated progress", async t => {
   for (const harness of ["claude-code", "codex", "antigravity"]) {
-    const { stages, runner, box } = await harnessStart({ override: { harness } });
-    box.images = { base: "fixture-image" };
+    const { stages, runner, box, data } = await harnessStart({ override: { harness } });
+    onImage(box, data);
     const statuses = ["preparing", "preparing", "executing", "0"];
     box.exec = async argv => {
       const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? statuses.shift() :

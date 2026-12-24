@@ -7,6 +7,7 @@ import { migrate, pinnedWorld, PLAN, OLD_BUG, BENCH, GUIDE, SECRET, type PinnedW
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { ensureChatHome } from "../functions/lib/textGroupHome";
 import { usageWho } from "../functions/lib/textGroupUsage";
+import { renderedRules } from "../functions/nodesPrivacy";
 import { canSee } from "../functions/lib/privacy";
 
 /**
@@ -105,7 +106,7 @@ async function grantOf(t: T) {
 
 /** The rules the gateway holds for a session's one row, read as that chat reads. */
 async function rulesFor(w: PinnedWorld, names: string[]) {
-  return await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, chatNames: names });
+  return renderedRules(await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, chatNames: names }));
 }
 
 /** Whether the chat, holding `names`, reads `path` in the pin: the gateway's own `canSee`, on the rules it is given. */

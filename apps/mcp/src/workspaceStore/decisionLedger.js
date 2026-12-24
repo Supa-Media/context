@@ -1,7 +1,7 @@
 // The gateway's decision state lives in the workspace's own SQL, outside its file keys.
 import { REVIEW_OP, serveReviewCall } from "./positionReviews.js";
 import { OWED_OP } from "./owedList.js";
-import { orgChart } from "./orgChart.js";
+import { orgChartAsWritten } from "./orgChart.js";
 
 export const DECISION_OPS = Object.freeze({
   REVIEW: REVIEW_OP,
@@ -10,6 +10,8 @@ export const DECISION_OPS = Object.freeze({
   OWED: OWED_OP,
   CREATE: "ws.decisions.create",
   HAS_REVIEW: "ws.decisions.hasReview",
+  // The rules of the reviews `HAS_REVIEW` finds (flag `mcp.review-candidates-only`, SUPA-274).
+  REVIEW_CANDIDATES: "ws.decisions.reviewCandidates",
   PENDING: "ws.decisions.pending",
   READ: "ws.decisions.read",
   REPLACE: "ws.decisions.replace",
@@ -23,6 +25,8 @@ const DUE_ORDER = `ORDER BY ${DUE_AT}, id LIMIT ?`;
 const REVIEW_CHART = "json_extract(record, '$.proposal.chartRevision')";
 const REVIEW_DEADLINE = "json_extract(record, '$.deadline')";
 const PENDING_REVIEW = "id <> 'chart' AND json_extract(record, '$.route.status') = 'pending'";
+/** Most rules `reviewCandidates` names; past it the runner reads every rule, as before. */
+export const REVIEW_CANDIDATES_SHOWN = 50;
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_decisions (id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, record TEXT NOT NULL)";
 
 const found = (row) => ({ ok: true, decision: { version: row.version, record: JSON.parse(row.record) } });
@@ -56,6 +60,33 @@ export function workspaceDecisionLedger(sql) {
         now, JSON.stringify(actors), grantId,
       ).toArray();
       return result.found === 1;
+    },
+    /**
+     * The distinct rules (project, step, area, decision) of the reviews `hasReview` finds, so a runner's review pass
+     * reads only those projects' lifecycle sheets (SUPA-274). `{rules, more}`: `more` says the list was cut at
+     * `REVIEW_CANDIDATES_SHOWN`, and the caller then reads every rule, as before.
+     */
+    reviewCandidates(actors, grantId, now) {
+      const rows = sql.exec(
+        `SELECT DISTINCT json_extract(record, '$.proposal.project') AS project, json_extract(record, '$.proposal.step') AS step,
+          json_extract(record, '$.proposal.area') AS area, json_extract(record, '$.proposal.decision') AS decision
+          FROM ws_decisions WHERE ${PENDING_REVIEW}
+          AND ${REVIEW_CHART} = (SELECT printf('%d', version) FROM ws_decisions WHERE id = 'chart')
+          AND ${REVIEW_DEADLINE} > ?
+          AND EXISTS (
+            SELECT 1 FROM json_each(record, '$.route.eligible') AS eligible
+            JOIN json_each(?) AS actor ON actor.value = eligible.value
+            WHERE NOT EXISTS (
+              SELECT 1 FROM json_each(record, '$.ballots') AS ballot
+              WHERE json_extract(ballot.value, '$.actor') = actor.value
+                 OR json_extract(ballot.value, '$.grantId') = ?
+            )
+          )
+          LIMIT ?`,
+        now, JSON.stringify(actors), grantId, REVIEW_CANDIDATES_SHOWN + 1,
+      ).toArray();
+      const rules = rows.slice(0, REVIEW_CANDIDATES_SHOWN).map(({ project, step, area, decision }) => ({ project, step, area, decision }));
+      return { rules, more: rows.length > REVIEW_CANDIDATES_SHOWN };
     },
     pending(now, limit) {
       // A record can remain due after a denied or failed attempt. Advance the
@@ -114,7 +145,7 @@ function grantsOnly(record) {
  */
 function withLiveSeats(answer, store) {
   if (!store?.sql) return answer;
-  const { seats } = orgChart(store.sql);
+  const { seats } = orgChartAsWritten(store.sql);
   if (answer?.ok) return { ...answer, decision: { ...answer.decision, record: { ...answer.decision.record, mailSeats: seats } } };
   if (answer?.reason === "missing" && seats.length) return { ok: true, decision: { version: 0, record: { mailSeats: seats, links: [], rules: [], authorizedHumans: {} } } };
   return answer;
@@ -128,12 +159,12 @@ export function serveDecisionCall(ledger, op, fields, store = null) {
   }
   const { decisionId, expectedVersion, record, expectedChartVersion = null, limit = 20, actors, grantId, now } = fields;
   if (ledger === undefined) return Response.json({ error: "unavailable" }, { status: 503 });
-  if (op === DECISION_OPS.HAS_REVIEW) {
+  if (op === DECISION_OPS.HAS_REVIEW || op === DECISION_OPS.REVIEW_CANDIDATES) {
     if (!Array.isArray(actors) || !actors.length || actors.some((actor) => typeof actor !== "string" || !actor.trim()) ||
         typeof grantId !== "string" || !grantId || !Number.isSafeInteger(now) || now < 0) {
       return Response.json({ error: "bad_call" }, { status: 400 });
     }
-    return Response.json(ledger.hasReview(actors, grantId, now));
+    return Response.json(op === DECISION_OPS.HAS_REVIEW ? ledger.hasReview(actors, grantId, now) : ledger.reviewCandidates(actors, grantId, now));
   }
   if (op === DECISION_OPS.PENDING) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {

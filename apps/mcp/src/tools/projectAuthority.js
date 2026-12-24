@@ -10,9 +10,9 @@ export function mayCallProjectAuthority(session, args) {
   return hasScope(session, SCOPE_READ) && (readsProjectAuthority(args) || hasScope(session, SCOPE_WRITE));
 }
 
-export async function runProjectAuthority(session, store, args) {
+export async function runProjectAuthority(session, store, args, { markdownReads = false } = {}) {
   const { authorityAction } = await import("../projects/authorityAction.js");
-  return authorityAction({ session, store, args });
+  return authorityAction({ session, store, args, markdownReads });
 }
 
 export async function toolProjectAuthority(session, store, args) {

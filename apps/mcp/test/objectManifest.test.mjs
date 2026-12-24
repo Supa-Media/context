@@ -273,3 +273,24 @@ test("with a depth, the object lists only that many levels and a deeper folder's
   assert.ok(paths(await ws.rows.manifest(owner)).includes("1-projects/secret/plan.md"));
   assert.deepEqual(await ws.rows.manifest({ ...owner, depth: 9 }), { served: false });
 });
+
+// @supa, 2026-12-24: the org chart listed the areas folder whole to find each area's own note.
+// Sabotage: list with `FILE_SHAPES.LISTED` for `only` → the first case fails (every note comes back); drop the
+// `only` refusal → the last fails.
+test("with only abouts, the object lists the about.md notes the reader may see and nothing beside them", { skip }, async () => {
+  const ws = await seeded();
+  await ws.rows.put([
+    { id: "a1", noteId: ID(31), path: "1-projects/alpha/about.md", kind: "file", etag: "a1", at: 12 },
+    { id: "a2", noteId: ID(32), path: "1-projects/alpha/mail/thread.md", kind: "file", etag: "a2", at: 12 },
+    { id: "a3", noteId: ID(33), path: "1-projects/alpha/deep/er/about.md", kind: "file", etag: "a3", at: 12 },
+    { id: "a4", noteId: ID(34), path: "1-projects/secret/about.md", kind: "file", etag: "a4", at: 12 },
+    { id: "a5", noteId: ID(35), path: "1-projects/notabout.md", kind: "file", etag: "a5", at: 12 },
+  ]);
+  const abouts = (scope) => ws.rows.manifest({ scope, folder: "1-projects", only: "abouts" });
+  assert.deepEqual(paths(await abouts("team")), ["1-projects/alpha/about.md", "1-projects/alpha/deep/er/about.md"]);
+  assert.deepEqual(paths(await abouts("private")), ["1-projects/alpha/about.md", "1-projects/alpha/deep/er/about.md", "1-projects/secret/about.md"]);
+  // With a depth too: that level's files and every about.md below, in one answer.
+  const both = paths(await ws.rows.manifest({ scope: "team", folder: "1-projects", only: "abouts", depth: 1 }));
+  assert.ok(both.includes("1-projects/open.md") && both.includes("1-projects/alpha/deep/er/about.md") && !both.includes("1-projects/alpha/mail/thread.md") && !both.includes("1-projects/secret/about.md"), JSON.stringify(both));
+  assert.deepEqual(await ws.rows.manifest({ scope: "private", folder: "1-projects", only: "everything" }), { served: false });
+});

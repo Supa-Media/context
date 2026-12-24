@@ -13,14 +13,14 @@
  *
  * The next run reuses the box only when it is still running, its marker matches (a box started since, for a sign-in
  * or a probe, has none), it is within its minutes, and the new run's network is exactly the parked one (the same
- * intercepts and internet setting, the same size). Its own intercepts are then registered on the live box, replacing
+ * intercepts and internet setting, the same size), and no deploy has changed the image since the box started. Its own intercepts are then registered on the live box, replacing
  * the parked ones. Anything else destroys the box and starts as a cold run does.
  *
  * Kept in Durable Object storage as `warm: {id, until, shape}`. No Cloudflare import, so it is tested in node with the
  * container mocked (`test/warm.test.mjs`).
  */
 import { registerEgress } from "./egressPlan.js";
-import { openWorkspace } from "./workspace.js";
+import { boxIsCurrent, openWorkspace } from "./workspace.js";
 import { STEP_MS, within } from "./within.js";
 
 export const MAX_WARM_MINUTES = 60;
@@ -41,8 +41,10 @@ export function shapeOf(plan, instance) {
 const markerCommand = (id) => ["bash", "-c", `umask 077; printf '%s' "$1" > ${MARKER}`, "warm", id];
 const checkCommand = (id) => ["bash", "-c", `[ "$(cat ${MARKER} 2>/dev/null)" = "$1" ]`, "warm", id];
 // Through /proc, since the image has no procps: every process the bot's user owns, then a check that none is left.
-// A zombie (State: Z) is already dead and holds nothing; only its parent can clear it, so it is not counted.
-export const KILL = 'mine() { for p in /proc/[0-9]*; do [ "$(stat -c %u "$p" 2>/dev/null)" = 1000 ] && ! grep -qs "^State:[[:space:]]*Z" "$p/status" && echo "${p#/proc/}"; done; }';
+// A zombie (State: Z) is already dead and holds nothing; only its parent can clear it, so it is not counted. Nor is
+// PID 1: the image's own `sleep infinity` (Dockerfile `USER bot`), which runs as the bot's user, holds nothing, and as
+// the container's init ignores every signal (2026-12-22: every park was refused with processes_left because of it).
+export const KILL = 'mine() { for p in /proc/[0-9]*; do [ "$p" != /proc/1 ] && [ "$(stat -c %u "$p" 2>/dev/null)" = 1000 ] && ! grep -qs "^State:[[:space:]]*Z" "$p/status" && echo "${p#/proc/}"; done; }';
 const killCommand = () => ["bash", "-c", `${KILL}; for i in 1 2 3; do mine | xargs -r kill -KILL 2>/dev/null; sleep 1; [ -z "$(mine)" ] && exit 0; done; exit 1`];
 
 async function exitOf(container, command) {
@@ -83,7 +85,7 @@ export async function park(container, storage, exports, run, kept, now = Date.no
 export async function openBox(container, storage, exports, plan, instance, now = Date.now()) {
   const warm = (await storage.get("warm")) ?? null;
   await storage.delete("warm");
-  if (container.running && warm !== null && warm.until > now && warm.shape === shapeOf(plan, instance)) {
+  if (container.running && warm !== null && warm.until > now && warm.shape === shapeOf(plan, instance) && (await boxIsCurrent(container, storage))) {
     try {
       if ((await exitOf(container, checkCommand(warm.id))) === 0) {
         registerEgress(container, exports, plan);

@@ -10,6 +10,7 @@ import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import { factProps } from "../tree/facts.js";
 import { metricReading, readingLines } from "./areaMetrics.js";
 import { botOfSeat } from "./areaWork.js";
+import { actingWords, assists, readAssistants } from "./assistants.js";
 
 const { PEOPLE_FOLDER, botCardPaths, cardSlug } = areaRoutines;
 
@@ -67,8 +68,9 @@ async function heavyLifting(store, areasRoot, bot, owner, visible) {
  * `## The metric now`, `## Sub-areas`, `## Above this area` and `## Heavy lifting` for one area. `entries` are the
  * ones this connection sees; `subAreas` the names `orient { area }` found.
  */
-export async function areaContextSections(store, scope, rules, overrides, { entries, area, areasRoot, dataFolder, properties, owner, subAreas, now = Date.now() }) {
+export async function areaContextSections(store, scope, rules, overrides, { entries, area, areasRoot, dataFolder, properties, owner, subAreas, assistants: known, now = Date.now() }) {
   const parts = [];
+  const assistants = known ?? (await readAssistants(store, entries, areasRoot));
   const visible = new Set(entries.map(({ key }) => key));
   const metricLine = metricLineOf(properties);
   const reading = metricLine === null ? null : await metricReading(store, scope, rules, overrides, entries, dataFolder, metricLine, now);
@@ -90,7 +92,7 @@ export async function areaContextSections(store, scope, rules, overrides, { entr
       const sub = props?.get(`${folder}/about.md`)?.props?.properties ?? {};
       const subOwner = word(sub.owner);
       const delegate = subOwner.startsWith("@") ? word(sub.delegate) || word(sub.helper) : "";
-      lines.push(`- ${folder}/ — owner ${subOwner || `none (held through ${area}/)`}${delegate ? `, delegate ${delegate}` : ""} · mail \`${folder}/mail/\` · orient { area: "${folder}" }`);
+      lines.push(`- ${folder}/ — owner ${subOwner || `none (held through ${area}/)`}${delegate ? `, ${actingWords(assists(assistants, subOwner, delegate), delegate)}` : ""} · mail \`${folder}/mail/\` · orient { area: "${folder}" }`);
       const line = metricLineOf(sub);
       if (line === null) continue;
       if (worked >= SUB_AREAS_WORKED) {
@@ -113,7 +115,7 @@ export async function areaContextSections(store, scope, rules, overrides, { entr
     if (aboveOwner === "") continue;
     const delegate = aboveOwner.startsWith("@") ? word(above.delegate) || word(above.helper) : "";
     parts.push(
-      `## Above this area\n- ${at}/ — owner ${aboveOwner}${delegate ? `, delegate ${delegate} (ask ${delegate} first)` : ""}\n` +
+      `## Above this area\n- ${at}/ — owner ${aboveOwner}${delegate ? `, ${actingWords(assists(assistants, aboveOwner, delegate), delegate)} (ask ${delegate} first)` : ""}\n` +
         "Escalate there what this area can't settle on its own, by mail to the position that holds it (areas take no mail): write { action: \"mail\", path: \"inbox/mail/direct\", args: { to: \"role:<position>\", text, topic } }.",
     );
     break;

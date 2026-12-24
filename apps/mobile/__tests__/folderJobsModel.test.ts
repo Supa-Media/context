@@ -123,8 +123,8 @@ describe("the drawn icon's marker", () => {
 });
 
 describe("the built-in line under a folder's title", () => {
-  test("says the job and what lands there when the name does not", () => {
-    expect(builtInLine("inbox", "Capture")).toMatch(/^Built-in Inbox\. Unfiled captures\./);
+  test("says the job when the name does not", () => {
+    expect(builtInLine("inbox", "Capture")).toBe("Built-in Inbox.");
     expect(builtInLine("website", "Site")).toBe("Built-in Website.");
   });
 

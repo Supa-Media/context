@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { useWhatsNew } from "./useWhatsNew";
-import { WhatsNewPanel } from "./WhatsNewPanel";
+import { WhatsNewPanel } from "./WhatsNewPanelEntry";
 import { isUnread, shownWeek } from "./whatsNew";
 
 /** What the account menu needs to draw its row: which week, and a dot. */

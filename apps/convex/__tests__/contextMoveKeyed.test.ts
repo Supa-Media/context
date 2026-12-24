@@ -88,15 +88,17 @@ describe.each([
     expect([...p.destination.objects.keys()].some((key) => key.startsWith("work/acme/"))).toBe(false);
   });
 
-  test("a name already taken in the destination stops the move and leaves the source in place", async () => {
+  /** Sayo, 2026-12-14: a clash resolves on its own. It stopped the move and named the path it clashed with. */
+  test("a name already taken in the destination: the note lands beside it as -2, and nothing is overwritten", async () => {
     const p = await pair({ notes: 2, into: "own" });
     await writeAs(p, p.mover, p.to, "work/note-000.md", "already here\n");
     const taken = await liveFileAt(p.t, p.to, "work/note-000.md");
 
     const row = await move(p, "1-projects/acme/note-000.md", "work/note-000.md");
 
-    expect(row?.status).toBe("failed");
-    expect(await liveFileAt(p.t, p.from, "1-projects/acme/note-000.md")).not.toBeNull();
+    expect([row?.status, row?.error, row?.to]).toEqual(["complete", undefined, "work/note-000-2.md"]);
+    expect(await liveFileAt(p.t, p.from, "1-projects/acme/note-000.md")).toBeNull();
+    expect(bodyOfRow(p.destination, await liveFileAt(p.t, p.to, "work/note-000-2.md"))).toBe("# 0\n");
     expect(bodyOfRow(p.destination, taken)).toBe("already here\n");
   });
 });

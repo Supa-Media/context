@@ -9,7 +9,7 @@
  *  3. `tokenLasts` ignoring the margin → "a token about to run out is refreshed, not used".
  */
 import { describe, expect, test } from "@jest/globals";
-import { appLinkFor, authKeys, callBody, pageAddressFrom, pageTitle, pictureDataUrl, tokenLasts } from "../page-viewer/viewerCore";
+import { appLinkFor, authKeys, convertedNoteLink, callBody, pageAddressFrom, pageTitle, pictureDataUrl, tokenLasts } from "../page-viewer/viewerCore";
 
 function jwt(expiresInMs: number, now: number): string {
   const encode = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -38,6 +38,25 @@ describe("appLinkFor", () => {
   test("is the app's own link to the same note, and the app's front door for anything else", () => {
     expect(appLinkFor({ slug: "nora", path: "projects/trip plan/plan.page.md" })).toBe("/note/@nora/projects/trip%20plan/plan.page.md");
     expect(appLinkFor(null)).toBe("/app");
+  });
+});
+
+describe("convertedNoteLink", () => {
+  const address = { slug: "supa", path: "plans/night out.page.md" };
+
+  test("a page converted to a note opens the note in the app, at the name the server answered with", () => {
+    expect(convertedNoteLink(address, "plans/night out.md")).toBe("/note/@supa/plans/night%20out.md");
+  });
+
+  test("a page read at its own name, or forwarded to another page, is drawn as before", () => {
+    expect(convertedNoteLink(address, "plans/night out.page.md")).toBeNull();
+    expect(convertedNoteLink(address, "plans/renamed.page.md")).toBeNull();
+  });
+
+  test("an answer with no path names nothing", () => {
+    expect(convertedNoteLink(address, undefined)).toBeNull();
+    expect(convertedNoteLink(address, "")).toBeNull();
+    expect(convertedNoteLink(null, "plans/night out.md")).toBeNull();
   });
 });
 

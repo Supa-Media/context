@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { STEPS_BACK } from "../../design/typingDim";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AccessoryGlyph, type AccessoryGlyphName } from "../files/AccessoryGlyph";
 import { Dot } from "../../design/components/Dot";
@@ -10,7 +11,7 @@ import { ASIDE_TABS, type AsideTab } from "./tabs";
 import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, type RailPageApp } from "./railApps";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute, type MailRoute } from "../mailPage/MailRouteContext";
-import { useConversations } from "../mailPage/useConversations";
+import { useNewMail } from "../mailPage/useNewMail";
 import { NextUpCard, useNextUpCard } from "../../meetings/components/NextUpCard";
 import type { CalendarEvent } from "../../meetings/protocol";
 
@@ -117,7 +118,7 @@ export function AsideStrip({
     mail: mailRoute !== undefined ? <MailButton key="mail" mailRoute={mailRoute} /> : null,
   };
   return (
-    <View style={[styles.strip, open && styles.stripBeside]} testID="aside-strip" accessibilityRole={open ? "tablist" : undefined}>
+    <View style={[styles.strip, open && styles.stripBeside]} testID="aside-strip" accessibilityRole={open ? "tablist" : undefined} {...STEPS_BACK}>
       <Pressable
         onPress={() => (open ? onFold() : onUnfold(null))}
         accessibilityRole="button"
@@ -202,7 +203,7 @@ export function AsideStrip({
 function MailButton({ mailRoute }: { mailRoute: MailRoute }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const { fresh } = useConversations(mailRoute);
+  const fresh = useNewMail(mailRoute);
   return (
     <Pressable
       onPress={mailRoute.toggle}
@@ -232,7 +233,7 @@ const makeStyles = (colors: Colors) =>
     anchor: { width: 36, height: 36, position: "relative" },
     // The tree's selected-row fill: `chrome` is the rail's own ground on paper, so a current tab drew nothing there.
     current: { backgroundColor: colors.rowSelected },
-    hover: { backgroundColor: colors.chrome },
+    hover: { backgroundColor: colors.chipFill },
     dot: { position: "absolute", top: 6, right: 6 },
     // The rule between the full-page apps and the side-panel apps: a full pixel in the stronger line, so the two groups read as two (Dev, 2026-11-26: "make the line a little more pronounced").
     rule: { width: 24, height: 1, backgroundColor: colors.lineStrong, marginVertical: space.x1 },

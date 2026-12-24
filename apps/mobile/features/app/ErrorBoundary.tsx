@@ -1,12 +1,13 @@
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { SettingsIcon } from "../console/settings/rows/SettingsIcon";
+import { useCompactSettings } from "../console/settings/rows/SettingsRow";
 import { Button } from "../design/components/Button";
-import { TextLink } from "../design/components/TextLink";
-import { CenteredScroll } from "../design/components/CenteredScroll";
+import { FocusRing } from "../design/components/FocusRing";
 import { Text } from "../design/components/Text";
-import { StageBackdrop } from "../design/components/StageBackdrop";
-import { leading, pointerType as t, radii } from "../design/tokens";
-import { useThemedStyles, type Colors } from "../design/theme";
+import { fonts, pointerType as t, radii, touchType } from "../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { FlowPage } from "../flow/Flow";
 import { canReload, reloadApp } from "./reload";
 import { hasObservedUser, reportError, trackEvent } from "../observability/client";
 import { useCanSendFeedback, useFeedbackSubmitter } from "../feedback/transport";
@@ -33,22 +34,18 @@ import { openReport, type OpenReport } from "../feedback/request";
  * fix**, and it is what catches the next one: an unforeseen throw anywhere in
  * any screen becomes a page with words on it rather than a void.
  *
- * ## What it offers, and what it refuses to offer
+ * ## What it offers
  *
- * "Try again" resets the boundary, which is honest about what it does: it
- * re-renders the children. For a failure that has since cleared — the usual
- * case — that is enough. If the same throw comes straight back, the same screen
- * comes back with it; the boundary does not retry on its own, because a
- * boundary that resets itself against a persistent throw is an infinite loop
- * with a spinner on it.
+ * One button (Dev, 2026-12-22: "reload and try again? what"). On the web it is
+ * "Reload", which starts the app over and so covers whatever a retry would. On
+ * native, where there is no honest reload (see `./reload.ts`), it is "Try
+ * again", which resets the boundary and re-renders the children. The boundary
+ * never retries on its own, because one that resets itself against a persistent
+ * throw is an infinite loop.
  *
- * "Reload" appears only where it is real. See `./reload.ts`.
- *
- * The error's own message is shown, deliberately quietly, because "somebody
- * screenshots the screen and we can see what broke" is worth more here than the
- * tidiness of hiding it — and because this app's own errors are `ConvexError`
- * payloads written for people. It is never the *headline*: a raw message is not
- * an explanation of what to do next.
+ * The error's own message is never shown (Dev, 2026-12-22): a query's name and a
+ * request id tell the reader nothing. `reportError` sends it to us instead, and
+ * "Report this problem" attaches its id.
  */
 
 interface Props {
@@ -85,7 +82,6 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       <ErrorScreen
-        error={error}
         eventId={this.state.eventId}
         onRetry={() => {
           trackEvent("error_boundary_retried");
@@ -101,116 +97,91 @@ export class ErrorBoundary extends Component<Props, State> {
  * for something to throw — the same reason `ConsentBody` is exported.
  */
 export function ErrorScreen({
-  error,
   eventId,
   onRetry,
 }: {
-  error: Error;
   eventId?: string;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const detail = error.message.trim();
+  const compact = useCompactSettings();
   /*
-    The third, quieter way out: tell us, with this error attached. This page
-    replaces the whole app, so the report is drawn here rather than by the
-    signed-in layout's host, which is gone — and offered only to somebody
-    signed in, whom we can answer.
+    The quieter way out: tell us, with this error attached. This page replaces
+    the whole app, so the report is drawn here rather than by the signed-in
+    layout's host, which is gone — and offered only to somebody signed in, whom
+    we can answer.
   */
   const [report, setReport] = useState<OpenReport | null>(null);
   useFeedbackSubmitter();
   const canReport = useCanSendFeedback() && hasObservedUser();
 
+  const reload = () => {
+    trackEvent("error_boundary_reloaded");
+    reloadApp();
+  };
+
   return (
-    <View style={styles.ground} testID="error-boundary">
-      <StageBackdrop />
-      <CenteredScroll>
-        <View style={styles.wrap}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-
-          <Text role="heading" aria-level={1} style={styles.title}>
-            Something broke on this screen
-          </Text>
-
-          <Text variant="heroSub" style={styles.sub}>
-            Nothing has happened to your notes — they live in your own bucket and this is only
-            the app in front of them. Try again, and if it keeps happening, reload.
-          </Text>
-
-          {detail.length > 0 ? (
-            <View style={styles.detail}>
-              <Text variant="foot" selectable>
-                {detail}
-              </Text>
-            </View>
-          ) : null}
-
-          <View style={styles.actions}>
-            <Button label="Try again" variant="accent" onPress={onRetry} testID="error-retry" />
-            {canReload ? (
-              <TextLink
-                label="Reload"
-                style={styles.reload}
-                onPress={() => {
-                  trackEvent("error_boundary_reloaded");
-                  reloadApp();
-                }}
-                testID="error-reload"
-              />
-            ) : null}
-            {canReport ? (
-              <TextLink
-                label="Report this problem"
-                style={styles.reload}
-                onPress={() => setReport(openReport("error", eventId))}
-                testID="error-report"
-              />
-            ) : null}
-          </View>
-          {report === null ? null : (
-            <FeedbackDialog report={report} onClose={() => setReport(null)} />
-          )}
+    <View style={styles.fill} testID="error-boundary">
+      <FlowPage title="This screen stopped working">
+        <Text style={[styles.words, compact ? styles.wordsTouch : null]}>
+          {canReload ? "Reload" : "Try again"} to carry on. Anything you just typed may not have saved.
+        </Text>
+        <View style={[styles.actions, compact ? styles.actionsTouch : null]}>
+          <Button
+            label={canReload ? "Reload" : "Try again"}
+            kind="primary"
+            size={compact ? "lg" : "md"}
+            labelSize={compact ? t.body : t.ui}
+            style={compact ? { alignSelf: "stretch" } : { minWidth: 132 }}
+            onPress={canReload ? reload : onRetry}
+            testID={canReload ? "error-reload" : "error-retry"}
+          />
+          {canReport ? <ReportLink onPress={() => setReport(openReport("error", eventId))} /> : null}
         </View>
-      </CenteredScroll>
+      </FlowPage>
+      {report === null ? null : <FeedbackDialog report={report} onClose={() => setReport(null)} />}
     </View>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-  wrap: {
-    width: "100%",
-    maxWidth: 520,
-    marginHorizontal: "auto",
-    paddingHorizontal: 28,
-    paddingVertical: 48,
-  },
-  mark: { alignSelf: "flex-start", marginBottom: 30 },
-  markSuffix: { color: colors.muted },
-  title: {
-    fontSize: t.title,
-    lineHeight: leading(t.title, 1.1),
-    fontWeight: "500",
-    color: colors.text,
-  },
-  sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-  detail: {
-    marginTop: 22,
-    paddingVertical: 12,
-    paddingHorizontal: 15,
-    borderRadius: radii.xl,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.well,
-  },
-  actions: { marginTop: 26, flexDirection: "row", alignItems: "center", gap: 16, flexWrap: "wrap" },
-  // `Button`'s base style sets `alignSelf: "flex-start"`, which beats the row's
-  // `alignItems: "center"`; without this the ghost link floats to the top of
-  // the taller button beside it. Same fix as the consent screen's dead ends.
-  reload: { alignSelf: "center" },
-});
+/** "Report this problem", with the bug drawn in the link's own blue. */
+function ReportLink({ onPress }: { onPress: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const compact = useCompactSettings();
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      role="link"
+      accessibilityLabel="Report this problem"
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={({ pressed }) => [styles.report, compact ? styles.reportTouch : null, pressed ? styles.pressed : null]}
+      testID="error-report"
+    >
+      <SettingsIcon name="bug" color={colors.noteLink} />
+      <Text style={[styles.reportText, compact ? styles.reportTextTouch : null, hovered || focused ? styles.reportLit : null]}>Report this problem</Text>
+      <FocusRing visible={focused} radius={radii.sm} />
+    </Pressable>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    fill: { flex: 1, backgroundColor: colors.ground },
+    // Closer to the title than the page's own gap, as every such page's first line is.
+    words: { marginTop: -8, fontFamily: fonts.body, fontSize: t.lede, lineHeight: 22, color: colors.muted },
+    wordsTouch: { fontSize: touchType.lede, lineHeight: 25 },
+    actions: { marginTop: 4, flexDirection: "row", alignItems: "center", gap: 20 },
+    actionsTouch: { flexDirection: "column", alignItems: "stretch", gap: 12 },
+    report: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, outlineStyle: "none" } as never,
+    reportTouch: { minHeight: 44, alignSelf: "center" },
+    reportText: { fontFamily: fonts.body, fontSize: t.ui, lineHeight: 18, color: colors.noteLink },
+    reportTextTouch: { fontSize: t.body, lineHeight: 22 },
+    pressed: { opacity: 0.82 },
+    reportLit: { textDecorationLine: "underline" },
+  });

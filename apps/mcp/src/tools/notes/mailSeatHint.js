@@ -49,7 +49,7 @@ export function seatHintText(to, held, { refused = false } = {}) {
     `hint: ${to} holds ${held.map(label).join(", ")}. Mail the position, not the bot, when the work belongs to the job: ` +
     `write { action: "mail", path: "inbox/mail/direct", args: { to: "${target}", kind: "ask", text, topic } }. ` +
     (refused
-      ? "Whoever holds the seat next gets the thread. This line was not sent: a new thread to a seated bot by name never follows the job. Send it to the position, or answer an existing thread with reply_to."
+      ? "Whoever holds the seat next gets the thread. This line was not sent: a new thread to a seated bot by name never follows the job. Send it to the position, or answer an existing thread with reply_to. Personal feedback to this one bot, or its own failed run, goes as a private DM: add private: true."
       : "Whoever holds the seat next gets the thread; this line was still sent to the bot.")
   );
 }

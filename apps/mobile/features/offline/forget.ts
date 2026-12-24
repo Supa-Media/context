@@ -1,3 +1,5 @@
+import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
+import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "./savedMail";
 import { forgetServerTree, forgetServerTrees } from "./serverTree";
 import {
   forgetDeparted,
@@ -251,8 +253,12 @@ async function withDeadline<T>(
  */
 export async function forgetLocalCopies(): Promise<ForgetResult> {
   endSession();
+  // The tokens this page reads with, in memory only.
+  forgetConsoleGrants();
   // A browser tab's tree: names of notes, in memory and this tab's session.
   forgetServerTrees();
+  // And Agent Mail's first drawing, kept the same way (`savedMail.ts`).
+  forgetSavedMail();
   return withDeadline(clearEverything(), "sign-out", () => ({ verdict: "unmeasured" }));
 }
 
@@ -408,6 +414,7 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetNoteLedes();
     forgetTexPages();
     forgetServerTree(workspaceId);
+    forgetSavedMailOf(workspaceId);
     const mirrorRoots = await mirrorLeft(
       await openMirrorStore(),
       (mirror) => mirror.forgetWorkspace(workspaceId),
@@ -487,6 +494,7 @@ export async function forgetDepartedContexts(
   known: readonly string[],
 ): Promise<ForgetResult> {
   if (known.length === 0) return { verdict: "unmeasured" };
+  forgetSavedMailExcept(known);
   return withDeadline(clearDeparted(known), "departed contexts", () => ({
     verdict: "unmeasured",
   }));

@@ -122,40 +122,43 @@ export function peopleCaveat(shape: WorkspaceFlowShape): string | null {
     case "connected":
       return null;
     case "skipped":
-      return "This workspace has no bucket yet, so anybody who accepts will find it empty until one is connected. The invitation itself is fine — it keeps until they answer it.";
+      return "It has nowhere to keep notes yet, so whoever joins finds it empty until it does.";
     case "unverified":
-      return "We could not confirm this workspace's bucket, so anybody who accepts may find it empty. The invitation itself is fine — it keeps until they answer it.";
+      return "We couldn't confirm its bucket, so whoever joins may find it empty.";
   }
 }
 
-export const WORKSPACE_STEP_LABELS: Record<WorkspaceStepKey, string> = {
-  name: "Its name",
-  storage: "Its bucket",
-  layout: "Its kind",
-  image: "Its image",
-  people: "Its people",
-  done: "Ready",
-};
-
-export function workspaceStepTitle(key: WorkspaceStepKey): string {
+export function workspaceStepTitle(key: WorkspaceStepKey, displayName = "Your workspace"): string {
   switch (key) {
     case "name":
-      return "Name the workspace";
+      return "New shared workspace";
     case "storage":
-      return "Connect its bucket";
+      return "Where should its notes live?";
     case "layout":
-      return "What kind of workspace is it?";
+      return "What is it for?";
     case "image":
-      return "Give it an image";
+      return "Pick a picture";
     case "people":
-      return "Invite the people it is for";
+      return "Who is it for?";
     case "done":
-      return "The workspace is live";
+      return `${displayName} is ready`;
   }
 }
 
 /**
- * "Step 2 of 5", or `null` for a step this run does not contain. The total
+ * The step Back goes to, or `null` where the last step did something that
+ * cannot be undone from here: a claimed name, a connected bucket, folders that
+ * were written.
+ */
+export function workspaceStepBefore(key: WorkspaceStepKey, shape: WorkspaceFlowShape, foldersMade: boolean): WorkspaceStepKey | null {
+  if (key === "people") return "image";
+  if (key !== "image") return null;
+  if (shape.storage === "skipped") return "storage";
+  return shape.storage === "connected" && !foldersMade ? "layout" : null;
+}
+
+/**
+ * "Step 2 of 6", or `null` for a step this run does not contain. The total
  * moves when somebody skips storage — honest rather than sloppy, exactly as in
  * `../onboarding/flow`.
  */
@@ -197,26 +200,6 @@ export function slugSuggestion(displayName: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 32)
     .replace(/-+$/g, "");
-}
-
-/**
- * The two things a workspace name becomes.
- *
- * **Two, not three.** `../onboarding/name`'s `nameConsequences` returns a
- * mailbox as well, because a personal context has an ingestion alias. A shared
- * context has no capture address at all — mail lands in a personal context and
- * nowhere else — so showing one here would promise an address that will never
- * receive anything.
- */
-export function workspaceNameConsequences(name: string): {
-  context: string;
-  path: string;
-} {
-  const shown = name.length > 0 ? name : "workspace";
-  return {
-    context: `@${shown}`,
-    path: `@${shown}/projects/kickoff.md`,
-  };
 }
 
 export const WORKSPACE_DISPLAY_NAME_MAX = 80;
@@ -364,19 +347,13 @@ export interface InviteSendResult {
 }
 
 /**
- * How the last screen summarises the sending.
- *
- * Never "invited" and never a count of people who now have access: an
- * invitation is an offer, and until it is answered the workspace has exactly
- * one member. Saying "4 people invited" on a screen somebody screenshots is how
- * a workspace gets treated as shared before anybody has accepted.
+ * How the last screen summarises the sending: invitations, never a count of
+ * people who now have access. An invitation is an offer until it is answered,
+ * and the row under this says how long they have.
  */
 export function describeInvitesSent(count: number): string | null {
   if (count === 0) return null;
-  if (count === 1) {
-    return "One invitation is outstanding. It appears in the workspace's members list until it is answered, and expires in a week.";
-  }
-  return `${count} invitations are outstanding. They appear in the workspace's members list until they are answered, and expire in a week.`;
+  return `${count} ${count === 1 ? "person" : "people"} invited`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -402,7 +379,7 @@ export function describeInvitesSent(count: number): string | null {
  * folder private and finding their co-lead locked out.
  */
 export const WORKSPACE_PRIVACY_NOTE =
-  "These folders start visible to everyone in the workspace, which is what a workspace is for. Marking one private in privacy.md holds it back to the workspace's owners — there is no way yet to restrict a folder to some other subset of the team.";
+  "Everyone in the workspace can see these folders";
 
 /**
  * What paying for storage we run does, in this flow, in order.
@@ -418,75 +395,4 @@ export const WORKSPACE_AFTER_PAY = [
   "Stripe brings you back to the workspace's own settings, not to this flow.",
   "We create its bucket, and the workspace then asks what kind it is before writing its folders.",
   "Keep Premium open until storage is confirmed — it can take up to 2 minutes. Then invite its people from settings.",
-] as const;
-
-/** What a workspace's layout is worth, said once. Reversible, like everything else. */
-export const WORKSPACE_LAYOUT_NOTE =
-  "A layout is a leg-up on an empty bucket, not a schema. Rename these, nest inside them, add more, or delete them — in the console, in Obsidian, or by asking a connected AI client. Nothing below the tools cares what they are called.";
-
-/* -------------------------------------------------------------------------- */
-/*                          the copy that names a slug                        */
-/* -------------------------------------------------------------------------- */
-
-/**
- * The sentences that have to interpolate the workspace's handle.
- *
- * They live here rather than inline in the step components for a reason that
- * looks like housekeeping and is not. JSX collapses whitespace across the lines
- * of a **text child**; it does not touch the contents of a template literal in
- * an expression container, and any sentence carrying `${slug}` has to be one.
- * React Native does not collapse whitespace either, so a wrapped template
- * literal renders as a hard newline followed by the source file's own
- * indentation, mid-sentence, on screen. Every one of these shipped that way in
- * the first draft: invisible in a diff, in a typecheck, and in a lint run.
- *
- * Written as single-line concatenations here, where `SLUG_COPY` lets one test
- * assert it over all of them at once, rather than as five long lines in three
- * components where the next person to reformat reintroduces it.
- */
-export function storageLede(slug: string): string {
-  return (
-    `@${slug} is claimed. It needs a bucket of its own — not the one behind your personal workspace. ` +
-    "A workspace's storage binding, credential and audit trail are its own, so revoking " +
-    "one never touches the other, and handing the workspace over does not hand over " +
-    "anything personal."
-  );
-}
-
-export function peopleLede(slug: string): string {
-  return (
-    `Invite the people @${slug} is for. An invitation is an offer addressed to a @name ` +
-    "or an email address — it is not access until they accept it, and it expires in a week."
-  );
-}
-
-export function doneLede(slug: string): string {
-  return (
-    `@${slug} exists, with you as its owner. Here is what is true right now, and what ` +
-    "each person still has to do."
-  );
-}
-
-export function doneAddressedCheck(slug: string): string {
-  return (
-    `The workspace is addressed @${slug}. A note in it is ` +
-    `@${slug}/projects/kickoff.md, from any context you can reach.`
-  );
-}
-
-export function doneEndpointNote(slug: string): string {
-  return (
-    "Every member pastes this into their own AI client and signs in; the grant they get " +
-    `covers @${slug} and nothing else, and either of you can revoke it. Pasting it into ` +
-    "a channel connects nobody — a grant is one person's tooling."
-  );
-}
-
-/** Every sentence above, so the test that pins them cannot miss one. */
-export const SLUG_COPY = [
-  storageLede,
-  peopleLede,
-  doneLede,
-  doneAddressedCheck,
-  doneEndpointNote,
 ] as const;

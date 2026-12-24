@@ -7,8 +7,9 @@ import { densityFor } from "../../../app/frame";
 import { useThemedStyles } from "../../../design/theme";
 import { accessoryUp } from "../accessory";
 import { saveButton } from "../editor";
-import { noteHeadingSource, splitNote } from "../frontmatter";
+import { noteHeadingSource, splitForEditing } from "../frontmatter";
 import { starterItemPlaceholder } from "./starterLine";
+import { useDocWidth } from "./useDocWidth";
 import { isDrawingPath } from "@context/drawings";
 import { isSheetDocument } from "../sheet/sheetFile";
 import { isPagePath } from "@context/shared/src/pages/index.cjs";
@@ -91,7 +92,7 @@ export const INBOX_TITLE_HINT = "Your agent will file it";
  *
  * A captured note opens with a dozen lines of YAML, and this editor draws the
  * file, so on a phone that block *is* the first screen. The editor is therefore
- * handed the body alone at `compact`, and the exact prefix `splitNote` removed
+ * handed the body alone at `compact`, and the exact prefix `splitForEditing` removed
  * is put back in front of every edit before it reaches `onChange`.
  * `frontmatter + body === draft` holds for every input by construction — which
  * is what makes a save return the file byte for byte — and it holds for a key
@@ -177,14 +178,18 @@ export function NoteEditor({
   */
   // An offline draft takes typing before the shared document is here (`offlineDraft.ts`).
   const durableReady = presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true;
-  const editable =
+  const mayType =
     canEdit &&
-    durableReady &&
+    // No note is open (its read failed): words typed here belong to nothing and would be dropped.
+    state.path !== null &&
     !state.readOnly &&
     !reading &&
     // A note in the trash is read where it is; Restore is the way back to typing.
     trashed === undefined &&
     !(state.path === ACTIVITY_PATH && !activityEditable);
+  const editable = mayType && durableReady;
+  // Theirs to type in once the shared document is here, so drawn that way from the start (`livePreview/typingSoon.ts`).
+  const typingSoon = mayType && !durableReady;
   /*
     A passphrase note is `state.encrypted` exactly as a workspace-encrypted
     one is — the flag does not (and must not) say which recipient locked it,
@@ -269,15 +274,8 @@ export function NoteEditor({
    * that can see both the menu and the control it reaches.
    */
   const [dictateAsked, setDictateAsked] = useState<number | null>(null);
-  /**
-   * How wide the document column is, so the Properties row can start where the
-   * note's first character does.
-   *
-   * `0` until the first layout, which `noteGutterFor` floors to the plain
-   * gutter — the same answer as a window too narrow for the measure, so the
-   * first frame is never wrong in a direction anybody sees.
-   */
-  const [docWidth, setDocWidth] = useState(0);
+  /** How wide the document column is, known before the first paint on the web; see `useDocWidth`. */
+  const { docWidth, setDocWidth, docRef } = useDocWidth(compact);
   /*
     The element the property chips are drawn into on the web, which the editor
     keeps in a box under the title (`chips/`, `liveEditorWeb/propertySlot.ts`).
@@ -295,7 +293,7 @@ export function NoteEditor({
   const [addAsked, setAddAsked] = useState(0);
   useEffect(() => setAddAsked(0), [state.path]);
   // The app's editor has a note on screen: the note reader's overlay over it goes (`../noteReaderHandoff.ts`).
-  useEffect(() => void (state.path !== null && noteReaderHandoff().dismiss()), [state.path]);
+  useEffect(() => void (state.path !== null && noteReaderHandoff().handOver()), [state.path]);
   // And ••• → Add property, where a loose note on a phone has no chip for it (`addPropertyAsk.ts`).
   useEffect(() => onAddPropertyAsked(() => setAddAsked((asked) => asked + 1)), []);
   const controls = useRef<EditorControls | null>(null);
@@ -481,7 +479,7 @@ export function NoteEditor({
     every edit before it reaches `onChange`, so what is saved is the file that
     was opened — see the `LiveEditor` call below.
   */
-  const { frontmatter, body } = splitNote(state.draft);
+  const { frontmatter, body } = splitForEditing(state.draft);
   /*
     Whether to draw the inline title at all.
 
@@ -509,9 +507,9 @@ export function NoteEditor({
     onUpdateFormResponse, onRetractFormResponse, onLoadImage, onStoreImage, onImageProblem,
     folderLists, people, onTitleCaret, titleNote, nameEdit, encryption, activity, activityShared, activityEditable, onOpenNote, trashed,
     // Derived above, in the order the hooks require.
-    styles, editable, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
+    styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, setAddAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, setHeldLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 

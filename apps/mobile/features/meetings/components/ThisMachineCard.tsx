@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { useAction, useConvexAuth } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import {
@@ -8,13 +7,9 @@ import {
   type DesktopBridge,
   type PendingMachineApproval,
 } from "@context/desktop-bridge";
-import { Button } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
-import { Pill } from "../../design/components/Pill";
-import { Text } from "../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { RowButton, SettingsRow } from "../../console/settings/rows/SettingsRow";
 import { leaveTo } from "../../consent/leave";
-import { describeMachine, machineTitle, type MachineAction } from "../thisMachine";
+import { describeMachine, machineTitle } from "../thisMachine";
 import {
   decideMachineApproval,
   machineApprovalLine,
@@ -107,7 +102,6 @@ function useDesktopBridge(): DesktopBridge | null {
 }
 
 function MachineCard({ bridge, focus }: { bridge: DesktopBridge; focus?: MachineFocus }) {
-  const styles = useThemedStyles(makeStyles);
   const [connection, setConnection] = useState<ConnectionView | null>(null);
   const approval = useMachineApproval(bridge, connection);
 
@@ -151,87 +145,39 @@ function MachineCard({ bridge, focus }: { bridge: DesktopBridge; focus?: Machine
   if (focus === "chats" && bridge.imessage === undefined) return null;
 
   if (connection === null) {
-    return (
-      <View>
-        <Text variant="rowTitle">{title}</Text>
-        <Text variant="rowSub" style={styles.sub} testID="this-machine-loading">
-          Checking whether this machine is connected…
-        </Text>
-      </View>
-    );
+    return <SettingsRow icon="device" title={title} value="Checking" valueTestID="this-machine-loading" />;
   }
 
   const view = describeMachine(connection);
+  // A Mac that is connected says so in a word; what is wrong, or waiting, is read whole.
+  const said = view.notice ?? approval ?? (view.tone === "warn" ? view.sentence : null);
+  const connect = view.action === "connect";
 
   return (
-    <View>
-      <View style={styles.head}>
-        <View style={styles.headText}>
-          <Text variant="rowTitle" testID="this-machine-title">
-            {title}
-          </Text>
-          <Text variant="rowSub" style={styles.sub} testID="this-machine-sentence">
-            {focus === "chats" ? imessageMachineSentence(view) : view.sentence}
-          </Text>
-        </View>
-        <Pill tone={view.tone} leading={<Dot tone={view.tone} />}>
-          {view.pill}
-        </Pill>
-      </View>
-
-      {approval === null ? null : (
-        <Text variant="rowSub" style={styles.sub} testID="this-machine-approval">
-          {approval}
-        </Text>
-      )}
-
-      {view.notice === null ? null : (
-        <Text variant="rowSub" style={styles.notice} testID="this-machine-notice">
-          {view.notice}
-        </Text>
-      )}
-
-      {/*
-        Under Chats, only the control that unblocks Messages. Disconnecting
-        this machine stops meetings too, so the button that does it lives on
-        the panel that says so — one button, one place, one sentence about
-        what it costs.
-      */}
-      {view.action === null ||
-      view.actionLabel === null ||
-      (focus === "chats" && view.action === "disconnect") ? null : (
-        <View style={styles.actions}>
-          <Button
-            label={view.actionLabel}
-            variant={view.action === "connect" ? "white" : undefined}
-            onPress={() =>
-              view.action === "connect"
-                ? bridge.connection.connect()
-                : bridge.connection.disconnect()
-            }
+    <SettingsRow
+      icon="device"
+      title={title}
+      value={said ?? view.pill}
+      wrap={said !== null}
+      testID="this-machine"
+      valueTestID={view.notice !== null ? "this-machine-notice" : approval !== null ? "this-machine-approval" : "this-machine-state"}
+      control={
+        /*
+          Under Chats, only the control that unblocks Messages. Disconnecting
+          this machine stops meetings too, so the button that does it lives on
+          the page that says so.
+        */
+        view.action === null || view.actionLabel === null || (focus === "chats" && !connect) ? null : (
+          <RowButton
+            label={connect ? "Connect" : "Disconnect"}
+            accessibilityLabel={view.actionLabel}
+            onPress={() => (connect ? bridge.connection.connect() : bridge.connection.disconnect())}
             testID={`this-machine-${view.action}`}
           />
-        </View>
-      )}
-    </View>
+        )
+      }
+    />
   );
-}
-
-/**
- * The machine, said in the words of the panel that is asking.
- *
- * `describeMachine` writes about meetings, because that is what the machine's
- * grant was built for and what every other caller of it is about. On the
- * Messages page those sentences answer a question nobody asked — and the fact
- * that matters there is a different one: the backup spends the *same* grant
- * (`apps/desktop/src/main/messagesBackup.ts`), so an unconnected machine is
- * exactly why nothing is being copied.
- */
-function imessageMachineSentence(view: { action: MachineAction }): string {
-  if (view.action === "connect") {
-    return "Texts are copied from this Mac with this machine's own grant, so nothing is copied until it is connected.";
-  }
-  return "Texts are copied from this Mac with this machine's own grant, never through a browser.";
 }
 
 /**
@@ -382,11 +328,3 @@ function useMachineApproval(
   */
   return machineApprovalLine(state, granted);
 }
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  headText: { flex: 1, minWidth: 0 },
-  sub: { marginTop: 4 },
-  notice: { marginTop: 8, color: colors.crit },
-  actions: { flexDirection: "row", justifyContent: "flex-end", marginTop: 12 },
-});

@@ -194,8 +194,9 @@ export function designedPageHtml(
   return composeSitePage(
     { frame: design.frame, template: design.template },
     designPageData(view, pictures),
-    // Pictures arrived as `data:` URLs already; a name is never looked up here.
-    { image: () => null },
+    // Pictures arrived already, inline or at the router's own picture address;
+    // a name is never looked up here.
+    { image: () => null, servedPictures: true },
   );
 }
 

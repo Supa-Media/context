@@ -19,6 +19,7 @@ import { objectFirstMail } from "./store/objectMail.js";
 import { objectFirstBots } from "./store/objectBots.js";
 import { objectFirstComments } from "./store/objectComments.js";
 import { openedFromObject } from "./store/objectBinding.js";
+import { takeReadAhead } from "./store/readAhead.js";
 import { mayRefresh, refreshEnded } from "./store/bindingRefresh.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
 import { treeNoteCount } from "./tree/names.js";
@@ -75,7 +76,7 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
     // Anything unexpected asks the control plane, as before.
   }
   const logged = (source, extra = {}) =>
-    console.log(JSON.stringify({ event: "workspace_binding_opened", workspaceId: session.workspaceId, source, reason: fromObject.reason, ms: Date.now() - started, ...(fromObject.wake ? { cold: fromObject.wake.cold, waitedMs: fromObject.wake.waitedMs } : {}), ...extra }));
+    console.log(JSON.stringify({ event: "workspace_binding_opened", workspaceId: session.workspaceId, source, reason: fromObject.reason, ...(typeof fromObject.failure === "string" ? { failure: fromObject.failure } : {}), ms: Date.now() - started, ...(fromObject.wake ? { cold: fromObject.wake.cold, waitedMs: fromObject.wake.waitedMs } : {}), ...extra }));
   // Where it came from, for the entry point's timings (`http/mcpRoute.js`): a source and a short code, never a key.
   const from = { source: fromObject.opened !== null ? "object" : "control_plane", reason: typeof fromObject.reason === "string" && /^[a-z_]{1,32}$/.test(fromObject.reason) ? fromObject.reason : null };
   if (fromObject.opened !== null) {
@@ -88,17 +89,24 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
     if (refreshing) later(refreshBehind(session, env, controlPlane, fromObject.refresh));
     return fromObject.opened;
   }
+  // The reader's rules, from the object, where it answered for this reader and only the binding was missing.
+  const rulesHeld = heldRules(fromObject);
   let opened;
   try {
-    opened = await controlPlane.getStorageBinding(
-      session.accessToken,
-      session.workspaceId,
-      // Tex's own read of its setup in the pin (`session.js` `sessionForSetup`): asked as that, never as the person.
-      ...(session.setupRead === true ? [undefined, { setupRead: true }] : [])
-    );
+    opened = await controlPlane.getStorageBinding(session.accessToken, session.workspaceId, ...bindingAsk(session, rulesHeld !== null));
   } catch (error) {
     if (error instanceof ControlPlaneError) throw new StorageUnavailable(`control plane ${error.status ?? error.reason}`);
     throw error;
+  }
+  // The control plane left the rules to the object (`privacy-from-the-object.md`): the store judges by the ones the
+  // object answered for this reader. It answers so only to a request that sent them, and with neither the store fails
+  // closed as before.
+  if (opened && typeof opened === "object" && opened.privacyFrom === "object") {
+    // Asked with the object's rules and none were held (behind, no rules, not a member): there is nothing to judge
+    // by, so the request is refused, retryable, never built on null rules (`withPrivacyAuthority` reads them).
+    if (rulesHeld === null) throw new StorageUnavailable("object rules not held");
+    opened = { ...opened, privacy: rulesHeld };
+    delete opened.privacyFrom;
   }
   // The answer is kept in the object for the next request beside this one, not before it (a seal and a
   // `ws.binding.put` that queues behind this request's own calls to the same object: production, 2026-11-24, a median
@@ -113,6 +121,28 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
   } else logged("control_plane");
   if (opened && typeof opened === "object") sources.set(opened, from);
   return opened;
+}
+
+/**
+ * The rules the object answered for this reader, carried on a miss that only lacked a usable binding
+ * (`store/objectBinding.js`), or null.
+ */
+function heldRules(fromObject) {
+  const rules = fromObject?.rules;
+  return rules && typeof rules === "object" ? rules : null;
+}
+
+/**
+ * How `/gateway/binding` is asked: Tex's own read of its setup in the pin as that (`session.js` `sessionForSetup`),
+ * never as the person; and, where this request already holds the reader's rules from the object, saying so, so the
+ * control plane need not render them again (SUPA-93, `privacy-from-the-object.md`).
+ */
+function bindingAsk(session, rulesHeld) {
+  const ask = {
+    ...(session.setupRead === true ? { setupRead: true } : {}),
+    ...(rulesHeld === true ? { privacyFromObject: true } : {}),
+  };
+  return Object.keys(ask).length === 0 ? [] : [undefined, ask];
 }
 
 /** Where each opened binding came from (`openBinding`), read once by the store built from it. */
@@ -136,7 +166,9 @@ function unbound(from, ms) {
 async function refreshBehind(session, env, controlPlane, keep) {
   try {
     // Asked as the store was opened: Tex's setup read as that (`session.js` `sessionForSetup`), never as the person.
-    const opened = await controlPlane.getStorageBinding(session.accessToken, session.workspaceId, ...(session.setupRead === true ? [undefined, { setupRead: true }] : []));
+    // Only the binding is kept from this answer (`objectBinding.js` `keeper`), never its rules, and the store was
+    // served the object's, so the control plane need not render them for it.
+    const opened = await controlPlane.getStorageBinding(session.accessToken, session.workspaceId, ...bindingAsk(session, true));
     const kept = await keep(opened);
     refreshEnded(env, session.workspaceId, true);
     console.log(JSON.stringify({ event: "workspace_binding_refreshed", workspaceId: session.workspaceId, kept: kept?.kept === true, keptReason: kept?.reason ?? null }));
@@ -240,6 +272,11 @@ async function openSessionStore(session, env, controlPlane) {
 
   // `privacy.md` decided by the control plane's rules where they are the
   // authority, and every write of it reported there (`store/privacyAuthority.js`).
+  // An object-home workspace with no rules at all (its copy stopped, and the object held none for this reader) is a
+  // refusal, not an authority over null rules: the store reads `held.notes` and `held.folders` from them.
+  if (binding.notesHome === "object" && typeof controlPlane.privacyAuthority === "function" && (opened.privacy === null || opened.privacy === undefined)) {
+    throw new StorageUnavailable("privacy rules not held");
+  }
   const controlAuthority =
     typeof controlPlane.privacyAuthority === "function"
       ? controlPlane.privacyAuthority({ accessToken: session.accessToken }, session.workspaceId, opened.privacy ?? null)
@@ -326,6 +363,7 @@ async function openSessionStore(session, env, controlPlane) {
       workspaceStore: (workspaceId) => workspaceClient(env, workspaceId),
       texChats: texChatsOf(session),
       texHomeChat: texHomeChatOf(session, controlPlane),
+      readAhead: takeReadAhead(session),
     }),
     authority,
     // Every tool judges a path as this session reads it: with the names the control plane gave it (`READER_NAMES`).

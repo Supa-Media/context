@@ -25,7 +25,7 @@
  * What it keeps: note ids, paths, areas, who wrote and when. Never a message's words.
  */
 
-import {preparePositions, positionAsks} from "./positionMail.js";
+import {preparePositions, positionAccepted, positionAsks} from "./positionMail.js";
 import { refOfAsk } from "./positionConversations.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
@@ -75,12 +75,20 @@ export function isOwedAsk(row) {
 }
 
 /**
- * Whether a row is kept and listed in its bot's check: every owed ask, and a mention on the workspace board
+ * A person's message to everyone in a group the bot is in (`mail/botGroups.js`, SUPA-292), as `addressed` keeps it: its
+ * bots hear it in their check, and nobody owes it an answer, so it is listed until its bot reads the note or writes in
+ * the thread. It is never counted, escalated or handed to a bot outside the group.
+ */
+export const TO_GROUP = "group";
+const isGroupLine = (row) => row?.kind === "mail" && row.addressed === TO_GROUP;
+
+/**
+ * Whether a row is kept and listed in its bot's check: every owed ask, a person's message to its group, and a mention on the workspace board
  * (`boardWatch.js`, agent mail v2 change 10: "an @mention creates an inbox item only for a bot that could read the
  * post"). A board post is an FYI, so its item is listed but never owed: no count, no wake, no escalation or dead letter.
  */
 export function isListed(row) {
-  return row?.kind === "board" || isOwedAsk(row);
+  return row?.kind === "board" || isGroupLine(row) || isOwedAsk(row);
 }
 
 /**
@@ -188,6 +196,9 @@ const answeredIn = (thread) => (row) => !isLifecycleRow(row) && (thread === null
 const LIFECYCLE_KEYS = "kind = 'doc' AND thread_key LIKE 'lifecycle:%'";
 export const isLifecycleRow = (row) => row?.kind === "doc" && typeof row.thread_key === "string" && row.thread_key.startsWith("lifecycle:");
 
+/** What the size limit keeps: what is owed before a group's messages, and the newest of each. */
+const KEPT_FIRST = `addressed IS '${TO_GROUP}', at DESC`;
+
 /**
  * The obligation a queue row is, for the obligation log (SUPA-255): the id `obligations.js` gives the same ask (source,
  * note, thread, bot), so one held in both is logged once. Null for a row that owes nothing, and for a lifecycle step's
@@ -232,15 +243,13 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
   function prune(bot, at) {
     // What the age and size limits drop unanswered is logged `stale`, before it goes; one already fulfilled is not
     // open in the log, so it is never marked stale (SUPA-255).
-    if (owedLog.on()) {
-      const going = [
-        ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS)),
-        ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT)),
-      ];
-      for (const row of going) logLeft("stale", row, at, { by: "queue" });
-    }
+    const going = [
+      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS)),
+      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY ${KEPT_FIRST} LIMIT ?)`, bot, bot, MAX_PER_BOT)),
+    ];
+    for (const row of going) logLeft("stale", row, at, { by: "queue" });
     sql.exec(`DELETE FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS);
-    sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT);
+    sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY ${KEPT_FIRST} LIMIT ?)`, bot, bot, MAX_PER_BOT);
   }
 
   /** The item's path now, or null when its note is gone. */
@@ -260,14 +269,16 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const name = mailJoinName(bot);
       const when = Number.isFinite(at) ? Math.min(at, now()) : now();
       const key = keyOf(noteId, note);
-      // A new line is to one bot or to everyone; only a row kept before `addressed` was may be null.
-      const mailAddressed = kind === "mail" ? (addressed === "one" ? "one" : "everyone") : null;
-      const askFlag = ask === true || addressed === "one" ? 1 : 0;
+      // A new line is to one bot, its group or everyone; only a row kept before `addressed` was may be null.
+      const mailAddressed = kind === "mail" ? (addressed === "one" || addressed === TO_GROUP ? addressed : "everyone") : null;
+      const askFlag = (ask === true && addressed !== TO_GROUP) || addressed === "one" ? 1 : 0;
       const itemThread = (kind === "comment" || kind === "mail" || kind === "doc" || kind === "board") ? threadOf(thread) : null;
       // A doc ask is one row per line or comment it was read from (`docAsks.js`), keyed by that, not by a mail thread.
       const rowThreadKey = kind === "doc" ? String(threadKey ?? "") : itemThread ?? "";
       const dueAt = Number.isFinite(due) ? Number(due) : null;
-      if (isListed({ kind, note, addressed: mailAddressed, ask: askFlag })) {
+      // A message to the group leaves an ask already waiting in its thread, and that ask's clock, as they are.
+      const asked = mailAddressed === TO_GROUP && waitingIn(name, key).some((row) => row.thread_key === rowThreadKey && isOwedAsk(row));
+      if (!asked && isListed({ kind, note, addressed: mailAddressed, ask: askFlag })) {
         sql.exec(
           `INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due, seat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due), seat = COALESCE(excluded.seat, ws_bot_asks.seat), ${reopenSet("ws_bot_asks", "at")}`,
           name,
@@ -288,7 +299,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
         const owed = queueObligation({ bot: name, note_key: key, thread_key: rowThreadKey, kind, note, area, addressed: mailAddressed, ask: askFlag });
         if (owed !== null) owedLog.opened({ id: owed.id, kind: owed.kind, bot: name, noteId, path: note, at: when, by: from });
       }
-      events.record({ bot: name, event: "asked", noteKey: key, note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed, from, at: when });
+      events.record({ bot: name, event: "asked", noteKey: key, note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed === TO_GROUP ? "everyone" : addressed, from, at: when });
       prune(name, now());
     },
     /**
@@ -422,13 +433,20 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       logCheck(sql, name, at);
       sql.exec("DELETE FROM ws_bot_checks WHERE bot NOT IN (SELECT bot FROM ws_bot_checks ORDER BY at DESC LIMIT ?)", MAX_CHECKS);
       prune(name, at);
+      return this.list(name, sees, at, work);
+    },
+    /** The same list without a check-in: nothing says the bot was here, so an idle bot's time is not moved (`workWake.js`). */
+    list(bot, sees = () => true, at = now(), work = false) {
+      const name = mailJoinName(bot);
       const items = [];
       for (const row of positionAsks(sql,directory(),sees,name,{orgCore:orgCore()})) {
         const note=pathOf(row);
         if (!note || !sees(note)) continue;
         const blocker = work ? positionBlocker(sql, { noteId: row.note_id, thread: row.thread, position: row.position }, at) : null;
-        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),
-          ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {}), ...(blocker ? { state: "blocked", blocker } : {})});
+        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),...(row.owedBy ? { owedBy: row.owedBy } : {}),
+          ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {}),
+          // Acked is accepted, as on any other mail (`askStates.js`): still owed, but not left unanswered (SUPA-309).
+          ...(blocker ? { state: "blocked", blocker } : positionAccepted(sql, row, name, at) ? { state: "accepted" } : {})});
       }
       for (const row of all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC", name))) {
         const path = pathOf(row);
@@ -437,7 +455,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
           logLeft("cleared", row, at, { by: "note", outcome: "withdrawn" });
           continue;
         }
-        if (!sees(path) || !isListed({ ...row, note: path })) continue;
+        if (!sees(path) || !isListed({ ...row, note: path }) || (isGroupLine(row) && !unread(row))) continue;
         const legacy = Number(row.legacy ?? 0) === 1;
         const threaded = (row.kind === "comment" || row.kind === "mail" || row.kind === "doc" || row.kind === "board") && typeof row.thread === "string" && row.thread !== "";
         const due = row.due === null || row.due === undefined ? null : Number(row.due);
@@ -445,7 +463,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
         const handed = typeof row.handed_from === "string" && row.handed_from !== "" ? { handedFrom: row.handed_from, handedWhy: row.handed_why ?? null } : {};
         // A blocker its bot recorded (`askBlockers.js`): the work list reads the ask as waiting until it lapses.
         const blocker = work ? blockerOf(row, at) : null;
-        items.push({ ...(work ? { workKey: [row.note_key, row.thread_key] } : {}), ...(blocker ? { state: "blocked", blocker } : {}), kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail" || row.kind === "doc", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
+        items.push({ ...(work ? { workKey: [row.note_key, row.thread_key] } : {}), ...(blocker ? { state: "blocked", blocker } : {}), kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: (row.kind === "mail" && !isGroupLine(row)) || row.kind === "doc", ...(isGroupLine(row) ? { group: true } : {}), ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
       }
       return items;
     },
@@ -497,15 +515,17 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
     },
     /**
      * Every item owed an answer that arrived at or after `since` and its bot has not read since its newest line:
-     * `[{bot, at}]`, for the wake (`botWake.js`). Names and times only; any reader's clearance is the bot's own check's.
+     * `[{bot, at, note, noteId, from, thread}]`, for the wake (`botWake.js`). Names, paths and times only; the wake
+     * names an ask's note only where the bot reads it (`hookClearance.js`).
      */
     unread(since) {
+      const ask = (row, at) => ({ bot: row.bot, at, note: pathOf(row) ?? null, noteId: typeof row.note_id === "string" && row.note_id !== "" ? row.note_id : null, from: typeof row.sender === "string" && row.sender !== "" ? row.sender : null, thread: typeof row.thread === "string" && row.thread !== "" ? row.thread : null });
       return all(sql.exec("SELECT * FROM ws_bot_asks WHERE at >= ? AND (read_at IS NULL OR read_at < at)", since))
         .filter((row) => isOwedAsk(row))
-        .map((row) => ({ bot: row.bot, at: Number(row.at) }))
+        .map((row) => ask(row, Number(row.at)))
         .concat(positionAsks(sql, directory(), () => true, undefined, { orgCore: orgCore() })
           .filter(row => row.assigned >= since && pathOf(row) != null)
-          .map(row => ({ bot: row.bot, at: row.assigned })));
+          .map(row => ask(row, row.assigned)));
     },
     /** The event log, for the scorecard's reads (`botEvents.js`). */
     events,

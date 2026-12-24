@@ -48,7 +48,7 @@ function draw(key: AgentSetupPreviewKey, over: Record<string, unknown> = {}) {
 describe("the connect steps", () => {
   test("step one names where to go, counts 1 of 6, and has no Back", () => {
     const guide = draw("guide-claude-open");
-    expect(guide.text()).toContain("Connect Claude to @nora");
+    expect(guide.text()).toContain("Open Claude's settings");
     expect(guide.byId("agent-setup-count")?.textContent).toBe("1 of 6");
     expect(guide.text()).toContain("Settings › Connectors");
     expect(guide.byId("agent-setup-back")).toBeNull();
@@ -69,9 +69,18 @@ describe("the connect steps", () => {
   test("sign-in has nothing to press: it moves on when the grant lands", () => {
     const guide = draw("guide-claude-signin");
     expect(guide.byId("agent-setup-next")).toBeNull();
-    expect(guide.text()).toContain("Waiting for you to approve");
+    expect(guide.text()).toContain("ClaudeThis page moves on by itselfWaiting");
     expect(guide.text()).toContain("@nora");
     guide.done();
+  });
+
+  test("sign-in's tips wait for a try that did not work", () => {
+    const waiting = draw("guide-claude-signin");
+    expect(waiting.text()).not.toMatch(/pop-ups/);
+    waiting.done();
+    const slow = draw("guide-claude-signin", { signin: "slow" });
+    expect(slow.text()).toContain("Allow pop-ups for claude.ai");
+    slow.done();
   });
 
   test("always allow names both tool groups and opens Claude's connectors", () => {
@@ -89,7 +98,7 @@ describe("the connect steps", () => {
     expect(claude.text()).toContain("Settings › Account");
     expect(claude.text()).toContain("Instructions for Claude");
     expect(claude.text()).toContain("call orient");
-    expect(claude.byId("agent-setup-open-stick")?.textContent).toContain("Open Account settings");
+    expect(claude.byId("agent-setup-open-stick")?.getAttribute("aria-label")).toBe("Open Account settings");
     claude.done();
     const gpt = draw("guide-chatgpt-stick");
     expect(gpt.text()).toContain("Anything else ChatGPT should know about you?");
@@ -100,7 +109,7 @@ describe("the connect steps", () => {
   test("ChatGPT's free plan is pointed at Claude rather than a dead end", () => {
     const calls: string[] = [];
     const guide = draw("guide-chatgpt-create", { onSwitchAgent: () => calls.push("switch") });
-    expect(guide.text()).toContain("Set up Claude instead");
+    expect(guide.byId("agent-setup-switch")?.getAttribute("aria-label")).toBe("Set up Claude instead");
     guide.done();
   });
 
@@ -124,8 +133,8 @@ describe("bringing it over", () => {
     const guide = draw("guide-claude-bring");
     expect(guide.byId("agent-setup-topic-personal")?.getAttribute("aria-checked")).toBe("false");
     expect(guide.byId("agent-setup-topic-work")?.getAttribute("aria-checked")).toBe("true");
-    expect(guide.byId("agent-setup-copy-open")?.textContent).toBe("Copy and open Claude");
-    expect(guide.byId("agent-setup-skip")?.textContent).toBe("Skip for now");
+    expect(guide.byId("agent-setup-copy-open")?.getAttribute("aria-label")).toBe("Copy the prompt and open Claude");
+    expect(guide.byId("agent-setup-skip")?.getAttribute("aria-label")).toBe("Skip for now");
     guide.done();
   });
 

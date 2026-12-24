@@ -47,6 +47,7 @@ import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
+import { positionNumberForWrite } from "../../projects/positionNumbering.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 import { lifecycleOwnerProblem } from "../../projects/lifecycleOwners.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
@@ -421,6 +422,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // A project's stable id: given on its note's first save, and kept through every rewrite (`projects/projectIds.js`).
   const beforeId = content;
   if (!sheet) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
+  // A position's permanent number, given when its note is saved without one (`projects/positionNumbering.js`, SUPA-281).
+  if (!sheet) content = await phase(store, "write_position_number", () => positionNumberForWrite(store, path, content, storedBody));
   // The save that gave a project its id fills a blank owner with the writer, and writes its lifecycle once stored
   // (`projects/lifecycleOnCreate.js`).
   const newProject = sheet

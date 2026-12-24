@@ -21,7 +21,7 @@ import { expect, test } from "@playwright/test";
  * account, a bucket or a card.
  *
  * **Proved red, then green.** With `flexBasis: "100%"` put back, "the paid
- * card does not draw over the rest of the step" fails on the overlap and the
+ * row does not draw over the rest of the step" fails on the overlap and the
  * text assertions beside it pass — which is exactly the split that let the
  * defect ship in the first place.
  */
@@ -32,12 +32,8 @@ test("the first decision is control versus convenience", async ({ page }) => {
   await page.goto(STORAGE);
   await page.getByTestId("choose-own-storage").waitFor();
 
-  const own = await page.getByTestId("choose-own-storage").boundingBox();
-  const managed = await page.getByTestId("choose-managed").boundingBox();
-  expect(own).not.toBeNull();
-  expect(managed).not.toBeNull();
-  await expect(page.getByTestId("choose-managed")).toContainText("$5 a month");
-  await expect(page.getByTestId("choose-managed")).toContainText("50 GB");
+  await expect(page.getByTestId("storage-managed")).toContainText("$5 a month");
+  await expect(page.getByTestId("storage-managed")).toContainText("50 GB");
   await expect(page.getByText("Recommended")).toHaveCount(0);
   await expect(page.getByTestId("choose-bucket")).toHaveCount(0);
 
@@ -45,7 +41,7 @@ test("the first decision is control versus convenience", async ({ page }) => {
   await expect(page.getByTestId("choose-bucket")).toBeVisible();
 });
 
-test("the paid card does not draw over the rest of the step", async ({ page }) => {
+test("the paid row does not draw over the rest of the step", async ({ page }) => {
   /*
     THE DEFECT THIS FILE EXISTS FOR.
 
@@ -55,7 +51,7 @@ test("the paid card does not draw over the rest of the step", async ({ page }) =
     the way `settings.spec.ts` measures its centring bug.
   */
   await page.goto(STORAGE);
-  const managed = page.getByTestId("choose-managed");
+  const managed = page.getByTestId("storage-managed");
   await managed.waitFor();
   /*
     WAIT FOR THE FONTS, NOT JUST FOR THE ELEMENT.
@@ -103,7 +99,7 @@ test("pressing it asks before it charges", async ({ page }) => {
 test("a deployment that cannot provide it never mentions it", async ({ page }) => {
   await page.goto(`${STORAGE}&available=no`);
   await page.getByTestId("choose-own-storage").waitFor();
-  await expect(page.getByTestId("choose-managed")).toHaveCount(0);
+  await expect(page.getByTestId("storage-managed")).toHaveCount(0);
   await page.getByTestId("choose-own-storage").tap();
   // Absent, not disabled, and the self-managed bucket path still works.
   await expect(page.getByTestId("choose-bucket")).toBeVisible();
@@ -114,7 +110,7 @@ test("coming back from Stripe waits without alarming anybody", async ({ page }) 
   await page.goto(`${STORAGE}&at=settling`);
   await expect(page.getByTestId("managed-settling-steps")).toBeVisible();
   const body = (await page.locator("body").textContent()) ?? "";
-  expect(body).toContain("Payment received");
+  expect(body).toContain("Payment confirmed");
   expect(body.toLowerCase()).not.toContain("failed");
 });
 
@@ -151,17 +147,18 @@ test.describe("at a pointer width", () => {
     hasTouch: false,
   });
 
-  test("the two product paths share a row, with providers below the chosen path", async ({ page }) => {
+  test("the choices are rows with their buttons in one line, and the form opens under them", async ({ page }) => {
     await page.goto(STORAGE);
     await page.getByTestId("choose-own-storage").waitFor();
     const own = (await page.getByTestId("choose-own-storage").boundingBox())!;
     const managed = (await page.getByTestId("choose-managed").boundingBox())!;
 
-    expect(Math.abs(own.y - managed.y)).toBeLessThan(2);
-    expect(managed.x).toBeGreaterThan(own.x);
+    // One column of buttons, each the same size.
+    expect(Math.abs(own.x - managed.x)).toBeLessThan(1);
+    expect(Math.abs(own.width - managed.width)).toBeLessThan(1);
 
     await page.getByTestId("choose-own-storage").click();
     const bucket = (await page.getByTestId("choose-bucket").boundingBox())!;
-    expect(bucket.y).toBeGreaterThan(own.y + own.height - 2);
+    expect(bucket.y).toBeGreaterThan(Math.max(own.y, managed.y));
   });
 });

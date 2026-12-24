@@ -282,19 +282,14 @@ describe("the phone's +", () => {
   });
 
   /**
-   * **A bottom sheet, not a centred card** (owner, 2026-09-27, the phone
-   * artboards: New opens the create menu as a bottom sheet). The rows are a
-   * thumb's, and a thumb is at the bottom of the glass.
-   *
-   * SABOTAGE: drop `sheet` from `CreatePrompt`'s `Shell`. Fails here.
+   * The shared dialog, in the middle of the phone (Dev, 2026-12-24, in place of
+   * the bottom sheet of 2026-09-27: one look for everything that opens).
    */
-  test("it is presented as a bottom sheet", () => {
+  test("it is presented as the shared dialog, in the middle", () => {
     mount("1-projects");
-    const sheet = document.body.querySelector<HTMLElement>('[data-testid="dialog-sheet"]');
-    expect(sheet).not.toBeNull();
-    const scrim = sheet!.parentElement!;
-    expect(window.getComputedStyle(scrim).justifyContent).toBe("flex-end");
-    expect(window.getComputedStyle(sheet!).borderBottomLeftRadius).toBe("0px");
+    const card = document.body.querySelector<HTMLElement>('[data-testid="dialog-sheet"]');
+    expect(card).not.toBeNull();
+    expect(window.getComputedStyle(card!.parentElement!).justifyContent).toBe("center");
   });
 
   test("nothing is created by opening the sheet", () => {

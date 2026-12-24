@@ -7,7 +7,7 @@ import { Text } from "../../design/components/Text";
 import { TextField } from "../../design/components/Input";
 import { Icon, type IconName } from "../../design/components/Icon";
 import { fonts, radii } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import type { MoveDestination } from "./browser";
 import { baseName, describeNameProblem, folderLabel } from "./paths";
 import { Shell } from "./DialogShell";
@@ -103,7 +103,6 @@ export function CreatePrompt({
    */
   onResumeMeeting?: { detail: string; onResume: () => void } | null;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [naming, setNaming] = useState(false);
 
@@ -154,7 +153,7 @@ export function CreatePrompt({
             hoverStyle={styles.listRowHover}
             testID={`create-row-${row}`}
           >
-            <Icon name={ROW_ICONS[row]} size={20} color={colors.chromeMuted} />
+            <Icon name={ROW_ICONS[row]} size={20} />
             <View style={styles.choiceWords}>
               <Text variant="body">{ROW_TITLES[row]}</Text>
               {row === "resume-meeting" && onResumeMeeting !== null ? (
@@ -239,7 +238,6 @@ export function NamePrompt({
       <TextField
         label={title}
         labelHidden
-        size="md"
         value={value}
         onChangeText={setValue}
         autoFocus

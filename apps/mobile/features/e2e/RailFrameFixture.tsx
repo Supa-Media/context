@@ -145,7 +145,7 @@ export function RailFrameFixture({ at }: { at?: string }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     row: { flex: 1, minWidth: 0, flexDirection: "row" },
-    panel: { flex: 1, minWidth: 0, backgroundColor: colors.surface },
+    panel: { flex: 1, minWidth: 0, backgroundColor: colors.chromeSurface },
     body: { paddingHorizontal: 14, paddingVertical: 18 },
     main: { flex: 1, minWidth: 0, minHeight: 0 },
     phoneTop: { paddingTop: 72 },

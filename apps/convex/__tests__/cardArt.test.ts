@@ -17,38 +17,22 @@
  *  1. **The font is embedded as base64**, and a hand-edited or truncated
  *     string is a card that renders as nothing. The stamped digest is checked
  *     against the bytes that actually decode.
- *  1b. **The palette is a copy of `apps/mobile`'s tokens**, because
- *     `apps/convex` cannot import from it — so the copy is compared against
- *     that file here. A comment claiming two files agree is the thing this
- *     repo keeps finding untrue.
  *  2. **`cardRender.ts` must stay actions-only.** A Convex `"use node"` module
  *     may not define a query or a mutation — the push fails outright, which is
  *     how the split into `cardAssets.ts` came about.
  */
 
+import { POSE_NAMES } from "@context/shared/src/ink/texPoses.cjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import {
-  CARD_HEIGHT,
-  CARD_SUBTITLE,
-  CARD_SUBTITLE_FORM,
-  CARD_WIDTH,
-  cardElement,
-  drawnKind,
-  titleSize,
-  type CardFacts,
-} from "../functions/lib/cardArt";
+import { CARD_HEIGHT, CARD_WIDTH, cardSvg, drawnKind, notePose, shareCardName, shareCardSvg, type CardKind } from "../functions/lib/cardArt";
+import { NOTE_BOARDS } from "../functions/lib/noteCardArt";
 import {
   CARD_FONT_SHA256,
   cardFont,
 } from "../functions/lib/cardFont/instrumentSans";
-
-/** A note card, with everything the caller may vary spelled out. */
-function facts(over: Partial<CardFacts> = {}): CardFacts {
-  return { title: "Chapter transition", handle: null, kind: "note", children: [], ...over };
-}
 
 function repoFile(relative: string): string {
   return fileURLToPath(new URL(`../../../${relative}`, import.meta.url));
@@ -87,320 +71,75 @@ describe("the embedded font is the font", () => {
   });
 });
 
-/**
- * THE PALETTE IS A COPY, SO IT IS COMPARED WITH WHAT IT COPIES.
- *
- * `apps/convex` cannot import from `apps/mobile`, so `cardArt.ts` restates
- * Graphite's values as literals. That is the arrangement this repo keeps
- * finding go wrong: the card sat on `#050506` and `#3B82F6` for as long as it
- * took somebody to notice it did not look like the app any more, and no test
- * could have told them.
- *
- * So the token file is read as text and the drawn colours are looked up in it.
- * A palette change in the app now reddens this rather than quietly leaving the
- * card behind.
- */
-describe("the card wears the app's palette", () => {
-  const tokens = readFileSync(
-    repoFile("apps/mobile/features/design/tokens/colors.ts"),
-    "utf8",
-  );
-  const darkBlock = tokens.slice(
-    tokens.indexOf("export const darkColors"),
-    tokens.indexOf("export const lightColors"),
-  );
+describe("a share card is a picture with no words (Dev, 2026-12-22)", () => {
+  const card = (kind: CardKind, title = "Chapter transition") => cardSvg(kind, notePose(title));
 
-  /** `ground: "#100F0E",` → `#100F0E`, out of the dark palette only. */
-  function darkToken(name: string): string | null {
-    const match = new RegExp(`\\b${name}:\\s*"([^"]+)"`).exec(darkBlock);
-    return match?.[1] ?? null;
-  }
-
-  test("the token file still has a dark palette to compare against", () => {
-    // Guards the extraction itself: a renamed export would make every lookup
-    // below return null and every comparison vacuous.
-    expect(darkBlock.length).toBeGreaterThan(500);
-    expect(darkToken("ground")).toMatch(/^#[0-9A-Fa-f]{6}$/);
-  });
-
-  test.each([
-    ["ground", "#100F0E"],
-    ["surface", "#191715"],
-    ["text", "#EDE8E0"],
-    ["text2", "#C3BCB2"],
-    ["heroDim", "#7A736A"],
-    ["accent", "#8A9BF2"],
-    ["line", "rgba(237,232,224,0.07)"],
-    ["lineStrong", "rgba(237,232,224,0.14)"],
-  ])("%s matches the app's token", (name, drawn) => {
-    expect(darkToken(name)).toBe(drawn);
-    expect(JSON.stringify(cardElement(facts({ handle: "@nora" })))).toContain(drawn);
-  });
-
-  /**
-   * Petrol is the only hue, which is the token file's own rationing rule: it
-   * means "here, active, yours" and is never a status. A card reports no
-   * status, so a second hue on one would be a hue with no job.
-   */
-  test("and spends exactly one hue", () => {
-    const drawn = JSON.stringify(cardElement(facts({ handle: "@nora", kind: "form" })));
-    const hues = [...drawn.matchAll(/#[0-9A-Fa-f]{6}/g)].map((m) => m[0]);
-    const chromatic = hues.filter((hex) => {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-      return Math.max(r, g, b) - Math.min(r, g, b) > 24;
-    });
-    expect([...new Set(chromatic)]).toEqual(["#8A9BF2"]);
-  });
-});
-
-/**
- * WHOSE CONTEXT IT IS, AND WHEN THE CARD MAY SAY SO.
- *
- * The handle leads the card because a share is somebody's note being handed to
- * somebody else, and our domain in the position of most emphasis made every one
- * of them look like an advertisement.
- *
- * What bounds it is that `shareCard.ts` only ever supplies a handle for a link
- * whose address already carries one. This file cannot check that decision — it
- * has no row — so what it checks is that the absence is drawn as an absence,
- * because a `null` that rendered as "null" or as an empty corner would be the
- * failure nobody sees until it is on a CDN.
- */
-describe("the lockup", () => {
-  test("a handle leads, in the size a name deserves", () => {
-    const drawn = JSON.stringify(cardElement(facts({ handle: "@nora" })));
-    expect(drawn).toContain("@nora");
-    expect(drawn).toContain('"fontSize":36');
-  });
-
-  test("no handle falls back to the domain rather than to a gap", () => {
-    const drawn = JSON.stringify(cardElement(facts({ handle: null })));
-    expect(drawn).not.toContain("null,");
-    expect(drawn).not.toContain('"children":""');
-    /*
-      ONCE. This asserted twice when it was first written, because the code
-      drew it twice — the lockup's fallback and an unconditional foot — and the
-      test was written from the code rather than from the card. A domain
-      repeated 400px below itself is the sort of thing nobody reports and
-      everybody sees.
-    */
-    expect([...drawn.matchAll(/context\.lc/g)]).toHaveLength(1);
-  });
-
-  test("the domain is on every card, and never leads one", () => {
-    const withHandle = JSON.stringify(cardElement(facts({ handle: "@nora" })));
-    expect(withHandle).toContain("context.lc");
-    // Smaller than the handle above it: the domain is a footnote now.
-    expect(withHandle).toContain('"fontSize":23');
-  });
-});
-
-/**
- * WHAT THE LINK OPENS, AND THE SENTENCE THAT GOES WITH IT.
- */
-describe("the kind chip", () => {
-  test("a form says so, and tells nobody to sign in", () => {
-    const drawn = JSON.stringify(cardElement(facts({ kind: "form", handle: "@nora" })));
-    expect(drawn).toContain("FORM");
-    expect(drawn).toContain(CARD_SUBTITLE_FORM);
-    // The one case where "sign in" is false: a collect link takes answers from
-    // people with no account, so a card saying otherwise contradicts the page.
-    expect(drawn).not.toMatch(/sign in/i);
-  });
-
-  test("everything else keeps the access sentence", () => {
-    for (const kind of ["note", "folder"] as const) {
-      const drawn = JSON.stringify(
-        cardElement(facts({ kind, children: kind === "folder" ? ["a.md"] : [] })),
-      );
-      expect(drawn).toContain(CARD_SUBTITLE);
+  test("each kind has its own paper", () => {
+    for (const [kind, board] of [["note", "notebook"], ["folder", "blueprint"], ["form", "graph"]] as const) {
+      expect(card(kind)).toContain(`fill="${NOTE_BOARDS[board].ground}"`);
     }
   });
 
-  test("no chip says anything about what is inside the thing", () => {
+  test("the title is never on it, in text or anywhere else", () => {
     for (const kind of ["note", "folder", "form"] as const) {
-      const drawn = JSON.stringify(
-        cardElement(facts({ kind, children: kind === "folder" ? ["a.md"] : [] })),
-      );
-      expect(drawn).not.toMatch(/private|team|owner|editor|member/i);
+      const drawn = card(kind, `Zebra"><text>`);
+      expect(drawn).not.toMatch(/<text|Zebra|font-family/);
+    }
+    // A folder and a form look the same whatever they are called.
+    expect(card("folder", "One")).toBe(card("folder", "Two"));
+    expect(card("form", "One")).toBe(card("form", "Two"));
+  });
+
+  test("Tex acts out a note's title when it plainly fits one of his poses", () => {
+    expect(notePose("Trip plan")).toBe("trip");
+    expect(notePose("Q3 budget")).toBe("money");
+  });
+
+  test("any other title keeps one of three poses, never the invite's wave", () => {
+    const titles = ["Chapter transition", "Notes from Thursday", "Q3 numbers", "Untitled", "日本語のノート", "Launch", "a", "b", "c"];
+    const seen = new Set(titles.map(notePose));
+    expect([...seen].sort()).toEqual(["coffee", "idea", "reading"]);
+    expect(notePose("Chapter transition")).toBe(notePose("Chapter transition"));
+  });
+
+  test("is the OpenGraph frame, and one whole SVG", () => {
+    expect([CARD_WIDTH, CARD_HEIGHT]).toEqual([1200, 630]);
+    for (const kind of ["note", "folder", "form"] as const) {
+      const drawn = card(kind);
+      expect(drawn.match(/<svg /g)).toHaveLength(2);
+      expect(drawn.match(/<\/svg>/g)).toHaveLength(2);
+      expect(drawn.endsWith("</svg></svg>")).toBe(true);
+      expect(drawn).not.toMatch(/NaN|undefined/);
     }
   });
-});
 
-describe("the card's shape", () => {
-  test("is the OpenGraph frame every unfurler expects", () => {
-    expect(CARD_WIDTH).toBe(1200);
-    expect(CARD_HEIGHT).toBe(630);
+  /** A mismatch is a link whose picture is missing: the edge drops a name it does not hold. */
+  test("every name a link can be given is a picture the edge holds", async () => {
+    const { SHARE_CARDS } = await import("../../../infra/router/src/preview");
+    const held: readonly string[] = SHARE_CARDS;
+    const names = [
+      shareCardName({ mode: "collect" }, "x"),
+      shareCardName({ entryKind: "folder" }, "x"),
+      ...["Trip plan", "Budget", "Recipes", "Offsite schedule", "Website design", "Packing list", "Contacts", "Ideas", "Bible study", "Untitled", "a", "b", "c"].map((title) => shareCardName({}, title)),
+    ];
+    for (const name of names) expect(held).toContain(name);
+    for (const name of held) expect(shareCardSvg(name)).toMatch(/<\/svg>$/);
+    expect(held).toHaveLength(2 + POSE_NAMES.length);
   });
 
-  /**
-   * The subtitle is about *access*, never about the note. Everything on this
-   * card reaches anyone holding the URL — including people the owner never sent
-   * it to, because Slack and iMessage copy the image onto their own CDNs — so
-   * it may say how to read the thing and nothing about what is in it.
-   */
-  test("the subtitle says how to read it and nothing about it", () => {
-    expect(CARD_SUBTITLE).toMatch(/sign in/i);
-    expect(CARD_SUBTITLE).not.toMatch(/note|private|team|folder/i);
+  test("a folder is known by its kind, or by the names listed from inside it", () => {
+    expect(shareCardName({ entryKind: "folder" }, "Plans")).toBe("folder");
+    expect(shareCardName({ previewChildren: ["a.md"] }, "Plans")).toBe("folder");
+    expect(shareCardName({ previewChildren: [] }, "Trip plan")).toBe("note-trip");
+    expect(shareCardName({ mode: "collect", entryKind: "note" }, "Trip plan")).toBe("form");
   });
 
-  test("only the title varies between two cards", () => {
-    const a = JSON.stringify(cardElement(facts({ title: "One" })));
-    const b = JSON.stringify(cardElement(facts({ title: "Two" })));
-    expect(a.replace(/"One"/, "X")).toBe(b.replace(/"Two"/, "X"));
-  });
-
-  test("the title reaches the tree exactly as given", () => {
-    expect(JSON.stringify(cardElement(facts({ title: "Café — it’s" })))).toContain(
-      "Café — it’s",
-    );
-  });
-
-  /**
-   * satori is not a browser: it implements flexbox and nothing else, and an
-   * element with children and no explicit `display: "flex"` lays out wrong
-   * rather than throwing. Walking the tree is the only way to catch that
-   * without rendering.
-   */
-  test("every element with children declares display:flex", () => {
-    const seen: string[] = [];
-    const walk = (node: unknown, path: string): void => {
-      if (node === null || typeof node !== "object") return;
-      const props = (node as { props?: Record<string, unknown> }).props;
-      if (props === undefined) return;
-      const children = props.children;
-      const style = (props.style ?? {}) as Record<string, unknown>;
-
-      if (children !== undefined && typeof children !== "string") {
-        if (style.display !== "flex") seen.push(path);
-        const list = Array.isArray(children) ? children : [children];
-        list.forEach((child, index) => walk(child, `${path}/${index}`));
-      }
-    };
-    walk(cardElement(facts()), "root");
-    expect(seen).toEqual([]);
-  });
-
-  /** …and the same walk over the folder card, which adds three elements. */
-  test("the folder card lays out under the same rule", () => {
-    const seen: string[] = [];
-    const walk = (node: unknown, path: string): void => {
-      if (node === null || typeof node !== "object") return;
-      const props = (node as { props?: Record<string, unknown> }).props;
-      if (props === undefined) return;
-      const children = props.children;
-      const style = (props.style ?? {}) as Record<string, unknown>;
-
-      if (children !== undefined && typeof children !== "string") {
-        if (style.display !== "flex") seen.push(path);
-        const list = Array.isArray(children) ? children : [children];
-        list.forEach((child, index) => walk(child, `${path}/${index}`));
-      }
-    };
-    walk(
-      cardElement(
-        facts({ title: "Transition", kind: "folder", children: ["interviews/", "overview.md"], handle: "@nora" }),
-      ),
-      "root",
-    );
-    expect(seen).toEqual([]);
-  });
-});
-
-/**
- * WHAT A FOLDER'S CARD DRAWS.
- *
- * The mark and the contents appear **together or not at all**, and that is a
- * decision rather than a convenience: a folder with nothing team-visible inside
- * it draws exactly what a note draws, so a card never says "this is a folder,
- * and there is nothing in it for you". One absence, the same rule the query
- * behind it follows.
- */
-describe("the folder card", () => {
-  /**
-   * **Including the chip**, which is the half a redesign nearly lost.
-   *
-   * The folder mark this chip replaced appeared with the listing or not at
-   * all. A `FOLDER` chip tied to the *row* instead would have drawn over an
-   * otherwise empty card and said, permanently and to everybody the link
-   * reached, "this is a folder and there is nothing in it for you".
-   */
-  test("no contents is the ordinary card, element for element", () => {
-    expect(
-      JSON.stringify(cardElement(facts({ title: "Transition", kind: "folder" }))),
-    ).toBe(JSON.stringify(cardElement(facts({ title: "Transition", kind: "note" }))));
-  });
-
-  test("...which is `drawnKind` narrowing the row's answer, not the caller's job", () => {
+  /** A blueprint card over an empty folder would say, permanently, that there is nothing in it for you. */
+  test("a folder with nothing to name draws as a note", () => {
     expect(drawnKind("folder", [])).toBe("note");
     expect(drawnKind("folder", ["a.md"])).toBe("folder");
-    // Only the folder case narrows: a collect link is over a note and has no
-    // listing of its own, so tying it to `children` would silence every one.
     expect(drawnKind("form", [])).toBe("form");
     expect(drawnKind("note", [])).toBe("note");
-  });
-
-  test("contents bring the chip and the names", () => {
-    const plain = JSON.stringify(cardElement(facts({ title: "Transition" })));
-    const folder = JSON.stringify(
-      cardElement(
-        facts({ title: "Transition", kind: "folder", children: ["interviews/", "overview.md"] }),
-      ),
-    );
-
-    expect(folder).not.toBe(plain);
-    // One text node, joined exactly as the `og:description` joins it, so the
-    // picture and the text cannot say different things about one folder.
-    expect(folder).toContain("interviews/ · overview.md");
-    expect(folder).toContain("FOLDER");
-    // Uppercase Latin, so the bundled face draws it and `cardCoverage.ts` has
-    // nothing to say — which is why the card has one font rather than two.
-    expect(folder).not.toContain("\u25a1");
-  });
-
-  /**
-   * This module draws what it is handed and derives no bound of its own. The
-   * bounds live in `lib/shareTitle.ts`, are re-applied in `previewForNote`, and
-   * are applied a third time at the edge — a drawing function that re-decided a
-   * security question would be a fourth place for it to be answered wrong.
-   */
-  test("it draws what it is given, and invents nothing", () => {
-    const drawn = JSON.stringify(cardElement(facts({ title: "Transition", kind: "folder", children: ["a", "b", "c"] })));
-    expect(drawn).toContain("a · b · c");
-    // No count, no "and 4 more". A total is the addition this card must not
-    // grow: over the folder rather than over the visible set it is an existence
-    // oracle by subtraction.
-    expect(drawn).not.toMatch(/more/i);
-    expect(drawn).not.toMatch(/\+\d/);
-  });
-
-  /** A child's own text reaches the tree untouched, exactly as the title does. */
-  test("a name reaches the tree exactly as given", () => {
-    expect(JSON.stringify(cardElement(facts({ title: "T", kind: "folder", children: ["Café — it’s.md"] })))).toContain(
-      "Café — it’s.md",
-    );
-  });
-});
-
-describe("type size", () => {
-  /**
-   * satori has no text-measurement API to auto-fit with, and the input is
-   * bounded at 60 characters by `MAX_PREVIEW_TITLE`, so three steps cover the
-   * whole range.
-   */
-  test("shrinks as the title grows, and never grows", () => {
-    const sizes = [4, 24, 25, 42, 43, 60].map((length) => titleSize("x".repeat(length)));
-    for (let i = 1; i < sizes.length; i += 1) {
-      expect(sizes[i]).toBeLessThanOrEqual(sizes[i - 1]);
-    }
-  });
-
-  test("the longest allowed title still gets a readable size", () => {
-    expect(titleSize("x".repeat(60))).toBeGreaterThanOrEqual(48);
-  });
-
-  test("an empty title does not produce a degenerate size", () => {
-    expect(titleSize("")).toBeGreaterThan(0);
   });
 });
 

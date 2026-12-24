@@ -113,8 +113,13 @@ The card is `files/comments/popover.ts`; it sits 8px under the words (under a
 pending edit's new words, when there is one) and opens above them when the
 pane has no room below.
 
-Selecting words shows a toolbar with exactly two icons: Comment (⌘M, Ctrl+M)
-and Tex (⌘L, Ctrl+L) (`seltool.ts`). The Tex icon opens the same thread
+Selecting words shows a bar with exactly two buttons, each a drawn icon and its
+word: Comment (⌘M, Ctrl+M) and Ask Tex (⌘L, Ctrl+L) (`seltool.ts`,
+`selectionBar.ts`). It is the menus' paper with a thin edge, so it stands off
+the page in light as well as dark (Dev, 2026-12-24, replacing the beige box of
+two bare icons). On a table's cell the bar sits above the cell, and below it in
+the first row, because above would cover the column's name; the shortcuts are
+then only in the hover tip, so the bar stays short. Ask Tex opens the same thread
 prefilled "@Tex ", so the mini chat and comments are one thing (Dev2,
 2026-11-20); ⌘L at a bare caret opens a thread on a point. Any message that
 names @Tex, or any message in a thread Tex is already in that names nobody
@@ -276,6 +281,40 @@ object answer, so the counts match. `write { action: "comment" }` takes
 the note shows who was asked) and `subscribe`, `unsubscribe`, `mute` and
 `unmute` (with `thread`); a reply or resolve through it answers the
 connection's own item. Test: `apps/mcp/test/commentInbox.test.mjs`.
+
+## A comment asks a position, not its holder
+
+SUPA-236, 2026-12-24. `@role:pos-3` in a comment (or `mention: ["role:pos-3"]`,
+or the position's older slug, `role:cto`) asks whoever works that position. The
+item is kept for `role:pos-3` and its obligation is owed by `pos-3`
+(`apps/mcp/src/workspaceStore/commentRoles.js`); neither names a holder. Who
+works it is read from the org chart on every read, as role mail reads it, so a
+handover writes nothing: the next read finds the new holder, and the former one
+no longer finds what their position was asked. Keeping the item for the holder
+instead would need every handover to find and move open threads, and one it
+missed would stay with somebody who left the position.
+
+- **One thread, one ask.** The obligation is keyed by the comment thread, and a
+  reader tagged by name and by position sees the thread once.
+- **Only a receipt clears it**: a reply in that thread by whoever works the
+  position now, or the thread resolved or taken out of the note. A comment
+  elsewhere in the note, a mail `close` and a former holder's reply clear
+  nothing. No words in a comment are a vote; a decision is
+  [a position review](./identity-and-access/position-reviews.md).
+- **A person is named on a receipt only by their account.** An author line is
+  note text anyone who may edit the note can write, so a person's reply read
+  from the note clears the ask as answered in the note and names nobody.
+- **It opens nothing.** Every list reads at its reader's own clearance. A
+  position held by a person who may not open the note is refused at write time,
+  and one whose own note the writer can't open reads as one that is not there.
+- **Vacant**, it goes up to the first held position, as role mail does.
+- **Not yet:** a comment on a sheet's cell asks nobody this way, as it tells
+  nobody it tags by name, and the app's @ list does not offer positions.
+
+Off unless `CONTEXT_COMMENT_ROLES` covers the workspace, under
+`CONTEXT_ORG_CORE`: on in previews, in production for `@supa` first, as the
+pilot, and off in staging. Turned off again, what was asked is kept and resolving still clears it.
+Reversing any of this fails `apps/mcp/test/commentRoles.test.mjs`.
 
 ## There is no comment email (removed by Dev2, 2026-12-16)
 

@@ -190,6 +190,7 @@ export function GoogleSignInScreen() {
           </Text>
           <View style={[styles.first, styles.codeRow]}>
             <CodeBoxes
+              onSheet
               value={code}
               onChange={(value) => {
                 setCode(value);
@@ -242,6 +243,7 @@ export function GoogleSignInScreen() {
           </Text>
           <View style={[styles.first, styles.codeRow]}>
             <CodeBoxes
+              onSheet
               value={code}
               onChange={(value) => {
                 setCode(value);
@@ -291,7 +293,7 @@ export function GoogleSignInScreen() {
             size="lg"
             disabled={phone.submitting || !phone.canSend}
             onPress={() => void phone.send()}
-            trailing={phone.submitting ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+            trailing={phone.submitting ? <ActivityIndicator color={colors.primaryDisabledLabel} size="small" /> : null}
             style={styles.block}
             testID="google-phone-send"
           />

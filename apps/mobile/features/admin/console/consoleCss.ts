@@ -289,6 +289,21 @@ ${ROOT_VARS}
 .sc .rl{display:flex;flex-direction:column;gap:10px;font-size:var(--t-ui)}
 .sc .rl h4{margin:0 0 4px;font-size:var(--t-ui)}
 .sc .rl ul{margin:0;padding-left:18px;color:var(--muted)}
+/* Usage: visits as line graphs, sources and who (pages/visits.ts, graph.ts). */
+.sc .graphs{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px 32px}
+.sc .gl{font-size:var(--t-meta);color:var(--muted);font-weight:600;margin:4px 0 6px}
+.sc .graph{position:relative;min-height:196px;touch-action:pan-y;border-radius:var(--r-inner)}
+.sc .graph svg{display:block;overflow:visible}
+.sc .graph text{fill:var(--dim);font-size:var(--t-label)}
+.sc .graph .grid{stroke:var(--line);stroke-width:1}
+.sc .graph .tip{position:absolute;z-index:5;background:var(--page);color:var(--text);border:1px solid var(--line);border-radius:var(--r-container);box-shadow:var(--shadow);padding:6px 10px;font-size:var(--t-meta);pointer-events:none;white-space:nowrap}
+.sc .graph .tip[hidden]{display:none}
+.sc .busy{margin:0 0 8px;color:var(--text)}
+.sc .foot{margin:10px 0 0;font-size:var(--t-meta);color:var(--dim)}
+.sc .sites{margin:10px 0 -8px}
+.sc .pair{gap:14px 32px;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+.sc .pair td.wrap{min-width:0}
+.sc .pair td .sub{display:block}
 @media (max-width:1100px){.sc .body{grid-template-columns:210px minmax(0,1fr)}.sc .body.props{grid-template-columns:210px minmax(0,1fr) 320px}.sc .body.noside.props{grid-template-columns:minmax(0,1fr) 320px}}
 @media (max-width:820px){
   .sc .body,.sc .body.props,.sc .body.noside,.sc .body.noside.props{grid-template-columns:minmax(0,1fr)}
@@ -308,6 +323,8 @@ ${ROOT_VARS}
   .sc .winrow{display:flex!important}
   .sc .thm button[aria-checked=false]{display:none}
   .sc .kpis{grid-template-columns:1fr 1fr}
+  .sc .graphs{grid-template-columns:minmax(0,1fr)}
+  .sc .sites .seg button{min-width:44px;min-height:44px;justify-content:center}
   .sc .kpis>*:last-child:nth-child(odd){grid-column:span 2}
   .sc .hp{display:none}
   .sc .chg{grid-template-columns:1fr}.sc .chg .why{grid-column:1}.sc .chg .tag{grid-row:auto}

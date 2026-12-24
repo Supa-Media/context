@@ -36,6 +36,7 @@
  *  6. Listing the shown workspace only (Dev2, 2026-10-10: an approval held in
  *     the personal workspace never showed while another was open).
  *     → **fails**: `approvals held in any of the person's workspaces are listed`.
+ *     A token minted for each of them again (2026-12-23) fails the same test.
  *  7. A decision sent with the shown workspace's grant.
  *     → **fails**: `a decision goes back to the workspace that holds the approval`.
  *  8. No listening for a return to the app.
@@ -155,7 +156,7 @@ async function flush() {
   }
 }
 
-function harness(initial: { workspaceId: string | null; endpoint: string | null; enabled: boolean; workspaceIds?: string[] }) {
+function harness(initial: { workspaceId: string | null; endpoint: string | null; enabled: boolean; workspaceIds?: string[]; ownWorkspaceId?: string | null }) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root: Root = createRoot(container);
@@ -460,30 +461,41 @@ describe("deciding", () => {
 });
 
 describe("every workspace", () => {
-  test("approvals held in any of the person's workspaces are listed", async () => {
-    mockAnswers = [
-      { status: 200, body: { approvals: [] } },
-      { status: 200, body: { approvals: [RECORD("held-in-personal")] } },
-    ];
-    const h = harness({ workspaceId: "ws_supa", workspaceIds: ["ws_supa", "ws_personal"], endpoint: MCP, enabled: true });
+  /** One answer: the shown workspace's, and each other's beside it (`null`: that one did not answer). */
+  const ALSO = (shown: string[], also: Record<string, string[] | null>) => ({
+    status: 200,
+    body: { approvals: shown.map(RECORD), also: Object.entries(also).map(([workspace, ids]) => ({ workspace, approvals: ids === null ? null : ids.map(RECORD) })) },
+  });
+  const minted = () => mockMintCalls.map((call) => (call as { workspaceId: string }).workspaceId);
+
+  test("approvals held in any of the person's workspaces are listed, on one token however long it stays open", async () => {
+    mockAnswers = Array.from({ length: 4 }, () => ALSO([], { ws_personal: ["held-in-personal"], ws_third: [] }));
+    const h = harness({ workspaceId: "ws_supa", workspaceIds: ["ws_supa", "ws_personal", "ws_third"], endpoint: MCP, enabled: true });
     await flush();
 
-    expect(mockMintCalls.map((call) => (call as { workspaceId: string }).workspaceId)).toEqual(["ws_supa", "ws_personal"]);
+    expect(mockFetchCalls.map((call) => call.url)).toEqual([`${APPROVALS}?also=ws_personal&also=ws_third`]);
     expect(h.view().phase).toBe("listed");
     expect(h.view().items.map((item) => item.id)).toEqual(["held-in-personal"]);
+    // Opening the Tex chat, and coming back to the app, ask again on the same one.
+    act(() => h.view().refresh());
+    await flush();
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await flush();
+    expect(mockFetchCalls.length).toBeGreaterThanOrEqual(3);
+    expect(minted()).toEqual(["ws_supa"]);
   });
 
   test("one workspace that cannot be read leaves the others' approvals showing", async () => {
-    mockAnswers = ["throw", { status: 200, body: { approvals: [RECORD("a")] } }, "throw"];
-    const h = harness({ workspaceId: "ws_supa", workspaceIds: ["ws_personal"], endpoint: MCP, enabled: true });
-    await flushPastRetry();
+    mockAnswers = [ALSO([], { ws_personal: ["a"], ws_third: null })];
+    const h = harness({ workspaceId: "ws_supa", workspaceIds: ["ws_personal", "ws_third"], endpoint: MCP, enabled: true });
+    await flush();
 
     expect(h.view().phase).toBe("listed");
     expect(h.view().items.map((item) => item.id)).toEqual(["a"]);
   });
 
   test("nothing listed while one workspace could not be read is a failure, not an empty list", async () => {
-    mockAnswers = [{ status: 200, body: { approvals: [] } }, { status: 500, body: null }];
+    mockAnswers = [ALSO([], { ws_2: null })];
     const h = harness({ workspaceId: "ws_1", endpoint: MCP, enabled: true, workspaceIds: ["ws_1", "ws_2"] });
     await flush();
     expect(h.view().phase).toBe("failed");
@@ -504,22 +516,16 @@ describe("every workspace", () => {
   });
 
   test("a decision goes back to the workspace that holds the approval", async () => {
-    mockAnswers = [
-      { status: 200, body: { approvals: [] } },
-      { status: 200, body: { approvals: [RECORD("a")] } },
-      { status: 200, body: { status: "approved", summary: "share a", result: "Shared.", ok: true } },
-    ];
+    mockAnswers = [ALSO([], { ws_personal: ["a"] }), { status: 200, body: { status: "approved", summary: "share a", result: "Shared.", ok: true } }];
     const h = harness({ workspaceId: "ws_supa", workspaceIds: ["ws_supa", "ws_personal"], endpoint: MCP, enabled: true });
     await flush();
 
-    // The listing minted grant-1 for ws_supa and grant-2 for ws_personal.
-    const personalGrant = mockFetchCalls[mockMintCalls.findIndex((call) => (call as { workspaceId: string }).workspaceId === "ws_personal")]!.auth;
     await act(async () => h.view().decide("a", "approve"));
     await flush();
 
-    const post = mockFetchCalls.find((call) => call.method === "POST")!;
-    expect(post.auth).toBe(personalGrant);
-    expect(mockFetchCalls.filter((call) => call.auth === personalGrant)).toHaveLength(2);
+    // The listing minted grant-1 for ws_supa; the yes minted grant-2, for the workspace that holds it.
+    expect(minted()).toEqual(["ws_supa", "ws_personal"]);
+    expect(mockFetchCalls[1]).toMatchObject({ url: APPROVALS, method: "POST", auth: "Bearer grant-2" });
     expect(h.view().items).toEqual([]);
   });
 });
@@ -575,5 +581,88 @@ describe("asking again", () => {
     act(() => void window.dispatchEvent(new Event("focus")));
     await flush();
     expect(mockFetchCalls).toHaveLength(1);
+  });
+});
+
+/** Agent Mail's Asks (SUPA-292): the shown workspace's, and the person's own beside it on the same token. */
+describe("the person's own workspace beside the shown one", () => {
+  const TEXT = (id: string) => ({ id, summary: "send an email", tool: "send_email", created_at: NOW - 1_000, expires_at: NOW + 600_000 });
+  const BESIDE = (shown: string[], own: { approvals: unknown[]; texts: unknown[] } | null) => ({ status: 200, body: { approvals: shown.map(RECORD), own } });
+  const SHOWN = { workspaceId: "ws_team", workspaceIds: ["ws_team", "ws_own"], endpoint: MCP, enabled: true, ownWorkspaceId: "ws_own" };
+
+  test("one request and one token list both, each known by the workspace that holds it", async () => {
+    mockAnswers = [BESIDE(["a"], { approvals: [RECORD("mine")], texts: [TEXT("t")] })];
+    const h = harness(SHOWN);
+    await flush();
+    expect(mockFetchCalls.map((call) => call.url)).toEqual([`${APPROVALS}?own=1`]);
+    expect(mockMintCount).toBe(1);
+    expect(h.view().items.map((item) => [item.id, h.view().heldIn(item.id)])).toEqual([["a", "ws_team"], ["mine", "ws_own"]]);
+    expect(h.view().texts.map((each) => each.id)).toEqual(["t"]);
+  });
+
+  test("a yes to one of the person's own goes to their own workspace", async () => {
+    mockAnswers = [BESIDE([], { approvals: [RECORD("mine")], texts: [] }), { status: 200, body: { status: "approved", summary: "share mine", ok: true } }];
+    const h = harness(SHOWN);
+    await flush();
+    await act(async () => h.view().decide("mine", "approve"));
+    await flush();
+    expect(mockMintCalls.map((call) => (call as { workspaceId: string }).workspaceId)).toEqual(["ws_team", "ws_own"]);
+    expect(mockFetchCalls[1]).toMatchObject({ url: APPROVALS, method: "POST", auth: "Bearer grant-2" });
+    expect(h.view().items).toEqual([]);
+  });
+
+  test("their own not answering leaves the shown workspace's, and what was known", async () => {
+    mockAnswers = [BESIDE(["a"], null), BESIDE(["a"], { approvals: [RECORD("mine")], texts: [TEXT("t")] }), BESIDE(["b"], null), BESIDE(["b"], { approvals: [], texts: [] })];
+    const h = harness(SHOWN);
+    await flush();
+    const now = () => [h.view().phase, h.view().ownFailed, h.view().items.map((item) => item.id), h.view().texts.length];
+    expect(now()).toEqual(["listed", true, ["a"], 0]);
+    const again = async () => {
+      act(() => h.view().relist());
+      await flush();
+    };
+    await again();
+    expect(now()).toEqual(["listed", false, ["a", "mine"], 1]);
+    await again();
+    expect(now()).toEqual(["listed", true, ["b", "mine"], 1]);
+    // Answered elsewhere: gone at the next answer. None of it took a second token.
+    await again();
+    expect(now()).toEqual(["listed", false, ["b"], 0]);
+    expect(mockMintCount).toBe(1);
+  });
+
+  test("a third workspace is read on the same token, and one that did not answer is not a failure of the two", async () => {
+    mockAnswers = [{ status: 200, body: { approvals: [], own: { here: false, approvals: [], texts: [] }, also: [{ workspace: "ws_third", approvals: null }] } }];
+    const h = harness({ ...SHOWN, workspaceIds: ["ws_team", "ws_own", "ws_third"] });
+    await flush();
+    expect(mockFetchCalls.map((call) => call.url)).toEqual([`${APPROVALS}?own=1&also=ws_third`]);
+    expect([h.view().phase, h.view().ownFailed]).toEqual(["listed", false]);
+  });
+
+  test("without one to read, nothing is asked beside", async () => {
+    mockAnswers = [{ status: 200, body: { approvals: [RECORD("a")] } }];
+    const h = harness({ ...SHOWN, workspaceIds: ["ws_team"], ownWorkspaceId: null });
+    await flush();
+    expect(mockFetchCalls.map((call) => call.url)).toEqual([APPROVALS]);
+    expect([h.view().ownFailed, h.view().texts]).toEqual([false, []]);
+  });
+
+  // The test of the signed-in app, 2026-12-23: a yes that ran read "No longer waiting", for a list landed before its answer.
+  test("a listing that lands while an answer is on its way does not take the card, and it says how it ended", async () => {
+    let answerPost!: (answer: Answer) => void;
+    mockAnswers = [BESIDE(["a"], { approvals: [RECORD("mine")], texts: [] }), new Promise<Answer>((resolve) => (answerPost = resolve)), BESIDE([], { approvals: [RECORD("mine")], texts: [] })];
+    const h = harness(SHOWN);
+    await flush();
+    act(() => h.view().decide("a", "approve"));
+    await flush();
+    act(() => h.view().relist());
+    await flush();
+    expect(mockFetchCalls).toHaveLength(3);
+    expect([h.view().busyId, h.view().items.map((item) => item.id).sort()]).toEqual(["a", ["a", "mine"]]);
+    await act(async () => answerPost({ status: 200, body: { status: "approved", summary: "share a", result: "Shared.", ok: true } }));
+    await flush();
+    expect(h.view().items.map((item) => item.id)).toEqual(["mine"]);
+    expect(h.view().decided.map((each) => [each.approval.id, each.outcome])).toEqual([["a", "approved"]]);
+    expect(h.view().heldIn("a")).toBe("ws_team");
   });
 });

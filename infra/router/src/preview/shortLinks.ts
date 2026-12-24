@@ -6,6 +6,7 @@
  */
 
 import { COVER_VERSION, coverSize, GENERIC_PREVIEW, ORIGIN, normalisePath, type PreviewMeta } from "./meta";
+import { shareCardUrl, type ShareCard } from "./shareCards";
 import { decodeSafely, boundTitle } from "./textBounds";
 
 /**
@@ -98,10 +99,13 @@ export function previewForShortLink(
   cardVersion?: string | null,
   /** The card is a linked page's cover: the same address, drawn portrait. */
   cover = false,
+  /** The picture, by name (`shareCards.ts`), for a link whose card is not a cover. */
+  card?: ShareCard | null,
 ): PreviewMeta {
   const bounded = boundTitle(title);
   if (bounded === null) return GENERIC_PREVIEW;
   const named =
+    cover &&
     typeof handle === "string" &&
     typeof slug === "string" &&
     typeof cardVersion === "string" &&
@@ -110,11 +114,12 @@ export function previewForShortLink(
     SHORT_LINK_SLUG.test(slug);
   return {
     ...GENERIC_PREVIEW,
-    title: `${bounded} — Context`,
+    title: bounded,
     description:
       "Shared with you on Context — plain markdown in a bucket its owner controls.",
+    imageUrl: shareCardUrl(card),
     ...(named
-      ? { imageUrl: `${ORIGIN}${shortLinkCardPath(handle as string, slug as string, cardVersion as string)}`, ...(cover ? coverSize(cardVersion as string) : {}) }
+      ? { imageUrl: `${ORIGIN}${shortLinkCardPath(handle as string, slug as string, cardVersion as string)}`, ...coverSize(cardVersion as string) }
       : {}),
   };
 }

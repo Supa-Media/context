@@ -1,19 +1,12 @@
 import { useState } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Grow, Row } from "../../design/components/Card";
-import { Icon } from "../../design/components/Icon";
 import { FormError, TextField } from "../../design/components/Input";
-import { Text } from "../../design/components/Text";
-import { space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
   deletionConfirmed,
   describeDeleteWorkspaceFailure,
   type KeyExportFailure,
   type WorkspaceDeletion,
 } from "../advanced/advanced";
-import { densityFor } from "../../app/frame";
+import { RowButton, RowButtons, RowDetail, RowNote, SettingsGroup, SettingsRow } from "./rows/SettingsRow";
 
 /**
  * Giving a workspace's name back.
@@ -54,150 +47,88 @@ export function DeleteWorkspaceCard({
   /** How many people are in it, for the body; absent while loading. */
   people?: number;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<KeyExportFailure | null>(null);
-  /*
-    On a phone the button goes under the words, not beside them. Download
-    everything is not here: it is its own row above this group (S-B7), so
-    a refused deletion leaves this group with no button rather than a
-    download posing as its action.
-  */
-  const compact = densityFor(useWindowDimensions().width) === "compact";
   const ready = deletionConfirmed(typed, deletion.slug);
   const who =
     people === undefined || people < 2 ? "Removes it" : `Removes it for all ${people} people`;
 
-  const actions =
-    deletion.blocked === null && !open ? (
-      <Button
-        label="Delete…"
-        accessibilityLabel={`Delete the workspace @${deletion.slug}…`}
-        variant="danger"
-        onPress={() => setOpen(true)}
-        testID="delete-workspace-open"
-      />
-    ) : null;
+  const close = () => {
+    setOpen(false);
+    setTyped("");
+    setFailure(null);
+  };
+  const run = () => {
+    if (!ready || working) return;
+    setWorking(true);
+    setFailure(null);
+    /*
+      The typed text goes to the server as typed. It checks the name itself,
+      so this hands over what the person wrote rather than the slug it was
+      compared against: a client that "helpfully" sent the canonical name
+      would be one whose confirmation the server could not actually verify.
+    */
+    void deletion
+      .delete(typed)
+      .catch((error: unknown) => setFailure(describeDeleteWorkspaceFailure(error)))
+      .finally(() => setWorking(false));
+  };
 
-  /*
-    One line that says to take a copy first, then the buttons. The long
-    explanation and the typed name are what "Delete…" opens, so the page is not
-    led by a paragraph about deleting while somebody came to rename it.
-
-    No tinted card around it (Dev2, 2026-10-11: boxes "scream vibe coded"). The
-    one-way door is said in bold red on the line itself, and Delete is the solid
-    red button. When deletion is refused, the reason takes that line's place as
-    plain subtext rather than a box of its own.
-  */
   return (
-    <View style={styles.card} testID="delete-workspace-card">
-      <View style={styles.head}>
-        <View style={styles.icon}>
-          <Icon name="trash" size={16} color={colors.critText} />
-        </View>
-        <View style={styles.grow}>
-          <Text variant="rowTitle">Delete this workspace</Text>
-          {deletion.blocked !== null ? (
-            <Text variant="rowSub" style={styles.line} testID="delete-workspace-blocked">
-              {deletion.blocked}
-            </Text>
-          ) : (
-            <Text variant="rowSub" style={styles.line}>
-              Download a copy first.{" "}
-              <Text variant="rowSub" style={styles.oneWay}>
-                This can&apos;t be undone.
-              </Text>
-            </Text>
-          )}
-        </View>
-        {compact ? null : actions}
-      </View>
-      {compact && actions !== null ? (
-        <View style={styles.actions}>{actions}</View>
-      ) : null}
-      {deletion.blocked === null && open ? (
-        <View style={styles.body}>
-          <Text variant="rowSub" style={styles.sub}>
-            {who}. Notes in the bucket behind @{deletion.slug} stay exactly where they are —
-            they are not ours to delete. What goes is everything Context knows about
-            this workspace: its storage connection, its members and their access, its
-            invitations, grants, shared links and audit trail. Its name @
-            {deletion.slug} is released for anybody to claim, and it stops counting
-            against the workspaces you can own. This cannot be undone.
-          </Text>
-          <Row style={compact ? { ...styles.confirmRow, ...styles.confirmStack } : styles.confirmRow}>
-            <Grow>
-              <TextField
-                label="Type its name to confirm"
-                value={typed}
-                onChangeText={(value) => {
-                  setTyped(value);
-                  setFailure(null);
-                }}
-                placeholder={deletion.slug}
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!working}
-                testID="delete-workspace-confirm"
-              />
-            </Grow>
-            <Button
-              label={working ? "Deleting…" : "Delete workspace"}
+    <SettingsGroup title="Danger zone" testID="delete-workspace-card">
+      <SettingsRow
+        icon="trash"
+        title="Delete workspace"
+        value={deletion.blocked ?? "Can't be undone"}
+        wrap={deletion.blocked !== null}
+        {...(deletion.blocked === null ? {} : { valueTestID: "delete-workspace-blocked" })}
+        control={
+          deletion.blocked === null && !open ? (
+            <RowButton
+              tone="danger"
+              label="Delete"
               accessibilityLabel={`Delete the workspace @${deletion.slug}`}
-              variant="danger"
+              onPress={() => setOpen(true)}
+              testID="delete-workspace-open"
+            />
+          ) : null
+        }
+      />
+      {deletion.blocked === null && open ? (
+        <RowDetail>
+          <RowNote>
+            {who}, with its members' access, links and history. Notes in the bucket behind @{deletion.slug} stay there:
+            they are not ours to delete. The name @{deletion.slug} is free for anybody to claim. This cannot be undone.
+          </RowNote>
+          <TextField
+            label="Type its name to confirm"
+            value={typed}
+            onChangeText={(value) => {
+              setTyped(value);
+              setFailure(null);
+            }}
+            placeholder={deletion.slug}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!working}
+            testID="delete-workspace-confirm"
+          />
+          <RowButtons>
+            <RowButton
+              confirm
+              label={working ? "Deleting" : "Delete workspace"}
+              accessibilityLabel={`Delete the workspace @${deletion.slug}`}
               disabled={!ready || working}
               testID="delete-workspace"
-              onPress={() => {
-                if (!ready || working) return;
-                setWorking(true);
-                setFailure(null);
-                /*
-                  The typed text goes to the server as typed. It checks the
-                  name itself, so this hands over what the person wrote rather
-                  than the slug it was compared against — a client that
-                  "helpfully" sent the canonical name would be a client whose
-                  confirmation the server could not actually verify.
-                */
-                void deletion
-                  .delete(typed)
-                  .catch((error: unknown) => setFailure(describeDeleteWorkspaceFailure(error)))
-                  .finally(() => setWorking(false));
-              }}
+              onPress={run}
             />
-          </Row>
-          {failure === null ? null : (
-            <FormError headline={failure.headline} next={failure.next} style={styles.blocked} />
-          )}
-        </View>
+            <RowButton label="Cancel" disabled={working} onPress={close} />
+          </RowButtons>
+          {failure === null ? null : <FormError headline={failure.headline} next={failure.next} />}
+        </RowDetail>
       ) : null}
-    </View>
+    </SettingsGroup>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    card: { paddingVertical: space.x2 },
-    head: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    // Level with the title's first line, not the middle of a wrapped paragraph.
-    icon: { alignSelf: "flex-start", paddingTop: 2 },
-    // Under the words, starting where they start: the icon's 16 plus the gap.
-    actions: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: space.x2,
-      marginTop: space.x3,
-      marginLeft: 16 + space.x3,
-    },
-    grow: { flex: 1, minWidth: 0 },
-    line: { marginTop: 2 },
-    oneWay: { fontWeight: "600", color: colors.critText },
-    body: { marginTop: space.x3 },
-    sub: { maxWidth: 520 },
-    confirmRow: { marginTop: 12, alignItems: "flex-end", gap: 12 },
-    // A phone stacks the name field over the button instead of squeezing both.
-    confirmStack: { flexDirection: "column", alignItems: "stretch" },
-    blocked: { marginTop: 12 },
-  });

@@ -17,13 +17,6 @@ const WAIT_MS = 15 * 60_000;
 
 export const GITHUB_DATASETS = ["pull-requests", "deploys", "workflow-runs"] as const;
 
-/** Each dataset's columns, as the gateway keeps them (`apps/mcp/src/data/connect/github.js`), drawn on board 02b. */
-export const GITHUB_COLUMNS: Readonly<Record<(typeof GITHUB_DATASETS)[number], readonly string[]>> = {
-  "pull-requests": ["repo", "number", "title", "author", "opened", "merged", "deployed", "lines_added", "lines_removed", "merge_commit", "follow_up", "branch"],
-  deploys: ["repo", "sha", "environment", "started", "finished", "status"],
-  "workflow-runs": ["repo", "workflow", "branch", "started", "finished", "conclusion", "sha", "attempt", "deploy"],
-};
-
 /**
  * What GitHub sends back, as the callback page reads it from its address. `installation` is absent when the owner
  * came back from GitHub's sign-in page (connecting again an App already installed): the gateway uses the one it keeps.

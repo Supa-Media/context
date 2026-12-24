@@ -17,11 +17,12 @@
  * delegate (their person card's `delegate:`), the two other facts that decide who a comment is for.
  */
 
-import { canSee, PrivacyOverrides, READS_AS_GUEST } from "../privacy/engine.js";
+import { canSee, READS_AS_GUEST } from "../privacy/engine.js";
 import { accessNamesFor } from "../privacy/rowAccess.js";
 import { HOMES } from "./api.js";
 import { ACCESS_HOMES } from "./access.js";
 import { judgedReader } from "./members.js";
+import { parsedRules } from "./parsedRules.js";
 import { handleKey } from "./handleCache.js";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -29,40 +30,42 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 const { cardMailName, cardOwner } = botFolders;
 const { mailJoinName } = areaBots;
 
-function parsed(held) {
-  const overrides = new PrivacyOverrides();
-  for (const note of held.notes) overrides.set(note.path, note.visibility);
-  return { rules: held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides };
-}
+const UNDECIDED = () => null;
 
 /**
- * `sees(userId, path)` → `true`, `false`, or `null` where this object cannot decide.
+ * `(path) => true | false | null` for one person: whether they may open a note, or `null` where this object cannot
+ * decide. Their membership, names and the rules are read once, here, so asking about many notes costs one check each.
+ * Use it within one synchronous pass and let it go: it does not see a grant or a rule that changes after.
  *
  * @param {{rows: any, members?: any, access?: any}} store
  */
-export function personSees(store, userId, path, now = Date.now()) {
+export function personReader(store, userId, now = Date.now()) {
   const { rows, members, access } = store;
-  if (typeof userId !== "string" || userId === "" || typeof path !== "string") return null;
-  if (rows?.home?.() !== HOMES.OBJECT || !members || members.home() !== ACCESS_HOMES.OBJECT || !access) return null;
-  const judged = access.judged(now);
-  if (judged === null) return null;
+  if (typeof userId !== "string" || userId === "") return UNDECIDED;
+  if (rows?.home?.() !== HOMES.OBJECT || !members || members.home() !== ACCESS_HOMES.OBJECT || !access) return UNDECIDED;
+  const judged = access.judgedNaming(userId, now);
+  if (judged === null) return UNDECIDED;
+  const reads = (scope, held, tokens) => {
+    const { rules, overrides } = parsedRules(held);
+    return (path) => (typeof path === "string" ? canSee(path, scope, rules, overrides, tokens) : null);
+  };
   const member = members.member(userId);
   if (member !== null) {
     const held = rows.rules("member");
-    if (held === null) return null;
+    if (held === null) return UNDECIDED;
     const names = accessNamesFor({ userId, member: true }, judged);
     const reader = judgedReader(members, { userId, scope: member.role === "owner" ? "private" : "team", groups: names });
-    if (reader === null) return null;
-    const { rules, overrides } = parsed(held);
-    return canSee(path, reader.scope, rules, overrides, reader.tokens);
+    return reader === null ? UNDECIDED : reads(reader.scope, held, reader.tokens);
   }
   const held = rows.rules("guest");
-  if (held === null) return null;
+  if (held === null) return UNDECIDED;
   const names = accessNamesFor({ userId, emails: [] }, judged);
-  if (names.length === 0) return false;
-  const { rules, overrides } = parsed(held);
-  return canSee(path, "team", rules, overrides, new Set([...names, READS_AS_GUEST]));
+  if (names.length === 0) return (path) => (typeof path === "string" ? false : null);
+  return reads("team", held, new Set([...names, READS_AS_GUEST]));
 }
+
+/** `personReader` for one note. */
+export const personSees = (store, userId, path, now = Date.now()) => personReader(store, userId, now)(path);
 
 /**
  * The account a handle belongs to, as this object was told: by a signed-in person's own session or the control
@@ -75,14 +78,17 @@ export function userOfHandle(store, pings, handle, now = Date.now()) {
   return cached?.kind === "user" ? cached.id : null;
 }
 
-/** Whether the person `@handle` may open `path`: true, false, or null where it can't be decided (treated as no). */
-export function handleSees(store, pings, handle, path, now = Date.now()) {
+/** `personReader` for the person `@handle`: a list of notes is judged with one of these, never a `handleSees` a note. */
+export function handleReader(store, pings, handle, now = Date.now()) {
   // A personal workspace's own person opens every note in it.
   const own = ownerHandle(store);
-  if (own !== null && own === String(handle).replace(/^@/, "").toLowerCase()) return true;
+  if (own !== null && own === String(handle).replace(/^@/, "").toLowerCase()) return () => true;
   const userId = userOfHandle(store, pings, handle, now);
-  return userId === null ? null : personSees(store, userId, path, now);
+  return userId === null ? UNDECIDED : personReader(store, userId, now);
 }
+
+/** Whether the person `@handle` may open `path`: true, false, or null where it can't be decided (treated as no). */
+export const handleSees = (store, pings, handle, path, now = Date.now()) => handleReader(store, pings, handle, now)(path);
 
 /** A personal workspace's own handle (`@ada`'s workspace → `ada`), or null for a shared one or one not told yet. */
 export function ownerHandle(store) {
@@ -146,7 +152,7 @@ export function delegateOf(bots, facts, areasRoot, handle) {
   const name = String(handle ?? "").replace(/^@/, "").toLowerCase();
   if (typeof root !== "string" || root === "" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name)) return null;
   const props = propsOf(facts, `${root}/people/${name}.md`);
-  if (props === null || props.kind !== "person") return null;
+  if (props === null || props.kind !== "person" || bots?.texSits?.(`@${name}`) === true) return null;
   const delegate = word(props.delegate);
   if (delegate === null || delegate.startsWith("@")) return null;
   // Only a bot the person owns holds their mentions (its card in `bots/<handle>/` or `belongs_to: "@handle"`): a card

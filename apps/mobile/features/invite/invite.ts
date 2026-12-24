@@ -40,7 +40,7 @@
 import { INVITE_ROUTE, loginHref, inviteHref } from "../auth/redirect";
 import { browseHref } from "../console/nav";
 import { atName } from "../console/format";
-import { describeRole, errorCodeOf, expiryLabel } from "../console/members/members";
+import { errorCodeOf } from "../console/members/members";
 
 /** One row of `listMyInvitations`, which returns pending invitations and nothing else. */
 export interface PendingInvitation {
@@ -50,7 +50,7 @@ export interface PendingInvitation {
   slug: string;
   displayName: string;
   role: string;
-  /** An opaque user id. Deliberately never rendered — see `invitationLede`. */
+  /** An opaque user id. Deliberately never rendered — see `INVITATION_FROM`. */
   invitedBy: string;
   /** The inviter's handle without the `@`, for "Report or block"; `null` for none. */
   invitedByHandle?: string | null;
@@ -286,22 +286,11 @@ export function invitationTitle(invitation: PendingInvitation): string {
   return `You've been invited to ${atName(invitation.slug)}`;
 }
 
-/** B2-01's heading: "Join @ignite", under a "You've been invited" eyebrow. */
+/** "Join Harbor Studio", or "Join @harbor-studio" where the name says nothing more. */
 export function joinTitle(invitation: PendingInvitation): string {
-  return `Join ${atName(invitation.slug)}`;
-}
-
-/**
- * Two letters for the card's avatar: the first letters of the first two words
- * of the display name ("Ignite Media" → "IM"), else of the slug's first two
- * hyphenated parts ("dc-chapter" → "DC"), else its first letter.
- */
-export function workspaceInitials(invitation: PendingInvitation): string {
-  const words = (source: string) => source.split(/[\s\-_.]+/).filter((word) => /\w/.test(word));
-  const display = words(invitation.displayName.trim());
-  const parts = display.length > 0 ? display : words(invitation.slug);
-  const letters = parts.slice(0, 2).map((word) => word.replace(/\W/g, "").charAt(0));
-  return letters.join("").toUpperCase() || "@";
+  const display = invitation.displayName.trim();
+  const same = display.length === 0 || display.toLowerCase() === invitation.slug.toLowerCase();
+  return `Join ${same ? atName(invitation.slug) : display}`;
 }
 
 /**
@@ -319,49 +308,31 @@ export function contextLabel(invitation: PendingInvitation): string {
   return `${display} (${handle})`;
 }
 
-/**
- * Who is offering, and what.
- *
- * It does not name the person who invited them, and that is a limitation rather
- * than a choice: `listMyInvitations` returns `invitedBy` as a bare user id with
- * no name or address attached. Rendering an opaque id would tell the reader
- * nothing and look like a bug — the same rule `memberLabel` follows — so the
- * sentence names the *context*, which is the thing being offered and the thing
- * they will see in their rail afterwards.
- */
-export function invitationLede(invitation: PendingInvitation): string {
-  return `Somebody who owns ${contextLabel(invitation)} added you to it. Accepting puts it in your console alongside your own.`;
-}
+/** Who it is from when the inviter has no handle: their id would look like a bug (the rule `memberLabel` follows). */
+export const INVITATION_FROM = "From one of its owners";
 
-/**
- * What the role hands over, built on `describeRole` so this sentence and the
- * members list cannot drift into disagreeing about what an editor is.
- */
-export function acceptanceLine(role: string): string {
-  return `${roleNoun(role)} — ${describeRole(role).toLowerCase()}.`;
-}
-
-/** "a member" / "an editor", or the raw role for a vocabulary we do not know. */
-export function roleNoun(role: string): string {
+/** The role in a word: "Editor", or the raw role for a vocabulary we do not know. */
+export function roleWord(role: string): string {
   switch (role) {
     case "editor":
-      return "An editor";
+      return "Editor";
     case "member":
-      return "A member";
+      return "Member";
     default:
       return role;
   }
 }
 
-/**
- * The terms of the link itself.
- *
- * Says the two things that decide whether somebody acts on this now: it runs
- * out, and it is theirs. Uses `expiryLabel` — the same coarse phrasing an owner
- * sees against the same invitation in their members list.
- */
-export function invitationTerms(invitation: PendingInvitation, now: number): string {
-  return `Single-use, and only you can use it. This one ${expiryLabel(invitation.expiresAt, now)}.`;
+/** What the role lets them do there, in the words People uses; nothing claimed for a role we do not know. */
+export function canLine(role: string): string {
+  switch (role) {
+    case "editor":
+      return "You can read and write";
+    case "member":
+      return "You can read";
+    default:
+      return "Your role there";
+  }
 }
 
 /**

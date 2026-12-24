@@ -25,6 +25,7 @@ import { toolMailNote } from "../src/tools/notes/mail.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { noteProperties } from "../src/lists/properties.js";
+import { seatNames, seatOfPerson } from "../src/tools/notes/personSeat.js";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
@@ -118,6 +119,29 @@ async function world({ seat = true, as = "@ana" } = {}) {
 const manage = (store, args) => toolSetArea(store, "team", RULES, new PrivacyOverrides(), args);
 const said = (result) => result.content.map((part) => part.text).join("\n");
 
+test("an orient call's area seats read every person card in one props read, with each person's own delegate", async () => {
+  const { store, base } = await world();
+  await base.put("areas/people/ben.md", '---\nkind: person\nholder: "@ben"\ndelegate: Tally\n---\n');
+  const facts = store.treeFacts;
+  const asked = [];
+  store.treeFacts = async (request) => {
+    if (request.ask === "props") asked.push([...request.paths]);
+    return await facts(request);
+  };
+  const one = await seatNames(store, ["@ana", "@ben", "@ANA"]);
+  const cardReads = asked.length;
+  asked.length = 0;
+  const batched = Object.assign(Object.create(store), { orientBatchedReads: true });
+  const together = await seatNames(batched, ["@ana", "@ben", "@ANA"]);
+  assert.deepEqual([...together], [...one]);
+  assert.deepEqual([...together], [["@ana", "Quill"], ["@ben", "Tally"]]);
+  // One person at a time: their person card, then every bot card again, for each person.
+  assert.equal(cardReads, 4);
+  // Together: both person cards in one read, and the bot cards once.
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[0], ["areas/people/ana.md", "areas/people/ben.md"]);
+});
+
 test("manage area { seat } sets @ana's own seat and missed-asks bot on her person card, with no area", async () => {
   const { store, props } = await world();
   const done = await manage(store, { seat: "Rex", dead_letter: "Quill" });
@@ -126,7 +150,7 @@ test("manage area { seat } sets @ana's own seat and missed-asks bot on her perso
   assert.equal(card_.delegate, "Rex");
   assert.equal(card_.dead_letter, "Quill");
   assert.equal(card_.kind, "person");
-  assert.match(said(done), /@ana's delegate seat/);
+  assert.match(said(done), /@ana's executive assistant/);
 });
 
 test("manage area { seat } makes the person card when there is none", async () => {
@@ -137,9 +161,9 @@ test("manage area { seat } makes the person card when there is none", async () =
   assert.equal((await props("areas/people/ana.md")).delegate, "Rex");
 });
 
-test("a seat is only ever your own bot: another person's bot, a person and Tex are refused", async () => {
+test("a seat is only ever your own bot: another person's bot, and a person are refused", async () => {
   const { store, props } = await world();
-  for (const seat of ["Tally", "@ben", "Tex", "Nobody"]) {
+  for (const seat of ["Tally", "@ben", "Nobody"]) {
     const refused = await manage(store, { seat });
     assert.equal(refused.isError, true, `${seat} was taken`);
   }
@@ -221,14 +245,14 @@ test("mail to a role @ana holds reaches her seat, not the area's old line", asyn
   assert.equal(last.to, "rex");
 });
 
-test("orient's area lines name the seat as the delegate of an area @ana owns", async () => {
+test("orient's area lines name the seat as the executive assistant in an area @ana owns", async () => {
   const { store, base } = await world();
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Rex\n---\n\n# Ana\n");
   const { areaAnswer, holderAnswer } = await import("../src/orient/area.js");
   const one = said(await areaAnswer(store, "team", RULES, new PrivacyOverrides(), "areas/devops"));
-  assert.match(one, /Delegate: Rex/);
+  assert.match(one, /Executive assistant: Rex/);
   const forRex = said(await holderAnswer(store, "team", RULES, new PrivacyOverrides(), "Rex"));
-  assert.match(forRex, /areas\/devops/);
+  assert.match(forRex, /areas\/devops\/`\) — executive assistant, acting for @ana/);
 });
 
 test("seatOn: 'on' is everyone; a list of handles is those people only; anything else is off", () => {
@@ -253,4 +277,33 @@ test("with the seat on for @ana only, @ben's areas and card are as before", asyn
   const bots = { ...directory("@ana") };
   assert.equal(bots.seatOf("@ana"), "rex");
   assert.equal(directory("@ben").seatOf("@ana"), null);
+});
+
+test("Tex may hold your seat, never take your missed asks; no bot, and no old area line, answers in its place", async () => {
+  const { store, props } = await world();
+  const refused = await manage(store, { dead_letter: "Tex" });
+  assert.equal(refused.isError, true);
+  assert.match(said(refused), /no inbox check/);
+  const done = await manage(store, { seat: "tex" });
+  assert.equal(done.isError, undefined, said(done));
+  assert.match(said(done), /They stay on you/);
+  assert.equal((await props("areas/people/ana.md")).delegate, "Tex");
+  assert.equal(await seatOfPerson(store, "@ana"), null);
+  assert.deepEqual([...(await seatNames(store, ["@ana"]))], [["@ana", "Tex"]]);
+  assert.deepEqual([...(await seatNames(Object.assign(Object.create(store), { orientBatchedReads: true }), ["@ana"]))], [["@ana", "Tex"]]);
+  CARD_PROPS["areas/people/cal.md"] = { kind: "person", holder: "@cal", delegate: "Tex" };
+  assert.equal(botOfArea(area({ owner: "@cal", delegate: "Quill" }), directory("on")), null);
+});
+
+test("Tex in the position under yours comes before the bot you name, and the answer says how to change that", async () => {
+  const { store } = await world();
+  const positions = [
+    { id: "pos-1", kind: "human", actor: "acct-ana", handle: "@ana", parent: null, title: "Lead", path: "organization/positions/lead/about.md" },
+    { id: "pos-2", kind: "bot", actor: "tex", parent: "pos-1", title: "Executive assistant", path: "organization/positions/ea/about.md" },
+  ];
+  store.env.CONTEXT_ORG_CORE = "on";
+  store.mailPositionChart = async () => ({ version: 1, authorityStale: false, issues: [], chart: { positions, links: [] } });
+  assert.equal(await seatOfPerson(store, "@ana"), null);
+  assert.match(said(await manage(store, { seat: "Rex" })), /^refused: Tex holds Executive assistant \(pos-2\).*to Rex instead: change `actor` in organization\/positions\/ea\/about\.md/);
+  assert.doesNotMatch(said(await manage(store, { dead_letter: "Rex" })), /refused/, "missed asks are still the card's to name");
 });

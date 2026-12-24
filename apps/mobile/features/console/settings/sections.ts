@@ -153,48 +153,29 @@ export const SETTINGS_SECTIONS = [
       settings "Tex, settings" changes by text. A group chat's own are changed
       in that chat. Listed since 2026-11-04 (Dev2: "add Tex to the settings
       page so I don't have to search for it"), and it holds "Let Tex use this
-      Mac", which the Tex page's connect screen sends Mac owners to.
+      Mac", which the Tex page's connect screen sends Mac owners to. Since
+      2026-12-22 it is also the page for check-ins, quiet hours, the overnight
+      jobs and the apps Tex uses, which were two rows of their own.
     */
     key: "tex",
     keywords:
-      "tex texting assistant imessage whatsapp text tone warmth enthusiasm emoji length bubbles humor humour tars personality style voice friendly professional efficient candid quirky nerdy cynical",
-    label: "How Tex talks",
+      "check ins checkins check-ins quiet hours do not disturb sleep night pings notifications other ais claude code codex tidy housekeeping about me overnight dreams apps uses slack linear outlook planning center notion jira connect reconnect disconnect integration tex texting assistant imessage whatsapp text tone warmth enthusiasm emoji length bubbles humor humour tars personality style voice friendly professional efficient candid quirky nerdy cynical",
+    label: "Voice and check-ins",
     scope: "account",
     group: "Tex",
     icon: "chat",
     personalOnly: false,
   },
   {
-    // The apps Tex acts in as this person, with Connect and Disconnect. A row since 2026-10-21:
-    // as a card at the foot of Profile nobody found it. Account scope: a connection is the person's own.
-    key: "texApps",
-    keywords: "apps tex uses slack linear outlook planning center notion jira connect reconnect disconnect integration assistant",
-    label: "Apps Tex uses",
-    scope: "account",
-    group: "Tex",
-    icon: "link",
-    personalOnly: false,
-  },
-  {
-    // The settings Tex changes by text, with switches here too (Dev2, 2026-11-13): check-ins, quiet hours,
-    // texts from their other AIs, the overnight About me and the daily tidy. The person's own Tex.
-    key: "texHabits",
-    keywords: "check ins checkins check-ins quiet hours do not disturb sleep night pings notifications other ais claude code codex tidy housekeeping about me overnight dreams tex",
-    label: "Check-ins, quiet hours and more",
-    scope: "account",
-    group: "Tex",
-    icon: "sparkle",
-    personalOnly: false,
-  },
-  {
     // The texts a Mac backs up for Tex and their AIs (owner, 2026-10-26): the person's own, whichever workspace is open.
     key: "messages",
     keywords: "messages imessage texts text sms backup back up copy mac full disk access tex sister phone number",
-    label: "Messages",
+    label: "Messages backup",
     scope: "account",
     group: "Tex",
     icon: "phone",
     personalOnly: false,
+    folded: true,
   },
   {
     key: "invitations",
@@ -226,12 +207,11 @@ export const SETTINGS_SECTIONS = [
     key: "feedback",
     keywords:
       "privacy feedback report bug problem crash error telemetry analytics tracking data collect recording replay diagnostics beta opt out",
-    label: "Feedback",
+    label: "Crash and usage reports",
     scope: "account",
     group: "You",
     icon: "chat",
     personalOnly: false,
-    folded: true,
   },
   {
     /*
@@ -248,7 +228,6 @@ export const SETTINGS_SECTIONS = [
     group: "You",
     icon: "book",
     personalOnly: false,
-    folded: true,
   },
   /*
     From here the order is the settings artboard's (2026-09-29, approved by
@@ -409,7 +388,6 @@ export const SETTINGS_SECTIONS = [
     group: null,
     icon: "clock",
     personalOnly: false,
-    folded: true,
   },
   {
     key: "premium",
@@ -517,7 +495,7 @@ export const SETTINGS_SECTIONS = [
     key: "emoji",
     keywords: "emoji emojis custom slackmojis slack reaction sticker gif parrot smiley icon picture shortcode",
     scope: "context",
-    label: "Emoji",
+    label: "Custom emoji",
     group: null,
     icon: "smile",
     personalOnly: false,

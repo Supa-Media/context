@@ -87,7 +87,7 @@ function domain(over: Partial<DomainView> = {}): DomainView {
   };
 }
 
-function viewFor(at: string | undefined): DomainPanelView {
+export function viewFor(at: string | undefined): DomainPanelView {
   const base = { failed: false, homepageChoices: [{ slug: "intake", title: "Client intake" }], actions: ACTIONS };
   const settings = { available: true, paying: true, canManage: true };
   switch (at) {

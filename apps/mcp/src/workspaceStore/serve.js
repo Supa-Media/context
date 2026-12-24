@@ -6,9 +6,11 @@
  * The `ws.*` calls carry JSON bodies and answer JSON.
  */
 
+import { BOT_STATE_OP, serveBotState } from "./botStates.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
-import { canSee, PrivacyOverrides } from "../privacy/engine.js";
+import { canSee } from "../privacy/engine.js";
+import { parsedRules } from "./parsedRules.js";
 import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
 import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
@@ -32,6 +34,7 @@ import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
+import { readAhead, withReadClocks } from "./readBeside.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
 import { withOpen } from "./sessionOpen.js";
@@ -55,23 +58,27 @@ import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { changed } from "./treeChanged.js";
 
+export { parsedRules };
+
 const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
 
 const SCOPES = new Set(["private", "team"]);
+/** A sheet's save handed over is also the project index's (`projectSheets.js`, SUPA-310); never fails the hand-over. */
+function sheetHandedOver(store, fields) {
+  try {
+    store.facts?.projectSheetSaved?.({ path: fields.path, text: fields.text, etag: typeof fields.etag === "string" ? fields.etag : null, sealed: fields.sealed === true });
+  } catch {
+    // The index is derived: a missed save leaves that sheet behind, and the List reads it the old way.
+  }
+}
+
 function opOf(request) {
   try {
     return JSON.parse(decodeURIComponent(request.headers.get(CALL) ?? "null"))?.op ?? null;
   } catch {
     return null;
   }
-}
-
-/** The held rules as `canSee` takes them: folder rules and per-note overrides (as `store/privacyAuthority.js` renders them). */
-export function parsedRules(rules) {
-  const overrides = new PrivacyOverrides();
-  for (const note of rules.notes) overrides.set(note.path, note.visibility);
-  return { rules: rules.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides };
 }
 
 /**
@@ -228,20 +235,6 @@ function treeListing(store, fields) {
 }
 
 /**
- * A note read by its path, with its clocks beside the text (`dateFacts.js` `dates`, clocks only): the read's date
- * header lines without a second call (`notes/addedDates.js`). The reader was judged before the read was asked.
- */
-function withReadClocks(store, fields, answer) {
-  if (answer?.served !== true || !answer.markdown || fields?.byPath !== true || typeof fields.path !== "string" || typeof store.facts?.dates !== "function") return answer;
-  try {
-    const dates = store.facts.dates({ path: fields.path, clocksOnly: true }, () => true)?.dates;
-    return dates ? { ...answer, clocks: { created: dates.created ?? null, saved: dates.saved ?? null } } : answer;
-  } catch {
-    return answer;
-  }
-}
-
-/**
  * A note facts ask (`workspaceStore/facts.js`), judged like a read: the reader's audience, scope and row tokens over
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
@@ -256,7 +249,7 @@ function answerFacts(store, fields) {
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
   if ((fields.ask === "jobs" || fields.ask === "forwarding") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
-  if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees) : { served: false };
+  if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   return store.facts[fields.ask](fields, sees, folderSees);
 }
 
@@ -350,7 +343,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           console.log(JSON.stringify({ event: "doc_bootstrap_failed" }));
         }
       }
-      return Response.json({ ...binding, waitedMs: Date.now() - waitStarted });
+      const read = await readAhead(store, binding, behind, fields);
+      return Response.json({ ...binding, waitedMs: Date.now() - waitStarted, ...(read !== null ? { read } : {}) });
     }
     if (opened !== null) return opened;
     // The grant rows and the rules rendered from them (`serveAccess.js`).
@@ -374,6 +368,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND ? null : judgeFor(rows, fields, store.members ?? null);
       return Response.json(await serveMail(store, op, fields, judge));
     }
+    // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
+    if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -386,7 +382,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
-      return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path })));
+      return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }));
     }
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
@@ -447,13 +443,15 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const sees = (path) => judge.sees({ path });
-      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: store.lifecycleAsks.stale(sees) });
+      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: [...new Set([...store.lifecycleAsks.stale(sees), ...(store.facts?.projectSheetStale?.(sees) ?? [])])] });
       if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });
+      sheetHandedOver(store, fields);
       return Response.json({ served: true, ...store.lifecycleAsks.saved({ path, text: fields.text }) });
     }
     // A sheet's save is also a lifecycle's (`lifecycleAsks.js`), whatever the form watch makes of it; never fails it.
+    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) sheetHandedOver(store, fields);
     if (op === "ws.form.saved" && store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT) {
       try {
         store.lifecycleAsks.saved({ path: fields.path, text: fields.text });

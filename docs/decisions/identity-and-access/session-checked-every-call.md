@@ -24,7 +24,32 @@ refuses any import of the unchecked helpers outside `signedIn.ts`,
 `liveSession.ts` and `lib/emailProof.ts`, and proves a signed-out token is
 refused by a query, a mutation and an action.
 
-Not covered here: MCP and gateway access tokens are `oauthGrants`, revoked per
-client and checked by the control plane on every request already. The
+## The app's own gateway token ends with its session too (2026-12-23)
+
+Found by the Agent Mail test run: the token a page reads mail and notes with (a
+console grant, one hour) was tied to its person and not to the sign-in that
+minted it, so a copy of one still read for the rest of its hour after its page
+signed out. Each grant now names its session, and whatever deletes a session
+ends that session's grants (`functions/lib/accessHandOff/signedOut.ts`): this
+device, another one, every device, "This wasn't me", and signing in again over
+an old session. A mint reads the session again in the transaction that writes
+the grant, so one on its way when the session ends gives no token.
+
+It costs a read nothing. Whoever decides a grant is already asked about the
+token on every read, and is told of the sign-out instead: the control plane in
+the same transaction, or the person's object a moment later through the queue
+deletions use, object first and tried again until it has it. A shorter life
+with a list of signed-out tokens was the alternative; it would have added the
+trip this avoids. `/mcp` alone may repeat an answer for up to ten seconds
+(`mcpSessions.js`), and only for the older tokens the control plane decides;
+the app's own reads never do. The page also drops every token it holds as it
+signs out (`apps/mobile/features/agent/forgetConsoleGrants.ts`).
+
+Attacked in `apps/convex/__tests__/consoleSignOut.test.ts` and
+`apps/mcp/test/mailNotesRoute.test.mjs`. A grant minted before this names no
+session and lives out its hour.
+
+Not covered here: an AI client's connection is not a sign-in; it is revoked on
+its own and checked on every request already. The
 upstream wrapper (`@supa-media/convex` `requireAuthId`) should grow the same
 check in supa-framework; until it does, this repository does not use it.

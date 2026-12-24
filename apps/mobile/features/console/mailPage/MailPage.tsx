@@ -17,11 +17,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useFieldFont } from "../../design/fieldFont";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
 import { PageTitle } from "../../design/components/PageTitle";
 import { pointerType } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
-import { groupsFor, waitingCount, type MailView } from "./model";
+import { SINCE, groupsFor, waitingCount, type Conversation, type MailView } from "./model";
+import { conversationShown, emptyFilterWords, type AskFilter } from "./askFilters";
+import { AskFilterRow } from "./AskFilterRow";
+import { cardSlug } from "../files/folderPage/areas/seat";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { useBotFaces } from "./useBotFaces";
 import { onWantedThread, takeWantedThread, type MailRoute } from "./MailRouteContext";
@@ -47,6 +51,8 @@ import { useCommentsAsk } from "../files/comments/useCommentsAsk";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import type { CommentsAsk } from "../files/comments/commentsRoute";
 import { OwedList } from "./OwedList";
+import { ReviewPane } from "./ReviewPane";
+import { isReviewRow } from "./reviewPane";
 import { owedCount, type OwedItem } from "./owedInbox";
 import { useOwed, useOwedAsk, type OwedAsk } from "./useOwed";
 import { usePositionNames } from "./usePositionNames";
@@ -75,10 +81,13 @@ export function MailPage({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const fieldFont = useFieldFont(compact ? 16 : pointerType.ui);
-  const { state, conversations, refresh, markSeen } = useConversations(route, fixture?.load);
+  const { state, conversations: everyConversation, refresh, markSeen, seen } = useConversations(route, fixture?.load);
+  // The mock's filters under All and Mail (SUPA-234, `askFilters.ts`): Unread, Needs action, Waiting on others.
+  const [askFilter, setAskFilter] = useState<AskFilter | null>(null);
+  const conversations = useMemo(() => (askFilter === null ? everyConversation : everyConversation.filter((each) => conversationShown(each, askFilter, route.me))), [askFilter, everyConversation, route.me]);
   const appIO = useMailIO(route.workspaceId);
   const io = fixture?.io ?? appIO;
-  const faceOf = useBotFaces(conversations, io, route.workspaceId);
+  const faceOf = useBotFaces(everyConversation, io, route.workspaceId);
   const appAsk = useCommentsAsk(fixture === undefined ? route.workspaceId : null, route.slug);
   const ask = fixture === undefined ? appAsk : (fixture.ask ?? null);
   const inbox = useCommentInbox(ask);
@@ -89,6 +98,9 @@ export function MailPage({
   // Seats by title and holder, never `pos-20` (`positionNames.ts`), from the same door's chart.
   usePositionNames(fixture === undefined ? appOwed : (fixture.owed ?? null));
   const [owedPicked, setOwedPicked] = useState<string | null>(null);
+  // A position review picked on the Owed tab (SUPA-236): no note backs it, so it opens in the reading pane.
+  const [review, setReview] = useState<OwedItem | null>(null);
+  const owedAsk = fixture === undefined ? appOwed : (fixture.owed ?? null);
   const [view, setView] = useState<MailView>("all");
   // The bot or area picked on the face row (`facets.ts`), on Bots and Areas only.
   const [facet, setFacet] = useState<string | null>(null);
@@ -129,21 +141,21 @@ export function MailPage({
   useEffect(() => refresh(), [refresh]);
   const faceView = tab === "mail" && (view === "bots" || view === "areas") ? view : null;
   const facets = useMemo(
-    () => (faceView === "bots" ? botFacets(conversations) : faceView === "areas" ? areaFacets(conversations, areasFolderNow()) : []),
-    [faceView, conversations],
+    () => (faceView === "bots" ? botFacets(everyConversation) : faceView === "areas" ? areaFacets(everyConversation, areasFolderNow()) : []),
+    [faceView, everyConversation],
   );
   const picked = faceView === null ? null : facetOf(facets, facet);
   // A pick narrows the list to its conversations, newest first, and opens their combined history before any one of them.
   const groups = useMemo(() => {
-    if (picked !== null && faceView !== null) return fromMailGroups(groupsFor("all", conversations.filter((each) => inFacet(each, faceView, picked.key))));
+    if (picked !== null && faceView !== null) return fromMailGroups(groupsFor("all", everyConversation.filter((each) => inFacet(each, faceView, picked.key))));
     if (tab === "mail") return fromMailGroups(groupsFor(view, conversations));
-    if (tab === "all") return allGroups(conversations, inbox.items);
+    if (tab === "all") return allGroups(conversations, askFilter === null ? inbox.items : askFilter === "unread" ? inbox.items.filter((each) => each.unread && !each.resolved) : []);
     if (tab === "owed") return [];
     return commentGroups(tab, inbox.items);
-  }, [picked, faceView, tab, view, conversations, inbox.items]);
-  const combined = useMemo(() => (picked !== null && faceView !== null ? combinedConversation(picked, conversations, faceView) : null), [picked, faceView, conversations]);
+  }, [picked, faceView, tab, view, conversations, everyConversation, inbox.items, askFilter]);
+  const combined = useMemo(() => (picked !== null && faceView !== null ? combinedConversation(picked, everyConversation, faceView) : null), [picked, faceView, everyConversation]);
   const showCombined = combined !== null && (selected === COMBINED || (selected === null && !compact));
-  const owed = useMemo(() => waitingCount(conversations), [conversations]);
+  const owed = useMemo(() => waitingCount(everyConversation), [everyConversation]);
   const shown = groups.flatMap((group) => group.entries);
   // The list draws its newest rows first and more as it is scrolled (`listWindow.ts`); a new view or pick starts again.
   const [rows, setRows] = useState(MAIL_ROWS);
@@ -165,7 +177,7 @@ export function MailPage({
   const open = showCombined
     ? undefined
     : selected !== null
-      ? conversations.find((each) => (each.paths ?? [each.path]).includes(selected))
+      ? everyConversation.find((each) => (each.paths ?? [each.path]).includes(selected))
       : first?.kind === "mail"
         ? first.conversation
         : undefined;
@@ -175,11 +187,12 @@ export function MailPage({
     for (const path of open.paths ?? [open.path]) markSeen(path, at);
   }, [open, markSeen]);
   const pick = (key: string | null, at: MailFocus | null = null) => {
+    setReview(null);
     setFocus(at);
     setSelected(key);
   };
   // Every sender the reader's mail holds, for "Poke Bot: Sent, Received" as their name is typed.
-  const mailboxes = useMemo(() => mailboxNames(conversations), [conversations]);
+  const mailboxes = useMemo(() => mailboxNames(everyConversation), [everyConversation]);
   /** Shows a search, e.g. everything one mailbox sent; on a phone the list, where the hits are, comes back. */
   const showQuery = (next: string) => {
     setQuery(next);
@@ -192,7 +205,17 @@ export function MailPage({
     refresh();
     owedInbox.refresh();
   };
-  const titleOf = (path: string) => conversations.find((each) => (each.paths ?? [each.path]).includes(path))?.title ?? path;
+  const titleOf = (path: string) => everyConversation.find((each) => (each.paths ?? [each.path]).includes(path))?.title ?? path;
+  const seenOf = (conversation: Conversation) => (conversation.paths ?? [conversation.path]).map((each) => seen.get(each)).find((at) => at !== undefined) ?? seen.get(SINCE);
+  // "Private DM · individual only" on a position conversation: the reader's own mail with the other seat's holder.
+  const openPrivate = (holder: string) => {
+    const own = everyConversation.find((each) => each.place.kind === "bot" && each.place.bot === cardSlug(holder) && route.me !== undefined && each.path.endsWith(`/mail/${cardSlug(route.me)}.md`));
+    if (own === undefined) return false;
+    setTab("all");
+    setAskFilter(null);
+    pick(own.path);
+    return true;
+  };
   const leave = compact ? { onBack: () => pick(null) } : { onClose };
   const commentPane =
     openComment !== undefined ? (
@@ -230,7 +253,25 @@ export function MailPage({
         {...leave}
       />
     ) : null;
-  const thread =
+  const reviewPane =
+    review !== null && tab === "owed" ? (
+      <ReviewPane
+        key={review.id}
+        item={review}
+        ask={owedAsk}
+        mine={owedInbox.state.status === "ready" ? owedInbox.state.owed.positions : []}
+        wide={!compact}
+        onDecided={owedInbox.refresh}
+        onOpenNote={(path, at) => {
+          setReview(null);
+          if (everyConversation.some((each) => (each.paths ?? [each.path]).includes(path))) return pick(path);
+          if (at !== null) wantThreadIn(path, at);
+          onOpen(path);
+        }}
+        {...(compact ? { onBack: () => setReview(null) } : { onClose })}
+      />
+    ) : null;
+  const thread = reviewPane ?? (
     open === undefined ? (commentPane ?? combinedThread) : (
       <MailThread
         key={open.path}
@@ -244,9 +285,12 @@ export function MailPage({
         wide={!compact}
         {...(route.slug === undefined ? {} : { slug: route.slug })}
         onSender={(from) => showQuery(mailboxQuery("from", from))}
+        {...(seenOf(open) === undefined ? {} : { seenAt: seenOf(open) })}
+        onPrivate={openPrivate}
         {...leave}
       />
-    );
+    )
+  );
   if (compact && thread !== null) return <View style={styles.page}>{thread}</View>;
 
   // Comments the words are in, above the mail lines a search found: comments are not in mail search.
@@ -261,7 +305,7 @@ export function MailPage({
           query={query}
           hits={hits}
           suggested={suggestedMailboxes(query, mailboxes, route.me)}
-          conversations={conversations}
+          conversations={everyConversation}
           me={route.me}
           faceOf={faceOf}
           focus={focus}
@@ -276,11 +320,16 @@ export function MailPage({
   // The tabs that list mail, and so say how the mail's own load went (Dev, 2026-12-13: the All tab said "No mail or
   // comments yet" while mail was failing to load).
   const mailInTab = tab === "all" || tab === "mail";
-  const empty = tab === "mail" ? mailEmpty : tab === "all" ? "No mail or comments yet." : tab === "comments" ? "No comments for you yet." : "No new threads on docs you follow yet.";
-  // A mail ask opens its conversation here; a comment or a review opens its note at the thread.
+  const askFilterRow = mailInTab && faceView === null ? <AskFilterRow filter={askFilter} onFilter={(next) => { setAskFilter(next); pick(null); }} testID="mail-inbox-filters" /> : null;
+  const empty = askFilter !== null && mailInTab ? emptyFilterWords(askFilter) : tab === "mail" ? mailEmpty : tab === "all" ? "No mail or comments yet." : tab === "comments" ? "No comments for you yet." : "No new threads on docs you follow yet.";
+  // A mail ask opens its conversation here, a position review its own pane, and a comment its note at the thread.
   const openOwed = (item: OwedItem) => {
     setOwedPicked(item.id);
-    if (item.source === "mail" && conversations.some((each) => (each.paths ?? [each.path]).includes(item.path))) return pick(item.path);
+    if (isReviewRow(item)) {
+      pick(null);
+      return setReview(item);
+    }
+    if (item.source === "mail" && everyConversation.some((each) => (each.paths ?? [each.path]).includes(item.path))) return pick(item.path);
     wantThreadIn(item.path, item.thread);
     onOpen(item.path);
   };
@@ -359,11 +408,7 @@ export function MailPage({
   );
 
   const close = (
-    <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Agent Mail" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.closeHover]} testID="mail-close">
-      <Text variant="treeMeta" style={styles.muted}>
-        Close
-      </Text>
-    </Pressable>
+    <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
   );
   const search = (
     <View style={[styles.search, !compact && styles.searchWide]}>
@@ -441,6 +486,7 @@ export function MailPage({
         </View>
         <View style={styles.viewsPhone}>{views}</View>
         {pills}
+        {askFilterRow}
         {search}
         {faceRow}
         <ScrollView onScroll={onListScroll} scrollEventThrottle={200} contentContainerStyle={styles.phoneListEnd}>
@@ -462,6 +508,7 @@ export function MailPage({
           {views}
         </View>
         {pills}
+        {askFilterRow}
         {search}
         {faceRow}
         <ScrollView style={styles.listScroll} onScroll={onListScroll} scrollEventThrottle={200}>

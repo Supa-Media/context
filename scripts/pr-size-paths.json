@@ -1,0 +1,76 @@
+{
+  "ends": "2026-12-30",
+  "maxLines": 300,
+  "neverCounted": ["(^|/)pnpm-lock\\.yaml$", "\\.generated\\.", "(^|/)_generated/"],
+  "items": {
+    "2": {
+      "why": "it guards something: sign-in, tokens, who can see what, secrets, the control plane or the deploy scripts",
+      "paths": [
+        "^apps/convex/",
+        "^infra/",
+        "^\\.github/",
+        "(^|/)wrangler\\.(toml|jsonc?)$",
+        "^scripts/(deploy|promote|production|preview|rollback|convex-env|health-check|cloudflare)",
+        "^scripts/.*secret",
+        "^apps/mcp/src/(botRunner|controlPlane|crypto|encryption|encryptionKeys|forwarding|machines|oauth|privacy|vault)(/|\\.js$)",
+        "^apps/mcp/src/(index|session|sessionPayload|sessionStore|protocol|links|origin|objectPlace|workspaceStore|workspacePath)\\.js$",
+        "^apps/mcp/src/(http|session|routing|context)/",
+        "^apps/mcp/src/projects/(approval|authority|decision|organization|orgSim|position|review)",
+        "^apps/mcp/src/store/",
+        "^apps/mcp/src/workspaceStore/(access|binding|bot|members|principals|grant|hook|noteVisibility|person|position|machine|org|decision|door|api|cutOver)",
+        "^apps/mcp/src/tools/(approval|calendarGate|connectors|dispatch|emailGate|encryption|forwardRule|googleChatGate|grantChat|groups|held|irreversible|links|members|pairDevice|projectAuthority|registry|reportGate|session|username|vault|visibility|workspaces)",
+        "^packages/(encryption-decryptor|sandbox)/",
+        "^packages/shared/src/(access|area|bot|shareLink|publicAddress|vaultShapes|liveTicket|machineProtocol)",
+        "^apps/mobile/(app/)?.*(auth|sign-?in|login|oauth|token|vault|session|secret)",
+        "^apps/desktop/src/(main|preload)/"
+      ]
+    },
+    "3": {
+      "why": "it can't be undone: it deletes or rewrites stored data, or changes how data is stored",
+      "paths": [
+        "^apps/convex/(schema\\.ts|functions/lib/schema/)",
+        "^apps/convex/.*(delet|eras|purge|migrat|backfill|cleanup)",
+        "^apps/mcp/src/(collaboration|history|storageLayout|texStore|workspaceStore)?/?.*(delet|eras|purge|migrat|backfill|cleanup|schema|trash|retired)[^/]*$",
+        "^apps/mcp/src/(storageLayout|texStore)(/|\\.js$)",
+        "^packages/(collaboration)/",
+        "^packages/shared/src/storageLayout"
+      ],
+      "lines": "\\b(CREATE TABLE|ALTER TABLE|DROP TABLE|CREATE (UNIQUE )?INDEX|DELETE FROM|deleteAll\\()",
+      "linesIn": "^(apps/mcp/src|infra|packages)/"
+    },
+    "4": {
+      "why": "it costs something: a spend, a new vendor, a new key or a new dependency",
+      "paths": [
+        "(^|/)pnpm-(lock|workspace)\\.yaml$",
+        "^apps/mcp/src/(models|usage)/",
+        "^packages/shared/src/models/",
+        "billing|stripe|premium"
+      ]
+    },
+    "5": {
+      "why": "it changes a rule: a decision note, the agent instructions, a check, the shared Tex contract, or an action, setting or route",
+      "paths": [
+        "^docs/decisions/",
+        "(^|/)(CLAUDE|AGENTS|SKILL)\\.md$",
+        "^\\.claude/",
+        "^plugins/context/",
+        "^infra/bot-runner/src/(prompts|coordinatorPrompt)\\.js$",
+        "^architecture\\.config\\.json$",
+        "^scripts/(pr-|check-|precheck|ci-)",
+        "^scripts/.*(baseline|public-values)",
+        "^packages/shared/src/(texContract/|(texShared/)?flags\\.)",
+        "^apps/mcp/src/flags\\.js$",
+        "^apps/mcp/src/tools/schemas(/|\\.js$)",
+        "^apps/mobile/app/",
+        "^apps/convex/scope\\.json$"
+      ]
+    },
+    "6": {
+      "why": "it changes how Tex behaves",
+      "paths": [
+        "^apps/mcp/src/tools/tex",
+        "^packages/shared/src/(texShared/)?(models/|modelClasses)"
+      ]
+    }
+  }
+}

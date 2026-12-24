@@ -44,9 +44,9 @@ export function FilterTokens({ filters }: { filters: PaletteFilters | undefined 
           style={({ pressed }) => (pressed ? styles.pressed : null)}
           testID={`palette-filter-${token.key}`}
         >
-          <SketchBox look="loop" color={colors.text} seed={`palette-filter:${token.key}`} style={styles.token}>
+          <SketchBox look="pick" color={colors.pickWash} seed={`palette-filter:${token.key}`} style={styles.token}>
             <Text style={styles.tokenText} numberOfLines={1}>{token.label}</Text>
-            <Icon name="close" size={12} color={colors.text2} />
+            <Icon name="close" size={12} color={colors.pickInk} />
           </SketchBox>
         </Pressable>
       ))}
@@ -65,7 +65,7 @@ const makeStyles = (colors: Colors) =>
       paddingLeft: space.x2,
       paddingRight: 6,
     },
-    // A filter in force is circled in pencil (owner, 2026-11-04, `sketch/`).
-    tokenText: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: colors.text, maxWidth: 180 },
+    // A filter in force is swiped with the highlighter (`SwipeChoice`).
+    tokenText: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: colors.pickInk, maxWidth: 180 },
     pressed: { opacity: 0.6 },
   });

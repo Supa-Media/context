@@ -65,6 +65,24 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # A page cached from before this deploy still names the previous build's
+      # files; without them the app draws blank until the cache turns over
+      # (SUPA-272). Carries the newest two previous builds' /_expo/ files in.
+      # Never fails the deploy; turn it off with WEB_CARRY_PREVIOUS=0.
+      # The switch is read in the shell, not in an `if:`: an unset variable
+      # is null, and GitHub compares null equal to '0', so `vars.X != '0'`
+      # skipped the step whenever the variable was unset (runs 51471984353
+      # and 51473457871 both skipped it).
+      - name: Keep the previous builds' code reachable
+        env:
+          WEB_CARRY_PREVIOUS: ${{ vars.WEB_CARRY_PREVIOUS }}
+        run: |
+          if [ "${WEB_CARRY_PREVIOUS:-}" = "0" ]; then
+            echo "Carry of previous builds is off (WEB_CARRY_PREVIOUS=0)."
+            exit 0
+          fi
+          node scripts/carry-previous-expo.mjs --dist apps/mobile/dist --origin https://context.lc
+
       # Scoped to infra/router and its dependencies — all this job needs.
       - name: Install dependencies
         run: pnpm install --filter "./infra/router..." --frozen-lockfile
@@ -171,7 +189,7 @@ jobs:
           }
           trap rollback EXIT
 
-          pnpm exec wrangler deploy --message "Production ${GITHUB_SHA}" --env=""
+          node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --message "Production ${GITHUB_SHA}" --env=""
           deployed=true
           # The repository-wide secret-order guard requires deploy-then-secret:
           # the old live script may still declare this name as a plaintext var,
@@ -179,7 +197,7 @@ jobs:
           # that binding (Cloudflare 10053). The EXIT trap covers this second
           # version too, so a failed secret push or live check restores the
           # stable code-and-assets version captured above.
-          printf '%s' "$CONTROL_PLANE_URL" | pnpm exec wrangler secret put CONVEX_ORIGIN --env=""
+          printf '%s' "$CONTROL_PLANE_URL" | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret put CONVEX_ORIGIN --env=""
 
           bundle=$(node -e '
             const fs = require("fs");
@@ -216,20 +234,22 @@ jobs:
           exit 1
 
       # What iMessage's fetcher reads for the note link Tex texts
-      # (`/note/@slug/<path>`): a note card with a loadable image. A separate
-      # step and never a rollback: a failure here leaves the deploy live and
-      # the run red. `@context` is a reserved name, so no note is named or read.
+      # (`/note/@slug/<path>`). A note nobody linked is its title alone, with no
+      # picture (`preview/notes.ts` `NOTE_LINK_PREVIEW`), and the picture a
+      # shared one shows must load. A separate step and never a rollback: a
+      # failure here leaves the deploy live and the run red. `@context` is a
+      # reserved name, so no note is named or read.
       - name: Verify a note link unfurls for iMessage
         run: |
           set -euo pipefail
           ua='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0'
           for attempt in $(seq 1 6); do
             card=$(curl -fsSL --max-time 20 -A "$ua" https://context.lc/note/@context/deploy-check.md || true)
-            image=$(curl -fsS --max-time 20 -A "$ua" -o /dev/null -w '%{http_code} %{content_type}' https://context.lc/og/card.png || true)
+            image=$(curl -fsS --max-time 20 -A "$ua" -o /dev/null -w '%{http_code} %{content_type}' https://context.lc/og/share-note-reading.png || true)
             if [[ "$card" == *'property="og:title" content="A note in Context"'* \
-               && "$card" == *'property="og:image" content="https://context.lc/og/card.png"'* \
+               && "$card" != *'property="og:image"'* \
                && "$image" == "200 image/png"* ]]; then
-              echo "OK — a note link unfurls for iMessage, and its card image loads."
+              echo "OK — a note link unfurls for iMessage, and a shared note's picture loads."
               echo "- A note link's iMessage card verified live." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

@@ -239,6 +239,7 @@ const RAW_WINDOW_LISTENERS_ALLOWED: Record<string, string> = {
   "features/design/components/PushedPage.tsx": "its one window listener (the browser's Back) returns first unless `Platform.OS` is web and `window.history.pushState` exists",
   "features/home/HomeShell.tsx": "its one listener returns first unless `Platform.OS` is web, and a phone redirects `/` before the shell mounts",
   "features/observability/activeTime.ts": "listens only on the web, after checking `typeof window.addEventListener` itself",
+  "features/observability/visit.ts": "listens only on the web, after checking `typeof window.addEventListener` itself, as `activeTime` does",
   "features/site/SiteRoot.tsx": "mounted only when `siteHostname()` names a customer's host, which is null off the web",
 };
 

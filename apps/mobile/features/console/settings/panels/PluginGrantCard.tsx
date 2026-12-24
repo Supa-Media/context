@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
+import { RowButton } from "../rows/SettingsRow";
 import { Grow, Row } from "../../../design/components/Card";
+import { CheckBox } from "../../../design/components/CheckBox";
 import { Hint } from "../../../design/components/Field";
 import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
+import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useArming } from "../../useArming";
 import {
@@ -199,15 +201,15 @@ export function PluginGrantCard({
 
       <Row style={styles.controls}>
         {canApprove && standing.kind !== "active" ? (
-          <Button
+          <RowButton
             label={busy ? "Enabling…" : standing.kind === "stale" ? "Enable the new bundle" : "Enable"}
-            variant="accent"
+            kind="primary"
             disabled={busy}
             onPress={() => void enable(enableCapabilities(offer, view.egress))}
           />
         ) : null}
         {canApprove ? (
-          <Button
+          <RowButton
             label={
               standing.kind === "stale"
                 ? "Review the new bundle"
@@ -219,9 +221,10 @@ export function PluginGrantCard({
           />
         ) : null}
         {standing.kind !== "none" && actions !== undefined ? (
-          <Button
-            label={revokeArm.stage === "armed" ? "Revoke — press again" : "Revoke"}
-            variant="danger"
+          <RowButton
+            label={revokeArm.stage === "armed" ? "Confirm" : "Revoke"}
+            tone="danger"
+            confirm={revokeArm.stage === "armed"}
             onPress={revokeArm.press}
           />
         ) : null}
@@ -252,13 +255,7 @@ export function PluginGrantCard({
                     )
                   }
                 >
-                  <View style={[styles.box, on && styles.boxOn]}>
-                    {on ? (
-                      <Text variant="check" style={styles.tick}>
-                        ✓
-                      </Text>
-                    ) : null}
-                  </View>
+                  <CheckBox on={on} />
                   <Grow>
                     <Text variant="rowTitle">{capabilityLabel(capability)}</Text>
                     <Text variant="rowSub">{capabilityDetail(capability)}</Text>
@@ -303,13 +300,13 @@ export function PluginGrantCard({
           </Hint>
 
           <Row style={styles.controls}>
-            <Button
+            <RowButton
               label={busy ? "Enabling…" : "Enable with these"}
-              variant="accent"
+              kind="primary"
               disabled={busy || chosen.length === 0}
               onPress={() => void enable(chosen)}
             />
-            <Button label="Cancel" onPress={() => setOpen(false)} />
+            <RowButton label="Cancel" onPress={() => setOpen(false)} />
           </Row>
           {failure ? (
             <Text variant="error" testID={`plugin-approve-failed-${plugin.id}`}>
@@ -349,7 +346,7 @@ function approvalFailure(error: unknown): string {
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  wrap: { marginTop: 9, gap: 8 },
+  wrap: { paddingVertical: space.x3, gap: 8 },
   head: { alignItems: "flex-start", gap: 12 },
   controls: { gap: 8, flexWrap: "wrap", alignItems: "center" },
   form: { marginTop: 4, gap: 10, backgroundColor: colors.surface3 },
@@ -358,16 +355,4 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   capability: { flexDirection: "row", alignItems: "flex-start", gap: 11, paddingVertical: 7 },
   hosts: { marginTop: 2, gap: 2 },
   host: { color: colors.accentText },
-  box: {
-    width: 18,
-    height: 18,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    marginTop: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tick: { color: colors.white, fontWeight: "700" },
 });

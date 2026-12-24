@@ -11,8 +11,7 @@ import { STARTER_FLAG } from "@context/shared/src/starterNotes.cjs";
 import { turnOnFlagFor } from "./featureFlags.helpers";
 
 /**
- * SETTING SOMEBODY UP BY TEXT (Dev2, 2026-10-17: onboarding happens by text,
- * handle first).
+ * SETTING SOMEBODY UP BY TEXT (Dev2, 2026-10-17: onboarding happens by text).
  *
  * The sending number is the proof, the same one phone sign-in takes, so the
  * properties that matter are about who it may and may not act for:
@@ -32,7 +31,6 @@ import { turnOnFlagFor } from "./featureFlags.helpers";
  *   `whoMaySetUp` ignoring a "This wasn't me" pause                       1
  *   `whoMaySetUp` ignoring a link to another number                       1
  *   the review phone allowed                                              1
- *   the asked row not required before a handle is taken                   8
  *   `checkAvailability` skipped                                           2
  *   a held phone given a new account                                      1
  *   the `texts.phone.linked` audit dropped                                1
@@ -55,8 +53,9 @@ async function agentPost(t: T, path: string, body: unknown, secret: string | nul
   return { status: response.status, body: (text ? JSON.parse(text) : null) as Record<string, unknown> };
 }
 
-const setup = async (t: T, candidate?: string, phone = PHONE) =>
-  (await agentPost(t, "/agent-texts/setup", candidate === undefined ? { phone } : { phone, candidate })).body;
+/** What Tex's onboarding turn sends: a peek at where setup stands, or the username it read. */
+const setup = async (t: T, word?: string, phone = PHONE) =>
+  (await agentPost(t, "/agent-texts/setup", { phone, flow: "model", ...(word === undefined ? { peek: true } : { said: { word } }) })).body;
 
 async function admit(t: T, phone = PHONE) {
   await t.run((ctx) => ctx.db.insert("waitlist", { phone, status: "admitted", joinedAt: 1, source: "login" }));
@@ -87,24 +86,32 @@ describe("the door", () => {
     const t = setupTest();
     await admit(t);
     for (const secret of [null, "wrong", TEST_GATEWAY_SECRET]) {
-      expect((await agentPost(t, "/agent-texts/setup", { phone: PHONE }, secret)).status).toBe(401);
+      expect((await agentPost(t, "/agent-texts/setup", { phone: PHONE, flow: "model", peek: true }, secret)).status).toBe(401);
     }
     expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
   }, 20_000);
 
-  test("refuses a candidate that is not one short string", async () => {
+  test("refuses the word-list flows and a said that is not held to its shape", async () => {
     const t = setupTest();
-    for (const candidate of [42, "", "a".repeat(65)]) {
-      expect((await agentPost(t, "/agent-texts/setup", { phone: PHONE, candidate })).status).toBe(400);
+    await admit(t);
+    const post = async (body: Record<string, unknown>) => (await agentPost(t, "/agent-texts/setup", { phone: PHONE, ...body })).status;
+    // Dropped (Seyi, 2026-12-22): handle first (no flow, `candidate`) and name first (`flow: "name"`, `yes`, `introduced`).
+    expect(await post({})).toBe(400);
+    expect(await post({ candidate: "ada" })).toBe(400);
+    expect(await post({ flow: "name", said: { name: "Ada" } })).toBe(400);
+    for (const said of [[], "ada", { yes: true }, { introduced: true, name: "Ada" }, { word: "two words" }, { word: "a".repeat(65) }, { word: "" }, { code: "12345" }, { code: 123456 }, { name: "x".repeat(81) }, { text: "hi" }]) {
+      expect(await post({ flow: "model", said })).toBe(400);
     }
+    expect(await post({ flow: "model", sms: "yes" })).toBe(400);
+    expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
   });
 });
 
 describe("a phone let in off the waitlist", () => {
-  test("is asked first, and a one-word first text is never taken as the handle", async () => {
+  test("is asked its name first, and nothing is made by asking", async () => {
     const t = setupTest();
     await admit(t);
-    expect(await setup(t, "ada")).toEqual({ status: "ask" });
+    expect(await setup(t)).toEqual({ status: "ask_name" });
     expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
   });
 
@@ -154,25 +161,23 @@ describe("a phone let in off the waitlist", () => {
     await setup(t);
     expect(await setup(t, "admin")).toMatchObject({ status: "rejected", reason: "reserved" });
     expect(await setup(t, "tex")).toMatchObject({ status: "rejected", reason: "reserved" });
-    // A greeting is never the pick (production rerun, 2026-12-01: "hi" mid-setup became @hi).
-    expect(await setup(t, "Hi")).toMatchObject({ status: "rejected", reason: "reserved" });
     expect(await setup(t, "a")).toMatchObject({ status: "rejected", reason: "too_short" });
     expect(await setup(t, "ada_l")).toMatchObject({ status: "rejected", reason: "invalid_characters" });
     expect(await setup(t, "xn--80ak6aa92e")).toMatchObject({ status: "rejected", reason: "reserved_label_form" });
     expect(await setup(t, "taken-name")).toMatchObject({ status: "rejected", reason: "taken" });
-    expect(await setup(t)).toEqual({ status: "rejected", reason: "not_a_handle" });
     expect((await counts(t)).users).toBe(1);
     expect((await setup(t, "ada")).status).toBe("set_up");
   });
 
-  test("an unanswered question lapses, and is asked again", async () => {
+  test("an unfinished setup lapses, and starts again at the name", async () => {
     vi.useFakeTimers();
     try {
       const t = setupTest();
       await admit(t);
-      await setup(t);
+      await agentPost(t, "/agent-texts/setup", { phone: PHONE, flow: "model", said: { name: "Ada" } });
+      expect(await setup(t)).toMatchObject({ status: "suggest", name: "Ada" });
       vi.setSystemTime(Date.now() + SETUP_ASK_TTL_MS + 1);
-      expect(await setup(t, "ada")).toEqual({ status: "ask" });
+      expect(await setup(t)).toEqual({ status: "ask_name" });
       expect((await counts(t)).workspaces).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -183,7 +188,7 @@ describe("a phone let in off the waitlist", () => {
     const t = setupTest();
     await admit(t);
     await setup(t);
-    for (let i = 0; i < 19; i++) await setup(t, "admin");
+    for (let i = 0; i < 20; i++) await setup(t, "admin");
     expect(await setup(t, "ada")).toEqual({ status: "too_many" });
     expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
   });

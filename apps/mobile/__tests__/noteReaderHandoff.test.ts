@@ -104,6 +104,18 @@ describe("createNoteReaderHandoff", () => {
     expect(handoff.takeRead({ workspaceId: "w1", path: NOTE })).toBeNull();
   });
 
+  test("signed out, it holds nothing the reader left, or leaves after", () => {
+    const page = fakeHost();
+    page.host.__noteReader = readerValue();
+    const handoff = createNoteReaderHandoff(page.host);
+    handoff.forget();
+    expect(page.host.__noteReader).toBeUndefined();
+    page.ready(readerValue());
+    expect(page.host.__noteReader).toBeUndefined();
+    expect(handoff.takeGrant("w1")).toBeNull();
+    expect(handoff.takeRead({ workspaceId: "w1", path: NOTE })).toBeNull();
+  });
+
   test("another path or workspace is not handed the read, and the overlay goes", () => {
     for (const open of [{ workspaceId: "w1", path: OTHER }, { workspaceId: "w2", path: NOTE }]) {
       const page = fakeHost();
@@ -130,6 +142,36 @@ describe("createNoteReaderHandoff", () => {
     page.ready(readerValue());
     expect(handoff.takeGrant("w1")).not.toBeNull();
     expect(handoff.takeRead({ workspaceId: "w1", path: NOTE })).not.toBeNull();
+  });
+
+  test("the editor takes over at the line the person had scrolled to, once it is tall enough", () => {
+    const frames: (() => void)[] = [];
+    let removed = 0;
+    const app = { scrollTop: 0, scrollHeight: 700, clientHeight: 600 };
+    const host: NoteReaderHost = {
+      document: {
+        getElementById: () => ({ remove: () => void removed++, querySelector: () => ({ scrollTop: 240 }) }),
+        querySelector: (selector) => (selector === ".cm-scroller" ? app : null),
+      },
+      requestAnimationFrame: (fn) => frames.push(fn),
+      setTimeout: () => 0,
+    };
+    createNoteReaderHandoff(host).handOver();
+    expect([removed, app.scrollTop]).toEqual([0, 0]);
+    app.scrollHeight = 2000;
+    frames.shift()!();
+    expect([removed, app.scrollTop]).toEqual([1, 240]);
+    // An editor that never grows is not waited for past a second.
+    app.scrollHeight = 700;
+    createNoteReaderHandoff(host).handOver();
+    while (frames.length > 0) frames.shift()!();
+    expect(removed).toBe(2);
+  });
+
+  test("a note nobody scrolled is handed over at once", () => {
+    const page = fakeHost();
+    createNoteReaderHandoff(page.host).handOver();
+    expect(page.removed()).toBe(1);
   });
 
   test("the grant is handed once and only for its workspace", () => {

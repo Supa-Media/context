@@ -23,7 +23,7 @@ import { emptyEditor } from "../features/console/files/editor";
  * `[files.canEdit, files.clipboard, platform]`, and `canSetVisibility` is
  * `canEdit && isOwner` — so it can change while all three of those hold still.
  *
- * That is reachable rather than theoretical: `app/(app)/console/_layout.tsx`
+ * That is reachable rather than theoretical: `app/(app)/(workspace)/_layout.tsx`
  * mounts `<Explorer>` with no `key`, in a layout that persists across
  * `/console/@a` → `/console/@b`. Owning A and editing B keeps `canEdit` true;
  * the reset effect calls `setClipboard(null)` on a clipboard that is already

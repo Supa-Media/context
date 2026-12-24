@@ -33,6 +33,8 @@ export function edgeOrigin(): string | null {
 export function edgeAddressUrl(origin: string, request: EdgeAddressRequest): string {
   const query = new URLSearchParams({ handle: request.handle, path: request.routePath });
   if (request.legacySlug !== undefined) query.set("legacy", request.legacySlug);
+  // This app draws pictures at their own addresses (`sitePictures.ts` in the router).
+  query.set("pictures", "linked");
   return `${origin}${SITE_PAGE_PATH}?${query.toString()}`;
 }
 

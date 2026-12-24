@@ -11,12 +11,12 @@ import {
   isProtectedTopLevelSegment,
   normalizeWorkspaceSlug,
   isSignInAlias,
-  usePublicCleanUrls,
+  useCleanUrls,
 } from "../../features/urls/cleanUrls";
 
 /** The public website homepage somebody opens from outside the app: `/@handle` (or `/<handle>` behind Clean URLs). */
 export default function WebsiteHomeRoute() {
-  const cleanUrls = usePublicCleanUrls();
+  const cleanUrls = useCleanUrls();
   const params = useLocalSearchParams<{ handle?: string | string[] }>();
   const handle = firstParam(params.handle);
   // `/a` to `/c` are the landing pages under test (Dev, 2026-10-11). Handles

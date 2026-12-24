@@ -218,6 +218,8 @@ export type PingLevel = "strict" | "relaxed" | "emergencies" | "off";
  */
 export interface TexHabits {
   checkins: boolean | null;
+  /** When Tex checks in, as the note keeps it: "10:00 AM, 2:00 PM, 6:00 PM". */
+  checkinTimes: string | null;
   /** The window as the person said it, like "11 pm to 7 am"; "" is none. */
   quietHours: string | null;
   pings: PingLevel | null;
@@ -226,7 +228,7 @@ export interface TexHabits {
 }
 
 /** The keys `setting.set` takes, one per `TexHabits` field (the gateway's `quiet_hours` spelled its own way). */
-export type HabitKey = "checkins" | "quiet_hours" | "pings" | "overnight" | "tidy";
+export type HabitKey = "checkins" | "checkin_times" | "quiet_hours" | "pings" | "overnight" | "tidy";
 
 /** The daily tidy (`housekeeping`) and the nightly rewrite of About me (`dreams`), each true when on. */
 export interface TexSwitches {

@@ -68,6 +68,8 @@ export type Request =
   | { action: "read"; id: string }
   | { action: "retry"; id: string; expectedVersion: number }
   | ({ action: "vote" } & Vote)
+  // A position review (SUPA-236): a vote on the revision read, with a key so a retry never votes twice.
+  | { action: "vote"; id: string; position: string; revision: number; outcome: "approve" | "changes" | "decline"; key: string }
   | ({ action: "open" } & Rule)
   | { action: "configure"; chart: Chart; expectedVersion: number };
 

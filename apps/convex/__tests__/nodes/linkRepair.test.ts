@@ -9,6 +9,8 @@
  *  - rewrite a collaborative note's Markdown rather than its document's text: the edit not yet rendered is lost;
  *  - let `claim` take an entry while another is leased: two passes hold one workspace;
  *  - drop the attempts check from `claim`: an entry that never succeeds is retried for ever;
+ *  - drop a `failed.push(key)` from `fileOps/references.ts`: the unsaved note's entry is finished, never retried;
+ *  - ignore `only` there: the second pass breaks the links of a moved note the first one rewrote;
  *  - drop `withAreaLine` from `fileOps/references.ts`: a project keeps naming its area's old folder.
  */
 
@@ -126,6 +128,62 @@ describe("a move's links follow behind it", () => {
   });
 });
 
+describe("a note that cannot be saved", () => {
+  const FROM = "1-projects/launch/sub/deep.md";
+  const TO = "3-resources/deep.md";
+
+  /** `deep.md` moved up a level, holding a relative link of its own; `keep.md` links to it and cannot be saved or read. */
+  async function moved(broken: "put" | "get" | "none") {
+    const f = await fixture();
+    f.store.seed("1-projects/keep.md", "# Keep\n\nSee [deep](./launch/sub/deep.md).\n");
+    f.store.seed(TO, "# Deep\n\nSee [codes](../../secret/codes.md).\n");
+    await f.store.delete(FROM);
+    const get = f.store.get.bind(f.store) as (...a: unknown[]) => Promise<unknown>;
+    const put = f.store.put.bind(f.store) as (...a: unknown[]) => Promise<unknown>;
+    // The note last read: a save of it writes its editing history first, under other keys.
+    let at = "";
+    f.store.get = (async (key: string, ...rest: unknown[]) => {
+      if (!key.startsWith(".")) at = key;
+      if (broken === "get" && key === "1-projects/keep.md") throw new Error("storage is away");
+      return await get(key, ...rest);
+    }) as never;
+    f.store.put = (async (key: string, ...rest: unknown[]) => {
+      if (broken === "put" && at === "1-projects/keep.md") throw new Error("storage is away");
+      return await put(key, ...rest);
+    }) as never;
+    return { f, mend: () => void Object.assign(f.store, { get, put }) };
+  }
+  const read = async (f: Fixture, key: string) => await (await f.store.get(key))!.text();
+
+  test.each(["put", "get"] as const)("is named by the pass, and the next one takes it alone (%s fails)", async (broken) => {
+    const { f, mend } = await moved(broken);
+    const first = await repairLinks(f.ctx, f.ws, f.store, OWNER, [{ from: FROM, to: TO }]);
+    expect(first).toMatchObject({ capped: false, failed: ["1-projects/keep.md"] });
+    mend();
+    const own = await read(f, TO);
+    expect(own).toContain("[codes](../1-projects/secret/codes.md)");
+
+    const second = await repairLinks(f.ctx, f.ws, f.store, OWNER, [{ from: FROM, to: TO }], first.failed);
+    expect(second).toMatchObject({ notes: 1, links: 1, failed: [] });
+    expect(await read(f, "1-projects/keep.md")).toContain("[deep](../3-resources/deep.md)");
+    expect(await read(f, TO)).toBe(own);
+  });
+
+  test("whose save landed though it answered an error is done, not taken again", async () => {
+    const { f, mend } = await moved("none");
+    const put = f.store.put.bind(f.store) as (...a: unknown[]) => Promise<unknown>;
+    // The edit is kept in the note's history; writing its Markdown fails.
+    f.store.put = (async (key: string, ...rest: unknown[]) => {
+      if (key === TO) throw new Error("storage is away");
+      return await put(key, ...rest);
+    }) as never;
+    const done = await repairLinks(f.ctx, f.ws, f.store, OWNER, [{ from: FROM, to: TO }]);
+    mend();
+    expect(done.failed).toEqual([]);
+    expect((await readDocument(f.store as never, TO)).text).toContain("[codes](../1-projects/secret/codes.md)");
+  });
+});
+
 describe("the queue", () => {
   async function entry(f: Fixture, fields: { attempts?: number; leaseAt?: number } = {}): Promise<Id<"linkRepairs">> {
     return await f.t.run(async (ctx) =>
@@ -143,6 +201,17 @@ describe("the queue", () => {
     expect(await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: now + 1 })).toBeNull();
     // A pass that stopped is taken over once its lease has run out.
     expect(await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: now + REPAIR_LEASE_MS })).not.toBeNull();
+  });
+
+  test("an entry whose notes failed waits, and is claimed again with those notes alone", async () => {
+    const f = await fixture();
+    const id = await entry(f);
+    await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: 1 });
+    await f.t.mutation(internal.functions.linkRepairs.fail, { id, error: "NOTES_FAILED", only: ["c.md"] });
+    expect(await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: 2 })).toMatchObject({ id, only: ["c.md"] });
+    // A later pass that fails whole keeps the names it was given.
+    await f.t.mutation(internal.functions.linkRepairs.fail, { id, error: "REWRITE_CAPPED" });
+    expect(await queued(f)).toMatchObject([{ only: ["c.md"], error: "REWRITE_CAPPED" }]);
   });
 
   test("a finished entry is gone, a failed one waits with its label, and one that keeps failing is dropped", async () => {

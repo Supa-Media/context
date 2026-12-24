@@ -241,7 +241,7 @@ function paneWith(
 
 /**
  * A pane that can be re-rendered, which is the only way to reach the case
- * below: `<Slot/>` in `app/(app)/console/_layout.tsx` reconciles by component
+ * below: `<Slot/>` in `app/(app)/(workspace)/_layout.tsx` reconciles by component
  * type with **no `key`**, so this component and its `sharing` state survive
  * `/console/@a` → `/console/@b`. A fresh mount per assertion cannot see that.
  */
@@ -362,7 +362,7 @@ describe("an owner reading a note can share it", () => {
   test("and it names itself, for anything that cannot see a glyph", () => {
     const pane = paneWith();
     const share = pane.querySelector('[data-testid="browse-share"]');
-    expect(share?.getAttribute("aria-label")).toBe("Share this");
+    expect(share?.getAttribute("aria-label")).toBe("Share");
   });
 
   /**
@@ -409,14 +409,13 @@ describe("an owner reading a note can share it", () => {
  *
  * The old shape relabelled its own button "Copied" and stayed open, which puts
  * the confirmation inside a modal the person has just finished with and then
- * throws it away when they close it. A copy is *invisible* — nothing on screen
- * changes, and the clipboard cannot be inspected — so it has to be confirmed
- * somewhere that outlives the moment.
+ * throws it away when they close it. Closing is what says the copy landed; a
+ * line saying so as well stayed above the note (Sayo, 2026-12-15).
  */
 describe("copying a link finishes the job", () => {
   test("a copy that landed closes the dialog", async () => {
     const pane = paneRoot();
-    pane.render(dataWith({ copyShareLink: async () => ({ ok: true, message: "Link copied." }) }));
+    pane.render(dataWith({ copyShareLink: async () => ({ ok: true, message: null }) }));
     press("browse-share");
     expect(shareDialogFor("plan.md")).not.toBeNull();
 
@@ -490,7 +489,7 @@ describe("copying a link finishes the job", () => {
       dataWith({
         copyShareLink: async (target: unknown) => {
           asked.push(target);
-          return { ok: true, message: "Link copied." };
+          return { ok: true, message: null };
         },
       } as never),
     );
@@ -536,7 +535,7 @@ describe("the unlisted link has a control of its own", () => {
         shares: [openShare],
         copyShareLink: async (target: unknown) => {
           asked.push(target);
-          return { ok: true, message: "Link copied." };
+          return { ok: true, message: null };
         },
       } as never),
     );
@@ -796,12 +795,12 @@ describe("who does not get it", () => {
 
       `access map` replaced it, from the visibility clause at the end of the
       path line, until that clause was removed too (2026-09-27). The witness
-      now is the eye: `BrowseNoteHead` draws `browse-read` for a selected
-      *file* only, so it cannot appear unless a note is open. `Write in
+      now is the note's own bar: `NoteBar` is drawn for a selected *file* only,
+      so it cannot appear unless a note is open. `Write in
       markdown…` is the editor's own placeholder, which pins the second half —
       the note is open *in the editor*, not merely selected somewhere.
     */
-    expect(pane.querySelector('[data-testid="browse-read"]')).not.toBeNull();
+    expect(pane.querySelector('[data-testid="note-bar"]')).not.toBeNull();
     expect(pane.textContent).toContain("Write in markdown");
     expect(pane.querySelector('[data-testid="browse-share"]')).toBeNull();
   });
@@ -854,7 +853,10 @@ describe("a URL that names a note does not say 'choose a note' first", () => {
     const container = mount(
       createElement(BrowsePane, { data: dataWith({ selectedPath: null }) }),
     );
-    expect(container.textContent ?? "").toContain("Choose a note");
+    // The mark and the headline, and nothing under them (Sayo, 2026-12-14: the line naming the workspace is gone).
+    const empty = container.querySelector('[data-testid="browse-empty"]');
+    expect(empty?.textContent).toMatch(/^#?Choose a note$/);
+    expect(container.textContent ?? "").not.toMatch(/choose a note to read|right-click/i);
   });
 
   test("nor once the browser has taken it and is reading the body", () => {

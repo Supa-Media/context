@@ -12,6 +12,9 @@ import { makeStyles } from "./styles";
  * Sets one property (a string) or removes it (`null`). Answers `null` when the
  * note changed, or the sentence saying why it did not.
  */
+/** A list reads as its words: its brackets are how the file spells it, and come back in the field. */
+export const spoken = (value: string) => value.replace(/^\[(.*)\]$/, "$1");
+
 export type SetProperty = (key: string, value: string | null, adding?: boolean) => string | null;
 
 type KeyPress = NativeSyntheticEvent<TextInputKeyPressEventData>;
@@ -31,6 +34,12 @@ function keys(event: KeyPress, onEnter: (() => void) | null, onEscape: () => voi
   }
 }
 
+/** A property's name as words: `sender-domain` reads "Sender domain". The file keeps its own spelling. */
+export function propertyName(key: string): string {
+  const words = key.replace(/[-_]+/g, " ").trim();
+  return words === "" ? key : words[0]!.toUpperCase() + words.slice(1);
+}
+
 /**
  * One row whose value can be changed where it is drawn.
  *
@@ -41,12 +50,12 @@ function keys(event: KeyPress, onEnter: (() => void) | null, onEscape: () => voi
  * saves; Escape puts it back. The × that removes the property is shown while
  * the row is hovered or being edited — on a phone, that is once you tap in.
  */
-export function EditableProperty({ row, onSet, onError }: {
+export function EditableProperty({ row, touch, onSet, onError }: {
   row: PropertyRow;
+  touch: boolean;
   onSet: SetProperty;
   onError: (message: string | null) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [editing, setEditing] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -91,17 +100,14 @@ export function EditableProperty({ row, onSet, onError }: {
 
   return (
     <Pressable
-      style={styles.property}
+      style={[styles.property, touch && styles.propertyTouch]}
       focusable={false}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       testID={`note-property-${row.key}`}
     >
-      <View style={styles.propertyMark}>
-        <Icon name="filter" size={15} color={colors.muted} />
-      </View>
-      <Text variant="rowSub" style={styles.propertyKey} numberOfLines={1}>
-        {row.key}
+      <Text style={styles.propertyKey} numberOfLines={1}>
+        {propertyName(row.key)}
       </Text>
       {editing ? (
         <TextInput
@@ -132,8 +138,8 @@ export function EditableProperty({ row, onSet, onError }: {
           radius={radii.sm}
           testID={`note-property-${row.key}-value`}
         >
-          <Text variant="rowSub" style={styles.propertyValue}>
-            {row.value}
+          <Text style={styles.propertyValue}>
+            {spoken(row.value)}
           </Text>
         </PressRow>
       )}
@@ -160,14 +166,14 @@ export function EditableProperty({ row, onSet, onError }: {
         ]}
         testID={`note-property-${row.key}-remove`}
       >
-        <Icon name="close" size={13} color={colors.muted} />
+        <Icon name="close" size={13} />
       </Pressable>
     </Pressable>
   );
 }
 
 /**
- * The last row: "Add property", and then a name and a value in its place.
+ * The last row: "Add a property", and then a name and a value in its place.
  *
  * Tab or Enter moves from the name to the value; Enter on the value adds it;
  * Escape, or leaving both fields empty, puts the row back. A name the note
@@ -175,7 +181,8 @@ export function EditableProperty({ row, onSet, onError }: {
  * value somebody can't see.
  */
 // eslint-disable-next-line @supa-media/keyboard-aware-forms -- two inline fields at the top of the note, inside its own scroller, not a form
-export function AddProperty({ onSet, onError, startAdding = false }: {
+export function AddProperty({ touch, onSet, onError, startAdding = false }: {
+  touch: boolean;
   onSet: SetProperty;
   onError: (message: string | null) => void;
   /** Open as a field rather than as the row — "Other property…" under the chips. */
@@ -220,26 +227,19 @@ export function AddProperty({ onSet, onError, startAdding = false }: {
           setAdding(true);
         }}
         accessibilityLabel="Add a property"
-        style={[styles.property, styles.propertyAddRow]}
-        hoverStyle={styles.propertyAddHover}
+        style={[styles.property, styles.propertyAddRow, touch && styles.propertyTouch]}
         radius={radii.sm}
         testID="note-properties-add"
       >
-        <View style={styles.propertyMark}>
-          <Icon name="plus" size={15} color={colors.muted} />
-        </View>
-        <Text variant="rowSub" style={styles.propertyAddLabel}>
-          Add property
+        <Text style={styles.propertyAddLabel}>
+          Add a property
         </Text>
       </PressRow>
     );
   }
 
   return (
-    <View style={styles.property} testID="note-properties-adding">
-      <View style={styles.propertyMark}>
-        <Icon name="plus" size={15} color={colors.muted} />
-      </View>
+    <View style={[styles.property, styles.propertyAdding, touch && styles.propertyTouch]} testID="note-properties-adding">
       <TextInput
         autoFocus
         value={name}
@@ -300,7 +300,7 @@ export function AddProperty({ onSet, onError, startAdding = false }: {
         style={(state) => [styles.propertyRemove, (state as { hovered?: boolean }).hovered && styles.propertyRemoveHover]}
         testID="note-properties-add-cancel"
       >
-        <Icon name="close" size={13} color={colors.muted} />
+        <Icon name="close" size={13} />
       </Pressable>
     </View>
   );

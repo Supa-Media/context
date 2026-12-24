@@ -297,7 +297,7 @@ phone — and of the desktop too, one degree further out.
 The same review found the one place the phone's new ids changed a silent
 failure into a different silent failure. `MeetingsListScreen` hides its record
 button while a meeting is live; the console's own Record key
-(`ConsoleBottomBar`, in `app/(app)/console/_layout.tsx`) is drawn whether or
+(`ConsoleBottomBar`, in `app/(app)/(workspace)/_layout.tsx`) is drawn whether or
 not one is, so `controller.start()` really can be called for a second meeting
 while the first is still recording. Both phone recorders answered that by
 returning silently — right for the *same* meeting twice, since a double press

@@ -125,9 +125,9 @@ function eventsPanel(html: string): string {
 }
 
 describe("console Usage page", () => {
-  test("is the Usage page, windowed, with no filters and no legacy section", () => {
+  test("is the Usage page, windowed, with the site switch and no legacy section", () => {
     expect(usagePage.key).toBe("usage");
-    expect(usagePage.filters).toEqual({});
+    expect(usagePage.filters).toEqual({ site: "both" });
     expect(usagePage.windowed).toBe(true);
     expect(usagePage.Legacy).toBeUndefined();
   });
@@ -181,7 +181,7 @@ describe("console Usage page", () => {
     const html = renderUsage(undefined);
     expect(html).toContain("context.lc visits");
     expect(html).toContain('<div class="v">—</div>');
-    expect(html.match(/Loading…/g)?.length).toBe(4);
+    expect(html.match(/Loading…/g)?.length).toBe(7);
     for (const key of ["u-ev", "u-j", "u-cli", "u-cap"])
       expect(html).toContain(`data-k="${key}"`);
   });

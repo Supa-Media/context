@@ -6,16 +6,18 @@ bar, your own account button) they are drawn as a face, and two-letter
 initials ("SE", "SH") are gone.
 
 - **The order is fixed**: a photo the person uploaded, then their personal
-  workspace's icon (an emoji, or its photo), then the Supa "regular guy" mark.
-- **The default face's ground is coloured from the handle**, a fixed FNV-1a
-  hash of the lowercase handle, mixed by Murmur3's finaliser, into twelve
-  distinct hues in `DEFAULT_FACE_GROUNDS`. The owner found the first eight
-  colours too alike (2026-09-28), and FNV alone put short handles like @jon,
-  @shay and @layomi on one colour, because a colour is picked from its low bits. The same person is
-  the same colour on every device, forever, and cannot change it except by
-  choosing a picture. The mark is inlined as PNG data URLs (`faceLogo.ts`) so
-  the phone editor's bundle can draw it with no asset loader. The owner chose
-  the Supa mark over a drawn figure (2026-09-28).
+  workspace's icon (an emoji, or its photo), then a brush drawing.
+- **The default face is a brush drawing on a colour, both picked from the
+  handle** (Dev, 2026-12-24, replacing the Supa mark: "lets not use supa cards
+  anymore. maybe we can make a set list of context styled icons?"). Sixteen
+  drawings of plain things (`personDrawings.ts`) on nine grounds
+  (`DEFAULT_FACE_GROUNDS`), picked by a fixed FNV-1a hash of the lowercase
+  handle, mixed by Murmur3's finaliser, because a colour is picked from its low
+  bits and FNV alone put short handles on one colour. The same person is the
+  same picture on every device, forever, and cannot change it except by choosing
+  one. The drawings have no eyes: a bot is a drawn character with eyes and no
+  circle, and that is how the two are told apart. The DOM and the map draw them
+  from SVG data URLs, so the phone editor's bundle needs no asset loader.
 - **An uploaded photo is kept by the control plane**, in Convex file storage
   (`accountPhotos`), not in a bucket. It is a fact about the account, like its
   name, made to be shown to others, and not part of any context, so the exit

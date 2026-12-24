@@ -7,7 +7,8 @@
 import { StyleSheet, View } from "react-native";
 import { Pill, Text, useThemedStyles, type Colors } from "../design";
 import { useCompact } from "./AdminKit";
-import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { workspaceFiles, workspaceStatePill, type RolloutWorkspace } from "./encryption";
 
 const COLUMNS: readonly Column[] = [

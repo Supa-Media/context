@@ -31,6 +31,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { objectReadOutcome, objectReadView, readOneInObject } from "./noteReadRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
+import { READ_MANY_IN_OBJECT } from "../workspaceStore/collabRead.js";
 
 export const NOTE_READ_MANY_PATH = "/files/read-many";
 
@@ -235,7 +236,32 @@ function answerBatch(answered, paths, plain, batched) {
 }
 
 /**
- * The batch in two calls to the workspace object, whatever its size (gateway object overload, 2026-12-09): every
+ * `paths` read in the object, at most `READ_MANY_IN_OBJECT` a call, one call after another within one byte budget.
+ * A folder page asks for the words of up to 120 abouts at once, more than one call takes: the object refused the
+ * whole ask and every about was then read on its own (@supa's Projects page, 2026-12-23). `null` when the object did
+ * not take a call.
+ */
+async function readManyInCalls(view, paths) {
+  const answers = new Map();
+  let left = READ_MANY_BYTES;
+  for (let at = 0; at < paths.length; at += READ_MANY_IN_OBJECT) {
+    const batch = paths.slice(at, at + READ_MANY_IN_OBJECT);
+    if (left <= 0) {
+      for (const path of batch) answers.set(path, { deferred: true });
+      continue;
+    }
+    const some = await view.readManyInObject({ paths: batch, budget: left });
+    if (some === null) return null;
+    for (const [path, answer] of some) {
+      answers.set(path, answer);
+      left -= (answer?.markdown?.text?.length ?? 0) + (answer?.collaboration?.text?.length ?? 0);
+    }
+  }
+  return answers;
+}
+
+/**
+ * The batch in two calls to the workspace object for up to fifty notes (gateway object overload, 2026-12-09): every
  * path's row in one lookup (`prime`), then every note this reader may read in one read (`readManyInObject`). Path by
  * path it was a lookup and a read per note, and at the bots' peak those calls queued past what @supa's one object
  * takes ("Durable Object is overloaded").
@@ -260,7 +286,7 @@ async function readBatchInOneCall(view, session, privacy, paths, plain) {
   let answers = new Map();
   if (toRead.length > 0) {
     try {
-      answers = await view.readManyInObject({ paths: toRead, budget: READ_MANY_BYTES });
+      answers = await readManyInCalls(view, toRead);
     } catch {
       answers = new Map(toRead.map((path) => [path, { error: true }]));
     }

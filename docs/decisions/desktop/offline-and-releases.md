@@ -243,20 +243,22 @@ sentence in a message box. The sentences are `CONSOLE_NOTICES` and
 `PLAN_NOTICES`, unchanged and never assembled at the call site; a silent button
 is the one outcome that was not acceptable.
 
-**A closed console window is opened again, because it is destroyed rather than
-hidden.** Found in review, and it is the same rule as the message box one level
-up: the panel hides when somebody dismisses it, while `closed` on the console
-window sets `consoleWindow`, its bridge and its mirror to `null` — so a
-menu-bar click that only *raises* a window is a click that does nothing for the
-rest of the run, on an app whose only UI the person just closed. `showConsoleWindow`
-raises what is there and `openConsoleWindow` builds it again, and the two names
-are the difference between a refusal that wants a window behind it and a click
-that *is* the request for one. Reopening is safe by construction: `closed`
-disposed the bridge, and `createConsoleMirror` unregisters the scheme on its
-partition before registering it — the case that file's own comment anticipated
-and nothing exercised until now. The one launch that can still have no window is
-a `CONTEXT_DESKTOP_UI_URL` this app refuses, and that click now says so from the
-same closed set as every other refusal.
+**A closed console window is hidden, and opened again from where it was.** Since
+2026-12-24 (SUPA-342). Closing used to destroy the window, against the rule in
+`shell-and-bridge.md`, so every Dock click after a close loaded the whole console
+again. `core/shell/windowClose.ts` now answers a close: hide it, leaving full
+screen first, unless the app is quitting. An update install closes the windows
+before Electron says it is quitting, so the updater says so itself first
+(`willInstall`); without that, a window that hides would hold the update back.
+The cost is that a closed console keeps its page in memory.
+
+`showConsoleWindow` still only raises what is there and `openConsoleWindow`
+still builds a window when there is none, because a menu-bar click *is* the
+request for one. Building one again is safe: `closed` disposed the bridge, and
+`createConsoleMirror` unregisters the scheme on its partition before registering
+it. The one launch that can have no window is a `CONTEXT_DESKTOP_UI_URL` this
+app refuses, and that click says so from the same closed set as every other
+refusal.
 
 What this step **does not** carry across, stated so step 5 does not inherit a
 surprise: the panel also *renders state* — the evidence list, the blocklist, the

@@ -1,12 +1,7 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
-import { Card, Row } from "../../design/components/Card";
-import { FormError, Notice } from "../../design/components/Input";
-import { Pill } from "../../design/components/Pill";
-import { Text } from "../../design/components/Text";
-import { leading, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { FormError } from "../../design/components/Input";
+import { StatusWords } from "../../design/components/StatusWords";
+import { RowButton, SettingsRow } from "../../console/settings/rows/SettingsRow";
+import { FlowButton, FlowFoot, FlowGroup, FlowNote } from "../../flow/Flow";
 
 /**
  * Back from Stripe, in a first run, while the rest of it happens.
@@ -33,7 +28,7 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
  * ## Three outcomes, and they are not the same screen
  *
  * **Waiting** is the ordinary case. **Slow** is the same wait once "a few
- * seconds" has stopped being true — different words and the same spinner.
+ * seconds" has stopped being true — different words and the same rows.
  * **Failed** is an answer rather than a wait: the
  * control plane says provisioning will not finish, and the screen says the
  * payment and the notes are safe, that a retry cannot duplicate anything, and
@@ -81,8 +76,6 @@ export function ManagedSettling({
   /** Another go at making the bucket. Safe by construction — see the action. */
   onRetry: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const free = state.free === true;
   // Neither staging nor the free tier charges anything, so neither waits on one.
   const uncharged = free || state.stagingFreeStorage === true;
@@ -90,34 +83,24 @@ export function ManagedSettling({
 
   if (state.failure !== undefined) {
     return (
-      <View>
-        <FormError
-          headline={state.failure.title}
-          next={state.failure.body}
-          style={styles.failure}
-        />
-        <Row style={styles.actions}>
-          {state.failure.canRetry ? (
-            <Button
-              label="Try again"
-              variant="decision"
-              onPress={onRetry}
-              testID="managed-settling-retry"
-            />
-          ) : null}
-          <Button
-            label="Connect storage I own"
-            // Equal weight beside "Try again": both are real answers.
-            variant="decision"
-            onPress={onUseOwnStorage}
-            testID="managed-settling-own"
+      <>
+        <FormError headline={state.failure.title} next={state.failure.body} />
+        <FlowGroup>
+          <SettingsRow
+            icon="key"
+            title="Your own bucket instead"
+            value={uncharged ? "S3, R2 or any S3-compatible" : "Tell us and we'll stop the subscription"}
+            wrap
+            control={<RowButton label="Choose" accessibilityLabel="Connect storage I own" onPress={onUseOwnStorage} testID="managed-settling-own" />}
           />
-        </Row>
-        <Text variant="foot" style={styles.foot}>
-          {uncharged ? "If a second attempt fails too, get in touch and we will set it up by hand."
-            : "If a second attempt fails too, get in touch and we will set it up by hand. You should not pay for storage you are not using — tell us if you connect your own and we will stop the subscription."}
-        </Text>
-      </View>
+        </FlowGroup>
+        {state.failure.canRetry ? (
+          <FlowFoot>
+            <FlowButton kind="primary" label="Try again" onPress={onRetry} testID="managed-settling-retry" />
+          </FlowFoot>
+        ) : null}
+        {uncharged ? <FlowNote>If it fails twice, get in touch</FlowNote> : null}
+      </>
     );
   }
 
@@ -125,94 +108,47 @@ export function ManagedSettling({
     Nothing was charged on the free path, so it has no first step to report:
     a "no card" line is a line about money, and Context has none to mention.
   */
-  const steps: Array<{ label: string; state: "done" | "working" | "waiting" }> = [
+  const steps: Array<{ label: string; icon: "card" | "drive" | "folder"; state: "done" | "working" | "waiting" }> = [
     ...(free
       ? []
       : [{
+          icon: "card" as const,
           label: state.stagingFreeStorage ? "Free staging storage" : state.paid ? "Payment confirmed" : "Confirming your payment",
           state: (paid ? "done" : "working") as "done" | "working",
         }]),
     {
+      icon: "drive",
       label: "Creating your storage",
       state: state.storageReady ? "done" : paid ? "working" : "waiting",
     },
     {
+      icon: "folder",
       label: "Laying out your folders",
       state: state.storageReady ? "working" : "waiting",
     },
   ];
 
   return (
-    <View>
-      <View style={styles.head}>
-        {free ? null : (
-          <Pill tone="ok" leading={<Dot tone="ok" />}>
-            {state.stagingFreeStorage ? "Staging" : "Paid"}
-          </Pill>
-        )}
-        <Text variant="rowTitle" role="status">
-          {state.slow
-            ? "Still working"
-            : free ? "Almost ready" : state.stagingFreeStorage ? "Creating staging storage" : "Payment received"}
-        </Text>
-      </View>
-      <Text variant="rowSub" style={styles.lede}>
+    <>
+      <FlowGroup testID="managed-settling-steps">
+        {steps.map((step) => (
+          <SettingsRow
+            key={step.label}
+            icon={step.icon}
+            title={step.label}
+            control={
+              step.state === "waiting" ? null : (
+                <StatusWords tone={step.state === "done" ? "ok" : "waiting"}>{step.state === "done" ? "Done" : "Working"}</StatusWords>
+              )
+            }
+          />
+        ))}
+      </FlowGroup>
+      <FlowNote testID={state.slow && !uncharged ? "managed-settling-slow" : undefined}>
         {state.slow
-          ? "Still creating and verifying your storage; this can take up to 2 minutes. " +
-            "Keep this page open until we confirm it is ready."
-          : free
-            ? `${contextName} opens in a few seconds, and your folders appear there.`
-            : `Setting up storage for ${contextName}. Your workspace opens in a few seconds, and your folders appear there.`}
-      </Text>
-
-      <Card style={styles.card}>
-        <View style={styles.steps} testID="managed-settling-steps">
-          {steps.map((step) => (
-            <View key={step.label} style={styles.stepRow}>
-              {step.state === "working" ? (
-                <ActivityIndicator size="small" color={colors.text2} style={styles.mark} />
-              ) : (
-                <View style={styles.mark}>
-                  <Dot tone={step.state === "done" ? "ok" : "neutral"} />
-                </View>
-              )}
-              <Text
-                variant="rowSub"
-                style={[styles.stepLabel, step.state === "waiting" && styles.waiting]}
-              >
-                {step.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </Card>
-
-      {state.slow ? (
-        <View>
-          <Notice style={styles.card} testID="managed-settling-slow">
-            <Text variant="rowSub">
-              {free ? "We are keeping this screen here until your workspace is ready."
-                : uncharged ? "We are keeping this screen here until the bucket confirms that it is usable."
-                : "Your payment is safe and nothing has been lost; we are keeping this screen here until the bucket itself confirms that it is usable."}
-            </Text>
-          </Notice>
-        </View>
-      ) : null}
-    </View>
+          ? `Still working. This can take up to 2 minutes, so keep this page open.${uncharged ? "" : " Your payment is safe."}`
+          : `${contextName} opens in a few seconds.`}
+      </FlowNote>
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    head: { flexDirection: "row", alignItems: "center", gap: space.x3, flexWrap: "wrap" },
-    lede: { marginTop: space.x3, lineHeight: leading(12.5, 1.7) },
-    card: { marginTop: space.x4 },
-    steps: { gap: space.x3 },
-    stepRow: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    mark: { width: 16, alignItems: "center" },
-    stepLabel: { flex: 1, minWidth: 0 },
-    waiting: { color: colors.muted },
-    actions: { marginTop: space.x4, gap: space.x3, flexWrap: "wrap" },
-    failure: { marginBottom: space.x2 },
-    foot: { marginTop: space.x4, lineHeight: leading(12.5, 1.7), color: colors.muted },
-  });

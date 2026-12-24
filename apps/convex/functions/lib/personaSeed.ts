@@ -11,7 +11,7 @@ import { parseAdminEmails } from "./admin";
 import { claimName, findName } from "./nameClaims";
 import { seedIngestionSettings } from "./ingestionStore";
 import { keyIfBornEmpty } from "./noteIds/born";
-import { groupRuleACovers, liveReach, type ReachRow } from "./textGroupReach";
+import { groupRuleAOn, liveReach, type ReachRow } from "./textGroupReach";
 
 /**
  * The Lab's made-up people, which a preview's Lab test chats used to add (`@lab-world.invalid`). The Lab has left
@@ -184,5 +184,5 @@ export async function seedRuleAChat(ctx: MutationCtx): Promise<{
     (await liveReach(ctx, [lumio], [asker], asker, [], now, false, room)).map(({ workspace, ...row }) => ({ ...row, workspaceId: workspace._id, slug: workspace.slug }));
   // `alphaJoins`: the room were Lumio's owner to ask in this chat, so QA can see `askerCanOpen` on a note only that owner opens.
   const rooms = { beta: await roomOf(beta), gamma: await roomOf(gamma), alphaJoins: await roomOf(alpha) };
-  return { groupKey: RULE_A_CHAT_KEY, chatId, covered: groupRuleACovers("lumio"), rooms, users: { alpha, beta, gamma } };
+  return { groupKey: RULE_A_CHAT_KEY, chatId, covered: await groupRuleAOn(ctx, [beta, gamma]), rooms, users: { alpha, beta, gamma } };
 }

@@ -121,7 +121,7 @@ export function consoleSyncSheet({
     syncOpen && browsing ? (
       <SyncSheet
         sync={data.files.sync}
-        save={saveChip({ editor: data.files.editor, now: Date.now() })}
+        save={saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null })}
         contexts={data.contexts}
         pending={data.files.pending ?? NO_PENDING}
         onOpen={(path) => {

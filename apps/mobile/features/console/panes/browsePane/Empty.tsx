@@ -1,15 +1,18 @@
+import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../design/components/EmptyState";
 
 /**
- * Nothing open in this workspace yet: the shared empty state (guide section 7,
- * Sayo's pick: the # mark, three words, no card), naming the workspace in the
- * muted line so the person still knows where they are.
+ * Nothing open: a note's drawing and three words in the middle of the pane, and
+ * nothing else (guide section 7; Sayo, 2026-12-14, removed the line under it).
  */
-export function Empty({ contextLabel }: { contextLabel: string }) {
+export function Empty() {
   return (
-    <EmptyState
-      headline="Choose a note"
-      detail={`${contextLabel}: choose a note to read or edit it. Right-click any row, or press and hold on a phone, for everything you can do to it.`}
-    />
+    <View style={styles.middle} testID="browse-empty">
+      <EmptyState icon="file" headline="Choose a note" />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  middle: { flexGrow: 1, justifyContent: "center" },
+});

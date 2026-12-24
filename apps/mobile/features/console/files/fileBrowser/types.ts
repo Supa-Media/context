@@ -66,4 +66,6 @@ export interface BatchStep {
   /** How the batch's sentence names this one if it is where the batch stopped. */
   name: string;
   work: () => Promise<{ touched: string[]; undo: () => Promise<unknown> }>;
+  /** Taking this away: one the bucket no longer has is already done, not a failure. */
+  removing?: string;
 }

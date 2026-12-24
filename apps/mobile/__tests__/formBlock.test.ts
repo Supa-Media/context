@@ -550,7 +550,8 @@ describe("submitting", () => {
     form.button.click();
     await settle();
 
-    expect(form.status.textContent).toBe("Network request failed");
+    // Ours, never the runtime's words (`features/console/files/browser/errorWords.ts`).
+    expect(form.status.textContent).toBe("That didn’t send.");
     expect(form.button.disabled).toBe(false);
   });
 });

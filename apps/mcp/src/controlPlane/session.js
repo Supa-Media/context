@@ -130,12 +130,15 @@ export function createSessionMethods({ post, required, env = null, sessionObject
      * @param {{setupRead?: boolean}} [options] Tex reading its setup in the pin (`session.js` `sessionForSetup`)
      * @returns {Promise<{binding: object|null, searchIndex: object|null, encryptionKey: object|null, rotation: object|null}>}
      */
-    async getStorageBinding(accessToken, expectedWorkspaceId, rotationRequest, { setupRead = false } = {}) {
+    async getStorageBinding(accessToken, expectedWorkspaceId, rotationRequest, { setupRead = false, privacyFromObject = false } = {}) {
       const parsed = await post("/gateway/binding", {
         accessToken,
         expectedWorkspaceId,
         // Tex reading its setup in the pin (`session.js` `sessionForSetup`): the control plane narrows the rules.
         ...(setupRead === true ? { setupRead: true } : {}),
+        // This request already holds the reader's rules from the workspace object (`store/objectBinding.js`): the
+        // control plane may skip rendering them and answer `privacyFrom: "object"` (SUPA-93).
+        ...(privacyFromObject === true ? { privacyFromObject: true } : {}),
         ...(rotationRequest?.start === true ? { startEncryptionRotation: true } : {}),
         ...(typeof rotationRequest?.complete === "string"
           ? { completeEncryptionRotation: rotationRequest.complete }
@@ -340,6 +343,9 @@ export function bindingAnswerOf(parsed, required) {
     managedEncryption: parsed.managedEncryption ?? null,
     // An eighth sibling: the access rules the rows render for this reader (`store/privacyAuthority.js`).
     privacy: parsed.privacy ?? null,
+    // Its stand-in, only to a request that said it holds the object's rules: `"object"` when the control plane did
+    // not render them (`privacy-from-the-object.md`). The caller supplies the object's; absent otherwise.
+    ...(parsed.privacy === undefined && parsed.privacyFrom === "object" ? { privacyFrom: "object" } : {}),
     // `"keys"`: notes live only at their id keys (`store/idLayout.js`). Every
     // workspace is keyed; anything else is a control plane that cannot say
     // where notes are, and the session store refuses it.

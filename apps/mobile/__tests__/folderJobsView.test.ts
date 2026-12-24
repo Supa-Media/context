@@ -17,7 +17,7 @@ const answer: FolderJobsAnswer = {
 describe("folderJobsView", () => {
   test("jobs are drawn in three groups, in order", () => {
     expect(groupedJobs(answer).map((group) => [group.label, group.jobs.map((job) => job.job)])).toEqual([
-      ["Needed", ["inbox", "archive"]],
+      ["Always there", ["inbox", "archive"]],
       ["Made when used", ["tex", "website"]],
       ["Optional", ["clients"]],
     ]);
@@ -25,7 +25,7 @@ describe("folderJobsView", () => {
 
   test("a nested path reads as crumbs, and the Inbox names its own folders once", () => {
     expect(pathCrumbs("Life/Personal/Assistant")).toBe("Life › Personal › Assistant");
-    expect(inboxPartsLine(answer)).toBe("Email, Google Chat stay in the Inbox and can't be moved. Add your own notes and folders beside them.");
+    expect(inboxPartsLine(answer)).toBe("Email, Google Chat stay in the Inbox.");
   });
 
   test("a nested folder is never offered Archive or Website, and says which folder does each job now", () => {

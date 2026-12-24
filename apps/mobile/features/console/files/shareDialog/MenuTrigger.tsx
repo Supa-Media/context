@@ -3,7 +3,7 @@ import { Icon } from "../../../design/components/Icon";
 import { useMenuAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
-import { useColors, useThemedStyles } from "../../../design/theme";
+import { useThemedStyles } from "../../../design/theme";
 import { makeStyles } from "./styles";
 
 /** Open a menu from a trigger, measuring where the trigger is once it can. */
@@ -32,7 +32,6 @@ export function MenuTrigger({
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const trigger = useMenuAnchor();
   return (
     <Pressable
@@ -45,7 +44,7 @@ export function MenuTrigger({
       onPress={() => onOpen(trigger.measure)}
     >
       <Text style={[styles.dropdownText, compact && styles.roleCompact]}>{label}</Text>
-      <Icon name="chevronDown" size={14} color={colors.muted} />
+      <Icon name="chevronDown" size={14} />
     </Pressable>
   );
 }

@@ -37,8 +37,11 @@ import { BindingSealRefused, openBinding, sealBinding } from "../workspaceStore/
 import { workspaceClient } from "../workspaceStore/api.js";
 import { audienceOf } from "./objectLookup.js";
 import { takeOpened } from "./openedHere.js";
+import { holdReadAhead, readPathOf } from "./readAhead.js";
 import { TEX_SETUP_CLIENTS } from "../session.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
+import { isObjectRestart } from "../workspaceStore/restartRetry.js";
+import { TexObjectRefused } from "../../../../packages/shared/src/texContract/texStoreWire.cjs";
 
 /**
  * How long a kept binding is used. Under the five minutes before a temporary bucket credential expires that the
@@ -91,6 +94,24 @@ function ineligible(session, env, controlPlane) {
   return null;
 }
 
+/**
+ * Why the object's `ws.open` failed, as one fixed word for the log line (`sessionStore.js` `openBinding`), never the
+ * error's own text: a refusal (`TexObjectRefused`, the object's 422), an overloaded object, one restarted under the
+ * call, another status, an answer that was not JSON, a runtime limit, or `other` (SUPA-93: bursts of
+ * `object_unavailable` on one workspace on 2026-12-24, about 300 ms each, with nothing saying why).
+ */
+export function failureOf(error) {
+  if (error instanceof TexObjectRefused) return "refused";
+  const message = typeof error?.message === "string" ? error.message : "";
+  if (error?.overloaded === true || /overloaded/i.test(message)) return "overloaded";
+  if (isObjectRestart(error)) return "restarted";
+  const status = /failed \((\d{3})\)/.exec(message);
+  if (status) return `status_${status[1]}`;
+  if (error instanceof SyntaxError) return "not_json";
+  if (/exceeded|cpu time|memory limit/i.test(message)) return "limit";
+  return "other";
+}
+
 const ENCRYPTION_KNOWN = new Set(["none", "keyed"]);
 
 /** Whether the control plane is asked whether the object is behind, beside `ws.open` (the switch back). */
@@ -140,7 +161,10 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
   // Answered beside the session already, for this workspace and this person (`openedHere.js`): no second trip. Only a
   // member's: that answer carries the member rules, which a setup read, a guest or a chat never reads by.
   const opened = setupRead || audience !== "member" ? null : takeOpened(session);
-  const asked = setupRead ? { setupRead: true } : audience === "member" ? {} : { audience, ...(audience === "chat" ? { chatNames: session.chatNames } : {}) };
+  // A member's fetch, read beside this open where no open came beside the session (`readAhead.js`).
+  const readPath = setupRead || audience !== "member" ? null : readPathOf(session);
+  const readBeside = opened === null && readPath !== null;
+  const asked = setupRead ? { setupRead: true } : audience === "member" ? (readBeside ? { readPath } : {}) : { audience, ...(audience === "chat" ? { chatNames: session.chatNames } : {}) };
   try {
     // One object call, which waits for an open mark and says `behind` while one is still out; the control plane's
     // own behind question beside it only where switched back on.
@@ -148,10 +172,12 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
       opened ?? object.open(session.actorUserId, asked),
       askBehind(env) ? controlPlane.objectBehind(session.workspaceId).catch(() => true) : false,
     ]);
-  } catch {
-    return fail("object_unavailable");
+  } catch (error) {
+    return fail("object_unavailable", { failure: failureOf(error) });
   }
-  if (!held || typeof held !== "object") return fail("object_unavailable");
+  if (!held || typeof held !== "object") return fail("object_unavailable", { failure: "empty_answer" });
+  // Held whatever the open decides next: a read may have handed back writes the store copies (`workspaceRouting.js`).
+  if (readBeside && held.read && typeof held.read === "object") holdReadAhead(session, readPath, held.read);
   // How the object answered: woken for this call, and how long it waited for a mark's push (`serve.js`), for the log.
   const wake = { cold: held.cold === true, waitedMs: Number.isFinite(held.waitedMs) ? held.waitedMs : null };
   if (held.home !== "object") return fail("notes_not_in_object");
@@ -170,22 +196,22 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
   const secret = secretOf(env);
   const keep = keeper(object, session.workspaceId, secret, held.epoch, held.encryption, now);
   const kept = held.binding;
-  if (!kept || typeof kept.sealed !== "string" || !Number.isFinite(kept.at)) return fail("none_kept", { keep });
+  if (!kept || typeof kept.sealed !== "string" || !Number.isFinite(kept.at)) return fail("none_kept", { keep, rules: held.rules });
   const age = now() - kept.at;
-  if (age > SERVE_STALE_MS || age < -CLOCK_SKEW_MS) return fail("stale", { keep });
+  if (age > SERVE_STALE_MS || age < -CLOCK_SKEW_MS) return fail("stale", { keep, rules: held.rules });
   let value;
   try {
     value = await openBinding(kept.sealed, { secret, workspaceId: session.workspaceId });
   } catch (error) {
-    if (error instanceof BindingSealRefused) return fail("seal_refused", { keep });
+    if (error instanceof BindingSealRefused) return fail("seal_refused", { keep, rules: held.rules });
     throw error;
   }
-  if (!value || typeof value !== "object" || !("binding" in value)) return fail("seal_refused", { keep });
+  if (!value || typeof value !== "object" || !("binding" in value)) return fail("seal_refused", { keep, rules: held.rules });
   const answer = bindingAnswerOf({ ...value, privacy: held.rules }, (parsed, key) => parsed[key]);
-  if (!keepable(answer, session.workspaceId, held.encryption)) return fail("kept_not_usable", { keep });
+  if (!keepable(answer, session.workspaceId, held.encryption)) return fail("kept_not_usable", { keep, rules: held.rules });
   if (age > FRESH_MS) {
     // Past fresh: served only on the bucket's own key, and the control plane is asked behind the response.
-    if (typeof answer.binding.sessionToken === "string" && answer.binding.sessionToken !== "") return fail("stale", { keep });
+    if (typeof answer.binding.sessionToken === "string" && answer.binding.sessionToken !== "") return fail("stale", { keep, rules: held.rules });
     return { opened: { ...answer, keyed: true }, source: "object", reason: "stale_served", refresh: keep, wake };
   }
   return { opened: { ...answer, keyed: true }, source: "object", reason: null, wake };

@@ -42,6 +42,7 @@ const ROUTES = [
   ["/mcp", "mcp"],
   ["/collaboration", "collaboration"],
   ["/presence/tree", "presence/tree"],
+  ["/presence/mail", "presence/mail"],
   ["/presence/access", "presence/access"],
   ["/presence/ticket", "presence/ticket"],
   ["/presence", "presence"],

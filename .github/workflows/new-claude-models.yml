@@ -1,0 +1,51 @@
+# Has Anthropic released a Claude model the bot model picker does not list?
+#
+# Once a day `scripts/new-claude-models.mjs` compares the picker's list with
+# Anthropic's public pricing page. While a newer model is missing it keeps one
+# open issue labelled new-claude-model, with the model's ID and price, and
+# closes it once the list has caught up. It adds nothing to the picker itself.
+# A page it cannot read fails the run. No secret is used.
+name: New Claude models
+
+on:
+  schedule:
+    - cron: "23 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: new-claude-models
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Compare the picker with Anthropic's models
+        run: |
+          set -euo pipefail
+          node scripts/new-claude-models.mjs > report.md
+          cat report.md
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          open=$(gh issue list --label new-claude-model --state open --json number --jq '.[0].number // empty')
+          if [ ! -s report.md ]; then
+            echo "The picker lists every current Claude model."
+            if [ -n "$open" ]; then gh issue close "$open" --comment "The bot model picker lists them now."; fi
+          elif [ -n "$open" ]; then
+            gh issue edit "$open" --body-file report.md
+          else
+            gh label create new-claude-model --color 1D76DB --description "A Claude model the bot model picker does not list" 2>/dev/null || true
+            gh issue create --title "New Claude model missing from the bot picker" --label new-claude-model --assignee lilseyi --body-file report.md
+          fi

@@ -44,6 +44,7 @@ import { CSV_EMBED_ROWS, csvEmbedHeight, csvEmbedRows } from "../features/consol
 import { CsvEmbedWidget, hiddenPastRight } from "../features/console/files/csvEmbed/widget";
 import { TableTipWidget } from "../features/console/files/csvEmbed/tip";
 import { TableGridWidget } from "../features/console/files/livePreview/tableWidget";
+import { parsed } from "./livePreview/fixtures";
 
 const CSV = `name,amount:usd\n${Array.from({ length: 30 }, (_, index) => `item-${index + 1},${index + 1}`).join("\n")}\n`;
 
@@ -59,7 +60,7 @@ function hostWith(overrides: Partial<ListHostContext> = {}): ListHostContext {
 
 function stateFor(doc: string, options: { cursor?: number; host?: ListHostContext | null; readOnly?: boolean } = {}): EditorState {
   const { cursor = doc.length, host = hostWith(), readOnly = false } = options;
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: { anchor: cursor },
     extensions: [
@@ -67,7 +68,7 @@ function stateFor(doc: string, options: { cursor?: number; host?: ListHostContex
       listHost.of({ current: host }),
       EditorState.readOnly.of(readOnly),
     ],
-  });
+  }));
 }
 
 const NOTE = "# Plan\n\n![[data/budget.csv]]\n\nThe end.";

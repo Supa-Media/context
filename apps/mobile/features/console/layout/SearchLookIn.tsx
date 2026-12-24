@@ -117,10 +117,10 @@ function LookInChips({
               onPress={() => onChange(chip.look)}
               testID={`look-in-${chip.look}`}
             >
-              <SketchBox look={on ? "loop" : null} color={colors.text} seed={`look-in:${chip.look}`} style={styles.chip}>
-                {chip.icon === null ? null : <Icon name={chip.icon} size={15} color={on ? colors.text : colors.text2} />}
+              <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`look-in:${chip.look}`} style={styles.chip}>
+                {chip.icon === null ? null : <Icon name={chip.icon} size={15} color={on ? colors.pickInk : colors.accent} />}
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>{chip.label}</Text>
-                {chip.count === null ? null : <Text style={styles.chipCount}>{String(chip.count)}</Text>}
+                {chip.count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(chip.count)}</Text>}
               </SketchBox>
             </Pressable>
           );
@@ -147,7 +147,6 @@ function PlaceRows({
   onOpenFolder: (path: string) => void;
   onOpenTag: (tag: string) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   if (folders.length === 0 && tags.length === 0) {
     if (look !== "folders" && look !== "tags") return null;
@@ -175,7 +174,7 @@ function PlaceRows({
             style={({ pressed }) => [styles.row, index > 0 && styles.rule, pressed && styles.pressed]}
             testID="search-folder"
           >
-            <Icon name="folder" size={20} color={colors.text2} />
+            <Icon name="folder" size={20} />
             <View style={styles.rowText}>
               <Marked text={hit.label} ranges={hit.ranges} />
               <Text variant="meta" numberOfLines={1}>
@@ -196,7 +195,7 @@ function PlaceRows({
             style={({ pressed }) => [styles.row, (folders.length > 0 || index > 0) && styles.rule, pressed && styles.pressed]}
             testID="search-tag"
           >
-            <Icon name="tag" size={20} color={colors.text2} />
+            <Icon name="tag" size={20} />
             <View style={styles.rowText}>
               <Text style={styles.rowLabel} numberOfLines={1}>
                 {"Tagged "}
@@ -259,7 +258,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     lookIn: { gap: space.x2, paddingBottom: space.x2 },
     eyebrow: { paddingHorizontal: layout.readingMargin + space.x1 },
-    // Room above and below for the pencil loop, which a scroll view would clip.
+    // Room above and below for the highlighter, which a scroll view would clip.
     chips: { gap: space.x1, paddingHorizontal: layout.readingMargin, paddingVertical: 4 },
     chip: {
       flexDirection: "row",
@@ -268,10 +267,11 @@ const makeStyles = (colors: Colors) =>
       minHeight: 36,
       paddingHorizontal: space.x3 + 1,
     },
-    // The place in force is circled in pencil (owner, 2026-11-04, `sketch/`).
+    // The place in force is swiped with the highlighter (the owner, 2026-12-22, `sketch/`).
     chipText: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text2, fontWeight: "500" },
     chipCount: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted },
-    chipTextOn: { color: colors.text, fontWeight: "600" },
+    chipTextOn: { color: colors.pickInk, fontWeight: "600" },
+    chipCountOn: { color: colors.pickInk },
     places: { gap: space.x2, paddingBottom: space.x3 },
     none: { paddingHorizontal: layout.readingMargin + space.x1, paddingVertical: space.x3 },
     card: {

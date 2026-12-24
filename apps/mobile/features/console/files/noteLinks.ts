@@ -1,4 +1,4 @@
-import type { Extension } from "@codemirror/state";
+import { StateEffect, type Extension } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -148,7 +148,7 @@ export interface NoteLinkContext {
    * already checked by `webUrl`. Absent means this surface cannot open one,
    * and such a link then takes the caret like any other text.
    */
-  onOpenUrl?: (url: string) => void;
+  onOpenUrl?: (url: string, mode?: NoteLinkOpen) => void;
   /**
    * A `#tag` written in the note was clicked or tapped (`tagGrammar.ts`), to
    * show the notes carrying it. Absent means this surface has nowhere to show
@@ -280,6 +280,9 @@ export function noteLinkAt(spans: readonly NoteLinkSpan[], pos: number): NoteLin
 }
 
 
+/** The note list changed under an open note: draw its links again. The list is not in the document, so no other change says so. */
+export const refreshNoteLinks = StateEffect.define<null>();
+
 const linkMark = Decoration.mark({ class: "cm-note-link" });
 const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
 
@@ -288,8 +291,8 @@ const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
  *
  * A `ViewPlugin` rather than a `StateField` because what it draws depends on
  * the *note list*, which is not in the document: the plugin reads it off the
- * ref at build time, so a list that arrives later is picked up by the next
- * document or viewport change rather than needing a reconfiguration.
+ * ref at build time, and whoever changes the list says so with
+ * `refreshNoteLinks`, so a late list is drawn as it lands.
  */
 export function noteLinks(ref: NoteLinkRef): Extension {
   const spansOf = (view: EditorView): NoteLinkSpan[] =>
@@ -302,7 +305,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         this.decorations = build(view);
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.viewportChanged) this.decorations = build(update.view);
+        const told = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(refreshNoteLinks)));
+        if (update.docChanged || update.viewportChanged || told) this.decorations = build(update.view);
       }
     },
     { decorations: (plugin) => plugin.decorations },
@@ -447,7 +451,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   /** Follow what `targetUnder` found. */
   const follow = (target: { path?: string; anchor?: string; url?: string; tag?: string }, mode: NoteLinkOpen): void => {
     if (target.path !== undefined) ref.current.onOpen(target.path, mode, target.anchor);
-    else if (target.url !== undefined) ref.current.onOpenUrl?.(target.url);
+    else if (target.url !== undefined) ref.current.onOpenUrl?.(target.url, mode);
     else if (target.tag !== undefined) ref.current.onOpenTag?.(target.tag);
   };
 
@@ -669,10 +673,11 @@ const linkTheme = EditorView.theme({
   ".cm-note-link:hover, .cm-note-link:focus-visible": { textDecoration: "underline", textDecorationThickness: "1px" },
   ".cm-note-link-unresolved, .cm-note-link-unresolved .cm-lp-link": {
     color: "var(--lp-link)",
-    opacity: "var(--lp-missing)",
     textDecorationLine: "none",
     cursor: "text",
   },
+  // On the outer span alone: opacity multiplies, and faded twice the words fell under what can be read.
+  ".cm-note-link-unresolved": { opacity: "var(--lp-missing)" },
   ".cm-note-link:hover, .cm-note-link:focus-visible, .cm-note-link-unresolved:hover, .cm-note-link-unresolved:focus-visible": {
     textDecorationLine: "underline",
     textUnderlineOffset: "2px",

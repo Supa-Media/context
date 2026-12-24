@@ -31,6 +31,7 @@ import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
 import { json } from "../http/responses.js";
 import { readBoundedRequestBytes } from "./collaborationHttp.js";
 import { TREE_SOCKET_PATH } from "../../../../packages/shared/src/treeFrames.cjs";
+import { MAIL_SOCKET_PATH } from "../../../../packages/shared/src/mailFrames.cjs";
 import { ACCESS_SOCKET_PATH } from "../../../../packages/shared/src/accessFrames.cjs";
 import { LIVE_TICKET_PATH, TICKET_PROTOCOL_PREFIX } from "../../../../packages/shared/src/liveTicket.cjs";
 
@@ -39,7 +40,7 @@ export { LIVE_TICKET_PATH, TICKET_PROTOCOL_PREFIX };
 /** How long a ticket can wait to be spent. The app spends it within a second. */
 export const TICKET_TTL_MS = 60_000;
 /** The sockets a ticket can open. Kept here rather than imported from each route, so this module imports no route. */
-export const TICKET_SOCKETS = Object.freeze(["/presence", TREE_SOCKET_PATH, ACCESS_SOCKET_PATH, "/tex/page/live"]);
+export const TICKET_SOCKETS = Object.freeze(["/presence", TREE_SOCKET_PATH, ACCESS_SOCKET_PATH, "/tex/page/live", MAIL_SOCKET_PATH]);
 
 const PREFIX = "t1.";
 const LABEL = "context.live-ticket.v1";

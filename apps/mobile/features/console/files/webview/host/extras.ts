@@ -9,6 +9,7 @@
  * request nobody answers is a list that says "Loading…" forever.
  */
 
+import { errorWords } from "../../browser/errorWords";
 import { isSheetPath } from "../../../../../../mcp/src/sheets/csv.js";
 import type { BotFaceMap } from "../../../faces/botIdentity";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost, type WireListSource } from "../protocol";
@@ -160,7 +161,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
             return true;
           }
           set(message.path, message.key, message.value).then(answer, (error: unknown) =>
-            answer(error instanceof Error ? error.message : "That change wasn’t saved."),
+            answer(errorWords(error, "That change wasn’t saved.")),
           );
           return true;
         }

@@ -2,7 +2,10 @@
  * Render `og-card.source.html` into `src/og-card.png`.
  *
  *   node scripts/render-og-card.mjs        # the Context card
- *   node scripts/render-og-card.mjs google # the Google connect guide Tex texts (1080x1350)
+ *   node scripts/render-og-card.mjs google # the Google connect guide Tex texts (1080x1080)
+ *   node scripts/render-og-card.mjs gmail  # the card a Connect Gmail link shows
+ *   node scripts/render-og-card.mjs connect-slack # any app in APPS: its Connect card
+ *   node scripts/render-og-card.mjs invite # or vault, tex-page, group-page, approve-computer
  *
  * ## Why this file exists
  *
@@ -52,6 +55,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { texPoseSvg } from "../../../packages/shared/src/texShared/ink/texPoses.cjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -60,10 +64,17 @@ const here = dirname(fileURLToPath(import.meta.url));
  * from the app's own copy of the official web file — the same rule as the
  * Instrument Sans below: one copy in the repository, nothing fetched.
  */
+/** The apps with a Connect card, each a logo in `og-art/apps/` (`preview/linkCards.ts` titles them). */
+const APPS = ["airtable", "atlassian", "calendly", "clickup", "linear", "microsoft", "monday", "notion", "slack", "todoist"];
+const LINKS = ["invite", "vault", "tex-page", "group-page", "approve-computer"];
+const wordless = (source, hash, name) => ({ source, hash, output: `og-${name}.png`, libron: false, wordless: true });
 const CARDS = {
   context: { source: "og-card.source.html", output: "og-card.png", libron: false },
   // A phone-shaped picture, not a card: texted beside a Google connect link.
-  google: { source: "og-google-connect.source.html", output: "og-google-connect.png", libron: false, width: 1080, height: 1350 },
+  google: { source: "og-google-connect.source.html", output: "og-google-connect.png", libron: true, width: 1080, height: 1080 },
+  gmail: { source: "og-connect-gmail.source.html", output: "og-connect-gmail.png", libron: false, wordless: true },
+  ...Object.fromEntries(APPS.map((app) => [`connect-${app}`, wordless("og-connect-app.source.html", app, `connect-${app}`)])),
+  ...Object.fromEntries(LINKS.map((link) => [link, wordless("og-link-cards.source.html", link, link)])),
 };
 const which = process.argv[2] ?? "context";
 const card = CARDS[which];
@@ -109,7 +120,19 @@ try {
     viewport: { width: WIDTH, height: HEIGHT },
     deviceScaleFactor: 2,
   });
-  await page.goto(`file://${source}`, { waitUntil: "load" });
+  await page.goto(`file://${source}${card.hash === undefined ? "" : `#${card.hash}`}`, { waitUntil: "load" });
+  // Tex is the shared figure, drawn here rather than copied into the source.
+  for (const pose of ["waving", "reading"]) {
+    const src = `data:image/svg+xml;base64,${Buffer.from(texPoseSvg(pose)).toString("base64")}`;
+    await page.evaluate(([name, uri]) => document.querySelectorAll(`[data-pose="${name}"]`).forEach((img) => (img.src = uri)), [pose, src]);
+  }
+  // A picture that failed to load would otherwise ship as a gap.
+  const missing = await page.evaluate(async () => {
+    const shown = [...document.images].filter((img) => img.offsetParent !== null);
+    await Promise.all(shown.map((img) => img.decode().catch(() => undefined)));
+    return shown.filter((img) => img.naturalWidth === 0).length;
+  });
+  if (missing > 0) throw new Error(`${missing} picture(s) did not load`);
 
   await page.addStyleTag({
     content:
@@ -124,12 +147,12 @@ try {
 
   // Every injected face must have actually loaded — counted per family, so a
   // Libron that failed to decode cannot hide behind an Instrument Sans that
-  // did. See the note above on why `document.fonts.check` is not the guard.
+  // did. A wordless card loads no face at all. See the note above on why `document.fonts.check` is not the guard.
   const families = await page.evaluate(() =>
     [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replace(/"/g, "")),
   );
   const faces = families.length;
-  for (const family of ["Instrument Sans", ...(card.libron ? ["Libron"] : [])]) {
+  for (const family of [...(card.wordless ? [] : ["Instrument Sans"]), ...(card.libron ? ["Libron"] : [])]) {
     if (!families.includes(family)) {
       throw new Error(`${family} did not load — the card would render in a fallback face`);
     }

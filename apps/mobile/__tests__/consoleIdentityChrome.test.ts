@@ -225,7 +225,7 @@ function mockConsoleData(): never {
 }
 
 const ConsoleLayout = (
-  require("../app/(app)/console/_layout") as { default: () => unknown }
+  require("../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 
 /* -------------------------------------------------------------------------- */
@@ -622,17 +622,17 @@ describe("Settings in the account menu", () => {
 
   /*
     Clean URLs (SUPA-233, on for everyone since #990): a folder or note address
-    is /console/<ws>/<path> with no @. The layout reads that as the landing
-    route, so it is "outside a context" too, and setParams there left Settings
-    shut (the escalation recording, 2026-12-18: sidebar gone on a folder, then Settings
-    in the account menu did nothing).
+    is /console/<ws>/<path> with no @. The layout used to read that as the landing
+    route until the viewer's flags arrived, so Settings did nothing there (the
+    escalation recording, 2026-12-18). It is a workspace's page from the first
+    render now, so the param opens Settings over the note like anywhere else.
   */
   test.each(["/console/nora", "/console/nora/inbox"])(
-    "on a Clean URLs address (%s) it navigates to the context's settings",
+    "on a Clean URLs address (%s) it sets the settings param on the page",
     (pathname) => {
       openFromMenu(pathname);
-      expect(mockParamsSet).toEqual([]);
-      expect(mockPushed).toEqual(["/console/@nora?settings=home"]);
+      expect(mockParamsSet).toEqual([{ settings: "home" }]);
+      expect(mockPushed).toEqual([]);
     },
   );
 });

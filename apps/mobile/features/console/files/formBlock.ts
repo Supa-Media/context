@@ -17,9 +17,8 @@
  *
  * ## When the form is drawn rather than shown as source
  *
- * **`state.readOnly`, and nothing else.** That is the eye in the note's
- * trailing group, and it is also every note a `member` opens, since the editor
- * is already read-only for a role that cannot write.
+ * **When the note is not drawn for typing, and nothing else** (`livePreview/typingSoon.ts`). That is the eye in the note's
+ * trailing group, and every note a `member` opens: the editor is read-only for a role that cannot write.
  *
  * The rule falls out of `livePreview.ts`'s central one — you cannot edit syntax
  * you cannot see — rather than being an exception to it. Everywhere else that
@@ -40,7 +39,9 @@
  * the eye away, which is the only place it can be fixed.
  */
 
+import { errorWords } from "./browser/errorWords";
 import { syntaxTree } from "@codemirror/language";
+import { drawnForTyping } from "./livePreview/typingSoon";
 import { Facet, type EditorState } from "@codemirror/state";
 import { WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
@@ -224,7 +225,7 @@ function fenceTag(
  * that can disagree with the first. One fence in, one block out, no counting.
  */
 export function formFences(state: EditorState, frontEnd = 0): FormFence[] {
-  if (!state.readOnly) return [];
+  if (drawnForTyping(state)) return [];
   const fences: FormFence[] = [];
   syntaxTree(state).iterate({
     from: 0,
@@ -534,7 +535,7 @@ export class FormWidget extends WidgetType {
         })
         .catch((error: unknown) => {
           button.disabled = false;
-          say(error instanceof Error ? error.message : "That didn’t send.", "bad");
+          say(errorWords(error, "That didn’t send."), "bad");
         });
     });
 
@@ -742,8 +743,7 @@ export class FormWidget extends WidgetType {
               })
               .catch((error: unknown) => {
                 remove.disabled = false;
-                remove.textContent =
-                  error instanceof Error ? error.message : "That response wasn’t deleted.";
+                remove.textContent = errorWords(error, "That response wasn’t deleted.");
               });
           });
           controls.append(remove);

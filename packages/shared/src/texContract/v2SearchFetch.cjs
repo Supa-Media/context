@@ -108,6 +108,9 @@ const NOTE_READS =
   '; or, instead, one of: image: "<a picture\'s file name, as the note embeds it>" (one picture the note holds), ' +
   "related: true (with limit), lists: true, transcript, messages, activity";
 
+/** A note's mail, and what goes only with it: a page of its threads or of one thread (`apps/mcp/src/tools/notes/mailRead.js`). */
+const mailReads = (a) => (a.mail === undefined ? ["mail"] : ["mail", "closed", "next"]);
+
 /**
  * `note.md#Plan#Risks` as `{ path: "note.md", section: "Plan > Risks" }`, or null. Only after a `.md`, so a folder
  * or file whose own name holds a `#` is read as written.
@@ -169,6 +172,10 @@ function translateSearch(call, app = {}) {
       copy: ["prefix", "cursor", "limit"],
       consumed: ["glob"],
     });
+  }
+  // Agent mail's messages (`apps/mcp/src/tools/notes/mailSearch.js`).
+  if (open.args?.mail === true) {
+    return target("search", open.args, { name: "search_notes", action: "mail", fixed: { query: call.query, mail: true }, copy: ["cursor"], consumed: ["mail"] });
   }
   return target("search", open.args ?? {}, {
     name: "search_notes",
@@ -296,7 +303,7 @@ function translateFetch(call, app = {}) {
   // named like `q4-2026` still lists; without this every id fell through to a listing and answered "no visible
   // notes" (Dev, 2026-12-07).
   if (PROJECT_ID.test(id)) {
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["mail", "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: [...mailReads(a), "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
   }
 
   // A message anchor from search (`<note>.md#<anchor>`) reads that one message; `<note>.md#Plan#Risks` reads one
@@ -328,7 +335,7 @@ function translateFetch(call, app = {}) {
     if (named !== null && a.section === undefined && a.lines === undefined && a.outline === undefined && a.mail === undefined) {
       return target(label, a, { name: "read_note", action: "note", fixed: { path: note, section: named }, copy: [], others: NOTE_READS });
     }
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: note }, copy: ["mail", "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: note }, copy: [...mailReads(a), "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
   }
 
   // A sheet (a `.csv` with typed columns): its rows as a table, filtered and sorted by its args (`readSheet.js`).

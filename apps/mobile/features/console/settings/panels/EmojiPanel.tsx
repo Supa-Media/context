@@ -11,60 +11,39 @@ import { useEffect, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { CUSTOM_EMOJI_NAME } from "@context/shared";
 
-import { Button } from "../../../design/components/Button";
 import { TextField } from "../../../design/components/Input";
-import { Text } from "../../../design/components/Text";
-import { fonts } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useCustomEmoji, type CustomEmojiValue } from "../../emoji/context";
-import { PanelHead } from "./PanelHead";
+import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
+import { settingsSectionLabel } from "../sections";
 
-export function EmojiPanel({ sectioned }: { sectioned: boolean }) {
+export function EmojiPanel() {
   const emoji = useCustomEmoji();
-  const styles = useThemedStyles(makeStyles);
   const [problem, setProblem] = useState<string | null>(null);
   const names = emoji?.names ?? null;
   return (
-    <>
-      <PanelHead section="emoji" sectioned={sectioned}>
-        Emoji everyone in this workspace can use by typing : and a name in a note. Each one is a picture
-        kept in the workspace, so it goes wherever your notes go.
-      </PanelHead>
-      <View style={styles.card}>
+    <SettingsPage title={settingsSectionLabel("emoji")}>
+      <SettingsGroup>
         {emoji === null ? (
-          <Text variant="hint">No workspace is open.</Text>
+          <SettingsRow icon="smile" title="No workspace is open" />
         ) : (
           <>
-            <View style={styles.head}>
-              <Text variant="rowSub" style={styles.flex}>
-                {names === null ? "Reading…" : names.length === 1 ? "1 custom emoji" : `${names.length} custom emoji`}
-              </Text>
-              {emoji.openAdd === undefined ? null : (
-                <Button
-                  label="Add emoji"
-                  variant="dialogPrimary"
-                  onPress={() => void emoji.openAdd?.({ query: "", tab: "upload" })}
-                />
-              )}
-            </View>
+            {names === null ? <SettingsRow icon="smile" title="Loading" /> : null}
+            {names?.length === 0 && emoji.openAdd === undefined ? <SettingsRow icon="smile" title="None yet" /> : null}
             {(names ?? []).map((name) => (
-              <EmojiRow
-                key={name}
-                name={name}
-                emoji={emoji}
-                onProblem={setProblem}
-              />
+              <EmojiRow key={name} name={name} emoji={emoji} onProblem={setProblem} />
             ))}
-            {problem !== null ? <Text variant="error">{problem}</Text> : null}
-            <Text variant="hint">
-              {emoji.canEdit
-                ? "Removing one never edits a note: anywhere it was used shows its name as text again."
-                : "Editors and owners add, rename and remove emoji."}
-            </Text>
+            {emoji.openAdd === undefined ? null : (
+              <SettingsRow
+                icon="smile"
+                title="New emoji"
+                control={<RowButton label="Add" accessibilityLabel="Add emoji" onPress={() => void emoji.openAdd?.({ query: "", tab: "upload" })} testID="emoji-add" />}
+              />
+            )}
+            {problem === null ? null : <RowProblem>{problem}</RowProblem>}
           </>
         )}
-      </View>
-    </>
+      </SettingsGroup>
+    </SettingsPage>
   );
 }
 
@@ -77,7 +56,6 @@ function EmojiRow({
   emoji: CustomEmojiValue;
   onProblem: (problem: string | null) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [src, setSrc] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,64 +78,38 @@ function EmojiRow({
   }
 
   return (
-    <View style={styles.row}>
-      {src === null ? (
-        <View style={styles.picture} />
-      ) : (
-        <Image source={{ uri: src }} style={styles.picture} resizeMode="contain" accessibilityLabel={`:${name}:`} />
-      )}
-      {renaming === null ? (
-        <Text variant="mono" style={styles.flex}>
-          :{name}:
-        </Text>
-      ) : (
-        <TextField
-          label={`New name for ${name}`}
-          labelHidden
-          size="sm"
-          containerStyle={styles.flex}
-          value={renaming}
-          onChangeText={(next) => setRenaming(next.toLowerCase())}
-          accessibilityLabel={`New name for ${name}`}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoFocus
-          style={styles.input}
-        />
-      )}
-      {!emoji.canEdit ? null : renaming === null ? (
-        <>
-          <Button label="Rename" variant="dialog" disabled={busy} onPress={() => setRenaming(name)} />
-          <Button label="Remove" variant="dialogDanger" disabled={busy} onPress={() => void run(() => emoji.remove(name))} />
-        </>
-      ) : (
-        <>
-          <Button label="Cancel" variant="dialog" onPress={() => setRenaming(null)} />
-          <Button
-            label="Save"
-            variant="dialogPrimary"
-            disabled={busy || renaming === name || !CUSTOM_EMOJI_NAME.test(renaming)}
-            onPress={() => void run(() => emoji.rename(name, renaming))}
+    <>
+      <SettingsRow
+        title={`:${name}:`}
+        picture={src === null ? <View style={styles.picture} /> : <Image source={{ uri: src }} style={styles.picture} resizeMode="contain" />}
+        control={
+          !emoji.canEdit || renaming !== null ? null : (
+            <RowButton label="Change" accessibilityLabel={`Change ${name}`} disabled={busy} onPress={() => setRenaming(name)} testID={`emoji-change-${name}`} />
+          )
+        }
+      />
+      {renaming === null ? null : (
+        <RowDetail>
+          <TextField
+            label="Name"
+            value={renaming}
+            onChangeText={(next) => setRenaming(next.toLowerCase())}
+            accessibilityLabel={`New name for ${name}`}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoFocus
           />
-        </>
+          {/* Said here, where Remove is: no note is edited by it. */}
+          <RowNote>If you remove it, notes that use it show its name as text.</RowNote>
+          <RowButtons stack>
+            <RowButton label="Save" disabled={busy || renaming === name || !CUSTOM_EMOJI_NAME.test(renaming)} onPress={() => void run(() => emoji.rename(name, renaming))} />
+            <RowButton label="Cancel" disabled={busy} onPress={() => setRenaming(null)} />
+            <RowButton tone="danger" label="Remove" accessibilityLabel={`Remove ${name}`} disabled={busy} onPress={() => void run(() => emoji.remove(name))} />
+          </RowButtons>
+        </RowDetail>
       )}
-    </View>
+    </>
   );
 }
 
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    card: { gap: 10 },
-    head: { flexDirection: "row", alignItems: "center", gap: 10 },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingVertical: 6,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.lineStrong,
-    },
-    picture: { width: 28, height: 28 },
-    flex: { flex: 1 },
-    input: { fontFamily: fonts.mono },
-  });
+const styles = StyleSheet.create({ picture: { width: 26, height: 26 } });

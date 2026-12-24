@@ -275,6 +275,14 @@ describe("what the band says is one paragraph, never a stack", () => {
   });
 });
 
+/** The same workspace, with a folder on screen instead of a note. */
+function onAFolder(): ConsoleData {
+  const data = demoData(MEMBER_OF);
+  const folder = Object.keys(data.files.listings).find((path) => path !== "");
+  if (folder === undefined) throw new Error("the demo has no folder to open");
+  return { ...data, files: { ...data.files, selectedPath: folder } } as ConsoleData;
+}
+
 describe("the band is read once; the fact stays on the chip", () => {
   test("a member is told, and answering it is remembered for that context", async () => {
     const first = await browse(demoData(MEMBER_OF));
@@ -345,11 +353,30 @@ describe("the band is read once; the fact stays on the chip", () => {
     No second person and no second device is needed. The console is responsive:
     answering it in a wide window and narrowing that same window reaches it.
   */
-  test("on a phone, where the frame draws no chip, the band cannot be answered away", async () => {
+  test("on a phone, where the frame draws no chip, the band cannot be answered away on a list", async () => {
     setWidth(PHONE_WIDTH);
-    const host = await browse(demoData(MEMBER_OF));
+    const host = await browse(onAFolder());
     expect(band(host)).not.toBeNull();
     expect(host.querySelector('[data-testid="browse-context-intro-dismiss"]')).toBeNull();
+  });
+
+  /*
+    Over a note on a phone it was the first two lines of every page a member
+    opened (Quiet, 2026-12-22). It is still said there, because a team link
+    lands on a note, and answered once it leaves the notes alone. The lists it
+    explains go on saying it.
+  */
+  test("over a note on a phone it is said until it is answered, and the lists keep saying it", async () => {
+    setWidth(PHONE_WIDTH);
+    const note = await browse(demoData(MEMBER_OF));
+    expect(band(note)).not.toBeNull();
+    press(note, '[data-testid="browse-context-intro-dismiss"]');
+    expect(band(note)).toBeNull();
+
+    while (roots.length > 0) roots.pop()!();
+    expect(band(await browse(demoData(MEMBER_OF)))).toBeNull();
+    while (roots.length > 0) roots.pop()!();
+    expect(band(await browse(onAFolder()))).not.toBeNull();
   });
 
   test("...and an answer given at a pointer width does not silence it at a phone's", async () => {
@@ -360,7 +387,7 @@ describe("the band is read once; the fact stays on the chip", () => {
 
     while (roots.length > 0) roots.pop()!();
     setWidth(PHONE_WIDTH);
-    expect(band(await browse(demoData(MEMBER_OF)))).not.toBeNull();
+    expect(band(await browse(onAFolder()))).not.toBeNull();
   });
 
   test("the fact is still on the chip at the width that draws one", async () => {

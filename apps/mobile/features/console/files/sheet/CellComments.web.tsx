@@ -4,9 +4,10 @@
  * as a note's highlighted words, and everything else is the note's comment
  * system unchanged:
  *
- *  - **A selected cell shows the selection toolbar**, the same dark bar with
- *    Comment (⌘M) and Tex (⌘L), on the cell's own top-right corner, so it
- *    covers no other row's value.
+ *  - **A selected cell shows the selection toolbar**, the same bar with
+ *    Comment (⌘M) and Ask Tex (⌘L), above the cell at its right edge, or below
+ *    it in the first row, where above would cover the column's name
+ *    (`comments/selectionBar.ts`).
  *  - **A thread opens in the note's card** (`popoverDom.ts`), 8px under the
  *    cell, its header naming the cell ("In a group · row 2").
  *  - **On a phone** a selected cell shows the note phone's Comment chip on its
@@ -23,22 +24,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { CommentEvent } from "@context/shared/src/comments.cjs";
 import { useColors } from "../../../design/theme";
-import { isApplePlatform } from "../../../design/applePlatform";
 import { ensureStyles } from "../liveEditorWeb/stylesheet";
 import { button, carryOver, el } from "../comments/dom";
 import { fillCellSheet } from "./cellSheetDom";
-import { buildCard, chatIcon, type CardActions, type CardModel } from "../comments/popoverDom";
+import { buildCard, type CardActions, type CardModel } from "../comments/popoverDom";
+import { barButtons, cellBarPlace } from "../comments/selectionBar";
 import { mayDelete, messages } from "../comments/model";
 import { TEX_AUTHOR } from "../comments/tex/contract";
 import { shouldAskTex, type TexRunLive } from "../comments/tex/runner";
-import { texMarkNode } from "../../../chaos/texMarkDom";
 import { addCellThread, addToCellThread, applyTexAnswer, deleteCellComment, threadById, threadInText, type CellThread } from "./cellNotes";
 import { cellRequest, readCellRun } from "./cellTexRun";
 import type { CellCommentsProps, OpenCell } from "./cellCommentsProps";
 
-/** The card's gap under its cell, and how far the bar and the phone chip sit into the cell's edge. */
+/** The card's gap under its cell, and how far the phone chip sits off its cell. */
 const CARD_GAP = 8;
-const BAR_INSET = 6;
+const CHIP_GAP = 6;
 const CARD_WIDTH = 420;
 const EDGE = 8;
 
@@ -206,11 +206,10 @@ function useFollow(place: () => void, deps: unknown[]) {
   }, deps);
 }
 
-/** The wide pane's bar: Comment and Tex, on the selected cell's top-right corner. */
+/** The wide pane's bar: Comment and Ask Tex, above the selected cell (`cellBarPlace`). */
 function Toolbar(props: CellCommentsProps) {
-  const mac = isApplePlatform();
   const bar = useLayer(() => {
-    const node = el("div", "cm-seltool");
+    const node = el("div", "cm-seltool cm-seltool-cell");
     node.setAttribute("role", "toolbar");
     node.setAttribute("aria-label", "Cell");
     node.style.position = "fixed";
@@ -221,35 +220,25 @@ function Toolbar(props: CellCommentsProps) {
   const shown = !props.compact && props.editable && props.selection !== null && !props.editing && props.open === null;
   const withTex = props.tex !== null;
   useEffect(() => {
-    const tool = (label: string, shortcut: string, face: Node, run: () => void) => {
-      const node = el("button", "cm-seltool-btn");
-      node.type = "button";
-      node.title = `${label} (${shortcut})`;
-      node.setAttribute("aria-label", `${label}, ${shortcut}`);
-      node.append(face, el("kbd", undefined, shortcut));
-      node.addEventListener("click", (event) => {
-        event.stopPropagation();
-        run();
-      });
-      return node;
-    };
-    const key = (letter: string) => (mac ? `⌘${letter}` : `Ctrl+${letter}`);
-    const buttons = [tool("Comment", key("M"), chatIcon(), () => props.onStart(false))];
-    if (withTex) buttons.push(tool("Ask Tex", key("L"), texMarkNode("cm-texbtn", 16), () => props.onStart(true)));
-    bar.replaceChildren(...buttons);
+    bar.replaceChildren(...barButtons((tool) => props.onStart(tool === "tex"), { tex: withTex, shortcuts: false }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bar, withTex, mac]);
+  }, [bar, withTex]);
   useFollow(() => {
     const cell = shown && props.selection ? props.cellNode(props.selection.row, props.selection.col) : null;
     if (cell === null) {
       bar.hidden = true;
       return;
     }
-    const box = cell.getBoundingClientRect();
     bar.hidden = false;
-    // Lifted so only its bottom edge sits in the cell's corner: inside the first line it would cover the cell's own value.
-    bar.style.top = `${Math.round(box.top + BAR_INSET - bar.offsetHeight)}px`;
-    bar.style.left = `${Math.round(box.right - BAR_INSET - bar.offsetWidth)}px`;
+    const grid = cell.closest<HTMLElement>('[data-testid="sheet-grid-box"]');
+    const head = grid?.querySelector('[data-testid="sheet-header"]')?.getBoundingClientRect();
+    const at = cellBarPlace(
+      cell.getBoundingClientRect(),
+      { width: bar.offsetWidth, height: bar.offsetHeight },
+      { headBottom: head?.bottom ?? 0, left: grid?.getBoundingClientRect().left ?? 0 },
+    );
+    bar.style.top = `${Math.round(at.top)}px`;
+    bar.style.left = `${Math.round(at.left)}px`;
   }, [shown, props.selection?.row, props.selection?.col]);
   return null;
 }
@@ -382,7 +371,7 @@ function PhoneSheet(props: Inner) {
     chip.hidden = false;
     const box = cell.getBoundingClientRect();
     // Under the cell, not over it: the cell's own words stay readable (a full cell has no room at its foot).
-    chip.style.top = `${Math.round(box.bottom + BAR_INSET)}px`;
+    chip.style.top = `${Math.round(box.bottom + CHIP_GAP)}px`;
     chip.style.left = `${Math.round(box.left + (box.width - chip.offsetWidth) / 2)}px`;
   }, [chipShown, selected?.row, selected?.col, count]);
 

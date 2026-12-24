@@ -272,7 +272,7 @@ export function TexChatComposer({
               >
                 {/* On a chip of its own, so it shows on any picture, light or dark (bot chat review, 2026-12-20). */}
                 <View style={styles.thumbRemoveChip}>
-                  <Icon name="close" size={12} color={colors.text} />
+                  <Icon name="close" size={12} />
                 </View>
               </Pressable>
             </View>
@@ -299,7 +299,6 @@ export function TexChatComposer({
           cancelTestID="tex-reply-cancel"
           onCancel={onCancelReply}
           styles={styles}
-          colors={colors}
         />
       ) : null}
 
@@ -312,7 +311,6 @@ export function TexChatComposer({
           cancelTestID="tex-edit-cancel"
           onCancel={onCancelEdit}
           styles={styles}
-          colors={colors}
         />
       ) : null}
 
@@ -335,7 +333,7 @@ export function TexChatComposer({
             style={[styles.iconButton, attachHover && room > 0 && styles.iconButtonHover, (room === 0 || disabled) && styles.disabled]}
             testID="tex-picture"
           >
-            <Icon name="attach" size={17} color={colors.muted} />
+            <Icon name="attach" size={17} />
           </Pressable>
         )}
         <TextInput
@@ -381,7 +379,7 @@ export function TexChatComposer({
           {stopping ? (
             <Icon name="stop" size={20} color={colors.ground} />
           ) : micKey ? (
-            <Icon name="mic" size={17} color={dictation.live ? colors.ink : colors.muted} />
+            <Icon name="mic" size={17} color={dictation.live ? colors.ink : colors.accent} />
           ) : (
             <Icon name="arrowUp" size={16} color={colors.ink} />
           )}
@@ -400,7 +398,6 @@ function Chip({
   cancelTestID,
   onCancel,
   styles,
-  colors,
 }: {
   testID: string;
   icon: IconName;
@@ -409,16 +406,15 @@ function Chip({
   cancelTestID: string;
   onCancel: () => void;
   styles: Styles;
-  colors: Colors;
 }) {
   return (
     <View style={styles.chip} testID={testID}>
-      <Icon name={icon} size={13} color={colors.muted} />
+      <Icon name={icon} size={13} />
       <Text variant="meta" style={styles.chipText} numberOfLines={1}>
         {label}
       </Text>
       <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={cancelLabel} style={styles.close} testID={cancelTestID}>
-        <Icon name="close" size={13} color={colors.muted} />
+        <Icon name="close" size={13} />
       </Pressable>
     </View>
   );

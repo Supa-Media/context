@@ -272,7 +272,7 @@ export function ShareDialog({
     <Button
       label="Copy link"
       kind="quiet"
-      leading={<Icon name="link" size={16} color={colors.text} />}
+      leading={<Icon name="link" size={16} />}
       testID={openLink === undefined ? "share-copy-link" : "share-open-link"}
       onPress={() => copyAndClose({ kind: openLink === undefined ? "team" : "link", path })}
     />
@@ -309,7 +309,7 @@ export function ShareDialog({
                   testID: item.testID ?? `share-menu-${item.id}`,
                   leading:
                     item.icon === undefined ? undefined : (
-                      <Icon name={item.icon} size={16} color={item.danger ? colors.crit : colors.muted} />
+                      <Icon name={item.icon} size={16} color={item.danger ? colors.crit : colors.accent} />
                     ),
                 }),
               )}

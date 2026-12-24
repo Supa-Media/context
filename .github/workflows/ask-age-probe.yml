@@ -1,0 +1,32 @@
+# Has the model that says which quiet asks may close read a file of made-up
+# ones, through the production AI Gateway, and lists where it was wrong. See
+# scripts/ask-age-probe.mjs.
+#
+# Manual only: it reads production's gateway token and makes about 175 small
+# model calls (well under a dollar).
+name: Ask Age Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Read the made-up asks
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    env:
+      AI_GATEWAY_ACCOUNT_ID: ${{ secrets.AI_GATEWAY_ACCOUNT_ID }}
+      AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID }}
+      AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
+      ANTHROPIC_CREDIT_KEY: ${{ secrets.ANTHROPIC_CREDIT_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node scripts/ask-age-probe.mjs

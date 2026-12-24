@@ -18,6 +18,11 @@
  * module into `__common` (#999's finding), goes red. Lower it as cuts land.
  * The project's target is under 700 KB gzipped (projects/app-code-split brief).
  *
+ * It also refuses a first load that never starts the app. Metro ends the entry
+ * with run statements (`__r(id)`); a first load with none defines every module
+ * and runs none, so the page stays blank (#1127's first vendor split moved the
+ * entry module into `__vendor.js` and the preview drew nothing).
+ *
  * Measured at main 24363f4b (#999), flag on, local `expo export --platform web`, `gzip -9`:
  * 1,950,844 bytes gzipped (entry 1,947,502, `__common` 1,458, runtime ~1,800).
  */
@@ -54,6 +59,9 @@ function attr(tag, name) {
   return match ? (match[1] ?? match[2] ?? match[3]) : undefined;
 }
 
+/** A Metro run statement, such as `__r(0);`, which starts a module. */
+const RUN_STATEMENT = /(?:^|[^\w$.])__r\(\d+\)/;
+
 /** Sizes of each first-load script in `dir`, raw and gzipped. */
 export function measure(dir) {
   const root = normalize(dir);
@@ -62,16 +70,29 @@ export function measure(dir) {
     const file = normalize(join(root, path));
     if (file !== root && !file.startsWith(root + sep)) throw new Error(`${path} is outside the export`);
     const bytes = readFileSync(file);
-    return { path, raw: bytes.length, gzip: gzipSync(bytes, { level: 9 }).length };
+    return { path, raw: bytes.length, gzip: gzipSync(bytes, { level: 9 }).length, runs: RUN_STATEMENT.test(bytes.toString("utf8")) };
   });
   if (files.length === 0) throw new Error("index.html loads no scripts; is this an Expo web export?");
-  return { files, gzip: files.reduce((sum, f) => sum + f.gzip, 0), raw: files.reduce((sum, f) => sum + f.raw, 0) };
+  return {
+    files,
+    gzip: files.reduce((sum, f) => sum + f.gzip, 0),
+    raw: files.reduce((sum, f) => sum + f.raw, 0),
+    starts: files.some((f) => f.runs),
+  };
 }
 
 /** The report, and whether it passes. */
 export function judge(result, budget = FIRST_LOAD_BUDGET) {
   const lines = ["File,Raw bytes,Gzip bytes", ...result.files.map((f) => `${f.path},${f.raw},${f.gzip}`)];
   lines.push(`Total,${result.raw},${result.gzip}`);
+  if (result.starts === false) {
+    lines.push(
+      "Never starts: no first-load script has a Metro run statement (__r(id)), so the page would define every " +
+        "module and stay blank. Check that the entry module and the modules run before it stay in the entry chunk " +
+        "(patches/@expo__metro-config.patch).",
+    );
+    return { ok: false, report: lines.join("\n") };
+  }
   const ok = result.gzip <= budget;
   lines.push(
     ok

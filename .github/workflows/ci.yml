@@ -184,6 +184,7 @@ jobs:
           - 'apps/mcp/src/session.js'
           - 'apps/mcp/src/vault/sharedHosts.js'
           - 'apps/mcp/src/workspacePath.js'
+          - 'apps/mcp/src/workspaceStore/projectSheets.js'
           - 'apps/mcp/test/encryptionPassphraseVector.fixtures.json'
           - 'infra/router/src/cspReport.ts'
           - 'infra/router/src/download.ts'
@@ -210,6 +211,7 @@ jobs:
           # reach (`node scripts/convex-gateway-reads.mjs --filter` prints this
           # list; check-ci-path-gates.mjs fails when it stops covering them).
           - 'apps/mcp/src/activity/**'
+          - 'apps/mcp/src/asks/**'
           - 'apps/mcp/src/chaos/**'
           - 'apps/mcp/src/communications/**'
           - 'apps/mcp/src/context/**'
@@ -220,6 +222,7 @@ jobs:
           - 'apps/mcp/src/data/sync/usageToolCalls.js'
           - 'apps/mcp/src/encryption.js'
           - 'apps/mcp/src/encryption/**'
+          - 'apps/mcp/src/flags.js'
           - 'apps/mcp/src/forms.js'
           - 'apps/mcp/src/forms/**'
           - 'apps/mcp/src/forwarding.js'
@@ -391,21 +394,25 @@ jobs:
         run: |
           node --test scripts/production-release.test.mjs
           node --test scripts/promote-production.test.mjs
+          node --test scripts/egress-base-image.test.mjs
           node --test scripts/tex-folder-edit-grants.test.mjs
           node --test scripts/github-rate-limit.test.mjs
           node --test scripts/convex-tests.test.mjs
           node --test scripts/deploy-plan.test.mjs
+          node --test scripts/carry-previous-expo.test.mjs
           node --test scripts/worker-secrets.test.mjs
           node --test scripts/email-worker-binding.test.mjs
           node --test scripts/ci-performance-report.test.mjs
           # The test inbox's mail check and the secret-names check (test-account-mail.yml, secret-names.yml).
           node --test scripts/test-account-mail.test.mjs scripts/secret-names-check.test.mjs
+          # The daily check for Claude models the bot model picker does not list (new-claude-models.yml).
+          node --test scripts/new-claude-models.test.mjs
           # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
-          node --test scripts/staging-form-wake-logs.test.mjs
+          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/metric-read-timings.test.mjs scripts/object-load.test.mjs scripts/object-profile.test.mjs scripts/binding-refusals.test.mjs scripts/privacy-staff-window.test.mjs
           # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
           node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
-          node --test packages/sandbox/src/cleanup.test.mjs packages/sandbox/src/teardown.test.mjs packages/sandbox/src/config.test.mjs packages/sandbox/src/bootstrap.test.mjs packages/sandbox/src/tex-home.test.mjs packages/sandbox/src/convex-env.test.mjs packages/sandbox/src/guards.test.mjs packages/sandbox/src/sign-in-code.test.mjs
+          node --test packages/sandbox/src/cleanup.test.mjs packages/sandbox/src/teardown.test.mjs packages/sandbox/src/config.test.mjs packages/sandbox/src/bootstrap.test.mjs packages/sandbox/src/tex-home.test.mjs packages/sandbox/src/convex-env.test.mjs packages/sandbox/src/guards.test.mjs packages/sandbox/src/sign-in-code.test.mjs packages/sandbox/src/mail-shape.test.mjs packages/sandbox/src/mail-speed.test.mjs
           node --test scripts/mcp-speed-budgets.test.mjs scripts/mcp-step-trace.test.mjs
           node --test scripts/release-communication-evidence.test.mjs
           # The sandbox picture upload helper bots run instead of curl (apps/mcp/src/orient/botGuide.js, Pictures).
@@ -420,6 +427,8 @@ jobs:
           # The required gate each workflow ends with (docs/decisions/repository-and-review.md).
           node --test scripts/ci-required-gate.test.mjs
           node --test scripts/auto-merge-sweep.test.mjs
+          # Errors to PostHog (SUPA-256): the source-map upload, the incident inbox deploy, and what the control plane sends.
+          node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/posthog-web-sourcemaps.test.mjs scripts/sentry-inbox-deploy.test.mjs apps/convex/functions/lib/observability/posthog.test.mjs
           node --test scripts/reserved-names-occupancy.test.mjs
           node --test scripts/preview-clean-urls-label.test.mjs
           node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/devlog-draft.test.mjs scripts/devlog-sync.test.mjs
@@ -784,6 +793,7 @@ jobs:
           # check-ci-path-gates.mjs holds both lists to the same derivation.
           paths: |
             apps/mcp/src/activity/**
+            apps/mcp/src/asks/**
             apps/mcp/src/chaos/**
             apps/mcp/src/communications/**
             apps/mcp/src/context/**
@@ -794,6 +804,7 @@ jobs:
             apps/mcp/src/data/sync/usageToolCalls.js
             apps/mcp/src/encryption.js
             apps/mcp/src/encryption/**
+            apps/mcp/src/flags.js
             apps/mcp/src/forms.js
             apps/mcp/src/forms/**
             apps/mcp/src/forwarding.js

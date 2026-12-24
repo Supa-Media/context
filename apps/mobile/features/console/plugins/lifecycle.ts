@@ -124,22 +124,6 @@ export const INSTALL_NOTE =
   "you approve what it may do afterwards, and nothing loads until you have.";
 
 /**
- * What uninstall actually does, said plainly because it is not what the word
- * usually means.
- *
- * The pointer goes; the release bytes stay, because they are what fences a
- * later operation and what a rollback needs. Saying "deleted" would be a
- * promise the storage layer deliberately does not keep.
- */
-export const UNINSTALL_NOTE =
-  "Removing it stops it loading; the release stays in your bucket and your vault is untouched.";
-
-/** The registry this searches, named so nobody wonders whose list it is. */
-export const REGISTRY_NOTE =
-  "Obsidian's own community plugin list. Context installs the release the author published, and reads it " +
-  "before it offers to run any of it.";
-
-/**
  * What to say when an operation could not start because another one is running.
  *
  * `PLUGIN_LIFECYCLE_BUSY` is the ordinary case and resolves itself. The other
@@ -199,7 +183,7 @@ export function annotateResults(
 
 /** The verb for a registry row, given what is already in the bucket. */
 export function installVerb(already: "managed" | null): string {
-  return already === "managed" ? "Update to the latest release" : "Install";
+  return already === "managed" ? "Update" : "Install";
 }
 
 /**
@@ -218,8 +202,7 @@ export function installVerb(already: "managed" | null): string {
  */
 export function keepInVaultNote(already: "managed" | "vault" | null): string | null {
   return already === "vault"
-    ? "Already in your vault — keep it there. It runs in Obsidian against this same bucket, " +
-        "and Context reads whatever it writes. A managed copy here would be a second one to update."
+    ? "In your vault, keep it there in Obsidian"
     : null;
 }
 
@@ -265,10 +248,6 @@ export function canAskForMore(results: CommunityPlugin[] | undefined, limit: num
  */
 export const REGISTRY_CAP_NOTE =
   `Showing the first ${REGISTRY_MAX}. There are far more — type a word or two to narrow it down.`;
-
-/** Said once, under an unsearched list, so the order is not mistaken for a ranking. */
-export const REGISTRY_ORDER_NOTE =
-  "In the order Obsidian's list carries them, which is not a popularity order — search if you know what you want.";
 
 /**
  * What to say where results would be, when there are none to show.

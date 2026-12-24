@@ -5,6 +5,7 @@
  */
 
 import { COVER_VERSION } from "./preview/meta";
+import { shareCardOf, type ShareCard } from "./preview/shareCards";
 
 /**
  * How long the control plane gets to answer before the card falls back.
@@ -26,7 +27,7 @@ export function coverOf(value: unknown): string | null {
 /**
  * The title, card and folder contents for a readable team link, or nothing.
  *
- * `[null, null, [], null]` on every failure — no CONVEX_ORIGIN, a non-200, a body
+ * `[null, null, [], null, null]` on every failure — no CONVEX_ORIGIN, a non-200, a body
  * that is not JSON, a timeout, a thrown fetch — and `previewForNote(null)`
  * renders GENERIC_PREVIEW byte for byte. So an unlinked note, a revoked link
  * and a control plane mid-deploy are one answer, which is what keeps the probe
@@ -45,8 +46,8 @@ export async function noteTitle(
   slug: string,
   path: string,
   convexOrigin: string | null,
-): Promise<[string | null, string | null, unknown[], string | null]> {
-  if (!convexOrigin) return [null, null, [], null];
+): Promise<[string | null, string | null, unknown[], string | null, ShareCard | null]> {
+  if (!convexOrigin) return [null, null, [], null, null];
 
   const timeout =
     typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
@@ -60,7 +61,7 @@ export async function noteTitle(
       body: JSON.stringify({ slug, path }),
       ...(timeout ? { signal: timeout } : {}),
     });
-    if (!response.ok) return [null, null, [], null];
+    if (!response.ok) return [null, null, [], null, null];
     const body: unknown = await response.json();
     const title = (body as { title?: unknown } | null)?.title;
     const cardToken = (body as { cardToken?: unknown } | null)?.cardToken;
@@ -70,8 +71,9 @@ export async function noteTitle(
       typeof cardToken === "string" && /^[0-9a-f]{64}$/.test(cardToken) ? cardToken : null,
       Array.isArray(children) ? children : [],
       coverOf((body as { cover?: unknown } | null)?.cover),
+      shareCardOf((body as { card?: unknown } | null)?.card),
     ];
   } catch {
-    return [null, null, [], null];
+    return [null, null, [], null, null];
   }
 }

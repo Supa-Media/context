@@ -1,0 +1,32 @@
+# A bot has as many backups as there are accounts (SUPA-300, Seyi, 2026-12-23 11:50 PM ET)
+
+Seyi: "we should be able to set different levels of backups, not just 1 backup. as many backups as we have accounts".
+Until then a bot with a sign-in of its own never used its environment's accounts, so every shared one sat unused, and a
+backup that hit its own limit was started again and again.
+
+Seyi, 11:59 PM ET the same night: "lets just remove the logins from the runner, have it use the environment". This
+replaces the own-first rule in [bot-runner](./bot-runner.md) for a card with a `fallbacks:` list, and for every card
+once the own logins are gone.
+
+- **The chain** (`apps/mcp/src/botRunner/signInSteps.js`). A run tries each account its environment holds for the card's
+  harness, then the bot's own sign-in while one is still saved, then the same two for each harness in the card's
+  `fallbacks:`, in the card's order. Bots start on different accounts of a pool, so they don't all drain the
+  first. Each is a step, `<harness>/own` or `<harness>/<slot>`: the runner's list and the logs hold those names only.
+- **The card opts in**, so bots move one at a time and a move is undone by one line: a bot with its own sign-in uses the
+  shared accounts only when its card has a `fallbacks:` list, because that changes whose plan the work is billed to.
+  Naming its own harness is enough (`fallbacks: [claude]` on a Claude bot). Without the list nothing changes.
+- **Isolation is unchanged.** Only accounts the bot's own person saved, in this workspace, for the card's environment.
+- **Each step rests by itself** (`infra/bot-runner/src/fallback.js`), for three hours after a limit or a failed run, a
+  backup's too; the first is used again when its rest ends. A limit moves on at once; another failure waits its usual
+  retry. When every step rests the chain is tried from the top, so rests never leave a bot without a run.
+- **A refresh is pinned.** The 50-minute credential refresh names the step its run started on. It used to be able to get
+  the other harness's, and the run then lost its Context access.
+- **Google can be a backup** (`google`), and `fallback_model:` may be a list, one model for each backup.
+- **Removing a bot's own Claude sign-in** (`bot_run disconnect`, `harness: "claude-code"`, with the revision from
+  `status` for that harness; `apps/mcp/src/botRunner/ownSignIn.js`) erases the token, so it is refused unless the bot's
+  environment holds a Claude sign-in of the same person that is not resting. An API key is never removed this way. A run
+  that started on the bot's own sign-in loses it at its next 50-minute refresh, so wait for that run to end first.
+- **The own sign-in stays in the code** while any bot depends on one: bots of other people still do.
+
+Reversing it: remove the card's `fallbacks:` line, or `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` for every shared account.
+`apps/mcp/test/botSignInSteps.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail if the code goes.

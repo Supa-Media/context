@@ -85,6 +85,16 @@ export const texChatType = {
 } as const;
 
 /**
+ * The settings rows' one size off the console scale: the board Dev approved on
+ * 2026-12-22 sets a row's value, and its button's word, at 14 on a phone, beside its 16 name. A pointer
+ * uses the console's own `ui`, and the names are `lede` and `body`.
+ */
+export const settingsRowType = {
+  /** What a settings row says now, and its button's word, on a phone. */
+  touchValue: 14,
+} as const;
+
+/**
  * The Areas board's one size off the console scale (`folderPage/areas`): the
  * mock Dev approved on 2026-11-24 ("E Trend") as "EXACTLY like the mock" sets
  * an area's name, its metric's value and the folder view switch at 14, between
@@ -174,16 +184,15 @@ export const castKeyboardType = {
 export type TypeScale = Readonly<Record<keyof typeof pointerType, number>>;
 
 export const touchType: TypeScale = {
-  label: 11,
-  meta: 12,
+  label: 13,
+  meta: 13,
   ui: 16,
-  lede: 17,
+  lede: 16,
   body: 17,
   h3: 20,
   h2: 22,
   title: 28,
   noteTitle: 28,
-  page: 34,
   display: 46,
 };
 

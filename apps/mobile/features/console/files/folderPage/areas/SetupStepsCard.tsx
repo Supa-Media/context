@@ -99,7 +99,7 @@ function Step({ n, done = false, center = false, children }: { n: number; done?:
 /** The bot this panel saw failing is working again: the steps are done. */
 export function SetupDone({ words }: { words: string }) {
   return (
-    <Banner status="ok" testID="bot-setup-done" icon={({ size, color }) => <Icon name="checkCircle" size={size} color={color} />} title={`${words} You're all set.`} />
+    <Banner status="ok" testID="bot-setup-done" title={`${words} You're all set.`} />
   );
 }
 

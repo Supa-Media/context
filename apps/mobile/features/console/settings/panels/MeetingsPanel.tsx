@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
-import { Linking, StyleSheet } from "react-native";
+import { Linking } from "react-native";
 
-import { Text } from "../../../design/components/Text";
-import { TextLink } from "../../../design/components/TextLink";
-import { useThemedStyles, type Colors } from "../../../design/theme";
-import { atName } from "../../format";
 import { selectedContext, type ConsoleData } from "../../types";
 /*
   Component and constants by their own paths rather than the meetings barrel:
@@ -27,10 +23,10 @@ import { loadedFolders } from "../../files/browser";
 import { CloudTranscriptionSettings } from "./CloudTranscriptionSettings";
 import { MeetingsDestination } from "./MeetingsDestination";
 import { MeetingJoinSettings } from "./MeetingJoinSettings";
-import { PanelHead } from "./PanelHead";
+import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
+import { settingsSectionLabel } from "../sections";
 import {
   CALL_AUDIO_PICKER_SENTENCE,
-  CALL_AUDIO_SENTENCE,
   MIC_ONLY_LINE,
 } from "../../../meetings/disclosure";
 
@@ -66,49 +62,34 @@ import {
  */
 export function MeetingsPanel({
   data,
-  sectioned,
 }: {
   data: ConsoleData;
-  sectioned: boolean;
 }) {
   const current = selectedContext(data);
   const personal = current?.kind === "personal";
 
   return (
-    <>
-      <PanelHead section="meetings" sectioned={sectioned}>
-        Record on your Mac. The transcript becomes a note.
-      </PanelHead>
-
-      {personal ? <ThisMachineCard focus="meetings" /> : null}
-
-      {/* On the account, so it is here whichever workspace is open. */}
-      {data.demo !== true ? <CloudTranscriptionSettings /> : null}
-
-      {/*
-        A control, where there used to be a paragraph.
-
-        This block read `The first offer is always your own workspace, in
-        ${INBOX_FOLDER}` — a constant, interpolated into prose, with nothing
-        beside it. Email, Calendar and Chat each let somebody choose where
-        their captures land; meetings was the one that did not, and the
-        docstring above defended that with the "asked every time" rule, which
-        is about a different question. It still holds: the sheet asks before
-        every recording. What is settable is the folder the first offer names.
-      */}
-      <MeetingsDestination
-        workspaceId={current?.id ?? null}
-        slug={atName(current?.slug ?? "this context")}
-        kind={current?.kind ?? "personal"}
-        role={current?.role}
-        folder={current?.meetingsFolder}
-        folders={loadedFolders(data.files.listings)}
-      />
+    <SettingsPage title={settingsSectionLabel("meetings")}>
+      <SettingsGroup>
+        {personal ? <ThisMachineCard focus="meetings" /> : null}
+        {/*
+          The sheet still asks before every recording ("asked every time").
+          What is settable is the folder its first offer names.
+        */}
+        <MeetingsDestination
+          workspaceId={current?.id ?? null}
+          kind={current?.kind ?? "personal"}
+          role={current?.role}
+          folder={current?.meetingsFolder}
+          folders={loadedFolders(data.files.listings)}
+        />
+        {/* On the account, so it is here whichever workspace is open. */}
+        {data.demo !== true ? <CloudTranscriptionSettings /> : null}
+        <AudioRow />
+      </SettingsGroup>
 
       {personal && data.demo !== true ? <MeetingJoinSettings connections={data.googleConnections} /> : null}
-
-      <AudioLine />
-    </>
+    </SettingsPage>
   );
 }
 
@@ -121,24 +102,30 @@ export function MeetingsPanel({
  * guess: what a browser asks, or what is missing on headphones. The words
  * live in `features/meetings/disclosure.ts`, where tests read them.
  */
-function AudioLine() {
-  const styles = useThemedStyles(makeStyles);
+function AudioRow() {
   const capture = useMeetingsSnapshot().capture;
-
-  if (!capture.systemAudio) {
-    return (
-      <Text variant="foot" style={styles.audio} testID="meetings-mic-only">
-        {MIC_ONLY_LINE}
-      </Text>
-    );
-  }
-
+  const [reading, setReading] = useState(false);
+  const both = capture.systemAudio;
+  // A browser records both sides only when the share prompt is answered a certain way, so it has words to read too.
+  const words = !both ? MIC_ONLY_LINE : capture.systemAudioNeedsPicker ? CALL_AUDIO_PICKER_SENTENCE : null;
   return (
     <>
-      {capture.systemAudioNeedsPicker ? <BrowserCallAudio /> : null}
-      <Text variant="foot" style={styles.audio} testID="meetings-call-audio">
-        {capture.systemAudioNeedsPicker ? CALL_AUDIO_PICKER_SENTENCE : CALL_AUDIO_SENTENCE}
-      </Text>
+      <SettingsRow
+        icon="device"
+        title="Call audio"
+        value={both ? "Both sides · never kept" : "Your side only · never kept"}
+        control={
+          words === null ? null : (
+            <RowButton label={reading ? "Close" : "How"} expanded={reading} accessibilityLabel={reading ? "Close how to record both sides" : "How to record both sides"} onPress={() => setReading(!reading)} testID="meetings-audio-how" />
+          )
+        }
+      />
+      {reading && words !== null ? (
+        <RowDetail>
+          <RowNote testID={both ? "meetings-call-audio" : "meetings-mic-only"}>{words}</RowNote>
+        </RowDetail>
+      ) : null}
+      {both && capture.systemAudioNeedsPicker ? <BrowserCallAudio /> : null}
     </>
   );
 }
@@ -152,7 +139,6 @@ function AudioLine() {
  * puts the picker back for the next meeting. Nothing when the browser is fine.
  */
 export function BrowserCallAudio() {
-  const styles = useThemedStyles(makeStyles);
   const [memory, setMemory] = useState(readCallAudioMemory);
   useEffect(() => onCallAudioMemory(() => setMemory(readCallAudioMemory())), []);
   if (!callAudioGivenUp(memory)) return null;
@@ -160,29 +146,21 @@ export function BrowserCallAudio() {
   const browser = browserName();
   const times = STOP_ASKING_AFTER === 2 ? "two" : String(STOP_ASKING_AFTER);
   return (
-    <Text variant="foot" style={styles.audio} testID="meetings-call-audio-given-up">
-      <Text variant="foot" style={styles.crit}>
-        {`Call audio isn't working in ${browser === "This browser" ? "this browser" : browser}.`}
-      </Text>
-      {` The last ${times} meetings recorded only your voice, so meetings here no longer ask. `}
-      <TextLink
-        label="Try again"
-        onPress={askForCallAudioAgain}
-        testID="meetings-call-audio-try-again"
+    <>
+      <SettingsRow
+        icon="bug"
+        title={`Call audio isn't working in ${browser === "This browser" ? "this browser" : browser}`}
+        value={`The last ${times} meetings recorded only your voice`}
+        wrap
+        testID="meetings-call-audio-given-up"
+        control={<RowButton label="Try again" onPress={askForCallAudioAgain} testID="meetings-call-audio-try-again" />}
       />
-      {" · The "}
-      <TextLink
-        label="Mac app"
-        onPress={() => void Linking.openURL(MAC_APP_URL).catch(() => {})}
-        testID="meetings-call-audio-mac-app"
+      <SettingsRow
+        icon="device"
+        title="Mac app"
+        value="Records both sides, no prompt"
+        control={<RowButton label="Get" accessibilityLabel="Get the Mac app" onPress={() => void Linking.openURL(MAC_APP_URL).catch(() => {})} testID="meetings-call-audio-mac-app" />}
       />
-      {" records both sides with no prompt."}
-    </Text>
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    audio: { marginTop: 12, maxWidth: 546 },
-    crit: { color: colors.critText },
-  });

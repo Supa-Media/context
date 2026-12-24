@@ -19,7 +19,7 @@ import { WaitlistResult } from "./WaitlistResult";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
 import { SignInPreview } from "./SignInPreview";
 import { PhoneSignInForm } from "./PhoneSignInForm";
-import { SHARED_NOTE_FOOT, SHARED_NOTE_INTRO, isSharedNoteNext } from "./sharedNoteNext";
+import { SHARED_NOTE_FOOT, SHARED_NOTE_INTRO, SHARED_NOTE_TITLE, isSharedNoteNext } from "./sharedNoteNext";
 import { usePhoneSignIn } from "./usePhoneSignIn";
 
 /**
@@ -113,7 +113,7 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
           ) : sharedNote ? (
             <>
               <Text role="heading" aria-level={1} style={styles.pitch}>
-                Someone shared a note with you
+                {SHARED_NOTE_TITLE}
               </Text>
               <Text variant="rowSub" style={styles.sent}>
                 {SHARED_NOTE_INTRO}

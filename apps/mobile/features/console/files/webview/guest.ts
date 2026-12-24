@@ -37,7 +37,7 @@ import {
   type HandlerRef,
 } from "../editorSetup";
 import { markdownShown, setMarkdownShown } from "../livePreview/symbols";
-import type { NoteLinkRef } from "../noteLinks";
+import { refreshNoteLinks, type NoteLinkRef } from "../noteLinks";
 import type { FormHostRef } from "../formBlock";
 import type { ImageHostRef } from "../imageBlock";
 import { EMOJI_IMAGE_TARGET, type EmojiHostRef } from "../emoji/host";
@@ -840,10 +840,11 @@ export function mountGuest(
           paths: message.paths,
         };
         // The decorations are built by a view plugin keyed on document and
-        // viewport changes, and this is neither: without a nudge the note that
-        // arrived a moment ago would show its links only after the first
-        // keystroke.
-        view.dispatch({});
+        // viewport changes, and this is neither: without being told the note
+        // that arrived a moment ago would show its links only after the first
+        // keystroke. An empty transaction was sent here before and changed
+        // nothing, because the plugin never looked at it.
+        view.dispatch({ effects: refreshNoteLinks.of(null) });
         return;
       }
       case "inset": {

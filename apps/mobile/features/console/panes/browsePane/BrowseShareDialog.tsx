@@ -1,3 +1,4 @@
+import { errorWords } from "../../files/browser/errorWords";
 import type { Dispatch, SetStateAction } from "react";
 import { useEncryptionAction } from "../../encryption/useEncryptionAction";
 import { LiveShareDialog } from "../../files/shareDialog/LiveShareDialog";
@@ -103,7 +104,7 @@ export function BrowseShareDialog({
         })
         .catch((caught: unknown) => {
           setLockError(
-            caught instanceof Error ? caught.message : "That did not work.",
+            errorWords(caught, "That did not work."),
           );
         })
         .finally(() => setLockBusy(false));

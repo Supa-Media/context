@@ -74,6 +74,7 @@ jest.mock("../features/landing/LandingPage", () => {
 import WebsiteHomeRoute from "../app/[handle]/index";
 import NestedWebsiteRoute from "../app/[handle]/[...segments]";
 import { useFlagOrDefaultWhereConnected } from "../features/flags/useFlag";
+import { useCleanUrls } from "../features/urls/cleanUrls";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -179,5 +180,21 @@ describe("clean URL public website routing (context.lc/<handle>)", () => {
     mockLocalFlags = ["urls.clean-urls"];
     act(() => root.render(createElement(Probe)));
     expect(container.querySelector('[data-testid="probe"]')?.textContent).toBe("true");
+  });
+
+  /** Sayo, 2026-12-18: until the flags came, a phone drew the note at a clean address with no way back. Offline, they never come. */
+  test("the console's own addresses are clean before a signed-in viewer's flags arrive, and until an off does", () => {
+    mockAuth = { isLoading: false, isAuthenticated: true };
+    mockLocalFlags = undefined;
+    const Probe = () => createElement("span", { "data-testid": "probe" }, String(useCleanUrls()));
+    const answer = () => container.querySelector('[data-testid="probe"]')?.textContent;
+
+    act(() => root.render(createElement(Probe)));
+    expect(answer()).toBe("true");
+
+    act(() => root.render(null));
+    mockLocalFlags = [];
+    act(() => root.render(createElement(Probe)));
+    expect(answer()).toBe("false");
   });
 });

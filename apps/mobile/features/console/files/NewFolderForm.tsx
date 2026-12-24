@@ -7,7 +7,7 @@ import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { TextField } from "../../design/components/Input";
 import { fonts, radii, space, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { Shell } from "./DialogShell";
 import { placeName, placeTrail } from "./folderPickerModel";
 import { PlacePicker } from "./PlacePicker";
@@ -42,7 +42,6 @@ export function NewFolderForm({
   onCancel: () => void;
   onCreate: (place: string, name: string) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [name, setName] = useState("");
   const [place, setPlace] = useState(folder);
@@ -76,7 +75,7 @@ export function NewFolderForm({
         label="Folder name"
         labelHidden
         size="lg"
-        leading={<Icon name="folder" size={20} color={colors.text2} />}
+        leading={<Icon name="folder" size={20} />}
         value={name}
         onChangeText={setName}
         autoFocus
@@ -99,14 +98,14 @@ export function NewFolderForm({
         hoverStyle={styles.placeHover}
         testID="new-folder-place"
       >
-        <Icon name="folder" size={20} color={colors.text2} />
+        <Icon name="folder" size={20} />
         <Text style={styles.placeName} numberOfLines={1}>
           {where}
         </Text>
         <Text variant="meta" numberOfLines={1} style={styles.trail}>
           {placeTrail(place, rootLabel)}
         </Text>
-        <Icon name="chevronRight" size={16} color={colors.muted} />
+        <Icon name="chevronRight" size={16} />
       </PressRow>
       <Text variant="meta" style={styles.label}>
         {`Who can see it: the same people who can see ${where}. Change it later in Share.`}

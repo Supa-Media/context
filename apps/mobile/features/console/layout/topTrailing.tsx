@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ComponentProps, RefObject } from "react";
 import { View } from "react-native";
 import { FrameIconButton } from "../../app/AppFrame";
 import { StagingPill } from "../../app/StagingNotice";
@@ -8,6 +8,7 @@ import { settingsHref } from "../nav";
 import { SETTINGS_HOME } from "../settings/sections";
 import type { ConsoleContext, ConsoleData } from "../types";
 import { NoteLimitChip, StorageChip } from "./chrome";
+import { PhoneNoteTrailing } from "./PhoneNoteBar";
 import type { ConsoleRouter } from "./types";
 
 /**
@@ -26,7 +27,10 @@ export function consoleTopTrailing({
   insideContext,
   current,
   router,
+  note = null,
 }: {
+  /** The note the phone's bar is over, with what its Share needs; `null` off a note and on a page. */
+  note?: Omit<ComponentProps<typeof PhoneNoteTrailing>, "data" | "onOpenActions" | "actionsRef"> | null;
   phone: boolean;
   /**
    * Opens the note-actions sheet. Absent when the open note or folder has no
@@ -63,6 +67,9 @@ export function consoleTopTrailing({
     has a surface of its own to sit them on, and the tree's foot there is
     a 26pt strip at the bottom of a 260pt column rather than a page's.
   */
+  if (phone && note !== null) {
+    return <PhoneNoteTrailing data={data} {...note} onOpenActions={onOpenActions} actionsRef={actionsRef} />;
+  }
   return (
     phone ? (
       /*

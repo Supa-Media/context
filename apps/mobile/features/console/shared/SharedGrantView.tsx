@@ -4,18 +4,20 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 
+import { BackButton } from "../../design/components/BackButton";
 import { PressRow } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
+import { ListGroup, ListRow } from "../../design/components/ListRow";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { ReportMenu } from "../../report/ReportMenu";
 import { baseName, displayName } from "../files/paths";
 import { SharedNoteShown, type Loaded } from "./SharedNoteView";
 import { SHARED_HISTORY_PATH, SharedHistoryView } from "./SharedHistoryView";
 import { grantQuery, type GrantTarget } from "./sharedGrant";
 import { useGrantEditor, type EditableNote } from "./useGrantEditor";
-import { itemTitle, SHARED_HREF, type SharedItem } from "./sharedInbox";
+import { itemTitle, reportPersonOf, reportTargetOf, SHARED_HREF, type SharedItem } from "./sharedInbox";
 
 /**
  * A row you hold a grant on, open in place (board A3's reading, for a grant).
@@ -167,15 +169,7 @@ function GrantedFolder({
       <View style={styles.column}>
         <View style={styles.head}>
           {phone ? (
-            <PressRow
-              accessibilityLabel="Back to Shared with me"
-              onPress={onList}
-              radius={radii.pill}
-              style={styles.back}
-              testID="shared-grant-root"
-            >
-              <Icon name="chevronLeft" size={16} />
-            </PressRow>
+            <BackButton to="Shared with me" onPress={onList} touch testID="shared-grant-root" />
           ) : (
             <>
               <PressRow accessibilityLabel="Shared with me" onPress={onList} radius={radii.sm} style={styles.crumb} testID="shared-grant-root">
@@ -188,6 +182,7 @@ function GrantedFolder({
             {name}
           </Text>
           <Pill>Can read</Pill>
+          {item === null ? null : <ReportMenu target={reportTargetOf(item)} person={reportPersonOf(item)} touch={phone} testID="shared-grant-more" />}
         </View>
 
         {state.kind === "loading" ? null : state.kind === "refused" ? (
@@ -201,30 +196,27 @@ function GrantedFolder({
             <Text variant="rowSub">This folder is shared with you, but none of the notes in it are. Ask its owner if you expected to see something.</Text>
           </View>
         ) : (
-          state.entries.map((entry) => (
-            <PressRow
-              key={entry.path}
-              accessibilityLabel={`${entry.name}${entry.kind === "folder" ? ", folder" : ""}`}
-              onPress={() =>
-                onGo(
-                  grantHrefOf({
-                    workspaceId,
-                    ref: { by: "path", path: entry.path },
-                    folder: entry.kind === "folder",
-                  }),
-                )
-              }
-              radius={radii.sm}
-              style={styles.row}
-              hoverStyle={styles.rowHover}
-              testID={`shared-grant-entry-${entry.path}`}
-            >
-              <Icon name={entry.kind === "folder" ? "folder" : "file"} size={14} />
-              <Text variant="tree" numberOfLines={1} style={styles.grow}>
-                {entry.name}
-              </Text>
-            </PressRow>
-          ))
+          <ListGroup>
+            {state.entries.map((entry) => (
+              <ListRow
+                key={entry.path}
+                icon={entry.kind === "folder" ? "folder" : "file"}
+                title={entry.name}
+                label={`${entry.name}${entry.kind === "folder" ? ", folder" : ""}`}
+                role="link"
+                onPress={() =>
+                  onGo(
+                    grantHrefOf({
+                      workspaceId,
+                      ref: { by: "path", path: entry.path },
+                      folder: entry.kind === "folder",
+                    }),
+                  )
+                }
+                testID={`shared-grant-entry-${entry.path}`}
+              />
+            ))}
+          </ListGroup>
         )}
       </View>
     </ScrollView>
@@ -238,18 +230,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingBottom: space.x3 },
     column: { width: "100%", maxWidth: 760, alignSelf: "center", gap: space.x1 },
     crumb: { paddingHorizontal: 2 },
-    back: {
-      width: 36,
-      height: 36,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-    },
     grow: { flex: 1, minWidth: 0, color: colors.text },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingVertical: space.x2, paddingHorizontal: space.x2 },
-    rowHover: { backgroundColor: colors.surface3 },
     message: { padding: space.x4, gap: space.x2, maxWidth: 560 },
   });

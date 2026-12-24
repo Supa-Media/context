@@ -13,8 +13,9 @@ import { newestAt } from "./convert";
  *   each tick skips the request; `poke` asks at once on the way back.
  * - **`since` is the newest event held**, so each answer carries only what is
  *   new (`at` is strictly increasing per workspace).
- * - **Each workspace has its own grant**, minted for it alone and renewed a
- *   minute before it runs out.
+ * - **Each workspace has its own grant**, the one the whole console shares
+ *   (`hooks/useMapGateway.ts`), asked for at every poll: the holder answers
+ *   with the one it has, and with a new one a minute before it runs out.
  *
  * Plain functions with the clock, timers, fetch and the mint injected, so the
  * pause and the cursor are tested without a browser.
@@ -48,7 +49,6 @@ export function createActivityPoller(workspaceId: string, deps: PollerDeps, poll
   let stopped = true;
   let inFlight = false;
   let timer: unknown = null;
-  let grant: Grant | null = null;
   let since: number | null = null;
 
   const schedule = () => {
@@ -65,7 +65,7 @@ export function createActivityPoller(workspaceId: string, deps: PollerDeps, poll
     inFlight = true;
     let restore: (() => void) | null = null;
     try {
-      if (grant === null || grant.expiresAt - deps.now() < 60_000) grant = await deps.mint(workspaceId);
+      const grant = await deps.mint(workspaceId);
       const next = takeAnnouncement(workspaceId, since);
       restore = next.restore;
       const body = await deps.fetchJson(`${deps.origin}/agent-activity${next.query}`, grant.accessToken);

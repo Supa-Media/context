@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Grow, Row } from "../../design/components/Card";
 import { CopyField } from "../../design/components/CopyField";
 import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { SETUP_AGENTS, type SetupAgent } from "../../agentSetup/guides";
+import { logoFor } from "../settings/rows/appLogos";
+import { RowButton, RowButtons, RowControls, RowDetail, RowNote, SettingsRow } from "../settings/rows/SettingsRow";
 import { openProviderLink } from "./open";
 import {
   CLIENT_PROVIDERS,
@@ -44,12 +43,11 @@ const AFTER_SENTENCE =
  * person actually arrived with: which of these am I already connected to, and
  * where do I press for the one I am not.
  *
- * ## The name is the mark
+ * ## The mark is the app's own
  *
- * There is no logo column. Nine third-party marks would be nine assets to ship,
- * keep current and hold a licence for — and the fallback, a monogram, is worse
- * than nothing here: five of the nine clients begin with C, so the tile
- * distinguishes nothing while taking the position the eye lands on first.
+ * The apps whose mark we carry (`rows/appLogos.ts`) wear it, as every settings
+ * row does (the settings board, 2026-12-22); the rest get the plain drawn icon
+ * and never a monogram: five of the nine clients begin with C.
  *
  * ## Connected is a heuristic, and it degrades in the right direction
  *
@@ -99,16 +97,11 @@ export function ConnectClients({
   /** Opens the full screen setup for Claude or ChatGPT. See above. */
   onConnectAgent?: (agent: SetupAgent) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [panel, setPanel] = useState<Panel>(null);
   const counts = connectedCountsByProvider(clients);
 
   return (
     <View>
-      <Text variant="eyebrow" style={styles.eyebrow}>
-        Pick your app
-      </Text>
-
       {CLIENT_PROVIDERS.map((provider) => (
         <ProviderRow
           key={provider.id}
@@ -158,84 +151,53 @@ function ProviderRow({
   const styles = useThemedStyles(makeStyles);
   const link = provider.link(endpoint);
   const fields = provider.fields(endpoint);
-  // The label carries the state, so the button reads as what pressing it does
-  // rather than as an offer to do something already done.
-  const actionLabel = connected ? "Connect another" : link.label;
+  const logo = logoFor(provider.name);
 
   return (
     <View testID={`provider-${provider.id}`}>
-      <Row divided style={styles.head}>
-        <Grow style={styles.grow}>
-          <Text variant="rowTitle">{provider.name}</Text>
-        </Grow>
-
-        {connected ? (
-          <Text
-            variant="mini"
-            style={styles.connected}
-            testID={`provider-${provider.id}-connected`}
-          >
-            {connected > 1 ? `✓ ${connected} connected` : "✓ Connected"}
-          </Text>
-        ) : null}
-
-        <View style={styles.actions}>
-          {provider.hook ? (
-            <Button
-              label={panel === "hook" ? "Hide" : "Plugin"}
-              accessibilityLabel={
-                panel === "hook"
-                  ? `Hide how to save ${provider.name} sessions automatically`
-                  : `Show how to save ${provider.name} sessions automatically`
-              }
-              onPress={() => onToggle("hook")}
-              testID={`provider-${provider.id}-hook-toggle`}
-            />
-          ) : null}
-          {onGuide ? null : (
-          <Button
-            label={panel === "details" ? "Hide" : "Details"}
-            accessibilityLabel={
-              panel === "details"
-                ? `Hide how to connect ${provider.name}`
-                : `Show how to connect ${provider.name}`
-            }
-            onPress={() => onToggle("details")}
-            testID={`provider-${provider.id}-toggle`}
-          />
-          )}
-          {onGuide ? (
-            <Button
-              label={connected ? "Connect another" : `Connect ${provider.name}`}
-              accessibilityLabel={`${connected ? "Connect another" : "Connect"} ${provider.name}, step by step`}
-              onPress={onGuide}
-              testID={`provider-${provider.id}-open`}
-            />
-          ) : (
-            <Button
-              label={actionLabel}
-              accessibilityLabel={
-                connected
-                  ? `Connect another ${provider.name} — opens ${provider.name}`
-                  : `${link.label} — opens ${provider.name}`
-              }
-              onPress={() => openProviderLink(link.href)}
-              testID={`provider-${provider.id}-open`}
-              trailing={
-                <Text variant="mini" style={styles.arrow} aria-hidden>
-                  ↗
-                </Text>
-              }
-            />
-          )}
-        </View>
-      </Row>
+      <SettingsRow
+        {...(logo === undefined ? { icon: "grid" as const } : { logo })}
+        title={provider.name}
+        value={connected ? (connected > 1 ? `${connected} connected` : "Connected") : null}
+        valueTestID={`provider-${provider.id}-connected`}
+        control={
+          <RowControls>
+            {provider.hook ? (
+              <RowButton
+                label={panel === "hook" ? "Close" : "Plugin"}
+                expanded={panel === "hook"}
+                accessibilityLabel={
+                  panel === "hook"
+                    ? `Hide how to save ${provider.name} sessions automatically`
+                    : `Show how to save ${provider.name} sessions automatically`
+                }
+                onPress={() => onToggle("hook")}
+                testID={`provider-${provider.id}-hook-toggle`}
+              />
+            ) : null}
+            {onGuide ? (
+              <RowButton
+                label="Connect"
+                accessibilityLabel={`${connected ? "Connect another" : "Connect"} ${provider.name}, step by step`}
+                onPress={onGuide}
+                testID={`provider-${provider.id}-open`}
+              />
+            ) : (
+              <RowButton
+                label={panel === "details" ? "Close" : "Connect"}
+                expanded={panel === "details"}
+                accessibilityLabel={panel === "details" ? `Hide how to connect ${provider.name}` : `Show how to connect ${provider.name}`}
+                onPress={() => onToggle("details")}
+                testID={`provider-${provider.id}-toggle`}
+              />
+            )}
+          </RowControls>
+        }
+      />
 
       {panel === "hook" && provider.hook ? (
-        <View style={styles.details} testID={`provider-${provider.id}-hook`}>
-          <Text variant="rowSub" style={styles.note}>
-            {provider.hook.note}
-          </Text>
+        <RowDetail testID={`provider-${provider.id}-hook`}>
+          <RowNote>{provider.hook.note}</RowNote>
           <Text variant="foot" style={styles.caption}>
             Run this in your terminal.
           </Text>
@@ -247,19 +209,17 @@ function ProviderRow({
               testID={`provider-${provider.id}-hook-command`}
             />
           </View>
-        </View>
+        </RowDetail>
       ) : null}
 
       {panel === "details" && !onGuide ? (
-        <View style={styles.details} testID={`provider-${provider.id}-details`}>
+        <RowDetail testID={`provider-${provider.id}-details`}>
           {/*
             The caveat that used to sit on the row. It is the only place a plan
             requirement or an admin switch is written, so it leads the panel
             rather than trailing the fields somebody has already pasted.
           */}
-          <Text variant="rowSub" style={styles.note}>
-            {provider.note}
-          </Text>
+          <RowNote>{provider.note}</RowNote>
 
           <Text variant="foot" style={styles.caption}>
             {fieldsCaption(provider, link.kind)}
@@ -301,31 +261,25 @@ function ProviderRow({
             </Text>
           </View>
 
-          <Text variant="foot" style={styles.after}>
-            {AFTER_SENTENCE}
-          </Text>
-        </View>
+          <RowNote>{AFTER_SENTENCE}</RowNote>
+          <RowButtons>
+            <RowButton
+              label={`Open ${provider.name}`}
+              accessibilityLabel={
+                connected ? `Connect another ${provider.name}, opens ${provider.name}` : `${link.label}, opens ${provider.name}`
+              }
+              onPress={() => openProviderLink(link.href)}
+              testID={`provider-${provider.id}-open`}
+            />
+          </RowButtons>
+        </RowDetail>
       ) : null}
     </View>
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  eyebrow: { marginBottom: 2 },
-  /*
-   * The buttons drop under the name on a narrow screen rather than crushing
-   * it. With the caveat gone the row is short, so the floor can be far lower
-   * than it was — a name and a tick need nothing like 230px.
-   */
-  head: { flexWrap: "wrap", alignItems: "center", gap: 10 },
-  grow: { minWidth: 96 },
-  connected: { color: colors.text2 },
-  actions: { flexDirection: "row", alignItems: "center", gap: 9 },
-  note: { lineHeight: leading(12.5, 1.55) },
-  arrow: { color: colors.text2 },
-  details: { paddingBottom: 14, paddingTop: 2, gap: 11 },
   caption: { color: colors.text2 },
   field: { gap: 6 },
   optional: { color: colors.muted },
-  after: { lineHeight: leading(12.5, 1.55) },
 });

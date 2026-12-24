@@ -132,9 +132,9 @@ describe("closed, the card is one line", () => {
     return container;
   }
 
-  test("a copy first, Delete… its only action, and Delete… opens the rest", () => {
+  test("Delete is its only action, and it opens the rest", () => {
     const container = render(deletable);
-    expect(container.textContent ?? "").toContain("Download a copy first. This can't be undone.");
+    expect(container.textContent ?? "").toContain("Delete workspaceCan't be undone");
     // S-B7: Download everything is its own row above the group, never this group's action.
     expect(container.querySelector('[data-testid="workspace-download-all"]')).toBeNull();
     expect(container.textContent ?? "").not.toContain("Download everything");
@@ -142,7 +142,7 @@ describe("closed, the card is one line", () => {
     expect(container.querySelector('[data-testid="delete-workspace"]')).toBeNull();
     act(() => (container.querySelector('[data-testid="delete-workspace-open"]') as HTMLElement).click());
     expect(container.querySelector('[data-testid="delete-workspace-confirm"]')).not.toBeNull();
-    expect(container.textContent ?? "").toContain("Removes it for all 3 people.");
+    expect(container.textContent ?? "").toContain("Removes it for all 3 people");
   });
 
   test("refused, the group says why and offers no button at all", () => {
@@ -151,12 +151,11 @@ describe("closed, the card is one line", () => {
     expect(container.querySelectorAll('[role="button"], button')).toHaveLength(0);
   });
 
-  test("General draws Download everything as its own row, before the Delete group", () => {
+  test("the way to take a copy stays one press away: Storage and the home both have it", () => {
     const pane = readFileSync(join(__dirname, "../features/console/panes/SettingsPane.tsx"), "utf8");
-    const download = pane.indexOf('testID="workspace-download-all"');
-    const deleteGroup = pane.indexOf("Delete workspace\n");
-    expect(download).toBeGreaterThan(-1);
-    expect(deleteGroup).toBeGreaterThan(download);
+    const home = readFileSync(join(__dirname, "../features/console/settings/home/SettingsHome.tsx"), "utf8");
+    expect(pane).toContain('testID="storage-download-all"');
+    expect(home).toContain('testID="settings-download"');
   });
 });
 

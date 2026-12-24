@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
  * does not supply, and that is exactly the gap `docs/decisions/app-and-console.md`
  * names: *"a control nobody mounts passes every test of itself"*. The console
  * layout is what passes `activity` to the column, and nothing in jsdom
- * exercises that — delete the prop from `app/(app)/console/_layout.tsx` and
+ * exercises that — delete the prop from `app/(app)/(workspace)/_layout.tsx` and
  * every unit test stays green.
  *
  * So this opens the console the visual fixture draws, at a pointer width,

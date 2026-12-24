@@ -112,7 +112,7 @@ import { rememberView, rememberedView } from "./viewMemory";
 import { PublishWebsite, isWebsiteFolder } from "../../website/PublishWebsite";
 import { PanelBeside } from "./panel/PanelBeside";
 import { AREA_PANEL_WIDTH, peekLayout } from "./panel/panelModel";
-import { noteColumnWidth } from "../../../app/frame";
+import { pageColumnWidth } from "../../../app/frame";
 import { useOfferPageSide } from "../../aside/pageSide";
 
 import { TaskPanel } from "./panel/TaskPanel";
@@ -125,7 +125,7 @@ import { parkedOnBoard } from "./boardLayout";
 import { useFolderTasks } from "./tasks/useFolderTasks";
 import { planNewTask } from "./tasks/taskWrites";
 import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard, type BoardLoop } from "./projects/boardHead";
-import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { SideScroll } from "../../../design/components/SideScroll";
 import { Button } from "../../../design/components/Button";
 
@@ -268,7 +268,8 @@ export function FolderPage({
   const items = derived.items;
   // Instant pages A4 (SUPA-272): hold until each row's lifecycle and the outside projects are in, so rows land once.
   const instantPages = useFlagOrDefaultWhereConnected(INSTANT_PAGES_FLAG);
-  const holdingDetails = useDetailsHold(folder, instantPages, derived.known && outside.known);
+  // Before its notes are in, a Projects List has no rows to wait for: that is not every row being known.
+  const holdingDetails = useDetailsHold(folder, instantPages, (!projectsList || notes !== null) && derived.known && outside.known);
   // The List draws the listing in the tree's order: with the redesign on, it is told the priorities to put first.
   const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
   const ranksSaid = ranks === null ? null : ranksKey(ranks);
@@ -477,6 +478,19 @@ export function FolderPage({
   // Until the notes can say which group each item is in (and which rows hold a project id on the ranked Projects List),
   // hold the place rather than drawing an empty "0 active / P0 · 0" list or cards under No status.
   const waiting = (boardLike || ranked) && (!loaded.settled || holdingDetails);
+  // A read that never completed, after every retry: said, with a way to try again, never drawn as an empty list (SUPA-312).
+  const couldNotLoad =
+    (boardLike || ranked) && loaded.failed && !loaded.settled ? (
+      <View style={styles.waiting} testID="folder-load-failed">
+        <Text variant="meta" style={styles.aside}>
+          {tracks ? "Couldn’t load projects." : "Couldn’t load this list."}
+        </Text>
+        <TextLink label="Try again" onPress={loaded.retry} testID="folder-load-retry" style={{ minHeight: 44 }} />
+      </View>
+    ) : null;
+  // The Board's header details come from the folder listing, which can still be present after its read fails.
+  // Do not show those counts or activity controls beside the error as if they described a successful read.
+  const boardReadFailed = boardLike && couldNotLoad !== null;
   // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
   // writes it), named "Untitled project" in its first To do, and opened so the person can name it.
   const projectControls = tasks.controls;
@@ -645,7 +659,7 @@ export function FolderPage({
       : taskPanel;
 
   // With a row open beside the ranked List, the List moves left to make room (`peekLayout`): the head moves with it, so the title stays over the list.
-  const rankedPeek = rankedWide !== null && beside !== null ? peekLayout(pageWidth > 0 ? pageWidth : screen.width, noteColumnWidth, true, rankedMain, RANKED_PANEL_WIDTH, true) : null;
+  const rankedPeek = rankedWide !== null && beside !== null ? peekLayout(pageWidth > 0 ? pageWidth : screen.width, pageColumnWidth, true, rankedMain, RANKED_PANEL_WIDTH, true) : null;
   const headShift = rankedPeek === null ? 0 : rankedPeek.marginLeft;
   // A phone's ranked List with a row open is the row's page alone: the head and the switch give way to it (the mock's "full screen with back").
   const phonePanelOpen = listPanel !== null;
@@ -707,7 +721,7 @@ export function FolderPage({
           </>
         }
       >
-        {summary !== null && (isProject || offersStatus) ? (
+        {!boardReadFailed && summary !== null && (isProject || offersStatus) ? (
           <PropertyLine
             summary={summary}
             compact={compact}
@@ -721,7 +735,7 @@ export function FolderPage({
         ) : null}
         {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way,
             and on its Board and Lanes too, so the three views share one head (A-P16, UI audit 2026-12-07). */}
-        {ranked || (drawsRedesign && tracks) ? null : (
+        {boardReadFailed || ranked || (drawsRedesign && tracks) ? null : (
           <AboutBlock
           path={about}
           title={summary?.heading ?? fallbackTitle}
@@ -734,11 +748,11 @@ export function FolderPage({
           hint={summary !== null && summary.target === about ? summary.lede : null}
           />
         )}
-        {drawsRedesign && boardLike ? (
+        {!boardReadFailed && drawsRedesign && boardLike ? (
           // One row that scrolls sideways on a phone instead of wrapping "Done" onto a line of its own (the UI/UX guide, call 4 A).
           <SideScroll style={styles.loopsScroll} contentContainerStyle={styles.loops} room={0} testID="projects-loops">
             {BOARD_LOOPS.map(({ loop: each, label }) => (
-              <LoopChoice
+              <SwipeChoice
                 key={each}
                 label={label}
                 on={each === boardLoop}
@@ -749,7 +763,7 @@ export function FolderPage({
             ))}
           </SideScroll>
         ) : null}
-        {isProject || ranked ? null : rule}
+        {boardReadFailed || isProject || ranked ? null : rule}
       </FolderHead>
       </View>
       )}
@@ -793,7 +807,7 @@ export function FolderPage({
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
-                waiting ? (
+                couldNotLoad ?? (waiting ? (
                   <View style={styles.waiting} accessibilityLabel="Loading" testID="projects-waiting" />
                 ) : (
                 <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
@@ -822,7 +836,7 @@ export function FolderPage({
                   />
                   </View>
                 </View>
-                )
+                ))
               ) : (
                 files
               )}
@@ -830,6 +844,8 @@ export function FolderPage({
           ) : (
             files
           )
+        ) : boardLike && couldNotLoad !== null ? (
+          couldNotLoad
         ) : waiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting" />
         ) : boardLike && items.length === 0 ? (
@@ -874,7 +890,8 @@ export function FolderPage({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     contents: { marginTop: space.x3 },
-    loopsScroll: { flexGrow: 0, marginTop: space.x2 },
+    // The choices carry 6 of their own room for the highlighter; the first word still starts on the title's line.
+    loopsScroll: { flexGrow: 0, marginTop: space.x2, marginLeft: -6 },
     loops: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     addBar: { flexDirection: "row", justifyContent: "flex-end", marginBottom: space.x2 },
     // Wider than the column it sits in, and centred on it, so it overflows both sides alike.

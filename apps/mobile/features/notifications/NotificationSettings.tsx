@@ -1,43 +1,55 @@
 import { useState } from "react";
-import { Linking, Platform, View } from "react-native";
-import { Button } from "../design/components/Button";
-import { TextLink } from "../design/components/TextLink";
-import { Text } from "../design/components/Text";
+import { Linking, Platform } from "react-native";
+import { RowButton, RowProblem, SettingsGroup, SettingsRow } from "../console/settings/rows/SettingsRow";
 import { enableNotifications } from "./device";
 import type { RegistrationState } from "./register";
+
+/** What each state reads as on the row. */
+const SAYS: Record<RegistrationState | "idle" | "working", string | null> = {
+  idle: null,
+  working: "Turning on",
+  registered: "On for this device",
+  denied: "Off in system settings",
+  failed: "Didn't finish. Try again.",
+};
 
 /** Optional device registration. No marketing consent or delivery subscription. */
 export function NotificationSettings() {
   const [state, setState] = useState<RegistrationState | "idle" | "working">("idle");
   const [settingsFailed, setSettingsFailed] = useState(false);
   if (Platform.OS !== "ios") return null;
+  const system = state === "denied" || state === "registered";
   return (
-    <View>
-      <Text variant="rowTitle">Notifications</Text>
-      <Text variant="rowSub">
-        Allow notifications on this device. You can keep using Context without them
-        and change this permission in system settings at any time.
-      </Text>
-      <View>
-        <Button
-          label={state === "working" ? "Registering…" : "Enable notifications"}
-          disabled={state === "working"}
-          onPress={() => {
-            if (state === "working") return;
-            setState("working");
-            void enableNotifications().then(setState);
-          }}
-          testID="notifications-enable"
-        />
-        <TextLink label="System settings" onPress={() => {
-          setSettingsFailed(false);
-          void Linking.openSettings().catch(() => setSettingsFailed(true));
-        }} />
-      </View>
-      {state === "registered" ? <Text variant="foot" role="status">This device is registered for notifications.</Text> : null}
-      {state === "denied" ? <Text variant="foot" role="status">Notifications are off. You can allow them in system settings.</Text> : null}
-      {state === "failed" ? <Text variant="foot" role="status">Registration did not finish. Check your connection and try again on a physical device.</Text> : null}
-      {settingsFailed ? <Text variant="foot" role="status">Open Settings on your device and select Context.</Text> : null}
-    </View>
+    <SettingsGroup title="Notifications">
+      <SettingsRow
+        icon="bell"
+        title="Notifications"
+        value={SAYS[state]}
+        control={
+          system ? (
+            <RowButton
+              label="Settings"
+              accessibilityLabel="Open system settings"
+              onPress={() => {
+                setSettingsFailed(false);
+                void Linking.openSettings().catch(() => setSettingsFailed(true));
+              }}
+            />
+          ) : (
+            <RowButton
+              label="Turn on"
+              accessibilityLabel="Turn on notifications"
+              disabled={state === "working"}
+              onPress={() => {
+                setState("working");
+                void enableNotifications().then(setState);
+              }}
+              testID="notifications-enable"
+            />
+          )
+        }
+      />
+      {settingsFailed ? <RowProblem>Open Settings on your device and select Context.</RowProblem> : null}
+    </SettingsGroup>
   );
 }

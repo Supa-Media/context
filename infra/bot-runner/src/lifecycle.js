@@ -6,8 +6,8 @@ const reasons = {
   authenticate: ["checking", "configured", "profile_ready", "denied", "auth_failed"],
   prepareEnvironment: ["preparing", "prepared", "repo_failed", "setup_failed", "setup_timeout", "missing_marker", "idle", "inbox_failed", "timeout", "stopped"],
   execute: ["launching", "launch_failed", "running", "completed", "cli_error", "timeout", "stopped", "idle", "inbox_failed", "missing_marker"],
-  cleanCredentials: ["sweeping", "clean", "secret_check", "sweep_failed", "unsupported", "reset", "timeout", "stopped"],
-  keepWorkspace: ["saving", "saved", "snapshot_failed", "cleanup_failed", "unsupported", "reset", "timeout", "stopped"],
+  cleanCredentials: ["sweeping", "clean", "secret_check", "sweep_failed", "unsupported", "reset", "old_image", "timeout", "stopped"],
+  keepWorkspace: ["saving", "saved", "snapshot_failed", "cleanup_failed", "unsupported", "reset", "old_image", "timeout", "stopped"],
 };
 
 export function lifecycle(log, harness = "claude-code") {

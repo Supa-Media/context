@@ -80,12 +80,12 @@ export function PlacePicker({
     <>
       {cancelInRow ? null : (
         <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={styles.back}>
-          {backLabel === "Back" ? <Icon name="chevronLeft" size={18} color={colors.accent} /> : null}
+          {backLabel === "Back" ? <Icon name="chevronLeft" size={18} /> : null}
           <Text style={styles.backLabel}>{backLabel}</Text>
         </Pressable>
       )}
       <View style={styles.find}>
-        <Icon name="search" size={16} color={colors.muted} />
+        <Icon name="search" size={16} />
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -114,7 +114,7 @@ export function PlacePicker({
                 style={[styles.rowPick, { paddingLeft: space.x3 + row.depth * 20 }]}
                 testID="place-row"
               >
-                <Icon name="folder" size={20} color={on ? colors.accentText : colors.text2} />
+                <Icon name="folder" size={20} />
                 <View style={styles.rowText}>
                   <Text style={[styles.rowLabel, on && styles.rowLabelOn]} numberOfLines={1}>
                     {row.label}
@@ -125,7 +125,7 @@ export function PlacePicker({
                     </Text>
                   )}
                 </View>
-                {on ? <Icon name="check" size={18} color={colors.accentText} /> : null}
+                {on ? <Icon name="check" size={18} /> : null}
               </Pressable>
               {row.opens ? (
                 <Pressable
@@ -134,7 +134,7 @@ export function PlacePicker({
                   onPress={() => toggle(row.path)}
                   style={styles.opener}
                 >
-                  <Icon name={row.open ? "chevronDown" : "chevronRight"} size={16} color={colors.muted} />
+                  <Icon name={row.open ? "chevronDown" : "chevronRight"} size={16} />
                 </Pressable>
               ) : null}
             </View>

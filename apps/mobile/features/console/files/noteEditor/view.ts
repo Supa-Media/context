@@ -1,6 +1,7 @@
 import type { LineState } from "../lineState";
 import type { HeldLink } from "../linkHold";
-import type { ScrollView } from "react-native";
+import type { RefObject } from "react";
+import type { ScrollView, View } from "react-native";
 import type { useSurfacePadding } from "../../../app/Screen";
 import type { VoiceHost } from "../../../voice/VoiceHost";
 import type { DurableCollaboration } from "../../collaboration/durable";
@@ -25,6 +26,8 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   activityEditable: boolean;
   styles: NoteEditorStyles;
   editable: boolean;
+  /** Editable once the shared document arrives, and drawn that way already. */
+  typingSoon: boolean;
   passphraseLocked: boolean;
   drawing: boolean;
   /** A `.csv` note drawn as a sheet (`SheetView`) rather than as text. */
@@ -43,13 +46,14 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   setDictateAsked: (at: number | null) => void;
   docWidth: number;
   setDocWidth: (width: number) => void;
+  /** The document column itself, read before the first paint on the web (`useDocWidth`). */
+  docRef: RefObject<View | null>;
   /** Where the web editor's property chips are drawn; null on native. */
   chipHost: HTMLElement | null;
   /** Where the web editor draws the Ask Tex starter's button (`starterAskSlot.ts`); null on native. */
   askHost: HTMLElement | null;
   /** Bumped to open the Properties card on its Add row. */
   addAsked: number;
-  setAddAsked: (asked: number) => void;
   controls: { current: EditorControls | null };
   /** The line under a new note's "Title" (`untitledTitle.ts`), or null. */
   titleHint: string | null;

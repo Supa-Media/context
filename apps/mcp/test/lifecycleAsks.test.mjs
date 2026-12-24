@@ -131,7 +131,7 @@ test("a person reaches their delegate seat, the line saying for whom", { skip },
   assert.equal(inbox.check("billy").length, 1, "a person named by their aka reaches their delegate too");
   const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
   const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 2 * 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
-  assert.match(text, /lifecycle step "Work assigned" \(assign\) of inbox-steps: approve for Ada \(you are their delegate\), waiting 4h, due Wed Dec 9 10:00 AM ET: projects\/inbox-steps\/lifecycle.csv/);
+  assert.match(text, /lifecycle step "Work assigned" \(assign\) of inbox-steps: approve for Ada \(you are their executive assistant\), waiting 4h, due Wed Dec 9 10:00 AM ET: projects\/inbox-steps\/lifecycle.csv/);
   assert.match(text, /only with their own words/);
 });
 
@@ -296,3 +296,31 @@ test("a parked row doesn't pin anyone; a waiting row still does", { skip }, () =
   assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1, "unparked, it pins again");
 });
 
+
+test("a step waiting on a person whose assistant is Tex is an ask on them, flagged as reaching nobody no more, and clears as the sheet moves", { skip }, () => {
+  const { sql, inbox, watch, save, properties } = world();
+  properties.set("areas/people/ada.md", { kind: "person", delegate: "Tex" });
+  const open = () => sql.exec("SELECT thread, owed_by, due_at FROM ws_obligations WHERE receipt IS NULL ORDER BY thread").toArray().map((row) => ({ ...row }));
+  const step = "assign,Work assigned,blocking,Steve Jobs,Ada,2026-12-09 9:00 AM ET,active,,,,";
+  save(sheet(step));
+  assert.deepEqual(open(), [{ thread: "lifecycle:assign", owed_by: "@ada", due_at: Date.parse("2026-12-09T14:00:00.000Z") }]);
+  assert.equal(inbox.check("grok-bot").length, 0);
+  assert.deepEqual(watch.unknown(), []);
+  save(sheet(step, ""));
+  assert.equal(open().length, 1, "saved again, still one");
+  save(sheet(`${step}Ada`));
+  assert.deepEqual(open(), []);
+});
+
+test("a project moved to archive/ with an open step leaves its owner's queue, by the sheet's save or by a sweep", { skip }, () => {
+  for (const how of ["save", "sweep"]) {
+    const { inbox, watch, save, sql } = world();
+    save(sheet("qa,QA,verification,Steve Jobs,,,failed,,,,"));
+    assert.equal(inbox.check("steve-jobs").length, 1, "the open step is in the queue");
+    const moved = "archive/inbox-steps/lifecycle.csv";
+    sql.exec("UPDATE ws_rows SET path = ? WHERE path = ?", moved, SHEET);
+    if (how === "save") watch.saved({ path: moved, text: sheet("qa,QA,verification,Steve Jobs,,,skipped,,,,") });
+    else assert.deepEqual(watch.stale(), [], "an archived sheet is not read again");
+    assert.equal(inbox.check("steve-jobs").length, 0, `${how}: the archived project's row is gone`);
+  }
+});

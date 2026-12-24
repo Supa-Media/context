@@ -322,7 +322,7 @@ describe("storage screens: shots", () => {
   test("02 Settings > Storage on an R2 bucket with a long bucket name", async () => {
     await board(
       "02-storage-r2-long-bucket",
-      () => createElement(SettingsPane, { data: consoleData(R2_BINDING), onClose: () => {} }),
+      () => createElement(SettingsPane, { data: consoleData(R2_BINDING), section: "storage" }),
       async () => {
         await press("storage-details-toggle");
       },
@@ -336,13 +336,12 @@ describe("storage screens: shots", () => {
   test("03 Settings > Storage on a retired provider, bucket chooser below", async () => {
     await board(
       "03-storage-retired-provider",
-      () => createElement(SettingsPane, { data: consoleData(RETIRED_BINDING), onClose: () => {} }),
+      () => createElement(SettingsPane, { data: consoleData(RETIRED_BINDING), section: "storage" }),
       nothing,
       () => {
         expect(byId("storage-unsupported")?.textContent).toContain("This storage isn't supported any more");
         expect(byId("choose-own-storage")).not.toBe(null);
         expect(byId("storage-rebind")).toBe(null);
-        expect(document.body.textContent).toContain("Not supported");
       },
     );
   }, 120_000);

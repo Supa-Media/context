@@ -180,6 +180,46 @@ test("unseen past 20 minutes escalates to the bot's principal's delegate, then d
   assert.deepEqual(w.states().heldBy("keeper", () => true), []);
 });
 
+/** The `ask_states_run` line one alarm turn logs at `at`. */
+function runLog(w, at) {
+  w.at(at);
+  const logged = [];
+  const log = console.log;
+  console.log = (line) => logged.push(String(line));
+  try {
+    w.routines.run();
+  } finally {
+    console.log = log;
+  }
+  return logged.map((line) => JSON.parse(line)).find((line) => line.event === "ask_states_run");
+}
+
+// SUPA-277 Live read: the run's log names each dead letter (bot, note id, thread, reason) and whether the ask was signed
+// with its own recipient's name, so a read can tell the sender bug (#1117) from a dark seat. Names and ids only.
+test("the run's log names each dead letter and flags one signed with its recipient's own name", { skip }, () => {
+  const w = world();
+  w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  // As the pre-#1117 lifecycle runner left it: the ask signed with its recipient's own name.
+  w.sql.exec("UPDATE ws_ask_states SET sender = 'Worker' WHERE bot = 'worker'");
+  const run = runLog(w, Date.parse(START) + LOOP_LIMIT_MS + DEAD_AFTER_MS);
+  assert.equal(run.dead, 1);
+  assert.equal(run.selfAddressed, 1);
+  assert.deepEqual(run.deadLetters, [{ bot: "worker", noteId: "m1", thread: w.row("worker").thread_key || null, reason: "unseen", self: true }]);
+  assert.ok(!JSON.stringify(run).includes("Anything?"), "never the ask's words");
+});
+
+test("a dead letter from another sender is not flagged self-addressed", { skip }, () => {
+  const w = world();
+  w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  const run = runLog(w, Date.parse(START) + LOOP_LIMIT_MS + DEAD_AFTER_MS);
+  assert.equal(run.selfAddressed, 0);
+  assert.deepEqual(run.deadLetters.map(({ bot, self }) => ({ bot, self })), [{ bot: "worker", self: false }]);
+});
+
 test("an ack marks it seen and closes its unseen escalation; past due with no answer it escalates again", { skip }, () => {
   const w = world();
   const asked = w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything by 6 PM?", topic: "check" });

@@ -5,13 +5,14 @@ import { Text } from "../../../design/components/Text";
 import { noteHeading, noteHeadingSource } from "../frontmatter";
 import { NameField } from "../NameField";
 import { noteGutterFor } from "../../../app/frame";
-import { pointerType } from "../../../design/tokens";
+import { pointerType, touchType } from "../../../design/tokens";
 import { EncryptedNotice, ManifestNotice } from "./notices";
+import { isManifestReadOnly } from "../editor";
 import { noteDocument } from "./document";
 import { layout } from "../../../design/tokens";
 import { RecentRunsSection } from "../../routines/RecentRuns";
 import type { NoteView } from "./view";
-import { InTrashPill, RESTORE_BAR_ROOM, TrashedByline } from "./trashed";
+import { TrashedLine, restoreBarRoom } from "./trashed";
 
 /** How far the inline title's edit tint reaches past its text, each side. */
 const TITLE_INSET = 6;
@@ -44,7 +45,6 @@ export function noteFlow(view: NoteView) {
     activityList,
     docWidth,
     trashed,
-    commenter,
   } = view;
   /*
     THE NAME, AS A FIELD, WHERE THE NOTE HAS NO TITLE OF ITS OWN.
@@ -87,9 +87,9 @@ export function noteFlow(view: NoteView) {
       after a reload is read-only because it is trashed (`showTrashedInstead`),
       not because it is `privacy.md`, and the page itself says so.
     */}
-    {passphraseLocked ? null : state.encrypted ? <EncryptedNotice /> : state.readOnly && trashed === undefined ? <ManifestNotice /> : null}
-    {/* A phone has no path line, so "In trash" sits over the title (`trashed.tsx`). */}
-    {compact && trashed !== undefined ? <InTrashPill style={styles.trashedPill} /> : null}
+    {passphraseLocked ? null : state.encrypted ? <EncryptedNotice /> : isManifestReadOnly(state) && trashed === undefined ? <ManifestNotice /> : null}
+    {/* A phone has no path line, so the trash line sits over the title, unless it is pinned over Restore (`trashed.tsx`). */}
+    {compact && trashed !== undefined && !trashed.whileOpen ? <TrashedLine trashed={trashed} style={styles.trashedLine} /> : null}
 
     {/*
       The note's name, inside the note — Obsidian's inline title.
@@ -106,9 +106,10 @@ export function noteFlow(view: NoteView) {
       captured note's filename is a content hash, which is the case that
       argument exists for.
 
-      As text, compact only: a pointer layout's header line names the note.
-      As a field (`nameable` above), every density, because there it is how
-      the note is renamed, and Obsidian draws it under its path line too.
+      At every density: the bar over a note says only which folder it is in
+      (`NoteBar`), so the page is where its name is. As a field (`nameable`
+      above) where the file's name is all it has, because there it is how the
+      note is renamed.
 
       And `titled` only: when the name came from the body's own `# H1`, that
       heading is already on screen and drawing it here too shows one string
@@ -126,7 +127,7 @@ export function noteFlow(view: NoteView) {
       <NameField
         name={nameEdit!.name}
         onCommit={nameEdit!.onCommit}
-        fontSize={pointerType.title}
+        fontSize={touchType.noteTitle}
         style={styles.inlineTitle}
         label="Note name"
         testID="note-inline-title"
@@ -135,7 +136,7 @@ export function noteFlow(view: NoteView) {
       <NameField
         name={nameEdit!.name}
         onCommit={nameEdit!.onCommit}
-        fontSize={pointerType.title}
+        fontSize={pointerType.noteTitle}
         style={[
           styles.inlineTitlePointer,
           // The text starts at the note's first character; the edit tint
@@ -145,25 +146,16 @@ export function noteFlow(view: NoteView) {
         label="Note name"
         testID="note-inline-title"
       />
-    ) : compact && state.path !== null && titled ? (
+    ) : state.path !== null && titled && (compact || !(drawing || sheet || activityList || passphraseLocked)) ? (
       <Text
         role="heading"
         aria-level={1}
-        style={styles.inlineTitle}
+        style={compact ? styles.inlineTitle : [styles.inlineTitlePointer, { marginHorizontal: noteGutterFor(docWidth) }]}
         testID="note-inline-title"
       >
         {noteHeading(state.draft, state.path)}
       </Text>
     ) : null}
-
-    {/* Who moved it to the trash, and when: one quiet line, no box. */}
-    {trashed === undefined ? null : (
-      <TrashedByline
-        trashed={trashed}
-        viewer={commenter}
-        style={compact ? styles.trashedBylineCompact : [styles.trashedBylinePointer, { marginHorizontal: noteGutterFor(docWidth) }]}
-      />
-    )}
 
     {/*
       **A note you cannot edit is still a note.**
@@ -194,9 +186,9 @@ export function noteFlow(view: NoteView) {
     {/* No "Tex in this note" log under the body: Tex's answers live in their threads, and the note stays clean (Dev2, 2026-11-21 roast). */}
 
     {/* A routine's recent runs, after the note's last line on a phone (`routines/RecentRuns.tsx`). */}
-    {compact ? <RecentRunsSection where="below" gutter={layout.readingMargin} /> : null}
+    {compact ? <RecentRunsSection where="below" gutter={layout.noteMargin} /> : null}
     {/* Room for the phone's Restore, so the last line scrolls out from under it. */}
-    {compact && trashed !== undefined ? <View style={{ height: RESTORE_BAR_ROOM }} /> : null}
+    {compact && trashed !== undefined ? <View style={{ height: restoreBarRoom(trashed) }} /> : null}
 
     <Reveal open={state.status === "conflict"}>
     {state.status === "conflict" ? (

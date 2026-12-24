@@ -1,3 +1,4 @@
+import { shareCardName } from "../../functions/lib/cardArt";
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
 import {
@@ -311,6 +312,7 @@ describe("the readable link's preview", () => {
       title: "Overview",
       children: [],
       cardToken: token,
+      card: shareCardName({}, "Overview"),
     });
   });
 
@@ -433,7 +435,7 @@ describe("the readable link's preview", () => {
     await teamLink(t, ownerId, workspaceId);
 
     const answer = await preview(t, "owner-workspace", NOTE);
-    expect(Object.keys(answer).sort()).toEqual(["cardToken", "children", "title"]);
+    expect(Object.keys(answer).sort()).toEqual(["card", "cardToken", "children", "title"]);
     // A note has no children, and nothing had to read a bucket to say so.
     expect(answer.children).toEqual([]);
     expect(JSON.stringify(answer)).not.toContain("owner@example.invalid");
