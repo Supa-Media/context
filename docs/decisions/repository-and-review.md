@@ -455,3 +455,33 @@ lets a mis-edited `if:` go green; requiring only the job checks brings the
 skip-passes hole back. `scripts/ci-required-gate.test.mjs` fails on the first
 two.
 
+## Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
+
+Decided by the owner (Seyi, 2026-12-23) as a one-week trial for changes made by bots, because every internal change
+needed a brief and two approvals whatever its size. The lane comes from what a change touches, not from an opinion:
+
+1. People see it (a screen).
+2. It guards something: sign-in, tokens, who can see what, secrets, the control plane, the deploy scripts.
+3. It can't be undone: it deletes or rewrites stored data, or changes how data is stored.
+4. It costs something: a spend, a vendor, a key, a dependency.
+5. It changes a rule: a decision note, the agent instructions, a policy, the Tex contract, a new action, setting or
+   route.
+6. It changes how Tex behaves.
+7. It is big: more than 300 changed lines outside tests.
+8. It has no proof: a code change with no test that fails without it.
+
+- **S** trips nothing: no brief, no approval, merged on green checks. **M** trips only 7 or 8: a half-page brief and
+  one approval, with 30 minutes to answer. **L** trips any of 1 to 6: the rules that already applied.
+- **`scripts/pr-size.mjs`, in Fast repository guards,** works the lane out from the diff and fails only when the
+  description's `Size:` line names a faster one. A missing line passes and prints the lane, so no pull request already
+  open turns red. The paths behind items 2 to 6 are in `scripts/pr-size-paths.json`, which is itself on the list.
+- **What the script cannot see is still on the list.** It reads paths, so an item that trips only in what the code
+  does is the builder's to declare. Item 8 only checks that a test file changed.
+- **Anyone can pick a slower lane.** Only Seyi or Sayo can move a change to a faster one, with a link to their words
+  in the line.
+- **The list starts strict.** Run over the bots' merges of Dec 22 and 23, it put about one in five in the small lane.
+  A spot check that finds a wrong S adds its kind of file.
+- The check stops by itself after Dec 30. If the trial is not extended, delete the script, its list and this section.
+
+`node scripts/pr-size.mjs --self-test` fails when a guarded path stops tripping, a faster lane passes, or the trial
+does not end. Loosening the list to make a pull request small removes the only review it would have had.
