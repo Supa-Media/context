@@ -45,7 +45,7 @@ function applyAccess(store, set, rulesByAudience, { now = Date.now(), readAt = 0
   const parity = store.access.check(set, rulesByAudience ?? {}, now, { asSent: true });
   store.access.recordParity(parity, now);
   const wanted = catchUpPush(store, parity, readAt, now);
-  trashCovers(store.sql).settle();
+  if (store.sql) trashCovers(store.sql).settle();
   if (!wanted) store.mirror?.pushSettled?.();
   const asks = wanted && workspaceId !== null && store.mirror?.askPush?.(workspaceId, set.version, now) === true;
   return { ...kept, parity, ...(asks ? { asks } : {}) };
