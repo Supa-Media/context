@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
+import type { FirstDayConnection } from "../functions/lib/firstDayConnections";
 import { newPhoneAccount } from "../functions/phoneSignIn";
 import { createUser, createWorkspace, seedGrant, setupTest, type TestConvex } from "./fixtures.helpers";
 
@@ -30,7 +31,7 @@ async function firstDay(t: TestConvex, now: number) {
   vi.setSystemTime(now);
   // `since` is now: an account's first day is exported however little else the run asked for.
   const out = await t.query(internal.functions.usagePeople.exportRows, { since: now, at: now });
-  return new Map(out.firstDay.map((row) => [row.userId, row]));
+  return new Map<string, FirstDayConnection>(out.firstDay.map((row: FirstDayConnection) => [row.userId, row]));
 }
 
 describe("a new account's first AI connection", () => {
@@ -79,7 +80,7 @@ describe("a new account's first AI connection", () => {
     const fake = await t.run(async (ctx) => await newPhoneAccount(ctx, "+12125550177"));
     vi.setSystemTime(START + DAY);
     const out = await t.query(internal.functions.usagePeople.exportRows, { since: START, at: START + DAY });
-    expect(out.firstDay.map((row) => row.userId)).toEqual([staff]);
+    expect(out.firstDay.map((row: FirstDayConnection) => row.userId)).toEqual([staff]);
     expect(out.testPeople).toEqual([fake]);
     expect(out.staffPeople).toContain(staff);
   });
