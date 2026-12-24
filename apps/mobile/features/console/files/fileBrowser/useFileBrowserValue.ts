@@ -53,6 +53,7 @@ type FileBrowserValueDeps =
     | "renamed"
     | "notice"
     | "unreadable"
+    | "didntOpen"
     | "notFound"
     | "opening"
     | "say"
@@ -150,7 +151,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
     linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
-    moveMany, moveToContext, navigations, notice, unreadable, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
+    moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
     opening, paste, pending, readFormResponses, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
@@ -246,6 +247,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       answerOp,
       notice,
       unreadable,
+      didntOpen,
       notFound,
       dismissNotice,
       toasts,
@@ -365,6 +367,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       dismissContextMove,
       notice,
       unreadable,
+      didntOpen,
       notFound,
       mirrorStatus,
       offline.counts,
