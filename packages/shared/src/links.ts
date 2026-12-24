@@ -641,7 +641,8 @@ function nearestNamed(candidates: readonly string[], fromPath: string): string |
   return tied ? null : best;
 }
 
-function looseName(name: string): string {
+/** A name with case, spaces, underscores and hyphens set aside: two names equal here are one name to a link. */
+export function looseName(name: string): string {
   return name.trim().toLowerCase().replace(/[\s_-]+/g, "-");
 }
 

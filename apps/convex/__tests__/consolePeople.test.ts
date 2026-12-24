@@ -150,6 +150,7 @@ describe("accounts", () => {
       joinedAt: expect.any(Number),
       archived: false,
       test: false,
+      staff: false,
       from: "direct",
       invitedBy: null,
       workspaces: expect.any(Array),

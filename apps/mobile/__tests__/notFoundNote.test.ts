@@ -277,6 +277,23 @@ describe("the page", () => {
     expect(calls.ensured).toEqual([GROUP]);
   });
 
+  test("who may add notes is offered to make it, in the folder it names; nobody else is (SUPA-341)", () => {
+    page();
+    expect(byId("note-not-found-create")).toBeNull();
+    let made = 0;
+    page({ onCreate: () => (made += 1) });
+    const create = byId("note-not-found-create")!;
+    expect(create.getAttribute("aria-label")).toBe("Create last-7-days.page");
+    expect(document.body.textContent).toContain("In kite-willow-rocket");
+    act(() => create.click());
+    expect(made).toBe(1);
+  });
+
+  test("a note whose own folder is not there is not offered to be made", () => {
+    page({ path: "nowhere/budget.md", onCreate: () => {} });
+    expect(byId("note-not-found-create")).toBeNull();
+  });
+
   test("a phone has no Go back: its ‹ is already at the top", () => {
     page({ onBack: undefined });
     expect(byId("note-not-found-back")).toBeNull();

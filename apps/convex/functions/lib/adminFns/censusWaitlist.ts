@@ -57,6 +57,29 @@ export async function admittedWaitlist(ctx: QueryCtx) {
   return { page, byEmail };
 }
 
+/**
+ * The admitted rows less those of `accounts` (staff, when the Growth page leaves them out), by address or phone. Kept,
+ * they would read as people let in who never signed up.
+ */
+export function withoutAccounts(
+  admitted: Awaited<ReturnType<typeof admittedWaitlist>>,
+  accounts: readonly Pick<Doc<"users">, "email" | "phone">[],
+): Awaited<ReturnType<typeof admittedWaitlist>> {
+  const emails = new Set(accounts.flatMap((a) => (a.email === undefined ? [] : [normalizeEmail(a.email)])));
+  const phones = new Set(accounts.flatMap((a) => (a.phone === undefined ? [] : [a.phone])));
+  return {
+    page: {
+      rows: admitted.page.rows.filter(
+        (row) =>
+          !(row.email !== undefined && emails.has(normalizeEmail(row.email))) &&
+          !(row.phone !== undefined && phones.has(row.phone)),
+      ),
+      isFloor: admitted.page.isFloor,
+    },
+    byEmail: new Map([...admitted.byEmail].filter(([email]) => !emails.has(email))),
+  };
+}
+
 /** When this account's address was let in, or `null` when it never was. */
 export function letInAtFor(
   byEmail: ReadonlyMap<string, Doc<"waitlist">>,
