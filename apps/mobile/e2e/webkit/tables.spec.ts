@@ -40,6 +40,22 @@ async function openOrgChart(page: import("@playwright/test").Page): Promise<void
   await tapRow(page, "town-choir");
   await tapRow(page, "org-chart");
   await waitForNote(page, "Org chart");
+  await slidIn(page);
+}
+
+/**
+ * The note's page eases in for over a second, crawling at the end, so "the cell
+ * has not moved for a moment" can pass early. Wait for the slide itself to end:
+ * a click on a moving cell is retried by Playwright with a scroll first, and a
+ * caret landing just after a scroll is a swipe to the note
+ * (`SCROLL_GRACE_MS`), which refuses it.
+ */
+async function slidIn(page: import("@playwright/test").Page): Promise<void> {
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-testid="page-slide"]')].every(
+      (slide) => new DOMMatrix(getComputedStyle(slide).transform).m41 === 0,
+    ),
+  );
 }
 
 test.describe("a table already in the note", () => {
@@ -85,18 +101,29 @@ test.describe("a table already in the note", () => {
       report that as a blur, and on this surface the accessory bar is the only
       way back out of the keyboard.
 
-      The cell is pressed once the page has stopped sliding in. A click that
-      has to try again scrolls its target somewhere else first (Playwright
-      does, from the second try), and a caret that arrives within a quarter
-      second of a scroll is refused on purpose (`SCROLL_GRACE_MS`, the
-      reader's-swipe rule), so how long the slide ran decided this case.
+      Pressed on the glass, where the cell is: `tap` never scrolls first.
     */
-    const cell = page.locator('[data-lp-row="0"][data-lp-column="0"]');
-    await settledBox(cell);
-    await cell.click();
+    const box = await settledBox(page.locator('[data-lp-row="0"][data-lp-column="0"]'));
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.getByTestId("note-accessory")).toBeVisible();
   });
 
+  test("a caret that lands just after a scroll is let go, not left without its bar", async ({ page }) => {
+    const cell = page.locator('[data-lp-row="0"][data-lp-column="0"]');
+    await settledBox(cell);
+    // The reader's-swipe rule refuses this caret. Refusing it has to release
+    // the cell: a caret left there has the keyboard up and no way to close it.
+    await cell.evaluate(async (element) => {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="note-scroll"]')!;
+      await new Promise((done) => {
+        scroller.addEventListener("scroll", () => setTimeout(done, 0), { once: true });
+        scroller.scrollTop += scroller.scrollTop > 30 ? -30 : 30;
+      });
+      (element as HTMLElement).focus();
+    });
+    await expect(cell).not.toBeFocused();
+    await expect(page.getByTestId("note-accessory")).toHaveCount(0);
+  });
 });
 
 /**
