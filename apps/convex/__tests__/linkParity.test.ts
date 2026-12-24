@@ -174,7 +174,7 @@ describe("the shared link engine and the gateway's agree", () => {
         const written = shared.expressLink({ kind: "inline", target }, NOTE, destination);
         expect(gateway.expressLink({ kind: "inline", target }, NOTE, destination), destination).toBe(written);
         for (const engine of [shared, gateway]) {
-          const link = engine.parseLinks(`[x](${written})`)[0] as shared.Link;
+          const link = engine.parseLinks(`[x](${written})`)[0] as sharedLinks.Link;
           expect(engine.resolveLink(link, NOTE, engine.indexByName([destination])), written).toBe(destination);
           // Written again from what was written, it is not encoded twice.
           expect(engine.expressLink(link, NOTE, destination)).toBe(written);
@@ -202,7 +202,7 @@ describe("the shared link engine and the gateway's agree", () => {
       for (const engine of [shared, gateway]) {
         const answer = engine.rewriteLinks(written, { fromPath: at, toPath: at, renames, byName: engine.indexByName(before) });
         expect(answer).toEqual({ text: repaired, changed: 1 });
-        const link = engine.parseLinks(answer!.text)[0] as shared.Link;
+        const link = engine.parseLinks(answer!.text)[0] as sharedLinks.Link;
         expect(engine.resolveLink(link, at, engine.indexByName(after))).toBe(to);
       }
       const inbound = { relative: "rooted" as const, names: shared.indexByName(after) };
@@ -241,7 +241,7 @@ describe("the shared link engine and the gateway's agree", () => {
         fromPath: from, toPath: from, renames: new Map([["a/x.md", "x.md"]]), byName: engine.indexByName(["a/x.md", from, ...others]), names,
       });
       const text = answer?.text ?? written;
-      return { text, opens: engine.resolveLink(engine.parseLinks(text)[0] as shared.Link, from, names) };
+      return { text, opens: engine.resolveLink(engine.parseLinks(text)[0] as sharedLinks.Link, from, names) };
     };
     const cases: [why: string, written: string, others: string[], repaired: string, from?: string][] = [
       ["a nearer note has the name", "[[a/x]]", nearer, "[[/x]]"],
