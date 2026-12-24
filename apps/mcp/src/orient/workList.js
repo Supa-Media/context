@@ -226,6 +226,11 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
       return toolError("Work list changed or invalid workPage. Restart from the first page.");
     start = Number(token[2]);
   }
+  // How much of the list its run can start on, in counts only: a run that starts and finds nothing says why here.
+  if (managed && workPage == null) {
+    const count = (disposition) => tasks.filter((task) => task.disposition === disposition).length;
+    console.log(JSON.stringify({ event: "work_list", bot, total: tasks.length, actionable: count("actionable"), review: count("review"), waiting: count("waiting"), blocks: blocks.length }));
+  }
   const size = managed ? MANAGED_PAGE_SIZE : DEFAULT_PAGE_SIZE;
   const page = tasks.slice(start, start + size);
   const render = () => {
