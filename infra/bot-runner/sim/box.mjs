@@ -154,6 +154,24 @@ export class Box {
     return [...this.children].filter((child) => child.kind === "helper" && !child.scope.ended);
   }
 
+  // ── Messages between helpers (`threadMessages.mjs`), once the checkout has them ──
+
+  canMessage() {
+    return this.code.threadMessages !== null;
+  }
+
+  takeNudges(group) {
+    return this.code.helperMessages.takeNudges(this.dir, group);
+  }
+
+  otherThreads(group) {
+    return [...this.code.threadMessages.otherThreads(this.dir, `t-${group}`).matchAll(/^(t-\d+) /gm)].map(([, id]) => id);
+  }
+
+  sendMessage(group, to, words) {
+    this.code.threadMessages.sendMessage(this.dir, `t-${group}`, to, words, this.world.clock.now);
+  }
+
   // ── The heavy slots (`heavy-lock.sh`) ──
 
   fit(slots) {
