@@ -61,6 +61,8 @@ const MAC = /Mac|iP(hone|[oa]d)/.test((navigator as { platform?: string }).platf
 function chord(view: EditorView): boolean {
   const event = new KeyboardEvent("keydown", {
     key: "H",
+    // CodeMirror reads a shifted letter through its key code, which every browser sends.
+    keyCode: 72,
     shiftKey: true,
     metaKey: MAC,
     ctrlKey: !MAC,

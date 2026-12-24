@@ -699,6 +699,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "image-stored",
   "commenter",
   "bots",
+  "note-ux",
   "lists",
   "list-loaded",
   "lists-changed",
