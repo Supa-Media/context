@@ -46,7 +46,7 @@ impl CredentialSink for Sink {
 }
 
 struct Computer {
-    _root: tempfile::TempDir,
+    root: tempfile::TempDir,
     old: PathBuf,
     new: PathBuf,
 }
@@ -75,25 +75,21 @@ impl Computer {
         fs::write(old.join("machine/grant-abc/grant"), "plain text").unwrap();
         fs::write(old.join("connection.enc"), encrypt(CONNECTION)).unwrap();
         fs::write(old.join("machine.enc"), encrypt(MACHINE)).unwrap();
-        Self {
-            _root: root,
-            old,
-            new,
-        }
+        Self { root, old, new }
     }
 
     fn import(&self, scope: Scope, sink: &Sink) -> Outcome {
-        self.import_with(scope, sink, || Ok(OldKey::from_password(PASSWORD)))
+        self.import_with(scope, sink, |_| Ok(OldKey::from_password(PASSWORD)))
     }
 
     fn import_with(
         &self,
         scope: Scope,
         sink: &Sink,
-        key: impl FnOnce() -> Result<OldKey, KeyError>,
+        key: impl FnOnce(&OldApp) -> Result<OldKey, KeyError>,
     ) -> Outcome {
         import(
-            OldApp::at(self.old.clone()).as_ref(),
+            OldApp::find_in(self.root.path()).as_ref(),
             &self.new,
             scope,
             ORIGIN,
@@ -317,7 +313,7 @@ fn what_the_new_app_already_has_is_kept() {
 fn a_test_build_never_touches_the_account() {
     let computer = Computer::with_old_app();
     let sink = Sink::default();
-    let outcome = computer.import_with(Scope::SettingsOnly, &sink, || {
+    let outcome = computer.import_with(Scope::SettingsOnly, &sink, |_| {
         panic!("the keychain must not be asked")
     });
     assert!(computer.new_file("settings.json").is_some());
@@ -335,7 +331,7 @@ fn a_finished_import_does_not_run_again() {
     // The person signs out and clears their queue; the next launch must not undo that.
     sink.kept.borrow_mut().clear();
     fs::remove_file(computer.new.join("outbox.json")).unwrap();
-    let again = computer.import_with(Scope::Everything, &sink, || panic!("already finished"));
+    let again = computer.import_with(Scope::Everything, &sink, |_| panic!("already finished"));
     assert!(again.console.is_none());
     assert!(sink.kept.borrow().is_empty());
     assert_eq!(computer.new_file("outbox.json"), None);
@@ -357,17 +353,19 @@ fn a_refused_keychain_is_asked_again_and_then_left_alone() {
     let computer = Computer::with_old_app();
     let sink = Sink::default();
     for _ in 0..3 {
-        let outcome = computer.import_with(Scope::Everything, &sink, || Err(KeyError::Refused));
+        let outcome = computer.import_with(Scope::Everything, &sink, |_| Err(KeyError::Refused));
         assert!(!outcome.problems.is_empty());
         assert!(
             computer.new_file("settings.json").is_some(),
             "the rest still came over"
         );
     }
-    let _ = computer.import_with(Scope::Everything, &sink, || panic!("three times is enough"));
+    let _ = computer.import_with(Scope::Everything, &sink, |_| {
+        panic!("three times is enough")
+    });
 
     let other = Computer::with_old_app();
-    let _ = other.import_with(Scope::Everything, &sink, || Err(KeyError::Refused));
+    let _ = other.import_with(Scope::Everything, &sink, |_| Err(KeyError::Refused));
     let _ = other.import(Scope::Everything, &sink);
     assert_eq!(
         sink.kept.borrow().len(),
@@ -395,7 +393,7 @@ fn a_credential_that_could_not_be_kept_is_tried_again() {
 fn the_wrong_key_stores_nothing_and_says_nothing_secret() {
     let computer = Computer::with_old_app();
     let sink = Sink::default();
-    let outcome = computer.import_with(Scope::Everything, &sink, || {
+    let outcome = computer.import_with(Scope::Everything, &sink, |_| {
         Ok(OldKey::from_password("wrong"))
     });
     assert!(sink.kept.borrow().is_empty());
@@ -426,17 +424,18 @@ fn damaged_files_do_not_stop_a_launch() {
 #[test]
 fn a_computer_without_the_old_app_has_nothing_to_do() {
     let empty = tempfile::tempdir().unwrap();
-    assert!(OldApp::at(empty.path().to_owned()).is_none());
+    fs::create_dir_all(empty.path().join("Context/unrelated")).unwrap();
+    assert!(OldApp::find_in(empty.path()).is_none());
     let outcome = import(
         None,
         empty.path(),
         Scope::Everything,
         ORIGIN,
-        || panic!("nothing to read"),
+        |_| panic!("nothing to read"),
         &Sink::default(),
     );
     assert!(outcome.console.is_none() && outcome.problems.is_empty());
-    assert_eq!(fs::read_dir(empty.path()).unwrap().count(), 0);
+    assert!(!empty.path().join("new").exists());
 }
 
 fn handover() -> String {
@@ -558,4 +557,14 @@ fn a_window_that_cannot_keep_the_mark_is_left_untouched() {
         run_script(&script, ORIGIN, true, "{}", 0),
         serde_json::json!({})
     );
+}
+
+#[test]
+fn the_folder_the_app_really_used_comes_first() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["Context", "@context/desktop"] {
+        fs::create_dir_all(root.path().join(name)).unwrap();
+        fs::write(root.path().join(name).join("outbox.json"), "{}").unwrap();
+        assert_eq!(OldApp::find_in(root.path()).unwrap().name(), name);
+    }
 }

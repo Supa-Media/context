@@ -2,9 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
-/// Electron names the folder after `package.json`'s `name`, which is the scoped
-/// `@context/desktop`, not the product name. Checked against release v0.1.79.
-const FOLDER: [&str; 2] = ["@context", "desktop"];
+/// What the old app called itself. Electron names both the data folder and the
+/// keychain entry after `package.json`'s `name`, the scoped one, and not after
+/// the product. Release v0.1.79 was run on a Mac and on Linux to check
+/// (`packaging/old-release.sh`). The second is the name our notes used to give,
+/// looked for only when the first is not there.
+const NAMES: [&str; 2] = ["@context/desktop", "Context"];
 
 /// `persist:console`, the console window's own profile.
 const CONSOLE_PROFILE: [&str; 3] = ["Partitions", "console", "Local Storage"];
@@ -12,25 +15,35 @@ const CONSOLE_PROFILE: [&str; 3] = ["Partitions", "console", "Local Storage"];
 #[derive(Debug, Clone)]
 pub struct OldApp {
     dir: PathBuf,
+    name: &'static str,
 }
 
 impl OldApp {
     /// The old app's folder on this computer, or `None` when it was never here.
     pub fn find() -> Option<Self> {
-        Self::at(config_root()?.join(FOLDER[0]).join(FOLDER[1]))
+        Self::find_in(&config_root()?)
     }
 
-    /// An old folder at a known place. `None` unless the app really ran there.
-    pub fn at(dir: PathBuf) -> Option<Self> {
-        let used = [
-            "settings.json",
-            "outbox.json",
-            "connection.enc",
-            "Partitions",
-        ];
-        used.iter()
-            .any(|name| dir.join(name).exists())
-            .then_some(Self { dir })
+    /// The same, looking in a folder other than this person's own.
+    pub fn find_in(root: &Path) -> Option<Self> {
+        NAMES.into_iter().find_map(|name| {
+            let dir = root.join(name);
+            // `Context` is an ordinary word, so a folder has to look like ours.
+            let used = [
+                "settings.json",
+                "outbox.json",
+                "connection.enc",
+                "Partitions/console",
+            ];
+            used.iter()
+                .any(|file| dir.join(file).exists())
+                .then_some(Self { dir, name })
+        })
+    }
+
+    /// The name in front of `Safe Storage` in the keychain.
+    pub fn name(&self) -> &'static str {
+        self.name
     }
 
     pub fn dir(&self) -> &Path {

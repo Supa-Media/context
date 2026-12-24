@@ -7,16 +7,10 @@ use std::path::Path;
 /// Settings, and nothing that belongs to an account.
 pub const SETTINGS: &[&str] = &["settings.json"];
 
-/// Work and positions that belong to whoever is signed in.
-///
-/// `outbox.json` can hold a meeting that has not reached the person's workspace
-/// yet. The two cursors say how far the Messages import got; without them it
-/// would start from the beginning.
-pub const ACCOUNT: &[&str] = &[
-    "outbox.json",
-    "imessage-cursor.json",
-    "messages-backup-cursor.json",
-];
+/// Meetings that have not reached the person's workspace yet, of which this can
+/// be the only copy. The old app's two Messages cursors stay behind: this app
+/// does not back up Messages.
+pub const ACCOUNT: &[&str] = &["outbox.json"];
 
 /// The machine runner's folder: this computer's own key and its registration.
 pub const MACHINE: &str = "machine";

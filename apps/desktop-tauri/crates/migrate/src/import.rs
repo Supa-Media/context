@@ -116,7 +116,7 @@ pub fn import(
     new_dir: &Path,
     scope: Scope,
     console_origin: &str,
-    key: impl FnOnce() -> Result<OldKey, KeyError>,
+    key: impl FnOnce(&OldApp) -> Result<OldKey, KeyError>,
     sink: &dyn CredentialSink,
 ) -> Outcome {
     let mut outcome = Outcome::default();
@@ -152,7 +152,7 @@ fn bring_account(
     old: &OldApp,
     new_dir: &Path,
     console_origin: &str,
-    key: impl FnOnce() -> Result<OldKey, KeyError>,
+    key: impl FnOnce(&OldApp) -> Result<OldKey, KeyError>,
     sink: &dyn CredentialSink,
     state: &mut State,
     outcome: &mut Outcome,
@@ -205,7 +205,7 @@ pub fn console_answered(new_dir: &Path, mark: Option<&str>) -> io::Result<()> {
 /// `true` when no later launch could do better.
 fn bring_credentials(
     old: &OldApp,
-    key: impl FnOnce() -> Result<OldKey, KeyError>,
+    key: impl FnOnce(&OldApp) -> Result<OldKey, KeyError>,
     sink: &dyn CredentialSink,
     problems: &mut Vec<String>,
 ) -> bool {
@@ -217,7 +217,7 @@ fn bring_credentials(
     if waiting.is_empty() {
         return true;
     }
-    let key = match key() {
+    let key = match key(old) {
         Ok(key) => key,
         Err(KeyError::Missing) => {
             problems.push(

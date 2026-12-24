@@ -89,7 +89,8 @@ fn a_real_old_app_is_waited_for_and_then_brought_over() {
     let new = home.path().join("new");
     let running = start(&electron, home.path());
     let (dir, encrypted) = (running.dir.clone(), running.encrypted);
-    let old = OldApp::at(dir).expect("the old app left a folder");
+    let old = OldApp::find_in(home.path()).expect("the old app left a folder");
+    assert_eq!(old.dir(), dir);
     let sink = Sink::default();
     let go = || {
         import(

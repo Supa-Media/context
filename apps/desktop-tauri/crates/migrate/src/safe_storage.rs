@@ -11,12 +11,8 @@
 //! bad padding or as text that does not parse. The caller treats both as "no
 //! credential", which costs one approval.
 
+use crate::old_app::OldApp;
 use aes::cipher::{block_padding::Pkcs7, BlockModeDecrypt, KeyIvInit};
-
-#[cfg(target_os = "macos")]
-const KEYCHAIN_SERVICE: &str = "@context/desktop Safe Storage";
-#[cfg(target_os = "macos")]
-const KEYCHAIN_ACCOUNT: &str = "@context/desktop";
 
 const VERSION_PREFIX: &[u8] = b"v10";
 const SALT: &[u8] = b"saltysalt";
@@ -41,21 +37,24 @@ impl OldKey {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn from_keychain() -> Result<Self, KeyError> {
+    pub fn from_keychain(old: &OldApp) -> Result<Self, KeyError> {
         const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
-        security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
-            .map(Self)
-            .map_err(|error| match error.code() {
-                ERR_SEC_ITEM_NOT_FOUND => KeyError::Missing,
-                _ => KeyError::Refused,
-            })
+        security_framework::passwords::get_generic_password(
+            &format!("{} Safe Storage", old.name()),
+            old.name(),
+        )
+        .map(Self)
+        .map_err(|error| match error.code() {
+            ERR_SEC_ITEM_NOT_FOUND => KeyError::Missing,
+            _ => KeyError::Refused,
+        })
     }
 
     /// Linux keeps the key in whichever desktop keyring is running. Reading it
     /// would bring a D-Bus stack into the app for one read, and the console's
     /// own sign-in, which does come over, connects the machine again.
     #[cfg(not(target_os = "macos"))]
-    pub fn from_keychain() -> Result<Self, KeyError> {
+    pub fn from_keychain(_: &OldApp) -> Result<Self, KeyError> {
         Err(KeyError::Missing)
     }
 
