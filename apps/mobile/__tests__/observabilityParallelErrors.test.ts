@@ -26,7 +26,7 @@ test("both reporters receive errors queued while they start", async () => {
   runtime.createAnalyticsClient.mockResolvedValue(client);
   const telemetry = require("../features/observability/client");
   const sentryCapture = jest.fn(() => "sentry-id");
-  const sdk = { init: jest.fn(), setUser: jest.fn(), withScope: (fn: (scope: { setTag: typeof jest.fn; setContext: typeof jest.fn }) => void) => fn({ setTag: jest.fn(), setContext: jest.fn() }), captureException: sentryCapture };
+  const sdk = { init: jest.fn(), setUser: jest.fn(), withScope: (fn: (scope: { setTag: (...args: unknown[]) => void; setContext: (...args: unknown[]) => void }) => void) => fn({ setTag: jest.fn(), setContext: jest.fn() }), captureException: sentryCapture };
   telemetry.sentryLoader.load = async () => sdk;
   const error = new Error("fixture");
   telemetry.reportError(error);
