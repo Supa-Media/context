@@ -296,8 +296,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     return Response.json({ error: "bad_call" }, { status: 400 });
   }
   const { rows } = store;
-  // The index objects of an old refresh token, an old share link and a phone's address: never a workspace, so none pins one.
-  if (isTokenIndexCall(op) && store.sql) return serveTokenIndex(store.sql, op, fields);
+  if (isTokenIndexCall(op) && store.sql) return serveTokenIndex(store.sql, op, fields); // These three are index objects, never a workspace: none pins one.
   if (isShareIndexCall(op) && store.sql) return serveShareIndex(store.sql, op, fields);
   if (isPhoneIndexCall(op) && store.sql) return servePhoneIndex(store.sql, op, fields);
   // A person object's calls (`workspaceStore/access.js`): the personal workspace's reach, shares and connections.
