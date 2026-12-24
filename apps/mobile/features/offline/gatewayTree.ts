@@ -124,7 +124,9 @@ export async function changesThroughGateway(options: {
     timeoutMs: options.timeoutMs ?? GATEWAY_TREE_TIMEOUT_MS,
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
-  if (answer === null || answer.status >= 500 || answer.status === 408 || answer.status === 429) {
+  // A 200 whose body never finished, or was a network's sign-in page, is no answer either.
+  const unread = answer?.status === 200 && answer.body === null;
+  if (answer === null || unread || answer.status >= 500 || answer.status === 408 || answer.status === 429) {
     throw new Error("the gateway did not say what changed");
   }
   return answer.status === 200 ? changesAnswer(answer.body) : WHOLE_LIST;

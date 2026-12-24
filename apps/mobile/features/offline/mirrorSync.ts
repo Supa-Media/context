@@ -138,6 +138,8 @@ export interface MirrorSyncDeps {
    * already holds is dropped unless local work is based on it.
    */
   keepsBody?: (workspaceId: string, path: string) => boolean;
+  /** Whether this workspace is online only on this device now. A catch-up is only from a walk under the same choice. */
+  onlineOnly?: (workspaceId: string) => boolean;
   /** Which versions local work is based on, asked before every write-back. */
   needed: (workspaceId: string) => Promise<Needed>;
   /** The session this run belongs to, as `epoch.ts` numbers it. */
@@ -198,8 +200,10 @@ export const MIRROR_CONCURRENCY = 2;
  * names is here**: now when none is missing, else when `fetchContext` has
  * read them. Moved on before, an app closed mid-download, or a refresh that
  * reads no bodies, left a note at its old version that no catch-up would name
- * again. Asking twice from the same place is safe: the answer is the same
- * files as they are then.
+ * again. Asking twice from the same place is safe for files: the answer names
+ * the same ones, as they are then. It is not for folders: one that came and
+ * went since is left out, so a catch-up's folders are taken only with its
+ * place (`takeChanges`). A walk also waits for a body to drop.
  */
 export async function commitListing(
   deps: MirrorSyncDeps,
@@ -243,8 +247,7 @@ export async function commitListing(
       pruned += 1;
     }
     if (delta) {
-      for (const folder of delta.goneFolders) index.folders.delete(folder);
-      for (const [folder, visibility] of listing.folders ?? []) index.folders.set(folder, visibility);
+      // Taken below, with the place they were asked from.
     } else if (listing.folders !== null && complete) {
       index.folders = new Map(listing.folders);
     } else if (listing.folders !== null) {
@@ -256,8 +259,10 @@ export async function commitListing(
     if (!delta) index.listedComplete = complete;
     index.listedAt = listing.listedAt;
     index.manifestUsable = listing.manifestUsable;
-    const waiting = [...listed.values()].some((entry) => kept(entry.path) && bodyBehind(index.entries.get(entry.path), entry));
-    if (listing.changes && !waiting) index.changes = listing.changes;
+    const waiting =
+      [...listed.values()].some((entry) => kept(entry.path) && bodyBehind(index.entries.get(entry.path), entry)) ||
+      [...index.entries.values()].some((entry) => entry.body && isNotePath(entry.path) && !kept(entry.path));
+    if (listing.changes && !waiting) takeChanges(index, listing);
     else if (listing.changes === null || !delta) delete index.changes;
     return true;
   });
@@ -612,7 +617,7 @@ async function fetchContext(
     if (run.incomplete === undefined) delete index.incomplete;
     else index.incomplete = run.incomplete;
     // Every body asked for was answered: the next catch-up starts after them (`commitListing`).
-    if (listing.changes && !stopped && !superseded) index.changes = listing.changes;
+    if (listing.changes && !stopped && !superseded) takeChanges(index, listing);
     return true;
   });
   if (!reconciled || !deps.mine()) return aborted();
@@ -640,6 +645,15 @@ function pruneUnoccupiedFolders(index: MirrorIndex): void {
     }
     if (!occupied) index.folders.delete(folder);
   }
+}
+
+/** Move on where the next catch-up starts, with the folders a catch-up to there named. */
+function takeChanges(index: MirrorIndex, listing: ContextListing): void {
+  if (!listing.changes) return;
+  index.changes = listing.changes;
+  if (listing.delta === undefined) return;
+  for (const folder of listing.delta.goneFolders) index.folders.delete(folder);
+  for (const [folder, visibility] of listing.folders ?? []) index.folders.set(folder, visibility);
 }
 
 /** Whether the device lacks the body of a listed note at the listed version. */

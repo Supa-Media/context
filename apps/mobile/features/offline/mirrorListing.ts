@@ -65,7 +65,7 @@ export interface ContextListing {
  * `incomplete` when not one page arrived.
  */
 export async function listContext(
-  deps: Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "maxPages">,
+  deps: Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "maxPages" | "onlineOnly">,
   target: { workspaceId: string; tier: VisibilityTier },
 ): Promise<(ContextListing & { pagesListed: number }) | "aborted" | null> {
   /*
@@ -80,6 +80,8 @@ export async function listContext(
   const { workspaceId } = target;
   if (!deps.mine()) return null;
   const listedAt = deps.now();
+  // Asked before the first page: a switch flipped while this runs leaves the older choice here, and the next run walks.
+  const onlineOnly = deps.onlineOnly?.(workspaceId) === true;
 
   const listed = new Map<string, ManifestEntry>();
   let folders: Map<string, Visibility> | null = new Map();
@@ -153,7 +155,7 @@ export async function listContext(
     listedAt,
     pagesListed,
     // Only a whole walk is a base to catch up from, and only one no page of which the server doubted.
-    changes: complete && !unsure && resume !== null ? { ...resume, after: "", walkedAt: listedAt } : null,
+    changes: complete && !unsure && resume !== null ? { ...resume, after: "", walkedAt: listedAt, ...(onlineOnly ? { onlineOnly } : {}) } : null,
   };
 }
 
@@ -206,7 +208,7 @@ export const MAX_CHANGE_PAGES = 20;
  * The same answers as `listContext`.
  */
 export async function listForSync(
-  deps: Pick<MirrorSyncDeps, "manifest" | "changes" | "mine" | "now" | "maxPages" | "store" | "onUnanswered">,
+  deps: Pick<MirrorSyncDeps, "manifest" | "changes" | "mine" | "now" | "maxPages" | "store" | "onUnanswered" | "onlineOnly">,
   target: { workspaceId: string; tier: VisibilityTier },
 ): Promise<(ContextListing & { pagesListed: number }) | "aborted" | null> {
   if (target.tier === "unknown" || deps.changes === undefined) return await listContext(deps, target);
@@ -216,6 +218,7 @@ export async function listForSync(
   const caughtUp =
     cursor !== undefined &&
     index?.listedComplete === true &&
+    (cursor.onlineOnly === true) === (deps.onlineOnly?.(target.workspaceId) === true) &&
     age < fullWalkAfter(cursor) &&
     (index.complete === true ||
       (index.incomplete === "read-failed" && age < INCOMPLETE_WALK_MS) ||
@@ -296,7 +299,7 @@ export async function listChanges(
     listedAt,
     pagesListed,
     delta: { gone, goneFolders },
-    changes: { ...at, walkedAt: cursor.walkedAt },
+    changes: { ...at, walkedAt: cursor.walkedAt, ...(cursor.onlineOnly === true ? { onlineOnly: true } : {}) },
     ...(listed.size === 0 &&
     gone.size === 0 &&
     folders.size === 0 &&

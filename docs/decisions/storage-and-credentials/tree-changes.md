@@ -25,7 +25,9 @@ list every hour.
 which said `unsure`. It goes back only to the gateway, never to the control plane, whose own cursor never goes to the
 gateway. An ask that fails leaves the copy and the marker as they were and is made again a minute later, since a whole
 list is what a busy object can least afford. A device moves its marker on only when every note it named has been
-downloaded: moved on sooner, an app closed mid-download shows an old note as current. A browser tab keeps its marker in
+downloaded, or refused by the server: moved on sooner, an app closed mid-download shows an old note as current. The
+folders an answer names are taken with its marker, never before: a folder that came and went since the same marker is
+left out of the next answer. A copy walked under the other "online only" choice takes a whole list. A browser tab keeps its marker in
 memory, with the whole list it walked this session, and never applies changes to the names kept in `sessionStorage`.
 
 **What may not leak.**

@@ -93,6 +93,11 @@ export interface ChangeCursor {
   privacy: string;
   /** When this copy was last walked whole, by this device's clock. */
   walkedAt: number;
+  /**
+   * The workspace was online only when this copy was walked. A place to ask from says what changed on the server, not
+   * on this device: once the choice differs, only a whole walk names the notes to download or drop (`listForSync`).
+   */
+  onlineOnly?: true;
 }
 
 export function emptyIndex(): MirrorIndex {

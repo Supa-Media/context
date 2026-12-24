@@ -140,6 +140,8 @@ describe("what changed", () => {
   test("a busy gateway, or none, is an ask that failed, never a reason for a whole list", async () => {
     for (const status of [500, 503, 429, 408]) await expect(ask([{ status, body: { error: "unavailable" } }])).rejects.toThrow();
     await expect(ask([])).rejects.toThrow();
+    // The connection went after the 200, or a network's sign-in page answered: no body this app can read.
+    await expect(ask([{ status: 200, body: null }])).rejects.toThrow();
   });
 
   test("anything unreadable is a whole list, never changes in part", () => {

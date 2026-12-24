@@ -5,6 +5,7 @@ import { FULL_WALK_MS, NODES_FULL_WALK_MS } from "../features/offline/mirrorList
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
 import {
   refreshMetadata,
+  syncAll,
   syncContext,
   type BatchRead,
   type ChangesPage,
@@ -336,6 +337,89 @@ describe("a marker from the workspace's object", () => {
     await refreshMetadata(walking(), target);
     expect(await marker()).toBeUndefined();
     await syncContext(walking(), target);
+    expect(await marker()).toBe(MARKER);
+  });
+
+  /** An answer from the object: the marker it was asked with, and what it says. */
+  const folderNames = async () => [...((await readIndex(store, "private", W))?.folders.keys() ?? [])].sort();
+
+  test("a folder that came and went between two answers is not left behind", async () => {
+    await syncContext(walking(), target);
+    const arrived: Remote = { path: "q/new.md", text: "new\n", etag: "n1" };
+    bucket.push(arrived);
+    // The console's refresh hears of the note and its folder, and reads no bodies.
+    changePages = [page({ since: 0, privacy: NEXT, entries: [entryOf(arrived)], folders: [{ path: "q", visibility: "private" }] })];
+    await refreshMetadata(walking(), target);
+    expect(await marker()).toBe(MARKER);
+    // The note left before it was downloaded: since the same marker the folder never changed, so the answer leaves it out.
+    bucket.pop();
+    changePages = [page({ since: 0, privacy: NEXT, gone: ["q/new.md"] })];
+    await syncContext(walking(), target);
+    expect(await marker()).toBe(NEXT);
+    expect(await folderNames()).toEqual([]);
+  });
+
+  test("an empty folder that arrives with a changed note is shown once the note is here", async () => {
+    await syncContext(walking(), target);
+    changePages = [{ ...edited(), folders: [{ path: "empty", visibility: "private" }] }];
+    await syncContext(walking(), target);
+    expect(await folderNames()).toEqual(["empty"]);
+    changePages = [page({ since: 0, privacy: MARKER, goneFolders: ["empty"] })];
+    await syncContext(walking(), target);
+    expect(await folderNames()).toEqual([]);
+  });
+
+  test("switching online only takes one whole list, both ways, though nothing changed on the server", async () => {
+    let onlineOnly = false;
+    const choosing = (extra: Partial<MirrorSyncDeps> = {}) => walking({ onlineOnly: () => onlineOnly, keepsBody: () => !onlineOnly, ...extra });
+    const quiet = () => page({ since: 0, privacy: MARKER });
+    const bodies = async () => [...((await readIndex(store, "private", W))?.entries.values() ?? [])].filter((entry) => entry.body).length;
+    await syncAll(choosing(), [target]);
+    expect(await bodies()).toBe(3);
+    for (const [choice, held] of [[true, 0], [false, 3]] as const) {
+      onlineOnly = choice;
+      calls = [];
+      // A refresh that reads no bodies may land first: it must not settle the choice.
+      await refreshMetadata(choosing(), target);
+      await syncAll(choosing(), [target]);
+      expect(await bodies()).toBe(held);
+      calls = [];
+      changePages = [quiet()];
+      await syncAll(choosing(), [target]);
+      expect(calls).toEqual([`changes:0::${MARKER}`]);
+    }
+  });
+
+  test("a switch flipped while a run is reading notes is not lost when that run ends", async () => {
+    let onlineOnly = false;
+    const choosing = (extra: Partial<MirrorSyncDeps> = {}) => walking({ onlineOnly: () => onlineOnly, keepsBody: () => !onlineOnly, ...extra });
+    await syncAll(choosing(), [target]);
+    changePages = [edited()];
+    const read = choosing().readNotes;
+    await syncAll(choosing({ readNotes: async (w, paths) => { onlineOnly = true; return await read(w, paths); } }), [target]);
+    calls = [];
+    await syncAll(choosing(), [target]);
+    expect(calls).toContain("manifest");
+    expect([...(await readIndex(store, "private", W))!.entries.values()].some((entry) => entry.body)).toBe(false);
+  });
+
+  test("a run overtaken by a newer listing leaves the marker to it", async () => {
+    await syncContext(walking(), target);
+    const read = walking().readNotes;
+    changePages = [edited()];
+    await syncContext(
+      walking({
+        readNotes: async (w, paths) => {
+          clock += 1;
+          const late: Remote = { path: "late.md", text: "late\n", etag: "l1" };
+          bucket.push(late);
+          changePages = [page({ since: 0, privacy: "object:11111111-2222-3333-4444-555555555555", entries: [entryOf(bucket[1]!), entryOf(late)] })];
+          await refreshMetadata(walking(), target);
+          return await read(w, paths);
+        },
+      }),
+      target,
+    );
     expect(await marker()).toBe(MARKER);
   });
 });

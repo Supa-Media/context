@@ -31,7 +31,7 @@ import {
   type MirrorRun,
   type MirrorSyncDeps,
 } from "./mirrorSync";
-import { keepsBody, loadDownloadChoices, onDownloadChoiceChange } from "./downloadChoice";
+import { isOnlineOnly, keepsBody, loadDownloadChoices, onDownloadChoiceChange } from "./downloadChoice";
 import { useReachability } from "./reachability";
 import { openStore } from "./store";
 import { readForMirror } from "./mirrorReads";
@@ -182,9 +182,9 @@ export function useMirrorSync(options: {
   /** What to pass over once the running pass ends: every context, or only these. Null when nothing asked. */
   const again = useRef<"all" | Set<string> | null>(null);
   const syncRef = useRef<(only?: readonly string[]) => void>(() => {});
-  /** Made with the hook, not in an effect, so the mount's own pass is counted by it (`passed`). */
   /** Nothing asks again once the console is gone. */
   const mounted = useRef(true);
+  /** Made with the hook, not in an effect, so the mount's own pass is counted by it (`passed`). */
   const passesRef = useRef<ReturnType<typeof feedPasses> | null>(null);
   if (passesRef.current === null) {
     passesRef.current = feedPasses({
@@ -213,6 +213,7 @@ export function useMirrorSync(options: {
         now: () => Date.now(),
         needed: (workspaceId) => neededEtags(kv, workspaceId),
         keepsBody,
+        onlineOnly: isOnlineOnly,
         // The workspace's object first, through the gateway, as a tab's walk
         // asks (`gatewayTree.ts`): one call judged there, instead of the control
         // plane reading the same object a thousand rows a call (@supa,
