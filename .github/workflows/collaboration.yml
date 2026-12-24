@@ -22,8 +22,17 @@ name: Collaboration
 # A red daily run is a regression on main: fix it before the next production
 # promotion. Run it by hand (Actions › Collaboration › Run workflow) before
 # merging a change to the editor's room or autosave path.
+#
+# `what: moves` runs only the last job: the branch's gateway in the real
+# Worker runtime, asked over HTTP what the move tools say. It holds no secret.
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: What to run
+        type: choice
+        options: [editors, moves]
+        default: editors
 
 permissions:
   contents: read
@@ -31,6 +40,7 @@ permissions:
 jobs:
   browser:
     name: Two editors, agents, and offline recovery
+    if: ${{ inputs.what == 'editors' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:
@@ -74,3 +84,24 @@ jobs:
         with:
           name: collaboration-results
           path: artifacts/collaboration/
+
+  moves:
+    name: What the move tools say, over HTTP
+    if: ${{ inputs.what == 'moves' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install the gateway
+        run: pnpm install --filter "@context/mcp..." --frozen-lockfile
+
+      - name: Start the gateway and ask it what a move does to a note's own links
+        run: node --import ./apps/mcp/test/tsRegister.mjs apps/mcp/test/moveWordsLive.mjs
