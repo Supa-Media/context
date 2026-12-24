@@ -124,7 +124,7 @@ export function workspaceDecisionLedger(sql) {
       return sql.exec(
         `SELECT id, json_extract(record, '$.delivery') AS delivery FROM ws_decisions WHERE ${SCHEDULED}
           AND ${REVIEW_CHART} = ? AND json_extract(record, '$.route.status') = 'approved'
-          AND json_extract(record, '$.delivery') IN ('pending', 'queued') ORDER BY id`,
+          AND json_extract(record, '$.delivery') IN ('pending', 'queued') ORDER BY ${DUE_AT}, id`,
         String(chartVersion),
       ).toArray();
     },
