@@ -15,7 +15,11 @@ pub trait TokenSource: Send + Sync + 'static {
     fn base_url(&self) -> Option<String>;
     fn scope(&self) -> Option<String>;
     /// A token that is good now, renewed first when it has to be. `None` when
-    /// there is none to be had: offline, not connected, or revoked.
+    /// there is none to be had now.
+    ///
+    /// `None` is final only when [`TokenSource::base_url`] is `None` too: this
+    /// machine is then not connected, or was revoked. With an address, the
+    /// renewal could not get through, so ask again later.
     async fn token(&self) -> Option<String>;
     /// The gateway answered 401 to this token: do not hand it out again.
     async fn refused(&self, token: &str);

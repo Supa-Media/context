@@ -12,6 +12,7 @@ const MEETING: &str = "mtg_abcdefghjkmnpqrstv23";
 /// Records what reached it, so a refusal can be told from a silent success.
 #[derive(Default)]
 struct Spy {
+    connected: bool,
     writes: Mutex<Vec<MeetingWrite>>,
     starts: Mutex<Vec<StartCaptureRequest>>,
     approvals: Mutex<Vec<ApprovalResult>>,
@@ -80,7 +81,14 @@ impl CaptureService for Spy {
 #[async_trait]
 impl ConnectionService for Spy {
     fn view(&self) -> ConnectionView {
-        ConnectionView::default()
+        ConnectionView {
+            state: if self.connected {
+                ConnectionState::Connected
+            } else {
+                ConnectionState::Disconnected
+            },
+            ..Default::default()
+        }
     }
     fn connect(&self) {}
     fn disconnect(&self) {}
@@ -223,7 +231,16 @@ async fn answers_have_the_contracts_shape() {
     });
     assert_eq!(
         ask(&spy, channels::CAPABILITIES, Value::Null).await["value"],
-        json!({ "systemAudio": false, "mic": true, "detection": false, "tray": true, "outbox": false, "connection": true })
+        json!({ "systemAudio": false, "mic": true, "detection": false, "tray": true, "outbox": false, "connection": false })
+    );
+    // The contract's word for "this machine holds its own grant".
+    let connected = Arc::new(Spy {
+        connected: true,
+        ..Default::default()
+    });
+    assert_eq!(
+        ask(&connected, channels::CAPABILITIES, Value::Null).await["value"]["connection"],
+        true
     );
     assert_eq!(
         ask(&spy, channels::IMESSAGE_STATUS, Value::Null).await["value"],
