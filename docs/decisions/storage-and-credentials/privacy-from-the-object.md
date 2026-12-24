@@ -86,6 +86,12 @@ open, and one added there is missing.
    `nodeAccess` already has), and the object's answer leaves out names held only through grants a blocked account
    wrote, given the caller's blocked list. Until a workspace's held set carries `grantedBy`, its outsiders are
    resolved from Convex as today (before the stop), or refused (after it).
+   *Landed (2026-12-24):* each `user` and `email` grantee in the pushed set carries `grantedBy` when its grant has
+   one, and the set says `granters: true` only when its rows came from the scan or from a snapshot rebuilt since
+   (`nodeAccessState.snapshotGranters`); an older snapshot sends `granters: false` until its next rebuild. The object
+   keeps each writer through its own writes (a grant kept as it was keeps its writer; one added or given another role
+   names the actor, as `setAccess` does) and never sends a writer on to the mirror or the share list. Tests:
+   `apps/convex/__tests__/accessSetGranters.test.ts`, `apps/mcp/test/accessWrite.test.mjs`.
 4. **The rules do not change.** Guests never see `team`; a listed row opens only through its token; an edit grant
    adds the edit name; the reviewer account reaches nothing; a member never takes this path. Same engine, different
    source.
