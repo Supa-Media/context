@@ -336,6 +336,35 @@ of the rename, or if words typed during it are lost;
 `durableOfflineDraft.test.ts` fails if a kept record is written over before it
 is read.
 
+## Words waiting to sync are shown, and never typed over (2026-12-24)
+
+An offline draft lives in the note's durable record. Opening a note looked for
+waiting work in the full-text queue and the draft store, and not there. So
+with sync refused (the hourly limit, or a service answering with errors) and
+no shared document on the device, a reload showed the device's copy or the
+server's text without the words; the restored draft left the editor `clean`,
+so a late read replaced it; and the next keystroke was stored as the whole
+draft, over words nobody could see (SUPA-368).
+
+Now an open reads the record too (`keptTypingIn` in
+`collaboration/record.ts`) and shows its words with the first text on screen,
+over a copy included. Unconfirmed words make the editor `dirty`, and a version
+arriving behind a held copy goes in under them (`arrived`). A read that comes
+back without the note's shared version opens at the version the record is of,
+so its controller still shows and sends the words. The words stay the record's
+to send: the editor never hands them over as a draft of its own, which could
+send them twice. If the editor is ever showing something else when typing
+starts, the edit is merged into the kept words (`unseenWords.ts`).
+
+While sync is turning requests away the note's foot says so and the save mark
+says "Queued". Somebody who can no longer write the note is not promised a
+sync, and nothing is sent for them. A held browser copy is still read-only and
+still dropped when access is refused.
+
+`apps/mobile/__tests__/unsentTypingReopen.test.ts` fails if kept words leave
+the screen or are typed over, on the web, with the browser copy, or with a
+device copy.
+
 ## A closed shared note's unsent typing is sent without opening it
 
 A shared note's unsent typing (Yjs updates the bucket has not confirmed, or an
