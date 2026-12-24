@@ -61,12 +61,23 @@ export function snapshotSource(base: number, max: number): string {
   // The headings passed since the last numbered element: the next one is where their section starts.
   let headings = [];
   const heading = "h1, h2, h3, h4, h5, h6, [role=heading]";
+  /*
+    A heading inside something numbered is that thing's own words (a link, a
+    clickable card), not a section's. A box that can only take focus or a
+    click and wraps other numbered things (a tab panel, a focusable main) is a
+    container, so a heading in it starts a section.
+  */
+  const container = "[tabindex], [onclick]";
+  const control = query.split(", ").filter((s) => !s.startsWith("[tabindex]") && s !== "[onclick]").join(", ");
+  const ownWords = (el) => {
+    const owner = el.closest(query);
+    return !!owner && (!!el.closest(control) || !(owner.matches(container) && owner.querySelector(query)));
+  };
   const all = document.body ? document.body.querySelectorAll("*") : [];
   for (let i = 0; i < all.length && i < ${MAX_SCANNED}; i++) {
     const el = all[i];
     if (elements.length >= ${max}) break;
-    // A heading inside a link is that link's own words, not a section's.
-    if (el.matches(heading) && !el.closest(query) && visible(el) && clean(el.innerText)) headings.push(clean(el.innerText));
+    if (el.matches(heading) && !ownWords(el) && visible(el) && clean(el.innerText)) headings.push(clean(el.innerText));
     const named = el.matches(query);
     if (!named && !clickable(el)) continue;
     if (!visible(el) || el.disabled) continue;
