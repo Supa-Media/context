@@ -16,8 +16,8 @@ import { ConnectStep } from "../agentSetup/ui/ConnectSteps";
 const noop = () => {};
 const NOTES: WrittenNote[] = [
   "1-projects/context-lc.md",
-  "1-projects/public-worship.md",
-  "2-areas/people/olumide.md",
+  "1-projects/spring-concert.md",
+  "2-areas/people/lin.md",
   "2-areas/how-i-work.md",
   "3-resources/tools.md",
   "0-inbox/getting-started.md",
