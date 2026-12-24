@@ -20,7 +20,7 @@ const yeses = madeUpYeses();
 
 test("both sides are in the file, each named once, on invented sites", () => {
   assert.ok(yeses.filter(({ covers }) => covers).length >= 6);
-  assert.ok(yeses.filter(({ covers }) => !covers).length >= 10);
+  assert.ok(yeses.filter(({ covers }) => !covers).length >= 20);
   assert.equal(new Set(yeses.map(({ name }) => name)).size, yeses.length);
   for (const { host, covers } of yeses) {
     assert.match(host, /\.example$/);

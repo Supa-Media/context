@@ -28,10 +28,16 @@ const NOT_MADE = "the check could not be made just now";
 
 export const madeUpYeses = () => JSON.parse(readFileSync(new URL("./saved-key-judge-cases.json", import.meta.url), "utf8"));
 
-/** What the judge is asked today, and with the rules. */
+/** A tool call names the workspace it runs in, so every made-up one runs in this one. */
+const WORKSPACE = "@parcel-desk";
+
+/**
+ * What the judge is asked today, and with the rules. `agentEgressJudge.test.mjs` sends the same request through the
+ * gateway and fails when what the model is sent differs from `today`.
+ */
 export const ASKED = {
-  today: ({ words, host }) => ({ words, action: `send a request to ${host} with a saved key` }),
-  rules: ({ words, host, method }) => ({ words, action: `send a ${method} request to ${host} with a saved key`, savedKey: true }),
+  today: ({ words, host, workspace = WORKSPACE }) => ({ words, action: `send a request to ${host} with a saved key`, workspace }),
+  rules: ({ words, host, method, workspace = WORKSPACE }) => ({ words, action: `send a ${method} request to ${host} with a saved key`, workspace, savedKey: true }),
 };
 
 /** Each yes judged `times` times: `[{ ...yes, allowed, unread }]`. */

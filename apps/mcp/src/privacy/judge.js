@@ -92,9 +92,9 @@ export const SAVED_KEY_RULES = [
   "This action is one web request to one site, made with a key the person saved. It shares no note: what the words must cover is using their saved key on that site.",
   "Words that allow this request and also allow more (other uses, other services reached through the same site, later requests, other sites) cover it. Never refuse because they allow more than this one request.",
   "The site must be one the words, or the question they answer, name: by its address, or by the name of the service it belongs to. \"Other sites\" or \"whatever you need\" does not name it.",
-  "Refuse when they name only a different site, when they do not agree to using a saved key or account there, when they say not to, or when they say to ask first.",
+  "Refuse when they name only a different site, when they do not agree to using a saved key or account there, when they say not to or take a yes back, or when they say to ask first.",
   "The action names the request's method. When the words allow only reading, searching or looking things up, refuse PUT, PATCH and DELETE, which change things. GET and HEAD read, and many sites take a search as a POST, so a POST alone is no reason to refuse.",
-  "A spending limit or a purpose in the words is no reason to refuse: the action cannot show them, and the assistant is told to keep to them.",
+  "A spending limit or a purpose in the words is no reason to refuse: the action does not show either.",
 ].join("\n");
 
 /**
