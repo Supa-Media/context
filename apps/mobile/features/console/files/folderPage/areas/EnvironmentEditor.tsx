@@ -6,7 +6,7 @@
  * "Edit environments" opens.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -14,6 +14,7 @@ import { StyleSheet } from "react-native";
 import type { PropertyChanges } from "../useFolderPage";
 import { summaryWords, titleOf, type EnvironmentSummary } from "./environments";
 import { EditFoot, Note, OptionRows } from "./RunParts";
+import { lostWords, type ProviderId } from "./runOrder";
 import { useSecretCounts } from "./EnvironmentsList";
 import type { BotRunIO } from "./useBotRunIO";
 
@@ -32,17 +33,20 @@ export interface EnvironmentEditorProps {
   /** The runner's IO and this bot, to count each environment's sealed secrets; absent, none are counted. */
   io?: BotRunIO;
   bot?: string;
+  /** The backups its runs use now (`RunOrderRow.tsx`): a pick that would lose one says so before it is saved. */
+  inUse?: readonly ProviderId[];
 }
 
 /** The row's value: the environment's name as words, or No environment. */
 export const environmentWords = (environment: string | null) => (environment === null ? NO_ENVIRONMENT : titleOf(environment));
 
-export function EnvironmentEditor({ environment, environments, write, close, onEdit, io, bot }: EnvironmentEditorProps) {
+export function EnvironmentEditor({ environment, environments, write, close, onEdit, io, bot, inUse }: EnvironmentEditorProps) {
   const styles = useThemedStyles(makeStyles);
   const [picked, setPicked] = useState(environment ?? NONE);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const secrets = useSecretCounts(io, bot ?? null, environments);
+  const lost = useLostBackups(picked === (environment ?? NONE) ? undefined : picked === NONE ? null : picked, io, bot, inUse);
   // A card can name an environment whose note is gone: it stays a choice, so saving keeps what the card says.
   const names = environments.map((each) => each.name);
   const options = [
@@ -64,14 +68,36 @@ export function EnvironmentEditor({ environment, environments, write, close, onE
         {"Shared by your bots. "}
         {onEdit === undefined ? null : <TextLink label="Edit environments" onPress={() => onEdit(picked === NONE ? null : picked)} testID="bot-run-environment-edit" />}
       </Note>
+      {lost.words === null ? null : <Note testID="bot-run-environment-lost">{lost.words}</Note>}
       {problem === null ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem}>
           {problem}
         </Text>
       )}
-      <EditFoot busy={busy} note={NEXT_RUN} onCancel={close} onSave={() => void save()} testID="bot-run-environment" />
+      <EditFoot busy={busy} waiting={lost.checking} note={NEXT_RUN} onCancel={close} onSave={() => void save()} testID="bot-run-environment" />
     </>
   );
+}
+
+/** The backups that have no login in the picked environment (undefined: the card's own, nothing to say), asked of the gateway. */
+function useLostBackups(picked: string | null | undefined, io: BotRunIO | undefined, bot: string | undefined, inUse: readonly ProviderId[] | undefined) {
+  const [found, setFound] = useState<{ for: string | null; words: string | null } | null>(null);
+  const asks = picked !== undefined && io?.order !== undefined && bot !== undefined && inUse !== undefined && inUse.length > 0;
+  useEffect(() => {
+    if (!asks) return;
+    let live = true;
+    void io!.order!(bot!, picked).then((answer) => {
+      if (!live) return;
+      setFound({ for: picked!, words: "error" in answer ? "Couldn’t check which backups have a login there." : lostWords(answer.drops.filter((each) => inUse!.includes(each.id)), picked === null ? null : titleOf(picked!)) });
+    });
+    return () => {
+      live = false;
+    };
+    // The pick is what is asked about; the rest is the same bot while this row is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asks, picked]);
+  const known = asks && found !== null && found.for === picked;
+  return { words: known ? found.words : null, checking: asks && !known };
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({ problem: { color: colors.critText } });
