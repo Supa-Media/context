@@ -7,6 +7,7 @@ import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons/names";
 import { SketchBox } from "./sketch/SketchBox";
+import { StatusSizeContext } from "./StatusWords";
 import { Text } from "./Text";
 
 /** The words in what a row draws, for a screen reader: a string, or what a `RowFact` or a status holds. */
@@ -23,6 +24,10 @@ const GAP = 14;
 export const ROW_FACE = 26;
 /** An icon's column is a face's, so the names in a list line up whichever a row has. */
 const ROW_ICON = ROW_FACE;
+
+/** A row's quiet words, and a status beside them. */
+const FACT = { fontSize: pointerType.meta, lineHeight: 17 } as const;
+const FACT_TOUCH = { fontSize: pointerType.ui, lineHeight: 19 } as const;
 
 export interface ListRowProps {
   title: string;
@@ -67,7 +72,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
     </Text>
   );
   const body = (
-    <>
+    <StatusSizeContext.Provider value={touch ? FACT_TOUCH : FACT}>
       <View style={[styles.line, { left: REACH + start }]} pointerEvents="none" />
       {face !== undefined ? (
         <View style={styles.face} aria-hidden>
@@ -75,7 +80,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
         </View>
       ) : icon !== undefined ? (
         <View style={styles.icon} aria-hidden>
-          <Icon name={icon} size={20} />
+          <Icon name={icon} size={touch ? 20 : 18} />
         </View>
       ) : null}
       <View style={[styles.words, idle && styles.idle]}>
@@ -90,7 +95,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       </View>
       {side === undefined || side === null ? null : <View style={styles.end}>{typeof side === "string" ? <RowFact>{side}</RowFact> : side}</View>}
       {expanded === undefined ? null : <Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} />}
-    </>
+    </StatusSizeContext.Provider>
   );
   const short = sub === undefined || sub === null;
   const shape = [styles.row, touch && styles.rowTouch, short && (touch ? styles.shortTouch : styles.short)];
@@ -181,8 +186,8 @@ const makeStyles = (colors: Colors) =>
     picked: { fontWeight: "600", color: colors.pickInk },
     // The swipe reaches a little past the word on each side, and the word stays in the column.
     pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
-    fact: { fontSize: pointerType.meta, lineHeight: 17, color: colors.muted, fontVariant: ["tabular-nums"] },
-    factTouch: { fontSize: pointerType.ui, lineHeight: 19 },
+    fact: { ...FACT, color: colors.muted, fontVariant: ["tabular-nums"] },
+    factTouch: FACT_TOUCH,
     end: { flexShrink: 0, maxWidth: "45%", alignItems: "flex-end", gap: 1 },
     heading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.x3, marginBottom: space.x1 },
     headingWords: { fontSize: pointerType.ui, lineHeight: 20, fontWeight: "600", color: colors.text, flexShrink: 1 },

@@ -315,7 +315,6 @@ export function RowProblem({ children, testID }: { children: ReactNode; testID?:
 }
 
 /** The size every row's button is drawn at, so a column of them lines up. */
-export const ROW_BUTTON_HEIGHT_TOUCH = 44;
 export const ROW_BUTTON_WIDTH = { pointer: 88, touch: 100 } as const;
 
 /**
@@ -339,7 +338,7 @@ export function RowButton({
       {...(confirm ? { tone: "danger" as const } : {})}
       size={compact ? "md" : "sm"}
       labelSize={compact ? settingsRowType.touchValue : pointerType.ui}
-      style={{ minWidth: compact ? ROW_BUTTON_WIDTH.touch : ROW_BUTTON_WIDTH.pointer, alignSelf: stacked ? "stretch" : "center", flexShrink: 0, ...(compact ? { height: ROW_BUTTON_HEIGHT_TOUCH } : {}), ...style }}
+      style={{ minWidth: compact ? ROW_BUTTON_WIDTH.touch : ROW_BUTTON_WIDTH.pointer, alignSelf: stacked ? "stretch" : "center", flexShrink: 0, ...style }}
     />
   );
 }

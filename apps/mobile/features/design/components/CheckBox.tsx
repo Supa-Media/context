@@ -1,5 +1,4 @@
 import { StyleSheet, View } from "react-native";
-import { radii } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon } from "./Icon";
 
