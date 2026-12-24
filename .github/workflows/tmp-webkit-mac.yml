@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
-        with: { ref: claude/project-thread-omsni8, path: shell }
+        with: { ref: claude/project-thread-2ugdhn, path: shell }
       - uses: actions/download-artifact@v4
         with: { name: web-build, path: apps/mobile/web-build }
       - uses: dtolnay/rust-toolchain@stable
