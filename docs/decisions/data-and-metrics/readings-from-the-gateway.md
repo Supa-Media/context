@@ -68,6 +68,13 @@ seconds, then reads every sheet itself.
   took the size from the object, which holds Markdown text alone, so no real
   sheet had one: fifteen sheets of 10 MB counted as 79 and every ask read one
   group at a time. Its tests kept their sheets in the object, and passed.
+- **An ask opens with one call, not three.** The metric notes, then their
+  sources' notes, then the sheets' lookup each waited its own turn: together 3.3
+  to 4.7 seconds of three asks that took 6.7 to 8.1 on production. The
+  object now works out all three for the reader (`workspaceStore/metricsLookup.js`),
+  with the same function the gateway then runs again over the answer
+  (`orient/metricSheets.js`). It is a field on the lookup, so an object that
+  doesn't know it answers as before and the gateway asks the old way.
 - **All asks in an isolate share one limit on sheets, 24 MB**
   (`data/sheetRoom.js`; Torvalds, 2026-12-24: count every request's together). An
   ask takes room for all its sheets once, before it reads any, so two can't wait
@@ -80,8 +87,7 @@ seconds, then reads every sheet itself.
   a row it found for that reader, and `sheetAt` judges each path once more.
 - **A date column is read once per ask** (`dates` in `data/formula/evaluate.js`),
   not for every window of every metric.
-- The sources' about notes are read in one call, and a metric's own kept sheet
-  is looked for only when it is a "right now" metric.
+- A metric's own kept sheet is read only when it is a "right now" metric.
 
 The same ask is 39 calls and about half a second, with the same answers byte
 for byte. The checks: "metrics that share a sheet read it, and its source's about

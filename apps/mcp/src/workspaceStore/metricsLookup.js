@@ -1,8 +1,8 @@
 /**
  * The lookup an ask for metric readings opens with (`ws.rows.lookup` with `metrics`, `live/metricsRoute.js`): asked for
  * the metric notes, it answers the notes' props, their sources' props and the lookup of every sheet they name. Those
- * were three calls, each waiting its turn in a busy object: about 10 of the 17 seconds one ask took before its first
- * sheet (production, 2026-12-24).
+ * were three calls, each waiting its turn in a busy object: 3.3 to 4.7 of the 6.7 to 8.1 seconds three asks took
+ * (production, 2026-12-24).
  *
  * Every note is judged here as `ws.facts` and `ws.rows.lookup` judge it for this reader, and again by the gateway. An
  * answer with no `metrics` (an object from before this, no rules held, facts not served) has the gateway ask as before.
