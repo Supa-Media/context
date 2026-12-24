@@ -9,6 +9,7 @@ import {
   type HistoryState,
   type Place,
 } from "../files/history";
+import { usePagesBeside } from "../home/computerHistory";
 import { hrefFor, type ConsoleRoute, type settingsFromQuery } from "../nav";
 import { selectedContext, type ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
@@ -42,6 +43,7 @@ export function useConsoleHistory({
     `useTabs` is: a path is relative to a bucket.
   */
   const [history, setHistory] = useState<HistoryState>(emptyHistory);
+  usePagesBeside(history);
   /*
     THE PLACE A BACK OR FORWARD PRESS IS ON ITS WAY TO, or `null`.
 

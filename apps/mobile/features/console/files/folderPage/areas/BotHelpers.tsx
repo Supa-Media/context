@@ -10,17 +10,10 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
-import { type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import type { HealthTone } from "./botHealth";
 import { endedLine, isLive, liveLine, statusWords, type Helper } from "./botHelpers";
-
-/** A bot's health tone as the status words draw it: green underline on track, amber waiting, red highlighter blocked. */
-export function healthTone(tone: HealthTone): StatusTone {
-  return tone === "ok" ? "ok" : tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : "quiet";
-}
 
 export function BotHelpers({ helpers, now, open }: { helpers: readonly Helper[]; now: number; open: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
