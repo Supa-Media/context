@@ -26,10 +26,11 @@ Settings are not forked. The swipe's rules are numbers in `drag.ts`, shared by t
 transforms straight onto the elements, never through a render) and the app (the gesture thread). A swipe never starts
 while somebody is typing, on a selection, or on something that scrolls sideways itself.
 
-**What it overturns, and what is still owed.** The UI guide's phone shell is a bar of two keys, Search and New, and names
-a tab bar as rejected; a new bar "goes to Sayo first" (section 5, R12). This is on trial behind the flag on Dev2's
-approval of the mock. Turning it on for everyone is a separate decision, and it needs that word first. Until then the
-guide's rule stands for everybody the flag is off for.
+**What it overturns, and what is still owed.** The UI guide's phone shell was a bar of two keys, Search and New, with a
+tab bar named as rejected, and a new bar "goes to Sayo first" (section 5, R12). Dev2 approved the mock, and Sayo said
+yes to the bar at 3:29 PM ET on 2026-12-24: Notes, Mail and You with a round New button beside them, on those three
+lists only. Section 5 now says so. What is still open is the separate decision to turn it on for everyone. Until then
+the flag stays staff only, and everybody else's phone keeps the two-key bar.
 
 **What a simplification would cost.**
 
