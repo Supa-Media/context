@@ -19,6 +19,9 @@ content.
 - Replay does not capture console logs or network telemetry.
 - Screen names replace context handles and invite/share capabilities with route
   parameters.
+- The phone app's PostHog events never carry the address that opened the app or
+  person fields. Events saved on the phone by an earlier version are cleaned
+  before they are sent.
 - Sentry does not send default PII. Its final event and breadcrumb processors
   redact authorization, cookie, secret, token, note-content, OAuth-code, and AWS
   access-key shaped values.
