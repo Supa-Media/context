@@ -13,6 +13,7 @@
  *  - ignore `only` there: the second pass breaks the links of a moved note the first one rewrote;
  *  - drop `forwardedTargets` there: a note moved after its sibling names the old folder;
  *  - drop its `live.has(path)` check: a link is sent past the note that lives at the path now;
+ *  - drop `exists` there: a note moved away and straight back has its links sent to the folder it left;
  *  - drop its `narrowerVisibility` check: the team note names the private folder an earlier move filled;
  *  - drop `isPlumbing(from)` from `queueFolderLinks`: a restored folder queues its links;
  *  - drop `withAreaLine` from `fileOps/references.ts`: a project keeps naming its area's old folder.
@@ -90,6 +91,20 @@ describe("a move's links follow behind it", () => {
 
     expect(await (await f.store.get("3-resources/one.md"))!.text()).toMatch(/\[two\]\((\.\/)?two\.md\)/);
     expect(await (await f.store.get("3-resources/two.md"))!.text()).toMatch(/\[one\]\((\.\/)?one\.md\)/);
+  });
+
+  // An AI client moves a note back within a second, before the first pass runs: both passes then find it where it began.
+  test("a note moved away and straight back keeps its links", async () => {
+    const f = await fixture();
+    f.store.seed("1-projects/launch/two.md", "# Two\n\nSee [the brief](./brief.md) and [deep](sub/deep.md).\n");
+    const there = { from: "1-projects/launch/two.md", to: "3-resources/two.md" };
+    const back = { from: there.to, to: there.from };
+    await recordForwarding(f.store, [there, back].map((pair) => ({ ...pair, kind: "note" as const })));
+
+    await repairLinks(f.ctx, f.ws, f.store, OWNER, [there]);
+    await repairLinks(f.ctx, f.ws, f.store, OWNER, [back]);
+
+    expect(await (await f.store.get("1-projects/launch/two.md"))!.text()).toContain("See [the brief](./brief.md) and [deep](sub/deep.md).");
   });
 
   test("an earlier move into a private folder is not spelled out in a team note", async () => {

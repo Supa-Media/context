@@ -71,6 +71,8 @@ export interface RewriteOptions {
   byName?: ReadonlyMap<string, string[]>;
   /** Where a path `renames` does not name went in an earlier move, or the path itself. The caller judges who may read it. */
   forwardTarget?: (path: string) => string;
+  /** Whether a file lives at a path now. With it, a link that already reaches a file from `toPath` is not sent to a path with none. */
+  exists?: (path: string) => boolean;
 }
 
 /* ------------------------------- scanning -------------------------------- */
@@ -546,7 +548,7 @@ function encodeTarget(file: string): string {
  */
 export function rewriteLinks(
   text: string,
-  { fromPath, toPath, renames, byName, forwardTarget }: RewriteOptions,
+  { fromPath, toPath, renames, byName, forwardTarget, exists }: RewriteOptions,
 ): { text: string; changed: number } | null {
   const links = parseLinks(text);
   if (links.length === 0) return null;
@@ -562,6 +564,11 @@ export function rewriteLinks(
     const destination = forwardTarget?.(moved) ?? moved;
     // The referrer stayed put and the target stayed put: nothing to say.
     if (destination === resolved && fromPath === toPath) continue;
+    // Moved away and straight back before the links were followed: they were written from here, not from `fromPath`.
+    if (exists !== undefined && fromPath !== toPath && !exists(destination)) {
+      const here = resolveLink(link, toPath, byName, { strict: true });
+      if (here !== null && exists(here)) continue;
+    }
     /*
       A bare name resolves by name wherever the referrer lives, so a target
       that stayed put needs nothing however far the referrer moved — and

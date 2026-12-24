@@ -131,7 +131,8 @@ export async function rewriteReferences(
   // was most of a rename's time. Writes stay one at a time, in order.
   const texts = readAhead(store, keys, REFERENCE_READ_AHEAD);
   const reachable = reachableRenames(options.renames, options.state);
-  const forwarded = await forwardedTargets(store, options.clearance, options.state, listed.files);
+  const live = listed.files;
+  const forwarded = await forwardedTargets(store, options.clearance, options.state, live);
   for (const key of keys) {
     // One note that cannot be read is that note's failure: thrown, it would send the whole move through again,
     // over notes already rewritten.
@@ -145,7 +146,7 @@ export async function rewriteReferences(
     if (ahead === null) continue;
     const renames = reachable(key);
     const linksOf = (text: string) =>
-      withAreaLine(rewriteLinks(text, { fromPath: wasAt.get(key) ?? key, toPath: key, renames, byName, forwardTarget: forwarded?.(key) }), text, renames);
+      withAreaLine(rewriteLinks(text, { fromPath: wasAt.get(key) ?? key, toPath: key, renames, byName, forwardTarget: forwarded?.(key), exists: (path) => live.has(path) }), text, renames);
     if (linksOf(ahead) === null) continue;
     // A note read ahead may have been edited since. Read it again before
     // writing, so a repair is never built on a version older than it was.
