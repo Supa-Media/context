@@ -161,6 +161,9 @@ keeps every push and then lays its own recent changes over it, in the same trans
   rows this object moved or closed are treated so. Moved means every path a row had since those rules were read,
   trash and restore included: one renamed and renamed back stands where the set has it, and they may name it elsewhere.
   Moves are kept as long as access changes are, for this. A row in the trash that such rules do not name is treated so too.
+- **Until a push's set lands, the object does not decide access.** While the rules held are newer than the set, access
+  changes and moves go to the control plane, as they do after a refused set: a rendering from the older set would be
+  refused, or would undo what those rules say. A restore works on the rules held.
 - **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
   held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
   control plane never holds. Five in a row at most, counted afresh once a push needed no other.
@@ -212,7 +215,11 @@ same way unless it has a setting of its own: nothing says it was the team's. No 
 nothing. The cost: an ordinary team note trashed that way is its owner's until they open it again.
 A folder below the recorded one, at or above the old name, that is open to more people than it does not speak for what
 is in the trash either: that is its owner's too, even where the owner opened that same folder since.
-Test: `apps/mcp/test/trashKeepsAccess.test.mjs`.
+
+Another row may have taken the old name meanwhile, and left it again. So a rule at that name counts only as far as it
+shows the row to nobody its own setting does not or, where it has none, nobody the folder above does not
+(`trashOwnName.js`); the rules kept after a restore are settled the same way.
+Tests: `apps/mcp/test/trashKeepsAccess.test.mjs`, `trashOwnName.test.mjs`.
 
 ## The app trashes and restores through the object (2026-11-03)
 

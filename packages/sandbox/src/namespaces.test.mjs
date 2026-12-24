@@ -66,3 +66,23 @@ test("a preview without Tex needs room only for its own classes", () => {
   assert.deepEqual(headroomFor(summary, 5, { tex: false }), { ok: true, needed: PREVIEW_NAMESPACES - TEX_NAMESPACES, existing: 0, adds: true });
   assert.equal(headroomFor(summary, 5).ok, false);
 });
+
+test("a gateway keeping its own four classes in one budgets three namespaces fewer", () => {
+  const summary = summarize(Array.from({ length: 460 }, () => ({ script: "context-mcp", class: "X" })));
+  assert.deepEqual(headroomFor(summary, 801, { objects: "v1" }), { ok: true, needed: PREVIEW_NAMESPACES - 3, existing: 0, adds: true });
+  assert.deepEqual(headroomFor(summary, 801, { shared: true, objects: "v1" }), { ok: true, needed: 10, existing: 0, adds: true });
+  // On the shared host and without Tex, the one class of its own is all a preview makes; one more is kept as slack.
+  assert.deepEqual(headroomFor(summary, 801, { shared: true, objects: "v1", tex: false }), { ok: true, needed: 2, existing: 0, adds: true });
+  const full = summarize(Array.from({ length: 479 }, () => ({ script: "context-mcp", class: "X" })));
+  assert.equal(headroomFor(full, 801, { shared: true, objects: "v1", tex: false }).ok, false, "the reserve for production and staging still holds");
+});
+
+test("a new preview with every gateway class in one budgets its gateway's, its emulators' and Tex's", () => {
+  const summary = summarize(ns("context-mcp", 460));
+  // One for the gateway, one for the emulators, and one kept as slack.
+  assert.deepEqual(headroomFor(summary, 801, { objects: "v2", tex: false }), { ok: true, needed: 3, existing: 0, adds: true });
+  assert.equal(headroomFor(summary, 801, { objects: "v2" }).needed, 3 + TEX_NAMESPACES);
+  assert.equal(headroomFor(summary, 801, { objects: "no" }).needed, PREVIEW_NAMESPACES);
+  const deployed = summarize([...ns("context-mcp", 470), ...ns("context-mcp-pr801"), ...ns("context-emulators-pr801")]);
+  assert.equal(headroomFor(deployed, 801, { objects: "v2", tex: false }).adds, false, "a push to it takes no turn");
+});
