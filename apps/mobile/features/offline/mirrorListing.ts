@@ -230,6 +230,8 @@ export async function listForSync(
   if (delta === "walk") return await listContext(deps, target);
   // Nothing is written for an ask that failed, so the copy and its marker stand; a whole list would only add to a busy object.
   if (delta !== null && delta !== "aborted" && delta.pagesListed === 0 && isObjectMarker(cursor.privacy)) deps.onUnanswered?.(target.workspaceId);
+  // A download that stopped marked the copy short, and what it was owed may have left since: looked at again, not skipped.
+  if (delta !== null && delta !== "aborted" && index?.incomplete === "interrupted") delete delta.unchanged;
   return delta;
 }
 

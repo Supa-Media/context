@@ -325,6 +325,22 @@ describe("a marker from the workspace's object", () => {
     expect((await mirroredNote(store, "private", W, "1-projects/plan.md"))?.value.text).toBe("plan v2\n");
   });
 
+  test("a copy marked short by a dropped download says it is whole once the note it owed is deleted", async () => {
+    await syncContext(walking(), target);
+    changePages = [edited()];
+    await syncContext(walking({ readNotes: async () => { throw new Error("offline"); } }), target);
+    expect((await readIndex(store, "private", W))?.incomplete).toBe("interrupted");
+    bucket = bucket.filter((note) => note.path !== "1-projects/plan.md");
+    changePages = [page({ since: 0, privacy: NEXT, gone: ["1-projects/plan.md"] })];
+    await refreshMetadata(walking(), target);
+    expect(await marker()).toBe(NEXT);
+    changePages = [page({ since: 0, privacy: NEXT }), page({ since: 0, privacy: NEXT })];
+    expect((await syncAll(walking(), [target]))[0]?.complete).toBe(true);
+    expect((await readIndex(store, "private", W))?.incomplete).toBeUndefined();
+    // Whole again, so a quiet ask is skipped as before.
+    expect(await syncAll(walking(), [target])).toEqual([]);
+  });
+
   test("a note the server would not read stays owed through a dropped download", async () => {
     const refusing = { readNotes: async (_w: string, paths: string[]) => paths.map((path): BatchRead => ({ path, outcome: "error", code: "STORE", message: "no" })) };
     await syncContext(walking(refusing), target);
