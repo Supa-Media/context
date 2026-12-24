@@ -71,6 +71,7 @@ const access = { visibility: "private", inherited: "private", exception: false, 
 let files: Map<string, string>;
 let browser: FileBrowser;
 let releaseMove: () => void;
+let refuseMove: () => void;
 let reads: string[];
 let unmount: () => void;
 
@@ -109,8 +110,9 @@ beforeEach(async () => {
     return { path, text, etag: `etag:${path}`, ...access };
   };
   mockActions["functions/files:moveEntry"] = (args: never) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
       const { from, to } = args as { from: string; to: string };
+      refuseMove = () => reject(new Error("No."));
       releaseMove = () => {
         files.set(to, files.get(from)!);
         files.delete(from);
@@ -152,6 +154,17 @@ test.each([
     ]);
   }
   expect(reads.filter((path) => /-name\.md$/.test(path))).toEqual([]);
+});
+
+test("a second rename the server refuses leaves the page and its address where they were", async () => {
+  await rename("Second name");
+  await act(async () => browser.rename(browser.selectedPath!, "Third name"));
+  await settle();
+  await act(async () => refuseMove());
+  await settle();
+  expect(browser.selectedPath).toBe(`${FOLDER}/Second name.md`);
+  expect(browser.editor.path).toBe(`${FOLDER}/Second name.md`);
+  expect(mockHistory).toEqual(["/console/nora/projects", "/console/nora/projects/second-name.md"]);
 });
 
 test("an old name gives way to a note that has it now, and is forgotten in another workspace", async () => {
