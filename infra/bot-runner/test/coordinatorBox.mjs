@@ -55,7 +55,8 @@ export async function box(t, tasks, turnSource) {
 const fs = require("node:fs"), { execFileSync } = require("node:child_process"), { spawn } = require("node:child_process");
 const args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), base = ${JSON.stringify(base)};
 const emit = (row) => console.log(JSON.stringify(row));
-const context = (ask) => fetch(${JSON.stringify(url)}, { method: "POST", body: JSON.stringify({ params: { arguments: ask } }) });
+const used = (name) => emit({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
+const context = (ask) => (used("mcp__context__write"), fetch(${JSON.stringify(url)}, { method: "POST", body: JSON.stringify({ params: { arguments: ask } }) }));
 const usage = { input_tokens: 10, output_tokens: 1 };
 (async () => {
   if (!args.includes("--tools")) {
@@ -75,6 +76,7 @@ const usage = { input_tokens: 10, output_tokens: 1 };
   const lines = require("node:readline").createInterface({ input: server.stdout })[Symbol.asyncIterator]();
   let n = 0;
   const tool = async (name, args) => {
+    used("mcp__threads__" + name);
     server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "tools/call", params: { name, arguments: args } }) + "\\n");
     const { result } = JSON.parse((await lines.next()).value);
     fs.appendFileSync(base + "/tools", name + ": " + result.content[0].text + "\\n");

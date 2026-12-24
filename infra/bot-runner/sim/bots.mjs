@@ -44,7 +44,7 @@ function session(world, host, kind, say, modelName) {
       const spent = TURN[kind];
       for (const key of Object.keys(usage)) usage[key] += spent[key];
       world.spend(kind, { tokens: weigh(spent), model: modelName, usage: spent, attempt });
-      say({ type: "assistant", message: { id: `m${turns}`, usage: spent, content: [{ type: "tool_use", id: `t${turns}`, name: "work", input: {} }] } });
+      say({ type: "assistant", message: { id: `m${turns}`, usage: spent, content: [{ type: "tool_use", id: `t${turns}`, name: kind === "wake" ? "mcp__context__fetch" : "work", input: {} }] } });
     },
     end(result, extra = {}) {
       say({ type: "result", subtype: "success", is_error: false, num_turns: turns, result, usage, ...extra });
@@ -259,7 +259,8 @@ export function stagehands(world) {
       const answer = await box.work(...args);
       return answer?.error ? { ok: false, error: answer.hint } : { ok: true, out: typeof answer === "string" ? answer : JSON.stringify(answer) };
     };
-    const tool = (name, args) => world.code.coordinatorTools.callTool(name, args, { dir: box.dir, env: child.scope.env, work, gh: async () => ({ ok: false, error: "no GitHub here" }) });
+    const used = (name) => child.say({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
+    const tool = (name, args) => (used("mcp__threads__" + name), world.code.coordinatorTools.callTool(name, args, { dir: box.dir, env: child.scope.env, work, gh: async () => ({ ok: false, error: "no GitHub here" }) }));
     const [people = "", rest = ""] = input.split(/\nYour threads:|\nYou have no threads\./);
     const rows = (text) => text.split("\n").filter((line) => line.startsWith("- {")).map((line) => JSON.parse(line.slice(2)));
     const tries = (box.host.tries ??= new Map());
@@ -276,6 +277,7 @@ export function stagehands(world) {
         const [old] = found.ok ? JSON.parse(found.text).threads : [];
         if (old) await tool("resume_thread", { thread: old.id, message: "The person asks for one more change." });
       }
+      used("mcp__context__write");
       attempt.finished = context.answer(row.thread, box.bot.mail, "coordinator");
     }
     const ended = [...rest.matchAll(/^- (t-\d+) "[^"]*": (\w+).*Ended: settle it now/gm)];
@@ -284,7 +286,8 @@ export function stagehands(world) {
     const free = /\((\d+) thread slots? free\)/.exec(rest);
     if (ended.length + quiet.length + waiting.length > 0) await model.turn(4, 10);
     for (const [, thread] of quiet) await tool("stop_thread", { thread });
-    const reports = ended.length ? JSON.parse((await tool("check_work", {})).text).threads : [];
+    const listed = ended.length ? await tool("check_work", {}) : null; // refused once a stopped run's folder is gone
+    const reports = listed?.ok ? JSON.parse(listed.text).threads : [];
     for (const [, id, state] of ended) {
       const { keys = [] } = reports.find((each) => each.id === id) ?? {};
       if (state !== "failed") await tool("finish_thread", { thread: id, evidence: "checked the thread's report" });

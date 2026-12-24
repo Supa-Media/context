@@ -188,3 +188,10 @@ test("the box's fast copies put mail where the real scripts do", async () => {
   assert.notEqual(slot.code, 0);
   assert.notEqual(realSlot.code, 0);
 });
+
+test("a card that says `coordinator: on` really runs the coordinator's loop", async () => {
+  // From 2026-12-23 to 24 the runner's check for the loop's files failed here, and every coordinator day was an ordinary one.
+  const { world, minutes } = namedDay(code, "coordinator", { seed: 1 });
+  await world.run(minutes);
+  assert.ok(world.turns.some((turn) => turn.kind === "wake"));
+});
