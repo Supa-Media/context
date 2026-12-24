@@ -54,7 +54,7 @@ export function BotWorksRows({ bot, routines, editsCaps, setCap, open, lead }: B
         <View style={styles.list}>
           {routines.length === 0 ? <Text variant="treeMeta" style={styles.muted}>A routine is a note in an area’s routines/ folder.</Text> : null}
           {routines.map((routine) => (
-            <Pressable key={routine.path} onPress={() => open(routine.path)} style={styles.item} testID={`bot-panel-routine-${routine.path}`}>
+            <Pressable key={routine.path} role="button" onPress={() => open(routine.path)} style={styles.item} testID={`bot-panel-routine-${routine.path}`}>
               <Text variant="tree" style={[styles.itemText, styles.strong]} numberOfLines={1}>{routine.name}</Text>
               <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{routine.how}</Text>
             </Pressable>

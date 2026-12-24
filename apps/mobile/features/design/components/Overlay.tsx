@@ -59,6 +59,7 @@ import { densityFor } from "../../app/frame";
  */
 export function Overlay({
   title,
+  name,
   badge,
   closeLabel = "Close",
   trailing,
@@ -80,6 +81,8 @@ export function Overlay({
    * nothing else, which is what a phone's nav bar is for.
    */
   title?: string;
+  /** What a screen reader calls the page, for a caller whose content carries the title itself. */
+  name?: string;
   /** A short mark beside the title — which context this is, or a role. */
   badge?: ReactNode;
   /**
@@ -206,6 +209,7 @@ export function Overlay({
     */
     return (
       <Modal
+        aria-label={title ?? name}
         visible
         animationType={reduced ? "none" : "slide"}
         onRequestClose={onBack ?? onDismiss}
@@ -268,6 +272,7 @@ export function Overlay({
 
   return (
     <Modal
+      aria-label={title ?? name}
       animationType={reduced ? "none" : "fade"}
       onRequestClose={onDismiss}
       visible

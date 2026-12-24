@@ -194,6 +194,16 @@ the restore commits.
 
 A folder with an access setting stays when its last note is trashed, though a move or trash otherwise removes a folder
 it empties: the setting is what that note comes back to. The cost is an empty folder left in the tree for its owner.
+
+A note with no setting of its own is read by a folder above it, and that folder may be moved, trashed or remade while
+the note is in the trash. So a trash records the nearest folder above with a setting, by its id and path
+(`trashCovers.js`, table `ws_trash_covers`). While that folder stands there with a setting, the note follows it, as a
+live note does. Otherwise the note is the team's only where the folder, wherever it is now, still is; where it is not,
+or is gone, the note is its owner's in the Trash list and is given a private setting of its own as it is restored, in
+the same transaction and queued for the control plane ahead of the move. So is any restored row the rules then held
+would show to more people than before. The cost: such a note no longer follows its folder, and its owner opens it by
+hand. A restore while a push is part way (its rules here, its set still to come) works on the rules held, not on a
+rendering from the older set.
 Test: `apps/mcp/test/trashKeepsAccess.test.mjs`.
 
 ## The app trashes and restores through the object (2026-11-03)
