@@ -156,6 +156,8 @@ function fakeRunIO(mail: Map<string, string>): BotRunIO {
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
     ...(param("screen")==="managed-setup"?{managed:setupFixture()}:{}),
+    // QA only: the browser script answers the account calls inside the page.
+    ...(typeof window !== "undefined" && "__managed" in window ? { managed: (window as unknown as { __managed: ManagedSetup }).__managed } : {}),
     mail: {
       read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
       write: async (path, text) => { mail.set(path, text); },

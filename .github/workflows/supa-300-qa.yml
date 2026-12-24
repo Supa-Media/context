@@ -1,0 +1,49 @@
+# Throwaway QA for SUPA-300 on its own branch; never merged. No secrets, synthetic accounts.
+name: SUPA-300 QA
+on:
+  push:
+    branches: [anvil/supa-300-qa-run]
+permissions:
+  contents: read
+jobs:
+  qa:
+    name: Environment sign-ins (${{ matrix.side }})
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [main, fix]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Put main's screen back
+        if: matrix.side == 'main'
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/67ac3613e2dc09bec85739f3a7fe8601bf77ef67/apps/mobile/features/console/files/folderPage/areas/EnvironmentAccounts.tsx -o apps/mobile/features/console/files/folderPage/areas/EnvironmentAccounts.tsx
+      - name: The screen's own tests
+        id: unit
+        continue-on-error: ${{ matrix.side == 'main' }}
+        run: pnpm --filter @context/mobile test -- --runInBand __tests__/environmentAccounts.test.ts
+      - name: Build the fixture
+        working-directory: apps/mobile
+        run: pnpm build:e2e-web:warm
+      - name: Check the screen in Chromium
+        run: |
+          node apps/mobile/e2e/webkit/static-server.mjs "$PWD/apps/mobile/web-build" 4873 &
+          sleep 3
+          node qa/env-accounts.cjs ${{ matrix.side }} "$PWD/qa-out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supa-300-qa-${{ matrix.side }}
+          path: qa-out/
+          retention-days: 14
