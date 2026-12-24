@@ -35,14 +35,16 @@ jobs:
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
           open -a Simulator --args -CurrentDeviceUDID "$ID" || true
           echo "SIM=$ID" >> "$GITHUB_ENV"
-      - name: Drive its Safari
+      - name: Tap with Apple's own UI tests
         run: |
-          mkdir -p web-build/row && cp scratch-ios/row/* web-build/row/
-          sudo safaridriver --enable
-          node apps/mobile/e2e/webkit/static-server.mjs "$PWD/web-build" 4173 > server.log 2>&1 &
-          safaridriver -p 4444 > driver.log 2>&1 &
-          sleep 4
-          node scratch-ios/check.mjs
+          brew install xcodegen >/dev/null
+          node scratch-ios/ui/server.mjs "$PWD/web-build" > results.log 2>&1 &
+          cd scratch-ios/ui && xcodegen generate
+          set +e
+          xcodebuild test -project Taps.xcodeproj -scheme Taps -destination "id=$SIM" -resultBundlePath "$PWD/r.xcresult" > ../../xcode.log 2>&1
+          echo "xcodebuild $?"; tail -25 ../../xcode.log
+          mkdir -p ../../shots && xcrun xcresulttool export attachments --path r.xcresult --output-path ../../shots
+          cat ../../results.log
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: shots, path: "shots", retention-days: 5 }
