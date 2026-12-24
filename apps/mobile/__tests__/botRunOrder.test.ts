@@ -123,6 +123,18 @@ describe("the row", () => {
 });
 
 describe("ranking", () => {
+  test("a save says Saved beside the button and to a screen reader, and the focus stays in the list", async () => {
+    const page = await opened({ order: gateway(["codex", "google"]) });
+    await page.press("bot-run-order-up-google");
+    page.find("bot-run-order-save")!.focus();
+    await page.press("bot-run-order-save");
+    expect(page.list()).toEqual(["claude", "google", "codex"]);
+    expect([page.text("bot-run-order-changed"), page.text("bot-run-order-heard"), page.off("bot-run-order-save")]).toEqual(["Saved", "Saved", true]);
+    expect(document.activeElement).toBe(page.find("bot-run-order-use-google"));
+    await page.press("bot-run-order-up-codex");
+    expect(page.text("bot-run-order-changed")).toBe("Unsaved changes");
+  });
+
   test("a move renumbers, is announced, turns Save on, and leaves the focus on the arrow that still works", async () => {
     const page = await opened({ order: gateway(["codex", "google"]) });
     expect([page.off("bot-run-order-save"), page.text("bot-run-order-changed")]).toEqual([true, "No changes"]);

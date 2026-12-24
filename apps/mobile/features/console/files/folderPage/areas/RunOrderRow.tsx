@@ -53,7 +53,10 @@ export function useRunOrder(io: BotRunIO, bot: string, on: boolean, key: string)
       if ("error" in answer) return answer;
       if (ask !== asked.current) return null;
       if (answer.order === null) reload();
-      else setState({ kind: "ready", order: answer.order });
+      else {
+        const order = answer.order;
+        setState((was) => ({ kind: "ready", order, saved: (was.kind === "ready" ? (was.saved ?? 0) : 0) + 1 }));
+      }
       return null;
     },
     [bot, reload],
@@ -77,7 +80,7 @@ export function RunOrderEditor({ control }: { control: OrderControl }) {
           <Foot><Button label="Retry" kind="primary" size="lg" onPress={control.reload} testID="bot-run-order-retry" /></Foot>
         </>
       ) : (
-        <Order key={state.order.revision} order={state.order} control={control} />
+        <Order key={`${state.order.revision} ${state.saved ?? 0}`} order={state.order} saved={state.saved !== undefined} control={control} />
       )}
     </>
   );
@@ -86,7 +89,7 @@ export function RunOrderEditor({ control }: { control: OrderControl }) {
 /** What to focus once a move or a tick has redrawn the list. */
 type Focus = `${ProviderId}-${"up" | "down" | "use"}`;
 
-function Order({ order, control }: { order: RunOrder; control: OrderControl }) {
+function Order({ order, saved: justSaved, control }: { order: RunOrder; saved: boolean; control: OrderControl }) {
   const styles = useThemedStyles(makeStyles);
   const known = [...order.backups, ...order.available];
   const saved = order.backups.map((each) => each.id);
@@ -107,6 +110,16 @@ function Order({ order, control }: { order: RunOrder; control: OrderControl }) {
     const box = targets.current.get(id) as unknown as HTMLElement | null | undefined;
     box?.querySelector<HTMLElement>('[role="button"], [role="checkbox"]')?.focus();
   }, [backups]);
+
+  // Back from a save the list is drawn again and Save is off: say so, and give the focus the first thing to press.
+  useEffect(() => {
+    if (!justSaved) return;
+    setHeard("Saved");
+    if (Platform.OS !== "web") return AccessibilityInfo.announceForAccessibility("Saved");
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const box = [...targets.current].find(([id, view]) => id.endsWith("-use") && view !== null)?.[1] as unknown as HTMLElement | undefined;
+    box?.querySelector<HTMLElement>('[role="checkbox"]')?.focus();
+  }, [justSaved]);
 
   const changed = backups.join() !== saved.join();
   const change = (next: readonly ProviderId[], words: string, focus: Focus) => {
@@ -191,7 +204,7 @@ function Order({ order, control }: { order: RunOrder; control: OrderControl }) {
         ) : (
           <Button label={busy ? "Saving…" : problem === null ? "Save changes" : "Try again"} kind="primary" size="lg" disabled={busy || !changed || !editable} onPress={() => void save()} testID="bot-run-order-save" />
         )}
-        {editable ? <Text variant="treeMeta" testID="bot-run-order-changed">{changed ? "Unsaved changes" : "No changes"}</Text> : null}
+        {editable ? <Text variant="treeMeta" testID="bot-run-order-changed">{changed ? "Unsaved changes" : justSaved ? "Saved" : "No changes"}</Text> : null}
       </Foot>
       <Text variant="treeMeta">Applies on next run</Text>
       <View role="status" aria-live="polite" style={styles.heard} testID="bot-run-order-heard">
