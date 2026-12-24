@@ -121,11 +121,10 @@ export class Box {
 
   // ── What the supervisor and the reply slot start ──
 
-  spawn(_program, args, { env } = {}) {
-    const command = args.at(-1);
-    const reply = /--max-turns 8\b/.test(command);
-    const child = new Child(this, env, (each, input) => (reply ? this.world.play.reply(this, each, input) : this.world.play.helper(this, each, input)));
-    child.kind = reply ? "reply" : "helper";
+  spawn(program, args, { env } = {}) {
+    const kind = program === this.path("work") ? "work" : args.includes("--strict-mcp-config") ? "wake" : /--max-turns 8\b/.test(args.at(-1)) ? "reply" : "helper";
+    const child = new Child(this, env, (each, input) => (kind === "work" ? this.#workProgram(each, args) : this.world.play[kind](this, each, input)));
+    child.kind = kind;
     this.children.add(child);
     child.once("exit", () => this.children.delete(child));
     return child;
@@ -139,6 +138,14 @@ export class Box {
     const thread = this.threads.get(child) ?? { id: `t-${this.threads.size + 1}`, name: "Scripted work", task: null, model: null, pr: null, startedAt: now };
     this.threads.set(child, { ...thread, state, lastProgressAt: now, ...(state === "working" ? {} : { endedAt: now }) });
     writeFileSync(this.path("threads.json"), JSON.stringify({ threads: [...this.threads.values()] }));
+  }
+
+  /** `/tmp/botrun/work ...` as a program of its own, as the coordinator's loop starts it: its answer on stdout. */
+  async #workProgram(child, args) {
+    const answer = await this.work(...args);
+    if (answer?.error) return 1;
+    child.stdout.write(`${typeof answer === "string" ? answer : JSON.stringify(answer)}\n`);
+    return 0;
   }
 
   helpers() {
@@ -197,7 +204,7 @@ export class Box {
     };
     // A command of its own: it finishes, and lets go of its lock, even when the session that called it is killed.
     const own = () => runIn(this.run, run);
-    if (args[0] === "wait") return own();
+    if (["wait", "snapshot"].includes(args[0])) return own();
     const turn = this.lock.then(own);
     this.lock = turn.catch(() => null);
     return turn;
@@ -205,12 +212,15 @@ export class Box {
 
   launch(env) {
     this.threads = undefined;
+    // A kept box runs one run after another: nothing of the last one, its 2-hour stop included, reaches this one.
+    this.run?.end();
     rmSync(this.dir, { recursive: true, force: true });
     for (const folder of ["inbox", "taken"]) mkdirSync(this.path(folder), { recursive: true });
     String(env.ITEMS ?? "").split("\n").filter(Boolean).forEach((line, i) => writeFileSync(this.path(`inbox/0-${i + 1}.json`), line));
     writeFileSync(this.path("mcp.json"), env.MCP_CONFIG);
+    writeFileSync(this.path("prompt.txt"), env.PROMPT ?? "");
     if (env.UNIFIED_INBOX === "1") writeFileSync(this.path("continue"), "");
-    this.run = new Scope({ parent: this.scope, box: this, env: { ...env } });
+    this.run = new Scope({ parent: this.scope, box: this, env: { ...env, HOME: this.host.home, ...(env.COORDINATOR_HOME ? { COORDINATOR_HOME: join(this.host.home, ".coordinator") } : {}) } });
     this.host.runs += 1;
     void runIn(this.run, () => this.#runScript(env)).catch((error) => (this.scope.alive ? this.world.broken(error) : null));
   }
@@ -249,7 +259,7 @@ export class Box {
       .supervise(this.dir, this.code.work.dispatchedGroups, adapter.helper, this.code.work.helperLimit())
       .then(() => 0, () => 1);
     const command = plan?.humanReplyCommandOf(env.HELPER_HARNESS) ?? null;
-    const slot = command && env.HUMAN_REPLY_SLOT === "1" ? this.#replySlot(humanReply, env.HELPER_HARNESS, command) : null;
+    const slot = command && env.HUMAN_REPLY_SLOT === "1" && env.COORDINATOR !== "1" ? this.#replySlot(humanReply, env.HELPER_HARNESS, command) : null;
     const stopSlot = async () => {
       if (slot === null) return;
       writeFileSync(this.path("human-slot.stop"), "");
@@ -300,10 +310,22 @@ export class Box {
       };
       this.main = { scope, startedAt: Date.now(), kill: (code) => { this.main?.onDie?.(); runIn(this.run, () => done(code)); } };
       this.world.clock.after(seconds * 1000, () => this.main?.kill(124));
-      void runIn(scope, () => this.world.play.main(this, { say: out, env }))
+      void runIn(scope, () => (env.COORDINATOR === "1" ? this.#coordinator() : this.world.play.main(this, { say: out, env })))
         .then((code) => runIn(this.run, () => done(code)))
         .catch((error) => (scope.alive ? this.world.broken(error) : null));
     });
+  }
+
+  /** A coordinator's main process (`coordinator.mjs`): the runner's real loop, with each wake's turn played. */
+  async #coordinator() {
+    let child = null;
+    this.main.onDie = () => child?.die("SIGKILL");
+    const { failed } = await this.code.coordinator.coordinate({
+      dir: this.dir, env: this.run.env, lib: this.dir,
+      emit: (text) => appendFileSync(this.path("out.jsonl"), text),
+      onChild: (next) => { child = next; },
+    });
+    return failed ? 1 : 0;
   }
 
   // ── Commands from the Durable Object ──
