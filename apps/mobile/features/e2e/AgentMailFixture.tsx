@@ -9,7 +9,7 @@ import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
-import { ME } from "../console/agentMail/fake/people";
+import { ME, PEOPLE } from "../console/agentMail/fake/people";
 import { clearBots, setBots } from "../console/faces/botIdentity";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import { TexChatView } from "../tex/chat/TexChatTab";
@@ -22,7 +22,7 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem.
+ * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position.
  * `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads.
  */
@@ -56,7 +56,8 @@ function OnePage({ at }: { at?: string }) {
     learnFakeBots(fakeBots({ every: at === "problems" }));
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
-    const mail = fakeMail({ threads: drawn, wait: at === "updating" ? 60_000 : 0 });
+    const named = at === "problems" ? { ...PEOPLE, quill: { ...PEOPLE.quill!, seat: "Lead of the harbor logbook, tide tables and weather notes" } } : PEOPLE;
+    const mail = fakeMail({ threads: drawn, named, wait: at === "updating" ? 60_000 : 0 });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();

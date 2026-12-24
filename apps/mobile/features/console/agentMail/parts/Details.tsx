@@ -76,7 +76,7 @@ export function Details({
             <View style={styles.who}>
               <MailFace party={one} size={72} />
               <Text role="heading" aria-level={2} style={styles.name}>{shownName(one)}</Text>
-              {seatLine(one) === "" ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{seatLine(one)}</Text>}
+              {seatLine(one) === "" ? null : <Text style={[styles.muted, styles.seat, { fontSize: look.sub }]}>{seatLine(one)}</Text>}
             </View>
             {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? (one.kind === "bot" ? <BotNow party={one} known={null} /> : null) : <Bot party={one} bot={bot} file={file} onFile={onFile} />}
           </>
@@ -150,7 +150,7 @@ function Bot({ party, bot, file, onFile }: { party: MailParty; bot: BotView; fil
       {run === undefined ? null : (
         <>
           <Section head="Settings">
-            <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "model"]} /></View>
+            <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "model"]} names={{ model: "Model set" }} /></View>
           </Section>
           <Section head="Limits">
             <View style={styles.pad}>
@@ -187,6 +187,7 @@ const makeStyles = (colors: Colors) =>
     panel: { flex: 1, minHeight: 0 },
     grow: { flex: 1 },
     body: { paddingBottom: space.x4 },
+    seat: { textAlign: "center" },
     who: { alignItems: "center", paddingTop: space.x2, paddingHorizontal: space.x4, paddingBottom: space.x4 },
     name: { marginTop: space.x3, fontSize: pointerType.h3, lineHeight: 28, fontWeight: "600", color: colors.text },
     acts: { flexDirection: "row", gap: space.x2, paddingHorizontal: space.x5, paddingTop: space.x2 },
