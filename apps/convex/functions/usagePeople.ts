@@ -257,14 +257,11 @@ export const exportRows = internalQuery({
 
     const firstDay = await firstDayConnections(ctx, now, isTest);
 
-    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
-  },
-});
     // Group-chat guests who start their own chat: worked out only when the run asks (its sheet is there).
     const guests = args.guestChats === true ? await guestOwnChatWeeks(ctx, now, staff) : null;
     if (guests?.cut === true) cut = true;
 
-    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks }), cut };
+    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks }), cut };
   },
 });
 

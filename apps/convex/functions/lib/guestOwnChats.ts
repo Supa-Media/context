@@ -25,9 +25,13 @@ export const MIN_GUESTS = 5;
 export const GUEST_WEEKS = 4;
 /** A guest has the day they first tagged Tex that week and this many after it to text Tex themselves. */
 export const OWN_CHAT_DAYS = 7;
-/** Most chats, and most usage rows of one chat, read for a count; past either the export says it was cut. */
+/**
+ * Most chats, newest first, and most usage rows of them all together, read for a count; past either the export says it was
+ * cut. The rows share one limit because one query may read 32,000 documents, and past that it throws, which would stop
+ * every usage sheet and not just this one.
+ */
 const MAX_CHATS = 2000;
-const MAX_ROWS_PER_CHAT = 1000;
+export const MAX_USAGE_ROWS = 5000;
 /** `textGroupUsage.who` for a guest: their number after this (`textGroupUsage.ts` `usageWho`). */
 const GUEST = "phone:";
 
@@ -56,9 +60,9 @@ function mondayOf(at: number): number {
 }
 
 /** The last `GUEST_WEEKS` weeks' counts, oldest first, leaving out `staff` (test and synthetic accounts among them). */
-export async function guestOwnChatWeeks(ctx: QueryCtx, now: number, staff: ReadonlySet<Id<"users">>): Promise<{ weeks: GuestWeek[]; cut: boolean }> {
+export async function guestOwnChatWeeks(ctx: QueryCtx, now: number, staff: ReadonlySet<Id<"users">>, maxRows = MAX_USAGE_ROWS): Promise<{ weeks: GuestWeek[]; cut: boolean }> {
   const oldest = mondayOf(now) - (GUEST_WEEKS - 1) * 7 * DAY_MS;
-  const { tags, cut } = await firstTags(ctx, oldest);
+  const { tags, cut } = await firstTags(ctx, oldest, maxRows);
   const accounts = new Map<string, Id<"users"> | null>();
   const weeks: GuestWeek[] = [];
   for (let monday = oldest; monday <= now; monday += 7 * DAY_MS) {
@@ -77,19 +81,22 @@ export async function guestOwnChatWeeks(ctx: QueryCtx, now: number, staff: Reado
 }
 
 /** By week (its Monday), each guest's number and the first day they tagged Tex that week, in any chat. */
-async function firstTags(ctx: QueryCtx, oldest: number): Promise<{ tags: Map<number, Map<string, number>>; cut: boolean }> {
+async function firstTags(ctx: QueryCtx, oldest: number, maxRows: number): Promise<{ tags: Map<number, Map<string, number>>; cut: boolean }> {
   const tags = new Map<number, Map<string, number>>();
-  const chats = await ctx.db.query("textGroups").take(MAX_CHATS + 1);
+  const chats = await ctx.db.query("textGroups").order("desc").take(MAX_CHATS + 1);
   let cut = chats.length > MAX_CHATS;
+  let left = maxRows;
   for (const chat of chats.slice(0, MAX_CHATS)) {
     // A chat not seen since has no usage since; the simulator's chats are test-only.
     if (chat.lastSeenAt < oldest || chat.staging === true) continue;
     const rows = await ctx.db
       .query("textGroupUsage")
       .withIndex("by_group_day_who", (q) => q.eq("groupId", chat._id).gte("day", dayKey(oldest)))
-      .take(MAX_ROWS_PER_CHAT + 1);
-    if (rows.length > MAX_ROWS_PER_CHAT) cut = true;
-    for (const row of rows.slice(0, MAX_ROWS_PER_CHAT)) {
+      .take(left + 1);
+    if (rows.length > left) cut = true;
+    const read = rows.slice(0, left);
+    left -= read.length;
+    for (const row of read) {
       const phone = row.who.startsWith(GUEST) ? row.who.slice(GUEST.length) : "";
       if (phone === "" || isFictionalPhone(phone)) continue;
       const day = Date.parse(`${row.day}T00:00:00Z`);

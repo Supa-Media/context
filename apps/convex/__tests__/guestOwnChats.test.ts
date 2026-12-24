@@ -3,7 +3,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { insertTurn } from "../functions/lib/agentTurnMark";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
-import type { GuestWeek } from "../functions/lib/guestOwnChats";
+import { guestOwnChatWeeks, type GuestWeek } from "../functions/lib/guestOwnChats";
 import { recordGroupUsage } from "../functions/lib/textGroupUsage";
 import type { UsageExport } from "../functions/usagePeople";
 import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type TestConvex } from "./fixtures.helpers";
@@ -20,6 +20,7 @@ import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type Te
  * 5. A later tag taking the first one's place: "the 7 days run from the first tag ..." fails.
  * 6. The simulator's chats kept: "a simulator's chat is left out ..." fails.
  * 7. `exportRows` counting without being asked: "the export carries the count only when asked" fails.
+ * 8. The rows' limit kept for each chat, not shared: "the rows read are limited across all the chats ..." fails.
  */
 
 const DAY = 86_400_000;
@@ -149,6 +150,15 @@ describe("group-chat guests who start their own chat", () => {
     expect((await weeksAt(t))[0]!.guests).toBeNull();
     await t.run(async (ctx) => await ctx.db.patch(chat, { staging: undefined, lastSeenAt: MONDAY - DAY }));
     expect((await weeksAt(t))[0]!.guests).toBeNull();
+  });
+
+  test("the rows read are limited across all the chats together, and past the limit the count says it was cut", async () => {
+    const t = setupTest();
+    for (const n of range(0, 3)) await tags(t, await newChat(t, `chat-${n}`), range(n * 5, n * 5 + 5).map(phoneOf), 0);
+    const read = (rows: number) => t.run(async (ctx) => await guestOwnChatWeeks(ctx, NOW, new Set(), rows));
+    const [whole, short] = [await read(15), await read(14)];
+    expect([whole.weeks[0]!.guests, whole.cut]).toEqual([15, false]);
+    expect([short.weeks[0]!.guests, short.cut]).toEqual([14, true]);
   });
 
   test("the export carries the count only when asked, and never a number, an account or a chat", async () => {
