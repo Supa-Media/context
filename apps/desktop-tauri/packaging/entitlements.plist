@@ -5,9 +5,9 @@
 
   - audio-input: the microphone. Without it macOS refuses before it asks.
   - automation.apple-events: asking System Events, the browser and Calendar what
-    is open, to notice a meeting and name it. The Electron app ran `osascript`
-    for this, which carries its own permission; asking from inside the app needs
-    ours.
+    is open, to notice a meeting and name it, and Messages to send a text. The
+    Electron app ran `osascript` for this, which carries its own permission;
+    asking from inside the app needs ours.
 
   The Electron app also needed JIT, unsigned executable memory and loading code
   signed by others. Those were for Chromium. The system web view runs in Apple's
