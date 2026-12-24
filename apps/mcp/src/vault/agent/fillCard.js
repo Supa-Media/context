@@ -89,7 +89,8 @@ export function fillCardTool(browser, store, { asks = null, used = 0 } = {}) {
       if (missing) return text(`${cardLabel(meta)} has nothing saved for the ${missing.part.replace("_", " ")} box; leave that box for the person.`, true);
       // Nothing is opened before the person's yes for this card on this site.
       // Only the turn's own vault is asked about by text: a yes texted to Tex settles in the turn's store (`textedPay.js`).
-      const yes = await payAllowed(vault, { entryId: args.entry, meta, host, total, asks: vault === store ? asks : null });
+      const elsewhere = vault !== store;
+      const yes = await payAllowed(vault, { entryId: args.entry, meta, host, total, asks: elsewhere ? null : asks, appOnly: elsewhere && asks !== null });
       if (!yes.allowed) return text(yes.message, true);
       fills += 1;
 

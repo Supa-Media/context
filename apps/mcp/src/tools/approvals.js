@@ -219,7 +219,8 @@ export async function rearmForText(store, { key, record }, texting, now = Date.n
   const short = record.kind === "vault_pay";
   // When it was armed: a text Tex sends by itself after this is what a bare yes answers (`agent/askOvertaken.js`).
   // `shown_text`: the text the ask went out as, Tex's own words with the copy whole; a tapback is a yes only on it (`textedApprovals.js`).
-  const armed = { ...record, texting: true, texting_until: short ? record.expires_at : now + TEXTING_TTL_MS, armed_at: now, chat_key: chat, ...(typeof shown === "string" && shown !== "" ? { shown_text: shown } : {}) };
+  // A payment ask raised for the app and now sent by text is the text's from here on, never answered in both places.
+  const armed = { ...record, ...(short ? { asked_by_text: true } : {}), texting: true, texting_until: short ? record.expires_at : now + TEXTING_TTL_MS, armed_at: now, chat_key: chat, ...(typeof shown === "string" && shown !== "" ? { shown_text: shown } : {}) };
   armed.expires_at = Math.max(record.expires_at ?? 0, armed.texting_until);
   await store.put(key, JSON.stringify(armed));
   return armed;
@@ -278,12 +279,14 @@ const TEXTS_CLIENTS = new Set(["Tex", "Texts (iMessage)"]);
 /**
  * Whether a record was asked by text: answered by text and never in the app.
  * Records from before `asked_by_text` are known by the client that asked,
- * except a key's first use, which Tex too is allowed in the app
- * (`vault/asks.js`, raised with `texting: false`).
+ * except the vault's two, which Tex too raises for the app: a key's first use
+ * (`vault/asks.js`) and the payment ask of a card saved in a workspace other
+ * than the turn's own (`vault/pay.js`). Counted as texted, that payment was
+ * hidden from the app and its yes refused, so nothing could answer it.
  */
 export function askedByText(record) {
   if (record?.asked_by_text === true) return true;
-  return TEXTS_CLIENTS.has(record?.actor?.client) && record?.kind !== "vault_use";
+  return TEXTS_CLIENTS.has(record?.actor?.client) && record?.kind !== "vault_use" && record?.kind !== "vault_pay";
 }
 
 /**
