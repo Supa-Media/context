@@ -372,7 +372,6 @@ describe("a marker from the workspace's object", () => {
   test("switching online only takes one whole list, both ways, though nothing changed on the server", async () => {
     let onlineOnly = false;
     const choosing = (extra: Partial<MirrorSyncDeps> = {}) => walking({ onlineOnly: () => onlineOnly, keepsBody: () => !onlineOnly, ...extra });
-    const quiet = () => page({ since: 0, privacy: MARKER });
     const bodies = async () => [...((await readIndex(store, "private", W))?.entries.values() ?? [])].filter((entry) => entry.body).length;
     await syncAll(choosing(), [target]);
     expect(await bodies()).toBe(3);
@@ -384,9 +383,11 @@ describe("a marker from the workspace's object", () => {
       await syncAll(choosing(), [target]);
       expect(await bodies()).toBe(held);
       calls = [];
-      changePages = [quiet()];
+      // One whole list is enough: a catch-up from it is still under the same choice, and so is the one after that.
+      changePages = [page({ since: 0, privacy: NEXT, gone: ["never.md"] }), page({ since: 0, privacy: NEXT })];
       await syncAll(choosing(), [target]);
-      expect(calls).toEqual([`changes:0::${MARKER}`]);
+      await syncAll(choosing(), [target]);
+      expect(calls).toEqual([`changes:0::${MARKER}`, `changes:0::${NEXT}`]);
     }
   });
 
