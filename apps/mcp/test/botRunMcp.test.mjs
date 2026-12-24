@@ -269,8 +269,8 @@ test("status without a kept workspace, or from an older runner, reads as nothing
   assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.workspace, { kept: false, at: null });
 });
 
-async function manualWorld() {
-  const fixture = await world({ runner: { "/deliver": { ok: true } } });
+async function manualWorld({ name, runner = { "/deliver": { ok: true } } } = {}) {
+  const fixture = await world({ name, runner });
   const { store, session } = fixture;
   store.env.CONTEXT_UNIFIED_INBOX = "team";
   Object.assign(session, { actorClientId: "client", actorUserId: "user", grantId: "grant" });
@@ -314,6 +314,49 @@ test("MCP manual wake denies bots, helpers, unknown bindings, read-only grants a
     assert.equal((await call({ op: "wake", bot: "ledger" })).isError, true);
     assert.equal(calls.some((c) => c.path === "/deliver"), false);
   }
+});
+
+test("the owner can wake every bot they can stop, whatever runs it; another member can do neither", async () => {
+  const CODEX = CARD.replace("mail_name: ledger", "mail_name: tally").replace("holder: Ledger", "holder: Tally").replace("runs_on: cloudflare", "runs_on: cloudflare\nharness: codex\nmodel: gpt-5.4\nbilling: subscription\ncoordinator: on");
+  const both = { "/deliver": { ok: true }, "/stop": { ok: true, stopped: true, state: "waiting" } };
+  for (const [name, allowed] of [["@nora", true], ["@kim", false]]) {
+    const { store, call, calls } = await manualWorld({ name, runner: both });
+    await store.put("bots/nora/tally/about.md", CODEX);
+    for (const bot of ["ledger", "tally"]) for (const op of ["stop", "wake"]) {
+      const result = await call({ op, bot });
+      assert.equal(result.isError !== true, allowed, `${name} ${op} ${bot}: ${said(result)}`);
+      if (!allowed) assert.match(said(result), /Only the bot's own person/);
+    }
+    assert.equal(calls.length, allowed ? 4 : 0);
+  }
+});
+
+test("a card that can't be read is never 'not your bot' or 'no such bot': every op says to try again and reaches nothing", async () => {
+  const { store, call, calls } = await manualWorld();
+  store.treeEntries = async () => { throw new Error("overloaded"); };
+  store.treeFacts = async () => { throw new Error("overloaded"); };
+  const get = store.get.bind(store);
+  store.get = async (path, ...rest) => { if (path.startsWith("bots/")) throw new Error("overloaded"); return get(path, ...rest); };
+  for (const op of ["wake", "stop", "reset", "raise", "status", "key"]) {
+    const result = await call({ op, bot: "ledger" });
+    assert.equal(result.isError, true, op);
+    assert.match(said(result), /busy.*Try again/, op);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a refused wake says why: bindings unread, signed in as a bot, run elsewhere, or no such bot", async () => {
+  const unread = await manualWorld();
+  unread.store.objectReading.client.mail.bound = async () => { throw new Error("overloaded"); };
+  assert.match(said(await unread.call({ op: "wake", bot: "ledger" })), /busy.*Try again/);
+  const bound = await manualWorld();
+  bound.store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] });
+  assert.match(said(await bound.call({ op: "wake", bot: "ledger" })), /signed in as a bot/);
+  const elsewhere = await manualWorld();
+  await elsewhere.store.put("bots/nora/tally/about.md", CARD.replace("mail_name: ledger", "mail_name: tally").replace("runs_on: cloudflare\n", ""));
+  assert.match(said(await elsewhere.call({ op: "wake", bot: "tally" })), /runs elsewhere/);
+  assert.match(said(await elsewhere.call({ op: "wake", bot: "unknown" })), /Add the bot first/);
+  for (const { calls } of [unread, bound, elsewhere]) assert.equal(calls.length, 0);
 });
 
 test("only the card owner can set or clear a bot's concurrent helper limit", async () => {

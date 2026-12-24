@@ -77,7 +77,7 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const [say, setSay] = useState<string | null>(problem);
   const [grown, setGrown] = useState(0);
-  const least = look.compact ? 44 : 36;
+  const least = look.compact ? 44 : 32;
   const port = useContext(FilesContext);
   const { quotes = [], files = [] } = draft;
   const carries = quotes.length + files.length > 0;
@@ -194,7 +194,7 @@ export function Composer({
               event.preventDefault();
               void send();
             }}
-            style={[styles.words, { paddingVertical: look.compact ? 11 : 7, height: draft.words === "" ? least : Math.min(TALLEST, Math.max(least, grown)) }, fieldFont]}
+            style={[styles.words, { paddingVertical: look.compact ? 11 : 5, height: draft.words === "" ? least : Math.min(TALLEST, Math.max(least, grown)) }, fieldFont]}
             {...marks}
             testID="agent-mail-words"
           />
@@ -236,10 +236,10 @@ const makeStyles = (colors: Colors) =>
     boxOn: { borderColor: colors.muted },
     // A file held over the thread: let go, and it lands here.
     boxOver: { borderColor: colors.accent, backgroundColor: colors.accentDim },
-    subject: { height: 42, paddingHorizontal: space.x4, borderBottomWidth: 1, borderBottomColor: colors.line, fontSize: pointerType.lede, fontWeight: "600", color: colors.text, outlineStyle: "none" } as never,
+    subject: { height: 36, paddingHorizontal: space.x4, borderBottomWidth: 1, borderBottomColor: colors.line, fontSize: pointerType.lede, fontWeight: "600", color: colors.text, outlineStyle: "none" } as never,
     subjectTouch: { height: 48 },
-    line: { flexDirection: "row", alignItems: "flex-end", gap: space.x2, padding: 7, paddingLeft: space.x4 },
-    lineTouch: { padding: space.x1, paddingLeft: space.x4 },
+    line: { flexDirection: "row", alignItems: "flex-end", gap: space.x1, padding: 5, paddingLeft: space.x4 },
+    lineTouch: { padding: 3, paddingLeft: space.x4 },
     // The key at its start has its own room around the mark.
     lineKeyed: { gap: space.x1, paddingLeft: space.x1 },
     words: { flex: 1, minWidth: 0, fontSize: pointerType.lede, lineHeight: 22, color: colors.text, outlineStyle: "none" } as never,

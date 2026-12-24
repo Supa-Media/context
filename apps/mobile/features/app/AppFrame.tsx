@@ -182,7 +182,7 @@ export interface AppFrameProps {
    * The page is an app of its own that fills the window (Agent Mail): no tab row over it at a pointer density, so with
    * no `explorer` all that is left of the frame is the right rail and the bottom bar. A window whose own buttons sit in
    * that row keeps it, empty, to be dragged by. On a phone neither the bar over the page nor the one under it is drawn:
-   * the page has its own way back, its own search and its own new button.
+   * the page has its own way back, its own search and its own new button, and it clears the clock and the home bar itself.
    */
   wholePage?: boolean;
   /** Counts and save state, on the bottom edge of a pointer layout. */
@@ -245,7 +245,7 @@ export function AppFrame({
     bottomBarShowing,
     contentInsets,
     api,
-  } = useFrameController({ explorer, aside, bottomBar: bare || wholePage ? undefined : bottomBar, bare: bare || wholePage, paperBar });
+  } = useFrameController({ explorer, aside, bottomBar: bare || wholePage ? undefined : bottomBar, bare: bare || wholePage, wholePage, paperBar });
   const fillsParent = useContext(FrameFillsParent);
   const asideOutside = !compact && regions.aside === "column";
 
@@ -309,8 +309,8 @@ export function AppFrame({
             line reachable with `contentInsets.top`.
           */
           compact ? null : { paddingTop: insets.top },
-          // No bar of the frame's carries either edge there, so the frame does, on the page's own ground.
-          compact && wholePage ? [styles.wholePage, { paddingTop: insets.top, paddingBottom: insets.bottom }] : null,
+          // There the page pays both edges, on its own paper (`FrameApi.contentInsets` is zero under it).
+          compact && wholePage ? styles.wholePage : null,
         ]}
         testID="app-frame"
       >

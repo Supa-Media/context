@@ -206,6 +206,7 @@ export function errorOf(exitCode, result) {
       ? "Context could not read the initial inbox." : "The final inbox check failed. Unconfirmed work is queued for recovery.";
     if (result.limited === true) return LIMITED_ERROR;
     if (result.codexFailure) return codexFailureWords(result.codexFailure);
+    if (result.subtype === "error_no_tools") return "The run could not reach its tools. The next runs use the ordinary main session.";
     if (result.subtype === "error_max_turns") return "The run hit its turn limit.";
     if (result.is_error === true) return "The run ended with an error. Check the bot's model sign-in.";
   }

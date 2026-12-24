@@ -17,7 +17,7 @@ export function TexPane({ Tex, back, status }: { Tex: ComponentType<{ active: bo
       <Bar style={styles.middleBar}>
         {back}
         <View style={styles.who}>
-          <TexFace size={look.compact ? 32 : 26} />
+          <TexFace size={look.face} />
           <Text role="heading" aria-level={1} style={[styles.name, { fontSize: look.row }]}>Tex</Text>
         </View>
         <View style={styles.grow} />

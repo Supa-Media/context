@@ -48,8 +48,15 @@ export function managedHelperEnd(outcome) {
   return { status: 'stopped', progress: FAILURE.has(outcome?.reason) ? outcome.reason : 'error' };
 }
 
-/** How often a running helper's note is saved at most, however fast its steps go by. */
-export const NOTE_EVERY_MS = 20_000;
+/**
+ * How often a running helper's note is saved at most, however fast its steps go by. Every save is a call to the one
+ * workspace object everybody reads through; at 20 seconds, note saves rose eightfold the night coordinators went on and
+ * reads failed as overloaded (2026-12-23).
+ */
+export const NOTE_EVERY_MS = 60_000;
+
+/** How long a refused end waits before each new try: a busy workspace says to try again in a few seconds. */
+export const END_RETRY_MS = [5_000, 20_000];
 
 /** The lines of the note a report changes: its status, its one progress line, and its Progress list. */
 export function progressLines({ steps, state }) {
@@ -71,7 +78,7 @@ export function helperFolder(cardPath) {
  * Writes one note per helper through the run's Context grant (the outbound intercept adds the token). Every call is
  * best effort: a failed write never stops or fails a helper.
  */
-export function helperNotes({ url, folder, bot, harness = 'claude-code', request = fetch, now = () => new Date(), runEndsMs }) {
+export function helperNotes({ url, folder, bot, harness = 'claude-code', request = fetch, now = () => new Date(), later = setTimeout, runEndsMs }) {
   if (!url || !folder) return null;
   const call = async (args, tool = 'write') => {
     const response = await request(url, {
@@ -95,7 +102,7 @@ export function helperNotes({ url, folder, bot, harness = 'claude-code', request
       const name = { 'claude-code': 'Claude', codex: 'Codex', antigravity: 'Antigravity' }[harness] ?? 'Helper';
       const note = { bot, name, harness, model, tasks, started, ends };
       try { await call({ path, content: managedHelperNote(note) }); } catch { return null; }
-      let shown = progressLines({ steps: [], state: 'working' }), pending = null, saving = null, savedAt = at.getTime();
+      let shown = progressLines({ steps: [], state: 'working' }), pending = null, saving = null, timer = null, savedAt = at.getTime();
       const save = async () => {
         if (pending === null) return;
         const next = progressLines(pending);
@@ -109,6 +116,16 @@ export function helperNotes({ url, folder, bot, harness = 'claude-code', request
           shown = next;
         } catch { /* the next report is saved over what the note still shows */ }
       };
+      // The newest report waits out the rest of the minute, so a thread that goes quiet after it still shows it.
+      const saveWhenDue = () => {
+        if (saving !== null || pending === null) return;
+        const wait = savedAt + NOTE_EVERY_MS - now().getTime();
+        if (wait <= 0) saving = save().finally(() => { saving = null; saveWhenDue(); });
+        else if (timer === null) {
+          timer = later(() => { timer = null; saveWhenDue(); }, wait);
+          timer?.unref?.();
+        }
+      };
       return {
         path,
         started,
@@ -116,22 +133,36 @@ export function helperNotes({ url, folder, bot, harness = 'claude-code', request
         /** Shows the helper's checklist and status (`threadSteps.mjs`); at most one save each NOTE_EVERY_MS. */
         update(said) {
           pending = said;
-          if (saving === null && now().getTime() - savedAt >= NOTE_EVERY_MS) saving = save().finally(() => { saving = null; });
+          saveWhenDue();
         },
         async finish(outcome) {
+          const last = pending;
+          pending = null;
+          clearTimeout(timer);
           await saving;
-          await save();
           const end = managedHelperEnd(outcome);
           const ended = `status: ${end.status}\nended: ${now().toISOString()}\noutcome: ${quoted(end.progress)}`;
-          try {
-            await call({ path, args: { edits: [{ old: `status: ${shown.status}`, new: ended }] } });
-          } catch {
-            // A helper may have edited its own note ("status: Done"), so the line isn't the one written here: end the
-            // line that is there now, or the panel shows the helper working until its run's time is up.
+          // A busy workspace refuses a save (seen live 2026-12-24), and a note never ended shows its
+          // helper working until the run's time is up. So a refused end is tried again.
+          for (const wait of [0, ...END_RETRY_MS]) {
+            if (wait > 0) await new Promise((resolve) => { later(resolve, wait); });
+            pending = last;
+            await save();
             try {
-              const line = /^status: .*$/m.exec(await call({ id: path }, 'fetch'))?.[0];
-              if (line) await call({ path, args: { edits: [{ old: `\n${line}\n`, new: `\n${ended}\n` }] } });
-            } catch { /* the note keeps its status until its ends: time */ }
+              await call({ path, args: { edits: [{ old: `status: ${shown.status}`, new: ended }] } });
+              return;
+            } catch {
+              // A helper may have edited its own note ("status: Done"), so the line isn't the one written here: end the
+              // line that is there now.
+              try {
+                const note = await call({ id: path }, 'fetch');
+                if (/^ended: /m.test(note)) return;
+                const line = /^status: .*$/m.exec(note)?.[0];
+                if (!line) return;
+                await call({ path, args: { edits: [{ old: `\n${line}\n`, new: `\n${ended}\n` }] } });
+                return;
+              } catch { /* tried again, then the note keeps its status until its ends: time */ }
+            }
           }
         },
       };

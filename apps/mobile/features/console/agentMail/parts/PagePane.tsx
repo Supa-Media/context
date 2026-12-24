@@ -39,7 +39,7 @@ export function PagePane({ page, Page, onBack, back = "Back to the thread", onFu
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     pane: { flex: 1, minHeight: 0 },
-    head: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0, minHeight: 48, paddingLeft: 14, paddingRight: space.x2 },
+    head: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0, minHeight: 44, paddingLeft: 14, paddingRight: space.x2 },
     headTouch: { paddingLeft: space.x1, gap: space.x3, paddingRight: space.x4 },
     title: { flex: 1, minWidth: 0, color: colors.text, fontWeight: "600" },
     hint: { color: colors.muted, paddingHorizontal: space.x6, paddingBottom: space.x2 },

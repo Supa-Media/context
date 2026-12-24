@@ -86,7 +86,7 @@ const LIMIT = /\b(hit|reached) your (weekly |daily |session |5-hour |usage )?lim
 /** What one `claude -p` turn did, from its stream-json output, its exit code and whether the loop cut it off. */
 export function turnOutcome({ stdout = "", code = null, cut = false }) {
   const messages = new Map();
-  let result = null, sessionId = null, acted = false, context = 0;
+  let result = null, sessionId = null, acted = false, context = 0, calls = 0;
   for (const line of String(stdout).split("\n")) {
     let row;
     try { row = JSON.parse(line); } catch { continue; }
@@ -97,13 +97,24 @@ export function turnOutcome({ stdout = "", code = null, cut = false }) {
       const size = USAGE.filter((key) => key !== "output_tokens").reduce((n, key) => n + (Number(row.message.usage[key]) || 0), 0);
       if (size > 0) context = size;
     }
+    // Tool calls that came back with an answer: a run that has none never reached Context or its threads.
+    if (row?.type === "user" && Array.isArray(row.message?.content)) calls += row.message.content.filter((c) => c?.type === "tool_result" && c.is_error !== true).length;
     if (row?.type === "result") result = row;
   }
   const text = typeof result?.result === "string" ? result.result.trim() : "";
   const usage = noUsage();
   if (result?.usage) addUsage(usage, result.usage);
   else for (const each of messages.values()) addUsage(usage, each);
-  return { ok: !cut && code === 0 && result !== null && result.is_error !== true, cut, acted, limited: result?.is_error === true && LIMIT.test(text), sessionId, context, text, usage };
+  return { ok: !cut && code === 0 && result !== null && result.is_error !== true, cut, acted, limited: result?.is_error === true && LIMIT.test(text), sessionId, context, calls, text, usage };
+}
+
+/**
+ * Whether a run that is over never reached its tools: no call was answered in any turn, and it failed or left work it was
+ * shown. The first Codex coordinator (2026-12-24) had no tools, said so, and ended clean with its work untouched.
+ */
+export function unreached({ turns, calls, failed, limited, snapshot }) {
+  if (turns === 0 || calls > 0 || limited) return false;
+  return failed || Boolean(snapshot && (snapshot.people.length || snapshot.work.length || snapshot.threads.some((t) => t.ended)));
 }
 
 /**

@@ -275,6 +275,9 @@ function stopAll(children, why) {
   }
 }
 
+/** The longest a finished pool waits for its helpers' notes to be ended. */
+const CLOSING_MS = 40_000;
+
 /** The run's helper notes (SUPA-273): opt in on the bot card; none without a card folder or a Context URL. */
 export function notesOf(dir, env = process.env, deadline = Number(env.POOL_DEADLINE_MS)) {
   if (env.HELPER_NOTES !== "1") return null;
@@ -286,7 +289,8 @@ export function notesOf(dir, env = process.env, deadline = Number(env.POOL_DEADL
 
 export async function supervise(dir, snapshot, command, limit, notes = notesOf(dir), limitMiB = threadMemoryLimit()) {
   const children = new Set(),
-    active = new Map();
+    active = new Map(),
+    closing = [];
   const usage = {
     input_tokens: 0,
     output_tokens: 0,
@@ -385,7 +389,8 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             report(group);
             reports.delete(group);
             thread.finish(result);
-            await noted.then((note) => note?.finish(result)).catch(() => {});
+            // Not waited for here: a refused save is tried again, and the coordinator should not wait on a note.
+            closing.push(noted.then((note) => note?.finish(result)).catch(() => {}));
             if (result.status === "failed") {
               stats.failed++;
               // Why each helper failed, without its report: the run log and the session note say what went wrong.
@@ -423,6 +428,10 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
     save();
+    // The last notes' ends, retries included, but never long enough to hold up the run's own end.
+    let timer;
+    await Promise.race([Promise.allSettled(closing), new Promise((resolve) => { timer = setTimeout(resolve, CLOSING_MS); })]);
+    clearTimeout(timer);
   }
 }
 

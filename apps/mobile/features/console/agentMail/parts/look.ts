@@ -20,6 +20,9 @@ export interface MailLook {
   /** A square key's side: 44 under a finger. */
   key: number;
   icon: number;
+  /** A chat’s row in a list, and the face at its start. */
+  chat: number;
+  face: number;
 }
 
 const POINTER: MailLook = {
@@ -27,11 +30,13 @@ const POINTER: MailLook = {
   row: areasType.value,
   sub: pointerType.ui,
   body: pointerType.lede,
-  bodyLine: leading(pointerType.lede, 1.53),
+  bodyLine: leading(pointerType.lede, 1.47),
   meta: pointerType.meta,
   title: touchType.lede,
   key: 32,
   icon: 16,
+  chat: 36,
+  face: 24,
 };
 const TOUCH: MailLook = {
   compact: true,
@@ -43,6 +48,8 @@ const TOUCH: MailLook = {
   title: touchType.lede,
   key: 44,
   icon: 20,
+  chat: 48,
+  face: 32,
 };
 
 export function useMailLook(): MailLook {

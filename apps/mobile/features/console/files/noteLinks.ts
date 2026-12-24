@@ -1,4 +1,4 @@
-import type { Extension } from "@codemirror/state";
+import { StateEffect, type Extension } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -280,6 +280,9 @@ export function noteLinkAt(spans: readonly NoteLinkSpan[], pos: number): NoteLin
 }
 
 
+/** The note list changed under an open note: draw its links again. The list is not in the document, so no other change says so. */
+export const refreshNoteLinks = StateEffect.define<null>();
+
 const linkMark = Decoration.mark({ class: "cm-note-link" });
 const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
 
@@ -288,8 +291,8 @@ const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
  *
  * A `ViewPlugin` rather than a `StateField` because what it draws depends on
  * the *note list*, which is not in the document: the plugin reads it off the
- * ref at build time, so a list that arrives later is picked up by the next
- * document or viewport change rather than needing a reconfiguration.
+ * ref at build time, and whoever changes the list says so with
+ * `refreshNoteLinks`, so a late list is drawn as it lands.
  */
 export function noteLinks(ref: NoteLinkRef): Extension {
   const spansOf = (view: EditorView): NoteLinkSpan[] =>
@@ -302,7 +305,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         this.decorations = build(view);
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.viewportChanged) this.decorations = build(update.view);
+        const told = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(refreshNoteLinks)));
+        if (update.docChanged || update.viewportChanged || told) this.decorations = build(update.view);
       }
     },
     { decorations: (plugin) => plugin.decorations },

@@ -26,13 +26,32 @@ person wrote while a bot's helpers were still working, but its main session had 
 - **Claude Code and Codex have it** (`coordinatorModels.mjs`), the same loop with each one's own command. Seyi,
   2026-12-23, asked for it on all bots. Codex gets a configuration of its own: its shell, helpers and web search off, a
   read-only sandbox, and Context and thread calls approved in advance, because with nobody to ask Codex refuses them and
-  the person gets no answer. Antigravity bots, and a run on a fallback harness, run as before whatever the card says.
+  the person gets no answer. A bot on its backup harness while its own rests is a coordinator there too. Antigravity bots
+  run as before whatever the card says.
+
+**Codex's code mode stays on.** The GPT-6 models call every tool from a script that Codex runs in its code mode, so
+turning that off with the shell took away Context and the threads as well. The first real Codex coordinator run
+(2026-12-24, 12:22 AM ET) said it could not reach its tools, did nothing and still ended clean. Code mode gives no shell:
+its scripts can call only the tools the run has. `test/coordinator.test.mjs` fails if it is turned off again.
+
+**A coordinator that reaches no tool has failed.** That first Codex run ended clean, so nothing tried again. A run in
+which no tool call was ever answered, and which failed or left work it was shown, now ends as `error_no_tools`: a failure
+with words of its own, its session dropped so the next one doesn't start by believing it has no tools, and the next runs
+are ordinary main sessions for three hours. The bot's model is not rested, because the way it ran was at fault.
+`test/coordinator.test.mjs` and `test/signals.test.mjs` fail if this is reversed.
 
 **A box is known by the image it started from.** On 2026-12-23 two bots' first coordinator runs ended at once: their
 runs had spanned the deploy, so their old boxes were kept under the new image's name and came back without the loop's
 files. The image is now noted when a box starts (`boxImage`), and a box is not kept or reused once a deploy has changed
 it. A box that still lacks the loop runs the ordinary main session once, and the next run starts from the current image.
 `test/workspace.test.mjs`, `test/warm.test.mjs` and `test/signals.test.mjs` fail if this is reversed.
+
+**A thread already settled never wakes it.** On 2026-12-23 a bot stopped a thread and restarted it in one turn, so the old
+thread's result was never shown to a turn, and the model was woken for it every 15 seconds with nothing to do. A result
+whose thread is no longer open is now passed over without a turn.
+
+**A stop is not a crash.** `bot_run stop` on 2026-12-23 rested two bots' own models for three hours, because the run ended
+like a box that died. A run someone stopped now changes nothing about the bot's health, its backup or its retries.
 
 A coordinator's own turns are priced at the small model they ran on, and each thread's at its own (`runCost`).
 
