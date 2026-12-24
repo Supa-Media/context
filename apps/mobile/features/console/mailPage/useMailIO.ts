@@ -30,7 +30,7 @@ export function useMailIO(workspaceId: string): MailNoteIO {
       picture: async (notePath, leaf) => {
         try {
           const read = await readNoteImage({ workspaceId: id, notePath, leaf });
-          return dataUrlFor(read.bytes, read.contentType);
+          return read === null ? null : dataUrlFor(read.bytes, read.contentType);
         } catch {
           return null;
         }

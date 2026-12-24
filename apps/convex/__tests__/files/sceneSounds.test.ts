@@ -119,8 +119,8 @@ describe("uploading a scene's sound from the studio", () => {
       notePath: "1-projects/shared.md",
       leaf,
     });
-    expect(new Uint8Array(read.bytes)).toEqual(WAV);
-    expect(read.contentType).toBe("audio/wav");
+    expect(new Uint8Array(read!.bytes)).toEqual(WAV);
+    expect(read?.contentType).toBe("audio/wav");
   });
 
   test("a file that is not a sound is refused, even when it says it is one", async () => {
@@ -139,10 +139,8 @@ describe("uploading a scene's sound from the studio", () => {
     const { leaf } = await upload(f, OGG, "audio/ogg");
     await rewrite(f, "2-areas/private-note.md", `---\nsounds: [join ${leaf}]\n---\n# Private\n`);
     for (const notePath of ["2-areas/private-note.md", "1-projects/shared.md"]) {
-      const error = await captureError(() =>
-        asUser(f.t, f.reader).action(api.functions.files.readNoteImage, { workspaceId: f.workspaceId, notePath, leaf }),
-      );
-      expect(errorCode(error)).toBe("FILE_NOT_FOUND");
+      const heard = await asUser(f.t, f.reader).action(api.functions.files.readNoteImage, { workspaceId: f.workspaceId, notePath, leaf });
+      expect(heard).toBeNull();
     }
   });
 });

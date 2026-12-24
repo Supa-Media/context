@@ -172,6 +172,13 @@ export async function readRemoteImageHandler(
  * hand, and the failure mode of a strict rule ("must be a markdown embed") is an
  * image that silently stops loading in the app after somebody reformatted a
  * line.
+ *
+ * **No picture is an answer, not an error: `null`.** The app asks as it draws,
+ * so a note that has since moved, or no longer names the picture, is ordinary,
+ * and every throw from here is reported as a server error (30 in 40 minutes,
+ * 2026-12-24, SUPA-256). Both cases answer the same, so `null` says nothing
+ * about which. Everything else still throws: storage that did not answer, a
+ * caller with no access, and a note that names a picture whose file is gone.
  */
 export async function readNoteImageHandler(
   ctx: ActionCtx,
@@ -180,24 +187,25 @@ export async function readNoteImageHandler(
     notePath: string;
     leaf: string;
   },
-): Promise<{ bytes: ArrayBuffer; contentType: string }> {
+): Promise<{ bytes: ArrayBuffer; contentType: string } | null> {
   const actorUserId = await callerId(ctx);
   const { scope, grantedNames } = await ctx.runQuery(
     internal.functions.files.authorizeFileAccess,
     { actorUserId, workspaceId: args.workspaceId, minimum: "member" },
   );
-  const note = (await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    scope,
-    grantedNames,
-    operation: { kind: "read", path: args.notePath },
-  })) as Extract<OperationResult, { kind: "file" }>;
-  if (!note.text.includes(args.leaf)) {
-    throw new ConvexError({
-      code: "FILE_NOT_FOUND",
-      message: "No note you can see references that image.",
-    });
+  let note: Extract<OperationResult, { kind: "file" }>;
+  try {
+    note = (await ctx.runAction(internal.functions.files.runFileOperation, {
+      workspaceId: args.workspaceId,
+      scope,
+      grantedNames,
+      operation: { kind: "read", path: args.notePath },
+    })) as Extract<OperationResult, { kind: "file" }>;
+  } catch (error) {
+    if (error instanceof ConvexError && (error.data as { code?: unknown } | null)?.code === "FILE_NOT_FOUND") return null;
+    throw error;
   }
+  if (!note.text.includes(args.leaf)) return null;
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
