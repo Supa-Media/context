@@ -601,6 +601,7 @@ describe("data sources shots", () => {
     ["07", "07-github-folder", "light", false],
     ["07", "07-github-folder", "light", true],
     ["09", "09-evalci-folder", "light", false],
+    ["09", "09-evalci-folder", "light", true],
     ["07", "07-github-folder", "dark", false],
     ["10", "10-context-folder", "light", false],
     ["10", "10-context-folder", "light", true],

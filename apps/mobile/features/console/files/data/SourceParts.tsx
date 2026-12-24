@@ -213,10 +213,17 @@ export function CodeCommand({ text }: { text: string }) {
   return <Text style={styles.codeCommand}>{text}</Text>;
 }
 
-/** A few rows of a sheet, numbers on the right. The same small table on a phone: it shows the sheet's own columns. */
-export function MiniTable({ columns, rows }: { columns: readonly { name: string; numeric: boolean }[]; rows: readonly (readonly string[])[] }) {
+/**
+ * A few rows of a sheet, numbers on the right. The same small table on a phone: it shows the sheet's own columns.
+ * There the first column, a date, takes only its own room, so a status after a long folder is a whole word.
+ */
+export function MiniTable({ columns, rows, compact }: { columns: readonly { name: string; numeric: boolean }[]; rows: readonly (readonly string[])[]; compact: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const drawn = columns.map(({ name, numeric }, at): Column => (numeric ? { label: name, width: 56, align: "right" } : { label: name, flex: at === 1 ? 2 : 1 }));
+  const drawn = columns.map(({ name, numeric }, at): Column => {
+    if (numeric) return { label: name, width: compact ? 48 : 56, align: "right" };
+    if (compact) return at === 0 ? { label: name, width: 52 } : { label: name, flex: 1 };
+    return { label: name, flex: at === 1 ? 2 : 1 };
+  });
   return (
     <View style={styles.mini} role="table">
       <TableHead inset={0} columns={drawn} />
@@ -233,7 +240,7 @@ const makeStyles = (colors: Colors) =>
     file: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: "100%" },
     fileName: { flexShrink: 1, fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
     columns: { fontFamily: fonts.mono, fontSize: pointerType.meta, lineHeight: 18, color: colors.muted },
-    kind: { fontSize: pointerType.ui, lineHeight: 21, color: colors.muted },
+    kind: { fontSize: pointerType.meta, lineHeight: 18, color: colors.muted },
     props: { borderTopWidth: 1, borderTopColor: colors.line, marginBottom: 24 },
     propRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.line, minHeight: 34 },
     propKey: { width: 140, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 7, paddingHorizontal: 4 },

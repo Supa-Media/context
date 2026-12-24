@@ -61,8 +61,7 @@ describe("the Indexes rows", () => {
     expect(box.querySelectorAll('[role="table"]')).toHaveLength(1);
     const names = box.querySelectorAll('[role="columnheader"]').length;
     expect(names).toBe(6);
-    expect(opener(box).getAttribute("role")).toBe("row");
-    expect(opener(box).querySelectorAll('[role="cell"]')).toHaveLength(names);
+    expect(opener(box).closest('[role="row"]')!.querySelectorAll('[role="cell"]')).toHaveLength(names);
     expect(box.textContent).toContain("The search service did not answer");
   });
 
@@ -73,6 +72,25 @@ describe("the Indexes rows", () => {
     expect(opener(box).getAttribute("aria-expanded")).toBe("true");
     expect(opener(box).getAttribute("aria-label")).toBe("@maya, hide details");
     expect(box.querySelector('[data-testid="admin-indexes-detail-maya"]')).not.toBeNull();
+  });
+
+  test("a row's opener is a native button, which Enter and Space press, and the one stop Tab makes on the row", () => {
+    const box = mount(1440);
+    const button = opener(box);
+    // jsdom does not press a native button by key, as a browser does, so what is held here is that it is one.
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.getAttribute("aria-label")).toBe("@maya, show details");
+    const line = button.closest<HTMLElement>('[role="row"]')!;
+    expect([line, ...line.querySelectorAll<HTMLElement>("*")].filter((each) => each.tabIndex === 0)).toEqual([button]);
+  });
+
+  test("a click anywhere on a row opens it, once", () => {
+    const box = mount(1440);
+    const cells = opener(box).closest('[role="row"]')!.querySelectorAll<HTMLElement>('[role="cell"]');
+    act(() => cells[3]!.click());
+    expect(opener(box).getAttribute("aria-expanded")).toBe("true");
+    act(() => opener(box).click());
+    expect(opener(box).getAttribute("aria-expanded")).toBe("false");
   });
 
   test("a phone keeps its own two lines, and no table", () => {

@@ -99,23 +99,43 @@ export function nextSort(sorted: Sorted | null, key: string, first: SortDirectio
   return sorted?.key === key ? { key, dir: sorted.dir === "asc" ? "desc" : "asc" } : { key, dir: first };
 }
 
-/** One row; `cells` line up with the head's `columns`. A plain string is drawn as the column wants it. */
+/**
+ * One row; `cells` line up with the head's `columns`. A plain string is drawn as the column wants it.
+ *
+ * A row that opens in place (`expanded`) holds a button round its first cell, which is what Tab reaches, Enter and
+ * Space press, and a screen reader calls a button that is open or not; it carries the `label` and the `testID`.
+ * The row stays a row, so its cells keep their column names, and a click anywhere on it still opens it.
+ */
 export function TableRow({ columns, cells, last = false, onPress, label, expanded, inset = space.x5, testID }: { columns: readonly Column[]; cells: readonly ReactNode[]; last?: boolean; onPress?: () => void; label?: string; /** A row that opens in place: whether it is open, for a screen reader. */ expanded?: boolean; testID?: string } & Inset) {
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const shape = [styles.row, styles.body, { paddingHorizontal: inset }, !last && styles.ruled];
-  const drawn = cells.map((cell, index) => (
-    <View key={columns[index]?.label || index} role="cell" style={columnBox(columns[index])}>
-      {typeof cell === "string" ? (
-        <Text numberOfLines={1} style={[styles.cell, index === 0 && styles.ink, columns[index]?.align === "right" && styles.number]}>
+  const focus = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
+  const opener = (first: ReactNode) =>
+    onPress === undefined || expanded === undefined ? (
+      first
+    ) : (
+      <Pressable role="button" accessibilityLabel={label} aria-expanded={expanded} onPress={onPress} {...focus} style={styles.opener} testID={testID}>
+        {first}
+      </Pressable>
+    );
+  const drawn = cells.map((cell, index) => {
+    const column = columns[index];
+    const shown =
+      typeof cell === "string" ? (
+        <Text numberOfLines={1} style={[styles.cell, index === 0 && styles.ink, column?.align === "right" && styles.number]}>
           {cell}
         </Text>
       ) : (
         cell
-      )}
-    </View>
-  ));
+      );
+    return (
+      <View key={column?.label || index} role="cell" style={columnBox(column)}>
+        {index === 0 ? opener(shown) : shown}
+      </View>
+    );
+  });
   if (onPress === undefined) {
     return (
       <View role="row" style={shape} testID={testID}>
@@ -126,15 +146,11 @@ export function TableRow({ columns, cells, last = false, onPress, label, expande
   return (
     <Pressable
       role="row"
-      accessibilityLabel={label}
-      {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
+      {...(expanded === undefined ? { accessibilityLabel: label, testID, ...focus } : { accessible: false, tabIndex: -1 as const })}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
       style={[shape, hovered && styles.hover]}
-      testID={testID}
     >
       {drawn}
       <FocusRing visible={focused} radius={4} />
@@ -165,6 +181,7 @@ const makeStyles = (colors: Colors) =>
     offered: { opacity: 0.45 },
     sortRight: { flexDirection: "row-reverse" },
     body: { minHeight: TABLE_ROW, paddingVertical: space.x2, outlineStyle: "none" } as never,
+    opener: { maxWidth: "100%", outlineStyle: "none" } as never,
     ruled: { borderBottomWidth: 1, borderBottomColor: colors.line },
     hover: { backgroundColor: colors.chipFill },
     cell: { fontSize: pointerType.ui, lineHeight: 21, color: colors.muted },
