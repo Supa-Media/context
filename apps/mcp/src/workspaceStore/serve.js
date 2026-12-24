@@ -25,7 +25,6 @@ import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
 import { grepHere } from "./grepHere.js";
-import { limitWorkspaceGrep } from "./grepConcurrency.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, applyAccess } from "./serveAccess.js";
@@ -551,7 +550,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.grep":
         // `search` with `grep`, over this object's own notes for one reader (`grepHere.js`).
         if (!store.objects || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await limitWorkspaceGrep(store, fields, store.grepConcurrencyEnabled !== false, () => settledAnswer(store, () => grepHere(store, judgeFor(rows, fields, store.members ?? null), fields))));
+        return Response.json(await settledAnswer(store, () => grepHere(store, judgeFor(rows, fields, store.members ?? null), fields)));
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
