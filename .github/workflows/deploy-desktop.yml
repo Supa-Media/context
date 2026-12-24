@@ -344,11 +344,6 @@ jobs:
       # That gives every release a semver-increasing version without
       # committing release-number churn back to `main`, and it keeps the Build
       # step and the Publish step reading one value from the same package file.
-      #
-      # The committed minor is 2 because this workflow's run numbers started
-      # again at 1 on 2026-11-30, after v0.1.79 was already out: `0.1.<run>`
-      # would sort below it for 77 more runs, and the step after this one
-      # refuses a version older than the latest release.
       - name: Resolve the app version
         id: version
         working-directory: apps/desktop
