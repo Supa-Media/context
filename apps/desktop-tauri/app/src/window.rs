@@ -6,12 +6,14 @@ use std::time::Duration;
 
 use context_desktop_bridge::window as sizes;
 use context_desktop_bridge::{origin, BridgeEvent};
+use context_mirror::HttpFetch;
 use serde_json::json;
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionResponse};
 use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use url::Url;
 
+use crate::launch;
 use crate::offline;
 use crate::shell::Shell;
 
@@ -19,11 +21,24 @@ pub const LABEL: &str = "console";
 const PRELOAD: &str = include_str!("preload.generated.js");
 /// How long the console gets to appear before the network is checked.
 const PATIENCE: Duration = Duration::from_millis(1_500);
+/// How often an open app looks for a newer build of the console. What it finds
+/// is for the next launch.
+const REFRESH_EVERY: Duration = Duration::from_secs(30 * 60);
 
-/// The first address the window loads. A faster start changes this and nothing
-/// else.
-fn first_load(shell: &Shell) -> Url {
-    shell.live.clone()
+/// Where the window starts: the console's address, or a blank page when there
+/// is a kept copy to show there.
+fn first_load(shell: &Shell) -> (Url, Option<String>) {
+    match shell
+        .mirror
+        .as_ref()
+        .and_then(|kept| kept.launch_document())
+    {
+        Some(html) => {
+            shell.page.starts_blank();
+            (launch::blank(), Some(html))
+        }
+        None => (shell.live.clone(), None),
+    }
 }
 
 /// What runs in the page before its own scripts, in order.
@@ -85,17 +100,17 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
     let (min_width, min_height) = sizes::minimum_size(1.0);
     let (red, green, blue) = sizes::BACKGROUND;
 
-    let mut builder =
-        WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::External(first_load(shell)))
-            .title("Context")
-            .inner_size(width, height)
-            .min_inner_size(min_width, min_height)
-            .background_color(tauri::window::Color(red, green, blue, 255))
-            // A smoke run on somebody's Mac should not take their keyboard.
-            .focused(shell.flags.smoke.is_none())
-            // Otherwise Tauri takes every drag before the page sees it, and dragging a
-            // file onto a note or a note onto a folder does nothing.
-            .disable_drag_drop_handler();
+    let (address, kept) = first_load(shell);
+    let mut builder = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::External(address))
+        .title("Context")
+        .inner_size(width, height)
+        .min_inner_size(min_width, min_height)
+        .background_color(tauri::window::Color(red, green, blue, 255))
+        // A smoke run on somebody's Mac should not take their keyboard.
+        .focused(shell.flags.smoke.is_none())
+        // Otherwise Tauri takes every drag before the page sees it, and dragging a
+        // file onto a note or a note onto a folder does nothing.
+        .disable_drag_drop_handler();
     for script in init_scripts(shell) {
         builder = builder.initialization_script(script);
     }
@@ -151,6 +166,11 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
             _ => true,
         })
         .build()?;
+    if let Some(html) = kept {
+        if !launch::show(&window, html, &shell.live) {
+            window.navigate(shell.live.clone())?;
+        }
+    }
 
     let closing = shell.clone();
     window.on_window_event(move |event| {
@@ -160,6 +180,9 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     watch_first_load(shell);
+    keep_newest(shell);
+    #[cfg(debug_assertions)]
+    report_page(&window);
     Ok(())
 }
 
@@ -282,10 +305,79 @@ fn watch_first_load(shell: &Arc<Shell>) {
             if reachable(&shell.live).await {
                 continue;
             }
-            if !shell.page.console_is_up() {
+            if !shell.page.console_is_up() && !show_offline_copy(&shell) {
                 navigate(&shell, offline::failure_url());
             }
             return;
+        }
+    });
+}
+
+/// For the speed bench: prints what the extra script's `__report()` answers, every quarter second until it has
+/// something to say about words on the screen. Only where that script can be given at all.
+#[cfg(debug_assertions)]
+fn report_page(window: &WebviewWindow) {
+    if std::env::var_os("CONTEXT_DESKTOP_INIT_SCRIPT").is_none() {
+        return;
+    }
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        let started = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        for _ in 0..80 {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let _ = window.eval_with_callback(
+                "window.__marks && window.__marks.words && !window.__said && (window.__said = window.__report()) || ''",
+                move |answer| {
+                    if let Ok(page) = serde_json::from_str::<String>(&answer) {
+                        if !page.is_empty() {
+                            println!("{{\"window\":{started},\"page\":{page}}}");
+                        }
+                    }
+                },
+            );
+        }
+    });
+}
+
+/// The kept console, whatever its age, with a line saying that is what it is.
+fn show_offline_copy(shell: &Arc<Shell>) -> bool {
+    let html = shell
+        .mirror
+        .as_ref()
+        .and_then(|kept| kept.offline_document());
+    let (Some(html), Some(window)) = (html, get(shell)) else {
+        return false;
+    };
+    let shell = shell.clone();
+    let app = shell.app.clone();
+    app.run_on_main_thread(move || {
+        if !launch::show(&window, html, &shell.live) {
+            navigate(&shell, offline::failure_url());
+        }
+    })
+    .is_ok()
+}
+
+/// Fetches a newer console once this one is up, and again while the app is open.
+fn keep_newest(shell: &Arc<Shell>) {
+    let Some(kept) = shell.mirror.clone() else {
+        return;
+    };
+    let shell = shell.clone();
+    tauri::async_runtime::spawn(async move {
+        let Ok(fetch) = HttpFetch::new() else { return };
+        // After the page has what it needs, so the two do not share the network.
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if shell.page.console_is_up() {
+                break;
+            }
+        }
+        loop {
+            kept.refresh(&fetch).await;
+            tokio::time::sleep(REFRESH_EVERY).await;
         }
     });
 }

@@ -288,6 +288,7 @@ mod tests {
             .unwrap();
         let page = Arc::new(Page::default());
         let meetings = open(&Plumbing {
+            machine_grant: Arc::new(context_connection::MemoryStore::default()),
             data_dir: folder.path().into(),
             settings,
             tokens: Arc::new(Connected(address)),

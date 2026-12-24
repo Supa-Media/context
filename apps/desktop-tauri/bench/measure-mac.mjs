@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// Launches each app several times on this Mac and prints what a person waits
+// for: window, first paint, first words, and the memory it settles at.
+//   node measure-mac.mjs <work dir> <runs> <arm>...
+// Arms: electron, tauri (a release build with debug assertions, which is what
+// lets it take marks.js), tauri-hosted (the same with no kept copy), or a
+// WebViewProbe mode.
+import { execFileSync, spawn } from "node:child_process";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const [work, runsText, ...arms] = process.argv.slice(2);
+const runs = Number(runsText);
+const marks = readFileSync(join(here, "marks.js"), "utf8");
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const processes = () =>
+  execFileSync("ps", ["-axo", "pid=,ppid=,rss=,comm="], { encoding: "utf8" })
+    .trim().split("\n")
+    .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
+    .filter(Boolean)
+    .map(([, pid, ppid, rss, comm]) => ({ pid: +pid, ppid: +ppid, rss: +rss, comm }));
+
+/** The app's own processes: its children, and WebKit's helpers, which launchd starts. */
+function family(root, before) {
+  const all = processes();
+  const mine = new Set([root]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of all) if (!mine.has(p.pid) && mine.has(p.ppid)) { mine.add(p.pid); grew = true; }
+  }
+  for (const p of all) if (!before.has(p.pid) && /com\.apple\.WebKit\./.test(p.comm)) mine.add(p.pid);
+  return all.filter((p) => mine.has(p.pid));
+}
+
+/** Activity Monitor's "Memory" figure, summed. */
+function memory(list) {
+  let footprint = 0;
+  const parts = [];
+  for (const p of list) {
+    const text = execFileSync("sudo", ["footprint", String(p.pid)], { encoding: "utf8" });
+    const found = text.match(/Footprint:\s*([\d.]+)\s*(KB|MB|GB)/);
+    if (!found) throw new Error(`footprint said: ${text.slice(0, 300)}`);
+    const mb = Number(found[1]) * { KB: 1 / 1024, MB: 1, GB: 1024 }[found[2]];
+    footprint += mb;
+    parts.push([p.comm.split("/").pop(), Math.round(mb)]);
+  }
+  return { footprintMB: Math.round(footprint), rssMB: Math.round(list.reduce((sum, p) => sum + p.rss, 0) / 1024), parts };
+}
+
+async function overDebugger(port, deadline) {
+  let target;
+  while (!target) {
+    if (Date.now() > deadline) throw new Error("no page appeared");
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      target = list.find((t) => t.type === "page" && /context\.lc|^app:/.test(t.url));
+    } catch { /* the port is not open yet */ }
+    if (!target) await sleep(5);
+  }
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((done, failed) => { socket.onopen = done; socket.onerror = failed; });
+  let id = 0;
+  const waiting = new Map();
+  socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m.result); };
+  const send = (method, params = {}) => new Promise((done) => { waiting.set(++id, done); socket.send(JSON.stringify({ id, method, params })); });
+  await send("Page.enable");
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: marks });
+  await send("Runtime.evaluate", { expression: marks });
+  const value = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true }))?.result?.value;
+  while (!(await value("!!(window.__marks && window.__marks.words)"))) {
+    if (Date.now() > deadline) break;
+    await sleep(20);
+  }
+  await sleep(4000);
+  return JSON.parse(await value("window.__report()"));
+}
+
+async function launch(arm, n) {
+  const before = new Set(processes().map((p) => p.pid));
+  const port = 9400 + n;
+  const data = join(work, `${arm}-data`);
+  if (arm === "tauri-hosted") rmSync(join(data, "mirror"), { recursive: true, force: true });
+  const env = { ...process.env, CONTEXT_DESKTOP_UI_URL: "https://context.lc/console", CONTEXT_DESKTOP_INIT_SCRIPT: join(here, "marks.js") };
+  const command = arm.startsWith("tauri")
+    ? [join(work, "context-desktop"), ["--fake-signals", `--user-data-dir=${data}`]]
+    : arm === "electron"
+    ? [join(work, "Context.app/Contents/MacOS/Context"), [`--remote-debugging-port=${port}`, `--user-data-dir=${join(work, "electron-profile")}`]]
+    : [join(work, "probe"), [arm, join(work, "console"), join(here, "marks.js"), "4", "--hold"]];
+  const started = Date.now();
+  const child = spawn(...command, { stdio: ["pipe", "pipe", "inherit"], env });
+  const watch = spawn(join(work, "windowwatch"), [String(child.pid)]);
+  let watched = "";
+  watch.stdout.on("data", (d) => (watched += d));
+  let page;
+  if (arm === "electron") page = await overDebugger(port, started + 45_000);
+  else {
+    let text = "";
+    page = await new Promise((done, failed) => {
+      child.stdout.on("data", (d) => { text += d; if (/"page":.*\n/.test(text)) { const said = JSON.parse(text.split("\n").find((line) => line.includes('"page":'))); done({ ...said.page, probeWindow: said.window, picture: said.picture }); }; });
+      setTimeout(() => failed(new Error(`${arm} said nothing`)), 45_000).unref();
+    });
+  }
+  // The probe rests before it answers; the app answers at once, then fetches a newer console behind the page.
+  if (arm.startsWith("tauri")) await sleep(n === 0 ? 20_000 : 5000);
+  const mem = memory(family(child.pid, before));
+  child.kill("SIGTERM");
+  await sleep(1500);
+  if (child.exitCode === null) child.kill("SIGKILL");
+  // Long enough for WebKit's helpers to be gone, so the next launch is not slowed by this one.
+  await sleep(4000);
+  const since = (t) => (t ? Math.round(t - started) : null);
+  return { arm, n, window: since(Number(watched)), navigation: since(page?.navStart), paint: since(page?.fcp), words: since(page?.words), picture: page?.picture ?? false, ...mem, page };
+}
+
+const all = [];
+for (let n = 0; n < runs; n += 1) {
+  // Interleaved, so a slow minute on the machine falls on every arm alike.
+  for (const arm of arms) {
+    if (n === 0 && arm === "electron") rmSync(join(work, "electron-profile"), { recursive: true, force: true });
+    try {
+      const result = await launch(arm, n);
+      all.push(result);
+      console.error(JSON.stringify(result));
+    } catch (error) {
+      console.error(`${arm} run ${n}: ${error.message}`);
+    }
+  }
+}
+writeFileSync(join(work, "launches.json"), JSON.stringify(all, null, 2));
+const median = (list) => { const s = list.filter((v) => v !== null).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+console.log("| App | Launch | Window ms | First paint ms | First words ms | Memory MB | Runs |\n|---|---|---|---|---|---|---|");
+for (const arm of arms) {
+  for (const [name, pick] of [["first", (r) => r.n === 0], ["later", (r) => r.n > 0]]) {
+    const rows = all.filter((r) => r.arm === arm && pick(r));
+    if (rows.length) console.log(`| ${arm} | ${name} | ${["window", "paint", "words", "footprintMB"].map((k) => median(rows.map((r) => r[k]))).join(" | ")} | ${rows.length} |`);
+  }
+}

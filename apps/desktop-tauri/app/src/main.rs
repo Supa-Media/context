@@ -10,6 +10,7 @@ mod dialogs;
 mod flags;
 mod instance;
 mod ipc;
+mod launch;
 mod machine;
 mod meetings;
 mod menu;
@@ -86,8 +87,12 @@ fn main() -> ExitCode {
         .register_uri_scheme_protocol(
             context_desktop_bridge::origin::MIRROR_SCHEME,
             |context, request| {
-                let live = Shell::of(context.app_handle()).map(|shell| shell.live.to_string());
-                offline::serve(&request, live.as_deref().unwrap_or(""))
+                let shell = Shell::of(context.app_handle());
+                offline::serve(
+                    &request,
+                    shell.as_ref().map_or("", |shell| shell.live.as_str()),
+                    shell.as_ref().and_then(|shell| shell.mirror.as_deref()),
+                )
             },
         )
         .invoke_handler(tauri::generate_handler![

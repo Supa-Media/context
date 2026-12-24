@@ -13,6 +13,7 @@
 //! Nothing here depends on Tauri.
 
 mod fetch;
+mod launch;
 mod page;
 mod rules;
 mod snapshot;
@@ -21,6 +22,7 @@ mod store;
 #[cfg(feature = "http")]
 pub use fetch::HttpFetch;
 pub use fetch::{Fetch, Fetched};
+pub use launch::Refreshed;
 pub use page::{failure_page, OFFLINE_NOTICE_ID};
 pub use rules::{
     is_allowed_navigation, origin_of, pinned_origin, respond_to_failed_load, FailedLoad, Fallback,
@@ -165,6 +167,21 @@ impl Mirror {
             .unwrap_or_else(PoisonError::into_inner);
         *manifest = None;
         self.store.clear();
+    }
+}
+
+impl Mirror {
+    /// The copy is still the live build, so its age starts again.
+    fn touch(&self) {
+        let mut manifest = self
+            .manifest
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(current) = manifest.as_deref() {
+            if let Ok(touched) = self.store.touch(current, now_ms()) {
+                *manifest = Some(Arc::new(touched));
+            }
+        }
     }
 }
 

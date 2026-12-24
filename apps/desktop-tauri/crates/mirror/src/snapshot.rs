@@ -84,6 +84,9 @@ impl Mirror {
                 continue;
             }
             total += body.len() as u64;
+            for name in styles_and_fonts_named_in(&content_type, &body) {
+                want(&format!("{}{name}", self.live_origin), &mut waiting);
+            }
             if is_html(&content_type) || content_type.contains("javascript") {
                 for name in build_files_named_in(&body) {
                     want(&format!("{}{name}", self.live_origin), &mut waiting);
@@ -147,9 +150,50 @@ fn build_files_named_in(body: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// The styles a document links and the fonts a style names, so a copy made without asking the page still has them.
+fn styles_and_fonts_named_in(content_type: &str, body: &[u8]) -> Vec<String> {
+    let (opens, ends): (&[&str], &[&str]) = if is_html(content_type) {
+        (&["href=\""], &[".css", ".woff2"])
+    } else if content_type.starts_with("text/css") {
+        (&["url(\"", "url('", "url("], &[".woff2"])
+    } else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(body);
+    let mut names = Vec::new();
+    for open in opens {
+        for (at, _) in text.match_indices(open) {
+            let name = &text[at + open.len()..];
+            let end = name.find(['"', '\'', ')', '<', ' ']).unwrap_or(name.len());
+            let name = &name[..end];
+            // One slash: two would name another site.
+            if name.starts_with('/')
+                && !name.starts_with("//")
+                && ends.iter().any(|end| name.ends_with(end))
+            {
+                names.push(name.to_owned());
+            }
+        }
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn styles_and_fonts_are_found_on_this_site_only() {
+        let html =
+            br#"<link href="/a.css"><link href="//evil.example/b.css"><link href="/icon.ico">"#;
+        assert_eq!(styles_and_fonts_named_in("text/html", html), ["/a.css"]);
+        let css = br#"a{src:url("/a.woff2")}b{src:url(/b.woff2)}c{src:url(https://evil.example/c.woff2)}"#;
+        assert_eq!(
+            styles_and_fonts_named_in("text/css; charset=utf-8", css),
+            ["/a.woff2", "/b.woff2"]
+        );
+        assert!(styles_and_fonts_named_in("text/javascript", html).is_empty());
+    }
 
     #[test]
     fn build_files_are_found_and_nothing_else_is() {
