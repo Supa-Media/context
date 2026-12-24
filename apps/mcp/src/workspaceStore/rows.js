@@ -11,6 +11,7 @@
 
 import { forgetCardsLeft } from "./actorLinks.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
+import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
 import { once } from "./readOnce.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
@@ -253,6 +254,8 @@ function addOwnershipColumns(sql) {
 export function workspaceRows(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
   addOwnershipColumns(sql);
+  for (const statement of HELD_FILES_SCHEMA) sql.exec(statement);
+  const files = heldFiles(sql);
   const meta = (name) => all(sql.exec("SELECT value FROM ws_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
   /**
@@ -555,6 +558,12 @@ export function workspaceRows(sql) {
       const end = prefix === "" ? null : `${prefix.slice(0, -1)}0`;
       // With `limit`: one page in path order, so a caller can read a big tree a page at a time (`grepHere.js`).
       const page = Number.isInteger(limit) && limit > 0 ? limit : null;
+      // A walk of the whole index is answered from memory once it is held (`heldFiles.js`); the `about.md` notes have
+      // a small index of their own.
+      if (shape === FILE_SHAPES.LISTED || shape === FILE_SHAPES.PATHS) {
+        const kept = files.under(prefix, from, inclusive, page);
+        if (kept !== null) return kept;
+      }
       const query = `SELECT ${shape.columns} FROM ws_rows INDEXED BY ${shape.index ?? "ws_rows_live_files"} WHERE gone = 0 AND kind = 'file'${shape.only ?? ""} AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}${page === null ? "" : " ORDER BY path LIMIT ?"}`;
       const binds = [from, ...(end === null ? [] : [end]), ...(page === null ? [] : [page])];
       return all(sql.exec(query, ...binds)).map(shape.out);

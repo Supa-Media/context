@@ -57,6 +57,7 @@ import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
 import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
+import { rememberedSees } from "./rememberedSees.js";
 import { changed } from "./treeChanged.js";
 
 export { parsedRules };
@@ -157,7 +158,7 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
     /** The reader's scope and row tokens, and the rules as `canSee` takes them; `null` where nothing may be seen. */
     clearance: parsed === null ? null : { scope: reader.scope, names: reader.tokens },
     parsed,
-    sees: (row) => row !== null && parsed !== null && canSee(row.path, reader.scope, parsed.rules, parsed.overrides, reader.tokens),
+    sees: parsed === null ? () => false : rememberedSees(parsed, reader),
   };
 }
 
