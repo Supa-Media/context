@@ -87,7 +87,7 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
       <ScrollView
         ref={log}
         style={[styles.log, styles.steady]}
-        contentContainerStyle={[styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}
+        contentContainerStyle={[styles.column, styles.end, wide && styles.columnWide, look.compact && styles.columnTouch]}
         scrollEventThrottle={32}
         onLayout={(event) => {
           // The box under it grew or shrank: what was at the end stays there.
@@ -124,10 +124,12 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     log: { flex: 1, minHeight: 0 },
     // The page keeps its own place when older mail loads, so the browser must not move it too.
-    steady: { overflowAnchor: "none", maskImage: "linear-gradient(transparent, black 24px)" } as never,
-    column: { width: "100%", maxWidth: 688, paddingHorizontal: space.x6, paddingTop: space.x5, paddingBottom: space.x6 },
+    steady: { overflowAnchor: "none", maskImage: "linear-gradient(transparent, black 16px)" } as never,
+    column: { width: "100%", maxWidth: 688, paddingHorizontal: space.x6, paddingVertical: space.x3 },
     columnWide: { alignSelf: "center" },
-    columnTouch: { paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x5 },
-    day: { alignSelf: "center", textAlign: "center", fontSize: pointerType.meta, lineHeight: 18, color: colors.muted, marginBottom: space.x4 },
+    columnTouch: { paddingHorizontal: space.x4 },
+    // A short thread sits on the box it is answered from.
+    end: { flexGrow: 1, justifyContent: "flex-end" },
+    day: { alignSelf: "center", textAlign: "center", fontSize: pointerType.meta, lineHeight: 18, color: colors.muted, marginBottom: space.x3 },
     jump: { position: "absolute", bottom: 10, alignSelf: "center", backgroundColor: colors.surface, borderRadius: radii.pill },
   });
