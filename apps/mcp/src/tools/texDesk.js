@@ -9,7 +9,8 @@
  *
  *   - `read`: the desk itself (`store.texDesk`, `texStore/desk.js`), a person's texted turn's first reads in one call
  *     to their own object, as the store answers it: `{ kept: false }` where the store keeps none. Tex read it from the
- *     store; now it reads it here (`Supa-Media/tex:tex/gateway/agent/turnDesk.js`).
+ *     store; now it reads it here (`Supa-Media/tex:tex/gateway/agent/turnDesk.js`). It takes
+ *     the session check in `ownWorkspaceSession.js`.
  *   - `learn`: `{ paths, old }`, each `{ name: path }`: the desk's notes, and a note's name before a rename, looked up
  *     when the new one has nothing. Answers `{ learned, changed }`: `changed` when the kept keys moved, so Tex forgets
  *     the desk it read this request.
@@ -32,6 +33,7 @@ import { isNotePath } from "../../../../packages/shared/src/texShared/fileKinds.
 import { splitTexKey } from "../../../../packages/shared/src/texContract/texKeys.cjs";
 import { normalizePath } from "../notes/paths.js";
 import { isPlumbing } from "../privacy/engine.js";
+import { ownWorkspaceSession } from "./ownWorkspaceSession.js";
 import { toolError } from "./results.js";
 
 export const TEX_DESK_TOOL = "tex_desk";
@@ -127,6 +129,7 @@ export async function texDesk(args, store, session) {
   const given = isObject(args) ? args : {};
   if (given.op === "read") {
     if (Object.keys(given).length !== 1) return toolError(`${TEX_DESK_TOOL} reads the desk with op read alone: leave the rest out, then try again.`);
+    if (!ownWorkspaceSession(session)) return toolError(`${TEX_DESK_TOOL} has no desk for this connection: connect to your own personal workspace, then try again.`);
     return read(store);
   }
   const extra = Object.keys(given).find((name) => !["op", "paths", "old"].includes(name));
