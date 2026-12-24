@@ -118,11 +118,13 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     const result = await program(join(dir, "work"), ["refresh"], { timeoutMs, ...(known ? { until: () => freshPerson(known), poll: times.poll } : {}) });
     return result.code === 0 && !result.cut;
   };
-  let now = null;
+  let now = null, fresh = false;
   const look = async () => {
     const result = await program(join(dir, "work"), ["snapshot"], { timeoutMs: 20_000 });
+    fresh = false;
     // One read that fails must not end the loop while threads run: the last snapshot stands until the next one.
     try { now = JSON.parse(result.stdout); } catch (error) { if (now === null) throw error; return now; }
+    fresh = true;
     if (Array.isArray(now.steer)) steers.push(...now.steer);
     groups = now.threads.filter((t) => !t.ended).map((t) => t.id.slice(2));
     return now;
@@ -206,6 +208,10 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // New mail means the list is old. `work start` read it a moment ago for the first turn.
     if (again !== "start" && events.some((e) => e.item.type !== "signal")) await refresh(person ? times.refreshForPerson : times.refresh);
     const before = await look();
+    // A thread stopped and restarted in one turn ends after that turn's snapshot and is settled before the next: there is
+    // nothing to tell, and its result file must not wake the model again and again (2026-12-23, one bot every 15 seconds).
+    if (fresh) for (const name of finished) if (!before.threads.some((t) => name === `helper-${t.id.slice(2)}.json`)) ends.add(name);
+    if (!again && !events.length && finished.every((name) => ends.has(name))) continue;
     // A slow provider can use up a whole turn before a reply is sent. The next one then only answers, with longer to do it;
     // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);

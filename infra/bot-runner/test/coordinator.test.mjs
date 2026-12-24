@@ -208,7 +208,8 @@ ${claude}
 `, { mode: 0o755 });
   const out = [];
   const env = { PATH: process.env.PATH, HOME: home, COORDINATOR_HOME: join(home, ".coordinator"), MODEL: "claude-opus-5-6", HELPER_MODELS: '{"small":"claude-haiku-5-5"}' };
-  return { dir, home: env.COORDINATOR_HOME, out, env, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
+  const now = (s) => writeFileSync(join(base, "snapshots"), JSON.stringify([{ ...full[0], ...s }]));
+  return { dir, home: env.COORDINATOR_HOME, out, env, now, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
     run: (extra = {}) => coordinate({ dir, env: { ...env, ...extra }, times: FAST, claude: bin, emit: (text) => out.push(text) }) };
 }
 const working = { id: "t-1", name: "Build", state: "working", ended: false, keys: ["x:1"] };
@@ -254,6 +255,20 @@ test("signals wake it once each, a thread's end is not told twice, and a burst i
   assert.equal(told[0].input.match(/quiet for 10 minutes/g).length, 1);
   assert.match(told[0].input, /red checks/);
   writeFileSync(join(l.dir, "helper-1.json"), '{"status":"done"}');
+  await done;
+});
+
+test("a thread stopped and restarted in one turn does not wake it again once settled", linux, async (t) => {
+  const again = { ...working, id: "t-2" };
+  const l = loop(t, { snapshots: [{ threads: [working] }, { threads: [again] }], claude: 'if (count === 0) fs.writeFileSync(dir + "/helper-1.json", \'{"status":"failed","reason":"killed-stopped"}\'); say("ok");' });
+  const done = l.run();
+  await until(() => existsSync(join(l.dir, "helper-1.json")), "the stopped thread's result");
+  await sleep(1500);
+  assert.ok(l.turns().length <= 2, `${l.turns().length} turns with nothing new`);
+  l.now({ threads: [{ ...again, state: "done", ended: true }] });
+  writeFileSync(join(l.dir, "helper-2.json"), '{"status":"done"}');
+  await until(() => l.turns().some((x) => /Ended: settle it now/.test(x.input)), "the end of the running thread");
+  l.now({});
   await done;
 });
 
@@ -369,7 +384,9 @@ test("a turn has no built-in tool: only Context and the thread tools, everything
 test("coordinator mode needs the card, a unified Claude Code or Codex run and the switch", () => {
   const run = { coordinator: true, harness: "claude-code" };
   for (const harness of ["claude-code", "codex", undefined]) assert.equal(coordinatorOn(undefined, { ...run, harness }, true), true);
-  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", { ...run, coordinator: "on" }, true], ["1", run, false], ["1", { ...run, harness: "antigravity" }, true], ["1", { ...run, fallback: true }, true]])
+  // A bot resting its own harness runs on its backup, and is a coordinator there too.
+  for (const harness of ["claude-code", "codex"]) assert.equal(coordinatorOn("1", { ...run, harness, fallback: true }, true), true);
+  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", { ...run, coordinator: "on" }, true], ["1", run, false], ["1", { ...run, harness: "antigravity" }, true]])
     assert.equal(coordinatorOn(value, each, unified), false);
   const env = (coordinator) => orchestrationEnv(harnesses["claude-code"], { bot: "worker" }, { coordinator }, true);
   assert.equal(env(true).COORDINATOR, "1");

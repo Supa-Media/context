@@ -26,13 +26,21 @@ person wrote while a bot's helpers were still working, but its main session had 
 - **Claude Code and Codex have it** (`coordinatorModels.mjs`), the same loop with each one's own command. Seyi,
   2026-12-23, asked for it on all bots. Codex gets a configuration of its own: its shell, helpers and web search off, a
   read-only sandbox, and Context and thread calls approved in advance, because with nobody to ask Codex refuses them and
-  the person gets no answer. Antigravity bots, and a run on a fallback harness, run as before whatever the card says.
+  the person gets no answer. A bot on its backup harness while its own rests is a coordinator there too. Antigravity bots
+  run as before whatever the card says.
 
 **A box is known by the image it started from.** On 2026-12-23 two bots' first coordinator runs ended at once: their
 runs had spanned the deploy, so their old boxes were kept under the new image's name and came back without the loop's
 files. The image is now noted when a box starts (`boxImage`), and a box is not kept or reused once a deploy has changed
 it. A box that still lacks the loop runs the ordinary main session once, and the next run starts from the current image.
 `test/workspace.test.mjs`, `test/warm.test.mjs` and `test/signals.test.mjs` fail if this is reversed.
+
+**A thread already settled never wakes it.** On 2026-12-23 a bot stopped a thread and restarted it in one turn, so the old
+thread's result was never shown to a turn, and the model was woken for it every 15 seconds with nothing to do. A result
+whose thread is no longer open is now passed over without a turn.
+
+**A stop is not a crash.** `bot_run stop` on 2026-12-23 rested two bots' own models for three hours, because the run ended
+like a box that died. A run someone stopped now changes nothing about the bot's health, its backup or its retries.
 
 A coordinator's own turns are priced at the small model they ran on, and each thread's at its own (`runCost`).
 
