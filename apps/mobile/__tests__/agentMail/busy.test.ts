@@ -86,15 +86,17 @@ describe("the page", () => {
   });
 
   test("Your people holds the three one-to-one chats and nothing else", () => {
-    const [, directs, others] = /Your people(.*)Other chats(.*)/.exec(text("agent-mail-rows"))!;
-    expect(directs).toBe("Tide KeeperTide lead1Log KeeperLogbook lead1BuoyYour assistant");
+    const [, directs, others] = /Your people(.*)Others(.*)/.exec(text("agent-mail-rows"))!;
+    // Each row ends in when its last mail came. Unread is the bold name on a lighter ground the owner chose on Dec 24, not a number.
+    expect(directs).toBe("Tide KeeperTide lead12:20 PMLog KeeperLogbook lead11:30 AMBuoyYour assistant8:00 AM");
     expect(others).toContain("Tide gauge");
     expect(others).not.toContain("Ledger and Tide Keeper");
-    expect(others).toContain("Knot Checker and Tide Keeper1Deckhand and ClaudeBuoy and Claude");
+    expect(others).toContain("Knot Checker and Tide Keeper12:40 PMDeckhand and Claude7:20 AMBuoy and Claude7:50 AM");
   });
-  test("a row says how many threads are not read, aloud too, and one with none says nothing", async () => {
+  test("a row says aloud how many threads are not read, and shows it as a bold name, not a number", async () => {
     const owl = [...host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-chat-"]')].find((each) => each.textContent!.startsWith("Night Owl"))!;
-    expect([owl.textContent, owl.getAttribute("aria-label")]).toEqual(["Night Owl1", "Night Owl. 1 unread"]);
+    expect([owl.textContent, owl.getAttribute("aria-label")]).toEqual(["Night Owl7:10 AM", "Night Owl. 1 unread"]);
+    expect(owl.querySelector('[data-testid="agent-mail-unread"]')).toBeNull();
     expect(find(`agent-mail-chat-${CROWD}`)!.querySelector('[data-testid="agent-mail-unread"]')).toBeNull();
   });
   test("no id is drawn anywhere", async () => {

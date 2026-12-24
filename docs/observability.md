@@ -124,7 +124,7 @@ present, each governed by a Privacy & feedback switch (above).
 | --- | --- | --- |
 | Sentry | Unhandled and reported errors, auto session tracking, sampled traces, sanitized route breadcrumbs, and the internal Convex user id. | The same data, but only in a binary that includes the gated native module. |
 | PostHog | Sanitized screen views, named button presses, a thirty-second "in use" tick, two error-boundary recovery actions, the deployment (`app_env`), the internal Convex user id, and sampled replay with text and media masking. Autocapture, page views, console capture, and network bodies are off. Sent through `/ingest` on our own hosts (see below). | Sanitized screen views, named button presses, the "in use" tick, the two recovery actions, lifecycle events, `app_env`, and the internal Convex user id. Replay and automatic error tracking are off. |
-| Servers | Convex exceptions through Convex's own integration; an unhandled gateway or incident-inbox error as its class name and where it was caught, to PostHog. | The same control-plane pipeline serves every client. |
+| Servers | Convex exceptions through Convex's own integration; an unhandled gateway or incident-inbox error as its class name, where it was caught and our own function, line and column for each stack frame, to PostHog. | The same control-plane pipeline serves every client. |
 
 The application does not set a retention period. Sentry and PostHog retain data
 according to their project settings, which this repository cannot verify; that
@@ -284,7 +284,7 @@ each switch is the way back. Both tools run for a day, then Sentry's copy ends.
 | Part | What reaches PostHog | Back to Sentry alone | Ends the Sentry copy |
 | --- | --- | --- | --- |
 | Web | Error class, first-party frames, deployment, build, Sentry's id for the same error (`runtime.web.ts`) | repository variable `POSTHOG_ERRORS_ENABLED=false`, next deploy | repository variable `SENTRY_WEB=off`, next deploy |
-| Gateway, incident inbox | Error class and which door caught it, once a minute at most for each (`apps/mcp/src/observability/errorCapture.js`) | the same variable | never sent to Sentry |
+| Gateway, incident inbox | Error class, which door caught it, and our own file, function, line and column for each stack frame (`packages/shared/src/stackFrames.cjs`); the gateway sends each class and door once a minute at most (`apps/mcp/src/observability/errorCapture.js`) | the same variable | never sent to Sentry |
 | Convex | What Convex's integration sends: message, stack, function, request id and the caller's token identifier | turn off the PostHog card | turn off the Sentry card |
 | Feedback | That a report was sent; the report itself is a private note | `FEEDBACK_DESTINATION=sentry` on the deployment | `FEEDBACK_DESTINATION=notes` |
 | Incident notes | nothing; PostHog's alert files the note | delete the alert | delete Sentry's webhook |
@@ -301,6 +301,18 @@ with the project's public token.
 `posthog-cli` and deletes them before the site is packaged, whether or not the
 upload worked. A failed upload leaves that build's stacks unreadable and never
 holds a release. Repository variable `POSTHOG_WEB_SOURCEMAPS=0` turns it off.
+
+The gateway and the incident inbox each run as one bundled file, so a frame's
+line is a line of that file. A job of its own (`upload-server-source-map.yml`),
+with PostHog's key and no other secret, builds the bundle once more and uploads its
+map (`scripts/server-source-map.mjs`). The deploy builds what it is about to ship
+and, only when that is the bundle whose map was uploaded, hands the Worker
+`ERROR_SOURCE_MAP`: the file, the map's id and which lines are ours. The Worker leaves out every
+frame outside those lines, a dependency's included, and PostHog reads the rest
+back as our files. The stack's text is never read, because it starts with the
+error's message; frames come from V8's call sites. When the upload fails, that
+deploy's errors carry no frames and the deploy goes on. Repository variable
+`SERVER_SOURCE_MAPS=0` turns it off.
 
 **Alerts.** In PostHog, Error tracking → Alerting → HTTP Webhook, for issue
 created and issue reopened: the inbox Worker's address with the path
@@ -332,7 +344,7 @@ lacks error tracking scopes; the slice waits for a key that has them.
 **Error volume (SUPA-256).** The `Error volume check` workflow
 (`.github/workflows/error-volume-check.yml`, manual, from `main`) reads 30 days
 of errors from Sentry and PostHog and says whether they fit PostHog's free
-100,000 a month, and whether production web errors read back with our source. Its
+100,000 a month, and whether production web errors, and server errors, read back with our source. Its
 log is public, so it prints bands and yes or no, never a count.
 
 For staging first:
