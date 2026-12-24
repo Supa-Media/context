@@ -1,0 +1,48 @@
+import http from "node:http";import {spawn,execFileSync as X} from "node:child_process";import {createInterface} from "node:readline";
+const [,,APP,OUT]=process.argv;const S=ms=>new Promise(r=>setTimeout(r,ms));
+let wait=null,job=null,done=null;
+http.createServer((q,s)=>{s.setHeader("access-control-allow-origin","*");if(q.url==="/next"){if(job){const j=job;job=null;s.end(j)}else{const t=setTimeout(()=>{wait=null;s.end("")},1500);wait=c=>{clearTimeout(t);wait=null;s.end(c)}}}else{let b="";q.on("data",d=>b+=d);q.on("end",()=>{s.end();done?.(JSON.parse(b))})}}).listen(4891);
+const js=c=>new Promise((r,j)=>{const t=setTimeout(()=>j(new Error("no answer: "+c.slice(0,60))),15000);done=v=>{clearTimeout(t);r(v)};if(wait)wait(c);else job=c});
+const T=async(n,f)=>{try{console.log("RESULT",n,JSON.stringify(await f()))}catch(e){console.log("RESULT",n,"FAILED",e.message)}};
+let app,out="";const start=async()=>{app=spawn(APP,["--user-data-dir="+OUT+"/data","--fake-signals"],{env:{...process.env,CONTEXT_DESKTOP_UI_URL:"http://localhost:4873/e2e-fixture?screen=rail-frame",CONTEXT_DESKTOP_INIT_SCRIPT:process.cwd()+"/tmp-mac/init.js"},stdio:["ignore","pipe","pipe"]});app.stdout.on("data",d=>out+=d);app.stderr.on("data",d=>out+=d);app.on("exit",c=>console.log("app exit",c));await S(6000);try{X("osascript",["-e",`tell application "System Events" to set frontmost of (first process whose unix id is ${app.pid}) to true`],{timeout:15000})}catch(e){console.log("activate",e.message.slice(0,200))}await S(800)};
+const hid=spawn(process.cwd()+"/tmp-mac/hid",[],{stdio:["pipe","pipe","inherit"]});const q=[];createInterface({input:hid.stdout}).on("line",l=>l==="ok"?q.shift()?.():console.log("hid",l));
+const H=c=>new Promise(r=>{q.push(r);hid.stdin.write(c+"\n")});
+const CMD=1048576,OPT=524288;const K={a:0,c:8,v:9,z:6,k:40,e:14,ret:36,end:119,tab:48,down:125,esc:53};const key=async(k,f=0)=>{await H(`key ${K[k]} ${f}`);await S(60)};
+const until=async c=>{for(let i=0;i<50;i++){if(await js("return !!("+c+")"))return true;await S(200)}throw new Error("never: "+c)};
+const go=async(p,c)=>{await js(`setTimeout(()=>location.assign(${JSON.stringify(p)}),30)`);await S(1500);await until(c);await S(700)};
+const box=(s,i=0)=>js(`const b=document.querySelectorAll(${JSON.stringify(s)})[${i}].getBoundingClientRect();return{x:b.x+b.width/2,y:b.y+b.height/2,l:b.x,w:b.width}`);
+let off=[0,0];const cal=async()=>{await js("addEventListener('mousemove',e=>window.__m=[e.clientX,e.clientY],true)");const o=await js("return [screenX+300,screenY+300]");await H(`move ${o[0]} ${o[1]}`);await S(200);await H(`move ${o[0]+10} ${o[1]+10}`);await S(300);const m=await js("return window.__m||null");console.log("calibrate",o,m);if(!m)throw new Error("the page hears no pointer");off=[o[0]+10-m[0],o[1]+10-m[1]]};
+const mv=(x,y,d)=>H(`${d?"drag":"move"} ${Math.round(x+off[0])} ${Math.round(y+off[1])}`);
+const drag=async(a,b)=>{await mv(a.x,a.y);await S(150);await H("down");await S(250);for(let i=1;i<=25;i++){await mv(a.x+(b.x-a.x)*i/25,a.y+(b.y-a.y)*i/25,true);await S(20)}await S(300);await H("up");await S(700)};
+const click=async p=>{await mv(p.x,p.y);await S(80);await H("down");await S(40);await H("up");await S(250)};
+const shot=n=>{try{X("screencapture",["-x",`${OUT}/${n}.png`],{timeout:15000})}catch(e){console.log("shot",e.message.slice(0,100))}};
+const text="document.querySelector('.cm-content').innerText";
+try{
+ await start();
+ await T("up",()=>until("document.querySelectorAll('[draggable=true]').length>5"));shot("1-tree");
+ await T("facts",()=>js("return {v:window.desktop?.version,plat:window.desktop?.shell?.platform,sw:'serviceWorker' in navigator,secure:isSecureContext,ua:navigator.userAgent,media:!!navigator.mediaDevices?.getUserMedia,rec:['audio/webm','audio/mp4','audio/webm;codecs=opus'].filter(t=>window.MediaRecorder?.isTypeSupported(t)),speech:!!(window.SpeechRecognition||window.webkitSpeechRecognition),clip:!!navigator.clipboard?.writeText,locks:!!navigator.locks,opfs:!!navigator.storage?.getDirectory}"));
+ await T("pointer",async()=>{await cal();return off});
+ await js("window.__ev=[];for(const t of ['dragstart','drop','dragend'])document.addEventListener(t,()=>__ev.push(t),true)");
+ await T("tree drag",async()=>{await drag(await box("[draggable=true]",3),await box("[draggable=true]",0));return js("return __ev")});
+ await T("marks",()=>js("return [...document.querySelectorAll('[data-tauri-drag-region]')].map(e=>{const b=e.getBoundingClientRect();return [e.dataset.testid||'',e.dataset.tauriDragRegion,b.x,b.y,b.width,b.height]})"));
+ const pos=()=>js("return [screenX,screenY]");
+ await T("tab row keeps the window still",async()=>{const c=await js("const b=document.querySelector('[data-testid=frame-note-card-top]').getBoundingClientRect();return {x:b.x+b.width*0.6,y:b.y+6}");const a=await pos();await drag(c,{x:c.x+60,y:c.y+40});return [a,await pos()]});
+ await T("bar moves the window",async()=>{const h=await js("const b=document.querySelector('[data-testid=frame-column-head]').getBoundingClientRect();return {x:b.x+80,y:5}");const a=await pos();await drag(h,{x:h.x+60,y:h.y+40});return [a,await pos()]});
+ await T("tree errors",()=>js("return __log"));
+ await go("/e2e-fixture?screen=note-page","document.querySelector('.cm-content')");await cal();
+ await click(await box(".cm-content .cm-line",1));
+ await T("typed",async()=>{await H("type hello from the mac");await S(500);return js(`return ${text}.includes('hello from the mac')`)});
+ await T("cmd z",async()=>{await key("z",CMD);await S(400);return js(`return !${text}.includes('hello from the mac')`)});
+ await T("cmd a, c, v",async()=>{await key("a",CMD);await key("c",CMD);await S(300);const n=await js(`return ${text}.length`);await key("down",CMD);await key("v",CMD);await S(700);return [n,await js(`return ${text}.length`)]});
+ await T("option-e then return",async()=>{await js("window.__k=[];addEventListener('keydown',e=>__k.push([e.key,e.keyCode,e.isComposing]),true);for(const t of ['compositionstart','compositionend'])addEventListener(t,e=>__k.push([t,e.data]),true)");await key("e",OPT);await S(200);await key("ret");await S(400);return js("return __k")});
+ await T("undo after it",async()=>{const b=await js(`return ${text}.length`);await key("z",CMD);await S(300);return [b,await js(`return ${text}.length`)]});
+ await T("picture paste",async()=>{X("osascript",["-e",`set the clipboard to (read (POSIX file "${OUT}/1-tree.png") as «class PNGf»)`]);await js("window.__p=null;addEventListener('paste',e=>{window.__p={types:[...e.clipboardData.types],files:[...e.clipboardData.files].map(f=>f.type+' '+f.size)}},true)");await key("v",CMD);await S(1200);return js("return __p")});
+ await T("cmd k",async()=>{await key("k",CMD);await S(700);return js("return document.activeElement?.tagName+' '+(document.activeElement?.placeholder||'')")});shot("2-search");await key("esc");await S(300);
+ await T("tab stops",async()=>{await js("document.activeElement?.blur()");const o=[];for(let i=0;i<8;i++){await key("tab");await S(80);o.push(await js("const a=document.activeElement;return a.tagName+':'+(a.dataset.testid||a.getAttribute('aria-label')||'')"))}return o});
+ await T("quota",()=>js("const o={};for(const [n,c] of [['latin','a'],['other','é一']]){let t=0;try{const s=c.repeat(65536/c.length);for(let i=0;i<400;i++){localStorage.setItem('__q'+i,s);t+=s.length}}catch{}o[n]=t;for(const k of Object.keys(localStorage))if(k.startsWith('__q'))localStorage.removeItem(k)}return o"));
+ await T("write storage",()=>js("localStorage.setItem('__keep','yes');await new Promise((r,j)=>{const q=indexedDB.open('__keep',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>{const t=q.result.transaction('s','readwrite');t.objectStore('s').put('yes','k');t.oncomplete=r;t.onerror=()=>j(t.error)};q.onerror=()=>j(q.error)});return 'written'"));
+ await T("page errors",()=>js("return __log"));
+ await S(1500);app.kill();await S(2500);await start();
+ await T("storage after a restart",async()=>{await until("document.readyState==='complete'");return js("const d=await new Promise(r=>{const q=indexedDB.open('__keep',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>{const g=q.result.transaction('s').objectStore('s').get('k');g.onsuccess=()=>r(g.result??null)}});return [localStorage.getItem('__keep'),d]")});
+}catch(e){console.log("STOP",e.message)}
+shot("3-end");app?.kill();console.log("--- app says\n"+out.slice(-1500));process.exit()
