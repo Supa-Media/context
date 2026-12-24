@@ -8,10 +8,10 @@
  */
 // Not an import, so the import hooks and older tools never have to resolve it.
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+const { createHash } = process.getBuiltinModule("node:crypto");
 
 export const WORKSPACE = "sim-workspace";
 const SLUG = "sim";
-const TOKEN = `cat_${"a".repeat(64)}`;
 
 /** Node's SQLite with the one method Cloudflare's has. */
 function sqlite() {
@@ -34,6 +34,7 @@ export class Context {
     this.sql = sqlite();
     this.threads = new Map();
     this.notices = [];
+    this.grants = { made: 0, live: new Map() };
     this.mailEnv = {
       CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", PUBLIC_ORIGIN: "https://context.invalid",
       BOT_RUNNER: { fetch: (url, init) => world.runnerDoor(url, init) },
@@ -186,11 +187,27 @@ export class Context {
     };
   }
 
+  /** The control plane's side of a run's sign-in: a grant for each run, and an end that names its own ends no other. */
+  #controlPlane() {
+    const { grants } = this;
+    return {
+      botRunGrant: async (_workspace, { bot }) => {
+        const accessToken = `cat_${String(++grants.made).padStart(64, "0")}`;
+        grants.live.set(createHash("sha256").update(accessToken).digest("hex"), bot);
+        return { grant: { accessToken, grantId: `g${grants.made}`, expiresAt: 1 } };
+      },
+      botRunEnd: async (_workspace, { bot, grants: named }) => {
+        for (const [hash, whose] of grants.live) if (whose === bot && (named?.includes(hash) ?? true)) grants.live.delete(hash);
+        return { status: "ended" };
+      },
+    };
+  }
+
   async door(request) {
     const { serveRunnerGate } = this.gateway.gate;
     const owner = (await request.clone().json()).owner ?? "";
     return serveRunnerGate(request, this.mailEnv, {
-      controlPlane: { botRunGrant: async () => ({ grant: { accessToken: TOKEN, grantId: "g1", expiresAt: 1 } }), botRunEnd: async () => ({ status: "ended" }) },
+      controlPlane: this.#controlPlane(),
       resolve: async () => ({ workspaceId: WORKSPACE, workspaceSlug: SLUG, flags: ["bots.runner", "runner.helper-classes"], workspaces: [{ kind: "personal", role: "owner", slug: owner.replace("@", "") }] }),
       openStore: async () => this.#store(),
       attach: () => {},
