@@ -22,6 +22,9 @@ and the app's panel all need to know what each helper is doing, so the pool says
   of 3 GiB is too small for it. What a day-old build info saves is nothing, so the need is real and the limit fits it. Past it the helper and its builds are stopped as `killed-memory`, read every 5 seconds. For anything
   faster, each helper starts with `oom_score_adj` 500, so the kernel ends a helper's process before the coordinator.
   An Antigravity helper runs as another user the pool can't stop, so it has only the second.
+- **A typecheck or a precheck waits for what it grows to.** The build lock (`heavy-lock.sh`) starts one only with 4.5 GiB
+  free, or all but 2 GiB of a smaller box, and counts it at that while it runs, so two never start together on 8 GiB.
+  After 5 minutes it starts on the ordinary 1.5 GiB, so threads that wait on one another's memory never wait for good.
 - **A memory stop says what was running.** The pool names the largest process and the command that started it before it
   stops them ("pnpm precheck", mostly "tsc --noEmit"), scrubbed, in the thread's result file only, never in the run's
   log. The coordinator reads it on its next wake, and `restart_thread` and `resume_thread` put it in the new brief with

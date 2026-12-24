@@ -606,12 +606,10 @@ export). So a helper is light, and a heavy command takes a heavy slot only while
 - **Heavy slots.** `heavy.slot.1..N`: 1 on 4 and 6 GiB, 2 on 8 GiB, 4 on 12 GiB (about one per vCPU), or
   `HEAVY_SLOTS`, or `INBOX_BUILD_LIMIT` (1 to 6). The box is read from the lower of `/proc/meminfo` MemTotal and the
   cgroup's limit (v2 `memory.max`, v1 `memory.limit_in_bytes`), rounded to the Cloudflare size it is.
-- **Live memory too.** A heavy start also needs the live free memory, the lower of MemAvailable and the cgroup's
-  limit minus its use, to hold 1.5 GiB and a 128 MiB margin, plus what each slot already held may still grow to (its
-  process tree's resident memory against 1.5 GiB). A typecheck or a precheck wants 4.5 GiB, which is what the app's
-  typecheck grows to (all but 2 GiB of a smaller box), so two never start together on 8 GiB; after 5 minutes it starts on
-  the ordinary 1.5 GiB (2026-12-24, [bot-threads](./bot-threads.md)). Otherwise it waits and says so: `heavy-lock: waiting; only 0.9 GiB
-  memory free, a heavy command needs about 1.6 GiB. Keep editing; do not start another build.`
+- **Live memory too.** A heavy start also needs the live free memory, the lower of MemAvailable and the cgroup's limit
+  minus its use, to hold 1.5 GiB (4.5 for a typecheck or precheck, [bot-threads](./bot-threads.md)) and a 128 MiB
+  margin, plus what each slot already held may still grow to. Otherwise it waits and says so: `heavy-lock: waiting; only
+  0.9 GiB memory free, a heavy command needs about 1.6 GiB. Keep editing; do not start another build.`
 - **Which commands.** pnpm, npm, npx and yarn as before, and now `tsc`, `vitest`, `jest` and `expo` by their own names
   (wrappers in `/usr/local/bin` that find the repository's `node_modules/.bin`): `tsc` is heavy unless it prints a
   version or help, `vitest`/`jest` are heavy unless they name test files, `expo` only for `export`, `prebuild` and
