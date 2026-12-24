@@ -25,6 +25,13 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 const text = (value) => typeof value === "string" && value !== "";
 const THREAD = "id, note_id, state, waiting_on, since, closes_at, closed_by, reason, archived";
 
+/**
+ * How much earlier than its line a queue row's time can be. The queue keeps the line's time or its own clock's,
+ * whichever is earlier (`botInbox.js` `add`), and that clock can be behind the one the line was stamped by: 143 ms on
+ * one ask (SB-121, 2026-12-24), which then matched no line and stayed listed.
+ */
+export const CLOCK_BEHIND_MS = 2000;
+
 /** Whether every note's mail is in the rows, this one's too: until then, a thread not found may only be unread. */
 function rowsReady(sql, noteId) {
   if (all(sql.exec("SELECT 1 AS hit FROM sqlite_master WHERE type = 'table' AND name = 'ws_mail_fill'")).length === 0) return false;
@@ -68,19 +75,27 @@ const shortId = (id) => id.slice(id.lastIndexOf(":") + 1).replace(/~.*$/, "");
  */
 function lineOf(sql, { thread, sender, at, names }, own) {
   if (!text(sender) || !Number.isSafeInteger(at)) return null;
-  const same = all(sql.exec(`SELECT thread, recipient, text, archived FROM ${T.messages} WHERE sender = ? AND seq >= ? AND seq < ? AND at = ?`, sender, seqOf(at), seqOf(at + 1), at)).filter((line) => shortId(line.thread) === thread);
+  const near = linesFrom(sql, sender, at).filter((line) => shortId(line.thread) === thread);
+  const exact = near.filter((line) => line.at === at);
+  // With no line at the row's own time, the one just after it, unless there are several it could be.
+  const same = exact.length > 0 ? exact : near.every((line) => line.at === near[0].at) ? near : [];
   const known = own === null ? same.filter((line) => names.includes(nameOf(line.recipient))) : same.filter((line) => line.thread === own.id);
   if (known.length === 0 || known.some((line) => line.recipient !== known[0].recipient || line.text !== known[0].text)) return null;
   const lines = same.filter((line) => line.recipient === known[0].recipient && line.text === known[0].text);
   return lines.find((line) => line.archived === null) ?? lines[0];
 }
 
+/** What `sender` wrote from `at` until `CLOCK_BEHIND_MS` later, in every note. */
+const linesFrom = (sql, sender, at) =>
+  all(sql.exec(`SELECT thread, note_id, recipient, text, archived, at FROM ${T.messages} WHERE sender = ? AND seq >= ? AND seq < ? ORDER BY seq`, sender, seqOf(at), seqOf(at + CLOCK_BEHIND_MS + 1)));
+
 /**
- * Whether the ask's line is in another thread of its own note: two threads there can share a short id, and once both
- * are in one archive copy only the older one keeps it (`mail.cjs`), so the row would be judged by the wrong thread.
+ * Whether the ask's line is, or may be, in another thread of its own note: two threads there can share a short id, and
+ * once both are in one archive copy only the older one keeps it (`mail.cjs`), so the row would be judged by the wrong
+ * thread.
  */
 const inAnother = (sql, { noteId, sender, at }, own) =>
-  text(sender) && Number.isSafeInteger(at) && all(sql.exec(`SELECT thread FROM ${T.messages} WHERE sender = ? AND seq >= ? AND seq < ? AND at = ? AND note_id = ?`, sender, seqOf(at), seqOf(at + 1), at, noteId)).some((line) => line.thread !== own.id);
+  text(sender) && Number.isSafeInteger(at) && linesFrom(sql, sender, at).some((line) => line.note_id === noteId && line.thread !== own.id);
 
 const nameOf = (name) => (text(name) ? name.toLowerCase() : "");
 
