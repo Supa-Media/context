@@ -226,7 +226,8 @@ fn turning_it_on_registers_once_and_starts_the_runner() {
     assert_eq!(rig.grant_folders(), 0);
     let log = rig.read("log");
     assert!(
-        !log.contains(GRANT) && log.contains("--machine-id m-1 --status-json --no-keep-awake"),
+        !log.contains(GRANT)
+            && log.contains("--machine-id m-1 --status-json --no-keep-awake --stop-with-stdin"),
         "{log}"
     );
 
@@ -393,4 +394,36 @@ fn waits_double_up_to_five_minutes() {
         [0, 1, 2, 50].map(|n| restart_after(n).as_secs()),
         [2, 4, 8, 300]
     );
+}
+
+/// This test runs itself again as the app, so that the app can be killed.
+#[test]
+fn a_force_quit_app_closes_the_runners_pipe() {
+    const APP: &str = "CONTEXT_TEST_IS_THE_APP";
+    if let Some(said) = std::env::var_os(APP) {
+        let rig = Rig::registering();
+        let host = rig.open(&format!("{ONLINE}\ncat > /dev/null\necho >> $T/ended"));
+        host.set_enabled(true);
+        until("online", || host.status().state == RunState::Online);
+        fs::write(said, rig.dir.path().to_str().unwrap()).unwrap();
+        std::thread::sleep(Duration::from_secs(60));
+        return;
+    }
+    let dir = tempdir().unwrap();
+    let said = dir.path().join("said");
+    let mut app = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "a_force_quit_app_closes_the_runners_pipe"])
+        .env(APP, &said)
+        .env("TMPDIR", dir.path())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let folder = || fs::read_to_string(&said).ok().filter(|s| !s.is_empty());
+    until("the app has a runner", || folder().is_some());
+    let ended = PathBuf::from(folder().unwrap()).join("ended");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!ended.exists(), "the pipe is open while the app runs");
+    app.kill().unwrap(); // SIGKILL
+    app.wait().unwrap();
+    until("the runner hears it", || ended.exists());
 }

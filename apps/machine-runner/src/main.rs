@@ -75,6 +75,9 @@ enum Command {
         /// Do not keep the machine awake (the Mac app does it itself).
         #[arg(long)]
         no_keep_awake: bool,
+        /// Stop when stdin closes, for an app that holds it open, so the runner never outlives the app.
+        #[arg(long)]
+        stop_with_stdin: bool,
         #[arg(long)]
         name: Option<String>,
     },
@@ -181,6 +184,7 @@ async fn real_main(args: Args) -> Result<()> {
             machine_id,
             status_json,
             no_keep_awake,
+            stop_with_stdin,
             name,
         } => {
             let opts = RunOpts {
@@ -190,6 +194,7 @@ async fn real_main(args: Args) -> Result<()> {
                 machine_id,
                 status_json,
                 no_keep_awake,
+                stop_with_stdin,
                 name,
             };
             let result = run(state, &opts).await;
@@ -362,6 +367,7 @@ pub(crate) struct RunOpts {
     pub machine_id: Option<String>,
     pub status_json: bool,
     pub no_keep_awake: bool,
+    pub stop_with_stdin: bool,
     pub name: Option<String>,
 }
 
@@ -419,6 +425,7 @@ impl std::fmt::Display for Ended {
 impl std::error::Error for Ended {}
 
 pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
+    let app = opts.stop_with_stdin.then(watch_stdin);
     let say = |line: serde_json::Value| {
         if opts.status_json {
             println!("{line}");
@@ -496,6 +503,7 @@ pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
             Err(Ended(reason).into())
         }
         _ = shutdown() => { eprintln!("stopping"); Ok(()) }
+        _ = app_gone(app) => Ok(()),
     };
     if let Some(task) = status_task {
         task.abort();
@@ -562,6 +570,31 @@ async fn status_lines(m: machine::Machine, mut conn: tokio::sync::watch::Receive
             _ = conn.changed() => {}
             _ = tokio::time::sleep(Duration::from_secs(5)) => {}
         }
+    }
+}
+
+/// How long a runner whose app is gone has to stop on its own.
+const LAST_WAIT: Duration = Duration::from_secs(10);
+
+/// Hears when stdin closes. The system closes it however the app ends, a crash and a force quit included, and a Mac has
+/// no other signal for that. A thread of its own, so it is heard even when the rest is stuck.
+fn watch_stdin() -> tokio::sync::oneshot::Receiver<()> {
+    let (tell, heard) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+        let _ = tell.send(());
+        std::thread::sleep(LAST_WAIT);
+        std::process::exit(1);
+    });
+    heard
+}
+
+async fn app_gone(app: Option<tokio::sync::oneshot::Receiver<()>>) {
+    match app {
+        Some(app) => {
+            let _ = app.await;
+        }
+        None => std::future::pending().await,
     }
 }
 
