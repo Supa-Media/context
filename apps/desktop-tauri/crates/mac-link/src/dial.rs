@@ -1,7 +1,6 @@
 //! Opening the socket: one gateway, `https` only, the token in one header.
 
-use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use rustls::ClientConfig;
@@ -23,19 +22,6 @@ const DIAL_WAIT: Duration = Duration::from_secs(20);
 /// An ask is an op and its few arguments; anything longer is not the gateway's.
 const MAX_FRAME: usize = 1024 * 1024;
 
-/// The gateway's address is not an `https` origin, or this system has no way to
-/// check one. Carries no part of the address.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BadGateway;
-
-impl fmt::Display for BadGateway {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the gateway must be an https origin")
-    }
-}
-
-impl std::error::Error for BadGateway {}
-
 /// Why there is no connection, as far as the wait before the next try depends on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failed {
@@ -44,25 +30,23 @@ pub enum Failed {
     Unreachable,
 }
 
-pub struct Gateway {
-    url: String,
-    tls: Arc<ClientConfig>,
+#[derive(Default)]
+pub struct Dialler {
+    /// Made once: reading the system's trust is slow.
+    tls: OnceLock<Arc<ClientConfig>>,
 }
 
-impl Gateway {
-    pub fn new(origin: &str) -> Result<Self, BadGateway> {
-        Ok(Self {
-            url: socket_url(origin).ok_or(BadGateway)?,
-            tls: Arc::new(tls().map_err(|_| BadGateway)?),
-        })
-    }
-
-    pub async fn dial(&self, token: &str) -> Result<Socket, Failed> {
-        let mut request = self
-            .url
-            .as_str()
-            .into_client_request()
-            .map_err(|_| Failed::Unreachable)?;
+impl Dialler {
+    pub async fn dial(&self, gateway: &str, token: &str) -> Result<Socket, Failed> {
+        let url = socket_url(gateway).ok_or(Failed::Unreachable)?;
+        let tls = match self.tls.get() {
+            Some(tls) => tls,
+            None => {
+                let made = Arc::new(tls().map_err(|_| Failed::Unreachable)?);
+                self.tls.get_or_init(|| made)
+            }
+        };
+        let mut request = url.into_client_request().map_err(|_| Failed::Unreachable)?;
         let mut bearer =
             HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| Failed::SignedOut)?;
         bearer.set_sensitive(true);
@@ -79,7 +63,7 @@ impl Gateway {
             request,
             Some(limits),
             true,
-            Some(Connector::Rustls(self.tls.clone())),
+            Some(Connector::Rustls(tls.clone())),
         );
         match tokio::time::timeout(DIAL_WAIT, dialling).await {
             Ok(Ok((socket, _))) => Ok(socket),

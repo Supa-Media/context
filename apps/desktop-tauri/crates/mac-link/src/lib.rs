@@ -20,7 +20,6 @@ mod dial;
 mod tests;
 
 pub use asks::{AskError, Ops};
-pub use dial::BadGateway;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -31,12 +30,18 @@ use tokio::task::{Id, JoinSet};
 use tokio::time::Instant;
 
 use connection::Connection;
-use dial::{Failed, Gateway};
+use dial::{Dialler, Failed};
 
-/// Gives an access token for each connection, fresh when one is due.
-pub trait Tokens: Send + Sync + 'static {
-    /// `None` when this Mac is signed out.
+/// This Mac's own grant on the gateway, asked for each connection.
+pub trait Grant: Send + Sync + 'static {
+    /// The gateway's origin, such as `https://mcp.example.test`. `None` when
+    /// this Mac is not connected to one.
+    fn gateway(&self) -> Option<String>;
+    /// A token that is good now. `None` when there is none to be had, such as
+    /// when a renewal is due and the network is away.
     fn token(&self) -> impl Future<Output = Option<String>> + Send;
+    /// The gateway refused this token.
+    fn refused(&self, token: &str) -> impl Future<Output = ()> + Send;
 }
 
 /// What the app can say about the line.
@@ -45,7 +50,7 @@ pub enum State {
     Online,
     /// Dialling again by itself.
     Offline,
-    /// The person has to connect the app again.
+    /// Not connected to a gateway, or it no longer takes this Mac's grant.
     SignedOut,
     /// Signed in as someone who may not: not the owner, or not on private access.
     NotAllowed,
@@ -65,10 +70,10 @@ const LONGEST_WAIT: Duration = Duration::from_secs(60);
 /// A refusal only the person can change is tried again slowly.
 const REFUSED_WAIT: Duration = Duration::from_secs(10 * 60);
 
-pub struct MacLink<T> {
-    gateway: Gateway,
+pub struct MacLink<G> {
+    dialler: Dialler,
     device: Device,
-    tokens: T,
+    grant: G,
     ops: Arc<Ops>,
     nudge: Arc<Notify>,
 }
@@ -83,16 +88,15 @@ impl Nudge {
     }
 }
 
-impl<T: Tokens> MacLink<T> {
-    /// `gateway` is an origin, such as `https://mcp.example.test`.
-    pub fn new(gateway: &str, device: Device, tokens: T, ops: Ops) -> Result<Self, BadGateway> {
-        Ok(Self {
-            gateway: Gateway::new(gateway)?,
+impl<G: Grant> MacLink<G> {
+    pub fn new(device: Device, grant: G, ops: Ops) -> Self {
+        Self {
+            dialler: Dialler::default(),
             device,
-            tokens,
+            grant,
             ops: Arc::new(ops),
             nudge: Arc::new(Notify::new()),
-        })
+        }
     }
 
     pub fn nudge(&self) -> Nudge {
@@ -160,8 +164,15 @@ impl<T: Tokens> MacLink<T> {
     }
 
     async fn connect(&self) -> Result<Connection, Failed> {
-        let token = self.tokens.token().await.ok_or(Failed::SignedOut)?;
-        let socket = self.gateway.dial(&token).await?;
+        let gateway = self.grant.gateway().ok_or(Failed::SignedOut)?;
+        let token = self.grant.token().await.ok_or(Failed::Unreachable)?;
+        let socket = match self.dialler.dial(&gateway, &token).await {
+            Err(Failed::SignedOut) => {
+                self.grant.refused(&token).await;
+                return Err(Failed::SignedOut);
+            }
+            dialled => dialled?,
+        };
         Connection::open(socket, &self.device, self.ops.clone()).await
     }
 }

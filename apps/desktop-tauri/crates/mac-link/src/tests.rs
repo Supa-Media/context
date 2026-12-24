@@ -15,16 +15,28 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{accept_hdr_async, WebSocketStream};
 
-use crate::{AskError, Device, MacLink, Nudge, Ops, State, Tokens};
+use crate::{AskError, Device, Grant, MacLink, Nudge, Ops, State};
 
 const SOON: Duration = Duration::from_secs(5);
 const TOKEN: &str = "cat_example_token";
 
-struct Fixed(Option<&'static str>);
+/// A grant that never changes, and what the gateway said of it.
+struct Fixed {
+    gateway: Option<String>,
+    refused: Arc<Mutex<Vec<String>>>,
+}
 
-impl Tokens for Fixed {
+impl Grant for Fixed {
+    fn gateway(&self) -> Option<String> {
+        self.gateway.clone()
+    }
+
     async fn token(&self) -> Option<String> {
-        self.0.map(str::to_owned)
+        Some(TOKEN.to_owned())
+    }
+
+    async fn refused(&self, token: &str) {
+        self.refused.lock().unwrap().push(token.to_owned());
     }
 }
 
@@ -148,15 +160,21 @@ struct Running {
     stop: watch::Sender<bool>,
     nudge: Nudge,
     states: Arc<Mutex<Vec<State>>>,
+    refused: Arc<Mutex<Vec<String>>>,
     task: JoinHandle<()>,
 }
 
-fn run(gateway: &str, tokens: Fixed, ops: Ops) -> Running {
+fn run(gateway: Option<&str>, ops: Ops) -> Running {
     let device = Device {
         id: "device-one".into(),
         name: "Test Mac".into(),
     };
-    let link = MacLink::new(gateway, device, tokens, ops).unwrap();
+    let refused = Arc::default();
+    let grant = Fixed {
+        gateway: gateway.map(str::to_owned),
+        refused: Arc::clone(&refused),
+    };
+    let link = MacLink::new(device, grant, ops);
     let (stop, stopping) = watch::channel(false);
     let nudge = link.nudge();
     let states = Arc::new(Mutex::new(Vec::new()));
@@ -169,6 +187,7 @@ fn run(gateway: &str, tokens: Fixed, ops: Ops) -> Running {
         stop,
         nudge,
         states,
+        refused,
         task,
     }
 }
@@ -203,7 +222,7 @@ async fn until(done: impl Fn() -> bool) {
 #[tokio::test]
 async fn it_says_who_it_is_and_answers_what_it_is_asked() {
     let gateway = Gateway::start().await;
-    let running = run(&gateway.url, Fixed(Some(TOKEN)), echo());
+    let running = run(Some(&gateway.url), echo());
     let (mut line, hello) = gateway.welcome(900_000).await;
     assert_eq!(line.path, "/messages/mac/socket");
     assert_eq!(line.bearer, format!("Bearer {TOKEN}"));
@@ -233,7 +252,7 @@ async fn it_says_who_it_is_and_answers_what_it_is_asked() {
 async fn a_slow_ask_holds_up_nothing() {
     let gateway = Gateway::start().await;
     let (runs, go) = Default::default();
-    let _running = run(&gateway.url, Fixed(Some(TOKEN)), held(&runs, &go));
+    let _running = run(Some(&gateway.url), held(&runs, &go));
     let (mut line, _) = gateway.welcome(900_000).await;
     line.ask("slow", "texts.send", json!({})).await;
     line.ask("quick", "texts.search", json!(1)).await;
@@ -246,7 +265,7 @@ async fn a_slow_ask_holds_up_nothing() {
 async fn an_id_runs_once_on_one_connection_and_on_the_next() {
     let gateway = Gateway::start().await;
     let (runs, go) = Default::default();
-    let _running = run(&gateway.url, Fixed(Some(TOKEN)), held(&runs, &go));
+    let _running = run(Some(&gateway.url), held(&runs, &go));
     let (mut line, _) = gateway.welcome(900_000).await;
     line.ask("ask-1", "texts.send", json!({})).await;
     line.ask("ask-1", "texts.send", json!({})).await;
@@ -265,7 +284,7 @@ async fn an_id_runs_once_on_one_connection_and_on_the_next() {
 async fn a_lost_connection_neither_stops_nor_answers_what_was_running() {
     let gateway = Gateway::start().await;
     let (runs, go) = Default::default();
-    let _running = run(&gateway.url, Fixed(Some(TOKEN)), held(&runs, &go));
+    let _running = run(Some(&gateway.url), held(&runs, &go));
     let (mut line, _) = gateway.welcome(900_000).await;
     line.ask("ask-1", "texts.send", json!({})).await;
     until(|| runs.load(Ordering::SeqCst) == 1).await;
@@ -285,7 +304,7 @@ async fn refusals_carry_a_code_and_a_panic_says_nothing_of_why() {
         })
         .on("texts.list", |_| async { panic!("words of a text") })
         .on("texts.long", |_| async { Ok(json!("x".repeat(1_000_001))) });
-    let _running = run(&gateway.url, Fixed(Some(TOKEN)), ops);
+    let _running = run(Some(&gateway.url), ops);
     let (mut line, _) = gateway.welcome(900_000).await;
     for (op, answer) in [
         (
@@ -310,7 +329,7 @@ async fn refusals_carry_a_code_and_a_panic_says_nothing_of_why() {
 #[tokio::test]
 async fn frames_it_cannot_read_run_nothing_and_an_oversized_one_ends_the_connection() {
     let gateway = Gateway::start().await;
-    let _running = run(&gateway.url, Fixed(Some(TOKEN)), echo());
+    let _running = run(Some(&gateway.url), echo());
     let (mut line, _) = gateway.welcome(900_000).await;
     for frame in [
         "",
@@ -344,7 +363,7 @@ async fn frames_it_cannot_read_run_nothing_and_an_oversized_one_ends_the_connect
 async fn a_new_connection_opens_before_the_old_one_is_due_and_the_old_one_finishes() {
     let gateway = Gateway::start().await;
     let (runs, go) = Default::default();
-    let running = run(&gateway.url, Fixed(Some(TOKEN)), held(&runs, &go));
+    let running = run(Some(&gateway.url), held(&runs, &go));
     let (mut old, _) = gateway.welcome(2_000).await;
     old.ask("ask-1", "texts.send", json!({})).await;
     let (mut new, _) = gateway.welcome(900_000).await;
@@ -364,7 +383,7 @@ async fn a_new_connection_opens_before_the_old_one_is_due_and_the_old_one_finish
 #[tokio::test]
 async fn a_nudge_dials_again_at_once() {
     let gateway = Gateway::start().await;
-    let running = run(&gateway.url, Fixed(Some(TOKEN)), echo());
+    let running = run(Some(&gateway.url), echo());
     let _line = gateway.welcome(900_000).await;
     running.nudge.now();
     gateway.welcome(900_000).await;
@@ -374,10 +393,12 @@ async fn a_nudge_dials_again_at_once() {
 async fn a_refused_mac_says_why_and_does_not_keep_asking() {
     for (status, state) in [(401, State::SignedOut), (403, State::NotAllowed)] {
         let gateway = Gateway::start().await;
-        let running = run(&gateway.url, Fixed(Some(TOKEN)), echo());
+        let running = run(Some(&gateway.url), echo());
         gateway.refuse(status).await;
         until(|| !running.states.lock().unwrap().is_empty()).await;
         assert_eq!(*running.states.lock().unwrap(), [state]);
+        let refused = running.refused.lock().unwrap().len();
+        assert_eq!(refused, usize::from(status == 401));
         assert!(!gateway.dialled_within(Duration::from_millis(1500)).await);
     }
 }
@@ -385,7 +406,7 @@ async fn a_refused_mac_says_why_and_does_not_keep_asking() {
 #[tokio::test]
 async fn an_unavailable_gateway_is_tried_again() {
     let gateway = Gateway::start().await;
-    let _running = run(&gateway.url, Fixed(Some(TOKEN)), echo());
+    let _running = run(Some(&gateway.url), echo());
     gateway.refuse(503).await;
     gateway.welcome(900_000).await;
 }
@@ -393,20 +414,7 @@ async fn an_unavailable_gateway_is_tried_again() {
 #[tokio::test]
 async fn signed_out_dials_nobody() {
     let gateway = Gateway::start().await;
-    let running = run(&gateway.url, Fixed(None), echo());
+    let running = run(None, echo());
     assert!(!gateway.dialled_within(Duration::from_millis(200)).await);
     assert_eq!(*running.states.lock().unwrap(), [State::SignedOut]);
-}
-
-#[test]
-fn a_gateway_that_is_not_https_is_refused_and_not_repeated() {
-    let device = Device {
-        id: "device-one".into(),
-        name: "Test Mac".into(),
-    };
-    let refused = MacLink::new("http://mcp.example.test", device, Fixed(None), Ops::new());
-    assert_eq!(
-        refused.err().map(|error| error.to_string()).as_deref(),
-        Some("the gateway must be an https origin")
-    );
 }
