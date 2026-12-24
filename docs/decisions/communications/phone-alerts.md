@@ -11,8 +11,13 @@ person.
   those last an hour, so a phone left idle and then signed out would have gone on getting alerts. The connection row now
   names its sign-in (`signIn`), left out of the copy's digest and of every listing. A signed-out sign-in is remembered
   for two days, so a save on its way cannot bring the phone back.
+- **A phone never outlives its sign-in.** The connection row also says when the sign-in runs out, and the phone is kept
+  with that time, so alerts stop then even if the app is never opened again. A renewal the server refuses ends the
+  sign-in as signing out does. The iPhone also drops its own alert address whenever the app finds nobody signed in,
+  which covers a sign-out that never reached the server.
 - **A phone handed to somebody else** keeps its address, and the first person may never have signed out. One small index
-  object per address says whose it is now, and it is asked before each alert.
+  object per address says whose it is now, and it is asked before each alert. Whoever opens the app signed in takes the
+  address, whether or not they turn alerts on.
 - **Who a message is for is decided once, right before it is sent** (`phoneAlertWatch.js`): ten seconds after it lands,
   against the members, rules and read marks of that moment. There is no earlier answer to go stale. Where the object
   can't decide, nobody is told. Comments alert only for a mention, or an answer in a thread the person wrote in.
@@ -25,14 +30,19 @@ person.
 - **The sender is written here**, one call to Expo's push service, as the Supa framework's `sendPushNotification` makes
   it. The gateway takes no dependencies, and the framework's own helpers for saving phones are Convex's.
 - **Dead phones** are dropped from Expo's answer to a send, or from its receipt, read at the person's next alert.
+- **What is logged** is counts and Expo's own codes: `phone_alert_sent` with how long the message took,
+  `phone_alert_refused` (a missing Apple key shows here as `InvalidCredentials`), `phone_alert_failed`,
+  `phone_alert_unjudged` and `phone_alert_given_up`. Never a name, an address or a note.
+- **A message that can't be judged holds back no other**, and is given up on after four tries. One that has waited an
+  hour is no longer news and is never sent, so turning alerts back on releases no backlog.
 - **On the phone** (`apps/mobile/features/notifications/alerts/`): the Settings row says On only when the iPhone allows
   alerts and the gateway keeps this phone for whoever is signed in, and says nothing until it knows. A Turn off that
   fails keeps its button, because alerts are still coming. A tap opens `/alert/<id>`, under the sign-in gate, which is
-  replaced by the thread. No banner shows for the mail thread on screen. With a person's flag off, the row is the one
+  replaced by the thread, or after ten seconds by a page with Try again. No banner shows for the mail thread on screen. With a person's flag off, the row is the one
   before.
 
 Production deploys Convex before the gateway, so for some minutes a sign-out asks the object for a call it does not know.
 Its tokens end at once all the same; forgetting the phone is tried again until the new gateway is out.
 
 `apps/mcp/test/phoneAlerts.test.mjs`, `phonesRoute.test.mjs`, `apps/convex/__tests__/consoleSignOut.test.ts` and, for the
-phone, `apps/mobile/__tests__/phoneAlerts.test.ts` and `alertsRow.test.ts` hold it.
+phone, `apps/mobile/__tests__/phoneAlerts.test.ts`, `alertsRow.test.ts` and `alertTaps.test.ts` hold it.

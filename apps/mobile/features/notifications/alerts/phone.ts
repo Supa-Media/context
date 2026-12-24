@@ -9,6 +9,18 @@ function permissionOf(value: Notifications.NotificationPermissionsStatus): Permi
   };
 }
 
+/**
+ * Nobody is signed in here, so nothing more shows on this iPhone, whether or not our server heard the sign-out: the sign-in
+ * library drops that call's failure. Turning alerts on, or opening the app with them on, takes the address up again.
+ */
+export async function quietThisPhone(): Promise<void> {
+  try {
+    await Notifications.unregisterForNotificationsAsync();
+  } catch {
+    // Tried again the next time the app opens signed out.
+  }
+}
+
 /** This iPhone. Its address is Expo's name for it, never logged or stored here. */
 export const thisPhone: Phone = {
   permission: async () => permissionOf(await Notifications.getPermissionsAsync()),

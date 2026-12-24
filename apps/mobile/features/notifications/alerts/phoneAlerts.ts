@@ -78,9 +78,14 @@ export async function turnOnAlerts(phone: Phone, ask: AskPhones): Promise<RowSta
   }
 }
 
+/** The save made as the app opens, while it runs. */
+let refreshing: Promise<unknown> | null = null;
+
 /** Off only once the gateway says the address is gone. */
 export async function turnOffAlerts(phone: Phone, ask: AskPhones): Promise<RowState> {
   try {
+    // A save on its way would land after this and turn it on again.
+    if (refreshing !== null) await within(refreshing);
     return said(await ask({ remove: await within(phone.address()) }), "removed") === true ? "off" : "stillOn";
   } catch {
     return "stillOn";
@@ -89,6 +94,13 @@ export async function turnOffAlerts(phone: Phone, ask: AskPhones): Promise<RowSt
 
 /** The app opened on a phone that gets alerts: saved again, because one not opened for 30 days stops getting them. */
 export async function keepAlerts(phone: Phone, ask: AskPhones): Promise<void> {
-  if ((await readAlerts(phone, ask)) !== "on") return;
-  await turnOnAlerts(phone, ask);
+  const refresh = (async () => {
+    if ((await readAlerts(phone, ask)) === "on") await turnOnAlerts(phone, ask);
+  })();
+  refreshing = refresh;
+  try {
+    await refresh;
+  } finally {
+    if (refreshing === refresh) refreshing = null;
+  }
 }

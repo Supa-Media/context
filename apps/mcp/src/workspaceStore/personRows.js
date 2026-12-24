@@ -328,7 +328,7 @@ export function holdsGrantedNames(clientId) {
 }
 
 /** A connection as a listing shows it: never a hash or its sign-in, so a list can be handed to a screen. */
-export function withoutHashes({ tokenHash, refreshHash, signIn, ...row }) {
+export function withoutHashes({ tokenHash, refreshHash, signIn, signInEnds, ...row }) {
   return row;
 }
 

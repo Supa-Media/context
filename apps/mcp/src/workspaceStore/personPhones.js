@@ -7,6 +7,8 @@
  *   this object finds the connection it holds for that hash, and the sign-in on it (`access.js` `signIn`).
  * - **A signed-out sign-in never comes back.** It is remembered longer than its last token can live, so a save that was
  *   on its way when the person signed out is refused.
+ * - **A phone never outlives its sign-in.** Each is kept with the time its sign-in runs out, so alerts stop then even if
+ *   the app is never opened again to find out.
  * - **An address is a secret.** Whoever has one can send to that phone, so no answer, listing or log line carries it.
  *
  * Also here: the random id an alert carries instead of a link, and the thread it opens. An alert's payload passes
@@ -47,7 +49,7 @@ const THREAD = /^[A-Za-z0-9_~:-]{1,200}$/;
 export const ALERT_KINDS = Object.freeze(["ask", "mail", "mention", "reply"]);
 
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS phones (address TEXT PRIMARY KEY, platform TEXT NOT NULL, sign_in TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS phones (address TEXT PRIMARY KEY, platform TEXT NOT NULL, sign_in TEXT NOT NULL, ends INTEGER NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS phones_ended (sign_in TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS phones_alerts (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, told_at INTEGER, count INTEGER NOT NULL DEFAULT 0, UNIQUE (workspace_id, note_id, thread))`,
   `CREATE INDEX IF NOT EXISTS phones_ended_at ON phones_ended (at)`,
@@ -67,13 +69,13 @@ const randomId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte
 export function personPhones(sql, person) {
   for (const statement of SCHEMA) sql.exec(statement);
 
-  /** The live sign-in behind the app's token, or null. */
+  /** The live sign-in behind the app's token, as `{id, ends}`, or null. */
   function signInOf(tokenHash, now) {
     if (person.home() !== ACCESS_HOMES.OBJECT) return null;
     const connection = person.connectionByToken(tokenHash);
     if (connection === null || connection.status !== "active" || !(connection.expiresAt > now)) return null;
-    if (connection.clientId !== CONSOLE_CLIENT_ID || typeof connection.signIn !== "string") return null;
-    return all(sql.exec(`SELECT 1 FROM phones_ended WHERE sign_in = ?`, connection.signIn)).length > 0 ? null : connection.signIn;
+    if (connection.clientId !== CONSOLE_CLIENT_ID || typeof connection.signIn !== "string" || !(connection.signInEnds > now)) return null;
+    return all(sql.exec(`SELECT 1 FROM phones_ended WHERE sign_in = ?`, connection.signIn)).length > 0 ? null : { id: connection.signIn, ends: connection.signInEnds };
   }
 
   const drop = (address) => void sql.exec(`DELETE FROM phones WHERE address = ?`, address);
@@ -87,8 +89,8 @@ export function personPhones(sql, person) {
       const signIn = signInOf(tokenHash, now);
       if (signIn === null) return { saved: false };
       sql.exec(
-        `INSERT INTO phones (address, platform, sign_in, at) VALUES (?, ?, ?, ?) ON CONFLICT(address) DO UPDATE SET platform = excluded.platform, sign_in = excluded.sign_in, at = excluded.at`,
-        held, platform, signIn, now,
+        `INSERT INTO phones (address, platform, sign_in, ends, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(address) DO UPDATE SET platform = excluded.platform, sign_in = excluded.sign_in, ends = excluded.ends, at = excluded.at`,
+        held, platform, signIn.id, signIn.ends, now,
       );
       sql.exec(`DELETE FROM phones WHERE address NOT IN (SELECT address FROM phones ORDER BY at DESC, address LIMIT ?)`, MAX_PHONES); // full-scan-ok: at most MAX_PHONES (10) rows
       return { saved: true };
@@ -105,7 +107,9 @@ export function personPhones(sql, person) {
     state({ tokenHash, address }, now = Date.now()) {
       const held = addressOf(address);
       const signIn = signInOf(tokenHash, now);
-      return { saved: signIn !== null && all(sql.exec(`SELECT 1 FROM phones WHERE address = ? AND sign_in = ? AND at > ?`, held, signIn, now - PHONE_KEPT_MS)).length > 0 };
+      // Kept from an earlier sign-in here whose sign-out never reached us: it ended when this one began.
+      if (signIn !== null) sql.exec(`DELETE FROM phones WHERE address = ? AND sign_in <> ?`, held, signIn.id);
+      return { saved: signIn !== null && all(sql.exec(`SELECT 1 FROM phones WHERE address = ? AND sign_in = ? AND ends > ? AND at > ?`, held, signIn.id, now, now - PHONE_KEPT_MS)).length > 0 };
     },
 
     /** A sign-in ended, or with `all` the account did: its phones go. */
@@ -123,7 +127,7 @@ export function personPhones(sql, person) {
     },
 
     /** The addresses an alert goes to now. */
-    addresses: (now = Date.now()) => all(sql.exec(`SELECT address FROM phones WHERE at > ? ORDER BY at DESC`, now - PHONE_KEPT_MS)).map((row) => row.address), // full-scan-ok: at most MAX_PHONES (10) rows
+    addresses: (now = Date.now()) => all(sql.exec(`SELECT address FROM phones WHERE ends > ? AND at > ? ORDER BY at DESC`, now, now - PHONE_KEPT_MS)).map((row) => row.address), // full-scan-ok: at most MAX_PHONES (10) rows
     /** An address Apple says is dead, or that another person's sign-in has taken. */
     drop,
 

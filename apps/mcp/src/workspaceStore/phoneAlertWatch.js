@@ -33,6 +33,8 @@ export const WAIT_MS = 10_000;
 export const FRESH_MS = 10 * 60 * 1000;
 /** A message told is remembered this long, so a later save of its note never tells it again. */
 const TOLD_KEPT_MS = 24 * 60 * 60 * 1000;
+/** A message still waiting this long after it landed, as when the service was off, is no longer news. */
+const LATE_MS = 60 * 60 * 1000;
 const LEASE_MS = 60_000;
 const MAX_TRIES = 4;
 const PER_RUN = 50;
@@ -140,6 +142,8 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
     const seenAt = entry.kind === "mail" ? mailSeen(sql).at(userId, entry.thread) : 0;
     try {
       const answer = await person.call("person.phones.alert", { personalWorkspaceId: member.personalWorkspaceId, workspaceId: rows.workspaceId(), noteId: entry.note_id, thread: entry.thread, kind: ask === true ? "ask" : entry.kind, from, count, seenAt });
+      // How long a message took to be handed over, for the 30-second goal. No name, note or person.
+      if (answer?.sent > 0) console.log(JSON.stringify({ event: "phone_alert_sent", kind: ask === true ? "ask" : entry.kind, phones: answer.sent, ms: now() - entry.at }));
       return answer?.retry === true;
     } catch (error) {
       return error?.refused !== true;
@@ -174,10 +178,21 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
       const due = all(sql.exec(`SELECT * FROM ws_phone_alerts WHERE due <= ? ORDER BY due LIMIT ?`, started, PER_RUN));
       // Several messages in one thread are one alert: the newest speaks for them.
       const alerts = new Map();
+      const unjudged = [];
       for (const entry of due) {
         // Held a minute while it is worked on, so an object that stops here tries again and a second run does not.
         sql.exec(`UPDATE ws_phone_alerts SET due = ? WHERE ref = ? AND who = ?`, started + LEASE_MS, entry.ref, entry.who);
-        for (const person of judged(entry)) {
+        if (entry.at < started - LATE_MS) continue;
+        let people;
+        try {
+          people = judged(entry);
+        } catch (error) {
+          // One message that can't be judged never holds back the others.
+          console.log(JSON.stringify({ event: "phone_alert_unjudged", reason: String(error?.name ?? "Error") }));
+          unjudged.push(entry);
+          continue;
+        }
+        for (const person of people) {
           const key = `${person.userId}|${entry.thread}`;
           const held = alerts.get(key);
           const count = (held?.count ?? 0) + entry.count;
@@ -186,6 +201,11 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
       }
       const again = await Promise.all([...alerts.values()].map(async (each) => ((await tell(each)) ? each : null)));
       for (const entry of due) sql.exec(`UPDATE ws_phone_alerts SET due = NULL WHERE ref = ? AND who = ?`, entry.ref, entry.who);
+      for (const entry of unjudged) {
+        const tries = entry.tries + 1;
+        sql.exec(`UPDATE ws_phone_alerts SET due = ?, tries = ? WHERE ref = ? AND who = ?`, tries >= MAX_TRIES ? null : now() + WAIT_MS * 3 ** tries, tries, entry.ref, entry.who);
+        if (tries >= MAX_TRIES) console.log(JSON.stringify({ event: "phone_alert_given_up", tries }));
+      }
       for (const each of again) {
         if (each === null) continue;
         const { entry, person, count } = each;

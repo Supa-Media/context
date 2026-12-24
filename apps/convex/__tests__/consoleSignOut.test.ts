@@ -6,7 +6,8 @@
  * Sabotage, each confirmed to fail a case here: skip `endSessionGrants` in the auth store; skip it in `signOutSession`;
  * end every grant of the person rather than the session's; mint without reading the session again; finish the queued
  * revoke when the object does not hold the grant yet; write no session on the grant. For phones (SUPA-376): queue
- * nothing when the session has no token left; leave `signIn` off the connection row; leave `phones` off the account step.
+ * nothing when the session has no token left; leave `signIn` off the connection row; leave `phones` off the account step; tell the
+ * phones nothing once a revoke fails; leave a refused renewal's session unended; leave `signInEnds` off the row.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -152,6 +153,37 @@ describe("phones that get alerts (SUPA-376)", () => {
     await drain(t);
     expect(addresses()).toEqual([phone("there")]);
     expect(await jobs(t)).toEqual([]);
+  });
+
+  test("a sign-in that ran out ends its phone's when the app tries to renew it, with nobody signed in to say so", async () => {
+    const { t, here, addresses } = await phones();
+    const refresh = await t.run(async (ctx) => {
+      await ctx.db.patch(here, { expirationTime: Date.now() - 1 });
+      return await ctx.db.insert("authRefreshTokens", { sessionId: here, expirationTime: Date.now() + HOUR });
+    });
+    const answer = (await t.action(api.auth.signIn, { refreshToken: `${refresh}|${here}` })) as { tokens?: unknown };
+    expect(answer.tokens).toBeNull();
+    await drain(t);
+    expect(addresses()).toEqual([phone("there")]);
+  });
+
+  test("a token the object never held doesn't keep the phone on", async () => {
+    const { t, alice, here, access, addresses } = await phones();
+    const { phones: kept } = access as unknown as TakeAwayObject["access"];
+    const never = () => ({ access: { connections: { revoke: async () => ({ revoked: false }) }, phones: kept } }) as unknown as TakeAwayObject;
+    await signedInAs(t, alice, here).action(api.auth.signOut, {});
+    const [job] = await jobs(t);
+    // Still queued for the token, with the phone gone already.
+    expect(await t.action(async (ctx) => await runTakeAway(ctx, job!._id, never))).toBe("failed");
+    expect(addresses()).toEqual([phone("there")]);
+  });
+
+  test("the phone is kept with the time its sign-in runs out", async () => {
+    const { t, here } = await phones();
+    const session = await t.run((ctx) => ctx.db.get(here));
+    const grant = await t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).find((each) => each.authSessionId === here)!);
+    const row = (await t.query(internal.functions.accessConnections.connectionOf, { grantId: grant._id })) as { signIn: string; signInEnds: number };
+    expect(row).toMatchObject({ signIn: String(here), signInEnds: session!.expirationTime });
   });
 
   test("signing out everywhere ends every phone's", async () => {

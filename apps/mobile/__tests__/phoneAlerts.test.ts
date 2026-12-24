@@ -2,7 +2,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { resolveAuthRoute, resolveProtectedRoute } from "../features/auth/redirect";
 import { alertHref, alertIdFrom, isOnScreen, placeOfAlert, threadOnScreen } from "../features/notifications/alerts/alertPlace";
-import { keepAlerts, readAlerts, turnOffAlerts, turnOnAlerts, type AskPhones, type Phone, type PhonesAnswer } from "../features/notifications/alerts/phoneAlerts";
+import { keepAlerts, readAlerts, turnOffAlerts, turnOnAlerts, type Phone, type PhonesAnswer } from "../features/notifications/alerts/phoneAlerts";
 
 const ADDRESS = "ExponentPushToken[made-up-phone]";
 const ID = "0123456789abcdef0123456789abcdef";
@@ -85,6 +85,24 @@ describe("Turn on and Turn off", () => {
     const off = answers({ saved: false });
     await keepAlerts(phone(true), off);
     expect(off.mock.calls.map(([body]) => Object.keys(body)[0])).toEqual(["state"]);
+  });
+  test("Turn off pressed while the app is still saving the phone is the last word", async () => {
+    let save = () => {};
+    const heard: string[] = [];
+    const ask = jest.fn(async (body: Record<string, string>): Promise<PhonesAnswer> => {
+      const act = Object.keys(body)[0]!;
+      if (act === "save") await new Promise<void>((resolve) => (save = resolve));
+      heard.push(act);
+      return { status: 200, body: { saved: true, removed: true } };
+    });
+    const opening = keepAlerts(phone(true), ask);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const off = turnOffAlerts(phone(true), ask);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    save();
+    await opening;
+    expect(await off).toBe("off");
+    expect(heard).toEqual(["state", "save", "remove"]);
   });
 });
 

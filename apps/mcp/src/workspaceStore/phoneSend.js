@@ -22,6 +22,7 @@ const RECEIPT_KEPT_MS = 24 * 60 * 60 * 1000;
 const MAX_RECEIPTS = 100;
 const TIMEOUT_MS = 10_000;
 const MAX_NAME = 80;
+const REFUSALS = Object.freeze(["DeviceNotRegistered", "InvalidCredentials", "MessageRateExceeded", "MessageTooBig", "MismatchSenderId"]);
 
 /** Whether alerts run at all here: `CONTEXT_PHONE_ALERTS = "on"`. Off, nothing is queued and nothing is sent. */
 export const phoneAlertsOn = (env) => String(env?.CONTEXT_PHONE_ALERTS ?? "").trim().toLowerCase() === "on";
@@ -66,6 +67,11 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
     throw error;
   };
 
+  /** Expo's own codes for an alert it or Apple refused; anything else is logged as `other`, never in Expo's words. */
+  const refusalOf = (answer) => (answer?.status !== "error" ? null : REFUSALS.includes(answer?.details?.error) ? answer.details.error : "other");
+  const logRefused = (at, codes) => {
+    for (const code of new Set(codes)) if (code !== null && code !== "DeviceNotRegistered") console.log(JSON.stringify({ event: "phone_alert_refused", at, code, count: codes.filter((each) => each === code).length }));
+  };
   const isDead = (answer) => answer?.status === "error" && answer?.details?.error === "DeviceNotRegistered";
 
   /** Apple's answers to earlier alerts: a phone it says is gone is dropped. Read at the next alert, so nothing wakes for it. */
@@ -79,6 +85,7 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
     } catch {
       return;
     }
+    logRefused("receipt", due.map(({ ticket }) => refusalOf(answers?.[ticket])));
     for (const { ticket, address } of due) {
       const answer = answers?.[ticket];
       if (answer === undefined) continue;
@@ -120,6 +127,8 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
         console.log(JSON.stringify({ event: "phone_alert_failed", status: Number.isInteger(error?.status) ? error.status : 0 }));
         return { sent: 0, retry: error?.again !== false };
       }
+      const refused = to.map((_, index) => refusalOf(Array.isArray(tickets) ? tickets[index] : null));
+      logRefused("send", refused);
       let sent = 0;
       to.forEach((address, index) => {
         const ticket = Array.isArray(tickets) ? tickets[index] : null;
@@ -129,7 +138,8 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
         sent += 1;
         if (typeof ticket.id === "string" && ticket.id.length <= 128) sql.exec(`INSERT INTO phones_sent (ticket, address, at) VALUES (?, ?, ?) ON CONFLICT(ticket) DO NOTHING`, ticket.id, address, now);
       });
-      return { sent, retry: false };
+      // Too many at once is worth another try, unless a phone has it already: that one would sound twice.
+      return { sent, retry: sent === 0 && refused.includes("MessageRateExceeded") };
     },
   };
 }
@@ -146,7 +156,12 @@ export async function servePhones(store, op, fields, now, ops) {
     return phones.save(fields, now);
   }
   if (op === ops.REMOVE) return phones.remove(fields, now);
-  if (op === ops.STATE) return phones.state(fields, now);
+  if (op === ops.STATE) {
+    const answer = phones.state(fields, now);
+    // Whoever is signed in on a phone has it, alerts on or not: the last person's sign-out may never have reached us.
+    if (!answer.saved && phones.signedIn(fields.tokenHash, now)) await store.phoneIndex?.set(fields.address, fields.personalWorkspaceId);
+    return answer;
+  }
   if (op === ops.OPEN) return phones.open(fields, now);
   if (op === ops.SIGNED_OUT) return phones.signedOut(fields, now);
   if (op === ops.ALERT) return store.phoneSender ? await store.phoneSender.alert(fields, now) : { sent: 0, retry: false };

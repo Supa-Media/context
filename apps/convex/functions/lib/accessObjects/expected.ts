@@ -303,13 +303,18 @@ export async function connectionsOf(ctx: QueryCtx, userId: Id<"users">, now: num
         .first();
       names.set(grant.clientId, { name: client?.clientName ?? null, machine: client !== null && isDesktopShellClient(client) });
     }
-    rows.push(connectionRow(grant, names.get(grant.clientId) ?? { name: null, machine: false }, now));
+    rows.push(connectionRow(grant, names.get(grant.clientId) ?? { name: null, machine: false }, await signInEndsOf(ctx, grant), now));
   }
   return { rows, skipped };
 }
 
+/** When the sign-in that made a grant runs out: 0 when it is over already, null for a grant no sign-in of ours made. */
+export async function signInEndsOf(ctx: QueryCtx, grant: Doc<"oauthGrants">): Promise<number | null> {
+  return grant.authSessionId === undefined ? null : ((await ctx.db.get(grant.authSessionId))?.expirationTime ?? 0);
+}
+
 /** One grant as its person object keeps it (`apps/mcp/src/workspaceStore/access.js` `checkConnectionRow`). */
-export function connectionRow(grant: Doc<"oauthGrants">, client: { name: string | null; machine: boolean }, now: number): Row {
+export function connectionRow(grant: Doc<"oauthGrants">, client: { name: string | null; machine: boolean }, signInEnds: number | null, now: number): Row {
   return {
     grantId: String(grant._id),
     clientId: grant.clientId,
@@ -325,6 +330,7 @@ export function connectionRow(grant: Doc<"oauthGrants">, client: { name: string 
     createdAt: grant.createdAt,
     machine: client.machine,
     signIn: grant.authSessionId === undefined ? null : String(grant.authSessionId),
+    signInEnds,
     at: now,
   };
 }

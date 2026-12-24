@@ -57,8 +57,8 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
 
   const client = (workspaceId) => workspaceClient(env, workspaceId);
   /** Somebody signed in on a phone: their connection as the control plane keeps it. */
-  const signIn = async (who, { seed, session, expiresAt = clock.now + 3_600_000, clientId = "context_console" }) =>
-    await client(`ws_${who}`).access.connections.put([{ grantId: `g_${seed}`, clientId, workspaceId: `ws_${who}`, scopes: ["context:read"], tokenHash: hash(seed), refreshHash: hash(`f${seed}`), expiresAt, status: "active", signIn: session, at: clock.now }]);
+  const signIn = async (who, { seed, session, expiresAt = clock.now + 3_600_000, ends = clock.now + 30 * 86_400_000, clientId = "context_console" }) =>
+    await client(`ws_${who}`).access.connections.put([{ grantId: `g_${seed}`, clientId, workspaceId: `ws_${who}`, scopes: ["context:read"], tokenHash: hash(seed), refreshHash: hash(`f${seed}`), expiresAt, status: "active", signIn: session, signInEnds: ends, at: clock.now }]);
   for (const who of ["ada", "bo", "cy"]) {
     const { access } = client(`ws_${who}`);
     await access.pin(`u_${who}`);
@@ -102,8 +102,8 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
     env, clock, expo, logs, store, client, signIn, rules, write,
     save: async (who, name, seed) => await client(`ws_${who}`).access.phones.save({ tokenHash: hash(seed), address: phone(name), platform: "ios" }),
     /** Signed in on a phone with alerts turned on. */
-    async withPhone(who, name = who, seed = { ada: "a1", bo: "b1", cy: "c1" }[who]) {
-      await signIn(who, { seed, session: `s_${name}` });
+    async withPhone(who, name = who, seed = { ada: "a1", bo: "b1", cy: "c1" }[who], ends) {
+      await signIn(who, { seed, session: `s_${name}`, ends });
       return await client(`ws_${who}`).access.phones.save({ tokenHash: hash(seed), address: phone(name), platform: "ios" });
     },
     leave: (who) => store.members.remove("members", [`u_${who}`], (at += 1)),

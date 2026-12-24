@@ -5,7 +5,7 @@ import { Platform } from "react-native";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { PhonesAnswer } from "../features/notifications/alerts/phoneAlerts";
-import { AlertScreen } from "../features/notifications/alerts/AlertScreen";
+import { AlertScreen, LOADS_WITHIN_MS } from "../features/notifications/alerts/AlertScreen";
 import { NotificationSettings } from "../features/notifications/NotificationSettings.tsx";
 import { CHECK_AGAIN_MS } from "../features/notifications/alerts/useAlertsRow";
 
@@ -13,10 +13,11 @@ const ID = "0123456789abcdef0123456789abcdef";
 const mockAsk = jest.fn<(body: Record<string, string>) => Promise<PhonesAnswer>>();
 const mockReplace = jest.fn();
 let mockFlag: boolean | undefined = true;
+let mockLoaded = true;
 let mockAllowed = { allowed: true, canAskAgain: false };
 jest.mock("../features/flags/useFlag", () => ({ useFlagOnceKnown: () => mockFlag, useFlagOrDefaultWhereConnected: () => false }));
 jest.mock("../features/notifications/device", () => ({ enableNotifications: jest.fn() }));
-jest.mock("../features/notifications/alerts/useAskPhones", () => ({ useAskPhones: () => mockAsk }));
+jest.mock("../features/notifications/alerts/useAskPhones", () => ({ useAskPhones: () => (mockLoaded ? mockAsk : null) }));
 jest.mock("../features/notifications/alerts/phone", () => ({
   thisPhone: { permission: async () => mockAllowed, request: async () => mockAllowed, address: async () => "ExponentPushToken[made-up-phone]" },
 }));
@@ -36,6 +37,7 @@ const press = (id: string) => act(async () => found(id)!.click());
 const greyed = (id: string) => found(id)!.getAttribute("aria-disabled") === "true" || found(id)!.disabled;
 
 beforeEach(() => {
+  mockLoaded = true;
   setOS("ios");
   mockFlag = true;
   mockAllowed = { allowed: true, canAskAgain: false };
@@ -147,4 +149,27 @@ test("no answer offers another try, which can open it", async () => {
   mockAsk.mockResolvedValue({ status: 200, body: { opens: { slug: "harbor", noteId: "doc-1", thread: "doc-1:t_8f2a", kind: "mail", path: "inbox/ada.md" } } });
   await press("alert-again");
   expect(mockReplace).toHaveBeenCalledTimes(1);
+});
+
+test("workspaces that never load end in the same page, never a wait with nothing to press", async () => {
+  jest.useFakeTimers();
+  try {
+    mockLoaded = false;
+    await draw(createElement(AlertScreen, { id: ID }));
+    expect(found("alert-opening")).not.toBeNull();
+    await act(async () => void (await jest.advanceTimersByTimeAsync(LOADS_WITHIN_MS)));
+    expect(found("alert-unsure")).not.toBeNull();
+    // Still not loaded: Try again waits as long again, and says so again.
+    await press("alert-again");
+    expect(found("alert-opening")).not.toBeNull();
+    await act(async () => void (await jest.advanceTimersByTimeAsync(LOADS_WITHIN_MS)));
+    expect(found("alert-unsure")).not.toBeNull();
+    // They load at last: it opens without a press.
+    mockLoaded = true;
+    mockAsk.mockResolvedValue({ status: 200, body: { opens: { slug: "harbor", noteId: "doc-1", thread: "doc-1:t_8f2a", kind: "mail", path: "inbox/ada.md" } } });
+    await draw(createElement(AlertScreen, { id: ID }));
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });

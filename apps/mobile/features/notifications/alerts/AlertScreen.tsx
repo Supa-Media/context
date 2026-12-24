@@ -5,6 +5,9 @@ import { FlowEnd, FlowWait } from "../../flow/FlowEnd";
 import { alertIdFrom, placeOfAlert } from "./alertPlace";
 import { useAskPhones } from "./useAskPhones";
 
+/** How long the person's workspaces may take to load before the page says it didn't open, and gives a way on. */
+export const LOADS_WITHIN_MS = 10_000;
+
 /**
  * A tapped alert, on its way to its thread: `/alert/<id>`, replaced by the thread's own address once the gateway says
  * which it is. Where it can't be opened the page says only that, never whose message it was or where.
@@ -18,9 +21,12 @@ export function AlertScreen({ id: given }: { id: unknown }) {
 
   useEffect(() => {
     if (id === null) return setState("gone");
-    if (ask === null) return;
-    let live = true;
     setState("waiting");
+    if (ask === null) {
+      const late = setTimeout(() => setState("unsure"), LOADS_WITHIN_MS);
+      return () => clearTimeout(late);
+    }
+    let live = true;
     void placeOfAlert(id, ask).then((place) => {
       if (!live) return;
       if (place.to === "thread") router.replace(place.href as never);

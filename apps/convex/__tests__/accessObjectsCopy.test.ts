@@ -161,6 +161,7 @@ describe("expected rows (accessObjectsExpected)", () => {
       machine: false,
       // Given to an app, not by a sign-in to ours, so it names none.
       signIn: null,
+      signInEnds: null,
       at: NOW,
     });
     const revoked = connections.find((row) => row.grantId === String(grantRevoked))!;

@@ -26,7 +26,7 @@ const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
 async function signedIn(w, who, { clientId = "context_console" } = {}) {
   const token = objectToken("access", `ws_${who}`, who.repeat(43).slice(0, 43));
   const tokenHash = await sha256Hex(token);
-  await w.client(`ws_${who}`).access.connections.put([{ grantId: `g_${who}`, clientId, workspaceId: `ws_${who}`, scopes: ["context:read", "context:private"], tokenHash, refreshHash: await sha256Hex(`r${who}`), expiresAt: NOW + 3_600_000, status: "active", signIn: `s_${who}`, at: NOW }]);
+  await w.client(`ws_${who}`).access.connections.put([{ grantId: `g_${who}`, clientId, workspaceId: `ws_${who}`, scopes: ["context:read", "context:private"], tokenHash, refreshHash: await sha256Hex(`r${who}`), expiresAt: NOW + 3_600_000, status: "active", signIn: `s_${who}`, signInEnds: NOW + 86_400_000, at: NOW }]);
   const session = async () => sessionFromPayload(normalizeSession(await w.client(`ws_${who}`).access.session(tokenHash)), null, token);
   return async (body) => {
     const response = await handlePhones(new Request(`https://gateway.example.test${PHONES_PATH}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }), await session(), { env: w.env });

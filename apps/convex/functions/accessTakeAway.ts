@@ -77,11 +77,24 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
     for (const ids of chunks(step.inviteIds)) if (failed(await object.invites.remove(ids, at))) throw new Error("take-away: invites refused");
     return;
   }
-  for (const grantId of step.grantIds) {
-    const answer = await object.access.connections.revoke(grantId, at);
-    if (failed(answer) || (step.mustHold === true && (answer as { revoked?: unknown }).revoked !== true)) throw new Error("take-away: revoke refused");
+  // Both halves are tried before either's failure is told: a token the object never held must not keep a phone on.
+  const problems: unknown[] = [];
+  try {
+    for (const grantId of step.grantIds) {
+      const answer = await object.access.connections.revoke(grantId, at);
+      if (failed(answer) || (step.mustHold === true && (answer as { revoked?: unknown }).revoked !== true)) throw new Error("take-away: revoke refused");
+    }
+  } catch (error) {
+    problems.push(error);
   }
-  if (step.phones !== undefined && failed(await object.access.phones.signedOut(step.phones))) throw new Error("take-away: phones refused");
+  if (step.phones !== undefined) {
+    try {
+      if (failed(await object.access.phones.signedOut(step.phones))) throw new Error("take-away: phones refused");
+    } catch (error) {
+      problems.push(error);
+    }
+  }
+  if (problems.length > 0) throw problems[0];
 }
 
 /** One pass over a queued deletion: `"done"`, `"gone"` (nothing queued) or `"failed"` (left queued). */

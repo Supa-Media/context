@@ -18,9 +18,17 @@
  *   personPhones.js     drop `phones_ended` from `signInOf`  → "a save on its way when they signed out"
  *                       drop the console client check        → "only the app"
  *                       drop the reach check in `open`       → "a tapped alert"
+ *                       drop `ends` from `addresses`, or from `signInOf` → "a sign-in that ran out"
+ *                       keep another sign-in's row in `state` → "her own new sign-in"
+ *   phoneSend.js        take no address on `state`          → "somebody else signed in on the phone"
+ *                       drop either refusal log, or the retry → "a refusal is logged"
+ *   phoneAlertWatch.js  drop the catch around `judged`, or its end → "one message that can't be judged"
+ *                       drop `LATE_MS`                     → "a message that waited an hour"
+ *   commentTags.js      drop the `alert` call, or `writers`   → "a real comment"
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import comments from "../../../packages/shared/src/comments.cjs";
 
 let skip = false;
 try {
@@ -341,4 +349,114 @@ test("comments: a mention and a reply in a thread they wrote in alert, a comment
   comment("gggg", "mention", false);
   w.rules([{ path: "projects/plan.md", visibility: "private" }]);
   assert.equal((await w.later()).length, 2);
+});
+
+test("somebody else signed in on the phone ends the first person's alerts, though the sign-out never reached us", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("ada", "shared", "a1");
+  await w.signIn("bo", { seed: "b1", session: "s_bo" });
+  // Bo turned nothing on: the app only asks how the phone stands, as it does when it opens.
+  assert.deepEqual(await w.client("ws_bo").access.phones.state({ tokenHash: hash("b1"), address: phone("shared") }), { saved: false });
+  await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello")]));
+  assert.equal((await w.later()).length, 0);
+  assert.deepEqual(w.personStore("ada").person.phones.addresses(), []);
+});
+
+test("her own new sign-in on the phone ends what the last one left on", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("ada", "ada", "a1");
+  await w.signIn("ada", { seed: "a9", session: "s_new" });
+  assert.deepEqual(await w.client("ws_ada").access.phones.state({ tokenHash: hash("a9"), address: phone("ada") }), { saved: false });
+  assert.deepEqual(w.personStore("ada").person.phones.addresses(), []);
+  // A token that is nobody's changes nothing.
+  await w.withPhone("ada", "ada", "a2");
+  assert.deepEqual(await w.client("ws_ada").access.phones.state({ tokenHash: hash("77"), address: phone("ada") }), { saved: false });
+  assert.deepEqual(w.personStore("ada").person.phones.addresses(), [phone("ada")]);
+});
+
+test("a refusal is logged by its code alone, from the send and the receipt, and too many at once is tried again", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("ada");
+  const refuse = (error) => (body) => Response.json({ data: body.map(() => ({ status: "error", message: "words of Expo's", details: { error } })) });
+  const refusals = () => w.logs.filter((each) => each.includes("phone_alert_refused")).map((each) => JSON.parse(each));
+  w.expo.answer = refuse("InvalidCredentials");
+  await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "one")]));
+  await w.later();
+  assert.deepEqual(refusals(), [{ event: "phone_alert_refused", at: "send", code: "InvalidCredentials", count: 1 }]);
+  w.expo.answer = refuse("MessageRateExceeded");
+  await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "two", { minute: 15 })]));
+  await w.later();
+  w.expo.answer = null;
+  assert.equal((await w.later(30_000)).length, 1);
+  assert.match(w.logs.find((each) => each.includes("phone_alert_sent")), /^\{"event":"phone_alert_sent","kind":"mail","phones":1,"ms":\d+\}$/);
+  const [{ ticket }] = w.personStore("ada").sql.exec("SELECT ticket FROM phones_sent").toArray();
+  w.expo.receipts[ticket] = { status: "error", details: { error: "something new" } };
+  await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "three", { minute: 17 * 60 })]));
+  await w.later(17 * 60_000);
+  assert.deepEqual(refusals().map((each) => [each.at, each.code]), [["send", "InvalidCredentials"], ["send", "MessageRateExceeded"], ["receipt", "other"]]);
+  for (const words of ["PushToken", "words of", "something new", "atlas"]) assert.equal(w.logs.join("\n").includes(words), false, words);
+});
+
+test("one message that can't be judged is given up on, and holds back no other", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("ada");
+  await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "good")]));
+  w.store.sql.exec("INSERT INTO ws_phone_alerts (ref, who, kind, note_id, thread, at, due) VALUES ('c:bad', '@bad', 'mention', 'x', 'x', ?, 1)", NOW);
+  const itemsOf = w.store.commentPings.itemsOf;
+  let judged = 0;
+  w.store.commentPings.itemsOf = (names) => {
+    if (names[0] !== "@bad") return itemsOf(names);
+    judged += 1;
+    throw new Error("bad row");
+  };
+  assert.equal((await w.later()).length, 1);
+  for (let index = 0; index < 8; index += 1) await w.later(300_000);
+  assert.equal(judged, 4);
+  assert.equal(w.expo.sent.length, 1);
+});
+
+test("a message that waited an hour, as when the service was off, is no longer news", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("ada");
+  await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello")]));
+  assert.equal((await w.later(61 * 60_000)).length, 0);
+  assert.equal((await w.later(60_000)).length, 0);
+});
+
+test("a real comment that mentions them, and a real answer in their thread, alert", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("bo");
+  const id = "0199c000-0000-7000-8000-0000000000b2";
+  const path = "projects/plan.md";
+  const other = "0199c000-0000-7000-8000-0000000000b3";
+  const plan = "# Plan\n\nThe launch is Monday.\n";
+  const made = (text, outcome) => (assert.equal(outcome.error, undefined), comments.applyChanges(text, outcome.changes));
+  const when = () => iso(w.clock.now);
+  await w.write(id, path, made(plan, comments.addThread(plan, { quote: "launch", author: "@ada", body: "@bo is this right?", at: when() })));
+  assert.deepEqual((await w.later()).map((each) => each.body), ["Mentioned you in a comment"]);
+  const asked = comments.addThread(plan, { quote: "Monday", author: "@bo", body: "I moved this.", at: when() });
+  const mine = made(plan, asked);
+  await w.write(other, "projects/dates.md", mine);
+  assert.equal((await w.later()).length, 1);
+  await w.write(other, "projects/dates.md", made(mine, comments.appendEvent(mine, { thread: asked.id, kind: "comment", author: "@ada", body: "Thanks.", at: when() })));
+  assert.deepEqual((await w.later()).map((each) => each.body), ["Mentioned you in a comment", "Replied to your comment"]);
+});
+
+test("a sign-in that ran out ends its phone's alerts by itself, however lately the app was opened", { skip }, async (t) => {
+  const w = await world(t);
+  const day = 86_400_000;
+  const ends = NOW + 30 * day;
+  await w.withPhone("ada", "ada", "a1", ends);
+  w.clock.now += 29 * day;
+  // Opened again: a new token of the same sign-in, which still ends when it did.
+  await w.withPhone("ada", "ada", "a2", ends);
+  const mail = (minute) => w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello", { minute })]));
+  await mail((29 * day) / 1000);
+  assert.equal((await w.later()).length, 1);
+  w.clock.now += day;
+  await mail((30 * day) / 1000 + 10);
+  assert.equal((await w.later()).length, 1);
+  assert.deepEqual(w.personStore("ada").person.phones.addresses(), []);
+  // Nor can a token of a sign-in that is over, or that never said when it ends, keep a phone.
+  for (const over of [w.clock.now, null]) assert.deepEqual(await w.withPhone("ada", "late", "a3", over), { saved: false });
 });
