@@ -58,7 +58,7 @@ impl Shell {
                 Arc::new(KeychainStore::open(&keychain_account(what, &flags)))
             }
         };
-        let (store, machine_grant) = (secret("connection"), secret("machine"));
+        let (store, machine_grant) = (secret("connection"), secret("machine-connection"));
         let revoked = app.clone();
         let connection = Arc::new(GatewayConnection::new(store, Connector::new(), move || {
             if let Some(shell) = Shell::of(&revoked) {

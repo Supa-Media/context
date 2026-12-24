@@ -18,6 +18,7 @@ mod error;
 mod files;
 mod notes;
 mod queue;
+mod rows;
 
 pub use call::Stores;
 pub use error::{Error, Result};
