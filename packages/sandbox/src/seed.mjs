@@ -288,10 +288,40 @@ export async function probeCloudflare({ token, accountId, fetchImpl = fetch } = 
 }
 
 /**
+ * Cloudflare's status, code and message as this public log may show them: one line, with anything quoted, any
+ * address, any preview or bucket name and any id or key-like run replaced. Numbers of up to six digits stay (the codes).
+ */
+export function publicRefusal(text) {
+  return String(text ?? '')
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
+    .replace(/"[^"]*"|'[^']*'|`[^`]*`|“[^”]*”/g, '…')
+    .replace(/https?:\/\/\S+|\S+@\S+/gi, '…')
+    .replace(/Context — \S+|\b(?:pr\d+|ctx)-[\w-]+/gi, '…')
+    .replace(/[\w+/=.-]*(?:\d{7,}|[0-9a-f]{12,}|[\w+/=-]{20,})[\w+/=.-]*/gi, '…')
+    .replace(/::/g, ':')
+    .trim()
+    .slice(0, 300);
+}
+
+/**
+ * A recorded storage failure as our own code and, from a preview that records it, what Cloudflare said, ready to
+ * print. The branch's code wrote it, so a code that is not one of our plain words is not printed either.
+ */
+export function readStorageError(recorded) {
+  const [, code, said] = /^([A-Z_]{1,40})(?:: ([\s\S]*))?$/.exec(String(recorded ?? '')) ?? [];
+  return { code: code ?? 'unknown', said: said ? publicRefusal(said) || null : null };
+}
+
+/**
  * The error to throw when a workspace's storage failed. When Cloudflare refused it, the token's permissions are
  * probed first and one line per result is logged. A failed probe is logged and never replaces the error.
  */
-async function storageFailure({ slug, errorCode, env, log }) {
+export async function storageFailure({ slug, errorCode: recorded, env, log }) {
+  const { code: errorCode, said } = readStorageError(recorded);
+  if (errorCode === 'CLOUDFLARE_REFUSED') {
+    // A branch made before the refusal was recorded says nothing more than our code.
+    log(`preview-seed: ${slug}: Cloudflare said: ${said ?? 'not recorded by this branch'}`);
+  }
   if (errorCode === 'CLOUDFLARE_REFUSED' && env.PREVIEW_R2_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID) {
     try {
       const results = await probeCloudflare({ token: env.PREVIEW_R2_API_TOKEN, accountId: env.CLOUDFLARE_ACCOUNT_ID });
@@ -302,7 +332,7 @@ async function storageFailure({ slug, errorCode, env, log }) {
       log('preview-seed: Cloudflare probe failed.');
     }
   }
-  return new Error(`${slug}: storage provisioning failed (${errorCode ?? 'unknown'}).`);
+  return new Error(`${slug}: storage provisioning failed (${errorCode}).`);
 }
 
 /** Visibility for a fixture note, the rule staging uses: personal and owner-only notes are private. */

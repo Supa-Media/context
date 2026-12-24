@@ -288,6 +288,19 @@ the run on anything left. A preview deploy that finishes after its pull request
 closed deletes the preview again at its last step, so a sweep that ran mid
 deploy cannot be undone by it.
 
+**A refused storage key says why (2026-12-24, SUPA-225).** That day several
+previews had room but failed because Cloudflare refused them a storage key, and
+the code kept only "refused". A cap on keys per account is suspected, not
+confirmed. So a preview records Cloudflare's status, code and message after our
+own code, in the error field it already had (no new Convex function or field;
+`lib/managedProvisioningFns/refusal.ts`), the setup step prints them,
+and each cleanup prints how many keys the account holds. Production and staging
+keep our own code only, because Cloudflare's text can name an account. The
+workflow log is public, so `publicRefusal` in `packages/sandbox/src/seed.mjs`,
+which is main's copy, removes names, ids and key-like text whatever the branch's
+code answers. Tests: `previewRefusal.test.ts`, `seed.test.mjs` and
+`teardown.test.mjs`.
+
 **The ceiling is 45 because of Durable Object classes.** Each preview brings its
 own set of Durable Object classes, and the account allows about 500 of them. At
 about 45 previews the account is close to that limit, so a preview that would

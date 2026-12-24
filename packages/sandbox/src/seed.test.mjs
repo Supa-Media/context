@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { getFunctionName } from "convex/server";
 
-import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, runConvexSeed, seedPlan, setSetupFolders, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
+import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, publicRefusal, runConvexSeed, seedPlan, setSetupFolders, storageFailure, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
 
 test("a failed CLI run names its cause from stderr", () => {
   const reason = cliFailureReason(
@@ -289,4 +289,30 @@ test("the setup folders and notes are shared with all Context users as productio
   assert.deepEqual(folders, [["ai/production", "team", true]]);
   assert.deepEqual(notes, [["ai/production/texting-assistant.md", "team", true], ["ai/production/skills/onboarding.md", "team", true]], "a note outside the setup is never touched");
   assert.match(lines[1], /ai\/agents\/ left as it is \(FILE_NOT_FOUND\)/);
+});
+
+test("what Cloudflare said keeps its codes and words, and loses every name, id, key and address", () => {
+  assert.equal(publicRefusal("HTTP 403: 9109 Unauthorized; 1201 Maximum number of tokens reached (500)"), "HTTP 403: 9109 Unauthorized; 1201 Maximum number of tokens reached (500)");
+  const id = "0123456789abcdef".repeat(2);
+  const shown = publicRefusal(`HTTP 400: 1001 token "Context — pr7-ctx-abc" on pr7-ctx-abc for ${id} and 0a1b2c3d-0a1b-4c2d-8e3f-0a1b2c3d4e5f by a@b.example, see https://x.example/${id}\n::error::Zx9_${"k".repeat(36)}`);
+  assert.doesNotMatch(shown, /pr7|abc|0123|0a1b|example|kkk|::|\n/);
+  assert.match(shown, /^HTTP 400: 1001 token … on … for … and … by …/);
+});
+
+test("a refused workspace's log says what Cloudflare said, scrubbed, and the error keeps our code alone", async () => {
+  const fail = async (errorCode) => {
+    const logs = [];
+    const error = await storageFailure({ slug: "alpha", errorCode, env: {}, log: (line) => logs.push(line) });
+    return [error.message, ...logs];
+  };
+  assert.deepEqual(await fail("CLOUDFLARE_REFUSED: HTTP 400: 1001 token pr7-ctx-abc\n::error::x"), [
+    "alpha: storage provisioning failed (CLOUDFLARE_REFUSED).",
+    "preview-seed: alpha: Cloudflare said: HTTP 400: 1001 token … :error:x",
+  ]);
+  assert.deepEqual(await fail("CLOUDFLARE_REFUSED"), [
+    "alpha: storage provisioning failed (CLOUDFLARE_REFUSED).",
+    "preview-seed: alpha: Cloudflare said: not recorded by this branch",
+  ]);
+  assert.deepEqual(await fail("NOT_CONFIGURED"), ["alpha: storage provisioning failed (NOT_CONFIGURED)."]);
+  for (const odd of [undefined, "::error::pr7-ctx-abc"]) assert.deepEqual(await fail(odd), ["alpha: storage provisioning failed (unknown)."]);
 });
