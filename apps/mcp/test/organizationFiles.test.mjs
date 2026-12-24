@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { grantsForFiles } from "../src/projects/authorityBinding.js";
 import { organizationFiles } from "../src/projects/organizationFiles.js";
 import { sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -8,7 +9,7 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 const root = "organization/positions";
 const position = (kind, actor, extra = "") => `---\nkind: ${kind}\nactor: ${actor}\n${extra}---\n`;
 
-function fixture(extra = {}, scopes = ["context:read"]) {
+function fixture(extra = {}, scopes = ["context:read"], mailSeats = null) {
   const files = {
     [root + "/lead.md"]: position("human", "reader", "title: Team lead\n"),
     [root + "/reviewer.md"]: position("bot", "review-bot", "reports_to: lead\n"),
@@ -25,7 +26,10 @@ function fixture(extra = {}, scopes = ["context:read"]) {
     workspaces: [{ workspaceId: "ws", slug: "example", role: "editor", kind: "shared" }],
     defaultWorkspaceId: "ws", scopes,
   }, null, "token");
+  const client = { readDecision: async () => ({ ok: true, decision: { version: 0, record: { mailSeats, links: [] } } }) };
   const store = withPrivacyAuthority({
+    env: { CONTEXT_POSITION_ACTOR_LINKS: "on" },
+    ...(mailSeats === null ? {} : { objectReading: { home: "object", workspaceId: session.workspaceId, scope: "team", userId: session.actorUserId, client } }),
     actor: { workspaceId: session.workspaceId, userId: session.actorUserId },
     async treeManifest({ folder, ...narrowing }) {
       listed.push(folder);
@@ -42,7 +46,7 @@ function fixture(extra = {}, scopes = ["context:read"]) {
     },
   }, {
     rules: {
-      accessVersion: 1, etag: "privacy", folders: [root, "areas"].map((prefix) => ({ prefix, visibility: "team" })),
+      accessVersion: 1, etag: "privacy", folders: [root, "areas", "bots"].map((prefix) => ({ prefix, visibility: "team" })),
       notes: [root + "/hidden.md", "areas/hidden/about.md"].map((path) => ({ path, visibility: "private" })),
     },
   });
@@ -90,6 +94,25 @@ test("does not read the areas tree when there are no visible positions", async (
   });
   assert.deepEqual((await organizationFiles({ store, session })).positions, []);
   assert.deepEqual(listed, [root]);
+});
+
+test("a linked bot card is the object's to resolve, so a card this reader cannot see never makes a second answer", async () => {
+  const path = root + "/reviewer.md";
+  const notes = { [path]: position("bot", '"[[bots/ada/forge/about]]"'), "bots/ada/forge/about.md": "---\nbot: Forge\nmail_name: forge-mail\n---\n" };
+  const read = async (seats) => {
+    const { session, store } = fixture(notes, undefined, seats);
+    const files = await organizationFiles({ store, session });
+    // An `issues` line holds every grant in the chart, so a bad link is never one.
+    assert.deepEqual(files.issues, []);
+    const grant = { version: 1, record: { links: [], rules: [], authorizedHumans: {} } };
+    assert.equal((await grantsForFiles(grant, files)).authorityStale, false);
+    return [files.positions.find((p) => p.id === "reviewer").actor, files.linkIssues ?? []];
+  };
+  const vacant = ["Position reviewer has an invalid or ambiguous bot card link."];
+  assert.deepEqual(await read([{ id: "reviewer", path, actor: "forge-mail" }]), ["forge-mail", []]);
+  // The visible card alone reads as forge-mail; the object also holds a hidden one with that mail name.
+  assert.deepEqual(await read([{ id: "reviewer", path, actor: null }]), [null, vacant]);
+  assert.deepEqual(await read(null), [null, vacant], "no object to ask");
 });
 
 test("omits invalid positions, duplicate IDs and reporting cycles", async () => {
