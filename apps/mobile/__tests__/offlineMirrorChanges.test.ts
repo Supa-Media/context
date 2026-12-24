@@ -4,6 +4,7 @@ import { mirroredNote, readIndex } from "../features/offline/mirror";
 import { FULL_WALK_MS, NODES_FULL_WALK_MS } from "../features/offline/mirrorListing";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
 import {
+  refreshMetadata,
   syncContext,
   type BatchRead,
   type ChangesPage,
@@ -234,5 +235,107 @@ describe("a catch-up", () => {
     expect(run?.complete).toBe(false);
     expect((await mirroredNote(store, "private", W, "1-projects/old.md"))?.value.text).toBe("old\n");
     expect((await readIndex(store, "private", W))?.changes?.since).toBe(100);
+  });
+});
+
+/**
+ * The workspace object's own marker (SUPA-203), and when any place to ask from moves on. Sabotage, confirmed: keeping
+ * the marker of a doubted walk, writing it before the bodies arrive, or walking after a failed ask each fail here.
+ */
+describe("a marker from the workspace's object", () => {
+  const MARKER = "object:0f8fad5b-d9cb-469f-a165-70867728950e";
+  const NEXT = "object:7c9e6679-7425-40de-944b-e07fc1f90ae7";
+  const walking = (extra: Partial<MirrorSyncDeps> = {}) =>
+    deps({
+      manifest: async () => {
+        calls.push("manifest");
+        return { entries: bucket.map(entryOf), folders: [], cursor: null, truncated: false, manifestUsable: true, since: 0, privacy: MARKER };
+      },
+      ...extra,
+    });
+  const marker = async () => (await readIndex(store, "private", W))?.changes?.privacy;
+  const edited = () => {
+    bucket[1] = { path: "1-projects/plan.md", text: "plan v2\n", etag: "p2" };
+    return page({ since: 0, privacy: NEXT, entries: [entryOf(bucket[1]!)] });
+  };
+
+  test("is asked with, moved on, and set aside for a whole list every hour", async () => {
+    await syncContext(walking(), target);
+    calls = [];
+    changePages = [edited()];
+    await syncContext(walking(), target);
+    expect(calls).toEqual([`changes:0::${MARKER}`, "read:1-projects/plan.md"]);
+    expect(await marker()).toBe(NEXT);
+    calls = [];
+    clock = 1_000 + FULL_WALK_MS;
+    await syncContext(walking(), target);
+    expect(calls).toEqual(["manifest"]);
+  });
+
+  test("is dropped when a later page of its walk is doubted", async () => {
+    await syncContext(
+      walking({
+        manifest: async (_workspaceId, cursor) =>
+          cursor === undefined
+            ? { entries: bucket.slice(0, 1).map(entryOf), cursor: "c1", truncated: false, manifestUsable: true, since: 0, privacy: MARKER }
+            : { entries: bucket.slice(1).map(entryOf), cursor: null, truncated: false, manifestUsable: true, unsure: true },
+      }),
+      target,
+    );
+    expect((await readIndex(store, "private", W))?.listedComplete).toBe(true);
+    expect(await marker()).toBeUndefined();
+  });
+
+  test("outlives an ask that failed, with the copy as it was, and says to ask again", async () => {
+    await syncContext(walking(), target);
+    const before = await readIndex(store, "private", W);
+    calls = [];
+    changePages = new Error("busy");
+    const again: string[] = [];
+    await syncContext(walking({ onUnanswered: (workspaceId) => again.push(workspaceId) }), target);
+    await refreshMetadata(walking({ onUnanswered: (workspaceId) => again.push(workspaceId) }), target);
+    expect(calls).toEqual([`changes:0::${MARKER}`, `changes:0::${MARKER}`]);
+    expect(again).toEqual([W, W]);
+    expect(await readIndex(store, "private", W)).toEqual(before);
+  });
+
+  test("moves on only once the notes it named are here", async () => {
+    await syncContext(walking(), target);
+    // The console's own refresh reads no bodies.
+    changePages = [edited()];
+    await refreshMetadata(walking(), target);
+    expect(await marker()).toBe(MARKER);
+    // The connection goes while the body is being read.
+    changePages = [edited()];
+    const again: string[] = [];
+    await syncContext(
+      walking({ onUnanswered: (workspaceId) => again.push(workspaceId), readNotes: async () => { throw new Error("offline"); } }),
+      target,
+    );
+    expect(await marker()).toBe(MARKER);
+    expect(again).toEqual([W]);
+    calls = [];
+    changePages = [edited()];
+    // Asked again from the same marker, however long since the walk: never a whole list for a dropped download.
+    clock = 1_000 + FULL_WALK_MS - 1;
+    expect((await syncContext(walking(), target))?.complete).toBe(true);
+    expect(calls).toEqual([`changes:0::${MARKER}`, "read:1-projects/plan.md"]);
+    expect(await marker()).toBe(NEXT);
+    expect((await mirroredNote(store, "private", W, "1-projects/plan.md"))?.value.text).toBe("plan v2\n");
+  });
+
+  test("a note the server would not read stays owed through a dropped download", async () => {
+    const refusing = { readNotes: async (_w: string, paths: string[]) => paths.map((path): BatchRead => ({ path, outcome: "error", code: "STORE", message: "no" })) };
+    await syncContext(walking(refusing), target);
+    changePages = [edited()];
+    await syncContext(walking({ readNotes: async () => { throw new Error("offline"); } }), target);
+    expect((await readIndex(store, "private", W))?.incomplete).toBe("read-failed");
+  });
+
+  test("is not kept by a walk that has bodies still to fetch, so the next run fetches them", async () => {
+    await refreshMetadata(walking(), target);
+    expect(await marker()).toBeUndefined();
+    await syncContext(walking(), target);
+    expect(await marker()).toBe(MARKER);
   });
 });

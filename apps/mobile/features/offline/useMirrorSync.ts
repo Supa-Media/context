@@ -18,10 +18,10 @@ import {
   lastMirrorRefreshRequest,
   requestMirrorRefresh,
 } from "./mirrorEvents";
-import { feedPasses } from "./feedPasses";
+import { UNANSWERED_RETRY_MS, feedPasses } from "./feedPasses";
 import { folderFreshener } from "./folderFreshener";
 import { freshenFolder } from "./mirrorFolder";
-import { holdServerTree, keepServerTree, walkServerTree } from "./serverTree";
+import { askTreeChanges, holdServerTree, holdTreeBase, keepServerTree, walkServerTree, type LiveTree } from "./serverTree";
 import {
   refreshMetadata,
   syncAll,
@@ -35,7 +35,7 @@ import { keepsBody, loadDownloadChoices, onDownloadChoiceChange } from "./downlo
 import { useReachability } from "./reachability";
 import { openStore } from "./store";
 import { readForMirror } from "./mirrorReads";
-import { manifestGatewayFirst } from "./gatewayTree";
+import { changesByRoad, manifestGatewayFirst } from "./gatewayTree";
 import { visibilityTierForRole, type VisibilityTier } from "../console/visibility";
 
 /**
@@ -105,6 +105,8 @@ export interface MirrorActions {
    * tab walks the control plane.
    */
   gatewayTree?: (args: { workspaceId: string; cursor?: string }) => Promise<ManifestPage | null>;
+  /** What changed since the object's marker (`changesThroughGateway`). Rejects when it could not say. Absent: the whole list. */
+  gatewayChanges?: (args: { workspaceId: string; marker: string }) => Promise<ChangesPage>;
   /** What changed since a cursor; absent, every sync walks the whole tree. */
   syncTreeChanges?: (args: {
     workspaceId: string;
@@ -181,6 +183,8 @@ export function useMirrorSync(options: {
   const again = useRef<"all" | Set<string> | null>(null);
   const syncRef = useRef<(only?: readonly string[]) => void>(() => {});
   /** Made with the hook, not in an effect, so the mount's own pass is counted by it (`passed`). */
+  /** Nothing asks again once the console is gone. */
+  const mounted = useRef(true);
   const passesRef = useRef<ReturnType<typeof feedPasses> | null>(null);
   if (passesRef.current === null) {
     passesRef.current = feedPasses({
@@ -215,8 +219,7 @@ export function useMirrorSync(options: {
         // 2026-12-16: device walks were most of its tree reads). Then the
         // Convex tree's rows; the bucket is never walked, and a workspace the
         // tree does not serve is refused instead (decided by the owner,
-        // 2026-10-13). A gateway walk carries no change-log cursor, so the next
-        // sync walks again rather than asking what changed.
+        // 2026-10-13).
         manifest: (workspaceId, cursor) =>
           manifestGatewayFirst({
             workspaceId,
@@ -230,16 +233,20 @@ export function useMirrorSync(options: {
               ),
           }),
         // Only what changed since the last walk, while that walk is fresh
-        // (`mirrorListing.ts`): a sync that costs one page, not the tree.
-        ...(actionsRef.current.syncTreeChanges === undefined
-          ? {}
-          : {
-              changes: (workspaceId: string, cursor: { since: number; after: string; privacy: string }) =>
-                withTimeout(
-                  actionsRef.current.syncTreeChanges!({ workspaceId, ...cursor }),
-                  MANIFEST_TIMEOUT_MS,
-                ),
-            }),
+        // (`mirrorListing.ts`): a sync that costs one page, not the tree. Asked
+        // only of the road that gave the cursor (`changesByRoad`).
+        changes: (workspaceId, cursor) => {
+          const { gatewayChanges, syncTreeChanges } = actionsRef.current;
+          return changesByRoad({
+            workspaceId,
+            cursor,
+            gateway: gatewayChanges,
+            control: syncTreeChanges && ((args) => withTimeout(syncTreeChanges(args), MANIFEST_TIMEOUT_MS)),
+          });
+        },
+        onUnanswered: (workspaceId) => {
+          if (mine() && mounted.current) passesRef.current?.unanswered(workspaceId);
+        },
         readNotes: (workspaceId, paths) =>
           readForMirror(
             async (asked, plain) =>
@@ -443,7 +450,8 @@ export function useMirrorSync(options: {
             MANIFEST_TIMEOUT_MS,
           );
           walkedFrom.current.set(workspaceId, page.source);
-          return page;
+          // A walk the gateway began and the control plane ended is not the object's own list: no marker for it.
+          return cursor === undefined ? page : { ...page, unsure: true };
         },
       };
     },
@@ -471,7 +479,7 @@ export function useMirrorSync(options: {
         if (!mirrorSupported()) {
           if (target.tier === "unknown") return;
           const scope = target.tier;
-          runRefresh(workspaceId, async () => {
+          const refreshTab = async (signalFloor: number): Promise<"walked" | "told" | "unanswered"> => {
             // A busy workspace signals every few seconds; one walk of its
             // bucket per `SERVER_TREE_FLOOR_MS` is live enough and spares it.
             // Only the tree signal asking: the folders on screen are live, so wait the longer floor, unless somebody
@@ -479,7 +487,7 @@ export function useMirrorSync(options: {
             for (;;) {
               const from = walkedFrom.current.get(workspaceId);
               const now = wantedNow.current.has(workspaceId);
-              const floor = !now ? TREE_SIGNAL_FLOOR_MS : from === "nodes" ? NODES_TREE_FLOOR_MS : SERVER_TREE_FLOOR_MS;
+              const floor = !now ? signalFloor : from === "nodes" ? NODES_TREE_FLOOR_MS : SERVER_TREE_FLOOR_MS;
               const wait = (walkedAt.current.get(workspaceId) ?? -Infinity) + floor - Date.now();
               if (wait <= 0) break;
               const woken = await new Promise<boolean>((resolve) => {
@@ -492,19 +500,38 @@ export function useMirrorSync(options: {
               wakeHeld.current.delete(workspaceId);
               if (!woken) break;
             }
+            // Gone while it waited: signed out, the console closed, or the context left. Offline: reconnecting asks again.
+            const still = targetsRef.current.some((each) => each.workspaceId === workspaceId);
+            if (!mounted.current || !still || epochRef.current !== currentEpoch() || reachabilityRef.current !== "online") return "told";
             wantedNow.current.delete(workspaceId);
             walkedAt.current.set(workspaceId, Date.now());
             const deps = serverDeps();
+            const { epoch, mine, now: clock } = deps;
+            const onTree = (tree: LiveTree) => {
+              if (!mine() || !holdServerTree(scope, workspaceId, tree, epoch)) return;
+              keepServerTree(scope, workspaceId, tree);
+              publishMirrorListed(workspaceId);
+            };
+            // Only what changed, when this session has walked the whole list and still holds the object's marker for it.
+            const { gatewayChanges } = actionsRef.current;
+            if (gatewayChanges !== undefined) {
+              const changes = (marker: string) => gatewayChanges({ workspaceId, marker });
+              const answer = await askTreeChanges({ scope, workspaceId, epoch, changes, mine, now: clock, onTree });
+              if (answer !== "walk") return answer;
+            }
             await walkServerTree({
               manifest: (cursor) => deps.manifest(workspaceId, cursor),
-              mine: deps.mine,
-              now: deps.now,
-              onTree: (tree) => {
-                if (!deps.mine() || !holdServerTree(scope, workspaceId, tree, deps.epoch)) return;
-                keepServerTree(scope, workspaceId, tree);
-                publishMirrorListed(workspaceId);
-              },
+              mine,
+              now: clock,
+              onTree,
+              onBase: (base) => holdTreeBase(scope, workspaceId, epoch, base.walkedAt, base),
             });
+            return "walked";
+          };
+          runRefresh(workspaceId, async () => {
+            let floor = TREE_SIGNAL_FLOOR_MS;
+            // An ask the object did not answer is made again with the same marker a minute later, not at the next change.
+            while ((await refreshTab(floor)) === "unanswered") floor = UNANSWERED_RETRY_MS;
           });
           return;
         }
@@ -545,9 +572,8 @@ export function useMirrorSync(options: {
     The feed: a context's head moved, so something this person may see
     changed there (or the rules did). One pass of that context alone catches
     up (`listForSync`) and fetches what moved, at most once per
-    `FEED_PASS_FLOOR_MS`: a workspace served by its object lists its whole
-    tree on every pass, and one bots write to moves its head every few
-    seconds (`feedPasses.ts`).
+    `FEED_PASS_FLOOR_MS`: one bots write to moves its head every few seconds,
+    and a pass that cannot catch up lists the whole tree (`feedPasses.ts`).
   */
   const feedKey = [...(options.feed ?? new Map<string, string>())]
     .map(([workspaceId, token]) => `${workspaceId}=${token}`)
@@ -558,7 +584,13 @@ export function useMirrorSync(options: {
   const feedRef = useRef(options.feed);
   feedRef.current = options.feed;
   syncRef.current = sync;
-  useEffect(() => () => passesRef.current?.stop(), []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      passesRef.current?.stop();
+    };
+  }, []);
   useEffect(() => {
     passesRef.current?.heads(feedRef.current ?? new Map<string, string>());
   }, [feedKey]);

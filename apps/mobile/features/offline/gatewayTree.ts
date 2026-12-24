@@ -13,10 +13,14 @@
  *
  * Fields are read by name, never spread, and a page with anything malformed is
  * refused whole rather than drawn in part.
+ *
+ * A whole list's first page may carry a `marker`, and an ask with it answers
+ * only what changed since (`changesThroughGateway`, SUPA-203).
  */
 
 import { postWithGrant } from "./gatewayFolderNotes";
-import type { ManifestEntry, ManifestFolder, ManifestPage } from "./mirrorSync";
+import { isObjectMarker } from "./mirrorListing";
+import type { ChangesPage, ManifestEntry, ManifestFolder, ManifestPage } from "./mirrorSync";
 import type { Visibility } from "../console/files/types";
 
 /** One page of ten thousand names is a large body: longer than a folder page, and the control plane still behind it. */
@@ -37,13 +41,9 @@ export function treeUrl(mcpEndpoint: string): string | null {
 const isVisibility = (value: unknown): value is Visibility => typeof value === "string" && value !== "";
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-/** The gateway's answer as a manifest page, or `null` for a body this build cannot read. */
-export function treeAnswer(body: unknown): ManifestPage | null {
-  if (!body || typeof body !== "object") return null;
-  const { entries, folders, cursor, truncated, manifestUsable } = body as Record<string, unknown>;
+/** The files and folders of an answer, or `null` where any is malformed. */
+function namedIn(entries: unknown, folders: unknown): { entries: ManifestEntry[]; folders: ManifestFolder[] } | null {
   if (!Array.isArray(entries) || !Array.isArray(folders)) return null;
-  if (cursor !== null && typeof cursor !== "string") return null;
-  if (truncated !== false || manifestUsable !== true) return null;
   const pageEntries: ManifestEntry[] = [];
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") return null;
@@ -68,7 +68,66 @@ export function treeAnswer(body: unknown): ManifestPage | null {
     if (typeof path !== "string" || !isVisibility(visibility)) return null;
     pageFolders.push({ path, visibility });
   }
-  return { entries: pageEntries, folders: pageFolders, cursor, truncated: false, manifestUsable: true };
+  return { entries: pageEntries, folders: pageFolders };
+}
+
+/** The gateway's answer as a manifest page, or `null` for a body this build cannot read. */
+export function treeAnswer(body: unknown): ManifestPage | null {
+  if (!body || typeof body !== "object") return null;
+  const { entries, folders, cursor, truncated, manifestUsable, marker, unsure } = body as Record<string, unknown>;
+  const named = namedIn(entries, folders);
+  if (named === null) return null;
+  if (cursor !== null && typeof cursor !== "string") return null;
+  if (truncated !== false || manifestUsable !== true) return null;
+  return {
+    ...named,
+    cursor,
+    truncated: false,
+    manifestUsable: true,
+    ...(isObjectMarker(marker) ? { since: 0, privacy: marker } : {}),
+    ...(unsure === true ? { unsure: true } : {}),
+  };
+}
+
+/** "Take the whole list", as the device's copy reads it. */
+export const WHOLE_LIST: ChangesPage = {
+  full: true, entries: [], folders: [], gone: [], goneFolders: [], since: 0, after: "", more: false, privacy: null, manifestUsable: true,
+};
+
+/** What changed, as the gateway said it. Anything this build cannot read whole is a whole list, never changes in part. */
+export function changesAnswer(body: unknown): ChangesPage {
+  if (!body || typeof body !== "object") return WHOLE_LIST;
+  const { changes, entries, folders, gone, goneFolders, marker, manifestUsable } = body as Record<string, unknown>;
+  if (changes !== true || manifestUsable !== true || !isObjectMarker(marker)) return WHOLE_LIST;
+  const named = namedIn(entries, folders);
+  const paths = (value: unknown): value is string[] => Array.isArray(value) && value.every((path) => typeof path === "string");
+  if (named === null || !paths(gone) || !paths(goneFolders)) return WHOLE_LIST;
+  return { full: false, ...named, gone, goneFolders, since: 0, after: "", more: false, privacy: marker, manifestUsable: true };
+}
+
+/**
+ * What changed since `marker`. A gateway that will not answer this ask (a 400 from one older than it, a refusal) is a
+ * whole list, by whichever road serves one. **Throws** where it only could not answer now (busy, an error, no network):
+ * the caller keeps its copy and its marker and asks again, since a whole list is what a busy object can least afford.
+ */
+export async function changesThroughGateway(options: {
+  url: string;
+  token: (refresh: false | { rejected: string }) => Promise<string>;
+  marker: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<ChangesPage> {
+  const answer = await postWithGrant({
+    url: options.url,
+    token: options.token,
+    body: JSON.stringify({ since: options.marker }),
+    timeoutMs: options.timeoutMs ?? GATEWAY_TREE_TIMEOUT_MS,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+  });
+  if (answer === null || answer.status >= 500 || answer.status === 408 || answer.status === 429) {
+    throw new Error("the gateway did not say what changed");
+  }
+  return answer.status === 200 ? changesAnswer(answer.body) : WHOLE_LIST;
 }
 
 /** One page through the gateway with the console grant, or `null` for "ask the control plane". */
@@ -114,4 +173,20 @@ export async function manifestGatewayFirst<Page>(options: {
   }
   via.set(workspaceId, "convex");
   return await options.control(cursor);
+}
+
+/**
+ * What changed since a cursor, asked only of the road that gave it: the object's marker of the gateway, the control
+ * plane's place in its log of the control plane. Neither can read the other's. A cursor whose road this build does not
+ * have is a whole list.
+ */
+export async function changesByRoad(options: {
+  workspaceId: string;
+  cursor: { since: number; after: string; privacy: string };
+  gateway: ((args: { workspaceId: string; marker: string }) => Promise<ChangesPage>) | undefined;
+  control: ((args: { workspaceId: string; since: number; after: string; privacy: string }) => Promise<ChangesPage>) | undefined;
+}): Promise<ChangesPage> {
+  const { workspaceId, cursor, gateway, control } = options;
+  if (isObjectMarker(cursor.privacy)) return gateway === undefined ? WHOLE_LIST : await gateway({ workspaceId, marker: cursor.privacy });
+  return control === undefined ? WHOLE_LIST : await control({ workspaceId, ...cursor });
 }

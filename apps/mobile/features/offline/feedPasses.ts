@@ -4,9 +4,9 @@
  *
  * A context's head moves whenever anything a reader may see changes there
  * (`useNodeFeed.ts`). `useMirrorSync` used to answer every move with a pass
- * over **every** context, at once. A workspace served by its object has no
- * change-log cursor on the device's road (`gatewayTree.ts`), so each of those
- * passes listed its whole tree again and rewrote the device's index: measured
+ * over **every** context, at once. A workspace served by its object gave no
+ * change-log cursor on the device's road then (`gatewayTree.ts` says what it
+ * gives now), so each of those passes listed its whole tree again and rewrote the device's index: measured
  * on 2026-12-23 against a copy the size of @supa, 6.6 MB of listing and about
  * 0.3 s of work per pass, and in production the busiest connections walked
  * @supa again about every six seconds, because bots write there all day.
@@ -27,11 +27,16 @@
 /** The least time between two passes of one context that start only because its head moved. */
 export const FEED_PASS_FLOOR_MS = 60_000;
 
+/** How long after an ask the object did not answer it is made again. Its own number: a longer floor must not slow a retry. */
+export const UNANSWERED_RETRY_MS = 60_000;
+
 export interface FeedPasses {
   /** The feed as it stands now. Schedules a pass for each context whose head is new or moved. */
   heads(feed: ReadonlyMap<string, string>): void;
   /** A pass of these contexts started for another reason (mount, foreground, the interval): they are current. */
   passed(workspaceIds: Iterable<string>): void;
+  /** The object did not answer what changed there: ask again `UNANSWERED_RETRY_MS` from now, whether or not its head moves. */
+  unanswered(workspaceId: string): void;
   /** Drop every scheduled pass: the hook unmounted. */
   stop(): void;
 }
@@ -95,6 +100,11 @@ export function feedPasses(options: {
         startedAt.set(workspaceId, now);
         due.delete(workspaceId);
       }
+    },
+    unanswered(workspaceId) {
+      startedAt.set(workspaceId, options.now() - floor + UNANSWERED_RETRY_MS);
+      due.add(workspaceId);
+      settle();
     },
     stop() {
       if (timer !== null) options.cancel(timer);

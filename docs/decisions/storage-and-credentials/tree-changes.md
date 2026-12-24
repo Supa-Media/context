@@ -21,6 +21,13 @@ visible changes; a recording that failed; a storage transaction that rolled back
 any name the gateway's own check refuses. The app also takes a whole
 list every hour.
 
+**What the app holds.** A marker only once the whole list it came with has arrived, and never one from a list any page of
+which said `unsure`. It goes back only to the gateway, never to the control plane, whose own cursor never goes to the
+gateway. An ask that fails leaves the copy and the marker as they were and is made again a minute later, since a whole
+list is what a busy object can least afford. A device moves its marker on only when every note it named has been
+downloaded: moved on sooner, an app closed mid-download shows an old note as current. A browser tab keeps its marker in
+memory, with the whole list it walked this session, and never applies changes to the names kept in `sessionStorage`.
+
 **What may not leak.**
 
 - A changed path is judged as a whole list judges it, in the object and again in the gateway, and a path that is gone is

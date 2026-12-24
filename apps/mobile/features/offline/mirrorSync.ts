@@ -12,7 +12,7 @@ import {
 import type { MirrorStore } from "./mirrorStoreCore";
 import type { OpenNote, Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
-import { listForSync, type ContextListing } from "./mirrorListing";
+import { isObjectMarker, listForSync, type ContextListing } from "./mirrorListing";
 
 export { MAX_MANIFEST_PAGES, listContext, listForSync, type ContextListing } from "./mirrorListing";
 
@@ -89,8 +89,10 @@ export interface ManifestPage {
   manifestUsable: boolean;
   /** First page of a tree table walk: where a catch-up after it starts. */
   since?: number;
-  /** First page of a tree table walk: the `privacy.md` version it was judged by. */
+  /** First page of a tree table walk: the `privacy.md` version it was judged by, or the object's marker (`isObjectMarker`). */
   privacy?: string | null;
+  /** The server is not sure this page is whole: the first page's marker is not kept. */
+  unsure?: boolean;
 }
 
 /** One page of the server's change log. Mirrors `TreeChangesResult` on the server. */
@@ -126,6 +128,8 @@ export interface MirrorSyncDeps {
   manifest: (workspaceId: string, cursor: string | undefined) => Promise<ManifestPage>;
   /** What changed since a cursor (`syncTreeChanges`). Absent: every run walks. Must reject rather than hang. */
   changes?: (workspaceId: string, cursor: { since: number; after: string; privacy: string }) => Promise<ChangesPage>;
+  /** What changed was not all learned (the object busy, no network): the marker stands, and is to be asked with again soon. */
+  onUnanswered?: (workspaceId: string) => void;
   readNotes: (workspaceId: string, paths: string[]) => Promise<BatchRead[]>;
   /**
    * Whether this device keeps a note's body (`downloadChoice.ts`): `false`
@@ -189,6 +193,13 @@ export const MIRROR_CONCURRENCY = 2;
  * A listing older than the one the index was last committed from is dropped:
  * two walks can overlap — a sync's and the console's own refresh — and the
  * older must not undo the newer.
+ *
+ * **Where the next catch-up starts moves on only once every body this listing
+ * names is here**: now when none is missing, else when `fetchContext` has
+ * read them. Moved on before, an app closed mid-download, or a refresh that
+ * reads no bodies, left a note at its old version that no catch-up would name
+ * again. Asking twice from the same place is safe: the answer is the same
+ * files as they are then.
  */
 export async function commitListing(
   deps: MirrorSyncDeps,
@@ -198,6 +209,7 @@ export async function commitListing(
   const { scope, workspaceId, listed, complete } = listing;
   const now = deps.now();
   let pruned = 0;
+  const kept = (path: string) => isNotePath(path) && (deps.keepsBody?.(workspaceId, path) ?? true);
   const committed = await updateIndex(store, epoch, scope, workspaceId, async (index) => {
     if (index.listedAt !== undefined && index.listedAt > listing.listedAt) return false;
     for (const entry of listed.values()) {
@@ -244,7 +256,8 @@ export async function commitListing(
     if (!delta) index.listedComplete = complete;
     index.listedAt = listing.listedAt;
     index.manifestUsable = listing.manifestUsable;
-    if (listing.changes) index.changes = listing.changes;
+    const waiting = [...listed.values()].some((entry) => kept(entry.path) && bodyBehind(index.entries.get(entry.path), entry));
+    if (listing.changes && !waiting) index.changes = listing.changes;
     else if (listing.changes === null || !delta) delete index.changes;
     return true;
   });
@@ -335,15 +348,7 @@ async function fetchContext(
   const toFetch: string[] = [];
   for (const entry of listed.values()) {
     if (!kept(entry.path)) continue;
-    const local = before?.entries.get(entry.path);
-    if (
-      local === undefined ||
-      !local.body ||
-      entry.etag === undefined ||
-      (local.rawEtag ?? local.etag) !== entry.etag
-    ) {
-      toFetch.push(entry.path);
-    }
+    if (bodyBehind(before?.entries.get(entry.path), entry)) toFetch.push(entry.path);
   }
 
   /* -------------------------------- 3. fetch ------------------------------ */
@@ -592,22 +597,28 @@ async function fetchContext(
         if (listed.has(path) || gone.has(path)) continue;
         if (isNotePath(path) && kept(path) && !entry.body) remaining += 1;
       }
-      if (index.complete === false) carried = index.incomplete ?? "read-failed";
+      // Short only because a download stopped, with the object's marker where it was: this answer named it all again.
+      const askedAgain = index.incomplete === "interrupted" && isObjectMarker(index.changes?.privacy);
+      if (index.complete === false && !askedAgain) carried = index.incomplete ?? "read-failed";
     }
 
     run.remaining = remaining;
     run.complete = complete && remaining === 0 && carried === undefined;
-    if (!run.complete) run.incomplete = incomplete ?? carried ?? "read-failed";
+    if (!run.complete) run.incomplete = carried ?? incomplete ?? "read-failed";
     index.lastSyncedAt = now;
     index.complete = run.complete;
     index.remaining = remaining;
     index.manifestUsable = manifestUsable;
     if (run.incomplete === undefined) delete index.incomplete;
     else index.incomplete = run.incomplete;
+    // Every body asked for was answered: the next catch-up starts after them (`commitListing`).
+    if (listing.changes && !stopped && !superseded) index.changes = listing.changes;
     return true;
   });
   if (!reconciled || !deps.mine()) return aborted();
   if (run.fetched > 0) deps.onFetched?.(workspaceId);
+  // A download that stopped is asked for again soon, from the same marker, not at the next change.
+  if (stopped && incomplete === "interrupted" && listing.delta !== undefined && isObjectMarker(listing.changes?.privacy)) deps.onUnanswered?.(workspaceId);
   return run;
 }
 
@@ -629,6 +640,11 @@ function pruneUnoccupiedFolders(index: MirrorIndex): void {
     }
     if (!occupied) index.folders.delete(folder);
   }
+}
+
+/** Whether the device lacks the body of a listed note at the listed version. */
+function bodyBehind(local: MirrorEntry | undefined, entry: ManifestEntry): boolean {
+  return local === undefined || !local.body || entry.etag === undefined || (local.rawEtag ?? local.etag) !== entry.etag;
 }
 
 function fieldsOf(
