@@ -28,6 +28,7 @@ channels! { ASKED:
     IMESSAGE_SET_FILES = "context:imessage-set-files",
     IMESSAGE_DOWNLOAD = "context:imessage-download",
     IMESSAGE_FORGET = "context:imessage-forget",
+    IMESSAGE_SET_SENDING = "context:imessage-set-sending",
     AGENT_STATUS = "context:agent-status",
     AGENT_ASK = "context:agent-ask",
     CALENDAR_SET_UPCOMING = "context:calendar-set-upcoming",

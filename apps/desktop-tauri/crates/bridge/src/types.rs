@@ -238,6 +238,16 @@ pub struct ImessageStatus {
     pub last_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backup: Option<MessagesBackupView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sending: Option<ImessageSending>,
+}
+
+/// Whether texts may go out from this Mac. `automation` is whether macOS lets the app control Messages.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImessageSending {
+    pub enabled: bool,
+    pub automation: FullDiskAccess,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

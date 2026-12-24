@@ -95,6 +95,7 @@ impl Host {
             ),
             ch::IMESSAGE_DOWNLOAD => s.imessage.download().await.map(|v| json!(v)),
             ch::IMESSAGE_FORGET => none(s.imessage.forget().await),
+            ch::IMESSAGE_SET_SENDING => none(s.imessage.set_sending(enabled(&payload)).await),
             ch::IMESSAGE_REQUEST_FULL_DISK_ACCESS => {
                 s.platform.open_full_disk_access_settings();
                 Ok(Value::Null)

@@ -584,6 +584,10 @@ export function createConsoleBridge(deps: ConsoleBridgeDeps): ConsoleBridge {
     await deps.forgetImessage();
     return null;
   });
+  // Texting is the Rust app's: this one never reports `sending`, so the page never asks.
+  handle(BRIDGE_CHANNELS.imessageSetSending, () => {
+    throw new Error("This version of the app can't send texts.");
+  });
   handle(BRIDGE_CHANNELS.imessageRequestFullDiskAccess, () =>
     deps.requestImessageFullDiskAccess(),
   );
@@ -685,6 +689,7 @@ export function createConsoleBridge(deps: ConsoleBridgeDeps): ConsoleBridge {
         BRIDGE_CHANNELS.imessageSetFiles,
         BRIDGE_CHANNELS.imessageDownload,
         BRIDGE_CHANNELS.imessageForget,
+        BRIDGE_CHANNELS.imessageSetSending,
         BRIDGE_CHANNELS.agentStatus,
         BRIDGE_CHANNELS.agentAsk,
         BRIDGE_CHANNELS.calendarSetUpcoming,

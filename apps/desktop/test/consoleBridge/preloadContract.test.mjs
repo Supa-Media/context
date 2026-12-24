@@ -532,6 +532,12 @@ export async function runPreloadContractChecks(check) {
       files?.pictures === true && files.videos === false && files.bytes === 1500 && Object.keys(files).sort().join() === "bytes,pictures,videos",
     );
 
+    shell.emit(BRIDGE_CHANNELS.imessageChange, { enabled: false, sending: { enabled: "yes", automation: "granted", to: "+15555550142" } });
+    check(
+      "whether this Mac may text arrives as its two fields only, and is absent where nothing said it",
+      JSON.stringify(backups.at(-1)?.sending) === JSON.stringify({ enabled: false, automation: "granted" }) && !("sending" in (backups[0] ?? {})),
+    );
+
     // Nobody answers in this fake; only what was sent matters here.
     await shell.bridge.imessage.setFiles({ videos: true, pictures: "no", path: "/Users/x" }).catch(() => {});
     const setFiles = shell.invoked.find((call) => call.channel === BRIDGE_CHANNELS.imessageSetFiles);

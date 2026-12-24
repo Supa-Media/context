@@ -43,6 +43,17 @@ export interface ImessageStatus {
    * Mac app needs an update" rather than as a backup that is off.
    */
   backup?: MessagesBackupView;
+  /**
+   * Texting from this Mac (`docs/decisions/communications/messages-send.md`). Absent on a shell that can't, which is
+   * every Electron one, and then the page offers no switch.
+   */
+  sending?: ImessageSending;
+}
+
+/** Whether texts the person said yes to may go out from this Mac, and whether macOS lets the app control Messages. */
+export interface ImessageSending {
+  enabled: boolean;
+  automation: "granted" | "denied" | "unknown";
 }
 
 /** What a backup pass is doing, as a word the console turns into a sentence. */
