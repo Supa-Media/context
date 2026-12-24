@@ -64,8 +64,9 @@ export function inlineImages(state: EditorState, frontEnd = 0): InlineImages[] {
       embeds: images.map((image) => {
         const after = line.text[image.to];
         let from = image.from;
-        // The space before it goes too where it would be left doubled or trailing.
-        if (after === undefined || after === " ") while (from > 0 && line.text[from - 1] === " ") from -= 1;
+        // The space before it goes too where it would be left doubled or trailing. Only the one: a second is one
+        // somebody just typed after the words, and hiding it would put the caret, and the next letter, past the picture.
+        if ((after === undefined || after === " ") && line.text[from - 1] === " ") from -= 1;
         // Never the space a list marker or a quote mark needs to stay one.
         if (/^[\s>]*(?:[-*+]|\d+[.)]|>)?(?:\s+\[[ xX]\])?$/.test(line.text.slice(0, from))) from = image.from;
         return { from: line.from + from, to: line.from + image.to };

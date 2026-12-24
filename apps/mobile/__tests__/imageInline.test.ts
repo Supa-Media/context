@@ -92,6 +92,11 @@ describe("in the editor", () => {
     view.destroy();
   });
 
+  test("a space typed after the words stays on screen, before the picture", () => {
+    const [{ embeds }] = inlineImages(stateFor("Home:  ![[a.png]]"));
+    expect(embeds[0].from).toBe("Home: ".length);
+  });
+
   test("Backspace after the picture removes the whole embed and nothing else", () => {
     const view = mount(doc, false, doc.indexOf("\n"));
     deleteCharBackward(view);
