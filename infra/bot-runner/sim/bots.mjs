@@ -43,6 +43,7 @@ function session(world, host, kind, say, modelName) {
       for (const key of Object.keys(usage)) usage[key] += spent[key];
       world.spend(kind, { tokens: weigh(spent), model: modelName, usage: spent, attempt });
       say({ type: "assistant", message: { id: `m${turns}`, usage: spent, content: [{ type: "tool_use", id: `t${turns}`, name: kind === "wake" ? "mcp__context__fetch" : "work", input: {} }] } });
+      say({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `t${turns}`, content: "done" }] } });
     },
     end(result, extra = {}) {
       say({ type: "result", subtype: "success", is_error: false, num_turns: turns, result, usage, ...extra });
