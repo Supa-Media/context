@@ -346,10 +346,10 @@ export function OrganizationChart({
             </View>
           ))}
       {view === "org" && rows.length === 0 && (
-        <EmptyState headline={query ? "No matching positions" : "No positions yet"} />
+        <EmptyState icon={query ? "search" : "people"} headline={query ? "No matching positions" : "No positions yet"} />
       )}
       {view === "areas" && filteredAreas.length === 0 && (
-        <EmptyState headline={query ? "No matching areas" : "No areas yet"} />
+        <EmptyState icon={query ? "search" : "people"} headline={query ? "No matching areas" : "No areas yet"} />
       )}
     </View>
   );
