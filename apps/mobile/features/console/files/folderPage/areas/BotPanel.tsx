@@ -307,13 +307,14 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         </View>
       )}
       {loginId && editsCaps && run?.managed ? <GoogleApproval key={loginId} loginId={loginId} bot={bot.slug} request={run.managed} /> : null}
-      <View style={styles.full}>
+      <View style={[styles.full, page && styles.flush]}>
         <BotDetails
           face={<OwnerFace face={faceOf(bot.name)} size={72} />}
           name={page ? null : bot.name}
           seat={seats.length > 0 ? seats.map((seat) => seat.title).join(", ") : source !== undefined && beyond === null ? "" : kind}
           sign={signOf(card, settings, bot.mine, managed ? live : null)}
-          bot={view}
+          // Drawn once its positions are read, so nothing moves down under a finger. `/mail` waits the same way.
+          bot={source !== undefined && beyond === null ? undefined : view}
           file={null}
           onFile={(file) => open(file.path)}
           onHelper={openHelper ?? openMail}
@@ -375,6 +376,8 @@ const makeStyles = (colors: Colors) =>
     barEnd: { justifyContent: "flex-end" },
     // Every place this panel sits in pads its sides; its rows carry their own, so a pressed one reaches the edges.
     full: { marginHorizontal: -space.x4 },
+    // On its own page the rows line up with the title above them.
+    flush: { marginHorizontal: -space.x5 },
     inset: { gap: space.x2, paddingHorizontal: space.x5 },
     seats: { minHeight: 0 },
     strong: { color: colors.text },

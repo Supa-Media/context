@@ -111,7 +111,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
           ["environment", "Environment", environmentWords(environment)],
           ["workspace", "Workspace", workspaceWords(workspace, fresh.fresh !== "no")],
           ["batch", "Mail batch", batchWords(run)],
-          ["box", "Box", <BoxLine key="box" run={run} compact={compact} scaling={boxScaling} />],
+          ["box", "Box", <BoxLine key="box" run={run} scaling={boxScaling} />],
           ["helpers", "Helper limit", String(run.helperLimit)],
         ] as [RowId, string, React.ReactNode][])
       : []),
@@ -130,7 +130,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
         // The box is read-only for everyone: it follows the card's helper_limit, edited on the Helper limit row.
         if (readOnly || id === "box") {
           return (
-            <View key={id} style={[styles.row, compact && styles.touchRow]} testID={`bot-run-row-${id}`}>
+            <View key={id} style={[styles.row, compact && styles.touchRow, id === "box" && styles.boxRow]} testID={`bot-run-row-${id}`}>
               <Text variant="tree" style={styles.label}>{label}</Text>
               {typeof value === "string" ? <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</Text> : value}
             </View>
@@ -182,9 +182,9 @@ const NBSP = "\u00a0";
 /**
  * The box a run starts on and what it costs (SUPA-241; projects/bot-box-scaling/ui-spec.md): size, memory, vCPU, the
  * cost per running hour and the helper count, from the table and flag the runner reads. One Text, so a screen reader
- * reads the badge and the cost as one string; on a narrow screen each item takes its own line.
+ * reads the badge and the cost as one string; each item takes its own line, as the panel is too narrow for them all on one.
  */
-function BoxLine({ run, compact, scaling }: { run: RunSettings; compact: boolean; scaling: boolean }) {
+function BoxLine({ run, scaling }: { run: RunSettings; scaling: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const box = boxFor(run.helperLimit, scaling);
   const [size, ...rest] = boxParts(box, run.helperLimit);
@@ -194,8 +194,8 @@ function BoxLine({ run, compact, scaling }: { run: RunSettings; compact: boolean
       {size}
       {larger ? " · " : null}
       {larger ? <Text variant="tree" style={styles.badge} testID="bot-run-box-larger">Larger than default</Text> : null}
-      {/* No-break spaces inside each item, so a wrapped line breaks only between items, never "10 / helpers". */}
-      {rest.map((part) => (compact ? "\n" : " · ") + part.replace(/ /g, NBSP)).join("")}
+      {/* No-break spaces inside each item, so a line never breaks as "10 / helpers". */}
+      {rest.map((part) => "\n" + part.replace(/ /g, NBSP)).join("")}
     </Text>
   );
 }
@@ -318,6 +318,8 @@ const makeStyles = (colors: Colors) =>
     linked: { maxWidth: "80%" },
     editor: { gap: space.x3, paddingTop: space.x1, paddingBottom: space.x3, paddingHorizontal: space.x2, marginHorizontal: -space.x2, marginBottom: space.x1, backgroundColor: colors.chipFill, borderBottomLeftRadius: radii.sm, borderBottomRightRadius: radii.sm },
     problem: { color: colors.critText },
-    box: { maxWidth: "70%" },
+    box: { maxWidth: "80%" },
+    // Its label sits on the first of its lines.
+    boxRow: { alignItems: "flex-start", paddingVertical: space.x1 },
     badge: { color: colors.text, fontWeight: "600" },
   });

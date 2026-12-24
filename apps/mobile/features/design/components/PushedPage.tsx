@@ -38,7 +38,7 @@ export function PushedPage({ children, onBack, testID }: { children: ReactNode; 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         enabled={Platform.OS !== "web"}
-        style={[styles.page, { backgroundColor: colors.ground, paddingTop: insets.top, paddingBottom: insets.bottom }, viewport]}
+        style={[styles.page, { backgroundColor: colors.noteSheet, paddingTop: insets.top, paddingBottom: insets.bottom }, viewport]}
       >
         {children}
       </KeyboardAvoidingView>

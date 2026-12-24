@@ -280,8 +280,8 @@ export function BotsPage(props: BotsPageProps) {
       bot: chatBot, me, path, exists: helperNotes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
       ...(helper === undefined ? {} : { helper }),
       ...(workspaceId === undefined ? {} : { workspaceId }), ...(lookups === undefined ? {} : { lookups }),
-      // Beside a bot's own page no list row closes the thread, so it keeps its way back there too.
-      ...(onPanel === undefined || listOnly !== undefined ? { onBack: back } : {}),
+      // No row closes a helper's thread, so it keeps its way back to its bot beside the page too.
+      ...(onPanel === undefined || helper !== undefined ? { onBack: back } : {}),
       onOpenPanel: () => {
         setSelected(slug);
         if (onPanel === undefined && helper === undefined) setFromChat(slug);
