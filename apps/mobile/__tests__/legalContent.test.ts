@@ -270,7 +270,7 @@ describe("the privacy policy describes Tex in texts and group chats", () => {
 describe("the privacy policy describes alerts on an iPhone", () => {
   test("names who carries them, everything they are given, and how to stop them", () => {
     const text = privacyContent.sections.flatMap((section) => section.body).find((body) => body.startsWith("If you turn on alerts for new messages")) ?? "";
-    for (const said of ["through Expo to Apple", "that address, the sender's name, a short fixed line", "and a random id", "never send them what the message says", "Alerts are off until you turn them on", "signing out removes the address"]) {
+    for (const said of ["the app gives Expo your phone's Apple alert address", "the sender's name or @handle", "and a random id to Expo, which passes the alert to Apple", "never send them what the message says", "Alerts are off until you turn them on", "or signing out, deletes the address", "we delete it within 30 days", "a one-way code made from the address"]) {
       expect(text).toContain(said);
     }
     expect(privacyContent.sections.find((section) => section.title === "Sharing")?.body.join("\n")).toContain("Expo and Apple (alerts on your iPhone)");
