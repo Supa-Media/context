@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { MailPorts } from "../ports";
 import { waitingId, waitingThread, withOutgoing } from "./outgoing";
 import { NOT_SENT, type MailState, type MailStore } from "./store";
+import { OFFLINE_AND_FULL } from "./words";
 import type { Outgoing, Sent } from "./types";
 
 const NONE: readonly Outgoing[] = [];
@@ -71,7 +72,7 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
     } catch {
       // The device would not keep it, so it goes the way that waits, unless something before it in its thread has not gone.
       const behind = outbox.get().some((each) => each.thread === mail.thread && mail.thread !== null && each.problem === null && each.landed === undefined);
-      return offline || behind ? { ok: false, problem: NOT_SENT } : now();
+      return offline || behind ? { ok: false, problem: offline ? OFFLINE_AND_FULL : NOT_SENT } : now();
     }
   };
   return {

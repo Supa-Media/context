@@ -20,7 +20,7 @@ import { waitingOnDevice } from "../../features/offline/cache";
 import { endSession } from "../../features/offline/epoch";
 import { forgetLocalCopies } from "../../features/offline/forget";
 import { isOwnTyping } from "../../features/offline/keys";
-import { dropMail, keepMail, onMailOutbox, retryMail, sendWaitingMail, SETTLE_MS, waitingMail, type MailSender } from "../../features/offline/mailOutbox";
+import { BUSY_SETTLE_MS, dropMail, keepMail, onMailOutbox, retryMail, sendWaitingMail, SETTLE_MS, waitingMail, type MailSender } from "../../features/offline/mailOutbox";
 import { openMailStore } from "../../features/offline/mailStore";
 import { memoryStore } from "../../features/offline/memory";
 import { MAIL_ACT_TIMEOUT_MS } from "../../features/console/mailPage/useMailNotes";
@@ -236,6 +236,27 @@ describe("on a device that is full", () => {
     expect(await under.keys()).toEqual([]);
     expect((await waitingMail(W, ME, store))[0]!.tried).not.toBeNull();
   });
+  test("the page is told that only this tab holds it, also once a kept one no longer fits, and when it was refused", async () => {
+    const { at: disk, store } = device();
+    const at = server();
+    disk.full = false;
+    await keepMail(W, ME, reply("one"), store);
+    expect((await waitingMail(W, ME, store))[0]!.tabOnly).toBeUndefined();
+    disk.full = true;
+    at.lose("before");
+    const heard = jest.fn();
+    const off = onMailOutbox(heard);
+    await sendWaitingMail(() => at, { store, now });
+    off();
+    expect(heard).toHaveBeenCalledTimes(1);
+    const [mail] = await waitingMail(W, ME, store);
+    expect(mail!.tabOnly).toBe(true);
+    expect(await store.get((await store.keys())[0]!)).not.toContain("tabOnly");
+    clock += SETTLE_MS;
+    at.send.mockResolvedValueOnce({ ok: false, problem: "No." });
+    await sendWaitingMail(() => at, { store, now });
+    expect(await waitingMail(W, ME, store)).toMatchObject([{ problem: "No.", tabOnly: true }]);
+  });
   test("a sign-out drops it, and it is counted before one", async () => {
     const { store } = device();
     await keepMail(W, ME, reply("one"), store);
@@ -249,6 +270,18 @@ test("a send is not looked for, or sent again, while it may still be waited for"
   // Replies were saved in up to 31 seconds on 2026-12-24.
   expect(MAIL_ACT_TIMEOUT_MS).toBeGreaterThan(31_000);
   expect(SETTLE_MS).toBeGreaterThanOrEqual(MAIL_ACT_TIMEOUT_MS);
+});
+
+test("one the server answered it was too busy for is looked for sooner than one with no answer", async () => {
+  const store = memoryStore();
+  const at = server();
+  await keepMail(W, ME, reply("one"), store);
+  at.send.mockResolvedValueOnce({ ok: false, problem: "Busy.", lost: true, answered: true });
+  expect(await sendWaitingMail(() => at, { store, now })).toBe(true);
+  clock += BUSY_SETTLE_MS;
+  expect(await sendWaitingMail(() => at, { store, now })).toBe(false);
+  expect(at.send).toHaveBeenCalledTimes(2);
+  expect(at.has).toHaveLength(1);
 });
 
 describe("finding one that may have gone", () => {
@@ -307,6 +340,8 @@ describe("what the page draws", () => {
     const row = refused.threads[ask.chat!]!.open.rows!.find((each) => each.thread === ask.thread)!;
     expect(threadLine(row, ME, {}, false).words).toBe("Didn’t send");
     expect(refused.chats.inbox.rows!.find((each) => each.chat === ask.chat)!.refused).toBe(true);
+    const tab = withOutgoing(had, [{ ...mine, tabOnly: true }], ME, sides).mail[ask.thread!]!.rows!;
+    expect(tab[tab.length - 1]!.unsent).toMatchObject({ tabOnly: true });
     // What the store holds is untouched.
     expect(had.asks.sections!.you).toContain(ask);
   });

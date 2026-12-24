@@ -108,7 +108,7 @@ export interface MessageRow {
   read_at?: string | null;
   /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
   /** `group`: it was to start a group, which can be changed before it is sent again. */
-  unsent?: { id: string; problem: string | null; group?: true };
+  unsent?: { id: string; problem: string | null; /** Closing this tab loses it. */ tabOnly?: true; group?: true };
 }
 /** Who a chat is with, where it is named outside the list of chats: as that list's own row has it. */
 export interface ChatSides {
@@ -317,6 +317,8 @@ export interface Outgoing {
   topic: string;
   text: string;
   problem: string | null;
+  /** Only this tab holds it, because the device is full. */
+  tabOnly?: true;
   /** Where it went. */
   landed?: { thread: string; chat: string };
 }

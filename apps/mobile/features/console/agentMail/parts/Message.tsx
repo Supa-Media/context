@@ -85,7 +85,7 @@ export function Message({
         <View style={[styles.bubble, app !== null && styles.forMe]}>{words}</View>
         {message.unsent !== undefined && message.unsent.problem !== null ? (
           <View style={styles.refused}>
-            <Text role="alert" style={[styles.warn, small]}>{refusedWords(message.unsent.problem)}</Text>
+            <Text role="alert" style={[styles.warn, small]}>{refusedWords(message.unsent.problem, message.unsent.tabOnly)}</Text>
             <View style={styles.again}>
               <TextLink label="Try again" onPress={() => onUnsent(message.unsent!.id, "retry")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-retry" />
               {message.unsent.group === true ? <TextLink label="Change the group" onPress={() => onUnsent(message.unsent!.id, "group")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-group" /> : null}
@@ -93,7 +93,7 @@ export function Message({
             </View>
           </View>
         ) : message.unsent !== undefined ? (
-          <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-unsent">{unsentWords(offline)}</Text>
+          <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-unsent">{unsentWords(offline, message.unsent.tabOnly)}</Text>
         ) : app !== null ? null : <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-sent">{read ?? (sentNow === null ? at : `Sent just now to ${sentNow}`)}</Text>}
       </View>
     );

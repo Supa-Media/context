@@ -30,7 +30,9 @@ press may wait for one where the page could have asked before:
   box until the server answered. A send, a close or any other act is waited for up to 60 seconds, not a read's eight,
   since an act given up on still happens: that day replies were saved in 12 to 31 seconds and the page said "That didn't
   send". What is lost is looked for after 60 seconds (`SETTLE_MS`), never sooner than it is waited for, or a slow one
-  would be sent twice;
+  would be sent twice, and after 15 where the server answered that it was busy. A message only the tab holds says "Keep
+  this tab open until it goes", and a send with no answer that nothing kept says it can't tell if it went, never that it
+  didn't;
 - what the top eight chats open on is asked for by the early start as soon as the list names them, and by the page as its
   list lands, in one read and not in line behind anything: a press often comes within half a second of the list. Asks'
   threads are asked for as Asks lands. Timing this needs a browser that speaks HTTP/2, as people's do: the headless shell

@@ -1,7 +1,7 @@
 /** What Agent Mail says and in what order (`agentMail/data/words.ts`). */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { answeredAt, closedWords, doneGroup, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords } from "../../features/console/agentMail/data/words";
+import { answeredAt, closedWords, doneGroup, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -139,4 +139,10 @@ describe("a person's name", () => {
 test("a refused message gives the reason once, and only that it didn't go where there was none", () => {
   expect(refusedWords("They aren't in this conversation any more.")).toBe("Didn’t send. They aren't in this conversation any more.");
   expect(refusedWords(NOT_SENT)).toBe("Didn’t send.");
+  expect(refusedWords(NOT_SENT, true)).toBe("Didn’t send. Keep this tab open until it goes.");
+});
+test("one only this tab holds says to keep the tab open, whether or not there is a network", () => {
+  expect(unsentWords(false)).toBe("Sending");
+  expect(unsentWords(false, true)).toBe("Sending. Keep this tab open until it goes.");
+  expect(unsentWords(true, true)).toBe("Waiting to send. Keep this tab open until it goes.");
 });

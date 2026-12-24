@@ -8,6 +8,7 @@
  *  - drop `pollInstead` from `not_served` and "not served" fails.
  */
 
+import { MAY_HAVE_SENT } from "../../features/console/agentMail/data/words";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { MailStore, POLL_MS } from "../../features/console/agentMail/data/store";
 import type { ChatsPage } from "../../features/console/agentMail/data/types";
@@ -269,7 +270,7 @@ describe("answering", () => {
   test("a send that fails says so", async () => {
     const { store, mail } = await opened();
     mail.api.reply = async () => Promise.reject(new Error("down"));
-    expect(await store.reply(FIRST, "Larch.")).toEqual({ ok: false, problem: "Couldn’t send. Try again in a moment." });
+    expect(await store.reply(FIRST, "Larch.")).toEqual({ ok: false, problem: MAY_HAVE_SENT });
   });
   test("a closed thread moves under the fold, and a reply opens it again", async () => {
     const { store } = await opened();
