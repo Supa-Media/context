@@ -97,17 +97,23 @@ them.
 A picture is a copy of somebody's notes outside the store they live in, so:
 
 - **The page has to say yes, and says no by default.** `lastLook.ts` allows a
-  saved note or a folder with nothing over it. An encrypted note, unsaved typing,
+  saved note with nothing over it and no words in a text box. A folder's page is
+  a no: it can hold a note open at its side, an area's mail and text boxes no
+  save covers. An encrypted note, unsaved typing,
   mail, chats, the vault and anything in the right panel are never pictured, nor
   is a kind of page nobody has added. `lastLook.test.ts` has a row for each.
 - The app asks on both sides of the snapshot and keeps it only if the page gave
   the same answer twice, so a screen that changed in between is not kept.
-- The first no deletes the picture. So does forgetting a workspace, and so does
+- It exists only while somebody is away from the window. Coming back deletes it,
+  and a launch deletes it as it reads it, so a crash cannot leave an old one to
+  be shown. A write that was cut short is deleted with it.
+- The first no deletes the picture, in the background too. So does forgetting a workspace, and so does
   nobody being signed in, however that came about: the root layout says so for a
   sign-out, a switch of account and a session ended elsewhere alike. One that is
   being taken at that moment is not written. Nobody is shown the last person's.
 - One picture, in the offline notes' own folder, which only this Mac account can
-  open.
+  open. If the offline store does not open, the page has no way to delete a
+  picture, so none is kept.
   Unlike them it is left out of backups, because a backup would keep it after it
   was deleted here. If it cannot be left out it is not kept. No log names it.
 

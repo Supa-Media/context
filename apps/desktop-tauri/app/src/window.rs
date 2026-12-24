@@ -197,6 +197,8 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
             api.prevent_close();
             hide(&closing);
         }
+        // What is on the screen now is about to change.
+        WindowEvent::Focused(true) => picture::forget(&closing.data_dir),
         // Somebody turned to something else. That is also how closing looks.
         WindowEvent::Focused(false) if closing.page.console_is_up() => {
             tauri::async_runtime::spawn(picture::keep(closing.clone()));

@@ -4,7 +4,9 @@
 //! shows a picture of what it last had on it. The picture is a copy of
 //! somebody's notes, so it is taken only while the page says it may be
 //! (`apps/mobile/features/console/lastLook`), it is readable by this account
-//! alone, and it is deleted the first time the page says no.
+//! alone, and it is there only while somebody is away from the window: it is
+//! deleted when they come back, when a launch has read it, and when the page
+//! says no.
 
 use std::fs;
 use std::io::{self, Write};
@@ -35,14 +37,15 @@ const ASK_EVERY: Duration = Duration::from_millis(40);
 const COVER_AT_MOST: Duration = Duration::from_secs(4);
 
 /// Answers the page's mark, which changes each time it says yes, or nothing.
-/// Anything laid over the page is a no, and so is anything its address
-/// asks for besides a note.
+/// Anything laid over the page is a no, and so are words in a text box, which
+/// no save covers, and anything its address asks for besides a note.
 const MAY_KEEP: &str = r#"(() => {
   const mark = document.documentElement.getAttribute("data-last-look");
   const plain = location.pathname.startsWith("/console")
     && [...new URLSearchParams(location.search).keys()].every((name) => name === "note");
   const over = document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"]');
-  return mark && plain && !over ? mark : "";
+  const typed = [...document.querySelectorAll("input,textarea")].some((box) => box.value && !["checkbox", "radio", "hidden"].includes(box.type));
+  return mark && plain && !over && !typed ? mark : "";
 })()"#;
 
 /// Whether the page has drawn, or has gone somewhere the picture is not of.
@@ -67,10 +70,15 @@ fn file(data_dir: &Path) -> PathBuf {
     folder(data_dir).join(FILE)
 }
 
+/// One being written. A kill or a full disk can leave it behind.
+fn half(data_dir: &Path) -> PathBuf {
+    folder(data_dir).join(format!("{FILE}.part"))
+}
+
 /// One file, so the picture and its size are never from two launches.
 fn write(data_dir: &Path, picture: &Picture) -> io::Result<()> {
     let head = json!({ "width": picture.width, "height": picture.height, "dark": picture.dark });
-    let half = folder(data_dir).join(format!("{FILE}.part"));
+    let half = half(data_dir);
     let _ = fs::remove_file(&half);
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -106,6 +114,15 @@ pub fn forget(data_dir: &Path) {
     let mut times = FORGOTTEN.lock().unwrap();
     *times += 1;
     let _ = fs::remove_file(file(data_dir));
+    let _ = fs::remove_file(half(data_dir));
+}
+
+/// Reads the picture and deletes it, so a launch that ends badly cannot leave
+/// it for the one after.
+fn take_once(data_dir: &Path) -> Option<Picture> {
+    let picture = read(data_dir);
+    forget(data_dir);
+    picture
 }
 
 fn write_unless_forgotten(data_dir: &Path, picture: &Picture, asked_at: u64) -> bool {
@@ -121,15 +138,14 @@ fn allowed(before: &str, after: &str) -> bool {
 
 /// The picture this launch starts on, if there is one to show.
 pub fn last(shell: &Shell) -> Option<Picture> {
-    if !ON {
-        // One from a build that had it on is not left behind.
-        forget(&shell.data_dir);
-        return None;
-    }
-    if shell.flags.link.is_some() {
-        return None;
-    }
-    read(&shell.data_dir)
+    // Also when it will not be shown: one from a build that had it on is not left behind.
+    let picture = take_once(&shell.data_dir);
+    picture.filter(|_| may_keep_any(shell) && shell.flags.link.is_none())
+}
+
+/// Without the notes' store the page cannot have a picture deleted, so none is kept.
+fn may_keep_any(shell: &Shell) -> bool {
+    ON && shell.services().offline.is_some()
 }
 
 /// Lays the picture over the page. On the main thread, as the window is made.
@@ -172,7 +188,7 @@ async fn ask(window: &WebviewWindow, question: &str) -> String {
 
 /// Keeps what the window shows now, or deletes what was kept if it may not be.
 pub async fn keep(shell: Arc<Shell>) {
-    if !ON {
+    if !may_keep_any(&shell) {
         return;
     }
     let Some(window) = window::get(&shell) else {
@@ -258,6 +274,24 @@ mod tests {
         }
         forget(&folder);
         assert_eq!(read(&folder), None);
+        assert_eq!(fs::read_dir(super::folder(&folder)).unwrap().count(), 0);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_launch_reads_it_once() {
+        let folder = folder("once");
+        write(&folder, &picture()).unwrap();
+        assert_eq!(take_once(&folder), Some(picture()));
+        assert_eq!(take_once(&folder), None);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn one_half_written_is_forgotten_too() {
+        let folder = folder("half");
+        fs::write(half(&folder), "x").unwrap();
+        forget(&folder);
         assert_eq!(fs::read_dir(super::folder(&folder)).unwrap().count(), 0);
         fs::remove_dir_all(folder).unwrap();
     }
