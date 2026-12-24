@@ -11,7 +11,7 @@ import {
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { indexByName, linkAnchor, looseName, parseLinks, resolveLink, styleOf } from "@context/shared/src/links";
 
-import { absentPath } from "./absentPath";
+import { aboveTop, absentPath } from "./absentPath";
 import { webUrl } from "./webUrl";
 import { tagUnder } from "./tagUnder";
 import { linkHoldGesture, type HeldLink } from "./linkHold";
@@ -248,19 +248,19 @@ export function noteLinksIn(
  * opened nothing when clicked: the owner's `[[Eve]]`, 2026-10-11. This is the
  * list `noteLinks` dims, with the tooltip saying why, so what looks followable
  * and what is followable are one set again. An embed is not words and is left
- * to `imageBlock`.
+ * to `imageBlock`. With `climbs`, a path above the top of the workspace too.
  */
 export function unresolvedNoteLinksIn(
   text: string,
-  context: { path: string | null; paths?: readonly string[] },
+  context: { path: string | null; paths?: readonly string[]; climbs?: boolean },
 ): { from: number; to: number; name: string }[] {
   if (context.path === null) return [];
   const byName = indexByName(context.paths ?? []);
   const out: { from: number; to: number; name: string }[] = [];
   for (const link of parseLinks(text)) {
-    if (link.kind !== "wiki") continue;
     const name = link.target.trim().split("#")[0]!;
-    if (name === "" || styleOf(name) !== "bare") continue;
+    const climbs = context.climbs === true && aboveTop(name, context.path);
+    if (!climbs && (link.kind !== "wiki" || name === "" || styleOf(name) !== "bare")) continue;
     if (resolveLink(link, context.path, byName) !== null) continue;
     const span = widen(text, link);
     if (text[span.from] === "!") continue;
@@ -328,7 +328,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   const linksOf = (text: string): { open: NoteLinkSpan[]; missing: { from: number; to: number; name: string; target: string }[] } => {
     const { paths, whole } = ref.current;
     const open: NoteLinkSpan[] = [];
-    const missing = unresolvedNoteLinksIn(text, ref.current).map((span) => ({ ...span, target: span.name }));
+    const missing = unresolvedNoteLinksIn(text, { ...ref.current, climbs: canMake() }).map((span) => ({ ...span, target: span.name }));
     for (const span of noteLinksIn(text, ref.current)) {
       // Rooted, so a note at the top of the workspace is not read as a bare name.
       if (canMake() && whole === true && text[span.from] !== "!" && absentPath(span.path, paths ?? [])) {
@@ -412,11 +412,13 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         hint.className = "cm-note-link-hint";
         hint.textContent = !noteUxOn()
           ? "No note has this name, or more than one does"
-          : missing.target === missing.name && tied(missing.name)
-            ? "Two notes have this name"
-            : canMake()
-              ? "No note yet. Click to create it"
-              : "No note has this name";
+          : aboveTop(missing.target, ref.current.path ?? "")
+            ? "This link goes above the top of this workspace"
+            : missing.target === missing.name && tied(missing.name)
+              ? "Two notes have this name"
+              : canMake()
+                ? "No note yet. Click to create it"
+                : "No note has this name";
         dom.append(name, hint);
         return { dom };
       },
