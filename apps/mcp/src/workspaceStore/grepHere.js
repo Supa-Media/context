@@ -33,7 +33,7 @@ import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
 import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/grep.js";
 import { FILE_SHAPES } from "./rows.js";
-import { limitWorkspaceGrep } from "./grepConcurrency.js";
+import { GREP_BUSY, limitWorkspaceGrep } from "./grepConcurrency.js";
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
@@ -44,6 +44,8 @@ export const GREP_SLICE_BYTES = 256 * 1024;
 export const GREP_LIST_ROWS = 500;
 /** Rows judged for this reader (`canSee`, every rule) before a turn (SUPA-213, 2026-12-17: ~60 ms for 3,000 at once). */
 export const GREP_JUDGE_ROWS = 250;
+/** A grep over more files than this takes its turn (`grepConcurrency.js`) before it lists or reads any of them. */
+export const GREP_ALONE_ROWS = 250;
 /** Matching lines one answer carries at most. */
 export const GREP_OBJECT_LINES_MAX = 500;
 
@@ -67,28 +69,22 @@ function textOf(store, row, texNotes) {
 }
 
 /**
- * Every live file row under `prefix`, read from the path index `GREP_LIST_ROWS` at a time with a turn between pages.
- * A page that ends inside a run of rows at one path is cut before that path, so the next page reads the whole run.
- * A store whose `filesUnder` takes no limit answers everything at once, and that is taken whole.
+ * Every live file row under `prefix`, `GREP_LIST_ROWS` at a time with a turn between pages, each page handed to `take`
+ * and let go, so a grep never holds the whole tree. A page that ends inside a run of rows at one path is cut before
+ * that path, so the next page reads the whole run. A store whose `filesUnder` takes no limit answers everything at
+ * once, and that is taken whole.
  */
-async function filesUnderInTurns(rows, prefix, yieldTo) {
-  const out = [];
+async function filesUnderInTurns(rows, prefix, yieldTo, take) {
   let after = null;
   for (;;) {
     const page = rows.filesUnder(prefix, after, GREP_LIST_ROWS, FILE_SHAPES.LISTED);
-    if (page.length !== GREP_LIST_ROWS) {
-      out.push(...page);
-      return out;
-    }
+    if (page.length !== GREP_LIST_ROWS) return await take(page);
     const lastPath = page[page.length - 1].path;
     let keep = page.length;
     while (keep > 0 && page[keep - 1].path === lastPath) keep -= 1;
     // A whole page at one path, or a page that did not move on: take it as it is and stop.
-    if (keep === 0 || (after !== null && lastPath <= after)) {
-      out.push(...page);
-      return out;
-    }
-    out.push(...page.slice(0, keep));
+    if (keep === 0 || (after !== null && lastPath <= after)) return await take(page);
+    await take(page.slice(0, keep));
     after = page[keep - 1].path;
     await yieldTo();
   }
@@ -116,35 +112,47 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, conc
   if (matcher.error) return { served: true, error: matcher.error };
 
   try {
-    const { rules, overrides } = judge.parsed;
-    const prefix = folder === "" ? "" : `${folder}/`;
-    // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does (`manifestPage`).
-    const under = await filesUnderInTurns(store.rows, prefix, yieldTo);
-    if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null };
-    const askedArchive = isArchived(`${folder}/x`);
-    const candidates = [];
-    for (let at = 0; at < under.length; at += GREP_JUDGE_ROWS) {
-      if (at > 0) await yieldTo();
-      for (const row of under.slice(at, at + GREP_JUDGE_ROWS)) {
-        if (isNotePath(row.path) && (askedArchive || !isArchived(row.path)) && (glob === null || glob(row.path)) && judge.sees(row)) candidates.push(row);
-      }
-    }
-    candidates.sort((a, b) => compareKeys(a.path, b.path));
-    const total = candidates.length;
-    const start = cursor === null ? 0 : candidates.findIndex((row) => compareKeys(row.path, cursor) > 0);
-    const rest = start === -1 ? [] : candidates.slice(start);
-
-    if (total > 250) {
-      const queued = await limitWorkspaceGrep(store, concurrencyEnabled, () => readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo));
-      return { ...queued.value, queueWaitMs: queued.queueWaitMs };
-    }
-    return { ...await readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo), queueWaitMs: 0 };
+    const asked = { folder, prefix: folder === "" ? "" : `${folder}/`, glob, cursor, limit, matcher, yieldTo };
+    // Asked before anything is listed: a grep that waited used to hold the whole tree while it did, and enough of them
+    // at once ran the object out of memory (2026-12-24). One narrowed by `files` finds out how many it reads first.
+    const wide = glob === null && store.rows.filesUnder(asked.prefix, null, GREP_ALONE_ROWS + 1, FILE_SHAPES.LISTED).length > GREP_ALONE_ROWS;
+    const inTurn = async (run) => {
+      const queued = await limitWorkspaceGrep(store, concurrencyEnabled, run);
+      return queued.full === true ? { served: true, error: GREP_BUSY } : { ...queued.value, queueWaitMs: queued.queueWaitMs };
+    };
+    if (wide) return await inTurn(async () => await readCandidates(store, await candidatesOf(store, judge, asked), asked));
+    const candidates = await candidatesOf(store, judge, asked);
+    if (candidates !== null && candidates.length > GREP_ALONE_ROWS) return await inTurn(() => readCandidates(store, candidates, asked));
+    return { ...(await readCandidates(store, candidates, asked)), queueWaitMs: 0 };
   } finally {
     matcher.release();
   }
 }
 
-async function readCandidates(store, rest, total, before, limit, matcher, yieldTo) {
+/** The notes one grep reads, in path order, or null for a folder this reader may not see. */
+async function candidatesOf(store, judge, { folder, prefix, glob, yieldTo }) {
+  const { rules, overrides } = judge.parsed;
+  const askedArchive = isArchived(`${folder}/x`);
+  const candidates = [];
+  // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does (`manifestPage`).
+  await filesUnderInTurns(store.rows, prefix, yieldTo, async (page) => {
+    for (let at = 0; at < page.length; at += GREP_JUDGE_ROWS) {
+      await yieldTo();
+      for (const row of page.slice(at, at + GREP_JUDGE_ROWS)) {
+        if (isNotePath(row.path) && (askedArchive || !isArchived(row.path)) && (glob === null || glob(row.path)) && judge.sees(row)) candidates.push(row);
+      }
+    }
+  });
+  if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return null;
+  return candidates.sort((a, b) => compareKeys(a.path, b.path));
+}
+
+async function readCandidates(store, candidates, { cursor, limit, matcher, yieldTo }) {
+    if (candidates === null) return { served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null };
+    const total = candidates.length;
+    const start = cursor === null ? 0 : candidates.findIndex((row) => compareKeys(row.path, cursor) > 0);
+    const rest = start === -1 ? [] : candidates.slice(start);
+    const before = total - rest.length;
     let texHeld = null;
     const texNotes = () => (texHeld ??= texObjects(store.sql, { tables: TEX_TABLES }));
     const notes = [];
