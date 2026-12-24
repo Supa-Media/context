@@ -316,6 +316,7 @@ test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
 test/trashKeepsAccess.test.mjs
+test/trashOwnName.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
@@ -385,6 +386,7 @@ test/objectProjectIds.test.mjs
 test/projectIndex.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
+test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
 test/lifecycleOnCreate.test.mjs

@@ -46,6 +46,8 @@ import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
 import { stampProjectIdAfterSave } from "../projects/projectIds.js";
+import { closePlanningAfterAppSave } from "../projects/planningClose.js";
+import { callToolForSession } from "../tools/session.js";
 import { stampPositionNumberAfterSave } from "../projects/positionNumbering.js";
 import { memoGate, memoWho } from "../mail/memo.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
@@ -220,6 +222,8 @@ export async function handleNoteWrite(request, store, session) {
   // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
   stampProjectIdAfterSave(store, path, result, storedText, { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) });
   stampPositionNumberAfterSave(store, path, result, storedText, { workspaceSlug: session.workspaceSlug });
+  // Its planning step closes itself once its note has the facts and typing has paused (`projects/planningClose.js`).
+  if (result.text !== storedText) closePlanningAfterAppSave(store, session, path, result.text, callToolForSession);
   return written(path, result.etag, result.text);
 }
 
@@ -263,5 +267,6 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
   await announceWriteToPresence(store, { path, content: text, etag: put.etag, actor: await presenceActor(store.actor) });
   stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null, { scope: session.scope, rules, overrides, tier: visibility });
   stampPositionNumberAfterSave(store, path, { text, etag: put.etag }, null, { workspaceSlug: session.workspaceSlug });
+  closePlanningAfterAppSave(store, session, path, text, callToolForSession);
   return written(path, put.etag, text);
 }
