@@ -27,7 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A check of one signed build does not stop the check of another.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.signed_run }}
   cancel-in-progress: true
 
 jobs:
@@ -143,10 +144,16 @@ jobs:
   # The very app somebody installs, and the released one timed on the same machine:
   # two runners differ by more than the two apps do.
   signed:
-    name: The signed Rust app
+    name: The signed Rust app (${{ matrix.arch }})
     if: github.event_name == 'workflow_dispatch' && inputs.signed_run
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-latest }
+          - { arch: x64, os: macos-15-intel }
     permissions:
       contents: read
       actions: read
@@ -164,7 +171,7 @@ jobs:
         with:
           run-id: ${{ inputs.signed_run }}
           github-token: ${{ github.token }}
-          pattern: context-rust-*-arm64
+          pattern: context-rust-*-${{ matrix.arch }}
           merge-multiple: true
           path: ${{ runner.temp }}/signed
       - name: Install it and ask macOS about it
@@ -195,5 +202,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: verify-signed
+          name: verify-signed-${{ matrix.arch }}
           path: ${{ runner.temp }}/*.json
