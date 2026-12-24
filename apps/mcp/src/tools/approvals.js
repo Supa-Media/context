@@ -212,7 +212,7 @@ export const ALREADY_ASKED =
  * from, is armed afresh, so the ask line the person reads and the record their
  * yes releases are the same record. Returns the record the ask is about.
  */
-export async function rearmForText(store, { key, record }, texting, now = Date.now(), chat = null, shown = null) {
+export async function rearmForText(store, { key, etag, record }, texting, now = Date.now(), chat = null, shown = null) {
   const fresh = typeof shown === "string" && shown !== "" && shown !== record.shown_text;
   if (!texting || (!fresh && record.texting === true && (record.texting_until ?? record.expires_at) > now && chatOfAsk(record) === chat)) return record;
   // A card's payment ask keeps its own ten minutes: a texted yes never reaches an older one (`vault/pay.js`).
@@ -222,7 +222,9 @@ export async function rearmForText(store, { key, record }, texting, now = Date.n
   // A payment ask raised for the app and now sent by text is the text's from here on, never answered in both places.
   const armed = { ...record, ...(short ? { asked_by_text: true } : {}), texting: true, texting_until: short ? record.expires_at : now + TEXTING_TTL_MS, armed_at: now, chat_key: chat, ...(typeof shown === "string" && shown !== "" ? { shown_text: shown } : {}) };
   armed.expires_at = Math.max(record.expires_at ?? 0, armed.texting_until);
-  await store.put(key, JSON.stringify(armed));
+  // Only over the version that was read, as `disarmRecords` writes; one that has changed since is not armed.
+  const put = await store.put(key, JSON.stringify(armed), etag ? { onlyIf: { etagMatches: etag } } : undefined);
+  if (put === null) throw new Error("an ask is no longer waiting");
   return armed;
 }
 
@@ -285,7 +287,7 @@ const TEXTS_CLIENTS = new Set(["Tex", "Texts (iMessage)"]);
  * hidden from the app and its yes refused, so nothing could answer it.
  */
 export function askedByText(record) {
-  if (record?.asked_by_text === true) return true;
+  if (record?.asked_by_text === true || (record?.kind === "vault_pay" && record.texting === true)) return true;
   return TEXTS_CLIENTS.has(record?.actor?.client) && record?.kind !== "vault_use" && record?.kind !== "vault_pay";
 }
 

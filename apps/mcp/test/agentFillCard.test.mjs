@@ -395,6 +395,54 @@ test("a payment first asked in the app and then sent by text leaves the app", as
   assert.deepEqual((await app(store, "GET")).body.approvals, []);
 });
 
+/** `store` with deletes that honour a condition, as the real ones do and the shared memory store doesn't. */
+function withConditionalDeletes(store) {
+  const remove = store.delete.bind(store);
+  store.delete = async (key, options) => {
+    const expected = options?.onlyIf?.etagMatches;
+    if (expected !== undefined && (await store.get(key))?.etag !== expected) return null;
+    return await remove(key);
+  };
+  return store;
+}
+
+for (const action of ["approve", "deny"]) {
+  test(`a payment answered in the app while it is being sent by text stays answered (${action})`, async () => {
+    const { store, id } = await vaultWith();
+    withConditionalDeletes(store);
+    store.actor = { ...TEX };
+    const call = (asks) => fillCardTool(fakeComputer({ url: "https://shop.example/checkout" }), store, { asks }).call({ entry: id, ...PAY });
+    await call(null);
+    store.actor = { ...TEX };
+    const asks = { asked: [] };
+    await call(asks);
+    const askId = asks.asked[0].id;
+    const put = store.put.bind(store);
+    let answered = null;
+    store.put = async (key, value, options) => {
+      if (answered === null && key.startsWith(PENDING_PREFIX)) {
+        answered = {};
+        answered = await app(store, "POST", { id: askId, action });
+        store.actor = { ...TEX };
+      }
+      return await put(key, value, options);
+    };
+    await assert.rejects(armForText(store, { userId: TEX.userId, ids: [askId] }));
+    assert.equal(answered.body.status ?? (answered.body.ok ? "approved" : null), action === "approve" ? "approved" : "denied", JSON.stringify(answered));
+    assert.equal(pending(store).length, 0, "nothing is left waiting");
+  });
+}
+
+test("a payment record armed for text is the text's, whatever else it says", async () => {
+  const { store, id } = await vaultWith();
+  store.actor = { ...TEX };
+  await fillCardTool(fakeComputer({ url: "https://shop.example/checkout" }), store, { asks: null }).call({ entry: id, ...PAY });
+  const [{ key }] = (await store.list({ prefix: PENDING_PREFIX })).objects;
+  const record = JSON.parse(await (await store.get(key)).text());
+  await store.put(key, JSON.stringify({ ...record, texting: true }));
+  assert.deepEqual((await app(store, "GET")).body.approvals, []);
+});
+
 test("Tex is told no text approves a card saved elsewhere, nothing is paid, and where to approve it", async () => {
   const { pay } = await cardElsewhere();
   const said = (await pay()).result.content[0].text;
