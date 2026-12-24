@@ -44,6 +44,30 @@ describe("what the row says", () => {
     lost.permission.mockRejectedValue(new Error("no answer"));
     expect(await readAlerts(lost, answers({ saved: true }))).toBe("checking");
   });
+  test("what the iPhone kept couldn't be read: not Off, and nothing is asked", async () => {
+    const unread = phone(true);
+    unread.kept.mockRejectedValue(new Error("storage"));
+    const ask = answers({ saved: true });
+    expect(await readAlerts(unread, ask)).toBe("checking");
+    expect(ask).not.toHaveBeenCalled();
+  });
+  test("read while a Turn on is under way, it waits for the end of it", async () => {
+    const mine = phone(true, true, true, null);
+    let save = () => {};
+    const ask = jest.fn(async (body: Record<string, string>): Promise<PhonesAnswer> => {
+      if ("save" in body) await new Promise<void>((resolve) => (save = resolve));
+      return { status: 200, body: { saved: true } };
+    });
+    const turning = turnOnAlerts(mine, ask);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const said = jest.fn();
+    const reading = readAlerts(mine, ask).then((state) => (said(state), state));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(said).not.toHaveBeenCalled();
+    save();
+    expect(await turning).toBe("on");
+    expect(await reading).toBe("on");
+  });
   test("where alerts were never turned on, no address is made and nobody is asked", async () => {
     for (const kept of [null, { address: ADDRESS, left: true as const }]) {
       const never = phone(true, true, true, kept);
@@ -130,6 +154,12 @@ describe("a phone that changes hands", () => {
     const never = phone(true, true, true, null);
     await leaveThisPhone(never);
     expect(await never.kept()).toBeNull();
+  });
+  test("it goes quiet again even when what was kept can't be read", async () => {
+    const mine = phone(true);
+    mine.kept.mockRejectedValue(new Error("storage"));
+    await leaveThisPhone(mine);
+    expect(mine.quiet).toHaveBeenCalledTimes(2);
   });
   test("a save still on its way at sign-out is quieted after it lands", async () => {
     const mine = phone(true);

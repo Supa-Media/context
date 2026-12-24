@@ -12,6 +12,8 @@
  * - **An address is a secret.** Whoever has one can send to that phone, so no answer, listing or log line carries it.
  * - **An address that is over is deleted, not skipped.** The copy kept for Apple's answer (`phones_sent`) goes with its
  *   phone, and the object's alarm clears a phone whose time is up (`clear`), so neither waits for another alert.
+ * - **What names this person elsewhere is listed here.** Each phone's one-way code (`phoneIndex.js`) outlives the phone,
+ *   so this object keeps the codes it was ever named by, and the account's deletion takes each one back.
  *
  * Also here: the random id an alert carries instead of a link, and the thread it opens. An alert's payload passes
  * through Expo and Apple, and a link would show them the note's path.
@@ -46,6 +48,9 @@ export const RECEIPT_KEPT_MS = 24 * 60 * 60 * 1000;
 /** How long an alert still opens its thread. */
 export const ALERT_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 const ADDRESS = /^Expo(?:nent)?PushToken\[[A-Za-z0-9_-]{8,128}\]$/;
+/** In place of a sign-in once the account is deleted: every one of them is over. No sign-in's id can be this. */
+const EVERYONE = "*";
+const CODE = /^[0-9a-f]{64}$/;
 const PLATFORMS = Object.freeze(["ios"]);
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const NOTE_ID = /^[A-Za-z0-9-]{1,128}$/;
@@ -57,6 +62,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS phones_ended (sign_in TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS phones_alerts (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, told_at INTEGER, count INTEGER NOT NULL DEFAULT 0, UNIQUE (workspace_id, note_id, thread))`,
   `CREATE TABLE IF NOT EXISTS phones_sent (ticket TEXT PRIMARY KEY, address TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS phones_codes (code TEXT PRIMARY KEY)`,
   `CREATE INDEX IF NOT EXISTS phones_sent_at ON phones_sent (at)`,
   `CREATE INDEX IF NOT EXISTS phones_ended_at ON phones_ended (at)`,
   `CREATE INDEX IF NOT EXISTS phones_alerts_at ON phones_alerts (at)`,
@@ -81,7 +87,7 @@ export function personPhones(sql, person) {
     const connection = person.connectionByToken(tokenHash);
     if (connection === null || connection.status !== "active" || !(connection.expiresAt > now)) return null;
     if (connection.clientId !== CONSOLE_CLIENT_ID || typeof connection.signIn !== "string" || !(connection.signInEnds > now)) return null;
-    return all(sql.exec(`SELECT 1 FROM phones_ended WHERE sign_in = ?`, connection.signIn)).length > 0 ? null : { id: connection.signIn, ends: connection.signInEnds };
+    return all(sql.exec(`SELECT 1 FROM phones_ended WHERE sign_in IN (?, ?)`, connection.signIn, EVERYONE)).length > 0 ? null : { id: connection.signIn, ends: connection.signInEnds };
   }
 
   /** After any phone goes: what was kept of its address goes too. */
@@ -129,7 +135,9 @@ export function personPhones(sql, person) {
 
     /** A sign-in ended, or with `all` the account did: its phones go. */
     signedOut({ signIn, all: everyone = false }, now = Date.now()) {
+      const end = (which) => void sql.exec(`INSERT INTO phones_ended (sign_in, at) VALUES (?, ?) ON CONFLICT(sign_in) DO UPDATE SET at = excluded.at`, which, now);
       if (everyone === true) {
+        end(EVERYONE);
         sql.exec(`DELETE FROM phones`);
         forgetGone();
         sql.exec(`DELETE FROM phones_alerts`);
@@ -137,11 +145,16 @@ export function personPhones(sql, person) {
       }
       if (typeof signIn !== "string" || !ID.test(signIn)) refuse("a sign-out names its sign-in");
       sql.exec(`DELETE FROM phones_ended WHERE at < ?`, now - ENDED_KEPT_MS);
-      sql.exec(`INSERT INTO phones_ended (sign_in, at) VALUES (?, ?) ON CONFLICT(sign_in) DO UPDATE SET at = excluded.at`, signIn, now);
+      end(signIn);
       sql.exec(`DELETE FROM phones WHERE sign_in = ?`, signIn); // full-scan-ok: at most MAX_PHONES (10) rows
       forgetGone();
       return { removed: true };
     },
+
+    /** The one-way codes that may name this person. Listed before one does, and until it no longer can. */
+    keepCode: (code) => (typeof code === "string" && CODE.test(code) ? void sql.exec(`INSERT INTO phones_codes (code) VALUES (?) ON CONFLICT(code) DO NOTHING`, code) : refuse("not a phone's code")),
+    codes: () => all(sql.exec(`SELECT code FROM phones_codes`)).map((row) => row.code), // full-scan-ok: one row per phone this person has used
+    forgetCode: (code) => void sql.exec(`DELETE FROM phones_codes WHERE code = ?`, code),
 
     /** Expo took an alert for a phone: the ticket Apple's answer comes under. Not kept for a phone that went meanwhile. */
     sent: (ticket, address, now = Date.now()) =>

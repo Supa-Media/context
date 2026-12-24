@@ -29,6 +29,7 @@ export interface Phone {
   request(): Promise<Permission>;
   /** The address alerts are sent to. A secret: whoever has it can send to this phone, so it is never logged. */
   address(): Promise<string>;
+  /** Fails when it couldn't be read, which is never the same as nothing kept. */
   kept(): Promise<Kept | null>;
   keep(kept: Kept | null): Promise<void>;
   /** Shows nothing more here, and stops Expo's library giving the address out again when the app opens. */
@@ -72,8 +73,16 @@ function said(answer: PhonesAnswer, field: "saved" | "removed"): boolean | null 
   return typeof value === "boolean" ? value : null;
 }
 
-/** What is true now. `checking` where it couldn't be learned: ask again, and claim nothing meanwhile. */
+/**
+ * What is true now, once any change under way has ended: a Turn on still running is not Off to a page opened meanwhile.
+ * `checking` where it couldn't be learned: ask again, and claim nothing.
+ */
 export async function readAlerts(phone: Phone, ask: AskPhones): Promise<RowState> {
+  for (let seen: unknown = null; seen !== last; ) await (seen = last);
+  return await read(phone, ask);
+}
+
+async function read(phone: Phone, ask: AskPhones): Promise<RowState> {
   try {
     const { allowed, canAskAgain } = await within(phone.permission());
     if (!allowed) return canAskAgain ? "off" : "blocked";
@@ -121,7 +130,7 @@ export const turnOffAlerts = (phone: Phone, ask: AskPhones): Promise<RowState> =
 /** The app opened on a phone that gets alerts: saved again, because one not opened for 30 days stops getting them. */
 export const keepAlerts = (phone: Phone, ask: AskPhones): Promise<void> =>
   inTurn(async () => {
-    if ((await readAlerts(phone, ask)) === "on") await save(phone, ask);
+    if ((await read(phone, ask)) === "on") await save(phone, ask);
   });
 
 /**
@@ -131,9 +140,12 @@ export const keepAlerts = (phone: Phone, ask: AskPhones): Promise<void> =>
 export async function leaveThisPhone(phone: Phone): Promise<void> {
   await phone.quiet();
   await inTurn(async () => {
-    const kept = await phone.kept();
-    if (kept !== null) await phone.keep({ ...kept, left: true });
-    await phone.quiet();
+    try {
+      const kept = await phone.kept();
+      if (kept !== null) await phone.keep({ ...kept, left: true });
+    } finally {
+      await phone.quiet();
+    }
   }).catch(() => {});
 }
 

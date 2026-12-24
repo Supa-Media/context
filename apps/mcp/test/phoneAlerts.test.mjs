@@ -24,6 +24,11 @@
  *                       drop either refusal log, or the retry → "a refusal is logged"
  *   phoneAlertWatch.js  drop the catch around `judged`, or its end → "one message that can't be judged"
  *                       drop `LATE_MS`                     → "a message that waited an hour"
+ *   phoneSend.js        drop `forgetPerson`, or `keepCode`   → "deleting the account"
+ *                       forget a code before it is cleared  → "a code that couldn't be deleted"
+ *                       set a code outside `inTurn`         → "a save on its way when the account is deleted"
+ *   phoneIndex.js       clear whoever it names              → "deleting the account"
+ *   personPhones.js     drop `EVERYONE` from `signInOf`     → "a save on its way when the account is deleted"
  *   commentTags.js      drop the `alert` call, or `writers`   → "a real comment"
  */
 import test from "node:test";
@@ -37,6 +42,7 @@ try {
   skip = "node:sqlite is not in this Node";
 }
 const { DIRECT, NOW, hash, iso, noteOf, phone, world } = skip ? {} : await import("./phoneAlertsWorld.mjs");
+const { phoneIndexClient } = skip ? {} : await import("../src/workspaceStore/phoneIndex.js");
 const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
 const line = (from, to, text, { kind, minute = 0 } = {}) => `- ${iso(NOW + minute * 1000)} ${from} to ${to}${kind ? ` [${kind}]` : ""}: ${text}`;
 const SECRET = "the budget is purple";
@@ -482,6 +488,73 @@ test("turning off, signing out, handing over and deleting the account each delet
     await end(w);
     assert.deepEqual(keptOf(w, "ada"), [], name);
   }
+});
+
+/** The one-way codes that name a person, by phone, and those their own object still lists. */
+const namedBy = async (w, name) => await phoneIndexClient(w.env).get(phone(name));
+const listed = (w, who) => w.personStore(who).person.phones.codes();
+
+test("deleting the account deletes each phone's one-way code that still names it, and no other", { skip }, async (t) => {
+  const w = await world(t, { flags: ["ada", "bo"] });
+  await w.withPhone("ada", "kept", "a1");
+  await w.withPhone("ada", "taken", "a2");
+  // Alerts are off for cy, who only signs in on a phone ada left.
+  await w.signIn("cy", { seed: "c1", session: "s_cy" });
+  await w.client("ws_cy").access.phones.remove({ tokenHash: hash("c1"), address: phone("left") });
+  await w.withPhone("bo", "taken");
+  // Turned off and signed out, the code stays, so the phone still can't get the last person's alerts.
+  await w.client("ws_ada").access.phones.remove({ tokenHash: hash("a1"), address: phone("kept") });
+  await w.client("ws_ada").access.phones.signedOut({ signIn: "s_kept" });
+  assert.deepEqual([await namedBy(w, "kept"), await namedBy(w, "taken"), await namedBy(w, "left")], ["ws_ada", "ws_bo", "ws_cy"]);
+  await w.client("ws_ada").access.phones.signedOut({ all: true });
+  assert.deepEqual([await namedBy(w, "kept"), await namedBy(w, "taken"), await namedBy(w, "left")], [null, "ws_bo", "ws_cy"]);
+  assert.deepEqual(listed(w, "ada"), []);
+  await w.client("ws_cy").access.phones.signedOut({ all: true });
+  assert.equal(await namedBy(w, "left"), null);
+});
+
+test("a code that couldn't be deleted fails the call and stays listed, so the next try deletes it", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("ada", "one", "a1");
+  await w.withPhone("ada", "two", "a2");
+  const index = w.personStore("ada").phoneIndex;
+  const { clear } = index;
+  let calls = 0;
+  index.clear = async (...args) => {
+    calls += 1;
+    if (calls === 2) throw new Error("unavailable");
+    return await clear(...args);
+  };
+  await assert.rejects(w.client("ws_ada").access.phones.signedOut({ all: true }));
+  assert.equal(listed(w, "ada").length, 1);
+  await w.client("ws_ada").access.phones.signedOut({ all: true });
+  assert.deepEqual([await namedBy(w, "one"), await namedBy(w, "two"), listed(w, "ada")], [null, null, []]);
+});
+
+test("a save on its way when the account is deleted brings no code or address back", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("ada");
+  const index = w.personStore("ada").phoneIndex;
+  const { set } = index;
+  let land = () => {};
+  let started = () => {};
+  const onItsWay = new Promise((resolve) => (started = resolve));
+  index.set = async (...args) => {
+    started();
+    await new Promise((resolve) => (land = resolve));
+    return await set(...args);
+  };
+  const saving = w.save("ada", "late", "a1");
+  await onItsWay;
+  const deleting = w.client("ws_ada").access.phones.signedOut({ all: true });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  land();
+  assert.deepEqual(await saving, { saved: false });
+  await deleting;
+  index.set = set;
+  // Its token may live a little longer; the account is over all the same.
+  assert.deepEqual(await w.save("ada", "after", "a1"), { saved: false });
+  assert.deepEqual([await namedBy(w, "late"), await namedBy(w, "after"), listed(w, "ada"), keptOf(w, "ada")], [null, null, [], []]);
 });
 
 test("signed out while an alert is on its way: Expo's answer brings no copy back", { skip }, async (t) => {

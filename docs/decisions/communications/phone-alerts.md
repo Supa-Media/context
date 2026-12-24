@@ -16,7 +16,8 @@ person.
   sign-in is over ends it as signing out does; an old renewal token used again is refused too, but keeps the sign-in.
 - **A sign-out the server never heard is settled on the phone** (`phoneAlerts.ts` `leaveThisPhone`, `freeThisPhone`).
   With nobody signed in, the iPhone gives up its Apple address and stops Expo's library registering it again at the next
-  start. It remembers the address it was turned on with, and the next person to sign in there, alerts on or off for
+  start: the app hands the iPhone the setting as text, because the library's own call for it passes a null the iPhone
+  refuses. It remembers the address it was turned on with, and the next person to sign in there, alerts on or off for
   them, has the gateway take the phone, which ends the last person's alerts.
 - **An address is made only by Turn on.** Until then the app asks neither Expo nor the gateway about this phone, and the
   row says Off. While alerts are on, Expo's library may give Expo the address again when the app opens; Turn off and
@@ -25,6 +26,10 @@ person.
   phone went, and is kept a day at most. A phone nobody ends (signed out with no connection, the app deleted) is deleted
   by the object's own alarm when its sign-in runs out or after 30 days unopened. The privacy policy promises both. What
   stays is the index object's one-way hash of the address, which can't be sent to.
+- **That one-way code goes with the account.** The person's object lists every code it was ever named by, alerts on or
+  off, before the index names it. Deleting the account deletes each code that still names it and leaves a phone somebody
+  else has since taken. One that fails stays listed and the deletion is tried again. A save still on its way is waited
+  for, and none is taken after.
 - **A phone handed to somebody else** keeps its address, and the first person may never have signed out. One small index
   object per address says whose it is now, and it is asked before each alert. A phone the last person
   left goes to whoever signs in there next, whether or not they turn alerts on. The first person's own row goes at
@@ -47,7 +52,7 @@ person.
 - **A message that can't be judged holds back no other**, and is given up on after four tries. One that has waited an
   hour is no longer news and is never sent, so turning alerts back on releases no backlog.
 - **On the phone** (`apps/mobile/features/notifications/alerts/`): the Settings row says On only when the iPhone allows
-  alerts and the gateway keeps this phone for whoever is signed in, and says nothing until it knows. A Turn off that
+  alerts and the gateway keeps this phone for whoever is signed in, and says nothing until it knows: what the iPhone kept couldn't be read, or a change is still under way. A Turn off that
   fails keeps its button, because alerts are still coming. A tap opens `/alert/<id>`, under the sign-in gate, which is
   replaced by the thread, or after ten seconds by a page with Try again. No banner shows for the mail thread on screen. With a person's flag off, the row is the one
   before.
@@ -56,4 +61,4 @@ Production deploys Convex before the gateway, so for some minutes a sign-out ask
 Its tokens end at once all the same; forgetting the phone is tried again until the new gateway is out.
 
 `apps/mcp/test/phoneAlerts.test.mjs`, `phonesRoute.test.mjs`, `apps/convex/__tests__/consoleSignOut.test.ts` and, for the
-phone, `apps/mobile/__tests__/phoneAlerts.test.ts`, `alertsRow.test.ts` and `alertTaps.test.ts` hold it.
+phone, `apps/mobile/__tests__/phoneAlerts.test.ts`, `thisPhone.test.ts`, `alertsRow.test.ts` and `alertTaps.test.ts` hold it.

@@ -31,6 +31,8 @@ jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { 
 jest.mock("../features/offline/store", () => ({
   openStore: () => ({ get: async (key: string) => mockStore.get(key) ?? null, set: async (key: string, value: string) => void mockStore.set(key, value), remove: async (key: string) => void mockStore.delete(key) }),
 }));
+jest.mock("@react-native-async-storage/async-storage", () => ({ __esModule: true, default: { getItem: async (key: string) => mockStore.get(key) ?? null } }));
+jest.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => null }));
 jest.mock("../features/flags/useFlag", () => ({ useFlagWhereConnected: () => mockFlag }));
 jest.mock("../features/notifications/alerts/useAskPhones", () => ({ useAskPhones: () => mockAsk }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

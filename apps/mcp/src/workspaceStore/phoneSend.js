@@ -11,6 +11,7 @@
  */
 
 import { AccessRowRefused } from "./access.js";
+import { phoneCode } from "./phoneIndex.js";
 
 const SEND_URL = "https://exp.host/--/api/v2/push/send";
 const RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
@@ -148,6 +149,34 @@ export async function servePhones(store, op, fields, now, ops) {
   return answer;
 }
 
+/** One change to what names this person at a time, so one still on its way never lands after the account's deletion. */
+function inTurn(store, work) {
+  const mine = (store.phoneTurn ?? Promise.resolve()).then(work, work);
+  store.phoneTurn = mine.catch(() => {});
+  return mine;
+}
+
+/** The phone is this person's now, unless their sign-in ended meanwhile. */
+async function takePhone(store, { tokenHash, address, personalWorkspaceId }, now) {
+  const code = await phoneCode(address);
+  await inTurn(store, async () => {
+    if (!store.person.phones.signedIn(tokenHash, now)) return;
+    store.person.phones.keepCode(code);
+    await store.phoneIndex.set(code, personalWorkspaceId);
+  });
+}
+
+/** The account is deleted: every code that still names it goes. One that fails stays listed, and the call is made again. */
+async function forgetPerson(store, { personalWorkspaceId }) {
+  const { phones } = store.person;
+  await inTurn(store, async () => {
+    for (const code of phones.codes()) {
+      await store.phoneIndex.clear(code, personalWorkspaceId);
+      phones.forgetCode(code);
+    }
+  });
+}
+
 async function answerPhones(store, op, fields, now, ops) {
   const { phones } = store.person;
   if (op === ops.SAVE) {
@@ -155,18 +184,22 @@ async function answerPhones(store, op, fields, now, ops) {
     // Checked as an address before it names an object.
     phones.state(fields, now);
     if (typeof store.phoneIndex?.set !== "function") throw new AccessRowRefused("alerts are not set up here");
-    await store.phoneIndex.set(fields.address, fields.personalWorkspaceId);
+    await takePhone(store, fields, now);
     return phones.save(fields, now);
   }
   if (op === ops.REMOVE || op === ops.STATE) {
     const answer = op === ops.REMOVE ? phones.remove(fields, now) : phones.state(fields, now);
     // Whoever is signed in on a phone has it, alerts on or not: the last person's sign-out may never have reached us, and
     // taking the phone is what ends their alerts there.
-    if (answer.saved !== true && phones.signedIn(fields.tokenHash, now)) await store.phoneIndex?.set(fields.address, fields.personalWorkspaceId);
+    if (answer.saved !== true && phones.signedIn(fields.tokenHash, now) && store.phoneIndex) await takePhone(store, fields, now);
     return answer;
   }
   if (op === ops.OPEN) return phones.open(fields, now);
-  if (op === ops.SIGNED_OUT) return phones.signedOut(fields, now);
+  if (op === ops.SIGNED_OUT) {
+    const answer = phones.signedOut(fields, now);
+    if (fields.all === true) await forgetPerson(store, fields);
+    return answer;
+  }
   if (op === ops.ALERT) return store.phoneSender ? await store.phoneSender.alert(fields, now) : { sent: 0, retry: false };
   return null;
 }
