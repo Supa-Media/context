@@ -864,7 +864,7 @@ CONTEXT_BATCH_READS = "on"
 # `fill_dates` backfills them from version history. On in previews so it can be tried; off in staging and production
 # until it is turned on for @supa first (`on`, or a list of workspace names).
 CONTEXT_NOTE_DATES = "on"
-CONTEXT_PAGE_CONVERSION = "on" # As in staging.
+CONTEXT_PAGE_CONVERSION = "on"
 # Forms A3: rows landing in a form's answer sheet wake its handlers (`workspaceStore/formRows.js`), as in production.
 CONTEXT_FORMS_WAKE = "on"
 # Forms cut B2: an owner's or editor's agent may turn the website on for one form (`notes/siteOn.js`), as in production.
