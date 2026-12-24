@@ -7,7 +7,7 @@ export function textsToolDefinitions() {
       name: "search_texts",
       title: "Search texts",
       description:
-        "Search the person's own texts (iMessage and SMS), read on their Mac while it is online, or in the backup it made. Give words to find, " +
+        "Search the person's own texts (iMessage and SMS), on their Mac while it is online, else in its backup. Give words to find, " +
         "who it was with (a name, a number or a group's name), a date to look from, or any of them. Newest first; each result names " +
         `its conversation's texts:<id> to read around it. ${QUOTATION}`,
       inputSchema: {
