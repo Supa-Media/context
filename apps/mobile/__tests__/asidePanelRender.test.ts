@@ -406,6 +406,20 @@ describe("what a running meeting shows", () => {
     expect(String(note!.args[1])).toMatch(/^- \[\d+:\d\d\] ops goes async$/);
   });
 
+  // SUPA-344: the field has no outline of its own, so its box says where the caret is (`design/fieldEdge.ts`).
+  test("the composer's box changes its edge while the field has the caret", () => {
+    mockLive = recording();
+    const panel = mount();
+    panel.press("aside-tab-meetings");
+    const field = panel.find("aside-meeting-note-field")!;
+    const edge = () => getComputedStyle(field.parentElement!).borderTopColor;
+    const rest = edge();
+    act(() => field.focus());
+    expect(edge()).not.toBe(rest);
+    act(() => field.blur());
+    expect(edge()).toBe(rest);
+  });
+
   test("an empty composer offers no add, and writes nothing", () => {
     mockLive = recording();
     const panel = mount();
