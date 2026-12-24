@@ -22,6 +22,11 @@ mod script;
 mod sender;
 mod state;
 
+use context_mac_link::{AskError, Ops};
+use serde::Serialize;
+use serde_json::Value;
+use std::sync::Arc;
+
 pub use request::{Refused, Request};
 pub use script::{Messages, Osascript, ScriptError, Service};
 pub use sender::{Answer, Checked, MessagesSend, Person, SentRow, State, Texts, Timing};
@@ -35,3 +40,49 @@ pub const SEND_OP: &str = "texts.send";
 /// The System Settings pane where control of Messages is granted.
 pub const AUTOMATION_SETTINGS: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation";
+
+/// Offers both ops on this Mac's line to its workspace. A refusal crosses as its code alone.
+pub fn offer<T: Texts, M: Messages>(ops: Ops, send: Arc<MessagesSend<T, M>>) -> Ops {
+    let check = send.clone();
+    ops.on(CHECK_OP, move |args| {
+        let check = check.clone();
+        async move { answer(check.check(args).await) }
+    })
+    .on(SEND_OP, move |args| {
+        let send = send.clone();
+        async move { answer(send.send(args).await) }
+    })
+}
+
+fn answer(given: Result<impl Serialize, Refused>) -> Result<Value, AskError> {
+    let given = given.map_err(|refused| AskError::new(refused.code()))?;
+    // Not `unavailable`: a text that went must never be told as one that did not.
+    serde_json::to_value(given).map_err(|_| AskError::new("unreadable"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The words `apps/mcp/src/tools/sendText.js` reads.
+    #[test]
+    fn says_it_in_the_gateways_words() {
+        for (given, said) in [
+            (Answer::Delivered, "delivered"),
+            (Answer::Sent, "sent"),
+            (Answer::Unconfirmed, "unconfirmed"),
+        ] {
+            assert_eq!(answer(Ok(given)), Ok(json!(said)));
+        }
+        let ada = Checked {
+            name: Some("Ada".into()),
+            service: Service::Sms,
+        };
+        assert_eq!(answer(Ok(ada)), Ok(json!({ "name": "Ada", "service": "SMS" })));
+        assert_eq!(
+            answer(Err::<Answer, _>(Refused::NotDelivered)),
+            Err(AskError::new("not_delivered"))
+        );
+    }
+}

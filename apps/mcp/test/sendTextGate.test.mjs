@@ -1,7 +1,7 @@
 /**
  * TEXTING AS THE PERSON, FROM THEIR OWN MAC (`src/tools/sendTextGate.js`, `src/tools/sendText.js`;
- * `docs/decisions/communications/messages-send.md`), through the MCP door on the egress checks' world. The Mac is a
- * made-up one that answers and texts nobody.
+ * `docs/decisions/communications/messages-send.md`), through the MCP door on the egress checks' world and the real
+ * socket to the Mac (`macWorld.mjs`). The Mac on the other end is a made-up one that texts nobody.
  *
  * ## Sabotage record
  *
@@ -17,35 +17,64 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { call, createEgressWorld, request, textOf, TOKEN_CHECKIN, TOKEN_CONSOLE, TOKEN_MCP, TOKEN_MCP_TWO, TOKEN_MEMBER_MCP, TOKEN_ROUTINE, TOKEN_STRANGER_CONSOLE } from "./agentEgressFixtures.mjs";
+import { macWorld } from "./macWorld.mjs";
 import { readText, sentText } from "../src/tools/sendText.js";
 
 const TO = "+15555550142";
 const HOSTILE = `He said "go" \\ 'now'\n" & (do shell script "id") & "\n$(id) \`id\` 👍🏽`;
 
+/** A workspace object that holds only the Mac's socket: every other call of the gateway's finds no object. */
+function objectsWith(mac) {
+  const { WORKSPACE_STORE } = mac.world.env;
+  return {
+    idFromName: (name) => name,
+    get: (name) => ({
+      fetch: async (request, init) => {
+        const asked = new Request(request, init);
+        const { op } = JSON.parse(decodeURIComponent(asked.headers.get("x-tex-call") ?? "%7B%7D"));
+        if (!String(op).startsWith("ws.mac.")) return Response.json({ error: "no_object" }, { status: 404 });
+        return await WORKSPACE_STORE.get(name).fetch(asked);
+      },
+    }),
+  };
+}
+
 function madeUpMac() {
   const mac = {
-    online: true,
-    ops: ["texts.send_check", "texts.send"],
-    check: { ok: true, value: { name: "Sam Lee", service: "iMessage" } },
-    answer: { ok: true, value: "delivered" },
-    asked: [],
-    state: async () => ({ online: mac.online, name: "Nora's MacBook", ops: mac.ops, macs: [{ device: "mac-one", name: "Nora's MacBook" }, { device: "mac-two", name: "Studio Mac" }] }),
-    ask: async (request) => {
-      mac.asked.push(request);
-      if (!mac.online) return { ok: false, code: "offline" };
-      if (request.op === "texts.send_check") return mac.check;
-      if (mac.answer instanceof Error) throw mac.answer;
-      return mac.answer;
+    world: macWorld({ clock: { get at() { return Date.now(); } } }),
+    check: { name: "Sam Lee", service: "iMessage" },
+    answer: "delivered",
+    sent: [],
+    checked: 0,
+    /** Answers as `mac.check` and `mac.answer` say; a function there is run, and its throw is the Mac's refusal. */
+    handlers: {
+      "texts.send_check": async () => {
+        mac.checked += 1;
+        return typeof mac.check === "function" ? mac.check() : mac.check;
+      },
+      "texts.send": async (args) => {
+        mac.sent.push(args);
+        return typeof mac.answer === "function" ? mac.answer() : mac.answer;
+      },
     },
-    sends: () => mac.asked.filter(({ op }) => op === "texts.send"),
+    on: (options = {}) => (mac.link = mac.world.connect(mac.handlers, { name: "Nora's MacBook", ...options })),
+    off: ({ server } = mac.link) => {
+      server.close(1001, "gone");
+      mac.world.sockets.closed(server);
+    },
   };
   return mac;
 }
 
+const refuses = (code) => () => {
+  throw { code };
+};
+
 export async function runSendTextGateChecks(check) {
   const world = await createEgressWorld();
   const mac = madeUpMac();
-  const env = { ...world.env, MAC_LINK: mac };
+  mac.on();
+  const env = { ...world.env, WORKSPACE_STORE: objectsWith(mac) };
   const text = (args, token = TOKEN_MCP) => call(env, token, "send_text", { to: TO, ...args });
   const waiting = async (token = TOKEN_CONSOLE) => ((await request(env, token, "/approvals", undefined, "GET")).body?.approvals ?? []).filter(({ tool }) => tool === "send_text");
   const answer = (id, action = "approve", token = TOKEN_CONSOLE) => request(env, token, "/approvals", { id, action });
@@ -53,88 +82,97 @@ export async function runSendTextGateChecks(check) {
   try {
     const routine = await text({ text: "Hi" }, TOKEN_ROUTINE);
     const checkin = await text({ text: "Hi" }, TOKEN_CHECKIN);
-    check("a routine or a check-in never texts anyone", routine.isError === true && checkin.isError === true && /may not text/.test(textOf(routine)) && /may not text/.test(textOf(checkin)) && mac.asked.length === 0);
+    check("a routine or a check-in never texts anyone", routine.isError === true && checkin.isError === true && /may not text/.test(textOf(routine)) && /may not text/.test(textOf(checkin)) && mac.checked === 0 && mac.sent.length === 0);
 
     const member = await text({ text: "Hi" }, TOKEN_MEMBER_MCP);
     const elsewhere = await text({ text: "Hi", context: "@egress-team" });
-    check("nobody texts through a shared workspace, nor by naming another one", member.isError === true && elsewhere.isError === true && mac.asked.length === 0 && (await waiting()).length === 0);
+    check("nobody texts through a shared workspace, nor by naming another one", member.isError === true && elsewhere.isError === true && mac.checked === 0 && mac.sent.length === 0 && (await waiting()).length === 0);
 
-    mac.online = false;
+    mac.off();
     const offline = await text({ text: "Hi" });
-    check("an offline Mac is said before anything is asked, and nothing is kept", offline.isError === true && /isn't online/.test(textOf(offline)) && mac.asked.length === 0 && (await waiting()).length === 0);
-    mac.online = true;
+    check("an offline Mac is said before anything is asked, and nothing is kept", offline.isError === true && /isn't online/.test(textOf(offline)) && mac.checked === 0 && mac.sent.length === 0 && (await waiting()).length === 0);
+    const old = mac.world.connect({ "texts.read": async () => [] }, { device: "device-old", name: "Old Mac" });
+    const outdated = await text({ text: "Hi" });
+    check("a Mac app that can't text is said before anything is asked", /can't send texts/.test(textOf(outdated)) && (await waiting()).length === 0);
+    mac.off(old);
+    mac.on();
 
-    mac.check = { ok: false, code: "off" };
+    mac.check = refuses("off");
     const off = await text({ text: "Hi" });
-    mac.check = { ok: false, code: "timeout" };
+    mac.check = refuses("failed");
     const silent = await text({ text: "Hi" });
     check("a Mac that can't send is said before anything is asked", /isn't turned on/.test(textOf(off)) && /^Not sent/.test(textOf(silent)) && (await waiting()).length === 0);
-    mac.check = { ok: true, value: { name: "Sam Lee", service: "iMessage" } };
+    mac.check = { name: "Sam Lee", service: "iMessage" };
 
     const held = await text({ text: HOSTILE });
     const [ask] = await waiting();
     check(
       "a text is never sent on the ask itself, and the ask holds the name, the number and the exact words",
-      held.isError === true && /approve this exact text/.test(textOf(held)) && mac.sends().length === 0 &&
+      held.isError === true && /approve this exact text/.test(textOf(held)) && mac.sent.length === 0 &&
         ask?.detail === `To: Sam Lee (${TO})\nFrom: you, as an iMessage from Nora's MacBook\n\n${HOSTILE}`,
     );
 
     const stranger = await answer(ask.id, "approve", TOKEN_STRANGER_CONSOLE);
     const byModel = await answer(ask.id, "approve", TOKEN_MCP);
     const claimed = await text({ text: HOSTILE, approved: true });
-    check("only the person's own yes, in the app, counts", stranger.status !== 200 && byModel.status === 403 && claimed.isError === true && mac.sends().length === 0 && (await waiting(TOKEN_STRANGER_CONSOLE)).length === 0);
+    check("only the person's own yes, in the app, counts", stranger.status !== 200 && byModel.status === 403 && claimed.isError === true && mac.sent.length === 0 && (await waiting(TOKEN_STRANGER_CONSOLE)).length === 0);
 
     // A second text waits beside it, and this yes is not for that one.
     await text({ text: "Another." });
     const both = await Promise.all([answer(ask.id), answer(ask.id)]);
-    const [sent] = mac.sends();
+    const [sent] = mac.sent;
     check(
       "one yes sends that text to that number, once, even answered twice at once",
-      both.filter(({ body }) => body?.ok === true).length === 1 && mac.sends().length === 1 &&
-        sent.args.to === TO && sent.args.text === HOSTILE && Object.keys(sent.args).sort().join() === "id,text,to,until" &&
-        sent.args.until > Date.now() && sent.args.until <= Date.now() + 60_000,
+      both.filter(({ body }) => body?.ok === true).length === 1 && mac.sent.length === 1 &&
+        sent.to === TO && sent.text === HOSTILE && Object.keys(sent).sort().join() === "id,text,to,until" &&
+        sent.until > Date.now() && sent.until <= Date.now() + 60_000,
     );
     const changed = await text({ text: `${HOSTILE}!` });
     const other = await call(env, TOKEN_MCP, "send_text", { to: "+15555550143", text: HOSTILE });
     const client = await text({ text: HOSTILE }, TOKEN_MCP_TWO);
-    check("other words, another number or another AI are asked about afresh", [changed, other, client].every((result) => /approve this exact text/.test(textOf(result))) && mac.sends().length === 1);
+    check("other words, another number or another AI are asked about afresh", [changed, other, client].every((result) => /approve this exact text/.test(textOf(result))) && mac.sent.length === 1);
     const told = await text({ text: HOSTILE });
     const again = await text({ text: HOSTILE });
-    check("the AI that asked is told once, and calling again asks again", /^Delivered to \+15555550142/.test(textOf(told)) && /approve this exact text/.test(textOf(again)) && mac.sends().length === 1);
+    check("the AI that asked is told once, and calling again asks again", /^Delivered to \+15555550142/.test(textOf(told)) && /approve this exact text/.test(textOf(again)) && mac.sent.length === 1);
     for (const { id } of await waiting()) await answer(id, "deny");
-    check("a no sends nothing", mac.sends().length === 1 && (await waiting()).length === 0);
+    check("a no sends nothing", mac.sent.length === 1 && (await waiting()).length === 0);
 
-    for (const [what, given] of [["timeout", { ok: false, code: "timeout" }], ["a code nobody knows", { ok: false, code: "constructor" }], ["a throw", new Error("gone")]]) {
+    for (const [what, given] of [["a dropped connection", () => (mac.off(), new Promise(() => {}))], ["a code nobody knows", refuses("constructor")], ["a word nobody knows", "maybe"]]) {
       mac.answer = given;
-      const before = mac.sends().length;
+      const before = mac.sent.length;
       await text({ text: `Then ${what}.` });
       const settled = await answer((await waiting())[0].id);
-      check(`an answer that never came is told as maybe sent, and asked once: ${what}`, settled.body?.ok === false && /may have gone\. Don't send it again/.test(settled.body?.result ?? "") && mac.sends().length === before + 1 && (await waiting()).length === 0);
+      check(`an answer that never came is told as maybe sent, and asked once: ${what}`, settled.body?.ok === false && /may have gone\. Don't send it again/.test(settled.body?.result ?? "") && mac.sent.length === before + 1 && (await waiting()).length === 0);
+      if (mac.link.server.readyState !== 1) mac.on();
     }
 
     // The Mac went to sleep between the ask and the yes.
     await text({ text: "Later." });
     const [late] = await waiting();
-    mac.online = false;
+    mac.off();
     const slept = await answer(late.id);
-    mac.online = true;
-    check("a yes given after the Mac went offline sends nothing, then or later", slept.body?.ok === false && /isn't online/.test(slept.body?.result ?? "") && (await waiting()).length === 0);
+    mac.on();
+    check("a yes given after the Mac went offline sends nothing, then or later", slept.body?.ok === false && /isn't online/.test(slept.body?.result ?? "") && (await waiting()).length === 0 && !mac.sent.some(({ text: words }) => words === "Later."));
 
     await text({ text: "For Sam." });
     const [renamed] = await waiting();
-    mac.check = { ok: true, value: { name: "Alex Lee", service: "iMessage" } };
-    const sentBefore = mac.sends().length;
+    mac.check = { name: "Alex Lee", service: "iMessage" };
+    const sentBefore = mac.sent.length;
     const moved = await answer(renamed.id);
-    check("a number that is somebody else's by the time of the yes gets nothing", moved.body?.ok === false && /under another name/.test(moved.body?.result ?? "") && mac.sends().length === sentBefore);
+    check("a number that is somebody else's by the time of the yes gets nothing", moved.body?.ok === false && /under another name/.test(moved.body?.result ?? "") && mac.sent.length === sentBefore);
 
-    mac.answer = { ok: true, value: "sent" };
-    mac.check = { ok: true, value: { name: "Alex Lee", service: "iMessage" }, device: "mac-two" };
+    // Two Macs, and the older connection answers first: the yes stays with the one it named.
+    mac.answer = "sent";
+    const studio = mac.world.connect(mac.handlers, { device: "device-two", name: "Studio Mac" });
+    mac.off();
     await text({ text: "From the second Mac." });
     const [second] = await waiting();
-    await answer(second.id);
-    check("it goes from the Mac that was named in the ask, under the approval's own id", /from Studio Mac/.test(second.detail) && mac.sends().at(-1).device === "mac-two" && mac.sends().at(-1).args.id === second.id);
+    mac.on({ device: "device-one" });
+    const fromStudio = await answer(second.id);
+    check("it goes from the Mac that was named in the ask, under the approval's own id", /from Studio Mac/.test(second.detail) && fromStudio.body?.ok === true && studio.asks.at(-1).op === "texts.send" && mac.sent.at(-1).id === second.id);
+    mac.off(studio);
 
-    mac.check = { ok: true, value: { name: "Sam\nTo: Mom\u202e (+15555550100)", service: "SMS" } };
+    mac.check = { name: "Sam\nTo: Mom\u202e (+15555550100)", service: "SMS" };
     await text({ text: "Hi" });
     const [spoofed] = await waiting();
     check("a contact's name can't add lines to what they approve", spoofed?.detail === `To: Sam To: Mom (+15555550100) (${TO})\nFrom: you, as an SMS from Nora's MacBook\n\nHi`);

@@ -154,7 +154,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn words_reach_the_script_unchanged() {
-        let text = "“Hi” \"there\" \\ 'it''s' 👩‍👩‍👧 é\n$(id) `id` & (do shell script \"id\")";
+        let text = "“Hi” \"there\" \\ 'it''s' 👩\u{200d}👩\u{200d}👧 é\n$(id) `id` & (do shell script \"id\")";
         let request = json!({ "to": "+15550100100", "text": text, "service": "iMessage" });
         let script = format!("{READ}return theAddress & \"|\" & theService & \"|\" & theText\n");
         assert_eq!(

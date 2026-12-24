@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn refuses_words_the_person_could_not_see() {
-        for good in ["hi", "two\nlines", "“quotes” \\ 👩‍👩‍👧 $(id) `id`"] {
+        for good in ["hi", "two\nlines", "“quotes” \\ 👩\u{200d}👩\u{200d}👧 $(id) `id`"] {
             assert_eq!(request("+15550100100", good).check(0), Ok(()), "{good}");
         }
         for bad in [

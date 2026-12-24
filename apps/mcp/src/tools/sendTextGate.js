@@ -53,7 +53,7 @@ export async function sendTextGate(supplied, { store, session, target }) {
 
   const mac = await macState(store).catch(() => null);
   if (mac?.online !== true) return toolError(REFUSED.offline);
-  if (!mac.ops?.includes(SEND_OP) || !mac.ops.includes(CHECK_OP)) return toolError(REFUSED.outdated);
+  if (!mac.macs.some(({ ops }) => ops.includes(SEND_OP) && ops.includes(CHECK_OP))) return toolError(REFUSED.outdated);
   const checked = await checkSend(store, read.text.to, null);
   if (checked?.ok !== true) return toolError(refusedText(checked));
 
@@ -62,7 +62,7 @@ export async function sendTextGate(supplied, { store, session, target }) {
   const name = nameOf(checked.value?.name);
   const device = typeof checked.device === "string" ? checked.device : null;
   // Of two Macs, the one that answered is the one named and the one that sends.
-  const from = mac.macs?.find((each) => each.device === device)?.name ?? mac.name;
+  const from = mac.macs.find((each) => each.device === device)?.name ?? mac.name;
   const record =
     existing?.record ??
     (await createPending(store, {

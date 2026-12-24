@@ -7,6 +7,7 @@ description = "Sends one text the person approved, through Messages on their own
 publish = false
 
 [dependencies]
+context-mac-link = { path = "../mac-link" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
