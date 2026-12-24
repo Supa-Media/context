@@ -14,6 +14,10 @@ import { pathToFileURL } from "node:url";
  * The first test is the control: the same markup in a live mock's frame, where
  * scripts are allowed, does run. Without it the others could pass because
  * nothing loaded.
+ *
+ * Sabotage record (Chromium, applied, seen failing, reverted): the inner frame
+ * given `allow-scripts` fails every test but the control; `frame-src *` fails
+ * "nothing is fetched" and "links and forms go nowhere".
  */
 
 const APP = "https://context.lc";
