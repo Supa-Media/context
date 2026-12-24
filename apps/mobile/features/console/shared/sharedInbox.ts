@@ -270,3 +270,16 @@ export function withObjectTitles(items: SharedItem[], titles: readonly ObjectTit
     return title === undefined || title === item.title ? item : { ...item, title };
   });
 }
+
+/** A listed grant the object judging its workspace refuses (`sharedTitles.now` with `hidden`). */
+export interface HiddenGrant {
+  workspaceId: string;
+  noteId: string;
+}
+
+/** The rows without the grants their workspace objects refuse. Shares, and every other grant, are kept. */
+export function withoutHiddenGrants(items: SharedItem[], hidden: readonly HiddenGrant[]): SharedItem[] {
+  if (hidden.length === 0) return items;
+  const refused = new Set(hidden.map((grant) => `${grant.workspaceId}\u0000${grant.noteId}`));
+  return items.filter((item) => item.kind !== "grant" || !refused.has(`${item.workspaceId}\u0000${item.noteId}`));
+}

@@ -4,14 +4,15 @@
  *
  * The rows come from the live `shares.listSharedWithMe` query, or, behind the `shares.shared-with-me-in-objects` flag,
  * from the person's own object. When the flag is on and that object serves the `shared_to_me` topic, the object's rows
- * are the change signal: each change asks `listSharedWithMeNow` once, without a live subscription, so the list keeps the
- * same handler, ordering and privacy filter, and a grant whose workspace object judges grants is asked of that object
- * (SUPA-93 step 2). The live query stays on until that first answer arrives, and comes back
+ * are the change signal: each change asks `listSharedWithMe` once, without a live subscription, so the list keeps the
+ * same handler, ordering and privacy filter. The live query stays on until that first answer arrives, and comes back
  * whenever the flag is off, the object stops serving, there is no personal workspace, or the one-shot ask fails.
  *
  * A query cannot ask an object, so the titles of notes that live in one come from `sharedTitles.now`, asked when the
  * list's notes change. A failed list is a value here (`useQueries`), never a throw: `useQuery` would re-throw it during
- * render and take the whole app down with it (2026-12-22). The rows wait for that first answer, or `TITLE_WAIT_MS`, so a title does not flick from a file
+ * render and take the whole app down with it (2026-12-22). The same ask names the listed grants that the object judging
+ * their workspace refuses (SUPA-93 step 2), and those rows are left out: a grant taken back in the object would only
+ * open to a refusal. The rows wait for that first answer, or `TITLE_WAIT_MS`, so a title does not flick from a file
  * name to a heading under the reader's eye; a failed ask leaves the list's own titles.
  */
 
@@ -22,7 +23,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useFlag } from "../../flags/useFlag";
 import { useObjectAccess } from "../../access/useObjectAccess";
 import { retryShared, useSharedPaused } from "./sharedRetry";
-import { withObjectTitles, type ObjectTitle, type SharedItem } from "./sharedInbox";
+import { withObjectTitles, withoutHiddenGrants, type HiddenGrant, type ObjectTitle, type SharedItem } from "./sharedInbox";
 
 /** Longest the rows wait for their titles before showing the list's own. */
 export const TITLE_WAIT_MS = 2_000;
@@ -69,14 +70,13 @@ function useListed(): Listed {
   useEffect(() => {
     if (signal === null) return;
     let current = true;
-    const action = (client.current as { action?: unknown } | undefined)?.action;
-    if (typeof action !== "function") {
+    const query = (client.current as { query?: unknown } | undefined)?.query;
+    if (typeof query !== "function") {
       setFailed(true);
       return;
     }
-    // The action answers what the live query does, with each grant whose object judges it asked of that object.
-    (client.current as { action: (reference: unknown, args: object) => Promise<unknown> })
-      .action(api.functions.shares.listSharedWithMeNow, {})
+    (client.current as { query: (reference: unknown, args: object) => Promise<unknown> })
+      .query(api.functions.shares.listSharedWithMe, {})
       .then((items) => {
         if (current) setFetched(items as SharedItem[]);
       })
@@ -111,6 +111,7 @@ export function useSharedWithMe(): SharedList {
   // Held in a ref so the ask follows the notes listed, not the identity of the function handed back.
   const ask = useRef(useAction(api.functions.sharedTitles.now));
   const [titles, setTitles] = useState<ObjectTitle[]>([]);
+  const [hidden, setHidden] = useState<HiddenGrant[]>([]);
   const [settled, setSettled] = useState(false);
   const notes = items === undefined ? null : items.map((item) => `${item.workspaceId}\u0000${item.entryPath}`).sort().join("\u0001");
 
@@ -118,9 +119,13 @@ export function useSharedWithMe(): SharedList {
     if (notes === null) return;
     let current = true;
     const wait = setTimeout(() => current && setSettled(true), TITLE_WAIT_MS);
-    ask.current({})
+    ask.current({ hidden: true })
       .then((answer) => {
-        if (current) setTitles(answer as ObjectTitle[]);
+        if (!current) return;
+        // An older server answers the titles alone.
+        const shaped = answer as ObjectTitle[] | { titles: ObjectTitle[]; hidden: HiddenGrant[] };
+        setTitles(Array.isArray(shaped) ? shaped : shaped.titles);
+        setHidden(Array.isArray(shaped) ? [] : shaped.hidden);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -133,6 +138,9 @@ export function useSharedWithMe(): SharedList {
     };
   }, [notes]);
 
-  const titled = useMemo(() => (items === undefined || !settled ? undefined : withObjectTitles(items, titles)), [items, settled, titles]);
+  const titled = useMemo(
+    () => (items === undefined || !settled ? undefined : withObjectTitles(withoutHiddenGrants(items, hidden), titles)),
+    [items, settled, titles, hidden],
+  );
   return { items: titled, listed: items, failed, retry: retryShared };
 }

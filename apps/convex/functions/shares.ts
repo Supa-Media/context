@@ -15,8 +15,7 @@
  */
 
 import { ConvexError, v } from "convex/values";
-import { getAuthUserId, requireAuthId } from "./lib/signedIn";
-import { keptByObjects, type SharedWithMeItem } from "./lib/shares/sharedWithMeNow";
+import { getAuthUserId } from "./lib/signedIn";
 import { internal } from "../_generated/api";
 import { action, internalAction, internalQuery, query } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
@@ -405,29 +404,6 @@ export const listSharedWithMe = query({
   args: recipients.listSharedWithMeArgs,
   returns: recipients.listSharedWithMeReturns,
   handler: recipients.listSharedWithMeHandler,
-});
-
-/** The caller's list as `listSharedWithMe` answers it, for `listSharedWithMeNow` to put through the objects. */
-export const sharedWithCaller = internalQuery({
-  args: recipients.listSharedWithMeArgs,
-  returns: recipients.listSharedWithMeReturns,
-  handler: recipients.listSharedWithMeHandler,
-});
-
-/**
- * The list once, with each grant in a workspace whose object judges its grants (`shares.grants-from-object` on, or the
- * tree copy stopped) asked of that object, so a grant the owner took back there leaves the list at once
- * (`grantsTheObjectKeeps`, SUPA-93 step 2). Shares and every other grant are as the live query has them. The app asks
- * this, not the live query, where the person's own object signals each change (`useSharedWithMe.ts`).
- */
-export const listSharedWithMeNow = action({
-  args: recipients.listSharedWithMeArgs,
-  returns: recipients.listSharedWithMeReturns,
-  handler: async (ctx): Promise<SharedWithMeItem[]> => {
-    const userId = await requireAuthId(ctx);
-    const items: SharedWithMeItem[] = await ctx.runQuery(internal.functions.shares.sharedWithCaller, {});
-    return await keptByObjects(ctx, userId, items);
-  },
 });
 
 /* -------------------------------------------------------------------------- */
