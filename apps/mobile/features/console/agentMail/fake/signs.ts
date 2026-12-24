@@ -52,5 +52,5 @@ export function signThread({ read, sent = at(13, 35) }: FakeSign): FakeThread {
 export function progressThreads(): FakeThread[] {
   const asked = signThread({ read: at(13, 36), bot: () => sign() });
   const update: MessageRow = { message: "update", at: at(13, 37), from: "marlow", to: "everyone", kind: "ack", text: "Asking both yards now. I'll send the two prices here when I have them.", reply_to: null };
-  return [{ ...asked, progress: true, messages: [...asked.messages.map((each) => (each.message === "signs" ? { ...each, kind: "ask" as const } : each)), update] }, ...FAKE_THREADS.slice(1).map((each) => (each.waiting_on === "wren" ? { ...each, progress: true as const } : each))];
+  return [{ ...asked, progress: true, messages: [...asked.messages, update] }, ...FAKE_THREADS.slice(1).map((each) => (each.waiting_on === "wren" ? { ...each, progress: true as const, messages: [...each.messages, { ...update, message: "wren-update", at: at(12, 31), from: "wren", text: "Checking who has the late one first." }] } : each))];
 }
