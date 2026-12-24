@@ -76,6 +76,7 @@ import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { dropGrepIndex, grepBuildSql, grepIndexBuilder, grepIndexMode, indexBuilder } from "./workspaceStore/indexBuild.js";
 import { workspaceGrepIndex } from "./workspaceStore/grepIndex.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
+import { erasedBotStores } from "./workspaceStore/botStores.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { workWakeHere } from "./workspaceStore/workWake.js";
@@ -350,6 +351,8 @@ export class WorkspaceStore {
         phonealerts: { wake: () => store.phoneAlerts?.wake() ?? null },
         // A person's phones whose time is up, deleted (`workspaceStore/personPhones.js`).
         phonesgone: { wake: () => store.person.phones.clearAt() },
+        // The stores of bots whose cards were deleted for good, to empty (`workspaceStore/botStores.js`).
+        botstores: { wake: () => store.erasedBotStores?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -569,6 +572,7 @@ export class WorkspaceStore {
     store.armPhones = () => this.armFor("phonesgone");
     store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, { store, enabled: () => phoneAlertsOn(this.env), arm: () => this.armFor("phonealerts") });
     mailRows?.changes.listen((change) => store.phoneAlerts.mailChanged(change));
+    store.erasedBotStores = erasedBotStores(sql, this.env, rows);
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     store.botStates = botStates(store);
@@ -662,6 +666,7 @@ export class WorkspaceStore {
     const response = opOf(request) === "ws.open" && served.ok ? Response.json({ ...(await served.json()), cold }) : served;
     // Where the tree is read from changed: watchers of a workspace switched back are told to read Convex.
     if (opOf(request) === "ws.home" && response.ok) (this.tree.notice({ all: true }), this.mailLive.recheck());
+    if (opOf(request) === "ws.write.erase") this.armFor("botstores");
     if (response.ok && opOf(request) === "ws.grep") store.grepBuild?.asked();
     // A build behind a search that left changes waiting: the alarm builds on (`workspaceStore/indexBuild.js`).
     if (INDEX_BUILDS.has(opOf(request)) && response.ok) {
@@ -745,6 +750,7 @@ export class WorkspaceStore {
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
     await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
     await runIfDue("phonesgone", "phones_gone_failed", () => store.person.phones.clear());
+    await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
     // model. Its rows are its own point (`grepBuildSql`); what its pauses let in is counted with the steps after it.
     if (store.grepBuild !== undefined && due.isDue("grepindex")) {

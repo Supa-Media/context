@@ -9,6 +9,7 @@ import {
 import { radii } from "../tokens";
 import { FocusRing } from "./FocusRing";
 import { useHoverIntent } from "../useHoverIntent";
+import { useQuickEase } from "../useEased";
 
 /**
  * A pressable that is not a button shape — the rail entries, tree nodes, and
@@ -137,6 +138,7 @@ export function PressRow({
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const intent = useHoverIntent(onIntent);
+  const eased = useQuickEase();
 
   return (
     <Pressable
@@ -186,7 +188,7 @@ export function PressRow({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       testID={testID}
-      style={[style, hovered && !selected && hoverStyle, selected && selectedStyle]}
+      style={[eased, style, hovered && !selected && hoverStyle, selected && selectedStyle]}
     >
       {children}
       {/*

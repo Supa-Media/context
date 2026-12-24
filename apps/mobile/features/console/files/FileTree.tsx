@@ -4,6 +4,7 @@ import { StyleSheet, View, type ViewStyle } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { HereMark } from "../../design/components/HereMark";
 import { Reveal, useSharedReducedMotion } from "../../design/components/Reveal";
+import { useTurnedOn } from "../../design/useEased";
 import { useArrivals } from "../../design/useArrivals";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
@@ -319,6 +320,7 @@ function FileRow({
   /** An agent read or wrote this row (or something under it) just now. */
   agent: AgentMarkKind | null;
 }) {
+  const justOpened = useTurnedOn(row.selected === true);
   const styles = useThemedStyles(makeStyles);
   const sheetRow = row.kind === "file" && isSheetPath(row.path);
   const name = sheetRow ? row.label.replace(/\.csv$/i, "") : row.label;
@@ -403,7 +405,7 @@ function FileRow({
           highlights, only actual files do").
         */}
         {row.selected && row.kind !== "folder" ? (
-          <HereMark seed={row.path} group="tree" testID="tree-here">
+          <HereMark seed={row.path} group="tree" picked={justOpened} testID="tree-here">
             <Text variant="tree" numberOfLines={1} style={[styles.label, styles.nodeSelectedLabel]}>
               {name}
             </Text>
