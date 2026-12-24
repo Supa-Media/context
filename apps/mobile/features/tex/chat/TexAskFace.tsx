@@ -86,7 +86,7 @@ export function AskFace({
     <View style={styles.shell} testID={testID}>
       {/* No tinted head (UI guide: no tinted status boxes): the state reads as status words over a hairline. */}
       <View style={styles.head}>
-        {head.icon !== null ? <Icon name={head.icon} size={14} color={colors.muted} /> : null}
+        {head.icon !== null ? <Icon name={head.icon} size={14} /> : null}
         <StatusWords tone={wordsTone(head.tone)} textStyle={styles.headText} testID={head.testID}>
           {head.text}
         </StatusWords>

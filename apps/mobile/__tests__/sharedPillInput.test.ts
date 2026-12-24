@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Pill, type PillTone } from "../features/design/components/Pill";
-import { statusMark } from "../features/design/components/StatusWords";
+import { statusIcon, type StatusTone } from "../features/design/components/StatusWords";
 import { INPUT_HEIGHT, TextField, type InputSize } from "../features/design/components/Input";
 import { radii } from "../features/design/tokens";
 
@@ -62,18 +62,21 @@ describe("Pill (no pills: the owner, 2026-12-08)", () => {
     expect(pill.textContent).toBe("Live");
   });
 
-  test("dot no longer draws a pip", () => {
+  test("dot no longer draws a pip: a live pill leads with its status icon, once", () => {
     mount(createElement(Pill, { tone: "ok", dot: true, testID: "with", children: "Connected" }));
-    expect(byTestId("with").querySelectorAll("[aria-hidden='true']").length).toBe(0);
+    expect(byTestId("with").querySelectorAll("svg").length).toBe(1);
   });
 
-  test("each tone gets the approved mock's mark: a thin line on track, a swipe waiting and blocked, none otherwise", () => {
-    expect(statusMark("ok")).toBe("statusLine");
-    expect(statusMark("waiting")).toBe("swipe");
-    expect(statusMark("blocked")).toBe("swipe");
-    expect(statusMark("done")).toBeNull();
-    expect(statusMark("quiet")).toBeNull();
-    expect(statusMark("yours")).toBeNull();
+  test("each status is a small drawing before its words, and quiet has none", () => {
+    expect((["ok", "track", "waiting", "blocked", "done", "quiet", "yours"] as StatusTone[]).map(statusIcon)).toEqual([
+      "checkCircle",
+      "touch",
+      "clock",
+      "info",
+      "checkCircle",
+      null,
+      null,
+    ]);
   });
 
   test("a pill is only a button when it can be pressed", () => {

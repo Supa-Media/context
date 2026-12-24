@@ -516,7 +516,7 @@ describe("the list by priority", () => {
     expect(healthWordsOf(alpha, NOW, false, source, null)).toEqual({ tone: "quiet", words: "Not started" });
     expect(healthWordsOf(alpha, NOW, true, source, blocked)).toEqual({ tone: "done", words: "Done" });
     expect(healthWordsOf(byName("bravo.md"), NOW, false, undefined, null)).toEqual({ tone: "waiting", words: "At risk: Supplier is late" });
-    expect(healthWordsOf(alpha, NOW, false, undefined, null)).toEqual({ tone: "ok", words: "On track" });
+    expect(healthWordsOf(alpha, NOW, false, undefined, null)).toEqual({ tone: "track", words: "On track" });
   });
 
   test("a filter that matches nothing says so", async () => {

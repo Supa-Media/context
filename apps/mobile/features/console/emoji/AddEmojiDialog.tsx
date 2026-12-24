@@ -154,7 +154,7 @@ export function AddEmojiDialog({
         <View style={styles.uploadRow}>
           <View style={styles.drop}>
             {file === null ? null : <Image source={{ uri: file.src }} style={styles.big} resizeMode="contain" />}
-            <Button label={file === null ? "Choose a picture…" : "Choose another"} onPress={() => void choose()} variant="dialog" size="md" />
+            <Button label={file === null ? "Choose a picture…" : "Choose another"} onPress={() => void choose()} kind="quiet" size="sm" />
           </View>
           <Text variant="hint" style={styles.flex}>
             PNG, JPEG, GIF or WebP, up to {CUSTOM_EMOJI_MAX_BYTES / 1_000_000} MB. GIFs stay animated. Square pictures look best.
@@ -165,7 +165,6 @@ export function AddEmojiDialog({
           <TextField
             label="Search Slackmojis"
             labelHidden
-            size="md"
             value={query}
             onChangeText={setQuery}
             placeholder="Search Slackmojis"
@@ -210,7 +209,6 @@ export function AddEmojiDialog({
           <TextField
             label="Emoji name"
             labelHidden
-            size="md"
             containerStyle={styles.flex}
             value={name}
             onChangeText={(next) => {

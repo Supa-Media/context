@@ -10,6 +10,7 @@
  *  2. `stoppedWork` told every run failed → "a run that ended as it should leaves nothing behind".
  *  3. The report after the reply slot dropped from `#forward` → "a message the reply slot takes is said at once".
  *  4. `next - now < POLL_MS` dropped → "a run the next one takes up at once has not stopped".
+ *  5. The coordinator left out of the report in `#forward` → "a message a coordinator takes is said at once".
  */
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -140,4 +141,14 @@ test("a message the reply slot takes is said at once, not at the next poll", asy
   assert.equal(answer.live, true);
   await bot.settle();
   assert.deepEqual(said(bot.sent.at(-1)), [{ note: ASK.note, thread: ASK.thread, how: "quick" }]);
+});
+
+test("a message a coordinator takes is said at once, with no claim and no reply slot", async () => {
+  const bot = fake({ run: { asks: [], coordinator: true }, human: true, says: () => poll({ claims: [], quick: [], steps: {} }) });
+  await bot.alarm();
+  assert.deepEqual(bot.sent, []);
+  const answer = await bot.runner.deliver({ ...WHO, item: ASK, urgent: true });
+  assert.equal(answer.live, true);
+  await bot.settle();
+  assert.deepEqual(bot.sent.map(said), [[{ note: ASK.note, thread: ASK.thread, how: "run" }]]);
 });

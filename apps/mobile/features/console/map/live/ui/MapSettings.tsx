@@ -5,7 +5,7 @@ import { Switch } from "../../../../design/components/Switch";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { fonts, pointerType, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MapMode, MapPageState } from "../hooks/useMapPage";
 import { LOOK_RANGES, type MapLook } from "../look";
 import { LiveDot } from "./controls";
@@ -92,7 +92,6 @@ export function MapSettings({
   onFind?: (note: { workspaceId: string; path: string }) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { look, setLook } = page;
   const pickNode = useRef<View>(null);
   const [picker, setPicker] = useState<Anchor | null>(null);
@@ -108,7 +107,7 @@ export function MapSettings({
       <View style={styles.top}>
         <Text style={styles.title}>Map settings</Text>
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the map settings" hitSlop={8} style={styles.close} testID="map-settings-close">
-          <Icon name="close" size={14} color={colors.text2} />
+          <Icon name="close" size={14} />
         </Pressable>
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
@@ -247,7 +246,6 @@ function Find({ page, onFind }: { page: MapPageState; onFind: (note: { workspace
 /** A titled group of settings that folds away. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [open, setOpen] = useState(true);
   return (
     <View style={styles.section}>
@@ -258,7 +256,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         accessibilityLabel={title}
         style={styles.sectionHead}
       >
-        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         <Text style={styles.sectionTitle}>{title}</Text>
       </Pressable>
       {open ? <View style={styles.sectionBody}>{children}</View> : null}

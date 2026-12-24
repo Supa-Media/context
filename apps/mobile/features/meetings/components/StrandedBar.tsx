@@ -135,7 +135,7 @@ export function StrandedBar({ bottomInset = 0 }: { bottomInset?: number }) {
           style={({ pressed }) => [styles.close, pressed && styles.pressed]}
           testID="stranded-bar-dismiss"
         >
-          <Icon name="close" size={14} color={styles.closeGlyph.color} />
+          <Icon name="close" size={14} />
         </Pressable>
       </View>
     </View>
@@ -187,6 +187,5 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    closeGlyph: { color: colors.muted },
     pressed: { opacity: 0.6 },
   });

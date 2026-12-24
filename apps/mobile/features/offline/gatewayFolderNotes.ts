@@ -15,7 +15,7 @@
 
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
-import type { ListNote } from "../console/files/listBlock/model";
+import type { IndexedLifecycle, ListNote } from "../console/files/listBlock/model";
 import { tableListNotes, type FolderNotesPage } from "./serverLists";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
@@ -34,6 +34,18 @@ export function folderNotesUrl(mcpEndpoint: string): string | null {
   return `${parsed.origin}/files/folder-notes`;
 }
 
+/** Reject malformed index metadata without discarding the ordinary list row. */
+function indexedLifecycle(value: unknown): IndexedLifecycle | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const { path, own, etag, sealed, text } = value as Record<string, unknown>;
+  if (typeof path !== "string" || typeof own !== "boolean" || (etag !== null && typeof etag !== "string")) return undefined;
+  if (sealed !== undefined && typeof sealed !== "boolean") return undefined;
+  // No words only where there is no sheet, or it is sealed; anything else is a shape this build does not know.
+  if (text !== null && typeof text !== "string") return undefined;
+  if ((text === null) !== (etag === null || sealed === true)) return undefined;
+  return { path, own, etag, ...(sealed === undefined ? {} : { sealed }), text };
+}
+
 /** The gateway's answer as a page, or `null` for a body this build cannot read. */
 export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   if (!body || typeof body !== "object") return null;
@@ -43,11 +55,13 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   const rows: FolderNotesPage["notes"] = [];
   for (const note of notes) {
     if (!note || typeof note !== "object") return null;
-    const { path, updatedAt, props, text } = note as Record<string, unknown>;
+    const { path, updatedAt, props, text, lifecycle } = note as Record<string, unknown>;
+    const indexed = indexedLifecycle(lifecycle);
     if (typeof path !== "string" || typeof props !== "string") return null;
     rows.push({
       path,
       props,
+      ...(indexed === undefined ? {} : { lifecycle: indexed }),
       ...(typeof updatedAt === "number" && Number.isFinite(updatedAt) ? { updatedAt } : {}),
       // An about's words, where the answer carried them (`words`); a row without them is read by name as before.
       ...(typeof text === "string" ? { text } : {}),

@@ -6,7 +6,7 @@ import { Menu } from "../../design/components/Menu";
 import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
 import { space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import type { HoldLayout, HoldPreview } from "./holdLayout";
 import { liftTap } from "./liftTap";
 import type { MenuActionId, MenuItem } from "./menu";
@@ -59,14 +59,13 @@ export function HoldMenu({
   onMore?: () => void;
   onDismiss: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   // The little tap a finger feels on iPhone as the row lifts (the owner, 2026-10-16).
   useEffect(liftTap, []);
   // "More" hands the menu to the caller, which swaps in the rest: that is not a dismissal.
   const moreChosen = useRef(false);
 
-  const icon = (id: MenuActionId) => <Icon name={GLYPH[id] ?? "more"} size={16} color={colors.text} />;
+  const icon = (id: MenuActionId) => <Icon name={GLYPH[id] ?? "more"} size={16} />;
   const top: MenuItem<HoldId>[] = layout.top.map((item) => ({
     id: item.id,
     label: item.label,
@@ -83,8 +82,8 @@ export function HoldMenu({
   const items: MenuItem<HoldId>[] = [
     ...top,
     ...main,
-    ...(onSelectMany === undefined ? [] : [{ id: "select" as const, label: "Select", leading: <Icon name="check" size={16} color={colors.text} />, separatorBefore: true }]),
-    ...(onMore === undefined ? [] : [{ id: "more" as const, label: "More", leading: <Icon name="more" size={16} color={colors.text} />, separatorBefore: true }]),
+    ...(onSelectMany === undefined ? [] : [{ id: "select" as const, label: "Select", leading: <Icon name="check" size={16} />, separatorBefore: true }]),
+    ...(onMore === undefined ? [] : [{ id: "more" as const, label: "More", leading: <Icon name="more" size={16} />, separatorBefore: true }]),
   ];
 
   const header = (
@@ -98,7 +97,7 @@ export function HoldMenu({
       style={styles.preview}
       testID="hold-menu-preview"
     >
-      <PreviewBody preview={preview} styles={styles} colors={colors} />
+      <PreviewBody preview={preview} styles={styles} />
     </Pressable>
   );
 
@@ -124,7 +123,7 @@ export function HoldMenu({
 
 type Styles = ReturnType<typeof makeStyles>;
 
-function PreviewBody({ preview, styles, colors }: { preview: HoldPreview; styles: Styles; colors: Colors }) {
+function PreviewBody({ preview, styles }: { preview: HoldPreview; styles: Styles }) {
   if (preview.kind === "note") {
     return (
       <>
@@ -147,7 +146,7 @@ function PreviewBody({ preview, styles, colors }: { preview: HoldPreview; styles
   return (
     <>
       <View style={styles.folderHead}>
-        <Icon name="folder" size={20} color={colors.accent} />
+        <Icon name="folder" size={20} />
         <Text variant="noteTitle" numberOfLines={1} style={[styles.title, styles.folderTitle]}>
           {preview.title}
         </Text>

@@ -2,9 +2,8 @@
  * Every icon in the set, as a value.
  *
  * An array with the type derived from it, rather than a union with the names
- * typed again in a test. `draw` below is a `switch` with no `default`, so a
- * name added to the union and not to the `switch` returns `undefined` — an
- * icon that renders an empty box of the right size, in a control that still
+ * typed again in a test. A name added here with no drawing in `strokes.ts` would
+ * be an icon that renders an empty box of the right size, in a control that still
  * has its accessible name, on a surface with no hover to reveal what it was
  * meant to be. Nothing about that is loud.
  *

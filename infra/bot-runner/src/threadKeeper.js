@@ -100,10 +100,16 @@ async function savePass(runner, run, env) {
 
 const boxEnv = () => ({ PATH, HOME, COORDINATOR_HOME });
 
-/** Copies out what changed in the run's threads. Best effort: a run is never failed by it. `all` goes on to the last one. */
+/**
+ * Copies out what changed in the run's threads, called at every poll and again as the run ends (`all`, which waits for
+ * no time and goes on to the last file). Best effort: a run is never failed by it. When it last did is in storage,
+ * because the object can be put out of memory between two polls, and a time kept there would start again each time.
+ */
 export async function saveThreads(runner, run, log, { all = false } = {}) {
   if (!run?.coordinator || !on(runner.env) || !runner.ctx.container.running) return;
   try {
+    if (!all && Date.now() - ((await runner.storage.get("threadsSavedAt")) ?? 0) < SAVE_MS) return;
+    await runner.storage.put("threadsSavedAt", Date.now());
     let saved = 0;
     for (let pass = 0; pass < (all ? MAX_PASSES : 1); pass += 1) {
       const did = await savePass(runner, run, boxEnv());

@@ -164,7 +164,7 @@ export function BotChatView({
       <View style={styles.header}>
         {onBack === undefined ? null : (
           <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to chats" style={styles.back} testID="bot-chat-back">
-            <Icon name="chevronLeft" size={20} color={colors.text} />
+            <Icon name="chevronLeft" size={20} />
           </Pressable>
         )}
         <Pressable

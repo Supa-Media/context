@@ -20,7 +20,7 @@ import { TextField } from "../../../../design/components/Input";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { pointerType, radii } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace, type Face } from "../Glyphs";
 import { optionMatches, splitTarget, targetHint, type MetricOption, type TargetMode } from "./areaMetric";
 import { EmptyPicker, NewMetricRow, OptionRow, Segment } from "./MetricPickerParts";
@@ -54,7 +54,6 @@ export interface MetricPickerProps {
 export function MetricPicker(props: MetricPickerProps) {
   const { area, face, owner, aboutPath, options, known, current, sheet, onNewMetric, onConnect, onSave, onClose } = props;
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const start = splitTarget(props.target);
   const [picked, setPicked] = useState<string | null>(current);
   const [mode, setMode] = useState<TargetMode>(start.mode);
@@ -123,7 +122,7 @@ export function MetricPicker(props: MetricPickerProps) {
               label="Search the workspace's metrics"
               labelHidden
               size="md"
-              leading={<Icon name="search" size={13} color={colors.text2} />}
+              leading={<Icon name="search" size={13} />}
               value={query}
               onChangeText={setQuery}
               placeholder="Search the workspace's metrics"

@@ -45,6 +45,14 @@ test("a run a person's message started is on that thread from its start, and say
   assert.deepEqual(workOf({ now: NOW }), []);
 });
 
+test("a coordinator is on a person's message it has, claimed or not, and on a bot's only once it claims it", () => {
+  const bots = { ...crane, thread: "t_bot", from: "quill", human: undefined };
+  const held = workOf({ run: run({ coordinator: true, asks: [crane, bots] }), now: NOW });
+  assert.deepEqual(held.map(({ thread, how }) => [thread, how]), [["t_crane", "run"]]);
+  const claims = [{ note: NOTE, thread: "t_crane", step: "Checking the crane bookings" }];
+  assert.deepEqual(workOf({ run: run({ coordinator: true }), box: { claims, quick: [] }, now: NOW }).map(({ how, step }) => [how, step]), [["main", "Checking the crane bookings"]]);
+});
+
 test("the box's claims, steps and quick replies are what the run is on", (t) => {
   const output = box(t, {
     jobs: { a: claimed(NOTE, "t_crane", 1), b: { ...claimed(NOTE, "t_done", 2), status: "verified" } },

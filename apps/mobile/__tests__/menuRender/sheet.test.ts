@@ -53,15 +53,15 @@ describe("the native menu draws the menu it was given", () => {
     expect(dangerColor).not.toBe(styleOf(ordinary!, "color"));
     // …and it is the palette's critical colour, not merely "some other colour".
     expect(dangerColor.replace(/\s/g, "")).toBe(
-      `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.critText.slice(at, at + 2), 16)).join(",")})`,
+      `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.crit.slice(at, at + 2), 16)).join(",")})`,
     );
   });
 
   /** A thumb lands within about 10mm of where it is aimed. */
-  test("a row is at least 44pt tall", () => {
+  test("a row is at least 48pt tall", () => {
     const sheet = mountSheet();
-    expect(styleOf(sheet.find("menu-item-delete")!, "min-height")).toBe("44px");
-    expect(styleOf(sheet.find("menu-item-open")!, "min-height")).toBe("44px");
+    expect(styleOf(sheet.find("menu-item-delete")!, "min-height")).toBe("48px");
+    expect(styleOf(sheet.find("menu-item-open")!, "min-height")).toBe("48px");
   });
 
   /**

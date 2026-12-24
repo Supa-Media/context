@@ -22,7 +22,7 @@ import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { ViewSwitch } from "../../../../design/components/ViewSwitch";
 import { pointerType, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { agoLabel, timeLabel } from "../../mail/model";
 import { useMailRoute } from "../../../mailPage/MailRouteContext";
 import type { ListNote } from "../../listBlock/model";
@@ -90,7 +90,6 @@ type Tab = "activity" | "mail" | "seats" | "setup";
 
 export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const linkedCodex = useLinkedCodex();
   const loginId = useGoogleLogin();
   const [tab, setTab] = useState<Tab>(linkedCodex ? "setup" : "activity");
@@ -301,7 +300,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
       {back === undefined ? null : (
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="bot-panel-back">
-          <Icon name="chevronLeft" size={20} color={colors.text} />
+          <Icon name="chevronLeft" size={20} />
           <Text variant="tree" style={styles.strong}>{back}</Text>
         </Pressable>
       )}
@@ -325,7 +324,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         </View>
         {back !== undefined ? null : (
           <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
-            <Icon name="close" size={16} color={colors.muted} />
+            <Icon name="close" size={16} />
           </Pressable>
         )}
       </View>

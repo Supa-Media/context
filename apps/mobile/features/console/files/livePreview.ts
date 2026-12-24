@@ -172,7 +172,7 @@ const headingStyles = `
 /* On the line, not the words: only a block can balance its lines. */
 .cm-line:has(> .cm-lp-h1) { text-wrap: balance; }
 .cm-lp-h2 { font-size: 1.4375em; line-height: 1.22; letter-spacing: -0.01em; }
-.cm-lp-h3 { font-size: 1.1875em; line-height: 1.27; }
+.cm-lp-h3 { font-size: 1.25em; line-height: 1.27; }
 .cm-lp-h4, .cm-lp-h5, .cm-lp-h6 { font-size: 1.05em; }`;
 
 /**

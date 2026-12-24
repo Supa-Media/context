@@ -190,7 +190,7 @@ test("on a phone there are no dots, and holding a chat opens the same menu witho
 test("a column of faces alone keeps the pins first", async () => {
   localStorage.setItem("context.mail-columns.v1", JSON.stringify({ list: 300, faces: true, topics: 360, side: 320 }));
   await show(3);
-  const faces = [...find("agent-mail-rows")!.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-chat-"]')].filter((each) => !each.dataset.testid!.endsWith("-face"));
+  const faces = [...find("agent-mail-rows")!.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-chat-"]')].filter((each) => !/-(face|waits)$/.test(each.dataset.testid!));
   expect(faces.slice(0, 4).map((each) => each.getAttribute("aria-label")!.split(".")[0])).toEqual(["Regatta week", "Marlow", "Quill", "@rowan"]);
   expect(faces[0]!.getAttribute("aria-label")).toMatch(/3 unread\. Pinned$/);
 });

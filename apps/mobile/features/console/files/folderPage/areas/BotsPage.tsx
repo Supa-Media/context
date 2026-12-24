@@ -466,7 +466,7 @@ function BotRow({ bot, io, face, selected, compact, helpers, last, onPress }: { 
           </Text>
         ) : null}
         {runner.status?.on === true && runner.status.run.state === "running" ? (
-          <StatusWords tone="ok" variant="treeMeta" testID={`areas-bot-working-${bot.name}`}>Working</StatusWords>
+          <StatusWords tone="track" variant="treeMeta" testID={`areas-bot-working-${bot.name}`}>Working</StatusWords>
         ) : null}
         {health === undefined ? null : (
           <StatusWords tone={healthTone(health.tone)} variant="treeMeta" accessibilityLabel={health.word} testID={`areas-bot-health-${bot.name}`}>

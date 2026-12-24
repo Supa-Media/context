@@ -125,7 +125,7 @@ export function FindList({
         </Text>
       </Bar>
       <View style={[styles.field, look.compact && styles.fieldTouch]}>
-        {mode === "find" ? <Icon name="search" size={16} color={colors.muted} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
+        {mode === "find" ? <Icon name="search" size={16} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
         <TextInput
           value={q}
           onChangeText={onQ}

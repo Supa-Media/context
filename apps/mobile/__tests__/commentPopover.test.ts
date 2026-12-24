@@ -271,9 +271,9 @@ describe("the selection toolbar", () => {
     expect(toolbar().hidden).toBe(false);
     expect(buttons).toHaveLength(2);
     expect(buttons[0]!.querySelector("svg")).not.toBeNull();
-    const mark = buttons[1]!.querySelector(".cm-texbtn")!;
-    expect(mark.querySelector("svg")).not.toBeNull();
-    expect(mark.textContent).toBe("");
+    expect(buttons[1]!.querySelector("svg.cm-texbtn")).not.toBeNull();
+    // Words as well as icons (Dev, 2026-12-24).
+    expect(buttons.map((node) => node.querySelector("span")!.textContent)).toEqual(["Comment", "Ask Tex"]);
     expect(buttons.map((node) => node.querySelector("kbd")!.textContent)).toEqual(["Ctrl+M", "Ctrl+L"]);
   });
 
