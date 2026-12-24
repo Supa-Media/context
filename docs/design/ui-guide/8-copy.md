@@ -32,7 +32,7 @@ sign in / sign out,"log in, login",
 
 ## Numbers, times and names
 
-- Times are local and 12-hour: "2:15 PM". Relative for the last day ("5 min ago", "yesterday"), dates after that ("Dec 4"). Never seconds, never a UTC stamp.
+- Times are local and 12-hour: "2:15 PM". Relative for the last day ("5 min ago", "yesterday"), dates after that ("Dec 4"). Never seconds, never a UTC stamp. One exception: the time counting beside a bot at work in Agent Mail ("3m 5s"; Dev, Dec 24).
 - Counts are numerals: "3 notes", "1 note". A zero is a sentence ("No notes yet"), not "0 notes".
 - People are named by their name, with the handle only where it disambiguates. Bots by their name ("Steve Jobs"), never their mail name ("steve-jobs", A-H9).
 - A path or a value you copy is mono; everything else is the interface face.

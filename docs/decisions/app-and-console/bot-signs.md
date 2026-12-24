@@ -25,6 +25,8 @@ so opening the page asks for nothing more.
 - **Not a note, and not Convex.** It is gone in hours and nobody owns it as content, so it stays out of exports too.
 - **Checked against the card.** A state is taken only for a bot with a card in that workspace that says Context runs it
   and belongs to the owner named. Without that, one runner's mistake could mark another person's bot.
+- **The model is the one that answers.** A coordinator's turns can run on another model than its card names, so its box
+  says which, and only a model we list is taken. After Dev saw "Opus 5.6" over a reply from Haiku (2026-12-24).
 - **Codes, never words.** No error text, sign-in name or line of mail is sent. The one exception is the bot's own few
   words on a thread it is working on, given only to someone who may read that thread's note.
 - **The word is for everyone who may see the bot; why is for its own person.** An error count or a missing sign-in is

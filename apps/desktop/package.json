@@ -14,6 +14,8 @@
     "build": "node scripts/build.mjs",
     "test": "node --experimental-strip-types --import ../mcp/test/wasmRegister.mjs test/test.mjs",
     "smoke": "node test/launch.smoke.mjs",
+    "verify": "node verify/src/run.mjs",
+    "verify:test": "node verify/test/test.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"no lint configured yet\" && exit 0",
     "package": "node scripts/build.mjs && electron-builder --mac --config electron-builder.yml --publish never",
