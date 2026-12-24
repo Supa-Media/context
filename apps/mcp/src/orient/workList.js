@@ -64,6 +64,9 @@ function disposition(kind, item, blocker) {
   return "actionable";
 }
 
+/** Role mail its bot acked and still owes (`workspaceStore/positionMail.js` `positionAccepted`). */
+const ackedRoleMail = (task) => task.kind === "mail" && task.position != null && task.state === "accepted";
+
 async function taskOf(bot, item, kind = item.kind) {
   const note = item.note ?? item.path;
   const step = item.lifecycle;
@@ -105,7 +108,9 @@ async function taskOf(bot, item, kind = item.kind) {
   }
   if (kind === "for_person") Object.assign(task, { ask: item.ask, person: item.person, topic: item.topic ?? undefined });
   if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
-  const version = await fingerprint([task, step?.unblock]);
+  // An ack on role mail is told beside the version too: the ask is the same, so a helper's claim on it stays good.
+  const { state, ...unacked } = task;
+  const version = await fingerprint([ackedRoleMail(task) ? unacked : task, step?.unblock]);
   // Told beside the version, not in it: `seen` moves on every check, and the ask has not.
   return { ...task, version, ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}) };
 }
@@ -197,7 +202,7 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
       Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),
   );
   const cursor = String(answer.cursor);
-  const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : task.version)));
+  const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version)));
   const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}) };
   if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
   let start = 0;

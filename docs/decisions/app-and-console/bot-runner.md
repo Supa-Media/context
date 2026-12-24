@@ -521,8 +521,8 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
   Its exact triggering threads are in scope and owed whoever sent the row, so mail from a person's proxy (a queued
   item marked `human: "1"` whose inbox row is from a mailbox like `seyis-driver`, not an `@handle`) is not dropped
   (`work.mjs` `scopedThread`; Dec 23, a fast run ended with `owed: 0` and the reply came from a later run).
-- **Disposition.** A person ask counts as done only when the final inbox read shows a reply or a close (the row left
-  the work list) or an ack (`state: "accepted"`), whatever the run recorded about it locally (`work.mjs` `owedOf`).
+- **Disposition.** A person ask is done only when the final inbox read shows a reply, a close (the row is gone) or an
+  ack (`state: "accepted"`; on role mail, `positionAccepted`), whatever the run recorded locally (`work.mjs` `owedOf`).
 - **Exit gate.** Owed asks queue one narrow continuation each, now, at most 3 runs per ask (a new line from the person
   starts the count again) and 6 narrow runs in a row (`settleOwed`). Past that the ask stays in the bot's work list.
 
