@@ -19,8 +19,13 @@ shown to the owner first.
   inside a button is announced, so the folder row's own menu did not exist for
   a screen reader. A new row still puts its other control beside the button
   (UI guide, section 3).
-- **The dimmed area behind a sheet is not a Tab stop** (`tabIndex={-1}`). Escape
-  closes the sheet, through `onRequestClose`.
+- **Enter opens a link, from one listener** (`design/linkKeys.ts`).
+  react-native-web leaves Enter on a `link` to the browser, which opens only one
+  with an address, so a row changed from button to link would stop opening from
+  the keyboard. Space presses buttons, not links.
+- **The dimmed area behind a sheet is not a Tab stop of its own**
+  (`tabIndex={-1}`), though react-native-web can still put the focus there as a
+  dialog opens. Escape closes the sheet, through `onRequestClose`.
 - **A sheet cell's name says its value** (`sheet/spokenCell.ts`), because a
   button's name replaces everything drawn inside it.
 

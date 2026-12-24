@@ -138,7 +138,7 @@ export function AsideStrip({
       {RAIL_PAGE_APPS.map((app) => pageButtons[app])}
       {RAIL_PAGE_APPS.some((app) => pageButtons[app] !== null) ? <View style={styles.rule} testID="aside-strip-rule" /> : null}
       {/* Only the panel's own tabs are in the tab list; the buttons above it are not tabs. It draws no box. */}
-      <View testID="aside-tablist" role={open ? "tablist" : undefined} aria-orientation={open ? "vertical" : undefined} style={styles.tabs}>
+      <View testID="aside-tablist" aria-label={open ? "Side panel" : undefined} role={open ? "tablist" : undefined} aria-orientation={open ? "vertical" : undefined} style={styles.tabs}>
         {ASIDE_TABS.filter((tab) => RAIL_PANEL_APPS.includes(tab.key) && tabs.includes(tab.key)).map((tab) => {
           // The calendar button is lit while the next-up card points at it, as it is when its panel shows.
           const lit = (open && tab.key === showing) || (tab.key === "meetings" && cardUp);

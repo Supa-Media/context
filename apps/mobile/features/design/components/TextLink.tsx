@@ -77,12 +77,6 @@ export function TextLink({
         onMouseLeave: () => setHovered(false),
         onFocus: () => setFocused(true),
         onBlur: () => setFocused(false),
-        // It takes keyboard focus, so Enter presses it; a Text's `onPress` hears a pointer only.
-        onKeyDown: (event: { key: string; preventDefault: () => void }) => {
-          if (event.key !== "Enter" || disabled) return;
-          event.preventDefault();
-          onPress();
-        },
       } as object)}
       style={[styles.link, (hovered || focused) && !disabled && styles.linkHover, disabled && styles.disabled, style]}
       testID={testID}

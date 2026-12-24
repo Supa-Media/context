@@ -16,6 +16,7 @@ import "../features/auth/firstTouch";
 // Before the router first draws, which is when it starts its record of steps.
 import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
+import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
 import { useColors, useScheme } from "../features/design/theme";
 import { useConvexAuth } from "convex/react";
@@ -56,6 +57,7 @@ const SITE_HOSTNAME = siteHostname();
  * message and no way back. See `features/app/ErrorBoundary.tsx`.
  */
 ensureFontsLoaded();
+listenForLinkKeys();
 
 /*
   Before anything renders, and beside the fonts for the same reason: what both
