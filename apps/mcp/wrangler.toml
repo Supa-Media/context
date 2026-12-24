@@ -405,6 +405,13 @@ new_sqlite_classes = ["SearchBench"]
 [[migrations]]
 tag = "v17-lab-sandbox-retired"
 deleted_classes = ["LabSandbox"]
+# One bot's own chats, an object per bot (src/botStore.js). Self-hosting: leave it out, and no bot keeps any.
+[[durable_objects.bindings]]
+name = "BOT_STORE"
+class_name = "BotStore"
+[[migrations]]
+tag = "v18-bot-store"
+new_sqlite_classes = ["BotStore"]
 
 # Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind
 # and an outcome per turn, never words, a person or a workspace. Read with the
@@ -707,6 +714,9 @@ class_name = "PresenceRoom"
 [[env.staging.durable_objects.bindings]]
 name = "TEX_STORE"
 class_name = "TexStore"
+[[env.staging.durable_objects.bindings]]
+name = "BOT_STORE"
+class_name = "BotStore"
 
 [[env.staging.durable_objects.bindings]]
 name = "WORKSPACE_STORE"
@@ -892,6 +902,9 @@ class_name = "PresenceRoom"
 [[env.preview.durable_objects.bindings]]
 name = "TEX_STORE"
 class_name = "TexStore"
+[[env.preview.durable_objects.bindings]]
+name = "BOT_STORE"
+class_name = "BotStore"
 
 [[env.preview.durable_objects.bindings]]
 name = "WORKSPACE_STORE"

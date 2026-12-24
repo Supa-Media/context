@@ -62,6 +62,7 @@ type RowCommandsDeps =
     | "readMessagesLogAction"
     | "readChatLedgerAction"
     | "listChatLedgersAction"
+    | "readBotStores"
     | "restoreTrashEntry"
     | "trashEntry"
     | "workspaceId"
@@ -107,7 +108,7 @@ type RowCommandsDeps =
 export function useRowCommands(deps: RowCommandsDeps) {
   const {
     archiveEntry, autosave, clipboard, copyEntry, dispatch, editorRef, drawListingMove, drawMove,
-    duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
+    duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
     queueRemovalOf, readNote, readNotesAction, renamingRef, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, viaQueue, workspaceId,
     writeNote, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
@@ -383,13 +384,16 @@ export function useRowCommands(deps: RowCommandsDeps) {
                 (group, after) => readChatLedgerAction({ workspaceId, ...(group === undefined ? {} : { chat: group }), ...(after === undefined ? {} : { after }) }),
               )
             : { entries: [], short: false };
-          const entries = [...archiveEntries(notes.entries, access), ...old.entries, ...texts.entries, ...chat.entries];
+          // And the chats their bots keep, one file each (`botStoresDownload.ts`).
+          const bots = path === "" ? await readBotStores(workspaceId) : { entries: [], short: false };
+          const entries = [...archiveEntries(notes.entries, access), ...old.entries, ...texts.entries, ...chat.entries, ...bots.entries];
           const missed = [...notes.missed, ...old.missed];
           const saved = saveFile(downloadName(path, ".zip"), buildZip(entries), "application/zip");
           const shortLines = [
             old.short ? "Your old copies of mail and calendar could not all be listed, so they are not in it." : "",
             texts.short ? "Your Messages backup could not be read to the end, so it is not in it." : "",
             chat.short ? "Your chats with Tex could not all be read to the end, so what could not is not in it." : "",
+            bots.short ? "Your bots' chats could not all be read to the end, so what could not is not in it." : "",
           ].filter(Boolean).join(" ");
           setNotice(
             !saved
@@ -403,7 +407,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
         }
       })();
     },
-    [exportAccessAction, listChatLedgersAction, listOldCopiesAction, notePathsAction, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
+    [exportAccessAction, listChatLedgersAction, listOldCopiesAction, notePathsAction, readBotStores, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
   );
 
   /** Close the open note when it is `path`, or inside it. */

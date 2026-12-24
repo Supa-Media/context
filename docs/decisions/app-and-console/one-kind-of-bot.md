@@ -2,7 +2,7 @@
 
 Tex and the bots a person makes were two systems with two sets of settings. Seyi asked on 2026-12-24 to merge them, and
 answered the open questions that afternoon. This note holds what he decided and the shapes both repositories share.
-Nothing here runs yet: every part ships behind a flag that is off.
+Every part ships behind a flag that is off.
 
 ## What was decided
 
@@ -54,8 +54,21 @@ record, because an attempt that missed a line would do that line twice.
 
 Its owner is `bot:<workspaceId>:<botId>` (`texStoreWire.cjs`, `texKeys.cjs`), in the `BOT_STORE` binding. Not the shared
 workspace's object, which ran out of memory on 2026-12-24, and not a Tex store. The id is one that stays when the bot is
-renamed: keyed by name, the next bot to take a freed name would open the last one's history. Until `BOT_STORE` is bound a bot has no store, and
-a key naming a bot is refused by every workspace's store and by the store's outside door, rather than looked for in a bucket.
+renamed, the note id of its card: keyed by name, the next bot to take a freed name would open the last one's history.
+
+`BotStore` (`apps/mcp/src/botStore.js`) answers the calls of a Tex store over the same tables, with no alarms, page or
+move. What holds it, each with a test in `apps/mcp/test/botStore.test.mjs` or `oneKindOfBot.test.mjs`:
+
+- **Only its own workspace's store opens a bot's key.** Another workspace's, a group chat's own turn and the outside door
+  the control plane uses are refused, and with no binding a key is refused rather than looked for in a bucket. So no
+  note's row may be pointed at a bot's store until the control plane can read one.
+- **A run reaches its own bot's chats and nothing else** (`tools/botLedger.js`). The bot is read from the run's grant,
+  never from the call, and the workspace's object confirms the grant's person is the bot's own (`workspaceStore/botStores.js`).
+  A bot's grant never opens its person's chat with Tex, flag on or off; `bots.on-tex` off means no store.
+- **It leaves with Download as folders,** as `.context/bots/<name>-<id>/texts.json`, through the gateway's
+  `/files/bot-stores` and no Convex function. The workspace's owner gets every bot's, one whose card is gone included;
+  anyone else gets their own bots' only. A bot's chats hold what it read as its person, so seeing its card is not enough.
+- **Deleting the workspace empties every bot's store**, asked again until each one is. Deleting a bot's card does not.
 
 ## The work list
 

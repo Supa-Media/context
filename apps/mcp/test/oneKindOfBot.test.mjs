@@ -145,7 +145,7 @@ test("a bot's store is an object of its own, never a person's, a chat's or a wor
   assert.deepEqual(seen, [["bot", "enam:bot:w1:b1", "bot:w1:b1"]]);
 });
 
-test("a bot's key is hidden plumbing, and no workspace's store opens it, its own included", async () => {
+test("a bot's key is hidden plumbing, and only its own workspace's store opens it", async () => {
   assert.deepEqual(texKeys.splitTexKey(BOT_KEY), { owner: "bot:w1:b1", key: `notes/${NOTE}.md` });
   assert.equal(texKeys.texKeyFor("bot:w1:b1", `notes/${NOTE}.md`), BOT_KEY);
   assert.equal(isPlumbing(BOT_KEY), true);
@@ -156,12 +156,22 @@ test("a bot's key is hidden plumbing, and no workspace's store opens it, its own
   const reached = [];
   const bucket = Object.fromEntries(["get", "head", "put", "delete", "list"].map((name) => [name, async () => (reached.push(name), null)]));
   const opened = [];
-  for (const workspaceId of ["w1", "w2"]) {
-    const store = withTexRouting(bucket, { workspaceId, homeChat: async () => true, texStore: (owner) => (opened.push(owner), bucket) });
-    for (const name of ["get", "head", "put", "delete"]) await assert.rejects(store[name](BOT_KEY, "x"), TexStoreUnavailable, `${workspaceId} ${name}`);
-    await assert.rejects(store.list({ prefix: "tex/bot:w1:b1/" }), TexStoreUnavailable, `${workspaceId} list`);
+  const over = (options) => withTexRouting(bucket, { homeChat: async () => true, texStore: (owner) => (opened.push(owner), { ...bucket, ledger: owner }), ...options });
+  // Another workspace's store, a workspace whose id only begins the same, one with no id, and a group chat's own turn.
+  for (const options of [{ workspaceId: "w2" }, { workspaceId: "w" }, { workspaceId: "w1:b1" }, { workspaceId: "" }, {}, { workspaceId: "w1", chats: ["c1"] }]) {
+    const store = over(options);
+    for (const name of ["get", "head", "put", "delete"]) await assert.rejects(store[name](BOT_KEY, "x"), TexStoreUnavailable, `${JSON.stringify(options)} ${name}`);
+    await assert.rejects(store.list({ prefix: "tex/bot:w1:b1/" }), TexStoreUnavailable, `${JSON.stringify(options)} list`);
   }
+  assert.equal(over({ workspaceId: "w1", chats: ["c1"] }).botLedger("b1"), null);
+  for (const id of ["", "b1:c1", "../b1", "w1:b1", undefined]) assert.equal(over({ workspaceId: "w1" }).botLedger(id === undefined ? "b/1" : id), null, String(id));
   assert.deepEqual([reached, opened], [[], []]);
+
+  const own = over({ workspaceId: "w1" });
+  await own.get(BOT_KEY);
+  assert.equal(own.botLedger("b1"), "bot:w1:b1");
+  assert.deepEqual([reached, opened], [["get"], ["bot:w1:b1"]]);
+  await assert.rejects(withTexRouting(bucket, { workspaceId: "w1", texStore: () => null }).get(BOT_KEY), TexStoreUnavailable, "no binding is no store, never the bucket");
 });
 
 test("the store's outside door refuses a bot's owner, whatever the ticket says", async () => {
