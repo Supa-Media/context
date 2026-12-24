@@ -3,7 +3,7 @@
 // `/tmp/botrun/threads.json` is what the bot's coordinator and the runner's signals read. `helperPool.mjs` is its only
 // writer, by rename, so a reader never sees half a file; nothing here is saved to a Durable Object. Each thread:
 //
-//   id              "t-<group>", stable for the run
+//   id              "t-<group>", one thread for good: numbers go on across runs (`threadRecords.mjs`)
 //   name, task      the name its coordinator gave it, else one from the assignment's note path and step; `task` is that
 //                   path, or null when it has no clean one
 //   state           working | waiting (on a person) | review (ended with a pull request it opened) | done | failed
@@ -97,6 +97,7 @@ export function threadBoard(dir, now = Date.now) {
             row.reason = result?.reason ?? "error";
           } else if (row.state !== "waiting") row.state = row.pr ? "review" : "done";
           flush();
+          return row;
         },
       };
     },

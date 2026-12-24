@@ -72,6 +72,13 @@ test("the other known failures play to the end with something to score", async (
   }
 });
 
+test("a thread from before a deploy is reopened with its conversation, and without THREAD_RESUME it is a named gap", async () => {
+  const now = await named("old-thread");
+  assert.deepEqual([now.facts.stalls, now.parts.stalls], [1, 1]);
+  const without = await named("old-thread", { switches: { THREAD_RESUME: "0" } });
+  assert.match(words(without), /harbor's old thread went silent and nothing noticed/);
+});
+
 test("the money is split over what it bought, and many days are added up before they are scored", async () => {
   const [fine, hung] = [await named("mid-run"), await named("hung")];
   assert.equal(fine.counts.usd.retried, 0);
