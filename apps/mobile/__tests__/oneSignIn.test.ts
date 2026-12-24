@@ -66,6 +66,7 @@ import { contactShape, phoneForDisplay, phoneFromTyped } from "../features/auth/
 import { ONE_SIGN_IN_HOME, oneSignInNext } from "../features/auth/oneSignIn/destination";
 import { googleStep, REFUSED_COPY } from "../features/auth/oneSignIn/googleStep";
 import { GOOGLE_KEY_STORAGE, convexSiteUrl, googleStartUrl } from "../features/auth/oneSignIn/googleStart";
+import { ISSUED_CODE_NOT_MAILED, ISSUED_CODE_NOT_RESENT, REVIEWER_EMAIL } from "../features/auth/email";
 import { landAfterSignIn } from "../features/auth/landing";
 import { GoogleSignInCard } from "../features/console/settings/panels/GoogleSignInCard";
 
@@ -225,6 +226,54 @@ describe("the sketch's look (Sayo, 2026-12-09: \"light mode looks terrible, what
     await view.press("one-sign-in-name-submit");
     expect(view.text()).toContain(NAME_EMPTY);
     expect(mockMutations.filter((m) => m.name === "functions/workspaces:createWorkspace")).toEqual([]);
+  });
+});
+
+describe("what today's page says is kept (Dev, 2026-12-24)", () => {
+  const NOTE = "/console/@harbor?note=plans%2Froadmap.md";
+
+  test("a link to a shared note says so, and which email opens it; any other next does not", () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    mockParams = { next: NOTE };
+    const shared = mount(LoginGate);
+    expect(shared.text()).toContain("Someone shared a note with you");
+    expect(shared.text()).toContain("Sign in with your work email to open it.");
+    expect(shared.text()).not.toContain("Welcome to");
+    shared.unmount();
+    mockParams = { next: "/console" };
+    const plain = mount(LoginGate);
+    expect(plain.text()).toContain("Welcome to Context");
+    expect(plain.byId("one-sign-in-shared-note")).toBeNull();
+  });
+
+  test("an account whose codes staff issue is never told a code was sent, first time or again", async () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    const view = mount(LoginGate);
+    await view.type("login-contact", REVIEWER_EMAIL);
+    await view.press("login-submit");
+    expect(view.text()).toContain("Enter your code");
+    expect(view.text()).toContain(ISSUED_CODE_NOT_MAILED);
+    expect(view.text()).not.toMatch(/We sent|Check your email/);
+    await view.press("login-resend");
+    expect(view.text()).toContain(ISSUED_CODE_NOT_RESENT);
+    expect(view.text()).not.toContain("on its way");
+  });
+
+  test("an account that may use a password can, and can go back; nobody else is offered one", async () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    const view = mount(LoginGate);
+    await view.type("login-contact", REVIEWER_EMAIL);
+    await view.press("login-submit");
+    await view.press("login-use-password");
+    expect(view.byId("login-password")).not.toBeNull();
+    await view.press("login-change");
+    expect(view.byId("one-sign-in-welcome")).not.toBeNull();
+    view.unmount();
+    const other = mount(LoginGate);
+    await other.type("login-contact", "nora@example.com");
+    await other.press("login-submit");
+    expect(other.byId("one-sign-in-code")).not.toBeNull();
+    expect(other.byId("login-use-password")).toBeNull();
   });
 });
 

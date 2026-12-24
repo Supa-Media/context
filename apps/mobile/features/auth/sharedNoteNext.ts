@@ -9,6 +9,8 @@
  * it says.
  */
 
+/** The heading on the sign-in page for a shared-note link. */
+export const SHARED_NOTE_TITLE = "Someone shared a note with you";
 /** Under the heading on the sign-in page for a shared-note link. */
 export const SHARED_NOTE_INTRO =
   "Sign in with your work email to open it. If you don't have an account yet, we'll make one next.";

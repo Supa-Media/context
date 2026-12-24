@@ -84,6 +84,8 @@ export const makeOneSignInStyles = (colors: Colors) =>
       letterSpacing: tracking(26, -0.015),
       fontWeight: "600",
       color: colors.text,
+      // Web-only, and not in React Native's types: a title of two lines never leaves one word on the second.
+      ...({ textWrap: "balance" } as object),
     },
     sub: { marginTop: space.x3, textAlign: "center", color: colors.text2, lineHeight: leading(12.5, 1.5) },
     strong: { fontWeight: "600", color: colors.text },
