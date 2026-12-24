@@ -301,7 +301,7 @@ const makeStyles = (colors: Colors) =>
     words: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x2 },
     // The position gives way before the name does.
     name: { flexShrink: 1, minWidth: 0 },
-    seat: { flexGrow: 1, flexShrink: 100, flexBasis: "auto", minWidth: 0 },
+    seat: { flexGrow: 1, flexShrink: 1_000_000, flexBasis: "auto", minWidth: 0 },
     ink: { color: colors.text },
     bold: { fontWeight: "600" },
     unread: { flexShrink: 0, fontVariant: ["tabular-nums"] },

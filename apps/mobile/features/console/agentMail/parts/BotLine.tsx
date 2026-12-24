@@ -18,7 +18,7 @@ export function BotLine({ parties, size, dotted }: { parties: readonly MailParty
   const dot = dotted === "always" || (dotted === "position" && word === undefined);
   return (
     // Never cut: a long position gives way to it.
-    <View style={[styles.line, dot && word === undefined && styles.joined]} testID="agent-mail-bot-line">
+    <View style={[styles.line, dot && styles.dotted, dot && word === undefined && styles.joined]} testID="agent-mail-bot-line">
       {word === undefined ? null : (
         <View style={styles.word}>
           <View style={styles.dot}>
@@ -35,6 +35,7 @@ export function BotLine({ parties, size, dotted }: { parties: readonly MailParty
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 0 },
   // The dot between two facts, a space from each.
+  dotted: { gap: 3 },
   joined: { marginLeft: -3 },
   word: { flexDirection: "row", alignItems: "baseline", gap: 5 },
   dot: { alignSelf: "center" },
