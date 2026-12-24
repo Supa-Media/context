@@ -80,7 +80,8 @@ test("your people are bosses, peers, then directs, each with a position, and oth
   const [, yours, others] = /Your people(.*)Others(.*)/.exec(words())!;
   expect(yours).toMatch(/^@rowanHarbor director.*Ferry lead.*Dock lead/);
   expect(yours!.indexOf("Fairground lead")).toBeLessThan(yours!.indexOf("Shipwright lead"));
-  expect(others).toContain("Regatta week3");
+  // A row no longer ends in its unread number (the owner chose bold on a lighter ground, Dec 24): it ends in its time.
+  expect(others).toMatch(/Regatta week\d/);
   expect(others).not.toContain("Rigging");
 });
 

@@ -307,7 +307,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
               <Waiting {...shown} size={look.row} bold open={on} />
             ) : (
               <PickedName on={on} seed={`chat:${row.chat}`}>
-                <Named {...shown} style={[fresh || mine || on ? styles.ink : styles.read, { fontSize: look.row, lineHeight: 20 }, (fresh || on) && styles.bold]} />
+                <Named {...shown} style={[fresh || on ? styles.ink : styles.read, { fontSize: look.row, lineHeight: 20 }, (fresh || on) && styles.bold]} />
               </PickedName>
             )}
           </View>
@@ -320,9 +320,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
         {/* The three dots take their place, and the row's words keep theirs. */}
         <View style={[styles.end, holds.dots && styles.under]}>
           {mine ? <Icon name="reply" size={16} color={colors.text} /> : null}
-          {/* Kept beside the time: the owner asked for the number on Dec 23, and the drawing does not take it back. */}
-          {unread === null ? null : <Text style={[styles.ink, styles.bold, styles.unread, { fontSize: look.row, lineHeight: 20 }]} testID="agent-mail-unread">{unread}</Text>}
-          {time === "" ? null : <Text style={[fresh ? styles.ink : styles.muted, fresh && unread === null && styles.bold, styles.unread, { fontSize: look.seat, lineHeight: 20 }]}>{time}</Text>}
+          {time === "" ? null : <Text style={[fresh ? styles.ink : styles.muted, fresh && styles.bold, styles.unread, { fontSize: look.seat, lineHeight: 20 }]}>{time}</Text>}
         </View>
       </PressRow>
     </View>
@@ -345,7 +343,7 @@ const makeStyles = (colors: Colors) =>
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
     fresh: { backgroundColor: colors.chipFill },
     read: { color: colors.text2 },
-    end: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0 },
+    end: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0 },
     rowTouch: { gap: space.x3, borderRadius: radii.card },
     hover: { backgroundColor: colors.rowSelected },
     on: { backgroundColor: colors.rowSelected },
