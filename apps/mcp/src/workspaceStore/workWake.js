@@ -235,7 +235,9 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const queued = inbox.list(bot, sees, at, true);
   let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   markHolders(store, bot, items);
-  if (store.mailRows) ({ items } = listedOnce(store, bot, { sees: (row) => sees(row?.path) }, items, { now: at }));
+  // The asks on whoever this bot assists are its to go through too, until it closes or leaves each one.
+  let forPeople = [];
+  if (store.mailRows) ({ items, forPeople } = listedOnce(store, bot, { sees: (row) => sees(row?.path) }, items, { now: at }));
   const workOver = store.mailRows ? finishedWork(store, sees) : () => null;
   const over = (item) => {
     const noteId = item.kind === "mail" && typeof item.thread === "string" ? store.rows.byPath(item.note)?.noteId : null;
@@ -245,7 +247,7 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const projects = store.projectStalls?.owned?.(bot, sees, at) ?? [];
   const blocks = inbox.taskBlocks(bot, at);
   const sent = inbox.states?.sentBy(bot, sees, at) ?? [];
-  const tasks = (await workTasks(bot, { items: left, projects, sent })).map((task) => withTaskBlock(task, blocks));
+  const tasks = (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
   const moves = tasks.filter((task) => movable(task, at));
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
   const open = [...moves, ...waits];

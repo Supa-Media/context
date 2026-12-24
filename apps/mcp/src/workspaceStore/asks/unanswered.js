@@ -137,7 +137,7 @@ export function closesUnanswered(ctx, setting, { threadId, person }) {
 }
 
 /** The id the Asks list gives a waiting thread's ask on someone, or null where theirs was settled and the thread still waits. */
-function askIn(sql, thread, { account, seat }) {
+export function askIn(sql, thread, { account, seat }) {
   const short = threadKeyOf(thread.id).id;
   const theirs = all(sql.exec("SELECT rowid AS ref, position, owed_by, opened_at, receipt FROM ws_obligations WHERE source = 'mail' AND note_id = ? AND thread = ?", thread.note_id, short)).filter((row) => row.owed_by === account || row.owed_by === thread.waiting_on || (seat !== null && row.position === seat));
   const open = theirs.find((row) => row.receipt === null);

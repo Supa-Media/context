@@ -27,6 +27,11 @@ minutes while they have work they can move?", Seyi said "Yes, build it".
 - **Mail about finished projects wakes nobody** (`asks/finishedWork.js`): every project the topic names is finished, and
   the ask is older than the project's last save. A person's line, an approval, an ask opened again and an ask made since
   the project ended still count.
+- **That mail closes itself.** On a bot's check-in, the threads that wait on it and the ones it asked close behind the
+  answer when their projects are finished (`asks/finishedAsks.js`), 10 at a time, with a line that names the project. The
+  asker's bot is not woken, as nothing is left to do, and an ask opened again stays open. It goes through the one close
+  act, so a reader who may not write closes nothing, and `CONTEXT_ASK_RULES=off` stops it.
+  `apps/mcp/test/finishedAsks.test.mjs` fails if it is reversed.
 - **Two tries at the same rows, then a rest** of 6 hours or until a row is new or changes. A bot whose runs failed gets
   one, because the runner already retried it. This is what keeps a bot with work it can't move from running all day.
 - **Bots take turns,** one a minute at most, each every 15 minutes.
