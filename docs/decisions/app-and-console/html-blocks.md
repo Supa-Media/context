@@ -47,12 +47,12 @@ That is the phone app's editor today (a web view, with no origin for
 `frame-ancestors` to name) and any build that names no sandbox. The web app on
 a phone draws it.
 
-A pull request's preview has no sandbox Worker of its own, so its router
-answers `/v1/still` on its `workers.dev` host alone
-(`infra/router/src/previewStill.ts`), and the preview's build names that host
-in `EXPO_PUBLIC_HTML_BLOCK_ORIGIN`. The app is opened on
-`pr<N>.preview.context.lc`, so the two are separate there too. Live mocks on a
-preview are still previews, as before.
+A pull request's preview has no sandbox Worker of its own, so its emulators
+Worker answers `/v1/still` (`packages/sandbox/src/previewStill.mjs`), and the
+preview's build names it in `EXPO_PUBLIC_HTML_BLOCK_ORIGIN`. The router serves
+the app from another host, so the two are separate there too. The router was
+tried first and dropped: its `workers.dev` host is also where a preview's app
+works signed in. Live mocks on a preview are still previews, as before.
 
 ### What a simplification would cost
 
@@ -67,7 +67,7 @@ preview are still previews, as before.
 the empty `sandbox`, who may hand it HTML),
 `apps/mobile/__tests__/livePreview/htmlBlock.test.ts` (the address, the
 hand-over, no fallback, `html-preview` unchanged),
-`infra/router/src/previewStill.test.ts` (previews only) and, in a real browser,
+`packages/sandbox/src/previewStill.test.mjs` (previews only) and, in a real browser,
 `apps/mobile/e2e/webkit/htmlBlockFrame.spec.ts` (scripts, handlers, links,
 forms, fetches, the session, a full-screen cover, with a control that runs).
 
