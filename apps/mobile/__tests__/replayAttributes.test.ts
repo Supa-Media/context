@@ -40,7 +40,9 @@ afterEach(() => {
   document.body.innerHTML = "";
   document.head.innerHTML = "";
 });
-afterAll(() => jest.restoreAllMocks());
+afterAll(() => {
+  jest.restoreAllMocks();
+});
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -206,5 +208,49 @@ describe("what the replay needs to draw the page is kept", () => {
     const of = (tag: string) => elements(events).filter((node) => node.tagName === tag).map((node) => node.attributes);
     expect(of("p")).toEqual([{ "data-theme": "[masked]", "data-lp-row": "[masked]", "aria-current": "[masked]", role: "[masked]" }]);
     expect(of("div")).toEqual([{ style: "color: red; background-image: url()" }]);
+  });
+
+  // Every way a style can name a picture, on the first picture of the page and on a later change.
+  test.each([
+    ["an address with a bracket in it", 'url("https://files.example/a (1) fictional.png?key=fictional")', "url()"],
+    ["the same in single quotes", "url('https://files.example/a (1) fictional.png')", "url()"],
+    ["an address with an escaped quote", String.raw`url("https://files.example/a\") fictional.png")`, "url()"],
+    ["an address with no closing quote", 'url("https://files.example/fictional.png', "url()"],
+    ["a picture written into the style", 'url("data:image/png;base64,fictional")', "url()"],
+    ["the same without quotes", "url(data:image/png;base64,fictional)", "url()"],
+    ["a set of pictures", 'image-set("https://files.example/fictional (1).png" 1x, url("fictional-2.png") type("image/png") 2x)', "url()"],
+    ["two addresses", 'url("fictional-1.png"), url(fictional-2.png)', "url(), url()"],
+    // The recorder writes this one out as the page's whole address before the mask sees it.
+    ["a drawing on the same page", 'url("#grain")', "url()"],
+  ])("a style naming %s", async (_name, picture, kept) => {
+    const first = document.createElement("section");
+    const later = document.createElement("aside");
+    document.body.append(first, later);
+    const style = `color: red; background-image: ${picture}`;
+    first.setAttribute("style", style);
+    const events = await record(() => later.setAttribute("style", style));
+    const styles = elements(events).map((node) => node.attributes?.style).filter((value) => value !== undefined);
+    expect(styles).toEqual([`color: red; background-image: ${kept}`, `color: red; background-image: ${kept}`]);
+    expect(JSON.stringify(events)).not.toMatch(MARKER);
+  });
+
+  test("a shape filled from a drawing on the same page keeps it, and one naming an address does not", async () => {
+    document.body.innerHTML =
+      '<svg><rect fill="url(#grain)"></rect><rect fill="url(https://files.example/fictional.svg#grain)"></rect></svg>';
+    const events = await record();
+    const fills = elements(events).filter((node) => node.tagName === "rect").map((node) => node.attributes?.fill);
+    expect(fills).toEqual(["url(#grain)", "url()"]);
+  });
+
+  test("a style that still holds something like an address is masked whole", async () => {
+    document.body.innerHTML = [
+      String.raw`<p style="background: \75rl(fictional.png)"></p>`,
+      '<p style="--picture: \'https://files.example/fictional.png\'"></p>',
+      '<p style="background: image-set(linear-gradient(rgb(0,0,0), red) 1x, \'fictional.png\' 2x)"></p>',
+    ].join("");
+    const events = await record();
+    const styles = elements(events).filter((node) => node.tagName === "p").map((node) => node.attributes?.style);
+    expect(styles).toEqual(["[masked]", "[masked]", "[masked]"]);
+    expect(JSON.stringify(events)).not.toMatch(MARKER);
   });
 });

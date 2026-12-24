@@ -22,9 +22,21 @@ const DRAWN: ReadonlySet<string> = new Set([
   "rr_scrolltop", "rr_mediastate", "rr_open_mode",
 ]);
 
-/** Styles, kept without the addresses of the pictures in them. `_csstext` is a stylesheet as the recorder inlines it. */
+/**
+ * Styles, kept without the pictures they name. Only `url(#…)`, a drawing on the same page, stays, here and in the
+ * drawing attributes above. A quoted address is read to its closing quote, because it can hold a bracket. `_csstext` is
+ * a stylesheet as the recorder inlines it.
+ *
+ * The recorder calls this for attributes only. The text of a `<style>` element, `insertRule`, `setProperty` on a rule
+ * and adopted sheets go out as written, so a stylesheet must never be built from what somebody wrote in a note.
+ */
 const STYLES: ReadonlySet<string> = new Set(["style", "_csstext"]);
-const STYLE_ADDRESS = /url\((?!\s*["']?(?:data:|#))[^)]*\)/gi;
+const QUOTED = String.raw`"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)`;
+const ADDRESS = new RegExp(String.raw`url\((?!\s*(["']?)#[\w-]+\1\s*\))\s*(?:${QUOTED})?[^)]*(?:\)|$)`, "gis");
+const PICTURE_SET = new RegExp(
+  String.raw`(?:-webkit-)?image-set\((?:${QUOTED}|\((?:${QUOTED}|[^()"'])*\)|[^()"'])*(?:\)|$)`, "gis");
+/** Anything address-like left in an element's own style, after which the whole style is masked. */
+const LEFTOVER = /image-set\(|\/\/|data:|\\/i;
 
 /** Named in our stylesheets, and kept only while they hold what those look for: a state, or a row or column number. */
 const STATES: ReadonlySet<string> = new Set([
@@ -46,8 +58,11 @@ const CHOICES: Readonly<Record<string, RegExp>> = {
 
 export function maskReplayAttribute(name: string, value: string): string {
   const key = name.toLowerCase();
-  if (DRAWN.has(key)) return value;
-  if (STYLES.has(key)) return value.replace(STYLE_ADDRESS, "url()");
+  if (DRAWN.has(key)) return value.replace(ADDRESS, "url()");
+  if (STYLES.has(key)) {
+    const drawn = value.replace(ADDRESS, "url()").replace(PICTURE_SET, "url()");
+    return key === "style" && LEFTOVER.test(drawn) ? MASKED : drawn;
+  }
   const shape = STATES.has(key) ? STATE : Object.hasOwn(CHOICES, key) ? CHOICES[key] : undefined;
   return shape?.test(value) ? value : MASKED;
 }
