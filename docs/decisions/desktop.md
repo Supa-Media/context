@@ -152,3 +152,8 @@ Moved to [Bridge version 4 adds `imessage`, and it is a status object, never a q
 ### System audio had never worked once, and the comment above it is why
 
 Moved to [System audio had never worked once, and the comment above it is why](./desktop/bridge-and-audio.md#system-audio-had-never-worked-once-and-the-comment-above-it-is-why).
+
+### The Rust shell
+
+Tauri replaces Electron once it is proven, in `apps/desktop-tauri`. See
+[The Rust shell](./desktop/rust-shell.md).
