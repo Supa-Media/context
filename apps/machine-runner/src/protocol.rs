@@ -723,6 +723,20 @@ pub struct RunResult {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
+    /// A turn's or a helper's steps that came back marked as failed, the newest 200.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_steps: Option<Vec<u64>>,
+    /// Each tool and action whose every call failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_calls: Option<Vec<CallName>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CallName {
+    pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

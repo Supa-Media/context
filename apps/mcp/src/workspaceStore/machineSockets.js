@@ -23,7 +23,7 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { rulesOf } from "./machines.js";
-import { checkKey, delivered, progress, runnerAnswers, skipped } from "./nodeRuns.js";
+import { checkKey, delivered, failures, progress, runnerAnswers, skipped } from "./nodeRuns.js";
 
 const { PROTOCOL_VERSION, parseRunnerFrame, helloSigningText } = protocol;
 
@@ -235,7 +235,8 @@ export function machineSockets(state, sql, machines, deps = {}) {
       }
       case "result": {
         const result = { outcome: message.outcome, answer: message.answer ?? "", session: message.session ?? null, lastStep: message.lastStep ?? null, wallMs: message.wallMs, error: message.error ?? null, branch: message.branch ?? null };
-        await runEvent(machineId, message.runId, { kind: "result", ...result }, { result, ...(result.session ? { session: result.session } : {}), ...skipped(machines.run(message.runId), message.lastStep) }, "ended");
+        const held = machines.run(message.runId);
+        await runEvent(machineId, message.runId, { kind: "result", ...result }, { result, ...(result.session ? { session: result.session } : {}), ...skipped(held, message.lastStep), ...failures(held, message) }, "ended");
         return;
       }
       case "delivered":

@@ -81,6 +81,16 @@ starts `idleMs` again, so a long test run is not stopped as stuck. A command tha
 A read says every different step taken (`ran`) and `stepsMissed` when the runner's numbering shows one that never
 arrived. Whoever retries the work elsewhere decides from these whether it may be done twice.
 
+Once a run has ended, `failed: true` on a step says that call came back marked as failed. On an entry of `ran` it says
+every call of that tool and action did, so an answer that claims a save has nothing to stand on. It comes with the
+result, which is kept and sent again after a dropped connection; a frame of its own could be lost, and the call would
+then read as fine. It is left out otherwise, and three things follow:
+
+- **It is not leave to do the call again.** Claude Code marks a time-out, a server error and a lost connection exactly
+  as it marks a refusal (tried on 2.1.358), and the first three may have acted.
+- Its absence is not proof the call worked: one that never came back, or was refused in ordinary words, has none.
+- A run that is still going says nothing yet.
+
 ## The words are not in the process list
 
 A turn's system prompt holds what Tex knows about the person and can be longer than one argument may be. The runner

@@ -175,5 +175,19 @@ export function progress(run, now, { seq = null, step = null } = {}) {
   return { progressAt: now, ...(fresh && ran.length < RAN_KEPT ? { ran: [...ran, { tool: step.tool, action: step.action }] } : {}), ...(missed ? { missed: true } : {}) };
 }
 
+/**
+ * What a result says failed, put on the turn's or the helper's row: the steps by number, and every tool and action no
+ * call of which worked. Only what the row already holds is marked, so a runner can't add a call it never made here.
+ * Failed is not "did nothing": a time-out is marked like a refusal, so nobody may repeat a call because of it.
+ */
+export function failures(run, { failedSteps = [], failedCalls = [] }) {
+  if (!isNode(run?.kind)) return {};
+  const marked = (list, failed) => list.map((held) => (failed(held) ? { ...held, failed: true } : held));
+  return {
+    ...(failedSteps.length > 0 ? { steps: marked(run.steps ?? [], (step) => failedSteps.includes(step.seq)) } : {}),
+    ...(failedCalls.length > 0 ? { ran: marked(run.ran ?? [], (held) => failedCalls.some((call) => call.tool === held.tool && (call.action ?? null) === held.action)) } : {}),
+  };
+}
+
 /** Steps the runner counted that never came: on a reconnect, and at the end. */
 export const skipped = (run, lastStep) => (isNode(run?.kind) && Number.isSafeInteger(lastStep) && lastStep > (run.lastStep ?? 0) ? { missed: true } : {});

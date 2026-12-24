@@ -9,6 +9,7 @@
 
 use crate::busy::Watch;
 use crate::cli::CliEvent;
+use crate::failures::{Calls, Failures};
 use crate::protocol::{
     Assign, Delivered, DeliveredState, Outcome, RunPhase, RunState, RunnerMsg, Said, SaidKind,
     Session, Step, TokenUsage, Tool, Usage,
@@ -50,6 +51,7 @@ pub struct DriveOutcome {
     pub outcome: Outcome,
     pub answer: String,
     pub error: Option<String>,
+    pub failures: Failures,
 }
 
 /// How often spent time is handed to the ledger while a run goes.
@@ -96,8 +98,9 @@ pub async fn drive(
         tool: None,
         watch: Watch::default(),
         messages: HashMap::new(),
+        calls: Calls::default(),
     };
-    let outcome = match d {
+    let mut outcome = match d {
         Driver::Claude {
             exe,
             args,
@@ -133,6 +136,9 @@ pub async fn drive(
     };
     sink.tick(true).await;
     sink.over(inputs).await;
+    if a.is_node() {
+        outcome.failures = sink.calls.failures();
+    }
     outcome
 }
 
@@ -155,6 +161,7 @@ struct Sink<'a> {
     watch: Watch,
     /// Each message that asked for an `ack`, and what became of it: a repeat is answered again and never taken twice.
     messages: HashMap<String, DeliveredState>,
+    calls: Calls,
 }
 
 impl Sink<'_> {
@@ -284,6 +291,7 @@ impl Sink<'_> {
             }
             CliEvent::Step(s) => {
                 self.record.last_step += 1;
+                self.calls.began(&s, self.record.last_step);
                 save_record(self.state, self.record);
                 let some = |v: String| Some(v).filter(|v| !v.is_empty());
                 // Steps are best effort: a full queue (offline) drops them.
@@ -296,6 +304,7 @@ impl Sink<'_> {
                     at: now_ms(),
                 }));
             }
+            CliEvent::CallFailed(id) => self.calls.failed(&id),
             CliEvent::Text(t) => {
                 self.said(SaidKind::Text, &t);
                 self.answer = t;
@@ -362,6 +371,7 @@ impl Sink<'_> {
             outcome,
             answer: std::mem::take(&mut self.answer),
             error,
+            failures: Failures::default(),
         }
     }
 }
@@ -463,6 +473,7 @@ fn ended(outcome: Outcome, error: &str) -> DriveOutcome {
         outcome,
         answer: String::new(),
         error: Some(error.into()),
+        failures: Failures::default(),
     }
 }
 

@@ -635,7 +635,27 @@
                                                     "description": "No longer sent: a run works in the person's own checkout and makes no branch of its own. Kept so older runners' results stay valid.",
                                                     "type": "string",
                                                     "maxLength": 200
-                                                  }
+                                                  },
+                                        "failedSteps": {
+                                                         "description": "Only for a turn or a helper: the steps that came back marked as failed, by number, the newest 200. A time-out is marked like a refusal, so a failed step may still have acted.",
+                                                         "type": "array",
+                                                         "maxItems": 200,
+                                                         "items": {"type": "integer", "minimum": 1}
+                                                       },
+                                        "failedCalls": {
+                                                         "description": "Only for a turn or a helper: each tool and action whose every call failed.",
+                                                         "type": "array",
+                                                         "maxItems": 50,
+                                                         "items": {
+                                                                    "type": "object",
+                                                                    "additionalProperties": false,
+                                                                    "required": ["tool"],
+                                                                    "properties": {
+                                                                                    "tool": {"type": "string", "minLength": 1, "maxLength": 64},
+                                                                                    "action": {"type": "string", "maxLength": 64}
+                                                                                  }
+                                                                  }
+                                                       }
                                       }
                       },
             "Status": {

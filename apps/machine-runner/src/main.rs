@@ -10,6 +10,7 @@ mod confine;
 mod conn;
 mod drive;
 mod facts;
+mod failures;
 mod hook;
 mod idle;
 mod install;

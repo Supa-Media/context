@@ -382,6 +382,13 @@ export type Result = {
   error?: string;
   /** No longer sent: a run works in the person's own checkout and makes no branch of its own. Kept so older runners' results stay valid. */
   branch?: string;
+  /** Only for a turn or a helper: the steps that came back marked as failed, by number, the newest 200. A time-out is marked like a refusal, so a failed step may still have acted. */
+  failedSteps?: number[];
+  /** Only for a turn or a helper: each tool and action whose every call failed. */
+  failedCalls?: Array<{
+    tool: string;
+    action?: string;
+  }>;
 };
 
 /** The runner's state, sent after the hello and whenever it changes. */

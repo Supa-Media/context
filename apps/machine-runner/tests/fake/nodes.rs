@@ -310,3 +310,48 @@ async fn a_silent_command_that_works_is_not_taken_for_a_stuck_one() {
         let _ = runner.kill().await;
     }
 }
+
+#[tokio::test]
+async fn a_failed_call_is_said_with_the_result_and_only_for_a_turn_or_a_helper() {
+    let calls = r#"echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"w1","name":"mcp__context__write","input":{"id":"a.md"}},{"type":"tool_use","id":"f1","name":"mcp__context__fetch","input":{"id":"a.md"}},{"type":"tool_use","id":"f2","name":"mcp__context__fetch","input":{"id":"b.md"}}]}}'
+echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"w1","is_error":true,"content":"PRIVATE"},{"type":"tool_result","tool_use_id":"f1","is_error":true,"content":"PRIVATE"},{"type":"tool_result","tool_use_id":"f2","content":"ok"}]}}'
+res="all done""#;
+    let r = rig();
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut runner = start_runner(&r, l.local_addr().unwrap().port());
+    let fake = FAKE_CLAUDE.replacen(r#"res="all done""#, calls, 1);
+    std::fs::write(r.bin.join("claude"), fake).unwrap();
+    let (mut ws, _) = accept(&r, &l, &[]).await;
+    send(&mut ws, node("turn", "run_f1", "turn_f", 1, "save it")).await;
+    let seen = until(&mut ws, "result").await;
+    let result = seen.last().unwrap();
+    let seq = |action: &str| {
+        let step = seen.iter().find(|v| v["action"] == action).unwrap();
+        step["seq"].clone()
+    };
+    assert_eq!(
+        result["failedSteps"],
+        json!([seq("write"), seq("fetch")]),
+        "{result}"
+    );
+    // One fetch worked, so only the save is named.
+    assert_eq!(
+        result["failedCalls"],
+        json!([{"tool":"context","action":"write"}])
+    );
+    assert!(seen.iter().all(|v| !v.to_string().contains("PRIVATE")));
+
+    // An ordinary job's result is as it was.
+    send(
+        &mut ws,
+        assignment("run_f2", "job_f", &r.repo, "fix the test"),
+    )
+    .await;
+    let result = next(&mut ws, "result").await;
+    assert_eq!(result["runId"], "run_f2", "{result}");
+    assert!(
+        result.get("failedSteps").is_none() && result.get("failedCalls").is_none(),
+        "{result}"
+    );
+    let _ = runner.kill().await;
+}
