@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { Icon, type IconName } from "../../design/components/Icon";
 import type { PaletteLookIn } from "../../design/components/PaletteSheet";
 import { SideScroll } from "../../design/components/SideScroll";
@@ -7,6 +7,7 @@ import { fonts, layout, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { findPlaces, taggedLabel, type FolderHit, type LookIn, type TagHit } from "../home/searchPlaces";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
+import { useFilterInView } from "./filtersInView";
 
 /**
  * A phone's search, beyond notes (boards 03 and 04 of the phone Home
@@ -57,7 +58,7 @@ export function lookInFor({
         chips: (
           <LookInChips
             value={chosen}
-            typed={typed}
+            query={query.trim()}
             counts={counts}
             onChange={(next) => setLook(next === chosen ? "all" : next)}
             scopes={scopes}
@@ -99,7 +100,7 @@ export interface PhoneScope {
 
 export interface PhoneScopes {
   choices: readonly PhoneScope[];
-  /** Before the kinds: a folder is the first thing to know about a narrowed search. Workspaces come after. */
+  /** Before the kinds: a folder is the first thing to know about a narrowed search. Workspaces come before Tags. */
   first: boolean;
   testID: string;
 }
@@ -108,21 +109,29 @@ export interface PhoneScopes {
  * Every filter on a phone's search in one row that scrolls sideways (SUPA-343,
  * fix 4). The scopes had a row of their own above this one, so two rows were cut
  * off at the edge over every result.
+ *
+ * The workspaces come before Tags: after it they all began past a phone's edge,
+ * and nothing said they were there. The row rests where the workspace in force
+ * shows (`useFilterInView`).
  */
 function LookInChips({
   value,
-  typed,
+  query,
   counts,
   onChange,
   scopes,
 }: {
   value: LookIn;
-  typed: boolean;
+  query: string;
   counts: { notes: number; folders: number; tags: number };
   onChange: (look: LookIn) => void;
   scopes: PhoneScopes | null;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const typed = query !== "";
+  const workspace = scopes === null || scopes.first ? undefined : scopes.choices.find((choice) => choice.on);
+  // The first choice is every workspace: nothing is narrowed, so its first letters are enough.
+  const inView = useFilterInView({ target: workspace?.key ?? null, whole: workspace !== undefined && workspace !== scopes?.choices[0], query });
   const all = counts.notes + counts.folders + counts.tags;
   const chips = typed
     ? [{ look: "all" as const, label: "All", icon: null, count: all }, ...CHIPS.map((chip) => ({ ...chip, count: counts[chip.look] }))]
@@ -130,14 +139,27 @@ function LookInChips({
   const line = <View aria-hidden style={styles.between} />;
   const scopeChips =
     scopes === null ? null : (
-      <View style={styles.scopes} testID={scopes.testID}>
+      <View style={styles.scopes} onLayout={inView.onGroupLayout} testID={scopes.testID}>
         {scopes.first ? null : line}
         {scopes.choices.map(({ key, ...choice }) => (
-          <Chip key={key} {...choice} />
+          <Chip key={key} {...choice} onLayout={inView.onFilterLayout(key)} />
         ))}
-        {scopes.first ? line : null}
+        {line}
       </View>
     );
+  const kind = (chip: (typeof chips)[number]) => (
+    <Chip
+      key={chip.look}
+      label={chip.label}
+      icon={chip.icon}
+      count={chip.count}
+      on={chip.look === value}
+      onPress={() => onChange(chip.look)}
+      accessibilityLabel={chip.count === null ? chip.label : `${chip.label}, ${chip.count}`}
+      testID={`look-in-${chip.look}`}
+    />
+  );
+  const tagsLast = scopes?.first === false;
   return (
     <View style={styles.lookIn} testID="search-look-in">
       {typed ? null : (
@@ -145,21 +167,11 @@ function LookInChips({
           Look in
         </Text>
       )}
-      <SideScroll contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled" testID="search-filters">
+      <SideScroll {...inView.row} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled" testID="search-filters">
         {scopes?.first ? scopeChips : null}
-        {chips.map((chip) => (
-          <Chip
-            key={chip.look}
-            label={chip.label}
-            icon={chip.icon}
-            count={chip.count}
-            on={chip.look === value}
-            onPress={() => onChange(chip.look)}
-            accessibilityLabel={chip.count === null ? chip.label : `${chip.label}, ${chip.count}`}
-            testID={`look-in-${chip.look}`}
-          />
-        ))}
-        {scopes?.first === false ? scopeChips : null}
+        {(tagsLast ? chips.slice(0, -1) : chips).map(kind)}
+        {tagsLast ? scopeChips : null}
+        {tagsLast ? chips.slice(-1).map(kind) : null}
       </SideScroll>
     </View>
   );
@@ -172,6 +184,7 @@ function Chip({
   count = null,
   on,
   onPress,
+  onLayout,
   accessibilityLabel,
   testID,
 }: {
@@ -180,6 +193,7 @@ function Chip({
   count?: number | null;
   on: boolean;
   onPress?: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
   accessibilityLabel?: string;
   testID: string;
 }) {
@@ -192,7 +206,7 @@ function Chip({
       {count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(count)}</Text>}
     </SketchBox>
   );
-  if (onPress === undefined) return <View accessibilityState={{ selected: on }} {...({ "aria-current": on } as object)} style={styles.target} testID={testID}>{drawn}</View>;
+  if (onPress === undefined) return <View accessibilityState={{ selected: on }} {...({ "aria-current": on } as object)} onLayout={onLayout} style={styles.target} testID={testID}>{drawn}</View>;
   return (
     <Pressable
       accessibilityRole="button"
@@ -200,6 +214,7 @@ function Chip({
       aria-pressed={on}
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
+      onLayout={onLayout}
       style={styles.target}
       testID={testID}
     >
