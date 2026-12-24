@@ -9,14 +9,11 @@ const well: BotSign = { here: true, running: false, model: "Opus 5.6", backup: "
 export function fakeBots({ every = false, now = Date.now() }: { every?: boolean; now?: number } = {}): Record<string, BotSign> {
   const midnight = new Date(new Date(now).setHours(24, 0, 0, 0)).getTime();
   const away = now + 13 * HOUR;
-  /** The next 11:10 PM: one already past would have it back on its own model. */
-  const tonight = new Date(now).setHours(23, 10, 0, 0);
-  const retryAt = tonight > now ? tonight : new Date(tonight).setDate(new Date(tonight).getDate() + 1);
   const stopped: BotSign = { ...well, word: "stopped", why: { kind: "stopped", since: now, until: now + HOUR }, until: away };
   return {
     marlow: well,
     juniper: { here: true, running: false, model: "Sonnet 5.6", backup: null },
-    quill: { here: true, running: true, until: away, model: "Luna 6", first: "Opus 5.6", backup: null, retryAt },
+    quill: { here: true, running: true, until: away, model: "Luna 6", first: "Opus 5.6", backup: null, retryAt: now + HOUR },
     tansy: { ...well, word: "paused", why: { kind: "budget", until: midnight }, until: midnight },
     bram: { ...well, model: "Haiku 5.5", word: "offline", why: { kind: "failing", since: now - HOUR, count: 3 }, until: away },
     odette: every ? stopped : { here: true, running: false, model: "Luna 6", backup: null },
