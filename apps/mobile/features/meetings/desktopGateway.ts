@@ -1,7 +1,7 @@
 import { errorWords } from "../console/files/browser/errorWords";
 import { getDesktopBridge, type DesktopBridge, type MeetingWriteAck } from "@context/desktop-bridge";
 import { QUEUED_ON_THIS_MACHINE } from "./record";
-import { MeetingGatewayError, MeetingHeldByDevice, type MeetingAddress, type MeetingsGateway } from "./gateway";
+import { finalizeBody, MeetingGatewayError, MeetingHeldByDevice, type MeetingAddress, type MeetingsGateway } from "./gateway";
 import type { MeetingContinuation } from "./record";
 import { ERRORS } from "./protocol";
 import { FINALIZE_TIMEOUT_MS } from "./recovery";
@@ -221,7 +221,7 @@ export function createDesktopGateway(
       };
       let ack: MeetingWriteAck;
       try {
-        ack = await write(to, session.id, "finalize", finalizeBody(to));
+        ack = await write(to, session.id, "finalize", finalizeBody(to, session));
       } catch (error) {
         /*
           THE SHELL COULD NOT EVEN TAKE IT, AND IT HAS BEEN TOO LONG.
@@ -312,18 +312,6 @@ export function createDesktopGateway(
 function heldPastLimit(session: MeetingSession, now: number): boolean {
   const ended = typeof session.endedAt === "string" ? Date.parse(session.endedAt) : NaN;
   return Number.isFinite(ended) && now - ended >= SHELL_HOLD_LIMIT_MS;
-}
-
-/**
- * What a finalize says, which is nothing at all when nobody chose a folder.
- *
- * `createHttpGateway`'s body, unchanged, because this is the same request made
- * with the same credential — the shell is the transport rather than a second
- * protocol. `{}` lets the gateway's own default stand, which is what the
- * meetings list's one-tap record wants.
- */
-function finalizeBody(to: MeetingAddress): Record<string, string> {
-  return to === null ? {} : { folder: to.folder };
 }
 
 function messageOf(error: unknown): string {

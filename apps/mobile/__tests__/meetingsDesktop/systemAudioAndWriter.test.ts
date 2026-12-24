@@ -374,6 +374,8 @@ describe("the shell records it, and the shell writes it", () => {
       state: "finalizing",
       transcript: [segment("seg-1", "hello")],
       startedAt: "2026-09-07T10:00:00.000Z",
+      endedAt: "2026-09-07T10:01:00.000Z",
+      recordedMs: 55_000,
     } as never;
 
     await gateway.putSession(null, session);
@@ -391,7 +393,13 @@ describe("the shell records it, and the shell writes it", () => {
     // made with the same credential — the shell is transport, not a protocol.
     expect(shell.writes[1].body).toEqual({ segments: [segment("seg-1", "hello")] });
     expect(shell.writes[2].body).toEqual({ markdown: "my notes" });
-    expect(shell.writes[3].body).toEqual({});
+    // When it ended and how long it recorded are this device's to say: the
+    // queue may send this hours later. Never as `endedAt`, which shells up to
+    // 0.2.14 read as their own meeting and give up on.
+    expect(shell.writes[3].body).toEqual({
+      events: [{ type: "end", at: "2026-09-07T10:01:00.000Z" }],
+      recordedMs: 55_000,
+    });
     expect(shell.writes.every((write) => write.context === null)).toBe(true);
   });
 
