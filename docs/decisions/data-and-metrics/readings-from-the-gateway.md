@@ -52,10 +52,25 @@ seconds, then reads every sheet itself.
   request ended. It showed the two were cut off while still waiting more than 30
   seconds after the app had gone, which is what a busy workspace object looks
   like, not memory.
-- **Four groups of sheets are read at once** (`SHEETS_AT_ONCE`), and a sheet the
-  isolate keeps no copy of isn't asked its version first. Nearly all of an ask is
-  waiting for the workspace object: with 100 ms added to each call on the local
-  copy, 33 metrics went from 7.2 seconds and 63 calls to 1.6 seconds and 33.
+- **Every sheet is found in one lookup, and read side by side.** Nearly all of an
+  ask is waiting for the workspace object. Four groups of sheets at once
+  (#1755) took 2 to 6 seconds for 40 metrics on a quiet afternoon, then 13 and
+  20 when the object was busy and each call took 0.5 to 5. Now the lookup says
+  each sheet's stored version and size and carries the text of those up to
+  128 KB (1 MB in all; `workspaceStore/lookupBody.js` `withSheets`), so only the
+  large ones are read on their own, all at once, and none is asked its version.
+  On a local copy with 300 ms added to each call, 40 metrics over 20 sheets went
+  from 43 calls and 4.5 seconds to 9 calls and 1.9, with the same answers.
+- **All asks in an isolate share one limit on sheets, 24 MB**
+  (`data/sheetRoom.js`; Torvalds, 2026-12-24: count every request's together). An
+  ask takes room for all its sheets once, before it reads any, so two can't wait
+  on each other. With no room it waits, and is never refused. Room comes back
+  when the ask ends or fails, and after 30 seconds without a sign of life where
+  the request was killed. An ask larger than the limit has the room alone and
+  works one group of sheets at a time.
+- **Access is judged as before.** Only paths the reader's `canSee` passed are
+  looked for, the object judges the lookup again and adds a size or text only to
+  a row it found for that reader, and `sheetAt` judges each path once more.
 - **A date column is read once per ask** (`dates` in `data/formula/evaluate.js`),
   not for every window of every metric.
 - The sources' about notes are read in one call, and a metric's own kept sheet
