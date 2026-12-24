@@ -27,7 +27,6 @@ const ROW_ICON = ROW_FACE;
 
 /** A row's quiet words, and a status beside them. */
 const FACT = { fontSize: pointerType.meta, lineHeight: 17 } as const;
-const FACT_TOUCH = { fontSize: pointerType.ui, lineHeight: 19 } as const;
 
 export interface ListRowProps {
   title: string;
@@ -72,7 +71,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
     </Text>
   );
   const body = (
-    <StatusSizeContext.Provider value={touch ? FACT_TOUCH : FACT}>
+    <StatusSizeContext.Provider value={FACT}>
       <View style={[styles.line, { left: REACH + start }]} pointerEvents="none" />
       {face !== undefined ? (
         <View style={styles.face} aria-hidden>
@@ -129,9 +128,8 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
 /** A row's quiet words, under the name or on the right: "From Tomas", "2 hr". */
 export function RowFact({ children, wrap = false, testID }: { children: ReactNode; /** A setting's explanation, which may need a second line. */ wrap?: boolean; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
-  const touch = densityFor(useWindowDimensions().width) === "compact";
   return (
-    <Text {...(wrap ? {} : { numberOfLines: 1 })} style={[styles.fact, touch && styles.factTouch]} testID={testID}>
+    <Text {...(wrap ? {} : { numberOfLines: 1 })} style={styles.fact} testID={testID}>
       {children}
     </Text>
   );
@@ -187,7 +185,6 @@ const makeStyles = (colors: Colors) =>
     // The swipe reaches a little past the word on each side, and the word stays in the column.
     pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
     fact: { ...FACT, color: colors.muted, fontVariant: ["tabular-nums"] },
-    factTouch: FACT_TOUCH,
     end: { flexShrink: 0, maxWidth: "45%", alignItems: "flex-end", gap: 1 },
     heading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.x3, marginBottom: space.x1 },
     headingWords: { fontSize: pointerType.ui, lineHeight: 20, fontWeight: "600", color: colors.text, flexShrink: 1 },
