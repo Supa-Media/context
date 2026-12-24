@@ -1,8 +1,8 @@
 # 6. Motion
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The speeds, and the rules for pages, popups and swipes, were revised on Dec 24, 2026 and approved by Dev that day (on the playable mock "Context motion": "slow motion needs to be the real speed", then "go ahead"). The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The rules for pages, popups and swipes were added on Dec 24, 2026 and approved by Dev that day on the playable mock "Context motion" ("go ahead"). The speeds are the quick ones. For a few hours that day every one of them was five times as long, the mock's slow motion; Dev, at 11:18 AM ET: "with the slow motion speed i was really just talking about the highlights. not for every animation there". The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
-**Rule: motion only explains a change: something making room, a page arriving from the direction you went, a menu opening from its button. One curve and three speeds serve the whole app (`tokens/motion.ts`). Nothing moves for decoration, and reduced motion turns all of it off.** **Call 6, picked by Sayo (Dec 8): B, quiet, plus the pencil draws itself.**
+**Rule: motion only explains a change: something making room, a page arriving from the direction you went, a menu opening from its button. One curve and three quick speeds serve the whole app, and a highlight alone takes its time (`tokens/motion.ts`). Nothing moves for decoration, and reduced motion turns all of it off.** **Call 6, picked by Sayo (Dec 8): B, quiet, plus the pencil draws itself.**
 
 ## The three speeds
 
@@ -10,27 +10,30 @@ The speed says how far the change is from your finger.
 
 ```csv
 Speed,Token,It means,Used for
-600 ms,quickMs,Under your finger,"A press, a hover, a tick; a menu, question or Undo line leaving"
-1000 ms,layoutMs,Changes or makes room,"A row, notice or panel arriving or going; a menu or question arriving; a switch; a pick; a page on a computer; a page with Close"
-1400 ms,crossMs,Crosses the screen,"A page on a phone; a status mark drawing on"
+120 ms,quickMs,Under your finger,"A press, a hover, a tick; a menu, question or Undo line leaving"
+200 ms,layoutMs,Changes or makes room,"A row, notice or panel arriving or going; a menu or question arriving; a switch; a page on a computer; a page with Close"
+280 ms,crossMs,Crosses the screen,"A page on a phone"
+1400 ms,highlightMs,A highlight,"The highlighter swiping on behind what you picked; moving to a new pick it takes 1000. The one slow thing in the app (Dev, Dec 24)"
 ```
 
-One curve for all three: `cubic-bezier(0.2, 0, 0, 1)`. It starts fast and settles soft.
+One curve for all of them: `cubic-bezier(0.2, 0, 0, 1)`. It starts fast and settles soft.
 
 ## The numbers
 
 ```csv
 What,Arrives,Leaves,Component
-"Press, hover, a tick",600,600,"Button, CheckBox"
-"Switch, pick, tab",1000,,"Switch, SwipeChoice, ViewSwitch"
-"A row, notice or panel making room (it never pops)",1000,1000,"Reveal; Settle for a block that grows; useArrivals and useDepartures for a list"
-"Menu, question, the Undo line",1000,600,"Menu, Dialog, Toast, UndoLine"
-"A page with Close","1000, rising 12",600,"PageModal, Overlay"
-"A page on a phone, deeper or back","1400, a third of the screen",At once,"PageSlide, PushedPage"
-"The same on a computer","1000, a nudge of 24",At once,PageSlide
-"A cross-out","1000 on a task, 600 on a row being archived",At once,
-"A status mark or highlight swiping on, left to right",1400,600,"SketchMark, HereMark"
-"A back swipe or a dragged row",Follows the finger,Settles in 1000,
+"Press, hover, a tick",120,120,"Button, CheckBox"
+"Switch, tab",200,,"Switch, ViewSwitch"
+"A row, notice or panel making room (it never pops)",200,200,"Reveal; Settle for a block that grows; useArrivals and useDepartures for a list"
+"Menu, question, the Undo line",200,120,"Menu, Dialog, Toast, UndoLine"
+"A page with Close","200, rising 12",120,"PageModal, Overlay"
+"A page on a phone, deeper or back","280, a third of the screen",At once,"PageSlide, PushedPage"
+"The same on a computer","200, a nudge of 24",At once,PageSlide
+"A cross-out","200 on a task, 120 on a row being archived",At once,
+"A highlight swiping on, left to right",1400,At once,HereMark
+"The highlighter moving behind a new pick",1000,,"SwipeChoice (not built yet, see below)"
+"A status mark drawing on",280,120,"SketchMark (not built yet, see below)"
+"A back swipe or a dragged row",Follows the finger,Settles in 200,
 "Waiting","Quiet for 1 second, then the # (section 7)",At once,Loading
 "The Undo line",Stays 8 seconds,,UndoLine
 "Something live: dots while somebody types",Its own beat (300),,"The only motion that loops"
@@ -47,7 +50,7 @@ What,Arrives,Leaves,Component
 
 - **A menu opens from its button:** from that corner, 0.94 to full size. On a phone the page behind it dims.
 - **A question rises a little (8) as the page dims.** On a computer the whole window dims, sidebar included.
-- **They leave faster than they arrive** (600 after 1000): the person has already decided. A menu leaves at once when one of its items is chosen, so what follows arrives alone.
+- **They leave faster than they arrive** (120 after 200): the person has already decided. A menu leaves at once when one of its items is chosen, so what follows arrives alone.
 - **The app does not wait for a popup to leave.** The real one is gone the moment it is closed; what fades is a copy that takes no press (`leaveBehind`).
 - **The Undo line rises 8** and stays 8 seconds.
 
@@ -58,7 +61,7 @@ What,Arrives,Leaves,Component
 
 ## Rules
 
-- **A fourth speed is a finding.** Two things that ease at different speeds on one screen look like two bugs. Use the tokens; a cast's playback keeps the pace it was recorded at, and says so where it does.
+- **Another speed is a finding.** Two things that ease at different speeds on one screen look like two bugs. Use the tokens; a cast's playback keeps the pace it was recorded at, and says so where it does.
 - **Start fast, settle soft.** The change answers at once and eases into place. No bounce, overshoot, wobble or spring.
 - **Only the thing that changed moves.** The rest of the page holds still; a list never re-animates what was already there.
 - **Never animate to stall.** No shimmer skeletons, no spinner that plays while the answer is already in hand. A pane stays quiet until it has an answer (section 7).
@@ -72,6 +75,7 @@ Each line goes when its change lands.
 - On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. In a browser they move as written above.
 - A page with Close, and a page pushed on a phone, slide up from the bottom. A page on a computer changes at once.
 - On a phone the top bar changes at once while the page under it slides in.
+- On a phone a note that is slow to draw can lose the first half of its slide: the clock starts before the first frame is painted (filmed Dec 24).
 - A folder closing in the sidebar takes its rows away at once; opening it takes the middle speed.
 - The back swipe jumps Home when the finger lifts; nothing follows it.
 - A press, a switch, a pick, a tick, a cross-out, archiving and a status change do not move.
@@ -83,18 +87,18 @@ Each line goes when its change lands.
 
 ## Sayo's motion picks (Dec 9)
 
-Sayo said yes to seven moments where the pencil moves, and no to one. Each one plays once, on the thing that changed. Each is drawn live, with a Play button, in the mock in the Context project. The times were revised on Dec 24 with the three speeds.
+Sayo said yes to seven moments where the pencil moves, and no to one. Each one plays once, on the thing that changed. Each is drawn live, with a Play button, in the mock in the Context project. The times are on the three speeds (Dec 24).
 
 ```csv
 Moment,What moves,Time,Sayo
-"Checking off a step or task","The tick draws in, then a pencil line crosses the words out and they turn grey",Tick 600 then line 1000,Yes
-"Tex or an agent writing into a note","""Tex is writing"" shows, the words arrive one after another, then it becomes ""Tex""",Words 150 ms apart; the name 1000,Yes
+"Checking off a step or task","The tick draws in, then a pencil line crosses the words out and they turn grey",Tick 120 then line 200,Yes
+"Tex or an agent writing into a note","""Tex is writing"" shows, the words arrive one after another, then it becomes ""Tex""",Words 30 ms apart; the name 200,Yes
 "An empty page","The # draws itself stroke by stroke, then the words appear",The # then the words,Yes
-"A status changing","The old icon and words fade, the new mark draws on",Fade 600 then mark 1400,Yes
-"Pressing the main button","It presses down 1px and lifts; subtle, now that buttons are regular (Sayo, 11:33 PM ET)",600,Yes
-"Archiving one note","Crossed out, then it slides away as the list closes up",Line 600 then 1000,Yes
-"Archiving several notes","No cross-out: they slide away together and the list closes up",1000,Yes
-"Finishing a whole project","Its name is circled twice in green pencil",1400,Yes
+"A status changing","The old icon and words fade, the new mark draws on",Fade 120 then mark 280,Yes
+"Pressing the main button","It presses down 1px and lifts; subtle, now that buttons are regular (Sayo, 11:33 PM ET)",120,Yes
+"Archiving one note","Crossed out, then it slides away as the list closes up",Line 120 then 200,Yes
+"Archiving several notes","No cross-out: they slide away together and the list closes up",200,Yes
+"Finishing a whole project","Its name is circled twice in green pencil",280,Yes
 "A new note","No sheet landing on a pile. The note just opens with the cursor ready",Instant,No
 ```
 

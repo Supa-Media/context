@@ -1,15 +1,19 @@
 /**
- * THE APP MOVES AT THREE SPEEDS ON ONE CURVE (UI guide, section 6; Dev, 2026-12-24).
+ * THE APP MOVES AT THREE QUICK SPEEDS ON ONE CURVE, AND A HIGHLIGHT TAKES ITS TIME (UI guide, section 6).
  *
  *  1. The three speeds are the approved ones, in order: under your finger, changes or makes room, crosses the screen.
- *  2. The curve is one curve, and its numbers (for `Easing.bezier`) are the same curve as its CSS string.
- *  3. A page on a phone crosses a third of the screen at the slowest speed; on a computer it is a small nudge at the
- *     middle speed, never a third of a wide window.
- *  4. The design system holds no speed of its own: every animation in it reads a token, so a fourth speed cannot
+ *     For a few hours on Dec 24, 2026 they were five times as long, the mock's slow motion; Dev, the same day: "with
+ *     the slow motion speed i was really just talking about the highlights. not for every animation there".
+ *  2. A highlight swiping on is the one slow thing, and it has its own token, so nothing else can borrow it.
+ *  3. The curve is one curve, and its numbers (for `Easing.bezier`) are the same curve as its CSS string.
+ *  4. A page on a phone crosses a third of the screen at the slowest of the three; on a computer it is a small nudge
+ *     at the middle speed, never a third of a wide window.
+ *  5. The design system holds no speed of its own: every animation in it reads a token, so another speed cannot
  *     arrive by somebody typing a number.
  *
- * SABOTAGE: set `layoutMs` back to 200 and 1 fails; change `easeBezier` and 2 fails; return `width / 3` for every
- * width in `pageArrival` and 3 fails; write `duration: 140` in `Toast.tsx` and 4 fails.
+ * SABOTAGE: set `layoutMs` to 1000 and 1 fails; point `HereMark` at `crossMs`, or anything else at `highlightMs`,
+ * and 2 fails; change `easeBezier` and 3 fails; return `width / 3` for every width in `pageArrival` and 4 fails;
+ * write `duration: 140` in `Toast.tsx` and 5 fails.
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -19,9 +23,27 @@ import { PAGE_NUDGE, pageArrival } from "../features/design/components/PageSlide
 import { layout } from "../features/design/tokens/layout";
 import { motion } from "../features/design/tokens/motion";
 
+/** Every source file under a folder. */
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return name === "__tests__" ? [] : sources(path);
+    return /\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
 describe("the three speeds", () => {
   test("are the approved ones, quickest first", () => {
-    expect([motion.quickMs, motion.layoutMs, motion.crossMs]).toEqual([600, 1000, 1400]);
+    expect([motion.quickMs, motion.layoutMs, motion.crossMs]).toEqual([120, 200, 280]);
+  });
+
+  test("only a highlight is slow: the mark behind what you picked, and nothing else", () => {
+    expect(motion.highlightMs).toBe(1400);
+    const design = join(__dirname, "..", "features", "design");
+    const slow = sources(design)
+      .filter((path) => !path.endsWith(join("tokens", "motion.ts")) && readFileSync(path, "utf8").includes("motion.highlightMs"))
+      .map((path) => path.slice(design.length + 1));
+    expect(slow).toEqual([join("components", "HereMark.tsx")]);
   });
 
   test("share one curve, the same as numbers and as CSS", () => {
@@ -47,17 +69,11 @@ describe("a page arriving", () => {
 
 describe("the design system", () => {
   const root = join(__dirname, "..", "features", "design");
-  const files = (dir: string): string[] =>
-    readdirSync(dir).flatMap((name) => {
-      const path = join(dir, name);
-      if (statSync(path).isDirectory()) return name === "__tests__" ? [] : files(path);
-      return /\.tsx?$/.test(name) ? [path] : [];
-    });
 
   test("holds no speed of its own", () => {
     // An animation's length written as a number, or a CSS time inside a transition or animation.
     const typed = /\bduration:\s*\d|(?:transition|animation)[^\n;]*?\b\d+(?:\.\d+)?m?s\b/;
-    const found = files(root)
+    const found = sources(root)
       .filter((path) => !path.endsWith(join("tokens", "motion.ts")))
       .flatMap((path) =>
         readFileSync(path, "utf8")
