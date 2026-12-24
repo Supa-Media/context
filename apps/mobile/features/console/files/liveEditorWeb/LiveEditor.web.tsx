@@ -76,6 +76,7 @@ import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
 import { takeWantedThread } from "../comments/wantedThread";
 import { redrawDiagrams } from "../livePreview/diagram";
+import { useLinkTaker } from "../linkTaker";
 
 export function LiveEditor({
   value,
@@ -175,6 +176,7 @@ export function LiveEditor({
    * extension reads this at event time, so the note it resolves against is
    * always the one on screen.
    */
+  const takeLink = useLinkTaker();
   const links = useRef<NoteLinkContext>({
     path: notePath ?? null,
     paths: notePaths,
@@ -184,7 +186,10 @@ export function LiveEditor({
     path: notePath ?? null,
     paths: notePaths,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
-    onOpenUrl: openWebUrl,
+    // A press for a new tab is never taken.
+    onOpenUrl: (url, mode) => {
+      if (mode === "background" || takeLink?.(url) !== true) openWebUrl(url);
+    },
     onOpenTag,
     onHold: onLinkHold,
   };

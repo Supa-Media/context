@@ -294,7 +294,7 @@ describe("a refresh, or a link", () => {
         return null;
       };
       const nothing = () => {};
-      return act(async () => root.render(createElement(ThemeProvider, null, createElement(PagePane, { page: { path: "a.md", href: "", title: "A" }, Page, onBack: null, onFull: nothing, onClose: nothing }))));
+      return act(async () => root.render(createElement(ThemeProvider, null, createElement(PagePane, { page: { path: "a.md", href: "", title: "A" }, Page, onBack: null, onOpen: nothing, onFull: nothing, onClose: nothing }))));
     };
     await pane(false);
     expect(find("agent-mail-page-full")).not.toBeNull();
@@ -327,5 +327,64 @@ describe("a refresh, or a link", () => {
     await settle();
     expect(find("agent-mail-log")!.textContent).toContain("Red sails");
     expect(late.bar.steps).toHaveLength(2);
+  });
+});
+
+describe("a link to a note opens in mail", () => {
+  // Asked for on 2026-12-23: a console link or a link to a note shows in the mail view and never leaves for the console.
+  const linked = (words: string) => {
+    const mail = fakeMail();
+    const thread = mail.threads.find((each) => each.topic.includes("Winch parts"))!;
+    thread.messages[thread.messages.length - 1]!.text = words;
+    return { mail, url: `/mail/harbor/${noteWith(mail, "Winch parts")}` };
+  };
+  const link = (words: string) => [...host.querySelectorAll<HTMLElement>('[role="link"], a')].find((each) => each.textContent === words);
+  const openThread = async (words: string) => {
+    const { mail, url } = linked(words);
+    const shown = await show(url, { mail });
+    if (find("agent-mail-log") === null) await press(topic("Winch parts"));
+    return shown;
+  };
+
+  test.each([
+    ["a console address", "Read [the May page](https://context.lc/console/@harbor/areas/money/may)."],
+    ["a mail address", "Read [the May page](https://context.lc/mail/harbor/areas/money/may.md)."],
+    ["a wiki link", "Read [[areas/money/may|the May page]]."],
+    ["a path from the mail folder", "Read [the May page](../../areas/money/may.md)."],
+  ])("%s, beside the chat, as a step Back returns from and a refresh keeps", async (_what, words) => {
+    const { bar } = await openThread(words);
+    const steps = bar.steps.length;
+    await press(link("the May page"));
+    expect(find("agent-mail-page")).not.toBeNull();
+    expect(find("agent-mail-log")).not.toBeNull();
+    expect(bar.steps).toHaveLength(steps + 1);
+    expect(bar.url).toContain("page=areas%2Fmoney%2Fmay.md");
+    await refresh(bar);
+    expect(find("agent-mail-page")).not.toBeNull();
+  });
+
+  test("Back closes the page and leaves the chat", async () => {
+    const { bar } = await openThread("Read [[areas/money/may|the May page]].");
+    await press(link("the May page"));
+    await bar.step(-1);
+    expect(find("agent-mail-page")).toBeNull();
+    expect(find("agent-mail-log")).not.toBeNull();
+  });
+
+  test("another workspace's page keeps its workspace in the address, so a refresh asks for the right one", async () => {
+    const { bar } = await openThread("Read [the other plan](https://context.lc/console/@lagoon/projects/quay/plan.md).");
+    await press(link("the other plan"));
+    expect(decodeURIComponent(bar.url)).toContain("page=@lagoon/projects/quay/plan.md");
+  });
+
+  test("a press for a new tab, and another site, are left to the browser", async () => {
+    const { bar } = await openThread("Read [the May page](https://context.lc/note/@harbor/areas/money/may.md) or [the forecast](https://example.com/tide).");
+    const url = bar.url;
+    await act(async () => void link("the May page")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true })));
+    await press(link("the forecast"));
+    expect(find("agent-mail-page")).toBeNull();
+    expect(bar.url).toBe(url);
+    expect(link("the forecast")!.getAttribute("href")).toBe("https://example.com/tide");
+    expect(link("the forecast")!.getAttribute("rel")).toContain("noopener");
   });
 });
