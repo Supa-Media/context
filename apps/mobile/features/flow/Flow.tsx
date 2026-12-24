@@ -1,16 +1,17 @@
-import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { type ReactNode } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenScroll } from "../app/Screen";
 import { ShellTitleBand } from "../app/ShellTitleBandView";
 import { SettingsGroup, useCompactSettings } from "../console/settings/rows/SettingsRow";
 import { SETTINGS_ICON_SIZE } from "../console/settings/rows/SettingsIcon";
+import { BackButton } from "../design/components/BackButton";
+import { CloseButton } from "../design/components/CloseButton";
 import { Button, type ButtonProps } from "../design/components/Button";
-import { FocusRing } from "../design/components/FocusRing";
 import { TextField, type TextFieldProps } from "../design/components/Input";
 import { PageTitle } from "../design/components/PageTitle";
 import { Text } from "../design/components/Text";
-import { fonts, leading, pointerType as t, radii, space } from "../design/tokens";
+import { fonts, leading, pointerType as t, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { PageModal } from "../design/components/PageModal";
 
@@ -32,32 +33,10 @@ export interface FlowBar {
   /** "2 of 6". */
   progress?: string;
   progressTestID?: string;
-  /** The ✕. On the left when there is no way back, beside the count when there is. */
+  /** The close. On the left when there is no way back, beside the count when there is. */
   onClose?: () => void;
   closeLabel?: string;
   closeTestID?: string;
-}
-
-function BarPress({ glyph, label, onPress, disabled = false, testID }: { glyph: string; label: string; onPress: () => void; disabled?: boolean; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const compact = useCompactSettings();
-  const [focused, setFocused] = useState(false);
-  return (
-    <Pressable
-      role="button"
-      accessibilityLabel={label}
-      disabled={disabled}
-      onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      hitSlop={{ left: 12, right: 12 }}
-      style={styles.barPress}
-      testID={testID}
-    >
-      <Text style={[styles.barText, compact ? styles.barTextTouch : null]}>{glyph}</Text>
-      <FocusRing visible={focused} radius={radii.sm} />
-    </Pressable>
-  );
 }
 
 /** The thin bar: the way out on the left, how far along on the right. The product's name where there is no way out. */
@@ -65,11 +44,11 @@ export function FlowTop({ back, progress, progressTestID, onClose, closeLabel = 
   const styles = useThemedStyles(makeStyles);
   const compact = useCompactSettings();
   const text = [styles.barText, compact ? styles.barTextTouch : null];
-  const close = onClose === undefined ? null : <BarPress glyph="✕" label={closeLabel} onPress={onClose} testID={closeTestID} />;
+  const close = onClose === undefined ? null : <CloseButton label={closeLabel} onPress={onClose} touch={compact} testID={closeTestID} />;
   return (
     <View style={[styles.bar, compact ? styles.barTouch : null]}>
       {back !== undefined ? (
-        <BarPress glyph={`‹ ${back.label}`} label={back.label} onPress={back.onPress} disabled={back.disabled} testID={back.testID} />
+        <BackButton to={back.label} label={back.label} onPress={back.onPress} disabled={back.disabled} touch={compact} testID={back.testID} />
       ) : (
         (close ?? <Text style={text}>Context</Text>)
       )}
@@ -236,7 +215,6 @@ const makeStyles = (colors: Colors) =>
     bar: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4 },
     barTouch: { height: 52, paddingHorizontal: 20 },
     barEnd: { flexDirection: "row", alignItems: "center", gap: space.x4 },
-    barPress: { height: 44, justifyContent: "center", outlineStyle: "none" } as never,
     barText: { fontFamily: fonts.body, fontSize: t.ui, lineHeight: 20, fontWeight: "500", color: colors.muted },
     barTextTouch: { fontSize: t.body, lineHeight: 22 },
     column: { width: "100%", maxWidth: 600, alignSelf: "center", paddingHorizontal: 20, paddingTop: space.x4, paddingBottom: 48, gap: 28 },

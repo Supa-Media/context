@@ -122,7 +122,7 @@ export function TexPageBody({
     body = (
       <>
         {underMachines ? (
-          <Back onPress={() => go({ chat: place.chat, view: "machines" })} label="‹ Your machines" />
+          <Back onPress={() => go({ chat: place.chat, view: "machines" })} to="Your machines" />
         ) : (
           <Back onPress={home} />
         )}
@@ -137,7 +137,7 @@ export function TexPageBody({
   if (exit && !place.job && !place.view) {
     body = (
       <>
-        <Back onPress={exit} label="‹ Notes" testID="tex-exit" />
+        <Back onPress={exit} to="Notes" testID="tex-exit" />
         {body}
       </>
     );

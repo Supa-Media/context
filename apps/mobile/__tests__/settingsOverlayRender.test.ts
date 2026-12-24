@@ -286,11 +286,11 @@ describe("the list is one press away, and it navigates", () => {
     const host = overlay("storage", () => {}, () => {
       closed += 1;
     });
-    const close = host.querySelector('[data-testid="settings-overlay-close"]');
-    expect(close).not.toBeNull();
-    act(() => {
-      (close as HTMLElement).click();
-    });
+    // One or the other, never both (Dev, 2026-12-24): a section has its Back, the list its Close.
+    expect(host.querySelector('[data-testid="settings-overlay-close"]')).toBeNull();
+    toHome(host);
+    expect(host.querySelector('[data-testid="settings-overlay-back"]')).toBeNull();
+    act(() => (host.querySelector('[data-testid="settings-overlay-close"]') as HTMLElement).click());
     expect(closed).toBe(1);
   });
 });
