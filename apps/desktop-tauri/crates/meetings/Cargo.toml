@@ -1,0 +1,42 @@
+[package]
+name = "context-meetings"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "AGPL-3.0-only"
+publish = false
+description = "Meeting recording for the Context desktop app: detection, microphone and system audio, transcription and recovery"
+
+[features]
+default = ["http"]
+# The real HTTP client. Off, the host supplies its own `Http`.
+http = ["dep:ureq"]
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.4"
+log = "0.4"
+rtrb = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+ureq = { version = "3", optional = true, default-features = false, features = ["rustls"] }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "AVCaptureDevice", "AVMediaFormat"] }
+objc2-core-audio = "0.3"
+objc2-core-audio-types = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-media = "0.3"
+objc2-foundation = "0.3"
+objc2-screen-capture-kit = "0.3"
+dispatch2 = "0.3"
+
+[dev-dependencies]
+tempfile = "3"

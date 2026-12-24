@@ -1,0 +1,141 @@
+# Checks for the meeting recorder of the Tauri desktop app
+# (apps/desktop-tauri/crates/meetings).
+#
+# Most of its tests use pretend devices and run anywhere. `mac` is the one place
+# a real Mac plays a sound and the recorder has to hear it, both through the
+# process tap (macOS 14.2 and later) and through ScreenCaptureKit (macOS 13).
+#
+# No `paths:` filter, for the reason machine-runner.yml gives: `changes` decides
+# instead, and the last job always reports. One Mac job, because the
+# organization has few Macs.
+name: Desktop meetings
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop-tauri/crates/meetings/**"
+      - "packages/meetings/src/detect.js"
+      - ".github/workflows/desktop-meetings.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: apps/desktop-tauri/crates/meetings
+
+jobs:
+  changes:
+    name: Detect meeting recorder changes
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          base: ${{ github.event.merge_group.base_sha }}
+          filters: |
+            code:
+              - "apps/desktop-tauri/crates/meetings/**"
+              - "packages/meetings/src/detect.js"
+              - ".github/workflows/desktop-meetings.yml"
+
+  test:
+    name: Meeting recorder tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # The detector is compared with the JavaScript it was ported from.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri/crates/meetings
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
+  mac:
+    name: A real Mac hears both sides
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri/crates/meetings
+
+      - name: Build the test app
+        run: mac/build-test-app.sh "$RUNNER_TEMP/app"
+
+      # Before the devices are tried, so a failure there still leaves something
+      # to try on a Mac with a person at it.
+      - name: Pack the test app
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/app/Context recording test.app" "$RUNNER_TEMP/context-recording-test.zip"
+
+      - name: Keep the test app
+        uses: actions/upload-artifact@v4
+        with:
+          name: context-recording-test
+          path: ${{ runner.temp }}/context-recording-test.zip
+          retention-days: 14
+
+      - name: Record from real devices
+        run: mac/check-devices.sh "$RUNNER_TEMP/app/Context recording test.app"
+
+  required-gate:
+    name: required gate (desktop-meetings)
+    if: ${{ always() }}
+    needs: [changes, test, mac]
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 2
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci-required-gate.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Every needed job passed, or skipped for an allowed reason
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: node scripts/ci-required-gate.mjs --allow-skip test=changes.code!=true --allow-skip mac=changes.code!=true
