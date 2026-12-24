@@ -20,6 +20,7 @@
 
 import { observe, sampleFor } from "./progress.js";
 import { HEARTBEAT_MS, heartbeatOf, liveOf, parseProbe } from "./live.js";
+import { idleStopCommand, idleStopDue, idleStopMsOf } from "./idleStop.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
@@ -460,6 +461,22 @@ export class BotRunner extends DurableObject {
     });
   }
 
+  /** Stops the model of a run whose output went flat for RUN_IDLE_STOP_SECONDS (`idleStop.js`); once a run. */
+  async #stopIfIdle(run, probe, now) {
+    const idleSec = idleStopDue({ run, probe, now, limitMs: idleStopMsOf(this.env.RUN_IDLE_STOP_SECONDS), stopped: await this.read("idleStop") });
+    if (idleSec === null) return;
+    await this.storage.put("idleStop", run.startedAt);
+    let outcome = "failed";
+    try {
+      const out = await within(this.ctx.container.exec(idleStopCommand(), { user: ROOT, stderr: "ignore" }).then((p) => p.output()), STEP_MS, "idle stop");
+      outcome = /^(stopped [0-9]{1,4}|none)$/.exec(decode(out.stdout).trim())?.[0] ?? "failed";
+    } catch {
+      outcome = "failed";
+    }
+    const who = await this.read("who");
+    log({ event: "run_idle_stop", ...(who?.bot ? { bot: who.bot } : {}), harness: run.harness, elapsedSec: Math.round((now - run.startedAt) / 1000), idleSec, outcome });
+  }
+
   async poll() {
     let run = await this.read("run", { startedAt: 0, model: "" });
     const container = this.ctx.container;
@@ -477,10 +494,12 @@ export class BotRunner extends DurableObject {
           else report("execute", "started", "running");
         }
         const now = Date.now();
+        const probe = parseProbe(rawPoll);
         if (exit === null && run.startedAt > 0 && now - this.#lastHeartbeatAt >= HEARTBEAT_MS) {
           this.#lastHeartbeatAt = now;
-          log(heartbeatOf({ run, who: await this.read("who"), status, helpers: await sampleFor(this.storage, run.startedAt), probe: parseProbe(rawPoll), now }));
+          log(heartbeatOf({ run, who: await this.read("who"), status, helpers: await sampleFor(this.storage, run.startedAt), probe, now }));
         }
+        if (exit === null) await this.#stopIfIdle(run, probe, now);
       } catch {
         exit = null;
       }
@@ -535,7 +554,7 @@ export class BotRunner extends DurableObject {
     // How the model's own run ended, in counts and flags only: a run that saves no transcript still says whether the
     // model wrote anything, how many turns it took and how it stopped (Workhorse, 2026-12-17).
     log({ event: "run_result", exit, subtype: typeof result.subtype === "string" ? result.subtype.slice(0, 40) : null,
-      isError: result.is_error === true, turns: Number.isSafeInteger(result.num_turns) ? result.num_turns : null,
+      isError: result.is_error === true, idleStopped: result.idleStopped === true, turns: Number.isSafeInteger(result.num_turns) ? result.num_turns : null,
       memory: runDiagnostics(result).memory ?? null,
       modelExit: result.modelExit ?? null, poolFailed: result.poolFailed === true, helpersAllFailed: result.helpersAllFailed === true, limited: result.limited === true,
       outRows: Number.isSafeInteger(result.outRows) ? result.outRows : null, outBytes: Number.isSafeInteger(result.outBytes) ? result.outBytes : null,
