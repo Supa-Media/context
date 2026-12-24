@@ -1,8 +1,9 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { FrameFillsParent } from "../../app/appFrame/fillParent";
 import { Icon } from "../../design/components/Icon";
 import { viewportHeight } from "../../design/css";
+import { dismissKeyboard } from "../../design/keyboardSticky";
 import { takeThreads } from "../files/editorReach";
 import type { MailRoute } from "../mailPage/MailRouteContext";
 import { useNewMail } from "../mailPage/useNewMail";
@@ -15,6 +16,7 @@ import { PhoneShellProvider } from "./PhoneShellContext";
 import { PhoneTabBar, type NewKey, type PhoneTab } from "./PhoneTabBar";
 import { PhoneTools } from "./PhoneTools";
 import { PhoneYou } from "./PhoneYou";
+import { useHardwareBack } from "./useHardwareBack";
 import type { PhoneShellState } from "./usePhoneShellState";
 
 /**
@@ -67,6 +69,16 @@ function Drawn({ shell, data, page, mail, files, tools, you, newNote, onRecord, 
   );
   useEffect(() => {
     if (shell.side !== "right") setWanted(null);
+  }, [shell.side]);
+  const canLeft = tab === "notes" && page !== "other";
+  const drawer = (shell.side === "left" && canLeft) || (shell.side === "right" && note);
+  useHardwareBack(drawer || shell.you, () => (drawer ? setSide("page") : setYou(false)));
+  // The app leaves its keyboard up over a drawer for a box that has gone off the screen with the page; a browser's is its own.
+  const lastSide = useRef(shell.side);
+  useEffect(() => {
+    if (lastSide.current === shell.side) return;
+    lastSide.current = shell.side;
+    if (Platform.OS !== "web") dismissKeyboard();
   }, [shell.side]);
 
   const path = note ? data.files.selectedPath : null;
@@ -126,7 +138,7 @@ function Drawn({ shell, data, page, mail, files, tools, you, newNote, onRecord, 
         <DragTrack
           side={shell.side}
           onSide={setSide}
-          canLeft={tab === "notes" && page !== "other"}
+          canLeft={canLeft}
           canRight={note}
           left={
             <PhoneFiles
