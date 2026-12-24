@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { endSession, currentEpoch } from "../features/offline/epoch";
 import { memoryStore } from "../features/offline/memory";
 import { parseIndex, putMirroredNotes, readIndex, updateIndex, type MirrorEntry, type MirrorIndex } from "../features/offline/mirror";
-import { DraftEntries } from "../features/offline/mirrorHeld";
+import { mirroredTree, treeOf } from "../features/offline/mirror";
+import { adoptMirroredTree } from "../features/console/files/fileBrowser/liveListing";
+import { CONFIRMED_AGAIN_MS, DraftEntries } from "../features/offline/mirrorHeld";
 import { forgetMirrorSearch, searchMirror, SEARCH_KEPT_MS } from "../features/offline/mirrorSearch";
 import { guardMirror, kvMirrorStore, type MirrorStore, type RawMirrorStore } from "../features/offline/mirrorStoreCore";
 
@@ -156,6 +158,59 @@ describe("the held list", () => {
     await readIndex(one, "team", "ws");
     await change(two, (index) => void index.entries.set("b.md", row("b.md")));
     expect((await readIndex(one, "team", "ws"))?.entries.size).toBe(2);
+  });
+});
+
+describe("the tree drawn from it", () => {
+  const tree = async () => (await mirroredTree(shell.store, "team", "ws"))!;
+  const adopt = (current: Record<string, unknown>, next: Awaited<ReturnType<typeof tree>>) =>
+    adoptMirroredTree(current as never, { ...next, complete: true, listedAt: 1 }, new Map(), false);
+
+  test("is the same tree after a sync that changed no row, so nothing is drawn again", async () => {
+    await change(shell.store, (index) => {
+      for (const path of ["a/1.md", "a/2.md", "b/1.md"]) index.entries.set(path, row(path));
+    });
+    const before = await tree();
+    const drawn = adopt({}, before);
+    shell.calls.put = 0;
+    await change(shell.store, (index) => {
+      index.lastSyncedAt = 9;
+      index.entries.set("a/1.md", row("a/1.md", "e1", { syncedAt: 50 }));
+      index.folders = new Map(index.folders);
+    });
+    const after = await tree();
+    expect([shell.calls.put, after.value === before.value, after.cachedAt]).toEqual([0, true, 9]);
+    expect(adopt(drawn as never, after)).toBe(drawn);
+  });
+
+  test("keeps every folder but the changed one, and draws what a fresh one would", async () => {
+    await change(shell.store, (index) => {
+      for (const path of ["a/1.md", "a/2.md", "b/1.md", "b/c/1.md"]) index.entries.set(path, row(path));
+    });
+    const before = await tree();
+    await change(shell.store, (index) => {
+      index.entries.set("a/1.md", row("a/1.md", "e1", { visibility: "private", updatedAt: 7 }));
+      index.entries.set("a/3.md", row("a/3.md"));
+      index.entries.delete("b/c/1.md");
+    });
+    const after = await tree();
+    const index = (await readIndex(shell.store, "team", "ws"))!;
+    expect(after.value.get("b")).not.toBe(before.value.get("b"));
+    expect(after.value.get("")).toBe(before.value.get(""));
+    expect(after.value.get("a")).not.toBe(before.value.get("a"));
+    expect(after.value.has("b/c")).toBe(false);
+    const fresh = treeOf({ ...index, entries: new Map([...index.entries].map(([path, entry]) => [path, { ...entry }])) });
+    expect([...after.value].sort()).toEqual([...fresh].sort());
+  });
+
+  test("a confirmation is written once a day, not once a walk", async () => {
+    await fill(1);
+    shell.calls.put = 0;
+    const at = async (syncedAt: number) => {
+      await change(shell.store, (index) => void index.entries.set("n0.md", row("n0.md", "e1", { syncedAt })));
+      return shell.calls.put;
+    };
+    expect([await at(60_000), await at(CONFIRMED_AGAIN_MS + 1)]).toEqual([0, 1]);
   });
 });
 

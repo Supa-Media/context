@@ -1,4 +1,5 @@
 import type { CacheScope } from "./keys";
+import { treeFollows } from "./mirrorTree";
 import { parseIndex, serialiseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
 import type { MirrorStore } from "./mirrorStoreCore";
 
@@ -126,12 +127,14 @@ export class DraftEntries extends Map<string, MirrorEntry> {
     for (const [path, entry] of super.entries()) if (!this.#base.has(path)) yield [path, entry];
   }
 
+  // Walked by path rather than over `entries`, which makes a pair for every row.
   override *keys(): MapIterator<string> {
-    for (const [path] of this.entries()) yield path;
+    for (const path of this.#base.keys()) if (!this.#gone.has(path)) yield path;
+    for (const path of super.keys()) if (!this.#base.has(path)) yield path;
   }
 
   override *values(): MapIterator<MirrorEntry> {
-    for (const [, entry] of this.entries()) yield entry;
+    for (const path of this.keys()) yield this.get(path)!;
   }
 
   override [Symbol.iterator](): MapIterator<[string, MirrorEntry]> {
@@ -143,10 +146,29 @@ export class DraftEntries extends Map<string, MirrorEntry> {
   }
 }
 
+/**
+ * How much newer a row's last confirmation has to be before that alone is
+ * written. A walk confirms every row, and is no reason to write every row.
+ */
+export const CONFIRMED_AGAIN_MS = 24 * 60 * 60 * 1000;
+
 /** Entries are flat, so a field at a time is the whole comparison. */
-function same(a: MirrorEntry, b: MirrorEntry): boolean {
-  const keys = Object.keys(a) as (keyof MirrorEntry)[];
-  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+function same(before: MirrorEntry, after: MirrorEntry): boolean {
+  let fields = 0;
+  for (const key in after) {
+    fields += 1;
+    const field = key as keyof MirrorEntry;
+    if (before[field] === after[field]) continue;
+    if (field !== "syncedAt" || after.syncedAt - before.syncedAt >= CONFIRMED_AGAIN_MS) return false;
+  }
+  for (const _ in before) fields -= 1;
+  return fields === 0;
+}
+
+function sameFolders(a: MirrorIndex["folders"], b: MirrorIndex["folders"]): boolean {
+  if (a.size !== b.size) return false;
+  for (const [folder, visibility] of a) if (b.get(folder) !== visibility) return false;
+  return true;
 }
 
 /** Rows sent to the store at once. */
@@ -165,7 +187,8 @@ export async function commitDraft(
   draft: MirrorIndex & { entries: DraftEntries },
 ): Promise<boolean> {
   const { put, remove } = draft.entries.changes();
-  const { entries: _entries, folders, ...rest } = draft;
+  const { entries: _entries, ...rest } = draft;
+  const folders = before !== null && sameFolders(before.folders, draft.folders) ? before.folders : draft.folders;
   if (store.applyIndex !== undefined) {
     const meta = JSON.stringify({ ...rest, folders: [...folders] });
     // The rows first and what the list says of itself last. Stopping between
@@ -184,9 +207,11 @@ export async function commitDraft(
   if (revision === undefined) return true;
   // Copied, so whoever is still walking the list it had sees that list whole.
   // The rows themselves are shared: this is a table of pointers.
-  const entries = new Map(before?.entries);
+  // And the same table where no row changed, which says so to what is drawn from it.
+  const entries = before !== null && put.length === 0 && remove.length === 0 ? before.entries : new Map(before?.entries);
   for (const path of remove) entries.delete(path);
   for (const entry of put) entries.set(entry.path, entry);
+  if (before !== null) treeFollows(before.entries, entries);
   keep(store, scope, workspaceId, { index: { ...rest, folders, entries }, revision });
   return true;
 }

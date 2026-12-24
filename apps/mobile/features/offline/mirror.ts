@@ -1,9 +1,8 @@
-import { compareListingEntries } from "@context/shared/src/folderRoles.cjs";
 import type { Cached } from "./cache";
 import { CACHE_SCOPES, readableAt, type CacheScope } from "./keys";
 import { utf8Length } from "./mirrorPath";
 import type { MirrorSlot, MirrorStore } from "./mirrorStoreCore";
-import type { FileEntry, FolderListing, OpenNote, Visibility } from "../console/files/types";
+import type { FolderListing, OpenNote, Visibility } from "../console/files/types";
 
 /**
  * Every note a person can see, on the device — the rules, over a `MirrorStore`.
@@ -67,8 +66,10 @@ export {
   type MirrorEntry,
   type MirrorIndex,
 } from "./mirrorIndex";
+export { treeOf } from "./mirrorTree";
 import { commitDraft, DraftEntries, heldIndex } from "./mirrorHeld";
 import { emptyIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
+import { treeOf } from "./mirrorTree";
 import { quickRead } from "./mirrorQuickRead";
 
 /**
@@ -496,10 +497,6 @@ function newestSync(index: MirrorIndex): number {
   return newest;
 }
 
-function baseName(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
-}
-
 /**
  * One folder's children as `listFiles` would draw them, from paths.
  *
@@ -515,116 +512,6 @@ function baseName(path: string): string {
  */
 export function listingOf(index: MirrorIndex, folder: string): FolderListing | null {
   return treeOf(index).get(folder) ?? null;
-}
-
-/**
- * Every folder's listing at once — the whole tree the index describes, built
- * in one pass over it.
- *
- * This is what the console draws before, and instead of, asking the bucket
- * for a folder: expanding one reads a map rather than scanning every path or
- * waiting on a request. A folder is in it when a path lives under it or when
- * the index names it on its own (`folders`, which a manifest that lists
- * folders fills exactly, empty ones included). A note the index lists without
- * a body is still a row: the tree is metadata, and whether a note is readable
- * offline is the entry's `body`, never whether it is drawn.
- *
- * Folder badges follow the rungs `badge` below spells out, computed in the same pass.
- */
-export function treeOf(index: MirrorIndex): Map<string, FolderListing> {
-  const files = new Map<string, FileEntry[]>();
-  const children = new Map<string, Set<string>>([["", new Set()]]);
-  const direct = new Map<string, Visibility>();
-  const deeper = new Map<string, Visibility>();
-
-  /**
-   * Make `folder` and every ancestor a row of its parent, carrying the first
-   * badge seen beneath each. Stops at the first ancestor that is already
-   * placed and already has a badge (or needs none): its own ancestors were
-   * placed, and badged, by the walk that placed it.
-   */
-  const place = (folder: string, inherited: Visibility | null) => {
-    let at = folder;
-    for (;;) {
-      const known = children.has(at);
-      const badged = deeper.has(at);
-      if (inherited !== null && !badged) deeper.set(at, inherited);
-      if (!known) children.set(at, new Set());
-      if (at === "" || (known && (inherited === null || badged))) return;
-      const parent = parentOf(at);
-      if (!children.has(parent)) children.set(parent, new Set());
-      children.get(parent)!.add(at);
-      at = parent;
-    }
-  };
-
-  for (const entry of index.entries.values()) {
-    const parent = parentOf(entry.path);
-    const row: FileEntry = {
-      kind: "file",
-      path: entry.path,
-      name: baseName(entry.path),
-      visibility: entry.visibility,
-      inherited: entry.inherited,
-      exception: entry.exception,
-      readOnly: entry.readOnly,
-      ...(entry.size !== undefined ? { size: entry.size } : {}),
-      ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
-    };
-    const list = files.get(parent);
-    if (list === undefined) files.set(parent, [row]);
-    else list.push(row);
-    if (!direct.has(parent)) direct.set(parent, entry.inherited);
-    place(parent, entry.inherited);
-  }
-  for (const folder of index.folders.keys()) place(folder, null);
-
-  /*
-    A folder row's visibility with no listing to say it.
-
-    The rule that decides it (`visibilityOf` — the longest matching folder rule
-    in `privacy.md`) is not on the device, and `privacy.md` itself reaches only
-    an owner. Three rungs, in order of how much they can be trusted:
-
-     1. what the last online listing said about this folder — exact, as of then;
-     2. a note directly inside it: a note's `inherited` *is* its folder's rule,
-        because a rule is a folder prefix and the longest prefix covering a
-        direct child is the folder's own;
-     3. any note beneath it — a deeper folder may have its own rule, so this is
-        a guess — and then `private`, the default with no rule at all.
-
-    It is a badge. Nothing is decided by it: every note carries its own fields,
-    and what the device holds was filtered by the server before it arrived.
-  */
-  const badge = (folder: string): Visibility =>
-    index.folders.get(folder) ?? direct.get(folder) ?? deeper.get(folder) ?? "private";
-  const manifestUsable = index.manifestUsable ?? true;
-
-  const tree = new Map<string, FolderListing>();
-  for (const [folder, subfolders] of children) {
-    const rows: FileEntry[] = [...subfolders].map((path) => {
-      const visibility = badge(path);
-      return {
-        kind: "folder",
-        path,
-        name: baseName(path),
-        visibility,
-        inherited: visibility,
-        exception: false,
-        readOnly: false,
-      };
-    });
-    // The server's order (`compareListingEntries`), so a tree does not
-    // reorder itself when the signal drops.
-    tree.set(folder, {
-      path: folder,
-      folderDefault: badge(folder),
-      entries: [...rows, ...(files.get(folder) ?? [])].sort((a, b) => compareListingEntries(folder, a, b)),
-      truncated: false,
-      manifestUsable,
-    });
-  }
-  return tree;
 }
 
 export interface MirroredTree extends Cached<Map<string, FolderListing>> {
@@ -651,11 +538,6 @@ export async function mirroredTree(
     complete: index.listedComplete ?? index.complete ?? false,
     listedAt: index.listedAt ?? cachedAt,
   };
-}
-
-function parentOf(path: string): string {
-  const at = path.lastIndexOf("/");
-  return at < 0 ? "" : path.slice(0, at);
 }
 
 /**

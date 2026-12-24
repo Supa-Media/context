@@ -563,7 +563,8 @@ async function fetchContext(
       catch-up names only what changed). The entry stays, so the tree is whole
       offline. Not while somebody's unsent work is based on it.
     */
-    for (const [path, entry] of [...index.entries]) {
+    for (const entry of [...index.entries.values()]) {
+      const { path } = entry;
       if (!entry.body || !isNotePath(path) || kept(path) || needed(path).size > 0) continue;
       await store.removeBody(scope, workspaceId, "current", path);
       await store.removeBody(scope, workspaceId, "base", path);

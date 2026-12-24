@@ -17,8 +17,13 @@ const before = new Set(processes().map((p) => p.pid));
 function held(root) {
   return processes()
     .filter((p) => p.pid === root || (!before.has(p.pid) && p.name.startsWith("com.apple.WebKit.")))
-    .map((p) => {
-      const text = execFileSync("sudo", ["footprint", String(p.pid)], { encoding: "utf8" });
+    .flatMap((p) => {
+      let text;
+      try {
+        text = execFileSync("sudo", ["footprint", String(p.pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      } catch {
+        return []; // It ended since the list was made.
+      }
       const [, size, unit] = text.match(/Footprint:\s*([\d.]+)\s*(KB|MB|GB)/);
       return { name: p.name, mb: Math.round(Number(size) * { KB: 1 / 1024, MB: 1, GB: 1024 }[unit]) };
     });
