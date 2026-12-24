@@ -333,11 +333,12 @@ export function objectFirstHooks(hooks, options) {
    * The same lookup for a read: a path the object answers "not found" for, while not behind, is no note for this
    * reader, as the control plane would say (no row, gone, hidden from them), so it is not asked. A new note's Tex home
    * (`texHomes`) matters only to a write, which keeps `lookup`. A notes-home object is keyed by its own layout.
+   * `given` is the object's rows by path from an answer this ask already has (`live/metricsRoute.js`): nothing is asked.
    */
-  const lookupRead = async (paths, { withSheets = false } = {}) => {
+  const lookupRead = async (paths, { withSheets = false, given = null } = {}) => {
     let answer;
     try {
-      answer = await client.rows.lookup({ paths, ...judged, ...place, ...(withSheets === true ? { withSheets: true } : {}) });
+      answer = given !== null && paths.every((path) => given.has(path)) ? { rows: paths.map((path) => given.get(path)) } : await client.rows.lookup({ paths, ...judged, ...place, ...(withSheets === true ? { withSheets: true } : {}) });
     } catch (error) {
       log("workspace_object_lookup_failed", { workspaceId, error: String(error?.message ?? error) });
       throw new WorkspaceBusy("lookup failed");

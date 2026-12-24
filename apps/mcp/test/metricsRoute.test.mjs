@@ -218,7 +218,7 @@ function onObject(w, around) {
   const get = w.ns.get.bind(w.ns);
   w.ns.get = (...args) => {
     const stub = get(...args);
-    return { ...stub, fetch: (request) => around(JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op, () => stub.fetch(request), request) };
+    return { ...stub, fetch: (request) => around(JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op, (sent = request) => stub.fetch(sent), request) };
   };
 }
 const soon = (ms = 5) => new Promise((done) => setTimeout(done, ms));
@@ -321,7 +321,36 @@ test("metrics that share a sheet read it, and its source's about note, once betw
   const count = (op) => w.ns.ops.filter((each) => each === op).length;
   assert.equal(count("ws.rows.lookup"), 1, `one lookup finds every sheet: ${w.ns.ops.join(" ")}`);
   assert.deepEqual([count("get"), count("head")], [2, 0], `each sheet is read once from the files bucket: ${w.ns.ops.join(" ")}`);
-  assert.equal(count("ws.facts"), 2, "the metric notes in one read, the sources' about notes in another");
+  assert.equal(count("ws.facts"), 0, "and carries the metric notes and their sources");
+});
+
+/** An object from before the lookup took `metrics`: it never sees the field. */
+function olderObject(w, around = async (_op, call) => await call()) {
+  onObject(w, async (op, call, request) => {
+    if (op !== "ws.rows.lookup") return await around(op, call, {});
+    const { metrics: asked, ...fields } = await request.clone().json();
+    return await around(op, () => call(asked === true ? new Request(request.url, { method: request.method, headers: request.headers, body: JSON.stringify(fields) }) : request), fields);
+  });
+}
+
+// SABOTAGE: have `openMetrics` throw where the answer holds no `metrics` → the older object's ask fails.
+test("one call and an object that does not know it yet give the same readings, for the owner and for a team reader", { skip }, async (t) => {
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const notes = { ...NOTES, "data/github/about.md": "---\nsource: github\nsheets:\n  - \"[[data/github/2026/pulls.csv]]\"\n---\n# GitHub\n", "data/github/2026/pulls.csv": NOTES["data/github/pull-requests.csv"], "data/metrics/linked.md": "---\nmetric: Linked\nformula: count(github/pulls.id where state = merged)\nevery: month\n---\n" };
+  const names = ["merged", "linked", "revenue", "per-pr", "secret", "broken", "not-there"];
+  for (const who of ["token", "teamToken"]) {
+    const w = await world(notes);
+    const { body } = await ask(w, w.alice[who], metrics(...names));
+    assert.equal(w.ns.ops.filter((op) => op === "ws.facts").length, 0);
+    const older = await world(notes);
+    olderObject(older);
+    const before = await ask(older, older.alice[who], metrics(...names));
+    assert.equal(older.ns.ops.filter((op) => op === "ws.facts").length, 2, "each asked on its own");
+    assert.deepEqual(body, before.body);
+    assert.ok(byPath(body).get("linked").periods.some(({ value }) => value === 5));
+    assert.equal(byPath(body).get("secret").found, who === "token");
+  }
 });
 
 // Dev, 2026-12-24: asks of a page's 26 to 40 metrics took production about 7 seconds, nearly all of it waiting for one
@@ -419,8 +448,8 @@ test("a sheet whose read fails gives its room back, and the next ask is served",
   assert.ok(byPath((await ask(w, w.alice.token, metrics("merged"))).body).get("merged").periods.some(({ value }) => value === 50));
 });
 
-// SABOTAGE: drop `throws: true` in `serveMetrics` → the first is 409; in `metricInputs` → the second is 200, with the
-// linked sheet's metric hidden.
+// SABOTAGE: drop `throws: true` in `metricSheets` → the first is 409; in `metricInputs` → the second is 200, with the
+// linked sheet's metric hidden; answer `asBefore` where the one call fails → the third is 200.
 test("an object too busy to answer is 503, never 409 or a hidden metric", { skip }, async () => {
   const w = await world({
     ...NOTES,
@@ -428,7 +457,7 @@ test("an object too busy to answer is 503, never 409 or a hidden metric", { skip
   });
   let facts = 0;
   let failAt = 1;
-  onObject(w, async (op, call) => {
+  olderObject(w, async (op, call) => {
     if (op === "ws.facts" && (facts += 1) === failAt) throw new Error("Durable Object is overloaded. Requests queued for too long.");
     return await call();
   });
@@ -440,6 +469,14 @@ test("an object too busy to answer is 503, never 409 or a hidden metric", { skip
   }
   facts = 9;
   assert.equal((await ask(w, w.alice.token, metrics("merged"))).status, 200);
+  const now = await world();
+  let lookups = 0;
+  onObject(now, async (op, call) => {
+    if (op === "ws.rows.lookup" && (lookups += 1) === 1) throw new Error("Durable Object is overloaded. Requests queued for too long.");
+    return await call();
+  });
+  const answer = await ask(now, now.alice.token, metrics("merged"));
+  assert.deepEqual([answer.status, answer.body], [503, { error: "workspace_busy" }]);
 });
 
 // SABOTAGE: return null for every error in `sheetAt` → the metric is hidden, and this fails.
@@ -468,6 +505,7 @@ test("a sheet the reader may not see never leaves the object, small or large, th
     });
     const { body } = await ask(w, w.alice.teamToken, metrics("merged", "revenue", "per-pr"));
     assert.ok(!left.includes("hush"), "its words were never sent");
+    assert.ok(!left.includes("source\":\"stripe") && !left.includes("data/stripe/about.md"), "nor its source's note");
     assert.deepEqual(byPath(body).get("revenue"), { path: "data/metrics/revenue.md", found: true, latest: { value: null, status: "hidden" }, now: false, periods: [], newest: null });
     assert.equal(byPath(body).get("per-pr").latest.status, "hidden");
     assert.ok(byPath(body).get("merged").periods.some(({ value }) => value === 5));
@@ -479,7 +517,23 @@ test("a sheet the reader may not see never leaves the object, small or large, th
   }
 });
 
-// SABOTAGE: drop `ctx.waitUntil` in `handleMetrics`, or key the shared sheets without their columns → these fail.
+// The gateway asks only for notes the reader may see, so the object is asked here itself, as a gateway that did not.
+// SABOTAGE: three hold this in the object, `sees` in `metricSheets`, `answerFacts` and `lookUp`. Have `sees` answer true and
+// `answerFacts` read as scope "private" → the notes' words leave it, and this fails.
+test("the object's one call judges each note, its source and its sheets for the reader it is asked for", { skip }, async () => {
+  const w = await world({ ...NOTES, "data/metrics/secret.md": NOTES["data/metrics/secret.md"].replace("# Secret", "# Hush"), "data/stripe/about.md": "---\nsource: stripe\n---\n# Hush\n", "data/stripe/revenue.csv": "id,amount:number,paid:date\n1,777123,2026-11-25\n" });
+  const lookup = async (scope) => {
+    const answer = await workspaceClient(w.env, w.alice.pwid).rows.lookup({ paths: metrics("secret", "revenue", "merged").metrics, scope, userId: w.alice.user, metrics: true });
+    return { text: JSON.stringify(answer), sized: answer.rows.filter((row) => row.found && row.size > 0).map((row) => row.path) };
+  };
+  const team = await lookup("team");
+  assert.deepEqual(team.sized, ["data/github/pull-requests.csv"], "a sheet the reader may not see is not found, and has no size");
+  assert.ok(!team.text.includes("Hush"), team.text);
+  const owner = await lookup("private");
+  assert.deepEqual(owner.sized, ["data/github/pull-requests.csv", "data/stripe/revenue.csv"]);
+  assert.ok(owner.text.includes("Hush"), owner.text);
+});
+
 /** `count` metrics named `m-<n>`, each counting the 50 merged rows of a sheet of its own of about `bytes`. */
 function sheetEach(count, bytes) {
   const notes = { "data/github/about.md": NOTES["data/github/about.md"] };
@@ -540,12 +594,12 @@ test("an ask takes room for its sheets' real sizes, so many small ones are read 
 });
 
 // SABOTAGE: throw from `findSheets` when its lookup fails, or read on from the view that remembers it → this fails.
-test("when the one lookup of the sheets fails, each sheet is found on its own", { skip }, async () => {
+test("when an older object's lookup of the sheets fails, each sheet is found on its own", { skip }, async () => {
   const { notes, names } = sheetEach(3, 2_000);
   const w = await world(notes);
   let failed = 0;
-  onObject(w, async (op, call, request) => {
-    if (op === "ws.rows.lookup" && (await request.clone().json()).withSheets === true && (failed += 1) === 1) throw new Error("the object went away");
+  olderObject(w, async (_op, call, fields) => {
+    if (fields.withSheets === true && (failed += 1) === 1) throw new Error("the object went away");
     return await call();
   });
   assert.ok(allCounted(await ask(w, w.alice.token, metrics(...names))));
@@ -575,6 +629,7 @@ test("each sheet that arrives keeps the ask's room, however long all of them tak
   assert.equal(room.taken(), 0);
 });
 
+// SABOTAGE: drop `ctx.waitUntil` in `handleMetrics`, or key the shared sheets without their columns → these fail.
 test("an ask is finished behind an app that gave up on it", { skip }, async () => {
   const w = await world();
   const waits = [];
