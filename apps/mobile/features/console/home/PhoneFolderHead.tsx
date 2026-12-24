@@ -78,7 +78,7 @@ export function PhoneFolderHead({
               testID="phone-folder-tag"
             >
               <SketchBox look="tape" color={colors.text} seed={`folder-tag:${tag}`} style={styles.tag}>
-                <Icon name="tag" size={13} color={colors.text2} />
+                <Icon name="tag" size={13} />
                 <Text variant="meta" style={styles.tagText}>
                   {tag}
                 </Text>
@@ -100,7 +100,7 @@ export function PhoneFolderHead({
           <Text variant="meta" numberOfLines={1} style={styles.latestText}>
             {`${latest.text} · ${latest.when}`}
           </Text>
-          {latest.path === null ? null : <Icon name="chevronRight" size={16} color={colors.muted} />}
+          {latest.path === null ? null : <Icon name="chevronRight" size={16} />}
         </Pressable>
       )}
     </View>
@@ -123,7 +123,6 @@ export function PhoneFolderButtons({
   onActions?: (anchor: { x: number; y: number }) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const at = (event: GestureResponderEvent) => ({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
   if (onNewFolder === undefined && onActions === undefined) return null;
   return (
@@ -136,7 +135,7 @@ export function PhoneFolderButtons({
           style={({ pressed }) => [styles.round, pressed ? styles.pressed : null]}
           testID="phone-folder-new-folder"
         >
-          <Icon name="folderPlus" size={20} color={colors.text} />
+          <Icon name="folderPlus" size={20} />
         </Pressable>
       )}
       {onActions === undefined ? null : (
@@ -147,7 +146,7 @@ export function PhoneFolderButtons({
           style={({ pressed }) => [styles.round, pressed ? styles.pressed : null]}
           testID="phone-folder-actions"
         >
-          <Icon name="more" size={20} color={colors.text} />
+          <Icon name="more" size={20} />
         </Pressable>
       )}
     </View>

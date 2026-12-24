@@ -7,7 +7,7 @@ import { pointerType, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menuItem";
 import type { FolderListSource } from "../../listBlock/model";
-import type { StatusTone } from "../../folderPage/StatusPill";
+import { groupWordsTone, type StatusTone } from "../../folderPage/StatusPill";
 import { OwnerPicker } from "../../folderPage/OwnerPicker";
 import { groupOfStatus, statusMenu, type StatusList } from "../../folderPage/statuses";
 import { ESTIMATES, ESTIMATE_HINTS, priorityWord, type Priority } from "../../folderPage/taskProps";
@@ -15,7 +15,7 @@ import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
 import { GAP } from "../../../../design/components/popoverPlacement";
-import type { SketchLook } from "../../../../design/components/sketch/sketchGeometry";
+import { StatusIcon } from "../../../../design/components/StatusWords";
 import {
   CHIP_NAMES,
   chipWrite,
@@ -177,10 +177,9 @@ export function PropertyChips({
         touch={touch}
         set
         status={chip.key === "status"}
-        markColor={chip.key === "status" ? statusWordsColor(colors, statusTone(chip, statuses)) : colors.text}
-        statusMark={chip.key === "status" ? statusWordsMark(statusTone(chip, statuses)) : undefined}
+        markColor={colors.text}
         label={chip.label}
-        lead={null}
+        lead={chip.key === "status" ? <StatusIcon tone={groupWordsTone(statusTone(chip, statuses))} /> : null}
         accessibilityLabel={writable ? `Change ${CHIP_NAMES[chip.key].toLowerCase()}, ${chip.label}` : `${CHIP_NAMES[chip.key]}, ${chip.label}`}
         onPress={writable ? (anchor) => choose(chip.key, anchor) : undefined}
         testID={`note-chip-${chip.key}`}
@@ -299,7 +298,7 @@ export function valueItems(key: ChipKey, set: readonly SetChip[], statuses: Stat
       statusMenu(statuses).forEach((section, at) => {
         const words = section.words.filter((word) => word !== "");
         if (words.length === 0) return;
-        items.push({ id: `head:${at}`, label: section.label, disabled: true, separatorBefore: items.length > 0 });
+        items.push({ id: `head:${at}`, label: section.label, disabled: true, groupName: true, separatorBefore: items.length > 0 });
         for (const word of words) {
           items.push({ id: `set:status:${word}`, label: isolateForDisplay(statusLabel(word)), checked: current?.toLowerCase() === word.toLowerCase() });
         }
@@ -330,19 +329,6 @@ export function valueItems(key: ChipKey, set: readonly SetChip[], statuses: Stat
     case "tags":
       return clear(key === "owner" ? "No owner" : "No tags");
   }
-}
-
-/*
-  A status under the title reads as the guide's status words: a green underline
-  while it moves, an amber swipe when it waits, plain grey before it starts and when
-  it is done. Never blue: blue means where you are.
-*/
-function statusWordsMark(tone: StatusTone): SketchLook | null {
-  return tone === "in-progress" ? "statusLine" : tone === "unplaced" ? "swipe" : null;
-}
-
-function statusWordsColor(colors: Colors, tone: StatusTone): string {
-  return tone === "in-progress" ? colors.ok : tone === "unplaced" ? colors.warnSwipe : colors.chromeMuted;
 }
 
 function statusTone(chip: SetChip, statuses: StatusList): StatusTone {

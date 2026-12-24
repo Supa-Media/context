@@ -24,7 +24,7 @@ The data is the e2e fixture's projects folder (`apps/mobile/features/e2e/project
 so the mock can be laid beside the real page and compared. Owners are faces by
 handle: `Face({ handle: "@seyi" })` draws a bundled picture when the kit
 carries one for that handle (`infra/embed-sandbox/kit/avatars/`), and
-otherwise falls back as the app does: a person is the Supa mark on the ground
+otherwise falls back as the app does: a person is a brush drawing on the ground
 their handle picks, a bot (`bot: true`) its initial on a tile.
 
 Everything on it is a kit component fed plain data, so a mock of another page

@@ -5,7 +5,14 @@ import { orderChats } from "../data/words";
 import { newChatWith, newWith } from "../live/wire";
 import { at, FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
 import { FAKE_CLOSED } from "./closed";
-import { BOSSES, chatOf, DIRECTS, ME, PEERS, PEOPLE, sidesOf } from "./people";
+import { BOSSES, chatOf, DIRECTS, ME, PEERS, PEOPLE, sidesOf as keySides } from "./people";
+import { newGroupOf, nameFrom } from "../data/groups";
+
+export interface FakeGroup {
+  name: string;
+  /** By id, the reader included where they are in it. */
+  members: readonly string[];
+}
 
 export interface FakeMail {
   api: MailApi;
@@ -30,10 +37,15 @@ const page = <T>(rows: readonly T[], next: string | null | undefined, size: numb
   return { rows: rows.slice(from, from + size), next: from + size < rows.length ? String(from + size) : null };
 };
 
-export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, bosses = BOSSES, peers = PEERS, pins = [], titles = {}, closed: closedRows = FAKE_CLOSED }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; bosses?: readonly string[]; peers?: readonly string[]; pins?: readonly string[]; titles?: Readonly<Record<string, string>>; closed?: readonly ClosedRow[] } = {}): FakeMail {
+export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, bosses = BOSSES, peers = PEERS, pins = [], titles = {}, closed: closedRows = FAKE_CLOSED, groups: grouped = {} }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; bosses?: readonly string[]; peers?: readonly string[]; pins?: readonly string[]; titles?: Readonly<Record<string, string>>; closed?: readonly ClosedRow[]; groups?: Readonly<Record<string, FakeGroup>> } = {}): FakeMail {
   const threads = given.map((each) => ({ ...each, messages: [...each.messages] }));
   const shut = closedRows.map((each) => ({ ...each }));
   let closedSeen = at(9, 0);
+  const groups: Record<string, FakeGroup> = { ...grouped };
+  /** Everyone in a chat: a group's members as they are now, else the two its key names. */
+  const sidesOf = (chat: string) => groups[chat]?.members ?? keySides(chat);
+  const titleOf = (chat: string) => groups[chat]?.name ?? titles[chat] ?? null;
+  const groupOf = (chat: string) => (groups[chat] === undefined ? {} : { group: { in: groups[chat].members.includes(ME) } });
   let pinned = [...pins];
   const ears = new Set<(frame: MailFrame) => void>();
   const asked: string[] = [];
@@ -55,6 +67,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   const rowOf = (each: FakeThread): OneThread => ({
     thread: each.thread,
     chat: each.chat,
+    title: titleOf(each.chat),
+    ...groupOf(each.chat),
     note: noteOf(each),
     may_close: sidesOf(each.chat).includes(ME),
     topic: each.topic,
@@ -70,7 +84,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     closed_by: each.closed === true ? (each.closed_by ?? null) : null,
     reason: null,
   });
-  const sidesIn = (chat: string) => ({ title: titles[chat] ?? null, with: sidesOf(chat).filter((id) => id !== ME).map((id) => people[id]!) });
+  const sidesIn = (chat: string) => ({ title: titleOf(chat), ...groupOf(chat), with: sidesOf(chat).filter((id) => id !== ME).map((id) => people[id]!) });
   const askOf = (each: FakeThread): AskRow => ({
     note: noteOf(each),
     ask: `ob-${each.thread}`,
@@ -124,8 +138,9 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         chat,
         with: sides.map((id) => people[id]!),
         note: noteOf(held[0]!),
-        title: titles[chat] ?? null,
-        section: sides.length === 1 ? sectionOf(sides[0]!) : "others",
+        title: titleOf(chat),
+        ...groupOf(chat),
+        section: groups[chat] === undefined && sides.length === 1 ? sectionOf(sides[0]!) : "others",
         last_at: last(held[0]!).at,
         waiting_on_you: held.some((each) => each.waiting_on === ME && each.closed !== true),
         overdue: view === "team" && late !== undefined,
@@ -211,9 +226,14 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     start: ({ chat: asked, topic, text }) =>
       answer("start", (): Sent => {
         if (topic === "" || text === "") return { ok: false, problem: "Mail needs a subject and a message." };
-        const at = sentAt();
+        const picked = newGroupOf(asked);
         const other = newWith(asked);
-        const chat = other === null ? asked : chatOf(ME, other);
+        const chat = picked === null ? (other === null ? asked : chatOf(ME, other)) : `group-${Object.keys(groups).length + 1}`;
+        if (picked !== null) {
+          if (Object.values(groups).some((each) => each.name === picked.name)) return { ok: false, problem: "There's already a group with that name. Pick another name." };
+          groups[chat] = { name: picked.name || nameFrom(picked.with), members: [...picked.with.map((each) => each.id), ME] };
+        }
+        const at = sentAt();
         const thread = `doc-new${threads.length}:t_new${threads.length}`;
         const to = sidesOf(chat).find((id) => id !== ME) ?? ME;
         const made: FakeThread = { thread, chat, topic, waiting_on: null, messages: [] };
@@ -231,6 +251,13 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         held.closed_by = null;
         put(held, { at, from: ME, to: sidesOf(held.chat).find((id) => id !== ME)!, kind: "reply", text, reply_to: last(held).message });
         return { ok: true, thread, chat: held.chat, at };
+      }),
+    group: (chat, { name, add = [], remove = [] }) =>
+      answer("group", () => {
+        const held = groups[chat];
+        if (held === undefined) return "That conversation isn't here any more, or you can't open it.";
+        groups[chat] = { name: name ?? held.name, members: [...held.members, ...add].filter((each) => !remove.includes(each)) };
+        return null;
       }),
     close: (thread) =>
       answer("close", () => {

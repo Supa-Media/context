@@ -184,6 +184,7 @@ jobs:
           - 'apps/mcp/src/session.js'
           - 'apps/mcp/src/vault/sharedHosts.js'
           - 'apps/mcp/src/workspacePath.js'
+          - 'apps/mcp/src/workspaceStore/projectSheets.js'
           - 'apps/mcp/test/encryptionPassphraseVector.fixtures.json'
           - 'infra/router/src/cspReport.ts'
           - 'infra/router/src/download.ts'

@@ -15,7 +15,7 @@ import { Icon } from "../../design/components/Icon";
 import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { radii, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import { linkRows, type LinkRow, type LinkTarget } from "./linkMarkdown";
 
 /**
@@ -152,7 +152,6 @@ function LinkSheetRow({
   first: boolean;
   onPress: () => void;
 }): JSX.Element {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
 
@@ -166,7 +165,7 @@ function LinkSheetRow({
       style={({ pressed }) => [styles.row, (first || pressed) && styles.rowDefault]}
       testID={`link-sheet-row-${row.key}`}
     >
-      <Icon name={row.icon} size={17} color={first ? colors.accent : colors.muted} />
+      <Icon name={row.icon} size={17} />
       <View style={styles.rowText}>
         <Text variant="rowTitle" numberOfLines={1}>
           {row.title}

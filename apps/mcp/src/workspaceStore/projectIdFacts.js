@@ -177,21 +177,27 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
 
   /**
    * Each project with its lifecycle where the index can tell it for certain (`projectSheets.js` `lifecycleOf`); the
-   * rest without, so the app reads those sheets itself. `{projects, lifecycles: {told, untold}}`.
+   * rest without, so the app reads those sheets itself. An archived project is never on the List, so it carries none
+   * and is not counted. `{projects, lifecycles: {told, untold}}`.
    */
   function withLifecycles(projects, sees) {
     if (sheets === null) return { projects, lifecycles: { told: 0, untold: projects.length } };
     let told = 0;
+    let untold = 0;
     const out = projects.map((project) => {
+      if (/^archive\//i.test(project.path)) return project;
       const lifecycle = sheets.lifecycleOf(project.path, sees);
-      if (lifecycle === null) return project;
+      if (lifecycle === null) {
+        untold += 1;
+        return project;
+      }
       told += 1;
       return { ...project, lifecycle };
     });
-    return { projects: out, lifecycles: { told, untold: projects.length - told } };
+    return { projects: out, lifecycles: { told, untold } };
   }
 
-  /** Up to `LIFECYCLE_CHECKS` told lifecycles held in a sheet, a different few each time: `[{path, etag, steps, sealed?}]`. */
+  /** Up to `LIFECYCLE_CHECKS` told lifecycles held in a sheet, a different few each time: `[{path, etag, text, sealed?}]`. */
   function sampleOf(projects) {
     const held = [];
     const seen = new Set();
@@ -204,8 +210,8 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
     const start = index.turn("lifecycle_turn") % held.length;
     const out = [];
     for (let at = 0; at < Math.min(LIFECYCLE_CHECKS, held.length); at += 1) {
-      const { path, etag, steps, sealed } = held[(start + at) % held.length];
-      out.push({ path, etag, steps, ...(sealed === true ? { sealed: true } : {}) });
+      const { path, etag, text, sealed } = held[(start + at) % held.length];
+      out.push({ path, etag, text, ...(sealed === true ? { sealed: true } : {}) });
     }
     return out;
   }

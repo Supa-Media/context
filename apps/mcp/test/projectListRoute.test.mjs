@@ -296,8 +296,8 @@ test("served lifecycles reach the app only where the gateway lets the reader see
         return {
           served: true,
           projects: [
-            { path: "areas/a.md", id: "SUPA-1", updatedAt: 5, lifecycle: { path: "areas/a.lifecycle.csv", own: true, etag: "x", steps: [] } },
-            { path: "areas/b.md", id: "SUPA-2", updatedAt: 6, lifecycle: { path: "private/lifecycle.csv", own: false, etag: "y", steps: [] } },
+            { path: "areas/a.md", id: "SUPA-1", updatedAt: 5, lifecycle: { path: "areas/a.lifecycle.csv", own: true, etag: "x", text: "id,step\n" } },
+            { path: "areas/b.md", id: "SUPA-2", updatedAt: 6, lifecycle: { path: "private/lifecycle.csv", own: false, etag: "y", text: "id,step\n" } },
           ],
         };
       }
@@ -307,12 +307,12 @@ test("served lifecycles reach the app only where the gateway lets the reader see
   const store = { objectReading: { client, home: "object", behind: false, scope: "team", names: [], workspaceId: "w1" }, get: RULES_STORE(() => null) };
   const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
   const { notes } = await (await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() })).json();
-  assert.deepEqual(notes.find(({ path }) => path === "areas/a.md").lifecycle, { path: "areas/a.lifecycle.csv", own: true, etag: "x", steps: [] });
+  assert.deepEqual(notes.find(({ path }) => path === "areas/a.md").lifecycle, { path: "areas/a.lifecycle.csv", own: true, etag: "x", text: "id,step\n" });
   assert.equal(notes.find(({ path }) => path === "areas/b.md").lifecycle, undefined);
 });
 
-test("shadow: the gateway reads each handed-over sheet as stored, compares its steps, and counts the result; a sheet saved since is not compared", async () => {
-  const { sheetSummary } = await import("../src/workspaceStore/projectSheets.js");
+test("shadow: the gateway reads each handed-over sheet as stored, compares it, and counts the result; a sheet saved since is not compared", async () => {
+  const { drawnSheet } = await import("../src/workspaceStore/projectSheets.js");
   const SHEET = "id,step,type,owner,state\nbrief,Write the brief,blocking,Forge,active\n";
   const counted = [];
   const client = {
@@ -322,9 +322,9 @@ test("shadow: the gateway reads each handed-over sheet as stored, compares its s
           served: true,
           projects: [{ path: "areas/a.md", id: "SUPA-1", updatedAt: 5 }],
           lifecycleCheck: [
-            { path: "areas/a.lifecycle.csv", etag: "x", steps: sheetSummary(SHEET) },
-            { path: "areas/b.lifecycle.csv", etag: "y", steps: [] },
-            { path: "areas/c.lifecycle.csv", etag: "old", steps: [] },
+            { path: "areas/a.lifecycle.csv", etag: "x", text: drawnSheet(SHEET) },
+            { path: "areas/b.lifecycle.csv", etag: "y", text: "" },
+            { path: "areas/c.lifecycle.csv", etag: "old", text: "" },
           ],
         };
       }

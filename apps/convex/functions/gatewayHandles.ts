@@ -10,7 +10,7 @@
 
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery } from "../_generated/server";
+import { internalQuery, type QueryCtx } from "../_generated/server";
 import { parseInvitee } from "./lib/invitees";
 import { resolveHandle, type Grant } from "./lib/nodes/accessBackfill";
 import type { Visibility } from "./lib/privacy";
@@ -22,10 +22,18 @@ const resolvedValidator = v.union(
   v.object({ kind: v.union(v.literal("user"), v.literal("group")), id: v.string() }),
 );
 
+async function isMember(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">): Promise<boolean> {
+  const row = await ctx.db
+    .query("workspaceMembers")
+    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId))
+    .unique();
+  return row !== null;
+}
+
 export const resolve = internalQuery({
-  args: { workspaceId: v.id("workspaces"), handles: v.array(v.string()) },
+  args: { workspaceId: v.id("workspaces"), handles: v.array(v.string()), membersOnly: v.optional(v.boolean()) },
   returns: v.array(v.object({ handle: v.string(), grantee: resolvedValidator })),
-  handler: async (ctx, { workspaceId, handles }) => {
+  handler: async (ctx, { workspaceId, handles, membersOnly = false }) => {
     const cache = new Map<string, Grant | null>();
     const out: Array<{ handle: string; grantee: { kind: "user" | "group"; id: string } | null }> = [];
     for (const handle of handles.slice(0, MAX_HANDLES)) {
@@ -36,6 +44,8 @@ export const resolve = internalQuery({
       }
       const grant = await resolveHandle(ctx, workspaceId as Id<"workspaces">, `@${parsed.invitee.value}` as Visibility, cache);
       if (grant === null) out.push({ handle, grantee: null });
+      // Anyone but an owner is told of this workspace's own people, whom they can list already, and of nobody else.
+      else if (membersOnly && (grant.kind === "group" || !(await isMember(ctx, workspaceId, grant.userId)))) out.push({ handle, grantee: null });
       else if (grant.kind === "group") out.push({ handle, grantee: { kind: "group", id: grant.groupId } });
       // A name can outlive its account: a deleted person is nobody.
       else if ((await ctx.db.get(grant.userId)) === null) out.push({ handle, grantee: null });

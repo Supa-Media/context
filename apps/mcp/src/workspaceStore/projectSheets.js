@@ -1,15 +1,20 @@
 /**
  * The project index's lifecycle part (SUPA-310, `projects/project-metadata-index/brief.md` in @supa): each lifecycle
- * sheet's steps, kept at the version they were read at, so the Projects List can name a project's lifecycle without the
- * app reading every sheet.
+ * sheet as the List draws it, kept at the version it was read at, so the Projects List can name a project's lifecycle
+ * without the app reading every sheet.
  *
  * A sheet's bytes live in the files bucket, which this object cannot read. Every save hands its text over (`ws.form.saved`
- * from a tool or the app, `ws.lifecycle.saved` from a check-in's sweep, `serve.js`), and `saved` keeps its steps here
+ * from a tool or the app, `ws.lifecycle.saved` from a check-in's sweep, `serve.js`), and `saved` keeps it here
  * with the etag the save wrote. A hand-over whose etag is not the sheet row's etag now (an older save arriving after a
  * newer one) is not kept.
  *
  * - `ws_project_sheets (path, etag, blank, sealed, steps)`: one row per sheet path, derived data like the rest of the
  *   index: dropping it loses nothing.
+ *
+ * **The sheet's own words, never a second reading of them.** What is kept is the sheet as CSV with the columns the List
+ * never draws left out (`drawnSheet`), so the app reads it with the parser it reads the sheet with (`parseLifecycle`) and
+ * the two cannot disagree on a state, an approval or a reason. A row kept in an older shape (`KEPT_VERSION`) counts as
+ * behind, and the check-in's sweep hands its sheet over again (`stale`).
  *
  * **Versions, not marks.** The sheet's row in `ws_rows` carries the etag of its newest save and commits with it, in
  * this object. A kept sheet is used only while its etag is that row's etag; any other sheet (never handed over, a
@@ -19,23 +24,30 @@
  *
  * **Which sheet governs.** As the app finds it (`apps/mobile/.../projects/lifecycle.ts` `lifecycleCandidates`,
  * `useNearestLifecycle.ts`): the project's own copy, then the `lifecycle.csv` of each folder above it, the first that
- * holds words; under `archive/` or a `_` folder only its own. It is resolved from the rows on every read, so a nearer
+ * is there, a blank one included; under `archive/` or a `_` folder only its own. It is resolved from the rows on every read, so a nearer
  * sheet created later governs at once, without touching the project's note.
  *
  * **Visibility.** A sheet the reader may not see is never read for them: the project's lifecycle is left out, and the
  * app's own read is judged as any read is.
  */
 
-import { lifecycleSteps } from "./lifecycleAsks.js";
+import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { isEncryptedNote } from "../encryption/format.js";
 
 export const LIFECYCLE_FILE = "lifecycle.csv";
 /** The notes that speak for their folder (`lists/grammar.js` `FRONT_NOTES`, which the app's List reads too). */
 const FRONT_NOTES = ["about.md", "overview.md", "index.md", "README.md"];
-/** Bytes of steps one sheet keeps; past it the sheet is behind, and the app reads it. */
-const STEPS_BYTES = 48_000;
-/** Longest cell kept. */
-const CELL = 300;
+/** Characters one sheet keeps; past it the sheet is behind, and the app reads it. */
+const KEPT_CHARS = 48_000;
+/** The shape of what is kept in `steps`: raised when it changes, so every row kept before is handed over again. */
+const KEPT_VERSION = 2;
+/** The columns the List draws from (the app's `parseLifecycle`): never `done when`, `prompt` or `template`. */
+const DRAWN = ["id", "step", "type", "owner", "builder", "waiting_on", "approvers", "fyi", "state", "by", "at", "link", "note", "due", "approved"];
+/** Stale sheets one check-in's sweep is handed at most, and rows it looks at to find them. */
+const STALE_PER_SWEEP = 10;
+const STALE_LOOKED_AT = 200;
+/** After a whole look that named this reader nothing while a sheet still waits (one they may not see), the next look. */
+const LOOK_AGAIN_MS = 10 * 60_000;
 
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_project_sheets (path TEXT PRIMARY KEY, etag TEXT, blank INTEGER NOT NULL DEFAULT 0, sealed INTEGER NOT NULL DEFAULT 0, steps TEXT, at INTEGER NOT NULL)";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -61,29 +73,34 @@ export function lifecycleCandidatesOf(notePath) {
   return { project, kind, paths: [own, ...above] };
 }
 
-const cut = (value) => (typeof value === "string" && value.length > CELL ? `${value.slice(0, CELL - 1)}…` : value);
+const cellOf = (value) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
-/** What the List needs of a sheet's steps: never its `done when`, `prompt` or template. */
-export function sheetSummary(text) {
-  return lifecycleSteps(text).map((step) => ({
-    id: cut(step.id),
-    step: cut(step.step),
-    type: step.type,
-    owner: cut(step.owner),
-    builder: cut(step.builder),
-    approvers: step.approvers.map(cut),
-    approved: step.approved.map(cut),
-    state: step.state,
-    due: cut(step.due),
-    at: cut(step.at),
-    link: cut(step.link),
-    waitingOn: cut(step.waitingOn),
-  }));
+/** A sheet as the List draws it: its rows as CSV, whole cells, only the `DRAWN` columns it has; "" when it has none. */
+export function drawnSheet(text) {
+  const { records } = parseCsvRecords(String(text ?? ""));
+  // A header may carry a type (`due:date`), and the first column of a name wins, as the app reads it.
+  const head = (records[0]?.cells ?? []).map((cell) => cell.trim().toLowerCase().replace(/:[a-z]+$/, ""));
+  const columns = DRAWN.map((name) => [name, head.indexOf(name)]).filter(([, at]) => at >= 0);
+  if (columns.length === 0) return "";
+  const lines = records.slice(1).map(({ cells }) => columns.map(([, at]) => cellOf(String(cells[at] ?? "").trim())).join(","));
+  return `${[columns.map(([name]) => name).join(","), ...lines].join("\n")}\n`;
 }
 
 /** @param {{sql: object, now?: () => number}} options */
 export function projectSheets({ sql, now = Date.now }) {
   let made = false;
+  /** Where the next sweep's look starts (`stale`): in memory, so a restart only starts it over. */
+  let sweptTo = "";
+  /**
+   * Whether a sweep has anything to look at, as `lifecycleAsks.js` keeps it (2026-12-16: a sweep that read every sheet's
+   * row on every check-in cost about 110k rows): set on every start of this object and when a sheet's row changes,
+   * cleared by a whole look that finds none behind.
+   */
+  let sweepDue = true;
+  let foundBehind = false;
+  let handedInLook = false;
+  let notBefore = 0;
+  let sweepAfter = "";
   function schema() {
     if (made) return;
     sql.exec(SCHEMA);
@@ -112,8 +129,8 @@ export function projectSheets({ sql, now = Date.now }) {
       const blank = !locked && text.trim() === "";
       let steps = null;
       if (!locked && !blank) {
-        steps = JSON.stringify(sheetSummary(text));
-        if (steps.length > STEPS_BYTES) steps = null;
+        steps = JSON.stringify({ version: KEPT_VERSION, text: drawnSheet(text) });
+        if (steps.length > KEPT_CHARS) steps = null;
       }
       sql.exec(
         "INSERT INTO ws_project_sheets (path, etag, blank, sealed, steps, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET etag = excluded.etag, blank = excluded.blank, sealed = excluded.sealed, steps = excluded.steps, at = excluded.at",
@@ -132,8 +149,8 @@ export function projectSheets({ sql, now = Date.now }) {
   }
 
   /**
-   * The lifecycle of the project whose id note is `notePath`, for a reader who `sees`: `{path, own, etag, steps}` (steps
-   * null when sealed, `[]` with no sheet anywhere), or `null` when it cannot be told for certain (a sheet behind, or one
+   * The lifecycle of the project whose id note is `notePath`, for a reader who `sees`: `{path, own, etag, text}` (`text` the
+   * sheet as the List draws it, null when sealed; `etag` and `text` null with no sheet anywhere), or `null` when it cannot be told for certain (a sheet behind, or one
    * the reader may not see).
    */
   function lifecycleOf(notePath, sees) {
@@ -146,22 +163,81 @@ export function projectSheets({ sql, now = Date.now }) {
       if (!sees(path)) return null;
       const kept = all(sql.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
       if (kept === undefined || kept.etag !== row.etag) return null;
-      if (Number(kept.blank) === 1) continue;
-      if (Number(kept.sealed) === 1) return { path, own: at === 0, etag: kept.etag, sealed: true, steps: null };
+      // A blank sheet still governs, as it does where the app reads it.
+      if (Number(kept.blank) === 1) return { path, own: at === 0, etag: kept.etag, text: "" };
+      if (Number(kept.sealed) === 1) return { path, own: at === 0, etag: kept.etag, sealed: true, text: null };
       if (typeof kept.steps !== "string") return null;
       try {
-        return { path, own: at === 0, etag: kept.etag, steps: JSON.parse(kept.steps) };
+        const { version, text } = JSON.parse(kept.steps);
+        return version === KEPT_VERSION && typeof text === "string" ? { path, own: at === 0, etag: kept.etag, text } : null;
       } catch {
         return null;
       }
     }
-    return { path: found.paths[0], own: true, etag: null, steps: [] };
+    return { path: found.paths[0], own: true, etag: null, text: null };
+  }
+
+  /**
+   * Sheets the reader `sees` that are behind (never handed over, saved since, or kept in an older shape), a few at a time
+   * and further along each time, so one that cannot be read never holds up the rest. Reads nothing unless something
+   * flagged a sweep (`treeChanged`). Never throws into the check-in.
+   */
+  function stale(sees = () => true, limit = STALE_PER_SWEEP) {
+    if (!sweepDue || now() < notBefore) return [];
+    try {
+      schema();
+      if (sweptTo === "") foundBehind = handedInLook = false;
+      const files = all(
+        sql.exec(
+          // Two live rows can name one path: the newest wins it, as `rowAt` reads it (a bare column beside MAX is that row's).
+          `SELECT r.path FROM (
+             SELECT path, etag, MAX(at) FROM ws_rows
+             WHERE gone = 0 AND kind = 'file' AND path > ?
+               AND (path = 'lifecycle.csv' OR path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv')
+             GROUP BY path
+           ) r LEFT JOIN ws_project_sheets s ON s.path = r.path
+           WHERE r.etag IS NOT NULL
+             AND (s.path IS NULL OR s.etag IS NOT r.etag OR (s.steps IS NOT NULL AND s.steps NOT LIKE ?))
+           ORDER BY r.path LIMIT ?`,
+          sweptTo,
+          `{"version":${KEPT_VERSION},%`,
+          STALE_LOOKED_AT,
+        ),
+      );
+      if (files.length > 0) foundBehind = true;
+      const out = [];
+      for (const { path } of files) {
+        if (out.length >= limit) return out;
+        sweptTo = path;
+        if (!sees(path)) continue;
+        out.push(path);
+        handedInLook = true;
+      }
+      // The end of the list: the next look starts over, unless this whole one found nothing to do.
+      if (files.length < STALE_LOOKED_AT) {
+        sweptTo = "";
+        if (!foundBehind) sweepDue = false;
+        else if (!handedInLook) notBefore = now() + LOOK_AGAIN_MS;
+      }
+      return out;
+    } catch (error) {
+      console.log(JSON.stringify({ event: "project_sheet_stale_failed", error: String(error?.message ?? error).slice(0, 200) }));
+      return [];
+    }
+  }
+
+  /** Rows changed at `paths` (null: any): a sheet among them flags the next sweep, and the look under way may have passed it. */
+  function treeChanged({ paths } = {}) {
+    if (paths !== null && !(Array.isArray(paths) && paths.some(isLifecyclePath))) return;
+    sweepDue = foundBehind = handedInLook = true;
+    notBefore = 0;
   }
 
   function forget() {
     schema();
     sql.exec("DELETE FROM ws_project_sheets");
+    treeChanged({ paths: null });
   }
 
-  return { saved, lifecycleOf, forget };
+  return { saved, lifecycleOf, stale, treeChanged, forget };
 }

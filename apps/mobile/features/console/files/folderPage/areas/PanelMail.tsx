@@ -120,7 +120,7 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.thread, hovered && styles.hover]}
             testID={`area-panel-thread-${thread.id}`}
           >
-            {face === null ? <Icon name="mail" size={14} color={colors.muted} /> : <OwnerFace face={face} size={16} />}
+            {face === null ? <Icon name="mail" size={14} /> : <OwnerFace face={face} size={16} />}
             <View style={styles.threadText}>
               <Text variant="tree" numberOfLines={1}>{titleOf(thread)}</Text>
               <ThreadState state={stateWords(thread, name)} lead={name(thread.from)} />

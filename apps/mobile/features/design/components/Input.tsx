@@ -8,22 +8,21 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { fonts, leading as lineHeightFor, pointerType as t, radii } from "../tokens";
+import { fonts, leading as lineHeightFor, pointerType as t, radii, touchType } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { useFieldFont } from "../fieldFont";
 import { densityFor } from "../../app/frame";
 import { FocusRing } from "./FocusRing";
+import { CheckBox } from "./CheckBox";
+import { SketchBox } from "./sketch/SketchBox";
 import { Text } from "./Text";
 
 /**
- * Editable counterparts to `Field` — same eyebrow label, same near-black well,
- * but you can type in them.
+ * What you fill in: a text box, one of a few, some of a few.
  *
- * The mockup has no forms in it (it is a console screenshot, not a signup
- * flow), so the shape here is the one the sign-in screen already established:
- * uppercase eyebrow label, a `--well` input with a `--line-strong` hairline
- * that turns accent-blue on focus. Nothing new is invented; the tokens are the
- * same ones every other surface uses.
+ * The box is one outline on the page's own paper, 48 tall: `controlLine` at
+ * rest, blue while you type in it, red when it is wrong, 1 thick in all three
+ * (Dev, 2026-12-24). Its name is above it, in ink.
  */
 
 export interface TextFieldProps extends TextInputProps {
@@ -98,7 +97,7 @@ export function TextField({
   const describedBy = testID && (hint || error) ? `${testID}-note` : undefined;
   // 16px on a phone, whatever size the caller set, so focusing it never zooms.
   const own = (StyleSheet.flatten([styles[size], props.style]) as { fontSize?: number }).fontSize;
-  const fieldFont = useFieldFont(typeof own === "number" ? own : size === "lg" ? t.lede : t.ui);
+  const fieldFont = useFieldFont(typeof own === "number" ? own : size === "lg" ? touchType.ui : t.ui);
 
   return (
     <View style={containerStyle}>
@@ -176,7 +175,7 @@ export function TextField({
       ) : null}
       </View>
       {error !== undefined ? (
-        <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, words]}>
+        <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, styles.errorNote, words]}>
           {error}
         </Text>
       ) : hint ? (
@@ -196,7 +195,7 @@ export interface ChoiceOption<T extends string> {
 }
 
 /**
- * A radio group, drawn as stacked cards.
+ * A radio group, drawn as rows; the pick is the highlighter behind its name.
  *
  * Deliberately a radio group and not a segmented control or a toggle: the two
  * places this is used — picking which context an AI client gets, and picking a
@@ -237,10 +236,11 @@ export function ChoiceGroup<T extends string>({
         </Text>
       ) : null}
       <View style={styles.options}>
-        {options.map((option) => (
+        {options.map((option, index) => (
           <ChoiceRow
             key={option.value}
             option={option}
+            last={index === options.length - 1}
             selected={option.value === value}
             disabled={disabled}
             onPress={() => onChange(option.value)}
@@ -254,17 +254,21 @@ export function ChoiceGroup<T extends string>({
 
 function ChoiceRow<T extends string>({
   option,
+  last,
   selected,
   disabled,
   onPress,
   testID,
 }: {
   option: ChoiceOption<T>;
+  /** The lines run between the choices, never under the last. */
+  last: boolean;
   selected: boolean;
   disabled: boolean;
   onPress: () => void;
   testID?: string;
 }) {
+  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -284,18 +288,17 @@ function ChoiceRow<T extends string>({
       testID={testID}
       style={[
         styles.choice,
+        last && styles.choiceLast,
         hovered && !selected && styles.choiceHover,
-        selected && styles.choiceOn,
         disabled && styles.choiceDisabled,
       ]}
     >
-      <View style={[styles.radio, selected && styles.radioOn]} aria-hidden>
-        {selected ? <View style={styles.radioPip} /> : null}
-      </View>
       <View style={styles.choiceText}>
-        <Text variant="rowTitle" style={selected ? styles.choiceLabelOn : undefined}>
-          {option.label}
-        </Text>
+        <SketchBox look={selected ? "pick" : null} color={colors.pickWash} seed={`choice:${option.label}`} style={styles.choiceName}>
+          <Text variant="rowTitle" style={selected ? styles.choiceLabelOn : undefined}>
+            {option.label}
+          </Text>
+        </SketchBox>
         {option.detail ? (
           <Text variant="rowSub" style={styles.choiceDetail}>
             {option.detail}
@@ -365,10 +368,11 @@ export function ToggleGroup({
         </Text>
       ) : null}
       <View style={styles.options}>
-        {options.map((option) => (
+        {options.map((option, index) => (
           <ToggleRow
             key={option.value}
             option={option}
+            last={index === options.length - 1}
             disabled={disabled || option.locked === true}
             onPress={() => onToggle(option.value, !option.on)}
             testID={testID ? `${testID}-${option.value}` : undefined}
@@ -381,11 +385,13 @@ export function ToggleGroup({
 
 function ToggleRow({
   option,
+  last,
   disabled,
   onPress,
   testID,
 }: {
   option: ToggleOption;
+  last: boolean;
   disabled: boolean;
   onPress: () => void;
   testID?: string;
@@ -410,16 +416,14 @@ function ToggleRow({
       testID={testID}
       style={[
         styles.choice,
+        last && styles.choiceLast,
         hovered && !on && styles.choiceHover,
-        on && styles.choiceOn,
         disabled && styles.choiceDisabled,
       ]}
     >
-      <View style={[styles.tick, on && styles.tickOn]} aria-hidden>
-        {on ? <View style={styles.tickMark} /> : null}
-      </View>
+      <CheckBox on={on} />
       <View style={styles.choiceText}>
-        <Text variant="rowTitle" style={on ? styles.choiceLabelOn : undefined}>
+        <Text variant="rowTitle">
           {option.label}
         </Text>
         {option.detail ? (
@@ -498,11 +502,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     gap: 6,
     marginBottom: 6,
   },
-  optional: { color: colors.heroDim, textTransform: "lowercase" },
+  optional: { color: colors.muted, fontWeight: "400" },
   box: { position: "relative" },
   input: {
     borderWidth: 1,
-    borderColor: colors.lineStrong,
+    borderColor: colors.controlLine,
     // No well fill: a 1px edge on the page (the owner, 2026-12-08).
     backgroundColor: "transparent",
     paddingVertical: 0,
@@ -523,7 +527,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   */
   sm: { borderRadius: radii.control, paddingHorizontal: 8, fontSize: t.ui },
   md: { borderRadius: radii.control, paddingHorizontal: 10, fontSize: t.ui },
-  lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: t.lede },
+  lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: touchType.ui },
   smOne: { height: INPUT_HEIGHT.sm },
   mdOne: { height: INPUT_HEIGHT.md },
   lgOne: { height: INPUT_HEIGHT.lg },
@@ -544,64 +548,30 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   inputFocused: { borderColor: colors.accent },
   inputError: { borderColor: colors.crit },
   note: { marginTop: 6 },
+  errorNote: { fontSize: t.meta, lineHeight: lineHeightFor(t.meta, 1.4) },
 
   groupHint: { marginTop: 6 },
   options: { marginTop: 6 },
-  // A plain row on a hairline, as the approved mock draws one-of-a-few choices: the pick is
-  // the filled ink radio and the bolder words, never a tinted box (Verifier, Dec 10, 2026).
+  // A plain row on a hairline. The pick is the highlighter behind its name, as
+  // it is everywhere else, with no dot beside it (Dev, 2026-12-24).
   choice: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 11,
-    paddingVertical: 12,
-    paddingHorizontal: 4,
+    alignItems: "center",
+    gap: 14,
+    minHeight: 56,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  choiceHover: { backgroundColor: colors.surface2 },
-  choiceOn: {},
+  choiceLast: { borderBottomWidth: 0 },
+  choiceHover: { backgroundColor: colors.chipFill },
   choiceDisabled: { opacity: 0.45 },
   choiceText: { flex: 1, minWidth: 0 },
-  choiceLabelOn: { color: colors.text, fontWeight: "600" },
-  choiceDetail: { marginTop: 3 },
-  radio: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 2,
-  },
-  radioOn: { borderColor: colors.text },
-  radioPip: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.text,
-  },
+  choiceName: { alignSelf: "flex-start", paddingHorizontal: 6, marginLeft: -6 },
+  choiceLabelOn: { color: colors.pickInk, fontWeight: "600" },
+  choiceDetail: { marginTop: 1 },
 
-  // Square where the radio is round, so "one of these" and "any of these" are
-  // distinguishable at a glance rather than only by behaviour.
-  tick: {
-    width: 16,
-    height: 16,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 2,
-  },
-  tickOn: { borderColor: colors.text, backgroundColor: colors.text },
-  tickMark: {
-    width: 8,
-    height: 8,
-    borderRadius: 2,
-    backgroundColor: colors.ground,
-  },
-
+  // A box is the one thing a tick is drawn in, so "any of these" is told from "one of these" at a glance.
   // The headline is already red and bold; a red box around it as well was
   // one emphasis too many (Dev2, 2026-10-11).
   formError: {},

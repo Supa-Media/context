@@ -4,7 +4,7 @@ import { FocusRing } from "../design/components/FocusRing";
 import { Icon, type IconName } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { bottomBarGeometry, layout, pointerType as t, radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { LONG_PRESS_MS } from "./files/rowInteractionContract";
 
 /**
@@ -394,7 +394,6 @@ export function BottomBar({ actions }: { actions: BottomBarAction[] }): JSX.Elem
  * targets is an invisible one.
  */
 function BottomBarButton({ action }: { action: BottomBarAction }): JSX.Element {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const {
     label,
@@ -443,7 +442,7 @@ function BottomBarButton({ action }: { action: BottomBarAction }): JSX.Element {
       testID={`bottom-bar-${action.id}`}
     >
       <View style={styles.mark}>
-        <Icon name={icon} size={title === undefined ? 22 : 20} color={colors.text2} />
+        <Icon name={icon} size={title === undefined ? 22 : 20} />
 
         {marker ? (
           <View style={styles.marker} aria-hidden testID={`bottom-bar-${action.id}-marker`} />
