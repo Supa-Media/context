@@ -77,8 +77,8 @@ struct Keychain<'a>(&'a Flags);
 impl Keychain<'_> {
     fn entry(&self, which: Credential) -> KeychainStore {
         KeychainStore::open(&match which {
-            Credential::Connection => keychain_account(self.0),
-            Credential::Machine => format!("machine-{}", keychain_account(self.0)),
+            Credential::Connection => keychain_account("connection", self.0),
+            Credential::Machine => keychain_account("machine-connection", self.0),
         })
     }
 }
@@ -158,8 +158,8 @@ mod tests {
 
     #[test]
     fn a_preview_has_its_own_keychain_entries() {
-        let ours = keychain_account(&flags("lc.context.desktop", &[]));
-        let preview = keychain_account(&flags("lc.context.desktop.preview", &[]));
+        let ours = keychain_account("connection", &flags("lc.context.desktop", &[]));
+        let preview = keychain_account("connection", &flags("lc.context.desktop.preview", &[]));
         assert_eq!(ours, "connection");
         assert_ne!(ours, preview);
     }

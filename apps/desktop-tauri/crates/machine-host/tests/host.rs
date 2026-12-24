@@ -66,6 +66,7 @@ struct Rig {
     computer: Fake,
     /// What was posted to register, headers first.
     posts: Arc<Mutex<Vec<String>>>,
+    refused: Arc<Mutex<Vec<String>>>,
     endpoint: String,
 }
 
@@ -108,6 +109,7 @@ impl Rig {
                 holds: Arc::default(),
             },
             posts,
+            refused: Arc::default(),
             endpoint: format!("http://{host}/mcp"),
         }
     }
@@ -141,6 +143,7 @@ impl Rig {
         restart_after: fn(u32) -> Duration,
     ) -> MachineHost {
         let endpoint = self.endpoint.clone();
+        let refused = self.refused.clone();
         let config = Config {
             program: path.map(|path| Program {
                 path,
@@ -155,6 +158,7 @@ impl Rig {
                     token: "console-token".into(),
                 })
             }),
+            refused: Box::new(move |token| refused.lock().unwrap().push(token.into())),
             path: Box::new(|| "/usr/bin:/bin".into()),
             restart_after,
         };
@@ -291,6 +295,23 @@ fn two_copies_do_not_push_each_other_out_all_day() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(rig.runs(), 1);
     assert!(rig.keychain.read().is_some());
+}
+
+#[test]
+fn a_token_the_gateway_refuses_is_handed_back_and_tried_once_more() {
+    let rig = Rig::new((401, r#"{"error":"invalid_token"}"#));
+    let host = rig.open(STAY);
+    host.set_enabled(true);
+    until("an answer", || host.status().state == RunState::Failed);
+    assert_eq!(rig.posts.lock().unwrap().len(), 2);
+    assert_eq!(*rig.refused.lock().unwrap(), ["console-token"; 2]);
+
+    let rig = Rig::new((403, r#"{"error":"insufficient_scope"}"#));
+    let host = rig.open(STAY);
+    host.set_enabled(true);
+    until("an answer", || host.status().state == RunState::Failed);
+    assert_eq!(rig.posts.lock().unwrap().len(), 1);
+    assert!(rig.refused.lock().unwrap().is_empty());
 }
 
 #[test]

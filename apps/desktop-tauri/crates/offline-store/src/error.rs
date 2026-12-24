@@ -38,3 +38,10 @@ impl From<std::io::Error> for Error {
         Error::Io(e)
     }
 }
+
+impl From<serde_json::Error> for Error {
+    // Never the message, which can quote what was sent.
+    fn from(_: serde_json::Error) -> Self {
+        Error::Invalid("not a call this store has")
+    }
+}

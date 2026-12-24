@@ -118,6 +118,13 @@ impl PlatformService for Spy {
     fn set_upcoming(&self, _upcoming: Upcoming) {}
 }
 
+#[async_trait]
+impl OfflineService for Spy {
+    async fn call(&self, asked: Value) -> Answer<Value> {
+        Ok(asked)
+    }
+}
+
 fn host(spy: &Arc<Spy>) -> Host {
     let none = Arc::new(Unavailable);
     Host::new(Services {
@@ -126,6 +133,7 @@ fn host(spy: &Arc<Spy>) -> Host {
         imessage: none.clone(),
         machine: none.clone(),
         local_agent: none,
+        offline: Some(spy.clone()),
         connection: spy.clone(),
         platform: spy.clone(),
     })
@@ -337,4 +345,12 @@ fn the_menu_bar_says_what_is_happening() {
         presentation(&capture, 0, Some("Next · 5 min")).title,
         "Next · 5 min"
     );
+}
+
+#[tokio::test]
+async fn the_offline_store_is_asked_only_when_there_is_one() {
+    let spy = Arc::new(Spy::default());
+    let asked = json!({ "call": "roots" });
+    let reply = ask(&spy, channels::OFFLINE_STORE, asked.clone()).await;
+    assert_eq!(reply, json!({ "ok": true, "value": asked }));
 }

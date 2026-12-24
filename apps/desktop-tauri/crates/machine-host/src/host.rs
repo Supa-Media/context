@@ -49,6 +49,8 @@ pub struct Config {
     pub computer: Box<dyn Computer>,
     /// The person's connection, or `None` when there is none. May block.
     pub connection: Box<dyn Fn() -> Option<Connection> + Send + Sync>,
+    /// The gateway answered 401 to this token, so `connection` should have another next time. May block.
+    pub refused: Box<dyn Fn(&str) + Send + Sync>,
     /// The PATH to run it with. Asked for once, before the first start; may block.
     pub path: Box<dyn Fn() -> String + Send + Sync>,
     /// [`restart_after`], unless a test cannot wait that long.
@@ -106,7 +108,7 @@ impl MachineHost {
             shared: (status.clone(), machine_id.clone()),
             on_change: Box::new(on_change),
             path: Arc::new(Mutex::new(None)),
-            ask: Arc::new((config.connection, config.path)),
+            ask: Arc::new((config.connection, config.path, config.refused)),
             program: config.program,
             data_dir: config.data_dir,
             grants: config.grants,
@@ -191,6 +193,7 @@ struct Running {
 type Ask = (
     Box<dyn Fn() -> Option<Connection> + Send + Sync>,
     Box<dyn Fn() -> String + Send + Sync>,
+    Box<dyn Fn(&str) + Send + Sync>,
 );
 
 struct Host {
@@ -330,7 +333,7 @@ impl Host {
         // Off this thread, because a slow shell or network must not hold up turning it off.
         std::thread::spawn(move || {
             let path = lock(&path).get_or_insert_with(|| (ask.1)()).clone();
-            let prepared = prepare(&program, &path, &data_dir, stored, &ask.0, &name);
+            let prepared = prepare(&program, &path, &data_dir, stored, &ask, &name);
             let _ = tell.send(Message::Prepared(epoch, prepared));
         });
     }
@@ -534,7 +537,7 @@ fn prepare(
     path: &str,
     data_dir: &Path,
     stored: Option<Registration>,
-    connection: &dyn Fn() -> Option<Connection>,
+    (connection, _, refused): &Ask,
     name: &str,
 ) -> Prepared {
     if private_dir(data_dir).is_err() {
@@ -550,14 +553,19 @@ fn prepare(
     if let Some(stored) = stored {
         return Prepared::Ready(stored);
     }
-    let Some(connection) = connection() else {
-        return Prepared::NotNow;
-    };
-    match register(&connection, &key, name) {
-        Answer::Registered(registration) => Prepared::Ready(registration),
-        Answer::SignInAgain => Prepared::SignInAgain,
-        Answer::NotNow => Prepared::NotNow,
+    // Twice at most: a token the gateway no longer takes is renewed once.
+    for _ in 0..2 {
+        let Some(connection) = connection() else {
+            return Prepared::NotNow;
+        };
+        match register(&connection, &key, name) {
+            Answer::Registered(registration) => return Prepared::Ready(registration),
+            Answer::Refused => refused(&connection.token),
+            Answer::NotAllowed => break,
+            Answer::NotNow => return Prepared::NotNow,
+        }
     }
+    Prepared::SignInAgain
 }
 
 fn private_dir(dir: &Path) -> io::Result<()> {

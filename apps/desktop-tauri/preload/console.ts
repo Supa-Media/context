@@ -16,6 +16,7 @@
 import { BRIDGE_CHANNELS, type SpellingCheck } from "../../../packages/desktop-bridge/src/index.ts";
 import { installDesktopBridge, type PreloadIpc } from "../../desktop/src/core/shell/bridge.ts";
 import { startWindowDrag } from "./drag.ts";
+import { offlineStoreOver } from "./offlineStore.ts";
 
 declare const __CONTEXT_SHELL__: {
   /** The console's origin, and the origin of its saved copy. */
@@ -23,6 +24,8 @@ declare const __CONTEXT_SHELL__: {
   /** The page that says there is no saved copy. It gets no bridge. */
   failurePath: string;
   shell: { app: string; version: string; platform: string };
+  /** Whether this computer's store opened. */
+  offlineStore: boolean;
 };
 
 interface TauriInternals {
@@ -35,10 +38,11 @@ type Listener = (event: unknown, payload: unknown) => void;
 /** In no contract: how this file asks Rust, and never a member of the bridge. */
 const SHELL_CHANNELS = {
   spelling: "context:spelling-check",
+  offlineStore: "context:offline-store",
 } as const;
 
 function install(): void {
-  const { origins, failurePath, shell } = __CONTEXT_SHELL__;
+  const { origins, failurePath, shell, offlineStore } = __CONTEXT_SHELL__;
   const origin = globalThis.location?.origin ?? "";
   if (window !== window.top || !origins.includes(origin)) return;
   if (location.pathname === failurePath) return;
@@ -107,7 +111,11 @@ function install(): void {
           system's and is across a process, so the member is replaced with one
           that waits. The contract already has it return a promise.
         */
-        const bridge = Object.freeze({ ...(value as object), spelling: Object.freeze({ check }) });
+        const bridge = Object.freeze({
+          ...(value as object),
+          spelling: Object.freeze({ check }),
+          ...(offlineStore ? { offlineStore: offlineStoreOver((call) => ask(SHELL_CHANNELS.offlineStore, call)) } : {}),
+        });
         Object.defineProperty(window, key, { value: bridge, enumerable: true });
       },
     },
