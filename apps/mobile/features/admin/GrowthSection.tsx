@@ -22,13 +22,13 @@ import { api } from "@context/convex/_generated/api";
 import {
   Button,
   Card,
-  Dot,
   Text,
   leading,
   space,
   useThemedStyles,
   type Colors,
 } from "../design";
+import { StatusIcon } from "../design/components/StatusWords";
 import { pointerType } from "../design/tokens";
 import {
   EmptyNote,
@@ -266,11 +266,11 @@ function NudgeCard({ roster }: { roster: Parameters<typeof nudgeCounts>[0] }) {
     );
   }
   const counts = nudgeCounts(roster);
-  const lines: { key: string; label: string; count: number; tone: "warn" | "crit" }[] = [
-    { key: "storage", label: "No storage connected", count: counts.noStorage, tone: "warn" },
-    { key: "client", label: "No client connected", count: counts.noClient, tone: "warn" },
-    { key: "seen", label: "Never came back", count: counts.neverSeen, tone: "warn" },
-    { key: "due", label: "Payment past due", count: counts.pastDue, tone: "crit" },
+  const lines: { key: string; label: string; count: number; tone: "waiting" | "blocked" }[] = [
+    { key: "storage", label: "No storage connected", count: counts.noStorage, tone: "waiting" },
+    { key: "client", label: "No client connected", count: counts.noClient, tone: "waiting" },
+    { key: "seen", label: "Never came back", count: counts.neverSeen, tone: "waiting" },
+    { key: "due", label: "Payment past due", count: counts.pastDue, tone: "blocked" },
   ];
   return (
     <Panel
@@ -286,7 +286,7 @@ function NudgeCard({ roster }: { roster: Parameters<typeof nudgeCounts>[0] }) {
             first={index === 0}
             title={
               <View style={styles.nudgeTitle}>
-                <Dot tone={line.count > 0 ? line.tone : "neutral"} size={7} />
+                <StatusIcon tone={line.count > 0 ? line.tone : "ok"} />
                 <Text variant="check" style={[styles.nudgeLabel, compact && styles.nudgeCompact]}>
                   {line.label}
                 </Text>

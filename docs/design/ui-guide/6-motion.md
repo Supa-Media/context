@@ -48,6 +48,7 @@ What,Arrives,Leaves,Component
 - **A menu opens from its button:** from that corner, 0.94 to full size. On a phone the page behind it dims.
 - **A question rises a little (8) as the page dims.** On a computer the whole window dims, sidebar included.
 - **They leave faster than they arrive** (600 after 1000): the person has already decided. A menu leaves at once when one of its items is chosen, so what follows arrives alone.
+- **The app does not wait for a popup to leave.** The real one is gone the moment it is closed; what fades is a copy that takes no press (`leaveBehind`).
 - **The Undo line rises 8** and stays 8 seconds.
 
 ## Swipes
@@ -68,7 +69,7 @@ What,Arrives,Leaves,Component
 
 Each line goes when its change lands.
 
-- A menu, a question and the Undo line leave at once; a question, and a menu on iOS and Android, arrive with the platform's fade.
+- On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. In a browser they move as written above.
 - A page with Close, and a page pushed on a phone, slide up from the bottom. A page on a computer changes at once.
 - On a phone the top bar changes at once while the page under it slides in.
 - A folder closing in the sidebar takes its rows away at once; opening it takes the middle speed.

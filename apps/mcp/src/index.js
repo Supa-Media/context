@@ -317,7 +317,14 @@ const gatewayWorker = {
       if (missing.length) return json({ error: "control_plane_not_configured", settings: missing }, 503);
       // Every request counted by route and client kind, so a busy minute names who made it (`observability/callCounts.js`).
       const began = Date.now();
-      const response = await route(request, env, ctx);
+      let response;
+      try {
+        response = await route(request, env, ctx);
+      } catch (error) {
+        // A request that failed is counted too, as the status answered below: the slowest often end here.
+        countInbound(env, request, error instanceof NoteCapReached ? 403 : error instanceof WorkspaceBusy ? 503 : 500, Date.now() - began);
+        throw error;
+      }
       countInbound(env, request, response?.status, Date.now() - began);
       return response;
     } catch (error) {

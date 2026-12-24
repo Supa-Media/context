@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenScroll } from "../app/Screen";
 import { ShellTitleBand } from "../app/ShellTitleBandView";
-import { SettingsGroup, useCompactSettings } from "../console/settings/rows/SettingsRow";
+import { PaperContext, SettingsGroup, useCompactSettings } from "../console/settings/rows/SettingsRow";
 import { SETTINGS_ICON_SIZE } from "../console/settings/rows/SettingsIcon";
 import { BackButton } from "../design/components/BackButton";
 import { CloseButton } from "../design/components/CloseButton";
@@ -80,13 +80,15 @@ export function FlowBody({ title, children, foot, testID, titleTestID }: { title
 }
 
 /** A whole route: the bar, then the page, scrolling together on a short window. */
-export function FlowPage({ bar = {}, ground, testID, ...body }: { bar?: FlowBar; ground?: ReactNode; testID?: string } & Omit<Parameters<typeof FlowBody>[0], "testID">) {
+export function FlowPage({ bar = {}, ground, testID, ...body }: { /** `null` on a customer's own domain, which is their site and not ours. */ bar?: FlowBar | null; ground?: ReactNode; testID?: string } & Omit<Parameters<typeof FlowBody>[0], "testID">) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <ScreenScroll style={styles.ground} contentContainerStyle={GROWS} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID={testID}>
+    <ScreenScroll style={styles.sheet} contentContainerStyle={GROWS} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID={testID}>
       {ground}
-      <FlowTop {...bar} />
-      <FlowBody {...body} />
+      <PaperContext.Provider value="noteSheet">
+        {bar === null ? null : <FlowTop {...bar} />}
+        <FlowBody {...body} />
+      </PaperContext.Provider>
     </ScreenScroll>
   );
 }
@@ -180,10 +182,11 @@ export function FlowStep({ n, children, value }: { n: number; children: ReactNod
   const compact = useCompactSettings();
   return (
     <View style={[styles.step, compact ? styles.stepTouch : null]} role="listitem">
+      {n > 1 ? <View style={styles.stepLine} /> : null}
       <Text style={[styles.number, compact ? styles.numberTouch : null]}>{n}</Text>
       <View style={styles.stepWords}>
         <Text style={[styles.stepText, compact ? styles.stepTextTouch : null]}>{children}</Text>
-        {value === undefined ? null : <Text style={[styles.quiet, compact ? styles.quietTouch : null]}>{value}</Text>}
+        {value === undefined ? null : <Text style={[styles.quiet, styles.stepValue]}>{value}</Text>}
       </View>
     </View>
   );
@@ -211,6 +214,8 @@ const FIELD_ROOM = { paddingTop: 8, paddingBottom: 10 } as const;
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ground: { flex: 1, backgroundColor: colors.ground },
+    /** A route of its own has the page colour the rest of the app has, as the sign-in does (Dev, 2026-12-24). */
+    sheet: { flex: 1, backgroundColor: colors.noteSheet },
     scroll: { flex: 1 },
     bar: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4 },
     barTouch: { height: 52, paddingHorizontal: 20 },
@@ -224,11 +229,14 @@ const makeStyles = (colors: Colors) =>
     foot: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
     fields: { gap: space.x1 },
     free: { fontFamily: fonts.body, fontSize: t.ui, fontWeight: "500", color: colors.okText },
-    step: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 9, borderTopWidth: 1, borderTopColor: colors.line },
+    step: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 9 },
+    // The rows' own hairline: it starts at the words.
+    stepLine: { position: "absolute", top: 0, right: 0, left: SETTINGS_ICON_SIZE + 14, height: 1, backgroundColor: colors.line },
     stepTouch: { minHeight: 60 },
     stepWords: { flex: 1, minWidth: 0 },
     number: { width: SETTINGS_ICON_SIZE, textAlign: "center", fontFamily: fonts.reading, fontWeight: "700", fontSize: t.body, lineHeight: 24, color: colors.accentText },
     numberTouch: { fontSize: t.h3 },
+    stepValue: { marginTop: 2, fontSize: t.meta },
     stepText: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: 20, color: colors.text },
     stepTextTouch: { fontSize: t.body, lineHeight: 22 },
     quiet: { fontFamily: fonts.body, fontSize: t.ui, lineHeight: 18, color: colors.muted },

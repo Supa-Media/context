@@ -417,30 +417,7 @@ describe("it coexists with a recording that is already running", () => {
    * name in the title bar. Both are the top edge; the recording bar is
    * anchored to the bottom one.
    *
-   * **The arithmetic that used to end this paragraph has reversed, and it is
-   * corrected rather than deleted.** It read: "That is the reason the entry is
-   * not on the bottom toolbar, and it is not only aesthetic — at 390pt the
-   * toolbar's pill is 286pt wide and its inner width 262, which six targets
-   * already divide into 43.7pt against a 44pt floor. A seventh does not fit."
-   * A seventh fits now, because `layout.bottomBarInset` went **52 → 24** when
-   * the phone lost its left panel: the 286 was `390 − 2 × 52`, the pill is
-   * `390 − 2 × 24 = 342` wide, 318 inside `bottomBarPad`, **317 once the
-   * separator has taken its point**, and seven targets are **45.29pt** against
-   * the same 44pt floor. The phone's way in *is* that seventh key; this rail
-   * row is the way in at medium and wide, where `regionsFor` draws a status bar
-   * and no bottom bar at all.
-   *
-   * The separator's point is in that sum because the rule is a `flexShrink: 0`
-   * child of the same flex row as the targets, so it is subtracted from what
-   * they divide rather than drawn over them. This paragraph read 45.4 — 318 ÷ 7
-   * — because the sweep that corrected the arithmetic did not reach it: that
-   * commit fixed four of nine places and said "four places". Wrong arithmetic
-   * **in a test file** is the worst of the nine to leave standing, because it
-   * reads as evidence. The number nothing has to quote is
-   * `bottomBarGeometry`'s, and `bottomRowWidth.test.ts` solves the row rather
-   * than dividing any width by seven.
-   *
-   * What has not changed is the reason for the *placement* above: the entry
+   * The entry
    * stays out of the 66pt of glass the recording bar floats in.
    */
   test("both are on screen, and the entry is still the thing you press", async () => {

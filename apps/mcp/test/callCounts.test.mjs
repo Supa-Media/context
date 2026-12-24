@@ -51,7 +51,7 @@ test("the gateway's point names the route, the client kind and the status class,
   const CALL_COUNTS = dataset();
   const request = new Request("https://mcp.example.test/@nora/private/plan.md?token=abc", { headers: { "user-agent": "Mozilla/5.0" } });
   countInbound({ CALL_COUNTS }, request, 404, 12);
-  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["page"], blobs: ["in", "page", "browser", "4xx"], doubles: [1, 12] }]);
+  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["page"], blobs: ["in", "page", "browser", "4xx", ""], doubles: [1, 12] }]);
   assert.doesNotMatch(JSON.stringify(CALL_COUNTS.points), /nora|plan|token|abc/);
   countInbound({}, request, 200, 1);
   countInbound({ CALL_COUNTS: { writeDataPoint: () => { throw new Error("full"); } } }, request, 200, 1);

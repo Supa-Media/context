@@ -8,7 +8,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { ago } from "./ago";
-import { confirmBox, esc, panel } from "../kit";
+import { confirmBox, esc, ic, panel, pickedIf, waitBox } from "../kit";
 import { S, render, toast } from "../state";
 import type { ConsolePage } from "../types";
 
@@ -45,7 +45,7 @@ function useFlagsData() {
 }
 type FlagsData = ReturnType<typeof useFlagsData>;
 
-const LOADING = '<div class="empty">Loading…</div>';
+const LOADING = waitBox();
 const MODES: Array<[Mode, string]> = [
   ["off", "Off"],
   ["people", "Testers"],
@@ -72,13 +72,13 @@ function expiryWords(daysLeft: number, expires: string) {
 /** The artifact's `seg('Who gets it', …, 'flagmode')`, with the flag's id on each button. */
 function modeSeg(flagId: string, current: string) {
   return `<div class="seg" role="group" aria-label="Who gets it">${MODES.map(
-    ([v, label]) => `<button aria-pressed="${v === current}" data-act="flagmode" data-id="${esc(flagId)}" data-v="${v}">${label}</button>`,
+    ([v, label]) => `<button aria-pressed="${v === current}" data-act="flagmode" data-id="${esc(flagId)}" data-v="${v}">${pickedIf(v === current, label)}</button>`,
   ).join("")}</div>`;
 }
 
 /** A chip's remove button: `data-v` is `group:<id>` or `person:<id>`. */
 function testerChip(flag: Flag, kind: "group" | "person", key: string, name: string) {
-  return `<span class="chipx">${esc(name)}<button data-act="rmtester" data-id="${esc(flag.id)}" data-v="${kind}:${esc(key)}" aria-label="Remove ${esc(name)}">×</button></span>`;
+  return `<span class="chipx">${esc(name)}<button data-act="rmtester" data-id="${esc(flag.id)}" data-v="${kind}:${esc(key)}" aria-label="Remove ${esc(name)}">${ic("x")}</button></span>`;
 }
 
 function flagPanel(flag: Flag, confirmingAll: boolean) {
@@ -113,7 +113,7 @@ function groupRow(group: Group) {
   return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b style="min-width:120px">${esc(group.name)}</b><span class="chips" style="flex:1">${group.people
     .map(
       (p) =>
-        `<span class="chipx">${esc(p.name)}<button data-act="rmgp" data-id="${gid}" data-v="${esc(p.userId)}" aria-label="Remove ${esc(p.name)}">×</button></span>`,
+        `<span class="chipx">${esc(p.name)}<button data-act="rmgp" data-id="${gid}" data-v="${esc(p.userId)}" aria-label="Remove ${esc(p.name)}">${ic("x")}</button></span>`,
     )
     .join("")}<input class="search" data-gid="${gid}" placeholder="@handle" style="max-width:120px" aria-label="Add to ${esc(group.name)}"><button class="ghost" data-act="addgp" data-id="${gid}">Add</button></span></div>`;
 }

@@ -6,7 +6,7 @@
  */
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@context/convex/_generated/api";
-import { delta, esc, ic, kpi, legend, lines, panel, pill, REPLAY, seg } from "../kit";
+import { delta, esc, ic, kpi, legend, lines, panel, pill, REPLAY, seg, pickedIf, waitBox } from "../kit";
 import { S, WIN } from "../state";
 import type { TexStats as TextCounts } from "@context/shared/src/texContract/staffData.cjs";
 
@@ -86,7 +86,7 @@ function hurtTargets(turns: ConsoleTurns, texts: TextCounts | null, handedBack: 
 /** The page's HTML; `undefined` data is the loading state. */
 export function turnsRender(d: TurnsData | undefined): string {
   const t = d?.turns;
-  if (!t) return toolsRow() + `<div class="empty">Loading…</div>`;
+  if (!t) return toolsRow() + waitBox();
   const texts = d?.texts ?? null;
   const trouble = S.f.end === "trouble";
   const didnt = t.exhausted + t.failed;
@@ -111,7 +111,7 @@ export function turnsRender(d: TurnsData | undefined): string {
     t.recent
       .map(
         (r) =>
-          `<tr class="click" tabindex="0" data-act="sel" data-id="${esc(r.id)}" aria-selected="${S.x === r.id}"><td>${whenOf(r.at)}</td><td>${esc(r.person ?? "Someone")}${r.workspace ? ` <span class="sub hp">@${esc(r.workspace)}</span>` : ""}</td><td class="hp">${r.group ? "Group" : "1:1"}</td><td class="hp">${esc(modelOf(r.model))}</td><td>${endedPill(r.outcome)}</td><td class="r hp">${r.rounds}</td><td class="r">${secs(r.ms)} s</td></tr>`,
+          `<tr class="click" tabindex="0" data-act="sel" data-id="${esc(r.id)}" aria-selected="${S.x === r.id}"><td>${whenOf(r.at)}</td><td>${pickedIf(S.x === r.id, esc(r.person ?? "Someone"))}${r.workspace ? ` <span class="sub hp">@${esc(r.workspace)}</span>` : ""}</td><td class="hp">${r.group ? "Group" : "1:1"}</td><td class="hp">${esc(modelOf(r.model))}</td><td>${endedPill(r.outcome)}</td><td class="r hp">${r.rounds}</td><td class="r">${secs(r.ms)} s</td></tr>`,
       )
       .join("") || `<tr><td colspan="7" class="empty">No turns match</td></tr>`;
 
@@ -129,7 +129,7 @@ export function turnsRender(d: TurnsData | undefined): string {
       "",
       `<div class="share"><i style="width:${think}%;background:var(--c1)"></i><i style="width:${tools}%;background:var(--c2)"></i><i style="width:${other}%;background:var(--c6)"></i></div>` +
         legend("where", [["c1", `Thinking ${think}%`], ["c2", `Tools ${tools}%`], ["c6", `Other ${other}%`]]),
-      `<a href="https://context.lc/lab" target="_blank" rel="noopener" class="link">Per tool in the Lab ↗</a>`,
+      `<a href="https://context.lc/lab" target="_blank" rel="noopener" class="link">Per tool in the Lab</a>`,
     ) +
     `</div>` +
     panel(
@@ -168,7 +168,7 @@ export function segmentsOf(r: Recent): Segment[] {
       label = "Fallback";
       c = "c3";
     }
-    out.push({ label: s.ok ? label : `${label} ✕`, ms: s.ms, c });
+    out.push({ label: s.ok ? label : `${label} failed`, ms: s.ms, c });
   });
   return out;
 }
