@@ -1,6 +1,7 @@
 /** Alerts on this iPhone, and where a tapped one goes (SUPA-376). Made-up people and ids throughout. */
 import { describe, expect, jest, test } from "@jest/globals";
-import { alertIdFrom, isOnScreen, placeOfAlert, threadOnScreen } from "../features/notifications/alerts/alertPlace";
+import { resolveAuthRoute, resolveProtectedRoute } from "../features/auth/redirect";
+import { alertHref, alertIdFrom, isOnScreen, placeOfAlert, threadOnScreen } from "../features/notifications/alerts/alertPlace";
 import { keepAlerts, readAlerts, turnOffAlerts, turnOnAlerts, type AskPhones, type Phone, type PhonesAnswer } from "../features/notifications/alerts/phoneAlerts";
 
 const ADDRESS = "ExponentPushToken[made-up-phone]";
@@ -93,6 +94,11 @@ describe("where a tap lands", () => {
     const ask = answers({ opens: mail });
     expect(await placeOfAlert(ID, ask)).toEqual({ to: "thread", slug: "harbor", thread: "t_8f2a", href: "/mail/harbor/inbox/mail/direct/ada--sam.md?thread=t_8f2a" });
     expect(ask).toHaveBeenCalledWith({ open: ID });
+  });
+  test("signed out, it signs in first and comes back to the alert", () => {
+    const signIn = resolveProtectedRoute({ isLoading: false, isAuthenticated: false }, alertHref(ID), false);
+    expect(signIn).toEqual({ action: "redirect", href: `/login?next=${encodeURIComponent(`/alert/${ID}`)}` });
+    expect(resolveAuthRoute({ isLoading: false, isAuthenticated: true }, alertHref(ID))).toEqual({ action: "redirect", href: `/alert/${ID}` });
   });
   test("a comment opens the note at the comment", async () => {
     for (const kind of ["mention", "reply"]) {
