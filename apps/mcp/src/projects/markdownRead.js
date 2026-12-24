@@ -14,7 +14,7 @@
  * encrypted note is opened with this request's key or refused. The etag is the stored object's. For a lifecycle sheet
  * (a `.csv`, which never has editing history) that is exactly the etag `read_note` gives, so a decision's id, which
  * hashes it, is unchanged. For a position note it can differ from `read_note`'s document etag, so only callers that
- * write nothing and hand no etag to a client use this (`MARKDOWN_READS_FLAG`, set by the gateway's internal callers
+ * write nothing and hand no etag to a client use this (`markdownReads`, set by the gateway's internal callers
  * alone, never by an argument).
  */
 
@@ -23,9 +23,6 @@ import { canSee } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { openStoredNote } from "../notes/sealing.js";
 import { toolError, toolText } from "../tools/results.js";
-
-/** The rollback switch: `off` sends these reads back through `read_note`. */
-export const MARKDOWN_READS_FLAG = "mcp.authority-markdown-reads";
 
 export async function readMarkdownForGateway(store, scope, path) {
   const privacy = await loadPrivacyState(store);

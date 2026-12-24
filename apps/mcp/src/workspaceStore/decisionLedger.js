@@ -10,7 +10,7 @@ export const DECISION_OPS = Object.freeze({
   OWED: OWED_OP,
   CREATE: "ws.decisions.create",
   HAS_REVIEW: "ws.decisions.hasReview",
-  // The rules of the reviews `HAS_REVIEW` finds (flag `mcp.review-candidates-only`, SUPA-274).
+  // The rules of the reviews `HAS_REVIEW` finds (SUPA-274).
   REVIEW_CANDIDATES: "ws.decisions.reviewCandidates",
   PENDING: "ws.decisions.pending",
   READ: "ws.decisions.read",

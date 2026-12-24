@@ -200,27 +200,6 @@ const FLAGS = Object.freeze({
     expires: "2026-12-28",
     defaultOn: true,
   },
-  "mcp.review-sheet-once": {
-    label: "Review pass reads each lifecycle sheet once",
-    description: "A bot runner's work check-in reads each project's lifecycle sheet once for the whole review pass, instead of twice per authority rule, each read replaying the note's editing history.",
-    added: "2026-12-22",
-    expires: "2026-12-29",
-    defaultOn: true,
-  },
-  "mcp.review-candidates-only": {
-    label: "Review pass reads only rules with an open review",
-    description: "A bot runner's work check-in reads the lifecycle sheets of only the projects with a review open for it, instead of every project the organization chart has a rule for.",
-    added: "2026-12-22",
-    expires: "2026-12-29",
-    defaultOn: true,
-  },
-  "mcp.authority-markdown-reads": {
-    label: "Org chart reads notes' Markdown only",
-    description: "The org chart and review pass that orient and a bot's check-in read in the background read position notes, area about.md notes and lifecycle sheets as stored Markdown, without replaying each note's editing history.",
-    added: "2026-12-22",
-    expires: "2026-12-29",
-    defaultOn: true,
-  },
   "mcp.fetch-one-hop": {
     label: "Fetch reads its note beside the open",
     description: "A fetch of one note asks the workspace to read it in the same call that opens the workspace for the request, instead of opening first and reading after.",
@@ -240,13 +219,6 @@ const FLAGS = Object.freeze({
     description: "Within one orient call, bot cards and assistant cards are read once instead of once per area owner, area owners' seats are looked up a few at a time, and a bot check-in hands over stale lifecycle sheets with one lookup and parallel reads instead of one sheet at a time.",
     added: "2026-12-23",
     expires: "2026-12-30",
-    defaultOn: true,
-  },
-  "mcp.orient-narrow-listing": {
-    label: "Orient lists only the folders it reads",
-    description: "Orient's area seats and a bot's check-in list only the areas, bots and policies folders, instead of every note in the workspace.",
-    added: "2026-12-22",
-    expires: "2026-12-29",
     defaultOn: true,
   },
   "mcp.waiting-prefetch": {

@@ -32,7 +32,7 @@ const chart = {
   rules: [gate],
 };
 
-function fixture(waiting = "Finance", flags = ["mcp.review-sheet-once"]) {
+function fixture(waiting = "Finance") {
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...binds) {
@@ -76,7 +76,6 @@ function fixture(waiting = "Finance", flags = ["mcp.review-sheet-once"]) {
         defaultWorkspaceId: "ws",
         workspaces: [{ workspaceId: "ws", slug: "test", role: "owner", kind: "shared" }],
         scopes,
-        flags,
       },
       null,
       "token",
@@ -358,18 +357,8 @@ test("a review pass reads a project's lifecycle sheet once, however many rules a
   assert.equal(lifecycleGets() - before, 2);
 });
 
-test("with mcp.review-sheet-once off, each rule's checks read the sheet themselves (the rollback)", { skip: !DatabaseSync }, async () => {
-  const { act, runnerReviews, lifecycleGets } = fixture("Finance", []);
-  const twoRules = { ...chart, rules: [gate, { ...gate, step: "next" }] };
-  await act({ action: "configure", expectedVersion: 0, chart: twoRules });
-  const { id } = await act({ action: "open", ...gate });
-  const before = lifecycleGets();
-  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
-  assert.ok(lifecycleGets() - before > 1);
-});
-
-test("with mcp.authority-markdown-reads on, a review pass reads the stored sheet alone and finds the same decision", { skip: !DatabaseSync }, async () => {
-  const { act, runnerReviews, lifecycleGets, lifecycleHeads } = fixture("Finance", ["mcp.review-sheet-once", "mcp.authority-markdown-reads"]);
+test("a review pass reads the stored sheet alone and finds the same decision", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleGets, lifecycleHeads } = fixture();
   await act({ action: "configure", expectedVersion: 0, chart });
   // Opened through `read_note` (an action that writes): the decision id hashes that read's etag.
   const { id } = await act({ action: "open", ...gate });
@@ -380,15 +369,6 @@ test("with mcp.authority-markdown-reads on, a review pass reads the stored sheet
   assert.equal(lifecycleGets() - gets, 1);
   // `read_note` asks whether the note is there before reading it; the stored-text read does not.
   assert.equal(lifecycleHeads() - heads, 0);
-});
-
-test("without mcp.authority-markdown-reads, a review pass reads the sheet through read_note (the rollback)", { skip: !DatabaseSync }, async () => {
-  const { act, runnerReviews, lifecycleHeads } = fixture("Finance", ["mcp.review-sheet-once"]);
-  await act({ action: "configure", expectedVersion: 0, chart });
-  const { id } = await act({ action: "open", ...gate });
-  const heads = lifecycleHeads();
-  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
-  assert.ok(lifecycleHeads() - heads > 0);
 });
 
 test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {
@@ -506,28 +486,34 @@ test("a bot manager reads its report's seat inbox; a peer bot cannot (SUPA-299)"
 });
 
 // SUPA-274: with one review open, every check-in of an eligible runner read the sheet of every rule's project
-// (production `obj:ws.collab.read` in 22% of orients, p50 6.4 s). With `mcp.review-candidates-only` a pass reads only
-// the rules the ledger has an open review for. Sheet-once is off here so each rule's reads are counted on their own.
-test("a review pass reads only the rules with an open review (mcp.review-candidates-only)", { skip: !DatabaseSync }, async () => {
+// (production `obj:ws.collab.read` in 22% of orients, p50 6.4 s). A pass reads only the rules the ledger has an open
+// review for. The two rules share one sheet, read once, so each rule's own policy read is what is counted.
+test("a review pass reads only the rules with an open review, and every rule where the ledger cannot say", { skip: !DatabaseSync }, async () => {
   const twoRules = { ...chart, rules: [gate, { ...gate, step: "next" }] };
-  const passReads = async (flags) => {
-    const { act, runnerReviews, lifecycleGets } = fixture("Finance", flags);
-    await act({ action: "configure", expectedVersion: 0, chart: twoRules });
-    assert.deepEqual(await runnerReviews(), []);
-    const { id } = await act({ action: "open", ...gate });
-    const before = lifecycleGets();
-    assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
-    return lifecycleGets() - before;
+  const { act, runnerReviews, client } = fixture();
+  await act({ action: "configure", expectedVersion: 0, chart: twoRules });
+  assert.deepEqual(await runnerReviews(), []);
+  const { id } = await act({ action: "open", ...gate });
+  const lookup = client.rows.lookup;
+  let policyReads = 0;
+  client.rows.lookup = async (ask) => {
+    policyReads += 1;
+    return lookup(ask);
   };
-  const all = await passReads([]);
-  const only = await passReads(["mcp.review-candidates-only"]);
-  // One rule's checks (access, then its step) against both rules' checks.
-  assert.equal(only, 2);
-  assert.equal(all, 4);
+  const pass = async () => {
+    policyReads = 0;
+    assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+    return policyReads;
+  };
+  const only = await pass();
+  client.decisionReviewCandidates = async () => ({ served: false });
+  const all = await pass();
+  assert.ok(only > 0);
+  assert.equal(all, only * 2);
 });
 
-test("a runner with no open review reads no sheet (mcp.review-candidates-only)", { skip: !DatabaseSync }, async () => {
-  const { act, runnerReviews, lifecycleGets } = fixture("Finance", ["mcp.review-candidates-only", "mcp.review-sheet-once"]);
+test("a runner with no open review reads no sheet", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleGets } = fixture();
   await act({ action: "configure", expectedVersion: 0, chart });
   const before = lifecycleGets();
   assert.deepEqual(await runnerReviews(), []);

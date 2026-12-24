@@ -168,10 +168,11 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
     { label: "overview", name: "orient", args: {}, bound: false, cap: 7, op: "ws.orient.survey", text: /^# Context/ },
     // Check-ins read the org chart once more (`orient/orgGuide.js`): the bot's positions and what moved. The fixture's
     // position notes are the chart now (no publish step), so the check finds the bot seated and reads two more facts.
-    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 14, op: "ws.rows.manifest", text: /^# Areas Grok Bot holds/ },
-    { label: "runner first check", name: "orient", args: checkIn, cap: 19, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
+    // A check-in lists its four folders in a call each, where one call listed the whole tree: three calls more, far fewer rows.
+    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 17, op: "ws.rows.manifest", times: 4, text: /^# Areas Grok Bot holds/ },
+    { label: "runner first check", name: "orient", args: checkIn, cap: 22, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
     { label: "runner repeat check", name: "orient", args: checkIn, cap: 8, op: "ws.bots.check", text: /^Nothing new/ },
-    { label: "runner work without reviews", name: "orient", args: { ...checkIn, work: true }, cap: 9, op: "ws.decisions.hasReview", text: /"total":0,"tasks":\[\]/ },
+    { label: "runner work without reviews", name: "orient", args: { ...checkIn, work: true }, cap: 9, op: "ws.decisions.reviewCandidates", text: /"total":0,"tasks":\[\]/ },
     { label: "area", name: "orient", args: { area: "areas/ops" }, cap: 15, op: "ws.rows.manifest", text: /^# Area: Ops/ },
     { label: "fetch", name: "fetch", args: { id: plan }, cap: 4, op: "get", text: /Run the local fixture/ },
     { label: "search", name: "search", args: { query: "fixture" }, cap: 3, op: "ws.search", text: /areas\/ops\/plan\.md/ },
@@ -179,7 +180,7 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
   ];
   const small = await fixture(0);
   const large = await fixture(10);
-  for (const { label, name, args, bound, cap, op, text } of cases) {
+  for (const { label, name, args, bound, cap, op, times = 1, text } of cases) {
     await t.test(label, async () => {
       const baseline = await small(name, args, bound);
       const expanded = await large(name, args, bound);
@@ -188,7 +189,7 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
         const calls = Object.values(measured.byOp).reduce((sum, count) => sum + count, 0);
         assert.ok(calls <= cap, `Expected at most ${cap} calls, got ${calls}: ${JSON.stringify(measured.byOp)}`);
         assert.equal(measured.byOp["ws.open"], 1);
-        assert.equal(measured.byOp[op], 1);
+        assert.equal(measured.byOp[op], times);
       }
       assert.deepEqual(expanded.byOp, baseline.byOp, "Ten additional visible areas and positions must add no object calls");
       if (args.work) {
@@ -200,30 +201,22 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
   assert.equal(external.mock.callCount(), 0);
 });
 
-// Orient's area seats and a bot's check-in list only the folders they read (flag `mcp.orient-narrow-listing`): the
+// Orient's area seats and a bot's check-in list only the folders they read: the
 // whole-tree listing they asked for read every row the workspace object holds (`ws.rows.manifest` with no folder,
-// 53.2M rows in 15 h of production, MCP Speed Budgets run 50998523504, 2026-12-22). Same answers, flag on or off.
-test("orient's overview and a bot's check-in never list the whole tree with mcp.orient-narrow-listing on", async (t) => {
+// 53.2M rows in 15 h of production, MCP Speed Budgets run 50998523504, 2026-12-22).
+test("orient's overview and a bot's check-in never list the whole tree", async (t) => {
   t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Unexpected external fetch");
   });
   const checkIn = { for: "Grok Bot", check: true };
-  const off = await fixture(10);
-  const on = await fixture(10, ["mcp.orient-narrow-listing"]);
-  const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
+  const run = await fixture(10);
   for (const [label, args, bound, folders] of [
     ["overview", {}, false, ["areas"]],
     ["unbound check", checkIn, false, ["areas", "bots", "organization/policies", "policies"]],
     ["runner first check", checkIn, true, ["areas", "bots", "organization/policies", "policies"]],
   ]) {
     await t.test(label, async () => {
-      const before = await off("orient", args, bound);
-      const after = await on("orient", args, bound);
-      assert.ok(before.folders.includes(""), `with the flag off the whole tree is listed: ${JSON.stringify(before.folders)}`);
-      assert.deepEqual(after.folders, folders);
-      // Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way.
-      const same = (text) => text.replace(stamp, "").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
-      assert.equal(same(after.text), same(before.text));
+      assert.deepEqual((await run("orient", args, bound)).folders, folders);
     });
   }
 });

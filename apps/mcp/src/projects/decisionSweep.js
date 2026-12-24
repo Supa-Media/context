@@ -1,8 +1,6 @@
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
-import { MARKDOWN_READS_FLAG } from "./markdownRead.js";
-import { flagOn } from "../flags.js";
 import { phase } from "../mcp/phase.js";
 
 const LIMIT = 4;
@@ -33,7 +31,7 @@ function runnerReader(store, session, bot) {
 export async function decisionReviews({ store, session, bot, read = runProjectAuthority }) {
   if (!runnerReader(store, session, bot)) return [];
   try {
-    const answer = await read(session, store, { action: "runner_reviews", bot }, { markdownReads: flagOn(session, MARKDOWN_READS_FLAG) });
+    const answer = await read(session, store, { action: "runner_reviews", bot }, { markdownReads: true });
     return Array.isArray(answer?.reviews) ? answer.reviews : [];
   } catch {
     reportFailure("read_reviews");
