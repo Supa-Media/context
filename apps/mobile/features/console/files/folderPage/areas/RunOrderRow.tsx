@@ -16,6 +16,7 @@ import { PressRow } from "../../../../design/components/PressRow";
 import { Text } from "../../../../design/components/Text";
 import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowText } from "./RowText";
 import { dropWords, usesLine, type OrderState, type Provider, type ProviderId, type RunOrder } from "./runOrder";
 import type { BotRunIO } from "./useBotRunIO";
 
@@ -216,7 +217,7 @@ function Order({ order, saved: justSaved, control, refocus }: { order: RunOrder;
       {editable && rows.length === 0 ? <Said testID="bot-run-order-none">{`No backups. If every ${order.main.name} login hits its limit, this bot has nothing else to try.`}</Said> : null}
       {unused.length === 0 ? null : (
         <View>
-          <Text variant="tree" role="heading" aria-level={3} style={styles.heading}>Not used</Text>
+          <RowText role="heading" aria-level={3} style={styles.heading}>Not used</RowText>
           <List testID="bot-run-order-unused">
             {unused.map((each) => (
               <Row key={each.id} provider={each} number={null} line={usesLine(each, false)} use={{ on: false, busy, press: () => toggle(each), target: target(`${each.id}-use`) }} />
@@ -267,9 +268,9 @@ function Row({ provider, number, line, hint, use, children }: { provider: Provid
   const styles = useThemedStyles(makeStyles);
   return (
     <View role="listitem" style={styles.row} testID={`bot-run-order-${provider.id}`}>
-      <Text variant="tree" style={styles.number}>{number === null ? "" : String(number)}</Text>
+      <RowText style={styles.number}>{number === null ? "" : String(number)}</RowText>
       <View style={styles.who}>
-        <Text variant="tree" style={styles.name}>{provider.name}</Text>
+        <RowText style={styles.name}>{provider.name}</RowText>
         <Text variant="treeMeta">{line}</Text>
         {hint === undefined ? null : <Text variant="treeMeta">{hint}</Text>}
         {use === undefined ? null : (
@@ -312,9 +313,9 @@ function Arrow({ way, name, id, off, press, target }: { way: "up" | "down"; name
 function Said({ children, role, testID }: { children: ReactNode; role?: "alert" | "status"; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text variant="tree" style={styles.said} {...(role === undefined ? {} : { role })} testID={testID}>
+    <RowText style={styles.said} {...(role === undefined ? {} : { role })} testID={testID}>
       {children}
-    </Text>
+    </RowText>
   );
 }
 
