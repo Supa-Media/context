@@ -91,9 +91,9 @@ it learned so the next session starts where the last one stopped.
 ## Links
 
 - MCP endpoint: \`https://mcp.context.lc/mcp\`
-- Full Claude guide: https://context.lc/claude
-- Agent guide: https://context.lc/agents
-- Short index: https://context.lc/llms.txt
+- Full Claude guide: <https://context.lc/claude>
+- Agent guide: <https://context.lc/agents>
+- Short index: <https://context.lc/llms.txt>
 `;
 
 const MCP_CONFIGURATION_GUIDE = `# Connect to Context over MCP
@@ -123,7 +123,7 @@ stores the token. Do not pass \`--header\` — a bearer header skips OAuth.
   address with the team. It does not share the sign-in — each person runs
   \`/mcp\` and signs in as themselves.
 
-Full guide: https://context.lc/claude
+Full guide: <https://context.lc/claude>
 
 ## Claude (claude.ai and the desktop app)
 
@@ -143,12 +143,12 @@ settings, then Connectors, Add, Custom, Web, same URL, Register automatically).
 Each member then opens Customize, then Connectors, and presses Connect, signing
 in with their own Context account.
 
-Full guide: https://context.lc/claude
+Full guide: <https://context.lc/claude>
 
 ## ChatGPT and Codex
 
 Context isn't an approved ChatGPT connector yet, so connecting currently
-requires ChatGPT Developer Mode. Open chatgpt.com/plugins, press Add, then
+requires ChatGPT Developer Mode. Open [chatgpt.com/plugins](https://chatgpt.com/plugins), press Add, then
 Add custom MCP server. Name it Context, enter the server URL above, and
 choose OAuth.
 
@@ -186,11 +186,11 @@ Connected clients are instructed to call \`orient\` first.
 ## Links
 
 - MCP endpoint: \`https://mcp.context.lc/mcp\`
-- Agent guide: https://context.lc/agents
-- Claude guide: https://context.lc/claude
-- Shared AI memory: https://context.lc/shared-ai-memory
-- Short index: https://context.lc/llms.txt
-- Everything in one file: https://context.lc/llms-full.txt
+- Agent guide: <https://context.lc/agents>
+- Claude guide: <https://context.lc/claude>
+- Shared AI memory: <https://context.lc/shared-ai-memory>
+- Short index: <https://context.lc/llms.txt>
+- Everything in one file: <https://context.lc/llms-full.txt>
 `;
 
 const ZERO_CURATION_GUIDE = `# Zero curation: nobody files anything, and the next agent still knows
@@ -350,13 +350,13 @@ export function renderGuidePageHtml(page: GuidePage): string {
 body{margin:0 auto;max-width:42rem;padding:32px 20px 64px;font:18px/1.5 ui-sans-serif,system-ui,sans-serif;color:#1A1714;background:#FFFDF9}
 h1{font-size:2rem;line-height:1.15;font-weight:500}
 h2{font-size:1.25rem;margin-top:1.6em}
-a{color:#2A45CF}
+a{color:#3B5BDB;text-decoration:none}
+a:hover,a:focus-visible{text-decoration:underline}
 code,pre{font-family:ui-monospace,monospace;font-size:.9em}
 pre{padding:12px 14px;background:#F4F0EA;overflow:auto}
 p,li{margin:.4em 0}
 footer{margin-top:32px;border-top:1px solid #E4DED4}
-footer a{display:inline-block;padding:12px 0;font-size:.85rem;color:#3B5BDB;text-decoration:none}
-footer a:hover,footer a:focus-visible{text-decoration:underline}
+footer a{display:inline-block;padding:12px 0;font-size:.85rem}
 </style>
 </head>
 <body>

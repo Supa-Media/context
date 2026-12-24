@@ -142,6 +142,14 @@ describe("agent docs", () => {
     expect(CLAUDE_MARKDOWN).toContain("Free can add one");
   });
 
+  it("links an address in angle brackets, and nothing else that looks like one", () => {
+    expect(markdownToHtml("See <https://context.lc/b?x=1&y=2>.")).toBe(
+      '<p>See <a href="https://context.lc/b?x=1&amp;y=2">https://context.lc/b?x=1&amp;y=2</a>.</p>',
+    );
+    expect(markdownToHtml("`<https://context.lc/a>` https://context.lc/a <http://context.lc/a> <javascript:alert(1)>")).not.toContain("<a ");
+    expect(markdownToHtml('<https://context.lc/"onclick="x>')).not.toContain('"onclick');
+  });
+
   it("escapes markup in the guide renderer", () => {
     const html = renderGuideHtml("# Hi\n\n<script>alert(1)</script>\n", { path: "/agents", markdownPath: "/grokbot.md" });
     expect(html).not.toContain("<script>alert");

@@ -78,6 +78,23 @@ describe("guide pages", () => {
     expect(article("mcp-configuration")).toContain("<strong>Add custom connector</strong>");
   });
 
+  it("every web address outside code is a link to itself", () => {
+    const hrefs = (slug: string) => [...article(slug).matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
+    const own = (path: string) => [`https://context.lc${path}`, `https://context.lc${path}`];
+    expect(hrefs("claude-code")).toEqual([own("/claude"), own("/agents"), own("/llms.txt")]);
+    expect(hrefs("mcp-configuration")).toEqual([
+      own("/claude"),
+      own("/claude"),
+      ["https://chatgpt.com/plugins", "chatgpt.com/plugins"],
+      ...["/agents", "/claude", "/shared-ai-memory", "/llms.txt", "/llms-full.txt"].map(own),
+    ]);
+    expect(hrefs("zero-curation")).toEqual([]);
+    for (const p of GUIDE_PAGES) {
+      const prose = article(p.slug).replace(/<(pre|code|a)\b[\s\S]*?<\/\1>/g, "");
+      expect(prose).not.toContain("https://");
+    }
+  });
+
   it("the markdown link sits below the article", () => {
     for (const p of GUIDE_PAGES) {
       const html = renderGuidePageHtml(p);

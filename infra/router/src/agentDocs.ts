@@ -203,16 +203,17 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** Inline marks used in these guides: code, bold, and links. Anything else is text. */
+/** Inline marks used in these guides: code, bold, links, and `<https://…>` addresses. Anything else is text. */
 function inline(source: string): string {
   const parts: string[] = [];
-  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|<(https:\/\/[^\s<>]+)>/g;
   let cursor = 0;
   for (const match of source.matchAll(pattern)) {
     const start = match.index ?? 0;
     parts.push(escapeHtml(source.slice(cursor, start)));
     if (match[1] !== undefined) parts.push(`<code>${escapeHtml(match[1])}</code>`);
     else if (match[2] !== undefined) parts.push(`<strong>${escapeHtml(match[2])}</strong>`);
+    else if (match[5] !== undefined) parts.push(link(match[5], match[5]));
     else parts.push(link(match[3] ?? "", match[4] ?? ""));
     cursor = start + match[0].length;
   }
