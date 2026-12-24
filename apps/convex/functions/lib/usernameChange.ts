@@ -23,6 +23,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordAudit } from "./audit";
 import { accessHomeOf } from "./accessObjects/home";
+import { bookTry } from "./accessHandOff/tries";
 import { forgetGrantResolveCache } from "./controlPlane/grantCacheRows";
 import { personalWorkspaceOf } from "./faces/people";
 import { checkAvailability, claimName, findName, nameRejectionError } from "./nameClaims";
@@ -79,7 +80,7 @@ async function refreshCopies(ctx: MutationCtx, workspaceId: Id<"workspaces">, no
   // A workspace object that decides its members writes reach rows itself, with the name it was last told: tell it.
   if ((await accessHomeOf(ctx.db, workspaceId, "workspace")) === "object") {
     const id = await ctx.db.insert("accessTakeAways", { kind: "rename", workspaceId, at: now, attempt: 0 });
-    await ctx.scheduler.runAfter(0, internal.functions.accessTakeAway.run, { id });
+    await bookTry(ctx, id, "rename");
   }
 }
 

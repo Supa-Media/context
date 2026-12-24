@@ -27,7 +27,7 @@ import { unifiedInbox } from "./botRunner/unified.js";
 import { orgCoreOn } from "./projects/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { viaRunner } from "./botRunner/deliver.js";
+import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
@@ -73,6 +73,7 @@ import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { dropGrepIndex, grepBuildSql, grepIndexBuilder, grepIndexMode, indexBuilder } from "./workspaceStore/indexBuild.js";
 import { workspaceGrepIndex } from "./workspaceStore/grepIndex.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
+import { erasedBotStores } from "./workspaceStore/botStores.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { workWakeHere } from "./workspaceStore/workWake.js";
@@ -341,6 +342,8 @@ export class WorkspaceStore {
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
         // Bot logins whose connection has ended, cleared once a day (`workspaceStore/botLogins.js`).
         botlogins: { wake: () => store.botLogins?.wake() ?? null },
+        // The stores of bots whose cards were deleted for good, to empty (`workspaceStore/botStores.js`).
+        botstores: { wake: () => store.erasedBotStores?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -360,7 +363,22 @@ export class WorkspaceStore {
     };
     // What a webhook call may carry beyond names and paths, only where the bot reads the note (`hookClearance.js`).
     const reads = (bot, path) => botReads(store, bot, path);
-    const tellBot = (message) => {
+    // A bot whose card says `system: tex` is offered to Tex first, and everything else goes on as below (`deliver.js`).
+    const orTex = (today) =>
+      texFirst(
+        {
+          gate: this.state.exports?.TexBotGate,
+          workspaceId: () => rows.workspaceId(),
+          cardOfMail: runnerCards,
+          clear: (message) => clearForHook(message, reads),
+          sent: (_message, answer) => {
+            store.botWake?.told();
+            this.state.waitUntil?.(answer);
+          },
+        },
+        today,
+      );
+    const tellBot = orTex((message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
       const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
@@ -382,18 +400,19 @@ export class WorkspaceStore {
         });
       this.state.waitUntil?.(sent);
       return sent;
-    };
+    });
+    store.tellTexAgain = tellBot;
     routines = areaRoutinesWatch(sql, {
       rows,
       objects,
       facts: store.facts,
       tell: tellBot,
       managed: unified,
-      signal: (message) => {
+      signal: orTex((message) => {
         const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace());
         if (sent) this.state.waitUntil?.(sent);
         return sent;
-      },
+      }),
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
@@ -423,7 +442,7 @@ export class WorkspaceStore {
       routines,
       // Resolves the webhook's `{ok, status, hook?}`, or null when the control plane can't be reached: an ask's state
       // reads it (`askStates.js`), so a non-2xx is retried with backoff instead of counted delivered.
-      tell: (message) => {
+      tell: orTex((message) => {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
@@ -441,7 +460,7 @@ export class WorkspaceStore {
           });
         this.state.waitUntil?.(sent);
         return sent;
-      },
+      }),
     });
     store.botMail = botMail;
     // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).
@@ -538,6 +557,7 @@ export class WorkspaceStore {
     });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
+    store.erasedBotStores = erasedBotStores(sql, this.env, rows);
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     store.botStates = botStates(store);
@@ -631,6 +651,7 @@ export class WorkspaceStore {
     const response = opOf(request) === "ws.open" && served.ok ? Response.json({ ...(await served.json()), cold }) : served;
     // Where the tree is read from changed: watchers of a workspace switched back are told to read Convex.
     if (opOf(request) === "ws.home" && response.ok) (this.tree.notice({ all: true }), this.mailLive.recheck());
+    if (opOf(request) === "ws.write.erase") this.armFor("botstores");
     if (response.ok && opOf(request) === "ws.grep") store.grepBuild?.asked();
     // A build behind a search that left changes waiting: the alarm builds on (`workspaceStore/indexBuild.js`).
     if (INDEX_BUILDS.has(opOf(request)) && response.ok) {
@@ -712,6 +733,7 @@ export class WorkspaceStore {
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
+    await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
     // model. Its rows are its own point (`grepBuildSql`); what its pauses let in is counted with the steps after it.
     if (store.grepBuild !== undefined && due.isDue("grepindex")) {

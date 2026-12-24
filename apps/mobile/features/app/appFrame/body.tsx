@@ -15,6 +15,7 @@ import { CARD_LEFT } from "./noteCardStyles";
  */
 const ASIDE_FOLDED_WIDTH = 48;
 import { AsideResizer, ExplorerResizer } from "./resizers";
+import { SideRoom } from "./SideRoom";
 import { ClosedExplorerSeam, FocusEdge } from "./seams";
 import type { FrameStyles } from "./styles";
 
@@ -78,29 +79,32 @@ export function frameBody({
 }) {
   return (
     <View style={styles.body}>
-      {regions.explorer === "column" ? (
-        <View style={[styles.explorerColumn, { width: state.explorerWidth }]} {...STEPS_BACK}>
-          {explorer}
-        </View>
-      ) : null}
+      <SideRoom
+        open={regions.explorer === "column"}
+        edge="left"
+        width={state.explorerWidth}
+        closedWidth={explorerFoldable ? layout.seamClosedWidth : 0}
+        style={styles.explorerColumn}
+        testID="frame-explorer-column"
+        {...STEPS_BACK}
+        /*
+          What is left where the tree was: a seam that is wider than the one
+          between two panels, because it is the only thing standing where a
+          whole column stood, and because it is a control rather than a rule.
 
-      {/*
-        What is left where the tree was: a seam that is wider than the one
-        between two panels, because it is the only thing standing where a
-        whole column stood, and because it is a control rather than a rule.
-
-        Drawn for `peek` as well as `hidden` — the peek floats *over* the
-        editor and does not take the seam's place, so the seam has to stay
-        put underneath it or the pointer resting on it would be resting on
-        nothing and the peek would close the instant it opened.
-      */}
-      {explorerFoldable && (regions.explorer === "hidden" || regions.explorer === "peek") ? (
-        <ClosedExplorerSeam
-          peeking={regions.explorer === "peek"}
-          onOpen={toggleExplorer}
-          onPeek={setExplorerPeeking}
-        />
-      ) : null}
+          Drawn for `peek` as well as `hidden` — the peek floats *over* the
+          editor and does not take the seam's place, so the seam has to stay
+          put underneath it or the pointer resting on it would be resting on
+          nothing and the peek would close the instant it opened.
+        */
+        closed={
+          explorerFoldable && (regions.explorer === "hidden" || regions.explorer === "peek") ? (
+            <ClosedExplorerSeam peeking={regions.explorer === "peek"} onOpen={toggleExplorer} onPeek={setExplorerPeeking} />
+          ) : null
+        }
+      >
+        {explorer}
+      </SideRoom>
 
       {/*
         Behind a panel, out of reach — of the pointer via the scrim, and of
@@ -161,7 +165,9 @@ export function frameBody({
         `medium` gets the other.
       */}
       {regions.aside === "column" && !asideOutside ? (
-        <View style={[styles.asideColumn, { width: asideUnfolded(state) ? state.asideWidth + ASIDE_FOLDED_WIDTH : ASIDE_FOLDED_WIDTH }]}>{aside}</View>
+        <SideRoom open={asideUnfolded(state)} edge="right" width={state.asideWidth + ASIDE_FOLDED_WIDTH} closedWidth={ASIDE_FOLDED_WIDTH} style={styles.asideColumn}>
+          {aside}
+        </SideRoom>
       ) : null}
 
       {/*
@@ -368,12 +374,12 @@ export function frameAsideColumn({
   aside?: ReactNode;
   setAsideWidth: (width: number) => void;
 }) {
-  const width = asideUnfolded(state) ? state.asideWidth + ASIDE_FOLDED_WIDTH : ASIDE_FOLDED_WIDTH;
+  const width = state.asideWidth + ASIDE_FOLDED_WIDTH;
   return (
     <>
-      <View style={[styles.asideColumn, { width }]} testID="frame-aside-column">
+      <SideRoom open={asideUnfolded(state)} edge="right" width={width} closedWidth={ASIDE_FOLDED_WIDTH} style={styles.asideColumn} testID="frame-aside-column">
         {aside}
-      </View>
+      </SideRoom>
       {asideUnfolded(state) ? (
         <AsideResizer width={width} onResize={(next) => setAsideWidth(next - ASIDE_FOLDED_WIDTH)} />
       ) : null}

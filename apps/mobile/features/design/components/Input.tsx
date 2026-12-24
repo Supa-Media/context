@@ -15,6 +15,7 @@ import { densityFor } from "../../app/frame";
 import { FocusRing } from "./FocusRing";
 import { CheckBox } from "./CheckBox";
 import { SketchBox } from "./sketch/SketchBox";
+import { Reveal } from "./Reveal";
 import { Text } from "./Text";
 
 /**
@@ -183,11 +184,15 @@ export function TextField({
         </View>
       ) : null}
       </View>
-      {error !== undefined ? (
-        <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, styles.errorNote, words]}>
-          {error}
-        </Text>
-      ) : hint ? (
+      {/* What went wrong makes its own room, unless it takes the hint's. */}
+      <Reveal open={error !== undefined}>
+        {error !== undefined ? (
+          <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, styles.errorNote, words]}>
+            {error}
+          </Text>
+        ) : null}
+      </Reveal>
+      {error === undefined && hint ? (
         <Text variant="rowSub" nativeID={describedBy} style={[styles.note, words]}>
           {hint}
         </Text>

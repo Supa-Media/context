@@ -15,6 +15,7 @@ import { messagesPrompt } from "./threadMessages.mjs";
 import { peoplePrompt } from "./peopleNote.mjs";
 import { STDERR_TAIL, stderrTail } from "./scrub.mjs";
 import { threadRecords } from "./threadRecords.mjs";
+import { noteVictims, oomWatch } from "./oomVictims.mjs";
 export { STDERR_TAIL, stderrTail };
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -289,7 +290,11 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     said.steps = said.steps.map((step) => ({ ...step, text: stderrTail(step.text, 80) })).filter((step) => step.text);
     reports.get(group)?.(said);
   };
+  const oom = oomWatch();
+  const nameKills = () => { try { if (noteVictims(stats, oom, children)) save(); } catch { /* the note still counts the kill */ } };
   const sampler = setInterval(() => {
+    // First, while a helper the kernel ended a moment ago is the only thing that changed.
+    nameKills();
     try { sampleHelpers(stats, children, limitMiB); } catch { /* the next reading tries again */ }
     for (const group of reports.keys()) report(group);
     board.flush();
@@ -400,6 +405,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     }
   } finally {
     clearInterval(sampler);
+    nameKills();
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
     save();

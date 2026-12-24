@@ -15,12 +15,12 @@
  */
 
 import type { Doc, Id } from "../../../_generated/dataModel";
-import { internal } from "../../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { accessHomeOf, type AccessHome } from "../accessObjects/home";
 import { personalWorkspaceOf } from "../faces/people";
 import { soleOwnerOf } from "../account/soleOwner";
 import { CONVEX_ONLY_CLIENTS } from "./record";
+import { bookTry } from "./tries";
 
 export type TakeAwayTarget =
   | { kind: "account"; userId: Id<"users"> }
@@ -133,6 +133,6 @@ export async function takeAwayFirst(ctx: MutationCtx, target: TakeAwayTarget): P
     if (queued !== undefined) return true;
   }
   const id = await ctx.db.insert("accessTakeAways", { ...target, at: Date.now(), attempt: 0 });
-  await ctx.scheduler.runAfter(0, internal.functions.accessTakeAway.run, { id });
+  await bookTry(ctx, id, target.kind);
   return true;
 }
