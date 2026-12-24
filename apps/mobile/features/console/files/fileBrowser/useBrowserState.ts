@@ -117,6 +117,8 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   const [notice, setNotice] = useState<string | null>(null);
   /** The note whose read came back unreadable (`../unreadable.ts`), or null. */
   const [unreadable, setUnreadable] = useState<string | null>(null);
+  /** The note the server never got to in time, every try spent (`DidntOpenNote`), or null. */
+  const [didntOpen, setDidntOpen] = useState<string | null>(null);
   /** The note whose read came back `FILE_NOT_FOUND` (`NotFoundNote`), or null. */
   const [notFound, setNotFound] = useState<string | null>(null);
   const [toasts, setToasts] = useState<readonly ToastSpec[]>([]);
@@ -280,7 +282,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
     ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, drawRemoval, indexedPaths, setIndexedPaths, expanded,
     setExpanded, selectedPath, setSelectedPath, navigations, setNavigations, renamed, noteRenamed,
     opening, setOpening,
-    settleOpening, editor, dispatch, clipboard, setClipboard, notice, setNotice, unreadable, setUnreadable, notFound, setNotFound, toasts,
+    settleOpening, editor, dispatch, clipboard, setClipboard, notice, setNotice, unreadable, setUnreadable, didntOpen, setDidntOpen, notFound, setNotFound, toasts,
     setToasts,
     busy, setBusy, loading, setLoading, editorRef, collaborationPaths, renamingRef, unsentCreates, selectedPathRef,
     nextToastId, dismissToast, say, saveRuns, saveTimers, saveLedger: saveLedger.current, operationRun, openRun, autosaveNowRef,

@@ -4,6 +4,8 @@ export type TelemetryProperties = Record<string, string | number | boolean | nul
 export interface AnalyticsClient {
   ready(): Promise<void>;
   capture(name: string, properties?: TelemetryProperties): void;
+  /** Web exception reference, when the SDK can send one. Carries Sentry's id for the same error while both run. */
+  captureException?(error: unknown, sentryEventId?: string): string | undefined;
   screen(name: string): void;
   /** Properties sent with every event from here on. */
   register(properties: TelemetryProperties): void;

@@ -66,3 +66,33 @@ with a `depth`: three levels of the bots folder, two of the older one in the are
 `only: "abouts"`, because a card's file name is matched in any case and the index is not. Orient is left as it is: it
 reads those folders once for everything it shows, and narrowing the cards there would add trips.
 `test/botRunnerCards.test.mjs` holds the depths asked and that an owner's card is found, capitals included.
+
+## The org section lists the policies' folders (2026-12-24)
+
+A seated bot's orient, and `orient { about: "org" }` on every bot run, listed the whole tree (ten thousand keys, 1.3 s
+a call in the logs) for `orgGuide.js` `policiesOf`, which keeps only the notes under the two policies folders. Both
+callers in `orient/tool.js` now pass `POLICIES_ROOTS` to `visibleEntries`, so under `mcp.orient-narrow-listing` those
+two folders are listed and nothing else. `test/orgGuide.test.mjs` holds that the whole tree is not asked and the
+answer is the same.
+
+## The gateway's own chart reads front matter in one ask (2026-12-24)
+
+With the listings narrowed, an orient's chart still opened every position note and every area's `about.md` one at a
+time: about a hundred trips to the workspace's object for front matter it already keeps parsed and re-reads only when
+a note's text changes (`workspaceStore/facts.js`). The owner, 2026-12-24: "I feel like this should be a O(1) call",
+and the chart stays "based on the folder structure".
+
+**Decision.** For the gateway's own read-only callers (`markdownReads`: orient's chart and a runner's review pass,
+`projects/markdownRead.js`), `organizationFiles` asks the object's facts for all the position notes in one call and
+all the area notes in another (`ws.facts` `props`, judged there as this reader's reads are), and opens only a note
+the facts do not answer for (sealed, too long, not on the object). The notes stay the source of truth: nothing new is
+stored, and a save is seen on the next ask because the facts compare each note's text version. The front matter is
+parsed by the same `noteProperties` either way.
+
+**What does not change.** A caller that writes, or hands a note's etag to a client to write with, opens each note as
+before: the etag here is the version the facts were read at, as a stored-Markdown read's is the stored object's. Only
+paths the caller already judged with `canSee` are named, and the object judges each again.
+
+**What a simplification would cost.** Reading the facts for every caller hands the console an etag its save would
+be refused on. Dropping the fallback loses a sealed position from the chart. `test/organizationFiles.test.mjs` holds
+both, and that the chart is the same either way (each confirmed by sabotage).

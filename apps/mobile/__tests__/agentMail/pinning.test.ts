@@ -16,7 +16,8 @@
  *  7. `state.pins` left out of `titleOf` → "named";
  *  8. `onTouchEnd` dropped from `ChatActs` → "holding a chat";
  *  9. a group given its first side's position in `rowSays` → "named and counted";
- * 10. `menu.byKey` read as false → "the three dots".
+ * 10. `menu.byKey` read as false → "the three dots";
+ * 11. `trouble` left out of the label in `rowSays` → "with a problem".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -28,7 +29,9 @@ jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => 
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
 import { MailApp } from "../../features/console/agentMail/MailApp";
+import { learnBot } from "../../features/console/agentMail/data/botState";
 import { NOT_PINNED } from "../../features/console/agentMail/data/pins";
+import { fakeBots, learnFakeBots } from "../../features/console/agentMail/fake/bots";
 import type { FakeMail } from "../../features/console/agentMail/fake/api";
 import { chatOf, ME } from "../../features/console/agentMail/fake/people";
 import { peopleMail } from "../../features/console/agentMail/fake/pinned";
@@ -100,6 +103,18 @@ test("the first line stays, and the lines after it are in the list, four across"
   expect(rows.contains(find(row("marlow")))).toBe(false);
   expect(rows.contains(find(row("quill")))).toBe(true);
   expect(words()).toMatch(/^Quill@rowanTansyIsla1Juniper2/);
+});
+
+test("a pinned bot with a problem has its dot, and says the reason, in the row and in the list alike", async () => {
+  act(() => learnFakeBots({ tansy: fakeBots().tansy! }));
+  for (const pins of [0, 5]) {
+    await show(pins);
+    expect(find(row("tansy"))!.querySelector('[data-testid="agent-mail-dot-paused"]')).not.toBeNull();
+    expect(find(row("tansy"))!.getAttribute("aria-label")).toBe(`Tansy. Crew lead. Paused, out of budget until midnight${pins === 0 ? "" : ". Pinned"}`);
+    act(() => root.unmount());
+    root = createRoot(host);
+  }
+  act(() => learnBot(["tansy"], null));
 });
 
 test("P pins the chat the keyboard is on and goes with it, and P again puts it back", async () => {

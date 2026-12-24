@@ -6,6 +6,8 @@
  * empty or the runner tells it to stop. Every turn takes simulated seconds and reports a token count, so wasted turns
  * and wasted runs show up in the score. What a stand-in decides is fixed by the seed; it never judges well or badly.
  */
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 /** Tokens one turn reports, and how they are weighed as one number: a cached token costs a tenth of a fresh one. */
 export const TURN = {
@@ -42,7 +44,8 @@ function session(world, host, kind, say, modelName) {
       const spent = TURN[kind];
       for (const key of Object.keys(usage)) usage[key] += spent[key];
       world.spend(kind, { tokens: weigh(spent), model: modelName, usage: spent, attempt });
-      say({ type: "assistant", message: { id: `m${turns}`, usage: spent, content: [{ type: "tool_use", id: `t${turns}`, name: "work", input: {} }] } });
+      say({ type: "assistant", message: { id: `m${turns}`, usage: spent, content: [{ type: "tool_use", id: `t${turns}`, name: kind === "wake" ? "mcp__context__fetch" : "work", input: {} }] } });
+      say({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `t${turns}`, content: "done" }] } });
     },
     end(result, extra = {}) {
       say({ type: "result", subtype: "success", is_error: false, num_turns: turns, result, usage, ...extra });
@@ -167,6 +170,18 @@ export function stagehands(world) {
     for (const stall of world.stalls) if (stall.words && String(text).includes(stall.words)) stall.noticed(how);
   }
 
+  /** Claude Code's own file for a helper's conversation. False when it is told to go on with one that isn't there. */
+  function conversation(box, env, input) {
+    const [, how, session] = /^--(resume|session-id) (\S+)$/.exec(env.HELPER_SESSION ?? "") ?? [];
+    if (!session) return true;
+    const file = join(box.host.home, ".claude/projects/-home-bot-work", `${session}.jsonl`);
+    if (how === "resume" && !existsSync(file)) return false;
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, `${JSON.stringify({ type: "user", message: { role: "user", content: input } })}\n`);
+    if (how === "resume") for (const stall of world.stalls) if (stall.reopens && stall.host === box.host && readFileSync(file, "utf8").split("\n").length > 2) stall.noticed("reopened with its conversation");
+    return true;
+  }
+
   async function helper(box, child, input) {
     const { host } = box;
     const model = session(world, host, "helper", (event) => child.say(event), child.scope.env.MODEL);
@@ -176,6 +191,7 @@ export function stagehands(world) {
       model.end(LIMITED, { is_error: true });
       return 1;
     }
+    if (!conversation(box, child.scope.env, input)) return 1;
     for (const thread of tasks.map((task) => context.find(task.thread)).filter(Boolean)) {
       context.read(thread.id);
       thread.workers.add(child);
@@ -244,7 +260,8 @@ export function stagehands(world) {
       const answer = await box.work(...args);
       return answer?.error ? { ok: false, error: answer.hint } : { ok: true, out: typeof answer === "string" ? answer : JSON.stringify(answer) };
     };
-    const tool = (name, args) => world.code.coordinatorTools.callTool(name, args, { dir: box.dir, work, gh: async () => ({ ok: false, error: "no GitHub here" }) });
+    const used = (name) => child.say({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
+    const tool = (name, args) => (used("mcp__threads__" + name), world.code.coordinatorTools.callTool(name, args, { dir: box.dir, env: child.scope.env, work, gh: async () => ({ ok: false, error: "no GitHub here" }) }));
     const [people = "", rest = ""] = input.split(/\nYour threads:|\nYou have no threads\./);
     const rows = (text) => text.split("\n").filter((line) => line.startsWith("- {")).map((line) => JSON.parse(line.slice(2)));
     const tries = (box.host.tries ??= new Map());
@@ -255,6 +272,13 @@ export function stagehands(world) {
       context.read(row.thread);
       const attempt = trying(row.thread);
       await model.turn(6, 12, attempt);
+      // A question about finished work: the newest old thread is the one that did it.
+      if (context.find(row.thread)?.reopen) {
+        const found = await tool("find_threads", { words: "asked for" });
+        const [old] = found.ok ? JSON.parse(found.text).threads : [];
+        if (old) await tool("resume_thread", { thread: old.id, message: "The person asks for one more change." });
+      }
+      used("mcp__context__write");
       attempt.finished = context.answer(row.thread, box.bot.mail, "coordinator");
     }
     const ended = [...rest.matchAll(/^- (t-\d+) "[^"]*": (\w+).*Ended: settle it now/gm)];
@@ -263,7 +287,8 @@ export function stagehands(world) {
     const free = /\((\d+) thread slots? free\)/.exec(rest);
     if (ended.length + quiet.length + waiting.length > 0) await model.turn(4, 10);
     for (const [, thread] of quiet) await tool("stop_thread", { thread });
-    const reports = ended.length ? JSON.parse((await tool("check_work", {})).text).threads : [];
+    const listed = ended.length ? await tool("check_work", {}) : null; // refused once a stopped run's folder is gone
+    const reports = listed?.ok ? JSON.parse(listed.text).threads : [];
     for (const [, id, state] of ended) {
       const { keys = [] } = reports.find((each) => each.id === id) ?? {};
       if (state !== "failed") await tool("finish_thread", { thread: id, evidence: "checked the thread's report" });
@@ -274,8 +299,8 @@ export function stagehands(world) {
     }
     const job = (row) => context.find(row.thread);
     const quick = waiting.filter((row) => job(row)?.kind !== "work").slice(0, 6);
-    const starts = [...(quick.length ? [{ name: "Answer the bots' questions", size: "small", keys: quick.map((row) => row.key) }] : []),
-      ...waiting.filter((row) => job(row)?.kind === "work").map((row) => ({ name: "Do the work asked for", size: job(row).size, keys: [row.key] }))];
+    const starts = [...(quick.length ? [{ name: "Answer the bots' questions", description: "Questions from other bots.", size: "small", keys: quick.map((row) => row.key) }] : []),
+      ...waiting.filter((row) => job(row)?.kind === "work").map((row) => ({ name: "Do the work asked for", description: "One piece of the day's work.", size: job(row).size, keys: [row.key] }))];
     for (const start of starts.slice(0, Number(free?.[1] ?? 0))) await tool("start_thread", { ...start, brief: "Do what the ask says and reply in its thread." });
     await model.turn(3, 6);
     model.end("Answered who was waiting and handed out the work.");

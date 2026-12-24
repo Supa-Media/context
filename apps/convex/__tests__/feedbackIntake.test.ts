@@ -83,8 +83,9 @@ beforeEach(() => {
   sentryStatus = 200;
   process.env.FEEDBACK_SENTRY_DSN = DSN;
   delete process.env.FEEDBACK_INTAKE;
-  vi.stubGlobal("fetch", async (url: string, init: { body: Uint8Array; headers: Record<string, string> }) => {
-    sent.push({ url: String(url), body: new Uint8Array(init.body), headers: init.headers });
+  vi.stubGlobal("fetch", async (url: string, init: { body: Uint8Array | string; headers: Record<string, string> }) => {
+    const body = typeof init.body === "string" ? new TextEncoder().encode(init.body) : new Uint8Array(init.body);
+    sent.push({ url: String(url), body, headers: init.headers });
     return new Response(JSON.stringify({ id: "x" }), { status: sentryStatus });
   });
 });
@@ -138,6 +139,7 @@ describe("what a report may contain", () => {
       [{ activity: "14:02  opened  /note/:context/nora-secret-plan.md" }, "activity"],
       [{ activity: Array.from({ length: 201 }, () => "14:02  opened  /").join("\n") }, "activity"],
       [{ errorEventId: "not-an-id-nora-secret" }, "errorEventId"],
+      [{ errorEventId: "01234567-89ab-cdef-0123-456789abcdef-secret" }, "errorEventId"],
       [{ clientReportId: "nora-secret" }, "clientReportId"],
       [{ screenshot: new Uint8Array(2 * 1024 * 1024 + 1).buffer }, "screenshot"],
       [{ screenshot: new TextEncoder().encode("nora-secret not a picture").buffer }, "screenshot"],
@@ -160,6 +162,11 @@ describe("what a report may contain", () => {
       expect(text, field).toContain(field);
       expect(text, field).not.toMatch(/nora|secret|xxxxxxxx/);
     }
+  });
+
+  test("accepts the PostHog exception UUID without changing the reference", () => {
+    const errorEventId = "01234567-89ab-cdef-0123-456789abcdef";
+    expect(parseFeedbackReport(report({ errorEventId }) as never).errorEventId).toBe(errorEventId);
   });
 
   test("an unknown browser becomes other, and a PNG is accepted as a PNG", () => {
@@ -447,5 +454,41 @@ describe("what the control plane keeps", () => {
     await t.mutation(internal.functions.feedback.purgeExpiredFeedbackReceipts, { limit: 2 });
     await drainScheduled(t);
     expect(await t.run((ctx) => ctx.db.query("feedbackReceipts").collect())).toEqual([]);
+  });
+});
+
+describe("the PostHog feedback record during the parallel run", () => {
+  afterEach(() => {
+    delete process.env.POSTHOG_ERRORS_ENABLED;
+    delete process.env.POSTHOG_PROJECT_TOKEN;
+  });
+
+  test("without a project token only the Sentry envelope is sent", async () => {
+    const { as } = await signedIn();
+    await as.action(submit, report() as never);
+    expect(sent.map((item) => item.url)).toEqual(["https://o1.ingest.example.invalid/api/42/envelope/"]);
+  });
+
+  test("when on, a linked record follows the envelope without the report's words or picture", async () => {
+    process.env.POSTHOG_ERRORS_ENABLED = "true";
+    process.env.POSTHOG_PROJECT_TOKEN = "phc_fixture";
+    const { nora, as } = await signedIn();
+    const result = await as.action(submit, report() as never);
+    expect(sent.map((item) => item.url)).toEqual([
+      "https://o1.ingest.example.invalid/api/42/envelope/",
+      "https://us.i.posthog.com/capture/",
+    ]);
+    const text = envelopeText(sent[1]!);
+    expect(JSON.parse(text)).toMatchObject({
+      event: "feedback_report",
+      properties: {
+        feedback_id: result.eventId,
+        $exception_event_id: "0123456789abcdef0123456789abcdef",
+        feedback_has_screenshot: true,
+      },
+    });
+    for (const secret of ["The board lost my card", "/console/:context", "TypeError", nora, "7677321184be"]) {
+      expect(text).not.toContain(secret);
+    }
   });
 });

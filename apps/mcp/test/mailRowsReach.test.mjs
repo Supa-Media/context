@@ -17,6 +17,7 @@ import { askMailAhead, handleMailNotes, MAIL_NOTES_PATH } from "../src/live/mail
 import { PRE_PARSED_RULES, READS_AS_GUEST } from "../src/privacy/engine.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { toolAsks } from "../src/tools/asks.js";
+import { takeShown } from "../src/mail/threadsShown.js";
 import { toolReadMail } from "../src/tools/notes/mailRead.js";
 import { toolSearchMail } from "../src/tools/notes/mailSearch.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -272,12 +273,14 @@ test("a bot opens one thread, or lists them, with the switch on or off", async (
     const w = await world({ on });
     const s = w.session("team");
     const list = said(await mailOf(s, { mail: "threads" }));
+    assert.deepEqual(takeShown(s.store, PLAN), [], "a list hands no thread over, so it marks none read");
     const id = /- (t_[0-9a-z]+) Budget \(answered\), 2 messages/.exec(list)?.[1];
     assert.ok(id, `${on}: ${list}`);
     assert.ok(list.indexOf("Notes") < list.indexOf("Launch") && list.indexOf("Launch") < list.indexOf("Budget"));
     const thread = said(await mailOf(s, { mail: id }));
     assert.match(thread, /Budget \(answered\)\n\n- \S+ ada to planner \[ask\]: .*Can you check the numbers\?\n- \S+ planner to ada: They add up\./);
     assert.ok(!thread.includes("Friday"), "nothing of another thread");
+    assert.deepEqual(takeShown(s.store, PLAN), [{ thread: id, through: Date.parse(at(5)) }], `${on}: the one thread it handed over, through its last message`);
     assert.equal(w.read.length > 0, !on);
     assert.match(said(await mailOf(s, { mail: "threads", closed: true })), /No closed threads/);
     assert.equal((await mailOf(s, { mail: "t_zzzzz" })).isError, true);

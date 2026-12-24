@@ -30,6 +30,7 @@ import { mailReader, peopleOf } from "./reader.js";
 import { pinnedRows, readChats, rowOfChat } from "./chats.js";
 import { chatNamed, chatNotes, headOf, readNotes, readSides } from "./chatSides.js";
 import { countAsks, readAsks } from "./asks.js";
+import { readTimes } from "./botReads.js";
 import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
@@ -237,12 +238,14 @@ function readThread(ctx, { thread, next }) {
   const { items, last, more } = pageOf(rows, (message) => (ctx.sees(message) ? message : null));
   const shown = threadOf(ctx, row);
   const chat = ctx.reader.chats.of(row.note_id, row.chat);
+  // The first page only: an older page can't tell which of its messages a mark is about.
+  const read = next === undefined ? readTimes(ctx.sql, id, items, (name) => ctx.reader.botAt(name)) : new Map();
   return {
     // Whether the reader may also edit the note is the gateway's to say (`live/mailNotesRoute.js`).
     thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: shown.state !== "closed" },
     messages: items.map((message) => {
       ctx.draws(message);
-      return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used };
+      return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used, ...(read.has(message.id) ? { read_at: read.get(message.id) } : {}) };
     }),
     next: more ? nextOf(last.at, "") : null,
   };

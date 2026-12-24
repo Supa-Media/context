@@ -16,7 +16,7 @@
  * the rows are behind.
  */
 
-export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", threads: "ws_mail_threads", notes: "ws_mail_notes", sides: "ws_mail_sides", seen: "ws_mail_seen", pins: "ws_mail_pins", words: "ws_mail_words", sources: "ws_mail_sources", fill: "ws_mail_fill" });
+export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", threads: "ws_mail_threads", notes: "ws_mail_notes", sides: "ws_mail_sides", seen: "ws_mail_seen", botReads: "ws_mail_bot_reads", pins: "ws_mail_pins", words: "ws_mail_words", sources: "ws_mail_sources", fill: "ws_mail_fill" });
 
 /** The `thread` of the seen row that means "everything up to here is read". */
 export const SEEN_ALL = "";
@@ -87,6 +87,12 @@ const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ws_mail_pins (
      who TEXT NOT NULL, chat TEXT NOT NULL, place INTEGER NOT NULL, PRIMARY KEY (who, chat)
    ) WITHOUT ROWID`,
+  // How far each bot has read each thread, and when it got there (`botReads.js`).
+  `CREATE TABLE IF NOT EXISTS ws_mail_bot_reads (
+     thread TEXT NOT NULL, bot TEXT NOT NULL, through INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread, bot)
+   ) WITHOUT ROWID`,
+  // When a bot's marks here begin: before that, nothing is known of what it had not read.
+  "CREATE INDEX IF NOT EXISTS ws_mail_bot_reads_bot ON ws_mail_bot_reads (bot, at)",
   // The words of every message and its thread's topic, for search; its rowid is the message's `seq`.
   "CREATE VIRTUAL TABLE IF NOT EXISTS ws_mail_words USING fts5(topic, text, tokenize='unicode61 remove_diacritics 2')",
   // The writer's own (`writer.js`), read by nothing else: what each stored note's rows were made from. An archive copy
@@ -115,13 +121,13 @@ export function ensureMailRows(sql) {
 
 /**
  * With the switch off, everything the rows hold goes: no save or delete would reach them, and a note erased while they
- * are off must not leave its words here. All of it is made again from the notes. What people have seen and
- * pinned is not, so it stays. Never throws: this runs as the object starts.
+ * are off must not leave its words here. All of it is made again from the notes. What people have seen and pinned and bots
+ * have read is not, so it stays. Never throws: this runs as the object starts.
  */
 export function dropMailRows(sql) {
   made.delete(sql);
   for (const [name, table] of Object.entries(MAIL_ROW_TABLES)) {
-    if (name === "seen" || name === "pins") continue;
+    if (name === "seen" || name === "botReads" || name === "pins") continue;
     try {
       sql.exec(`DROP TABLE IF EXISTS ${table}`);
     } catch (error) {

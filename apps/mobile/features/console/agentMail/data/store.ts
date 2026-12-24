@@ -9,6 +9,7 @@ import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section,
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
+import { learnBot } from "./botState";
 import { sameSides } from "./names";
 import { NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
 import { join, keepOrder, orderChats } from "./words";
@@ -279,6 +280,8 @@ export class MailStore {
   }
 
   hear(frame: MailFrame): void {
+    // Kept even while nobody is looking: it says all there is to know, so nothing is read for it.
+    if (frame.t === "bot") return learnBot(frame.ids, frame.bot);
     if (frame.t === "asks") {
       this.set({ asks: { ...this.state.asks, counts: frame.counts } });
       if (this.isAway) this.missedAway = true;
@@ -290,7 +293,11 @@ export class MailStore {
     else if (frame.t === "not_served") this.pollInstead();
     else if (this.isAway) this.missedAway = true;
     else if (frame.t === "pins") void this.joined("inbox", () => this.readChats("inbox", { live: true }));
-    else {
+    else if (frame.what === "read") {
+      // Only what is drawn under a message moved: no list says when a bot read one.
+      const { thread } = frame;
+      if (this.state.mail[thread] !== undefined) void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
+    } else {
       const { chat, thread } = frame;
       void this.joined("inbox", () => this.readChats("inbox", { live: true }));
       // Team off screen is read again when it is turned to.

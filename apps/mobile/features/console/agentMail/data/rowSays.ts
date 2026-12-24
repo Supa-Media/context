@@ -1,5 +1,6 @@
 /** What a chat says of itself wherever it is drawn: its row in the list, its face in the narrow column, its place at the top. */
 
+import { troubleWords } from "./botState";
 import { chatName, namesOf, seatLine, shownSides } from "./names";
 import type { ChatRow, PeopleMap } from "./types";
 import { nameOf, NOT_GONE, unreadWords } from "./words";
@@ -11,6 +12,8 @@ export interface RowSays {
   shown: { words: string; more: string | null };
   /** The position of whoever it is with, or "". */
   seat: string;
+  /** What is wrong with the bot it is with, or null. */
+  trouble: string | null;
   /** Why it is marked, or null. */
   waits: string | null;
   unread: string | null;
@@ -24,7 +27,8 @@ export function rowSays(row: ChatRow, people: PeopleMap, seat: boolean): RowSays
   const waits = row.refused === true ? NOT_GONE : row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
   const sides = shownSides(row.with);
   const title = seat && row.title === null && sides.length === 1 ? seatLine(sides[0]!) : "";
+  const trouble = troubleWords(row.with);
   const unread = unreadWords(row);
-  const label = [name, title === "" ? null : title, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null].filter(Boolean).join(". ");
-  return { name, shown: chatName(row.with, row.title), seat: title, waits, unread, label };
+  const label = [name, title === "" ? null : title, trouble, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null].filter(Boolean).join(". ");
+  return { name, shown: chatName(row.with, row.title), seat: title, trouble, waits, unread, label };
 }

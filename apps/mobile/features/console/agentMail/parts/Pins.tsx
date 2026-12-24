@@ -4,9 +4,12 @@
  * and scroll away with it (`MorePins`), so many pins never crowd the list out.
  */
 
+import { useRef } from "react";
 import { View } from "react-native";
 import { space } from "../../../design/tokens";
 import { useColors } from "../../../design/theme";
+import { useHoverTitle } from "../../../design/useHoverTitle";
+import { useBotStates } from "../data/botState";
 import { useBotCards } from "../data/names";
 import { rowSays } from "../data/rowSays";
 import type { ChatRow, PeopleMap } from "../data/types";
@@ -57,16 +60,21 @@ function Line({ pins, room, ...rest }: Omit<PinsProps, "tex"> & { room: number }
 
 function Pin({ row, people, open, onChat, onExpect, onUnpin }: Omit<PinsProps, "pins" | "tex"> & { row: ChatRow }) {
   useBotCards();
+  useBotStates();
   const colors = useColors();
   const look = useMailLook();
   const on = open === row.chat;
   const says = rowSays(row, people, true);
+  const box = useRef<View>(null);
+  useHoverTitle(box, says.trouble === null ? null : `${says.name}. ${says.trouble}`);
   return (
     <ChatActs chat={row.chat} name={says.name} pinned onPin={(byKey) => onUnpin(row, byKey)} dots={DOTS} style={PLACE}>
       {(holds) => (
-        <PinTile inside label={`${says.label}. Pinned`} words={says.name} unread={says.unread} bold={row.unread} waits={says.waits !== null} on={on} holds={holds} onPress={() => onChat(row)} onIntent={() => onExpect(row)} testID={`agent-mail-chat-${row.chat}`}>
-          <ChatFace parties={row.with} size={look.face} ground={on || holds.over ? colors.rowSelected : look.compact ? colors.noteSheet : colors.chromeSurface} />
-        </PinTile>
+        <View ref={box}>
+          <PinTile inside label={`${says.label}. Pinned`} words={says.name} unread={says.unread} bold={row.unread} waits={says.waits !== null} on={on} holds={holds} onPress={() => onChat(row)} onIntent={() => onExpect(row)} testID={`agent-mail-chat-${row.chat}`}>
+            <ChatFace parties={row.with} size={look.face} ground={on || holds.over ? colors.rowSelected : look.compact ? colors.noteSheet : colors.chromeSurface} />
+          </PinTile>
+        </View>
       )}
     </ChatActs>
   );
@@ -75,6 +83,7 @@ function Pin({ row, people, open, onChat, onExpect, onUnpin }: Omit<PinsProps, "
 /** The pins in the column of faces alone: its first faces, named on hover, unpinned with P. */
 export function FacePinned({ pins, people, open, onChat, onUnpin }: Omit<PinsProps, "tex" | "onExpect">) {
   useBotCards();
+  useBotStates();
   const colors = useColors();
   return pins.map((row) => {
     const says = rowSays(row, people, true);

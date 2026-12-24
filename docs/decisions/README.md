@@ -142,6 +142,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A former position holder keeps nothing the position gave](./identity-and-access/former-position-holders.md)
 - [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md)
 - [The org chart is the position notes, and nothing else](./identity-and-access/org-chart-is-the-notes.md)
+- [A position names its bot by a link to the bot's card](./identity-and-access/position-actor-links.md)
 - [A bot mails past its manager only as an escalation](./identity-and-access/mail-reach.md)
 - [One inbox lists every obligation, and a person and an agent read it the same way](./identity-and-access/unified-inbox.md)
 - [A position's working knowledge stays with the position](./identity-and-access/position-memory.md)
@@ -355,6 +356,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
+- [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
 
 ## [Bucket-backed websites](./websites.md)
@@ -470,6 +472,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Agent Mail is at `/mail/<workspace>/<note path>`](./app-and-console/mail-address.md) (2026-12-22)
 - [Agent Mail asks only about the workspace it shows](./app-and-console/approvals-in-tex-chat.md#agent-mail-asks-only-about-the-workspace-it-shows-supa-292-2026-12-23) (2026-12-23)
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
+- [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)

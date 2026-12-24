@@ -11,6 +11,7 @@
  */
 import { normalizePath } from "../notes/paths.js";
 import { objectReader } from "../store/objectLookup.js";
+import { messagesIn, takeShown, throughOf } from "./threadsShown.js";
 import { botFor, boundBotsOf } from "./boundBot.js";
 
 const MAIL_FENCE = /^ {0,3}```mail\s*$/m;
@@ -50,7 +51,10 @@ export function countAiMailRead(name, args, store, result) {
     if (typeof raw !== "string") return;
     const path = normalizePath(raw);
     if (!path) return;
-    const readsMail = args?.mail !== undefined || args?.args?.mail !== undefined || MAIL_FENCE.test(resultText(result));
+    const asked = args?.mail !== undefined || args?.args?.mail !== undefined;
+    const text = resultText(result);
+    const readsMail = asked || MAIL_FENCE.test(text);
+    const shown = takeShown(store, path);
     if (!readsMail) return;
     const actor = store?.actor ?? {};
     // A bound bot's login reads as the bot (`tools/notes/botBind.js`, `./boundBot.js`), never as the app it connects through.
@@ -69,7 +73,7 @@ export function countAiMailRead(name, args, store, result) {
       // connection that is one bot keeps the key it always had.
       const perBot = bot !== null && bots.length > 1;
       const reader = `ai:${id(actor.userId)}:${id(actor.clientId)}${perBot ? `:bot:${id(bot)}` : ""}`;
-      return { path, by: "ai", reader, name: handle(actor.name), clientName, ...(bot === null ? {} : { bot }) };
+      return { path, by: "ai", reader, name: handle(actor.name), clientName, ...(bot === null ? {} : { bot, threads: shown.length > 0 || asked ? shown : throughOf(messagesIn(text)) }) };
     });
     record(store, fields);
   } catch {

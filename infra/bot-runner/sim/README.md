@@ -53,6 +53,8 @@ Compare two scores from the same command. The number alone depends on how much t
 - **Played:** the model (`bots.mjs`, a script that reports a token count per turn), Cloudflare's container and storage
   (`world.mjs`), the mail itself (`context.mjs`) and time (`clock.mjs`). `box.mjs` follows the shell in `scripts.js`
   and `harnesses.js` by hand, so **a change to `runCommand` or `withPool` needs the same change there**.
+- **Old threads:** `--scenario old-thread` deploys the runner between two runs. The copy that outlives the deploy is the
+  real one (`threadKeeper.js`, `threadRecords.mjs`); the conversation in it is one line the script wrote.
 - **Not covered yet:** Codex and Antigravity runs, a warm box's real snapshot, setup scripts, and what a real model
   would decide.
 
@@ -109,14 +111,15 @@ hours on average, for the simulated ones about 12. `--policy briefs-first` runs 
 **Baseline**, seed 1, Dec 24, 2026, with the 2-hour closing rule and no grounding file. Run it again after a change to the
 rates in `org.mjs` or to the runner, and update this.
 
-| | A day | A week | A month |
-| --- | --- | --- | --- |
-| Projects finished | 10 | 67 | 286 |
-| Pull requests merged | 94 | 657 | 2,811 |
-| Cost at list price | $160 | $1,117 | $4,787 |
+| | A day | A week | A month | A month, `--card coordinator=on` |
+| --- | --- | --- | --- | --- |
+| Projects finished | 10 | 67 | 286 | 285 |
+| Pull requests merged | 94 | 657 | 2,813 | 2,812 |
+| Cost at list price | $160 | $1,122 | $4,808 | $1,884 |
 
-Quality 11 of 100. Start to finish 11.9 hours on average and 4.3 in the middle case; with `close-by-owner`, 23.9 and
-15.9. The real organization finished 7 a day when it was measured, so the simulator is somewhat optimistic.
+Quality 11 of 100, and 10 with coordinators. Start to finish 11.9 hours on average and 4.3 in the middle case; with
+`close-by-owner`, 23.9 and 15.9. The real organization finished 7 a day when it was measured, so the simulator is somewhat
+optimistic. `pnpm sim` scores 86.1 on the same code and $1.53 a finished task; with coordinators, 94.9 and $0.76.
 
 ## Adding to it
 
