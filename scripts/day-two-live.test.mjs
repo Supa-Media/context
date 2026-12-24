@@ -115,6 +115,12 @@ function readOrigin(pr, answer) {
     const curl = join(dir, "curl");
     writeFileSync(curl, '#!/usr/bin/env bash\ntouch "$CALLED"\n[ "$ANSWER" = "fails" ] && exit 22\nprintf "%s" "$ANSWER"\n');
     chmodSync(curl, 0o755);
+    // CI's runner has the real jq; a machine without one gets a stand-in for the one filter this step uses.
+    if (spawnSync("jq", ["--version"]).error) {
+      const jq = join(dir, "jq");
+      writeFileSync(jq, `#!${process.execPath}\nprocess.stdout.write((JSON.parse(require("node:fs").readFileSync(0, "utf8") || "null")?.result?.subdomain ?? "") + "\\n");\n`);
+      chmodSync(jq, 0o755);
+    }
     const [out, called] = [join(dir, "env"), join(dir, "called")];
     writeFileSync(out, "");
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, PR: pr, ANSWER: answer, CALLED: called, GITHUB_ENV: out, CLOUDFLARE_API_TOKEN: "fake-token", CLOUDFLARE_ACCOUNT_ID: "fake-account" };
