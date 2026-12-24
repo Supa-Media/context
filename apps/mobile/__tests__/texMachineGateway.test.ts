@@ -57,6 +57,28 @@ describe("the list answer, in the page's shapes", () => {
     expect(chats[1]).toMatchObject({ name: "Team Night", who: "everyone", askFirst: true, slots: 2 });
   });
 
+  /*
+    When and whose bots (docs/decisions/app-and-console/computers.md). A gateway that does not send them reads as it
+    always behaved: any time, no bots, and a runner that can keep neither answer.
+    SABOTAGE: read an absent `when` as "away" and the first line fails.
+  */
+  test("when and whose bots: absent reads as always, none and a runner that can do neither; sent values are kept", () => {
+    expect(page([mac()])?.machines[0]).toMatchObject({ when: "always", bots: "none", canAway: false, canBots: false });
+    expect(page([mac({ when: "away", bots: "workspace", canAway: true, canBots: true })])?.machines[0]).toMatchObject({ when: "away", bots: "workspace", canAway: true, canBots: true });
+    expect(page([mac({ when: "never", bots: "mine" })])?.machines[0]).toMatchObject({ when: "never", bots: "mine" });
+    // A value this build does not know is not trusted as one it does.
+    expect(page([mac({ when: "sometimes", bots: "everyone", canAway: "yes" })])?.machines[0]).toMatchObject({ when: "always", bots: "none", canAway: false });
+  });
+
+  test("whose it is: the gateway's word, else its owner against the reader, else theirs", () => {
+    const read = (m: unknown, selfId?: string) => machinesPageOf({ ok: true, machines: [m] }, { now: NOW, ...(selfId ? { selfId } : {}) })?.machines[0];
+    expect(read(mac())?.mine).toBeUndefined();
+    expect(read(mac(), OWNER)?.mine).toBeUndefined();
+    expect(read(mac(), "user_2")?.mine).toBe(false);
+    expect(read(mac({ mine: false }))?.mine).toBe(false);
+    expect(read(mac({ mine: true }), "user_2")?.mine).toBeUndefined();
+  });
+
   test("a glimpse of somebody else's computer is left off", () => {
     expect(page([{ id: "m2", name: "Bo's", os: "linux", ownerId: "u2", online: true }])?.machines).toEqual([]);
   });
@@ -109,6 +131,12 @@ describe("page actions, as route calls", () => {
       route: "set",
       body: { machineId: "m1", patch: { limits: { slots: 2, dayMs: 7_200_000, othersRunsPerDay: 5, pauseNearPlanLimit: true }, tools: ["claude", "codex"] } },
     });
+  });
+
+  test("when and whose bots are sent as the patch's own fields, and nothing else rides along", () => {
+    expect(machineCallOf({ type: "machine.set", id: "m1", values: { when: "away" } }, listed)).toEqual({ route: "set", body: { machineId: "m1", patch: { when: "away" } } });
+    expect(machineCallOf({ type: "machine.set", id: "m1", values: { bots: "workspace" } }, listed)).toEqual({ route: "set", body: { machineId: "m1", patch: { bots: "workspace" } } });
+    expect(machineCallOf({ type: "machine.set", id: "m1", values: { slots: 2 } }, listed)).not.toHaveProperty("body.patch.when");
   });
 
   test("a chat rule is set under its own key; named people go by id, and a handle the chat lacks is refused", () => {

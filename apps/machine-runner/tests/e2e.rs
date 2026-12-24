@@ -130,6 +130,11 @@ fn write_0600(p: &Path, s: &str) {
 }
 
 fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
+    start_runner_in(r, port, &r.root.join("work"))
+}
+
+/// `work` is the runner's own work folder (`@work`), kept inside the rig.
+fn start_runner_in(r: &Rig, port: u16, work: &Path) -> tokio::process::Child {
     let path = format!(
         "{}:{}",
         r.bin.display(),
@@ -146,6 +151,7 @@ fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
             &format!("ws://127.0.0.1:{port}/machines/socket"),
         ])
         .env("PATH", path)
+        .env("CONTEXT_MACHINE_WORK", work)
         .env("FAKE_LOG", &r.log)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -556,4 +562,116 @@ async fn live_claude() {
         }
     }
     let _ = runner.kill().await;
+}
+
+#[path = "real/confined.rs"]
+mod confined;
+
+/// A bot's assignment (`kind: "bot"`): the work folder, someone else's bot.
+fn bot_assignment(run: &str, bot: &str, brief: &str) -> Value {
+    let mut a = assignment(run, bot, Path::new("@work"), brief);
+    a["folder"] = json!("@work");
+    a["kind"] = json!("bot");
+    a["fromOwner"] = json!(false);
+    a.as_object_mut().unwrap().remove("repo");
+    a
+}
+
+// docs/decisions/app-and-console/computers.md, "A bot run on a machine".
+#[tokio::test]
+async fn a_bot_runs_in_the_work_folder_with_its_own_words_and_leaves_no_grant() {
+    let r = rig();
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut runner = start_runner(&r, l.local_addr().unwrap().port());
+    let (mut ws, hello) = accept(&r, &l, &[]).await;
+    // What tells the workspace object it may send `rules.when` and `kind`.
+    assert_eq!(hello["facts"]["whenRule"], true, "{hello}");
+    assert_eq!(hello["facts"]["botRuns"], true, "{hello}");
+
+    // A bot is never let into one of the owner's own folders, even an allowed one.
+    let mut out = bot_assignment("run_b0", "bot_1", "read their code");
+    out["folder"] = json!(r.repo);
+    send(&mut ws, out).await;
+    let refused = next(&mut ws, "refuse").await;
+    assert_eq!(
+        (refused["runId"].as_str(), refused["code"].as_str()),
+        (Some("run_b0"), Some("folder"))
+    );
+    // Nor given the screen.
+    let mut screen = bot_assignment("run_b00", "bot_1", "click around");
+    screen["computerUse"] = json!(true);
+    send(&mut ws, screen).await;
+    assert_eq!(next(&mut ws, "refuse").await["code"], "rule");
+
+    // Somebody else's bot is refused where it can't be held to a folder: this stand-in is no Claude Code that could.
+    send(&mut ws, bot_assignment("run_b2", "bot_1", "look around")).await;
+    let refused = next(&mut ws, "refuse").await;
+    assert_eq!(
+        (refused["runId"].as_str(), refused["code"].as_str()),
+        (Some("run_b2"), Some("not_ready"))
+    );
+    // Only asked its version, never started on the brief.
+    let asked = std::fs::read_to_string(r.log.with_extension("argv")).unwrap();
+    assert_eq!(asked.trim(), "--version", "it was started");
+
+    // The owner's own bot runs as their own jobs do.
+    let mut own = bot_assignment("run_b1", "bot_1", "tidy the notes");
+    own["fromOwner"] = json!(true);
+    send(&mut ws, own).await;
+    next(&mut ws, "accept").await;
+    let result = next(&mut ws, "result").await;
+    assert_eq!(result["outcome"], "finished", "{result}");
+    let cwd = std::fs::read_to_string(r.log.with_extension("cwd")).unwrap();
+    assert_eq!(Path::new(cwd.trim()), r.root.join("work"), "ran in {cwd}");
+    let argv = std::fs::read_to_string(r.log.with_extension("argv")).unwrap();
+    assert!(
+        argv.contains("You are a bot working for a Context workspace"),
+        "{argv}"
+    );
+    assert!(
+        !argv.contains("Tex"),
+        "a bot is not told it is Tex's job: {argv}"
+    );
+    // The grant was a 0600 file, never argv, and is gone now the run ended.
+    assert!(!argv.contains("RUN-GRANT-SENTINEL"), "{argv}");
+    let run_dir = r.state.join("runs/run_b1");
+    assert!(run_dir.join("state.json").exists());
+    assert!(
+        !run_dir.join("mcp.json").exists(),
+        "the run grant was left behind"
+    );
+    assert!(!run_dir.join("grant").exists());
+
+    // `never` stops everything, the owner's own ask included.
+    let mut never = rules(&r);
+    never["when"] = json!("never");
+    send(&mut ws, json!({ "type": "rules", "rules": never })).await;
+    send(&mut ws, assignment("run_n1", "job_n", &r.repo, "fix it")).await;
+    let refused = next(&mut ws, "refuse").await;
+    assert_eq!(
+        (refused["runId"].as_str(), refused["code"].as_str()),
+        (Some("run_n1"), Some("rule"))
+    );
+    send(&mut ws, bot_assignment("run_n2", "bot_1", "tidy")).await;
+    assert_eq!(next(&mut ws, "refuse").await["code"], "rule");
+    let _ = runner.kill().await;
+}
+
+// The Mac app forgets its stored grant only when the runner exits 3
+// (`EXIT_GRANT_REFUSED`, apps/desktop/src/main/machineRunner.ts).
+#[tokio::test]
+async fn a_revoked_grant_exits_3_and_any_other_goodbye_exits_1() {
+    for (reason, code, grant_kept) in [("revoked", 3, false), ("replaced", 1, true)] {
+        let r = rig();
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut runner = start_runner(&r, l.local_addr().unwrap().port());
+        let (mut ws, _) = accept(&r, &l, &[]).await;
+        send(&mut ws, json!({ "type": "goodbye", "reason": reason })).await;
+        let status = tokio::time::timeout(Duration::from_secs(20), runner.wait())
+            .await
+            .expect("the runner stops on a goodbye")
+            .unwrap();
+        assert_eq!(status.code(), Some(code), "{reason}");
+        assert_eq!(r.state.join("grant").exists(), grant_kept, "{reason}");
+    }
 }
