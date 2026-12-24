@@ -64,10 +64,20 @@ export function loadsSubfolders(config: ListConfig): boolean {
 
 export type PropertyValue = string | readonly string[];
 
+/** Gateway lifecycle metadata, carried without changing sheet-based rendering. */
+export interface IndexedLifecycle {
+  readonly path: string;
+  readonly own: boolean;
+  readonly etag: string | null;
+  readonly sealed?: boolean;
+  readonly steps: readonly Readonly<Record<string, unknown>>[] | null;
+}
+
 /** A note the host can already see, with its frontmatter read. */
 export interface ListNote {
   readonly path: string;
   readonly updatedAt?: number;
+  readonly lifecycle?: IndexedLifecycle;
   readonly properties: Readonly<Record<string, PropertyValue>>;
   /**
    * The `#tags` written in the note's text, kept apart from `properties` so an
