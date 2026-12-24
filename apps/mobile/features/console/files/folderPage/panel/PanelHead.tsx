@@ -16,7 +16,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FolderItem } from "../model";
 
 export function PanelHead({
@@ -42,7 +42,6 @@ export function PanelHead({
   onBack?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View style={styles.crumb} testID="task-panel-crumb">
       {/* On a phone the panel is the whole page: one way back, "‹ Projects" (the approved mock), and no ✕ beside it. */}
@@ -52,7 +51,7 @@ export function PanelHead({
         </Text>
       ) : (
         <Pressable onPress={onBack} role="button" accessibilityLabel="Back to the list" hitSlop={8} style={styles.back} testID="task-panel-back">
-          <Icon name="chevronLeft" size={13} color={colors.accent} />
+          <Icon name="chevronLeft" size={13} />
           <Text variant="treeMeta" numberOfLines={1} style={styles.backWords}>
             {where}
           </Text>
@@ -94,7 +93,6 @@ function HeadButton({
   onPress: () => void;
   testID: string;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   return (
@@ -108,7 +106,7 @@ function HeadButton({
       style={[styles.button, hovered && styles.hovered]}
       testID={testID}
     >
-      <Icon name={icon} size={13} color={colors.chromeMuted} />
+      <Icon name={icon} size={13} />
       {word === undefined ? null : (
         <Text variant="treeMeta" style={styles.muted}>
           {word}

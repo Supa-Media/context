@@ -303,7 +303,7 @@ function AccessoryButton({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
-  const ink = on ? colors.text : colors.text2;
+  const ink = colors.accent;
 
   return (
     <Pressable

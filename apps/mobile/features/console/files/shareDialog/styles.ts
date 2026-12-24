@@ -105,7 +105,7 @@ export const makeStyles = (colors: Colors) =>
     },
     fieldCompact: { minHeight: 48 },
     // A plain box with a darker edge while it is typed into: no glow, no blue (blue is never focus-as-status).
-    fieldFocused: { borderColor: colors.text },
+    fieldFocused: { borderColor: colors.accent },
     input: {
       flexGrow: 1,
       flexShrink: 1,

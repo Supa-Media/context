@@ -112,15 +112,15 @@ const variantsFor = (colors: Colors) => ({
     The section label, in its three places (a rail's group, a settings list's
     group, a field or panel label). One look, sentence case, never all
     capitals (the UI/UX guide, call 5; Sayo, 2026-12-09: "NOTES", "STATUS",
-    "TONES" all go). Drawn as the approved mock's `.grp`: 12.5, semibold, muted.
+    "TONES" all go). In ink and semibold at the size of the rows under it.
   */
   /** `.railgroup h4` — a rail's section heading. */
   railHead: {
     fontFamily: fonts.body,
-    fontSize: t.meta,
-    lineHeight: leading(t.meta, 1.5),
+    fontSize: t.ui,
+    lineHeight: leading(t.ui, 1.45),
     fontWeight: "600",
-    color: colors.muted,
+    color: colors.text,
   },
   /** `.railbtn`. */
   rail: {
@@ -155,11 +155,11 @@ const variantsFor = (colors: Colors) => ({
   },
   /** `.panehead h2`. */
   paneTitle: {
-    fontFamily: fonts.display,
-    fontSize: t.h2,
-    lineHeight: leading(t.h2, 1.55),
+    fontFamily: fonts.reading,
+    fontSize: t.title,
+    lineHeight: leading(t.title, 1.2),
     fontWeight: "600",
-    letterSpacing: tracking(t.h2, -0.025),
+    letterSpacing: tracking(t.title, -0.01),
     color: colors.text,
   },
   /** `.panehead p`. */
@@ -174,7 +174,7 @@ const variantsFor = (colors: Colors) => ({
     fontFamily: fonts.body,
     fontSize: t.meta,
     lineHeight: leading(t.meta, 1.55),
-    fontWeight: "600",
+    fontWeight: "400",
   },
   /** `.stat b`. */
   statValue: {
@@ -197,9 +197,8 @@ const variantsFor = (colors: Colors) => ({
   rowTitle: {
     fontFamily: fonts.body,
     fontSize: t.ui,
-    lineHeight: leading(t.ui, 1.55),
-    fontWeight: "600",
-    letterSpacing: tracking(t.ui, -0.01),
+    lineHeight: leading(t.ui, 1.45),
+    fontWeight: "400",
     color: colors.text,
   },
   /**
@@ -209,10 +208,10 @@ const variantsFor = (colors: Colors) => ({
    */
   listGroup: {
     fontFamily: fonts.body,
-    fontSize: t.meta,
-    lineHeight: leading(t.meta, 1.5),
+    fontSize: t.ui,
+    lineHeight: leading(t.ui, 1.45),
     fontWeight: "600",
-    color: colors.muted,
+    color: colors.text,
   },
   /**
    * The trailing value on a settings row, on a phone.
@@ -233,14 +232,14 @@ const variantsFor = (colors: Colors) => ({
   rowSub: {
     fontFamily: fonts.body,
     fontSize: t.meta,
-    lineHeight: leading(t.meta, 1.55),
+    lineHeight: leading(t.meta, 1.4),
     color: colors.muted,
   },
   /** `.mini` button label. */
   mini: {
     fontFamily: fonts.body,
-    fontSize: t.meta,
-    lineHeight: leading(t.meta, 1.55),
+    fontSize: t.ui,
+    lineHeight: leading(t.ui, 1.4),
     fontWeight: "600",
     color: colors.text,
   },
@@ -299,7 +298,7 @@ const variantsFor = (colors: Colors) => ({
   pageTitle: {
     fontFamily: fonts.reading,
     fontSize: t.title,
-    lineHeight: leading(t.title, 1.15),
+    lineHeight: leading(t.title, 1.2),
     fontWeight: "600",
     letterSpacing: tracking(t.title, -0.01),
     color: colors.text,
@@ -308,7 +307,7 @@ const variantsFor = (colors: Colors) => ({
   pageTitleTouch: {
     fontFamily: fonts.reading,
     fontSize: touchType.title,
-    lineHeight: leading(touchType.title, 1.15),
+    lineHeight: leading(touchType.title, 1.2),
     fontWeight: "600",
     letterSpacing: tracking(touchType.title, -0.01),
     color: colors.text,
@@ -346,13 +345,13 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.ui, 1.55),
     color: colors.text2,
   },
-  /** A field's or a panel's label: the section label (see `railHead`). */
+  /** A field's or a group's name, in ink and semibold (Dev, 2026-12-24). */
   eyebrow: {
     fontFamily: fonts.body,
-    fontSize: t.meta,
-    lineHeight: leading(t.meta, 1.5),
+    fontSize: t.ui,
+    lineHeight: leading(t.ui, 1.35),
     fontWeight: "600",
-    color: colors.muted,
+    color: colors.text,
   },
   /**
    * A group heading on a phone page ("Today", "Previous 7 days"): sentence
@@ -364,7 +363,7 @@ const variantsFor = (colors: Colors) => ({
     fontSize: t.ui,
     lineHeight: leading(t.ui, 1.4),
     fontWeight: "600",
-    color: colors.muted,
+    color: colors.text,
   },
   /** `.check`. */
   check: {

@@ -35,6 +35,7 @@ import type { FolderListSource, ListNote, ListSource } from "../listBlock/model"
 import { ABOUT_NOTE } from "../paths";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { PanelBody } from "./panel/usePanelBody";
+import { forgetAllIndexed } from "./projects/indexedLifecycles";
 import { forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
 
 export interface FolderRead {
@@ -121,6 +122,9 @@ function changed(): void {
   for (const listener of [...listeners]) listener();
 }
 
+/** Something a page draws from landed beside this cache (`projects/indexedLifecycles.ts`): its readers draw again. */
+export const rememberedElsewhere = changed;
+
 function keep<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key);
   map.set(key, value);
@@ -133,6 +137,7 @@ function keep<V>(map: Map<string, V>, key: string, value: V): void {
  */
 export function forgetPageCache(): void {
   caches = new WeakMap();
+  forgetAllIndexed();
   forgetTabPages();
   generation += 1;
   changed();

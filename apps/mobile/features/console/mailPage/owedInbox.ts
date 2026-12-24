@@ -146,13 +146,13 @@ export function owedWhere(item: Pick<OwedItem, "position" | "owedBy" | "source">
  * The state in words, which say why (UI guide, section 7): "Overdue 3h", "Grok Bot is on it", "You're on it",
  * "Waiting on Grok Bot", "Waiting on you", "Blocked on Billy". `now` for the overdue age.
  */
-export function owedStatus(item: OwedItem, now: number = Date.now()): { words: string; tone: "ok" | "waiting" | "blocked" } {
+export function owedStatus(item: OwedItem, now: number = Date.now()): { words: string; tone: "track" | "waiting" | "blocked" } {
   const handler = item.handledBy ?? item.owedBy;
   const name = (who: string | null) => (who === null ? "a teammate" : who === "you" ? "you" : nameOf(who));
   if (item.state === "blocked") return { words: `Blocked on ${item.blockedOn === null ? "someone else" : nameOf(item.blockedOn)}`, tone: "blocked" };
   if (item.state === "working") {
     const by = item.startedBy ?? handler;
-    return { words: by === "you" ? "You're on it" : `${capital(name(by))} is on it`, tone: "ok" };
+    return { words: by === "you" ? "You're on it" : `${capital(name(by))} is on it`, tone: "track" };
   }
   if (item.overdue && item.dueAt !== null) return { words: `Overdue ${spanLabel(now - item.dueAt)}, on ${name(handler)}`, tone: "blocked" };
   return { words: `Waiting on ${name(handler)}`, tone: "waiting" };

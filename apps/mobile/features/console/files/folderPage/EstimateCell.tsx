@@ -71,7 +71,7 @@ export function EstimateCell({ item, actions }: { item: FolderItem; actions: Ite
         testID="folder-item-estimate"
       >
         {estimate === null ? (
-          <Icon name="plus" size={10} color={styles.quiet.color} />
+          <Icon name="plus" size={10} />
         ) : (
           <Text variant="meta" style={styles.word}>
             {estimate}

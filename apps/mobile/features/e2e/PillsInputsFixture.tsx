@@ -104,7 +104,7 @@ export function PillsInputsFixture({ at }: { at?: string }) {
             labelHidden
             size="md"
             placeholder="Search answers"
-            leading={<Icon name="search" size={14} color={colors.muted} />}
+            leading={<Icon name="search" size={14} />}
             containerStyle={{ flex: 1 }}
           />
           <Button label="Search" size="md" kind="primary" />

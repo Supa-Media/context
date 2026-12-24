@@ -1,0 +1,48 @@
+# The Rust shell
+
+_Part of [the desktop shell](../desktop.md)._
+
+Dev chose Tauri to replace the Electron app on 2026-12-24. The app is in
+`apps/desktop-tauri`. `apps/desktop` stays the shipped app until this one is
+proven. Obsidian plugins are not carried over.
+
+What did not change: the shell still loads the hosted console, sign-in still
+stays in the page, the machine's grant still never reaches it, and
+`window.desktop` is still version 12 of the same contract, over the Electron
+app's own `core/shell/bridge.ts`. The console needs no second code path.
+
+What follows is where WebKit made a decision different.
+
+### The origin check is a permission, and then a check of the window
+
+Electron gives the main process the frame that sent a message. Tauri does not
+give it to a command. So the three commands are named in `app/build.rs`, which
+puts them under Tauri's permission check, and one capability allows them to the
+console's origin and to the `app:` scheme. That check reads the asking frame's
+address. The command then checks the window's own address. No other Tauri command
+is allowed to any page.
+
+A simplification that drops `AppManifest::commands` makes every command callable
+by every page in the window. `window::tests::the_pattern_is_the_console_and_no_neighbour`
+and `bridge/tests/origin.rs` hold the two checks.
+
+### A navigation is checked when it starts and again when it commits
+
+WebKit's hook gives an address and not whether it is for the window or a frame.
+The console's own frames must load, so their addresses are allowed to start. If
+one of them commits in the window itself, the window goes back to the console.
+In between, that page has no bridge, because the window's address is not the
+pinned one. Held by `page::tests`.
+
+### The page's script is committed
+
+The bridge script is bundled from TypeScript into `app/src/preload.generated.js`
+and compiled in. `cargo build` then needs no Node, and CI rebuilds it and fails
+on a difference.
+
+### Its data folder is its own
+
+`lc.context.desktop`, not the Electron app's `@context/desktop`. Both apps are
+installed on some machines while this one is tested, and two processes writing
+one outbox would lose meetings. What the Electron app left is imported once.
+One copy runs per folder, and a second launch hands over its link and ends.

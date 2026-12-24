@@ -98,8 +98,9 @@ export function workOf({ run = null, box = { claims: [], quick: [] }, stopped = 
     for (const item of box.quick) add(item, { how: "quick", since: now, until: now + QUICK_KEPT_MS });
     for (const claim of box.claims) add(claim, { how: "main", since, until, ...(claim.step === undefined ? {} : { step: claim.step }) });
     // A run a person's message started is for that message until it answers (`fastPath`). Any other run with a list
-    // of work says which threads it has taken; one without a list has all it was given.
-    if (run.scope || !run.unified) for (const ask of (run.asks ?? []).filter(fromPerson)) add(ask, { how: "run", since, until });
+    // of work says which threads it has taken; one without a list has all it was given. A coordinator answers a person
+    // itself, or hands it to a thread with no claim, so its list would say nothing of the message it is on.
+    if (run.scope || run.coordinator || !run.unified) for (const ask of (run.asks ?? []).filter(fromPerson)) add(ask, { how: "run", since, until });
   }
   for (const each of stopped) if (each.until > now) add(each, { how: "stopped", since: each.since, until: each.until });
   return work;

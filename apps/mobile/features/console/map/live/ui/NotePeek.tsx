@@ -4,7 +4,7 @@ import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { fonts, space, pointerType } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { whenText } from "../feed";
 import type { MapPageState } from "../hooks/useMapPage";
 import { useNotePeek, type NotePeekText } from "../hooks/useNotePeek";
@@ -50,7 +50,6 @@ export function NotePeek({
   onPeek: (next: OpenPeek) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const presence = useMemo(() => peekPresence(page.working, peek), [page.working, peek]);
   const writing = presence.writers.length > 0 && !page.replaying;
   const text = useNotePeek(peek, writing);
@@ -87,7 +86,7 @@ export function NotePeek({
           {crumbs === "" ? page.book.workspace(peek.workspaceId) : isolateForDisplay(crumbs)}
         </Text>
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close preview" style={[styles.close, compact && styles.closePhone]} testID="map-peek-close">
-          <Icon name="close" size={14} color={colors.text2} />
+          <Icon name="close" size={14} />
         </Pressable>
       </View>
       <Text style={styles.title} numberOfLines={2}>

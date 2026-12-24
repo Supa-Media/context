@@ -4,7 +4,7 @@ import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { radii } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { pickerRows } from "./folderPickerModel";
 import { baseName } from "./paths";
 import type { DestinationView } from "./useDestinationFolders";
@@ -32,7 +32,6 @@ export function DestinationTree({
   onChoose: (folder: string) => void;
   onOpen: (folder: string) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set([""]));
   const rows = useMemo(
@@ -70,7 +69,7 @@ export function DestinationTree({
                 onPress={() => toggle(row.path)}
                 style={styles.opener}
               >
-                <Icon name={row.open ? "chevronDown" : "chevronRight"} size={14} color={colors.muted} />
+                <Icon name={row.open ? "chevronDown" : "chevronRight"} size={14} />
               </Pressable>
             ) : (
               <View style={styles.opener} />
