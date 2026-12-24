@@ -50,16 +50,18 @@ export function comparePair(convex: ConvexGrant, object: ObjectGrant): PairWord 
 export type GrantCounts = Record<PairWord, number> & {
   /** Grantees no single account answers to (an address nobody holds, or two do): they reach nothing on either side. */
   nobody: number;
+  /** Of the equal pairs, those both sides open (the rest both refuse): equal by refusing alone proves less. */
+  open: number;
   /** Pairs whose person is the reserved reviewer: refused by the gateway before the object is asked, so Convex alone. */
   reviewer: number;
 };
 
-const emptyCounts = (): GrantCounts => ({ equal: 0, skipped: 0, "convex-only": 0, "object-only": 0, path: 0, kind: 0, names: 0, edit: 0, nobody: 0, reviewer: 0 });
+const emptyCounts = (): GrantCounts => ({ equal: 0, skipped: 0, "convex-only": 0, "object-only": 0, path: 0, kind: 0, names: 0, edit: 0, nobody: 0, reviewer: 0, open: 0 });
 
 const DIFFERS: PairWord[] = ["convex-only", "object-only", "path", "kind", "names", "edit"];
 
 /**
- * The workspace's grants in one word, as the report prints it: `none` (no outsider grant), `equal <pairs>`,
+ * The workspace's grants in one word, as the report prints it: `none` (no outsider grant), `equal <pairs> open:<n>`,
  * `differs <word>:<n> …`, or `skipped:<why>` (`not-served:<n>` when the object declined some pairs, `too-many`).
  * Differences win over skips: a workspace with both is counted as differing.
  */
@@ -69,7 +71,7 @@ export function grantsWord(counts: GrantCounts, tooMany = false): string {
   if (differ.length > 0) return `differs ${differ.map((word) => `${word}:${counts[word]}`).join(" ")}`;
   if (counts.skipped > 0) return `skipped:not-served:${counts.skipped}`;
   const pairs = counts.equal + counts.reviewer;
-  return pairs === 0 ? "none" : `equal ${pairs}`;
+  return pairs === 0 ? "none" : `equal ${pairs} open:${counts.open}`;
 }
 
 /** Every `user` and `email` grantee in the set, with the row tokens (note ids) each is named on. */
@@ -124,7 +126,9 @@ export async function compareGrants(ctx: ActionCtx, workspaceId: Id<"workspaces"
         ...(reader.blocked.length > 0 ? { blocked: reader.blocked } : {}),
         noteId,
       });
-      counts[comparePair(convex, object)] += 1;
+      const word = comparePair(convex, object);
+      counts[word] += 1;
+      if (word === "equal" && convex !== null) counts.open += 1;
     }
   }
   return grantsWord(counts);

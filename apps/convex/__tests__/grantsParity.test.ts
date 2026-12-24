@@ -33,6 +33,7 @@ const counts = (part: Partial<GrantCounts>): GrantCounts => ({
   edit: 0,
   nobody: 0,
   reviewer: 0,
+  open: 0,
   ...part,
 });
 
@@ -60,7 +61,7 @@ describe("one grant compared", () => {
 
   test("the workspace word: differences win over skips, skips over equal, and no grant at all is none", () => {
     expect(grantsWord(counts({}))).toBe("none");
-    expect(grantsWord(counts({ equal: 3, reviewer: 1 }))).toBe("equal 4");
+    expect(grantsWord(counts({ equal: 3, reviewer: 1, open: 2 }))).toBe("equal 4 open:2");
     expect(grantsWord(counts({ equal: 3, skipped: 2 }))).toBe("skipped:not-served:2");
     expect(grantsWord(counts({ equal: 3, skipped: 2, names: 1, "convex-only": 2 }))).toBe("differs convex-only:2 names:1");
     expect(grantsWord(counts({ equal: 3 }), true)).toBe("skipped:too-many");

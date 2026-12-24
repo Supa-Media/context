@@ -73,7 +73,7 @@ jobs:
             answer=$(npx convex run functions/workspaceObjectAccessParity:dryRun "$args" 2>/dev/null)
             # Counts only: the rows (a Convex id, a version and per-audience counts) stay out of the log.
             echo "page $page: $(echo "$answer" | jq -c '{checked, equal, differs, skipped, failed}')"
-            # The grants comparison by word (equal <pairs>, differs <kind>:<n>, skipped:<why>, none): counts only.
+            # The grants comparison by word (equal <pairs> open:<both open>, differs <kind>:<n>, skipped:<why>, none): counts only.
             if [ "$GRANTS" = "true" ]; then echo "page $page grants: $(echo "$answer" | jq -c '[.rows[] | .grants // "absent"]')"; fi
             # The held-set comparison by word (equal, differs <audiences>, skipped:<why>): counts only, never a path.
             echo "page $page held: $(echo "$answer" | jq -c '[.rows[] | .held // "absent"] | group_by(.) | map({key: .[0], value: length}) | from_entries')"
