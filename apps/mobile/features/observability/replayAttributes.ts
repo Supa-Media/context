@@ -40,7 +40,7 @@ const PICTURE_SET = new RegExp(
 /** Anything address-like left in an element's own style, after which the whole style is masked. */
 const LEFTOVER = /image-set\(|\/\/|data:|\\/i;
 /** A function's name spelled with an escape, which a drawing attribute has no use for. */
-const ESCAPED_CALL = /\\[^()]*\(/;
+const ESCAPED_CALL = /\\[^\\()]*\(/;
 
 /** Named in our stylesheets, and kept only while they hold what those look for: a state, or a row or column number. */
 const STATES: ReadonlySet<string> = new Set([

@@ -19,6 +19,7 @@ import { listHost, type ListNote } from "../features/console/files/listBlock/mod
 import { livePreview, markdownLanguage } from "../features/console/files/livePreview";
 import { DesignedSite } from "../features/site/website/DesignedSite.web";
 import * as observability from "../features/observability/client";
+import { maskReplayAttribute } from "../features/observability/replayAttributes";
 import { postHogWebOptions } from "../features/observability/runtime.web";
 
 type Node = { tagName?: string; attributes?: Record<string, unknown>; childNodes?: Node[] };
@@ -270,6 +271,13 @@ describe("what the replay needs to draw the page is kept", () => {
     const events = await record();
     expect(elements(events).find((node) => node.tagName === "rect")?.attributes).toEqual({ fill: "[masked]" });
     expect(elements(events).find((node) => node.tagName === "svg")?.attributes).toEqual({ xmlns: "http://www.w3.org/2000/svg" });
+  });
+
+  test("a long run of escapes in a drawing attribute is read once, not once for each", () => {
+    const started = performance.now();
+    expect(maskReplayAttribute("fill", "\\".repeat(200_000))).toHaveLength(200_000);
+    // Milliseconds when it is read once; about 15 seconds when each escape reads the rest again.
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   // A 10 MB mail attachment is about 13 million characters once it is written into a style.
