@@ -191,14 +191,6 @@ export async function callTool(name, args, store, scope, options = {}) {
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
     // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
-    if (name === "orient" && flagOn(options.session, "mcp.orient-parallel-binding")) {
-      oriented = Object.create(oriented);
-      oriented.orientParallelBinding = true;
-    }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-bound-held")) {
-      oriented = Object.create(oriented);
-      oriented.orientHeldBinding = true;
-    }
     if (name === "orient" && flagOn(options.session, "mcp.orient-one-trip-check")) {
       oriented = Object.create(oriented);
       oriented.orientOneTripCheck = true;

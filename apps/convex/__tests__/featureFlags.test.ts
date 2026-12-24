@@ -175,7 +175,6 @@ describe("a flag on for staff in code", () => {
       "bots.work-list",
       "files.privacy-from-object",
       "files.share-cards-in-objects",
-      "mcp.orient-bound-held",
       "notes.app-visibility-in-objects",
       "shares.grants-from-object",
       "shares.shared-with-me-in-objects",

@@ -103,7 +103,7 @@ async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   );
   const reading = { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: "acct-ada" };
   /** One request from Ada's connection, as `botCheckAnswer` answers it; `full` stands for the full orient. */
-  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null } = {}) => {
+  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null } = {}) => {
     const took = [];
     ops.length = 0;
     statements = 0;
@@ -111,7 +111,6 @@ async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
     lose = lost;
     const store = {
       ...(oneTrip ? { orientOneTripCheck: true } : {}),
-      ...(held ? { orientHeldBinding: true } : {}),
       ...(cut ? { orientCheckOnce: true } : {}),
       phase: Object.assign((_name, run) => run(), { took: timer ?? ((name, ms) => Number.isFinite(ms) && took.push(name)) }),
       actor: { name: "@ada", formerNames, workspaceId: WS, grantId: "g1", clientId },
@@ -215,13 +214,11 @@ test("a call that fails before it is recorded falls back to the same answer, for
   }
 });
 
-test("after a failed call the binding is read afresh, though a kept one would still let it in", { skip }, async () => {
+test("after a failed call the binding is read afresh, so one just removed is not let in", { skip }, async () => {
   const w = await settled();
-  // The kept binding, a minute old at most (`mcp.orient-bound-held`), still says yes on the way without the one trip.
-  assert.match((await w.checkIn({ oneTrip: false, held: true })).text, /^Nothing new/);
+  assert.match((await w.checkIn({ oneTrip: false })).text, /^Nothing new/);
   await w.client.mail.unbind({ grantId: "g1" });
-  assert.match((await w.checkIn({ oneTrip: false, held: true })).text, /^Nothing new/);
-  const after = await w.checkIn({ held: true, lost: "call" });
+  const after = await w.checkIn({ lost: "call" });
   assert.match(after.text, /^FULL ORIENT since /);
   assert.ok(!after.ops.includes("ws.bots.check"), "not let in, so nothing is recorded");
 });

@@ -11,8 +11,8 @@ is bound as, which lifecycle sheets it had not read, and then what waits. The ob
   facts it cannot answer: it records nothing and names no bot, and the gateway judges as it did before. Refusals are
   therefore worded, and decided, in one place.
 - **A check-in on this path never uses a kept binding.** It is read from its row every time, so a removed binding stops
-  at the next one. That includes the fallback: when the one call fails, the gateway reads the binding afresh, even with
-  `mcp.orient-bound-held` on. (Without this flag, that one keeps a binding for up to a minute.)
+  at the next one. That includes the fallback: when the one call fails, the gateway reads the binding afresh,
+  as a check-in without this flag does. (`mcp.orient-bound-held`, which kept one for up to a minute, was removed.)
   Keeping it longer in the gateway was the other way to save the trip, and would have let a removed one go on working.
 - **A lost answer is asked for again, not lost.** A check-in moves the bot's last check-in time and tells each handover
   notice once. If the object records it and the answer never arrives, the gateway checks in a second time. Both tries
