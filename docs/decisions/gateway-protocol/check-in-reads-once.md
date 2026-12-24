@@ -28,4 +28,7 @@ chart are read once, and the projects' front matter is asked for together.
 Every check-in now says how long it waited for the object and how long it
 worked there: `inside:check_waited` and `inside:check_worked` in the MCP step
 trace, flag on or off. The trip on the wire is in both. The two come from two
-machines' clocks, so a skew moves time between them but never changes the sum.
+machines' clocks, so a skew moves time between them without changing the sum.
+A negative time is not recorded: when the clocks differ by more than the trip
+on the wire, only the other number is kept, and it is too large. Judge only
+check-ins that have both.
