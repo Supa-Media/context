@@ -4,7 +4,8 @@
  * time, and how many answers came after the app had stopped waiting (`METRICS_TIMEOUT_MS`, 8 seconds). It reads the
  * `metric_readings` lines the gateway logs (`apps/mcp/src/live/metricsRoute.js`) and prints counts and milliseconds
  * only: the run page of this public repository is read by anyone, so no workspace, metric or value is ever printed.
- * A read cut off when the app hung up may log no line, so the late count is a floor. Read-only.
+ * A read cut off when the app hung up, or out of memory, logs that it started and nothing more: those are counted as
+ * unfinished. Read-only.
  *
  *   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... FROM=2026-12-24T03:30:00Z MINUTES=60 node scripts/metric-read-timings.mjs
  */
@@ -35,6 +36,22 @@ export function metricLineOf(event) {
   return { at, ms, status, asked: count(source.asked) };
 }
 
+/** One `metric_readings_started` line as its time, or null. */
+export function startOf(event) {
+  let source = event?.source;
+  if (typeof source === "string") {
+    try {
+      source = JSON.parse(source);
+    } catch {
+      return null;
+    }
+  }
+  return source?.event === "metric_readings_started" ? count(event?.timestamp) : null;
+}
+
+/** How many reads started and never finished. One still running as the stretch ends counts too. */
+export const unfinished = (starts, lines) => Math.max(0, starts.length - lines.length);
+
 const share = (sorted, part) => (sorted.length === 0 ? "-" : sorted[Math.max(0, Math.ceil(sorted.length * part) - 1)]);
 
 function row(name, lines) {
@@ -61,8 +78,10 @@ export function metricTable(lines, { from, to }) {
 
 async function main(env) {
   const stretch = windowOf(env.FROM, Number(env.MINUTES));
-  const { lines, whole } = await readLines({ ...stretch, accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN, event: "metric_readings", read: metricLineOf });
-  const out = `### The Areas page's metrics at the gateway${whole ? "" : " (cut short: too many lines)"}\n\n${metricTable(lines, stretch)}\n`;
+  const keys = { ...stretch, accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN };
+  const { lines, whole } = await readLines({ ...keys, event: "metric_readings", read: metricLineOf });
+  const starts = await readLines({ ...keys, event: "metric_readings_started", read: startOf });
+  const out = `### The Areas page's metrics at the gateway${whole && starts.whole ? "" : " (cut short: too many lines)"}\n\n${metricTable(lines, stretch)}\n\nStarted: ${starts.lines.length}. Started and never finished: ${unfinished(starts.lines, lines)}.\n`;
   console.log(out);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, out);
 }

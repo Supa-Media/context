@@ -15,6 +15,9 @@
  * - `every`: the period (`windows.js`); `now`: the time (default: now).
  * - `on`: the date column that places a row in time; without it, each
  *   sheet's first date column does.
+ * - `dates`: a WeakMap a caller working out several formulas over the same
+ *   sheets hands to each, so a date column is read once for all of them
+ *   (default: once per call). Its sheets must not change while it is kept.
  *
  * Per row, a date minus a date is minutes; numbers follow csv.js (`$` and
  * commas dropped), a checkbox is 1 or 0, and a row whose cell is empty or not
@@ -43,7 +46,7 @@ const EMPTY = Symbol("empty");
 const nameOf = (source, dataset) => `${source}/${dataset}`;
 
 /** One reader's sheets for one evaluation (or a whole series): each asked for once. */
-function sheetReader(rowsOf) {
+function sheetReader(rowsOf, dates) {
   const cache = new Map();
   return (source, dataset) => {
     const key = `${source}\u0000${dataset}`;
@@ -51,7 +54,7 @@ function sheetReader(rowsOf) {
       let sheet = null;
       try {
         const got = typeof rowsOf === "function" ? rowsOf(source, dataset) : null;
-        if (got && Array.isArray(got.columns) && Array.isArray(got.rows)) sheet = prepare(got);
+        if (got && Array.isArray(got.columns) && Array.isArray(got.rows)) sheet = prepare(got, dates);
       } catch {
         sheet = null;
       }
@@ -63,7 +66,7 @@ function sheetReader(rowsOf) {
   };
 }
 
-function prepare(sheet) {
+function prepare(sheet, dates) {
   const byKey = new Map();
   for (const column of sheet.columns) {
     if (!column || typeof column.name !== "string") continue;
@@ -71,7 +74,37 @@ function prepare(sheet) {
     if (!byKey.has(key)) byKey.set(key, { name: column.name, type: typeof column.type === "string" ? column.type : "text" });
   }
   const firstDate = sheet.columns.find((c) => c && c.type === "date" && typeof c.name === "string") ?? null;
-  return { byKey, firstDate: firstDate ? byKey.get(columnKey(firstDate.name)) : null, rows: sheet.rows };
+  return { byKey, firstDate: firstDate ? byKey.get(columnKey(firstDate.name)) : null, rows: sheet.rows, dates };
+}
+
+/**
+ * A date column read once: each row's time in ms (NaN where it is not a date), the earliest and the latest. Every window of every
+ * aggregate places every row by it, so reading the text each time was two thirds of the work of a large sheet.
+ */
+function timesOf(sheet, column) {
+  let columns = sheet.dates.get(sheet.rows);
+  if (columns === undefined) sheet.dates.set(sheet.rows, (columns = new Map()));
+  let times = columns.get(column.name);
+  if (times === undefined) {
+    const at = new Float64Array(sheet.rows.length);
+    let first = Infinity;
+    let last = -Infinity;
+    for (let n = 0; n < at.length; n += 1) {
+      at[n] = dateMs(cell(sheet.rows[n], column));
+      if (at[n] < first) first = at[n];
+      if (at[n] > last) last = at[n];
+    }
+    columns.set(column.name, (times = { at, first, last }));
+  }
+  return times;
+}
+
+/** The newest date in a sheet's first date column, in ms, or null; `dates` as `evaluate` takes it. */
+export function newestRowAt(sheet, dates = new WeakMap()) {
+  const { firstDate, rows } = prepare(sheet);
+  if (firstDate === null) return null;
+  const { last } = timesOf({ rows, dates }, firstDate);
+  return Number.isFinite(last) ? last : null;
 }
 
 function cell(row, column) {
@@ -185,14 +218,9 @@ function evalAggregate(node, env) {
   if (conds.some((c) => c.op === "=" && !sheet.rows.some((row) => cell(row, c.column).trim() !== ""))) return null;
   const { from, to, current } = env.window ?? {};
   // A window that ends before the sheet's first dated row is from before anything was recorded: no data, not 0.
-  if (placeBy !== null && Number.isFinite(to)) {
-    let first = Infinity;
-    for (const row of sheet.rows) {
-      const t = dateMs(cell(row, placeBy));
-      if (!Number.isNaN(t) && t < first) first = t;
-    }
-    if (to <= first) return null;
-  }
+  const placed = placeBy === null ? null : timesOf(sheet, placeBy);
+  const timed = timeBy === null ? null : timesOf(sheet, timeBy);
+  if (placed !== null && Number.isFinite(to) && to <= placed.first) return null;
   const values = [];
   let latest = null;
   let latestAt = -Infinity;
@@ -200,9 +228,10 @@ function evalAggregate(node, env) {
   let inWindowRows = 0;
   // count(distinct …): each filled value once, by its text.
   const seen = node.distinct === true ? new Set() : null;
-  for (const row of sheet.rows) {
-    if (placeBy !== null) {
-      const t = dateMs(cell(row, placeBy));
+  for (let n = 0; n < sheet.rows.length; n += 1) {
+    const row = sheet.rows[n];
+    if (placed !== null) {
+      const t = placed.at[n];
       if (Number.isNaN(t) || t < from || (current ? t > to : t >= to)) continue;
       inWindowRows += 1;
     }
@@ -223,9 +252,9 @@ function evalAggregate(node, env) {
     count += 1;
     if (node.fn === "count") continue;
     if (typeof v === "object") throw new Stop(`${v.column} is a date: subtract another date from it to get minutes`);
-    if (timeBy !== null) {
+    if (timed !== null) {
       // The newest row wins; on the same time, the later row in the sheet.
-      const at = dateMs(cell(row, timeBy));
+      const at = timed.at[n];
       if (Number.isNaN(at)) continue;
       if (at >= latestAt) {
         latestAt = at;
@@ -371,7 +400,7 @@ function start(ast, ctx) {
   const now = ctx.now === undefined ? Date.now() : toMs(ctx.now);
   if (!Number.isFinite(now)) return { fail: { value: null, status: "error", note: "the time to work it out at isn't a time" } };
   const on = typeof ctx.on === "string" && ctx.on.trim() ? ctx.on : null;
-  return { ast: tree.ast, now, env: { read: sheetReader(ctx.rowsOf), on } };
+  return { ast: tree.ast, now, env: { read: sheetReader(ctx.rowsOf, ctx.dates ?? new WeakMap()), on } };
 }
 
 /**

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { APP_WAITS_MS, metricLineOf, metricTable } from "./metric-read-timings.mjs";
+import { APP_WAITS_MS, metricLineOf, metricTable, startOf, unfinished } from "./metric-read-timings.mjs";
 
 const from = Date.parse("2026-12-24T03:30:00Z");
 const event = (more = {}, at = from) => ({ timestamp: at, source: { event: "metric_readings", status: 200, asked: 33, ms: 1_200, ...more } });
@@ -24,6 +24,14 @@ test("each half hour with a read has a row, with the late and the unserved count
     "| 1 to 10 metrics | 1 | 9000 | 9000 | 9000 | 1 | 0 |",
     "| 26 to 40 metrics | 1 | 1200 | 1200 | 1200 | 0 | 0 |",
   ]);
+});
+
+test("a read that started and logged no answer is counted", () => {
+  const start = { timestamp: from, source: { event: "metric_readings_started" } };
+  assert.equal(startOf(start), from);
+  assert.equal(startOf({ ...start, source: JSON.stringify(start.source) }), from);
+  assert.equal(startOf(event()), null);
+  assert.equal(unfinished([from, from + 1], [metricLineOf(event())]), 1);
 });
 
 test("late means later than the app waits", () => {
