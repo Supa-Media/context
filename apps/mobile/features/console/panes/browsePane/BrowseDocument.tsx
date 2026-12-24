@@ -452,7 +452,7 @@ export function BrowseDocument({
     ) : notFound !== null ? (
       // With no entry for it, the surface draws the band and path itself (`DocumentSurface`); passing them too doubled them.
       <NotFoundPage path={notFound} files={files} slug={current?.slug} contextLabel={contextLabel} compact={compact} nav={nav}
-        onCreate={linked.press !== undefined && isMarkdown(notFound) ? () => linked.press?.(notFound.includes("/") ? notFound : `./${notFound}`) : undefined}
+        onCreate={linked.create !== undefined && isMarkdown(notFound) ? (at) => linked.create?.(notFound, at) : undefined}
         onNavigate={onNavigate} notices={compact && selected !== null ? notices : null} />
     ) : selected === null ? (
       /*
