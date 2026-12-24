@@ -65,6 +65,7 @@ final class App: NSObject, NSApplicationDelegate {
   var web: WKWebView!
   var windowAt = 0.0
   var cover: NSImageView?
+  var kept = false
   let picture = folder.deletingLastPathComponent().appendingPathComponent("last-window.jpg")
   func applicationDidFinishLaunching(_ note: Notification) {
     let config = WKWebViewConfiguration()
@@ -105,15 +106,19 @@ final class App: NSObject, NSApplicationDelegate {
       }
     }
   }
-  func keepPicture() {
+  func keepPicture(then done: @escaping () -> Void) {
     web.takeSnapshot(with: nil) { image, _ in
-      guard let tiff = image?.tiffRepresentation, let bits = NSBitmapImageRep(data: tiff) else { return }
+      guard let tiff = image?.tiffRepresentation, let bits = NSBitmapImageRep(data: tiff) else { return done() }
       try? bits.representation(using: .jpeg, properties: [.compressionFactor: 0.8])?.write(to: self.picture)
+      done()
     }
   }
   func finish() {
+    if mode == "picture" && !kept {
+      kept = true
+      return keepPicture { self.finish() }
+    }
     web.evaluateJavaScript("window.__report ? window.__report() : null") { answer, error in
-      if mode == "picture" { self.keepPicture() }
       print("{\"picture\":\(self.cover != nil),\"window\":\(self.windowAt),\"page\":\(answer as? String ?? "null")}")
       fflush(stdout)
       // Held open so the caller can read this process's memory, then told to go.
