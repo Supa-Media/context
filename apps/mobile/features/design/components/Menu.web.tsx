@@ -195,7 +195,7 @@ function Panel({
   const height = pointerRowHeight(items);
   return (
     <View ref={nodeRef} role="menu" testID={testID} style={[styles.panel, fixedAt(box), arrive]}>
-      {title === undefined ? null : <MenuHeading title={title} detail={titleDetail} />}
+      {title === undefined ? null : <MenuHeading title={title} detail={titleDetail} touch={false} />}
       {header ?? null}
       {items.map((item, index) => (
         <View key={item.id}>
@@ -568,7 +568,7 @@ function Compact<Id extends string = MenuActionId>({
       testID="menu-root"
       style={[styles.panel, fixedAt(roomFor(box, parent === null && (sheet?.header ?? header) !== undefined, view)), arrival(box, anchor, reduced)]}
     >
-      {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} /> : null}
+      {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} touch /> : null}
       {parent === null ? (sheet?.header ?? header ?? null) : null}
       {parent === null ? null : (
         <>

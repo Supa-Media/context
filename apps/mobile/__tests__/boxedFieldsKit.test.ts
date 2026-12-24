@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "../features/design/components/Button";
-import { TextField, useFieldSize, type InputSize } from "../features/design/components/Input";
+import { INPUT_HEIGHT, TextField, useFieldSize, type InputSize } from "../features/design/components/Input";
 import { DuePanel, TagPanel } from "../features/console/files/folderPage/tasks/QuickAddParts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -69,7 +69,7 @@ function Pair({ size }: { size: InputSize }) {
     "div",
     null,
     createElement(TextField, { label: "Tell it something", size, testID: "field" }),
-    createElement(Button, { label: "Send", size: drawn, testID: "send" }),
+    createElement(Button, { label: "Send", size: drawn, style: { height: INPUT_HEIGHT[drawn] }, testID: "send" }),
   );
 }
 
@@ -103,6 +103,7 @@ describe("a button beside a field", () => {
 
   test("the job page's Send and Stop take the field's height", () => {
     expect(source("tex/page/TexJobPage.tsx")).toMatch(/useFieldSize\(/);
+    expect(source("tex/page/TexJobPage.tsx").match(/<Button[^>]*height: INPUT_HEIGHT\[steerSize\]/g)).toHaveLength(2);
     expect(source("tex/page/TexJobPage.tsx")).not.toMatch(/<Button[^>]*size=\{wide \?/);
   });
 });

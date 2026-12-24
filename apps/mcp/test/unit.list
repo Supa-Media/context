@@ -315,6 +315,7 @@ test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
+test/trashKeepsAccess.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
@@ -491,6 +492,9 @@ test/botInbox.test.mjs
 test/botWake.test.mjs
 test/principals.test.mjs
 test/askStates.test.mjs
+test/askStatesArchived.test.mjs
+test/askThreadOwed.test.mjs
+test/askQueueArchived.test.mjs
 test/botEvents.test.mjs
 test/botScorecard.test.mjs
 test/blankFields.test.mjs
@@ -763,3 +767,4 @@ test/mailSendCost.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
+test/checkInReadsOnce.test.mjs
