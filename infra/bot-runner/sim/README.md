@@ -56,6 +56,34 @@ Compare two scores from the same command. The number alone depends on how much t
 - **Not covered yet:** Codex and Antigravity runs, a warm box's real snapshot, setup scripts, and what a real model
   would decide.
 
+## Projects and pull requests, with the policies (`sim:org`)
+
+`pnpm sim:org` joins this simulator to the policy simulator (`apps/mcp/src/projects/orgSim`), for how many projects
+finish and pull requests merge in a day, a week and a month, at what cost and how good they are (asked for by Dev,
+2026-12-23).
+
+```
+pnpm sim:org                             as things stand
+pnpm sim:org --policy three-approvals    one policy changed, side by side (--list names them)
+pnpm sim:org --card coordinator=on       one line changed on every bot's card; --var and --against work too
+pnpm sim:org --started 30                30 projects started a day
+pnpm sim:org --fit                       fit the idle time to the measured rates again
+```
+
+1. The policy simulator runs 12 random months through the real approval code: who is asked what, and when.
+2. Four days of one month are played in full by the real runner code, with that mail, those builds and the usual trouble.
+3. The answer times, build times and costs those days showed replace the policy simulator's guesses, and it runs again,
+   until the number of finished projects settles (`join.mjs`).
+
+**Quality** follows Dev's definition: specialists' comments that changed the project, a person's review counting most.
+The weights are `QUALITY` in `org.mjs`. A comment is a vote, a brief sign-off or an escalation; asking an area's owner
+to deploy is not a review. Which comments change a project is a made-up rate until somebody measures it.
+
+`org.mjs` also holds the made-up organization, the policy changes, the rates measured on a real organization
+(`MEASURED`) and everything assumed (`ASSUMED`). Measure the rates again when they get old. The idle
+time (`parkRate`, `parkHours`) is fitted, and stands for every wait in real projects that neither simulator explains. Not modeled: CI and deploy waits,
+merge conflicts, and work whose size depends on its quality.
+
 ## Adding to it
 
 A new failure from production goes in `SCENARIOS` in `days.mjs`; a new kind of trouble goes in `TROUBLE` there and

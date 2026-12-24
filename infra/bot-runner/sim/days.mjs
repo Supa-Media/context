@@ -24,12 +24,17 @@ const QUIET_MINUTES = 120;
 export const PROJECT_TASKS = 4;
 export const TROUBLE = Object.freeze(["offline", "memory", "limit", "provider", "slow", "outage", "restart", "rename", "no-start", "hang", "hang-main", "duplicate"]);
 
-/** One piece of work: small, medium or large, with its long commands, and often a second bot's check at the end. */
-function workFor(random, to) {
+/** How long one piece of work takes a helper: small, medium or large, half of them with a long command in it. */
+export function pieceOfWork(random) {
   const [size, low, high] = random.pick([["small", 4, 10], ["medium", 10, 30], ["medium", 10, 30], ["large", 30, 60]]);
-  const minutes = random.whole(low, high);
+  return { size, minutes: random.whole(low, high), heavy: random.chance(0.5) ? random.whole(2, 8) : 0 };
+}
+
+/** One piece of work, and often a second bot's check at the end. */
+function workFor(random, to) {
+  const { size, minutes, heavy } = pieceOfWork(random);
   const reviewer = random.pick(BUILDERS.filter((mail) => mail !== to));
-  return { kind: "work", to, size, minutes, heavy: random.chance(0.5) ? random.whole(2, 8) : 0, then: random.chance(0.5) ? [{ to: reviewer, size: "medium", minutes: random.whole(5, 12) }] : [] };
+  return { kind: "work", to, size, minutes, heavy, then: random.chance(0.5) ? [{ to: reviewer, size: "medium", minutes: random.whole(5, 12) }] : [] };
 }
 
 /** A whole random day. The seed fixes all of it, trouble included. */
