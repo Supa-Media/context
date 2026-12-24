@@ -6,7 +6,9 @@
  * Remove on a connected app and on a Mac says when it did not get through (`features/console/clients/useRemoval.ts`).
  *
  * Sabotage, each confirmed to fail a case here: swallow the rejection in `useRemoval`; `void` the revoke in
- * `consoleClientsFrom`; drop the server's `removal` from a row; drop the problem line from either list.
+ * `consoleClientsFrom`; drop the server's `removal` from a row; drop the problem line from either list; wait for ever for
+ * an answer; keep the button held after giving up on one; let an older press's failure speak for a newer one; keep saying
+ * it failed once a held press gets through.
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
@@ -16,7 +18,7 @@ import { ConvexProviderWithAuth } from "convex/react";
 import { getFunctionName } from "convex/server";
 
 import { ClientRow } from "../features/console/clients/ClientRow";
-import { REMOVAL_FAILED, REMOVING } from "../features/console/clients/useRemoval";
+import { ANSWER_MS, REMOVAL_FAILED, REMOVING } from "../features/console/clients/useRemoval";
 import { consoleClientsFrom } from "../features/console/liveConsole/derive";
 import { MachinesCard } from "../features/console/settings/panels/MachinesCard";
 
@@ -25,6 +27,7 @@ import { MachinesCard } from "../features/console/settings/panels/MachinesCard";
 let root: Root | null = null;
 let host: HTMLElement;
 afterEach(() => {
+  jest.useRealTimers();
   act(() => root?.unmount());
   host.remove();
   root = null;
@@ -87,6 +90,48 @@ describe.each(LISTS)("%s", (_name, element) => {
     run.mockResolvedValue({ revoked: false, pending: true });
     await removeIt();
     expect(run).toHaveBeenCalledTimes(2);
+    expect(text()).not.toContain(REMOVAL_FAILED);
+  });
+
+  /** A press Convex is holding because the connection is down: neither answered nor refused until the test says so. */
+  function held() {
+    const presses: { answer: () => void; refuse: () => void }[] = [];
+    const run = () => new Promise<unknown>((resolve, reject) => presses.push({ answer: () => resolve({ revoked: false, pending: true }), refuse: () => reject(new Error("refused")) }));
+    return { run, presses };
+  }
+  const pass = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
+
+  test("a press nobody answers says so within seconds, and pressing again reaches the server", async () => {
+    jest.useFakeTimers();
+    const { run, presses } = held();
+    draw(element(run));
+    await removeIt();
+    await pass(ANSWER_MS - 1);
+    expect(text()).toContain(REMOVING);
+    expect(text()).not.toContain(REMOVAL_FAILED);
+    await pass(1);
+    expect(text()).toContain(REMOVAL_FAILED);
+    expect(text()).not.toContain(REMOVING);
+
+    // Again, with the first still held: one more call, and the first one failing later is not the second one's answer.
+    await removeIt();
+    expect(presses).toHaveLength(2);
+    expect(text()).toContain(REMOVING);
+    await act(async () => presses[1]!.answer());
+    await act(async () => presses[0]!.refuse());
+    expect(text()).not.toContain(REMOVAL_FAILED);
+    await pass(ANSWER_MS * 2);
+    expect(text()).not.toContain(REMOVAL_FAILED);
+  });
+
+  test("a held press that gets through after all stops saying it failed", async () => {
+    jest.useFakeTimers();
+    const { run, presses } = held();
+    draw(element(run));
+    await removeIt();
+    await pass(ANSWER_MS);
+    expect(text()).toContain(REMOVAL_FAILED);
+    await act(async () => presses[0]!.answer());
     expect(text()).not.toContain(REMOVAL_FAILED);
   });
 
