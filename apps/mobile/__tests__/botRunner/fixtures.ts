@@ -89,8 +89,8 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
     ...(options.run === undefined ? {} : { run: options.run }),
   });
   const container = await render(options.org === undefined ? element : createElement(BotPanelOrgProvider, { value: options.org, children: element }));
-  // How it runs is on the Setup tab (the compact panel, Dev 2026-12-12); the status line and spend are above the tabs.
-  await press(one("bot-panel-tab-setup", container));
+  // The rest of how it runs is under More settings.
+  await press(one("bot-panel-more", container));
   return { container, writes };
 }
 

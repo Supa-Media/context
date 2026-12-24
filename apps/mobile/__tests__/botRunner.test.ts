@@ -165,7 +165,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: io });
     await press(one("bot-panel-wake", container));
     expect(io.calls).toContainEqual(["wake", "steve-jobs"]);
-    expect(one("bot-panel-wake", container).textContent).toContain("Wake requested");
+    expect(one("bot-panel-wake", container).textContent).toContain("Waking up");
     const other = await panel({ run: io, me: "@jo" });
     expect(all("bot-panel-wake", other.container)).toHaveLength(0);
     const legacy = await panel({ run: fakeIO(live) });
@@ -215,50 +215,43 @@ describe("the panel", () => {
     expect(theirs.container.querySelectorAll('[data-testid="bot-run-rows"] [role="button"]')).toHaveLength(0);
   });
 
-  test("its owner can pause it from the head, which writes the card's paused; Mail opens its mail", async () => {
+  test("its owner can pause it from the head, which writes the card's paused", async () => {
     // Sabotage: write paused anywhere but the bot's own card, or drop the button, and this fails.
     const { container, writes } = await panel({ run: fakeIO(status("idle", 1)) });
     expect(one("bot-panel-pause", container).textContent).toContain("Pause");
     await press(one("bot-panel-pause", container));
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["paused", "true"]]]]);
-    await press(one("bot-panel-mail", container));
-    expect(one("bot-panel-tab-mail", container).getAttribute("aria-selected")).toBe("true");
     const other = await panel({ run: fakeIO(status("idle", 1)), me: "@jo" });
     expect(all("bot-panel-pause", other.container)).toHaveLength(0);
   });
 
-  test("in the office, Mail goes to its seat first and the bot second (Dev2, 2026-12-16: \"position first\")", async () => {
-    // Sabotage: put the bot first, or send to the bot's id instead of the seat's, and this fails.
+  test("in the office its seat is mailed from the panel, and its seats and powers open in place (Dev2, 2026-12-16: \"position first\")", async () => {
+    // Sabotage: send to the bot's id instead of the seat's, and this fails.
     const sent: Array<[string, string]> = [];
     const opened: string[] = [];
     const org = {
-      seats: null,
+      seats: "The seats editor",
       mailSeats: [{ id: "pos-4", title: "DevOps lead" }],
       mailSeat: async (to: string, text: string) => (sent.push([to, text]), { path: "inbox/mail/direct/pos-1--pos-4.md" }),
     };
     const { container } = await panel({ org, run: fakeIO(status("idle", 1)), open: (path) => opened.push(path) });
-    await press(one("bot-panel-tab-mail", container));
-    const options = [...container.querySelectorAll('[data-testid^="bot-panel-mail-to-"]')];
-    // An option's test id can appear more than once inside the switch; their order is what counts.
-    expect([...new Set(options.map((o) => o.textContent))]).toEqual(["DevOps lead", expect.stringContaining("directly")]);
-    expect(one("bot-panel-mail-to-pos-4", container).getAttribute("aria-selected")).toBe("true");
     await type(one("bot-panel-seat-input", container), "Check the deploy");
     await press(one("bot-panel-seat-send", container));
     expect(sent).toEqual([["pos-4", "Check the deploy"]]);
     await press(one("bot-panel-seat-open", container));
     expect(opened).toEqual(["inbox/mail/direct/pos-1--pos-4.md"]);
-    await press(one("bot-panel-mail-to-bot", container));
-    expect(all("bot-panel-seat-input", container)).toHaveLength(0);
-    // The Bots page hands no org: no seat to pick, and mail goes to the bot.
+    expect(container.textContent).not.toContain("The seats editor");
+    await press(one("bot-panel-seats", container));
+    expect(container.textContent).toContain("The seats editor");
+    // The Bots page hands no org: no seat to mail, and no seats to change.
     const plain = await panel({ run: fakeIO(status("idle", 1)) });
-    await press(one("bot-panel-tab-mail", plain.container));
-    expect(all("bot-panel-mail-to-bot", plain.container)).toHaveLength(0);
+    expect(all("bot-panel-seat-input", plain.container)).toHaveLength(0);
+    expect(all("bot-panel-seats", plain.container)).toHaveLength(0);
   });
 
   test("a seat mail the gateway refuses says why, in words", async () => {
     const org = { seats: null, mailSeats: [{ id: "pos-4", title: "DevOps lead" }], mailSeat: async () => ({ error: "You hold no seat in the published chart, so you can't write as one. Mail the bot directly." }) };
     const { container } = await panel({ org, run: fakeIO(status("idle", 1)) });
-    await press(one("bot-panel-tab-mail", container));
     await type(one("bot-panel-seat-input", container), "Hello");
     await press(one("bot-panel-seat-send", container));
     expect(one("bot-panel-seat-problem", container).textContent).toContain("Mail the bot directly");

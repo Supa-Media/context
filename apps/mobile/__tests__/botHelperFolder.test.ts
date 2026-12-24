@@ -70,12 +70,13 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
     await press(one("areas-bot-Steve Jobs", container));
     await press(one("bot-chat-header"));
     await settle();
-    expect(strip(one("bot-panel-helpers").textContent)).toBe("1 helper working · Helpers");
+    expect(all(row)).toHaveLength(1);
+    const second = `bot-panel-helper-${folder}/helpers/check-logs.md`;
+    expect(all(second)).toHaveLength(0);
     // One that starts while the panel is open joins it.
     await add(helperNote(folder, "check-logs", "Check the logs"));
     await settle();
-    expect(strip(one("bot-panel-helpers").textContent)).toBe("2 helpers working · Helpers");
-    await press(one("bot-panel-helpers-toggle"));
+    expect(all(second)).toHaveLength(1);
     await press(one(row));
     await settle();
     expect(strip(one("bot-chat-header").textContent)).toContain("Draft pricing notes");
@@ -83,7 +84,6 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
 
   test("on its own page on a phone, a helper opens its thread as a page, and Back returns to the bot", async () => {
     await open(folder, folder);
-    await press(one("bot-panel-helpers-toggle"));
     await press(one(row));
     await settle();
     expect(all("bots-phone-page")).toHaveLength(1);
@@ -91,7 +91,7 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
     await press(one("bot-chat-back"));
     await settle();
     expect(all("bot-chat")).toHaveLength(0);
-    // The Helpers line is still open, where the reader left it.
+    // The panel is where the reader left it.
     expect(all(row)).toHaveLength(1);
   });
 
@@ -101,7 +101,6 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
       side = next;
     });
     expect(side).toBeNull();
-    await press(one("bot-panel-helpers-toggle"));
     await press(one(row));
     await settle();
     expect(side).not.toBeNull();

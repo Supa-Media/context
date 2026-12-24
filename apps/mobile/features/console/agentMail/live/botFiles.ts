@@ -1,11 +1,15 @@
 /** A bot's status in one line, and where its own and its position's files are, from what is already read. Pure. */
 
+import { runtimeLabel } from "@context/shared/src/botPresence.cjs";
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { botKey } from "../../faces/botIdentity";
 import type { Bot } from "../../files/folderPage/areas/bots";
 import type { BotHealth } from "../../files/folderPage/areas/botHealth";
 import { agoWords, healthLine } from "../../files/folderPage/areas/runHealth";
-import type { RunNow } from "../../files/folderPage/areas/runSetup";
+import { harnessWords, type RunNow } from "../../files/folderPage/areas/runSetup";
 import type { ListNote } from "../../files/listBlock/model";
+import { baseName } from "../../files/paths";
 import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
 
@@ -25,6 +29,21 @@ export function seatNoteOf(party: MailParty, notes: readonly ListNote[]): string
   return (byId ?? (party.seat === "" ? undefined : seats.find((note) => words(note.properties?.title) === words(party.seat))))?.path ?? null;
 }
 
+/** The positions a bot holds, in the chart's order: each one whose note names its card, or its name where it names no card. */
+export function seatsOf(bot: Bot, notes: readonly ListNote[]): { title: string; path: string }[] {
+  const card = withoutTextExtension(bot.card.path).toLowerCase();
+  const number = (note: ListNote) => Number(/^pos-(\d+)$/.exec(words(note.properties?.pos))?.[1] ?? Infinity);
+  return notes
+    .filter((note) => {
+      if (!note.path.startsWith(`${POSITIONS}/`) || !/^[^/]+\/about\.md$/i.test(note.path.slice(POSITIONS.length + 1))) return false;
+      const actor = words(note.properties?.actor).replace(/^\[\[|\]\]$/g, "").split("|")[0]!;
+      if (actor !== "") return withoutTextExtension(actor) === card || actor === bot.slug;
+      return typeof note.properties?.holder === "string" && botKey(note.properties.holder) === botKey(bot.name);
+    })
+    .sort((a, b) => number(a) - number(b) || a.path.localeCompare(b.path))
+    .map((note) => ({ path: note.path, title: typeof note.properties?.title === "string" ? note.properties.title.trim() : (note.heading ?? baseName(folderOf(note.path))) }));
+}
+
 /** The two rows for one folder: what it is told to do, and what it has kept. */
 export function filesIn(about: string, notes: readonly ListNote[]): BotFile[] {
   const memory = notes.find((note) => folderOf(note.path) === folderOf(about) && /\/memory\.md$/i.test(note.path));
@@ -36,9 +55,26 @@ export function filesIn(about: string, notes: readonly ListNote[]): BotFile[] {
 
 export function botFiles(party: MailParty, bot: Bot, notes: readonly ListNote[]): BotView["files"] {
   const seat = seatNoteOf(party, notes);
+  return filesOf(bot, seat === null ? [] : [{ title: party.seat, path: seat }], notes);
+}
+
+export function filesOf(bot: Bot, seats: readonly { title: string; path: string }[], notes: readonly ListNote[]): BotView["files"] {
   return [
-    ...(seat === null ? [] : [{ of: party.seat, what: "the position" as const, rows: filesIn(seat, notes) }]),
+    ...seats.map((seat) => ({ of: seat.title, what: "the position" as const, rows: filesIn(seat.path, notes) })),
     { of: bot.name, what: "the bot" as const, rows: filesIn(bot.card.path, notes) },
+  ];
+}
+
+/** Under the settings of a bot Context doesn't run. */
+export const OUTSIDE_HINT = "Its model and limits are set where it runs.";
+
+/** What there is to say of a bot whose runner doesn't answer here: where it runs, how mail reaches it, whose it is. */
+export function outsideFacts(bot: Bot, run: RunSettings, hooked: boolean): BotView["facts"] {
+  const managed = run.runsOn === "cloudflare";
+  return [
+    { label: "Runs on", value: managed ? harnessWords(run) : `${harnessWords(run)}, outside Context` },
+    ...(managed ? [] : [{ label: "Gets mail by", value: runtimeLabel(hooked ? "webhook" : (bot.card.runtime ?? "loop")) }]),
+    ...(bot.whose === "" ? [] : [{ label: "Belongs to", value: bot.whose }]),
   ];
 }
 

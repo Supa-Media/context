@@ -293,7 +293,7 @@ export function BotsPage(props: BotsPageProps) {
   const botPanel =
     bot === undefined
       ? null
-      : { bot, root, notes: helperNotes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(chatOn ? { openHelper: (path: string) => openHelper(bot.slug, path) } : {}), ...(back === undefined ? {} : { back }), onClose: () => (listOnly !== undefined ? open(botsFolder(root)) : fromChat !== null && fromChat === selected ? openChat(fromChat) : setSelected(null)) };
+      : { bot, root, notes: helperNotes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(props.source === undefined ? {} : { source: props.source }), ...(chatOn ? { openHelper: (path: string) => openHelper(bot.slug, path) } : {}), ...(listOnly !== undefined ? {} : { ...(chatOn ? { openChat: () => openChat(bot.slug) } : {}), openPage: () => open(bot.card.path.slice(0, bot.card.path.lastIndexOf("/"))) }), ...(back === undefined ? {} : { back }), onClose: () => (listOnly !== undefined ? open(botsFolder(root)) : fromChat !== null && fromChat === selected ? openChat(fromChat) : setSelected(null)) };
   const panel =
     envProps !== null
       ? { env: envProps }

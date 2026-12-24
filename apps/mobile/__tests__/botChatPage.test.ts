@@ -72,8 +72,8 @@ describe("the Bots page chat", () => {
     // The header opens the bot's settings on the same kind of page; their Back goes to the chat, not the list.
     await press(one("bot-chat-header"));
     expect(all("bot-chat")).toHaveLength(0);
-    expect(all("bot-panel-tab-setup")).toHaveLength(1);
-    expect(one("bots-phone-page").contains(one("bot-panel-tab-setup"))).toBe(true);
+    expect(all("bot-panel-more")).toHaveLength(1);
+    expect(one("bots-phone-page").contains(one("bot-panel-more"))).toBe(true);
     expect(one("bot-panel-back").getAttribute("aria-label")).toBe("Back to Chat");
     await press(one("bot-panel-back"));
     expect(all("bot-chat")).toHaveLength(1);

@@ -85,13 +85,13 @@ describe("the status line's reason", () => {
 });
 
 describe("the panel", () => {
-  test("a Context managed bot says so under its name, with its spend above three tabs", async () => {
+  test("a Context managed bot says so under its name, with its spend, and no tabs", async () => {
     const { container } = await panel({ run: fakeIO(status("idle", 1)) });
-    expect(strip(one("bot-panel-kind", container).textContent)).toBe("Context managed · Claude Code");
+    expect(strip(one("bot-panel-seat", container).textContent)).toBe("Context managed · Claude Code");
     expect(strip(one("bot-panel", container).textContent)).not.toContain("Cloudflare ·");
     expect(all("bot-spend", container)).toHaveLength(1);
-    expect(["activity", "mail", "setup"].map((tab) => all(`bot-panel-tab-${tab}`, container).length)).toEqual([1, 1, 1]);
-    expect(strip(one("bot-panel-whose", container).textContent)).toBe("Changes apply on its next run.");
+    expect(container.querySelectorAll("[role=tab]")).toHaveLength(0);
+    expect(all("bot-panel-hint", container)).toHaveLength(0);
   });
 
   test("the panel fills the column it is in, up to its width, so a phone's Setup values are never cut at the screen edge (A-B4)", async () => {
@@ -125,7 +125,7 @@ describe("the panel", () => {
   test("a card that says Context managed is drawn so even when the runner can't be read, never as its old webhook (Dev, 2026-12-13: Urkel)", async () => {
     const io = { ...fakeIO(status("idle", 0)), status: async () => null };
     const { container } = await panel({ run: io, props: { ...CARD, reach: "webhook" } });
-    expect(strip(one("bot-panel-kind", container).textContent)).toBe("Context managed · Claude Code");
+    expect(strip(one("bot-panel-seat", container).textContent)).toBe("Context managed · Claude Code");
     expect(strip(one("bot-panel-status", container).textContent)).toBe("No answer from the runner. New mail still starts a run.");
     expect(all("bot-setup-reach", container)).toHaveLength(0);
     expect(all("bot-setup-hook", container)).toHaveLength(0);

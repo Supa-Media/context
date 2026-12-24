@@ -3,8 +3,9 @@
  * itself reaches nothing, so the same screens are drawn over the live workspace and over the made-up mail.
  */
 
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { BotRunRowsProps } from "../files/folderPage/areas/BotRunRows";
+import type { Helper } from "../files/folderPage/areas/botHelpers";
 import type { RunNow } from "../files/folderPage/areas/runSetup";
 import type { StatusTone } from "../../design/components/StatusWords";
 import type { FilesPort } from "./data/attachments";
@@ -40,15 +41,23 @@ export interface BotFile {
 /** One bot's settings, as the panel draws them. */
 export interface BotView {
   status: { tone: StatusTone; words: string; more?: string } | null;
+  /** What is wrong and its fix, in place of the status, where the panel can fix it. */
+  trouble?: ReactNode;
   /** Its mail waits until it is resumed. */
   paused: boolean;
   /** Each answers why it did not work, or null. Absent where the reader may not. */
   onWake?: () => Promise<string | null>;
   onPause?: () => Promise<string | null>;
+  /** The sessions it started for deep work, each with a thread of its own. */
+  helpers?: readonly Helper[];
   /** The position's files, then the bot's own. */
   files: { of: string; what: "the position" | "the bot"; rows: BotFile[] }[];
   /** How it runs, in the Bots page's own rows; absent for a bot that runs outside Context. */
-  run?: { rows: Omit<BotRunRowsProps, "only">; now: RunNow; editable: boolean; onLimit: (dollars: number) => Promise<string | null> };
+  run?: { rows: Omit<BotRunRowsProps, "only">; now: RunNow; editable: boolean; onLimit: (dollars: number) => Promise<string | null>; /** Raises today's limit. */ onRaise?: () => Promise<string | null> };
+  /** Rows only the Bots page can change, last under More settings. */
+  more?: ReactNode;
+  /** Opens More settings each time it changes to another number. */
+  askMore?: number;
   /** The path of its own page. */
   page?: string;
   /** Plain facts, for a bot that runs elsewhere. */

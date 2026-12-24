@@ -1,45 +1,27 @@
 /** One bot's settings beside its chat, from its card, the runner and its saved webhook: what the Bots page reads. */
 
 import { useQuery } from "convex/react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { runtimeLabel } from "@context/shared/src/botPresence.cjs";
 import { botHealth, cardPresence } from "../../files/folderPage/areas/botHealth";
 import { botsOf } from "../../files/folderPage/areas/bots";
 import { environmentFolderOf, environmentsIn } from "../../files/folderPage/areas/environments";
-import { harnessWords, runOfCard } from "../../files/folderPage/areas/runSetup";
+import { runOfCard } from "../../files/folderPage/areas/runSetup";
 import { botsFolder, legacyBotsFolder } from "../../files/folderPage/areas/seat";
+import { helpersOf } from "../../files/folderPage/areas/botHelpers";
+import { useBotHelperNotes } from "../../files/folderPage/areas/useBotHelperNotes";
+import { useNotesIn } from "../../files/folderPage/areas/useNotesIn";
 import { useBotRun } from "../../files/folderPage/areas/useBotRun";
 import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../../files/folderPage/useFolderPage";
-import { readFolder } from "../../files/folderPage/pageCache";
 import { areasFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import type { FolderListSource, ListNote } from "../../files/listBlock/model";
 import type { MailParty } from "../data/types";
 import type { BotView } from "../ports";
-import { POSITIONS, botFiles, botOf, statusOf } from "./botFiles";
+import { OUTSIDE_HINT, POSITIONS, botFiles, botOf, outsideFacts, statusOf } from "./botFiles";
 
 const NONE: readonly ListNote[] = [];
-
-/** The notes under each of `folders`, read again when the source says they changed. Null until the first read. */
-function useNotesIn(source: FolderListSource | undefined, folders: readonly string[]): readonly ListNote[] | null {
-  const [notes, setNotes] = useState<readonly ListNote[] | null>(null);
-  const [round, setRound] = useState(0);
-  const key = folders.join("\n");
-  useEffect(() => source?.subscribe?.(() => setRound((n) => n + 1)), [source]);
-  useEffect(() => {
-    if (source === undefined || key === "") return;
-    let live = true;
-    void Promise.all(key.split("\n").map((folder) => readFolder(source, folder, round > 0).then((read) => read.notes, () => NONE))).then((reads) => {
-      if (live) setNotes([...new Map(reads.flat().map((note) => [note.path, note])).values()]);
-    });
-    return () => {
-      live = false;
-    };
-  }, [source, key, round]);
-  return notes;
-}
 
 export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party: MailParty | null; workspaceId: string; me: string | undefined; source: FolderListSource | undefined; canEdit: boolean }): BotView | null | undefined {
   const root = areasFolderNow();
@@ -48,6 +30,8 @@ export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party:
   const bot = party === null ? null : botOf(party, bots);
   // A folder page reads two levels, so a bot's own folder is asked for by name to find its memory.
   const own = useNotesIn(bot === null ? undefined : source, bot === null ? [] : [bot.card.path.slice(0, bot.card.path.lastIndexOf("/"))]);
+  // Its helpers are a folder further down.
+  const deep = useBotHelperNotes(bot === null ? undefined : source, bot?.card.path, NONE);
   const io = useBotRunIO(workspaceId);
   const runner = useBotRun(bot === null ? undefined : io, bot?.slug ?? "");
   const hooks = useQuery(api.functions.botHooks.botHookList, bot === null ? "skip" : { workspaceId: workspaceId as Id<"workspaces"> });
@@ -74,17 +58,14 @@ export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party:
     status: statusOf(managed ? (live?.run ?? null) : null, managed ? null : health, paused),
     paused,
     files: botFiles(party, bot, notes),
+    helpers: helpersOf(bot, deep),
     facts: [],
     page: bot.card.path.slice(0, bot.card.path.lastIndexOf("/")),
     ...(mine ? { onPause: () => write([["paused", paused ? null : "true"]]) } : {}),
   };
   if (!managed || live === null || io === undefined) {
-    view.facts = [
-      { label: "Runs on", value: managed ? harnessWords(run) : `${harnessWords(run)}, outside Context` },
-      ...(managed ? [] : [{ label: "Gets mail by", value: runtimeLabel(row !== null ? "webhook" : (bot.card.runtime ?? "loop")) }]),
-      ...(bot.whose === "" ? [] : [{ label: "Belongs to", value: bot.whose }]),
-    ];
-    return managed ? view : { ...view, hint: "Its model and limits are set where it runs." };
+    view.facts = outsideFacts(bot, run, row !== null);
+    return managed ? view : { ...view, hint: OUTSIDE_HINT };
   }
   if (mine && live.manual === true && live.run.state !== "paused" && live.run.state !== "off") {
     view.onWake = async () => {
@@ -98,6 +79,7 @@ export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party:
     now: live.run,
     editable: mine,
     onLimit: (dollars) => write([["daily_limit", String(dollars)]]),
+    onRaise: runner.raise,
   };
   return view;
 }

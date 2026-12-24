@@ -183,7 +183,7 @@ describe("on a desktop", () => {
     await key(document, "Escape");
     expect(find("agent-mail-file")).toBeNull();
     expect(find("agent-mail-details")).not.toBeNull();
-    await press("agent-mail-pause");
+    await press("bot-panel-pause");
     expect(find("agent-mail-details")!.textContent).toContain("Paused");
     expect(find("agent-mail-topics")!.textContent).toContain("Marlow is paused. It reads this when you resume it.");
   });
