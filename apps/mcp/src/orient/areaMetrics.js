@@ -73,7 +73,8 @@ async function textOf(object) {
 /**
  * A sheet's rows as this connection reads them, or null (missing and unseen alike). `cache` (`data/sheetCache.js`)
  * keeps a parsed sheet by its stored etag; it is asked only after this connection's own `canSee` passed, never instead.
- * One made for a single ask (`live/metricsRoute.js`) also answers `held`, a sheet that ask has already read.
+ * One made for a single ask (`live/metricsRoute.js`) also answers `held`, a sheet that ask has already read, and
+ * `once`, which hands two metrics that want a sheet at the same time one read of it.
  */
 async function sheetAt(store, scope, rules, overrides, path, groups, cache, columns) {
   if (!canSee(path, scope, rules, overrides, groups)) return null;
@@ -84,23 +85,31 @@ async function sheetAt(store, scope, rules, overrides, path, groups, cache, colu
     }
     const already = cache.held?.(path);
     if (already !== undefined) return already;
-    const head = typeof store.head === "function" ? await store.head(path).catch(() => null) : null;
-    const etag = typeof head?.etag === "string" && head.etag !== "" ? head.etag : null;
-    const kept = etag === null ? undefined : cache.get(path, etag);
-    if (kept !== undefined) return kept;
-    const object = await getWithLegacyFallback(store, path);
-    if (!object) {
-      cache.missing?.(path);
-      return null;
-    }
-    const text = await textOf(object);
-    const sheet = sheetOf(text, columns);
-    const stored = typeof object.etag === "string" && object.etag !== "" ? object.etag : etag;
-    if (stored !== null) cache.set(path, stored, sheet, text.length);
-    return sheet;
+    const read = () => readThrough(store, path, cache, columns);
+    return await (cache.once ? cache.once(path, read) : read());
   } catch {
     return null;
   }
+}
+
+/** A sheet from `cache` while its stored etag stands, else read and kept there. */
+async function readThrough(store, path, cache, columns) {
+  // With no version kept there is nothing the stored etag could match, so it isn't asked for.
+  const looked = typeof store.head === "function" && cache.has?.(path) !== false;
+  const head = looked ? await store.head(path).catch(() => null) : null;
+  const etag = typeof head?.etag === "string" && head.etag !== "" ? head.etag : null;
+  const kept = etag === null ? undefined : cache.get(path, etag);
+  if (kept !== undefined) return kept;
+  const object = await getWithLegacyFallback(store, path);
+  if (!object) {
+    cache.missing?.(path);
+    return null;
+  }
+  const text = await textOf(object);
+  const sheet = sheetOf(text, columns);
+  const stored = typeof object.etag === "string" && object.etag !== "" ? object.etag : etag;
+  if (stored !== null) cache.set(path, stored, sheet, text.length);
+  return sheet;
 }
 
 /** The sheets a formula reads, `[{source, dataset}]`, at most `MAX_SHEETS`. */

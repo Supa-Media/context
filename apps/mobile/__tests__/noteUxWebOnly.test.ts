@@ -131,10 +131,12 @@ test("with neither flag they are off in both", () => {
   expect(openNote("ios", [])).toEqual(ALL_OFF);
 });
 
-test("neither flag is on for anyone by default, staff included", () => {
-  for (const id of [NOTE_UX_FLAG, NOTE_UX_WEB_FLAG]) {
-    expect(FLAGS[id]).toBeDefined();
-    expect(FLAGS[id]?.defaultOn ?? false).toBe(false);
-    expect(FLAGS[id]?.staff ?? false).toBe(false);
-  }
+test("with the defaults in code, the web has them and the iPhone app does not", () => {
+  const byDefault = Object.keys(FLAGS).filter((id) => FLAGS[id]?.defaultOn === true || FLAGS[id]?.staff === true);
+  expect(FLAGS[NOTE_UX_FLAG]).toBeDefined();
+  expect(byDefault).toContain(NOTE_UX_WEB_FLAG);
+  expect(byDefault).not.toContain(NOTE_UX_FLAG);
+  expect(openNote("web", byDefault)).toEqual(ALL_ON);
+  unmount?.();
+  expect(openNote("ios", byDefault)).toEqual(ALL_OFF);
 });

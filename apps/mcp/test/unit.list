@@ -311,6 +311,7 @@ test/shareReads.test.mjs
 test/shareTokensInObjects.test.mjs
 test/accessWrite.test.mjs
 test/noteVisibilityOp.test.mjs
+test/tierWrite.test.mjs
 test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
@@ -387,6 +388,7 @@ test/objectProjectIds.test.mjs
 test/projectIndex.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
+test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
 test/lifecycleOnCreate.test.mjs

@@ -27,8 +27,8 @@ export function createPrivacyMethods({ post }) {
         /**
          * One row's base, from the version the gateway holds. Answers the control plane's own answer
          * (`{ok, version}` or `{ok: false, code}`) rather than throwing, so the caller can map CONFLICT and FORBIDDEN
-         * to its own errors. A tier names no `grantees`, so the owner's list is kept: a list is sent only when the caller
-         * gives one (`[]` clears it). Sending `[]` for a tier would wipe the people the owner named.
+         * to its own errors. A base names no `grantees`, so the people the owner named are kept: a list is sent only when the
+         * caller gives one (`[]` clears it). Sending `[]` for a tier would wipe them.
          */
         async setAccess(change) {
           const body = { path: change.path, base: change.base };
@@ -36,6 +36,8 @@ export function createPrivacyMethods({ post }) {
           if (typeof change.expectedVersion === "number") body.expectedVersion = change.expectedVersion;
           // The fingerprint of the row the caller read: when sent, the row alone is judged (`accessRowFingerprint.cjs`).
           if (typeof change.expectedRow === "string") body.expectedRow = change.expectedRow;
+          // The whole tier asked for, which decides the list too (`accessWrite.js` `tierChange`).
+          if (typeof change.tier === "string") body.tier = change.tier;
           // Said only for a folder: a path with no row takes its pending access as the row it is for (`pendingAccess.ts`).
           if (change.kind === "folder") body.kind = "folder";
           return await post("/gateway/privacy", { ...credential, expectedWorkspaceId, op: "setAccess", ...body }, { timeoutMs: CONTROL_PLANE_WRITE_TIMEOUT_MS });
