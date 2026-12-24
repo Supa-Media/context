@@ -11,14 +11,15 @@
  * records visits by hand and could not see it; this mounts pages as the app does.
  *
  * SABOTAGE: resetting in `usePhoneHistory`'s own mount or cleanup fails the
- * first two tests; dropping `usePhoneHistoryEnd` fails the last.
+ * first two tests; dropping `usePhoneHistoryEnd` fails "the console going";
+ * `movePage` doing nothing fails the three about a move.
  */
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "@jest/globals";
 import { phoneBackLevels } from "../features/console/home/phoneBack";
-import { previousPage, resetPhoneHistory, usePhoneHistory, usePhoneHistoryEnd } from "../features/console/home/phoneHistory";
+import { movePage, previousPage, resetPhoneHistory, usePhoneHistory, usePhoneHistoryEnd } from "../features/console/home/phoneHistory";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,4 +73,42 @@ test("the console going forgets every page", () => {
   expect(previousPage()).toBeNull();
   go("people.md");
   expect(previousPage()).toBeNull();
+});
+
+test("a renamed note leaves its old name nowhere to go back to", () => {
+  go("");
+  go("untitled.md");
+  movePage("untitled.md", "psalm-23.md", "w1");
+  go("psalm-23.md");
+  expect(back("psalm-23.md")).toBe("Notes");
+  // And from a page opened after it.
+  go("people.md");
+  movePage("psalm-23.md", "psalm-24.md", "w1");
+  expect(previousPage()).toBe("psalm-24.md");
+});
+
+test("a note shown at its new path before the move lands is one page, not two", () => {
+  go("");
+  go("untitled.md");
+  go("psalm-23.md");
+  movePage("untitled.md", "psalm-23.md", "w1");
+  expect(back("psalm-23.md")).toBe("Notes");
+});
+
+test("a moved folder takes the pages inside it along, and only those", () => {
+  go("reading");
+  go("reading/romans-8.md");
+  go("reading-list.md");
+  go("people.md");
+  movePage("reading", "archive/reading", "w1");
+  expect(previousPage()).toBe("reading-list.md");
+  go("reading-list.md");
+  expect(previousPage()).toBe("archive/reading/romans-8.md");
+});
+
+test("a move that lands after switching workspace renames nothing here", () => {
+  go("people.md");
+  go("work.md");
+  movePage("people.md", "friends.md", "w2");
+  expect(previousPage()).toBe("people.md");
 });

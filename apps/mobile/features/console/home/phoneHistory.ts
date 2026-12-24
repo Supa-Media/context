@@ -67,6 +67,27 @@ export function leavePage(toNotes: boolean): void {
   else replacing = pages.length > 0;
 }
 
+/**
+ * A note or folder moved: every page at its old path is now at its new one.
+ * The history outlives each page, so a path left behind put the old name on ‹,
+ * and pressing it asked for a page that no longer exists and stayed where it
+ * was. `workspace` is whose file moved, where the caller knows: a move that
+ * lands after switching must not rename a page of the workspace switched to.
+ */
+export function movePage(from: string, to: string, workspace?: string | null): void {
+  if (workspace !== undefined && workspace !== scope) return;
+  const within = `${from}/`;
+  const next: string[] = [];
+  for (const page of pages) {
+    const at = page === from ? to : page.startsWith(within) ? to + page.slice(from.length) : page;
+    // The new path may already have been shown on top of the old one: one page, not two.
+    if (next[next.length - 1] !== at) next.push(at);
+  }
+  if (next.length === pages.length && next.every((page, index) => page === pages[index])) return;
+  pages = next;
+  notify();
+}
+
 /** Forget every page: a new console, or a test. */
 export function resetPhoneHistory(): void {
   pages = [];
