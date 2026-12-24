@@ -38,149 +38,18 @@ import { isServerRefusal } from "../browser/errors";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { FileEntry } from "../types";
 import type { PanelBody } from "./panel/usePanelBody";
-import { forgetPageCopies } from "../../../offline/pageCopies";
-import { forgetAllIndexed, forgetIndexedSource, restoreIndexed } from "./projects/indexedLifecycles";
-import { forgetTabKey, forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
-import { baseOf } from "./sourceBase";
+import { restoreIndexed } from "./projects/indexedLifecycles";
+import { forgetCopiesOf, forgetEmptied, orForget } from "./pageCacheForget";
+import { ancestorsOf, cacheOf, changed, keep, keepForTab, pageCacheGeneration, peek, savedMark, withoutText, type FolderRead, type SourceCache } from "./pageCacheStore";
 
-export interface FolderRead {
-  readonly notes: readonly ListNote[];
-  readonly complete: boolean;
-  readonly missing?: readonly string[];
-}
+export { forgetSourcePages } from "./pageCacheForget";
+export { ancestorsOf, forgetPageCache, pageCacheGeneration, pageCacheVersion, subscribePageCache, tabKeyOfBody, withoutText, type FolderRead } from "./pageCacheStore";
 
-interface SourceCache {
-  readonly front: Map<string, readonly ListNote[]>;
-  readonly folders: Map<string, FolderRead>;
-  readonly bodies: Map<string, PanelBody>;
-  /** When each body was last kept, on `bodyTick`'s clock: a row tells from it whether a bulk read refreshed its sheet. */
-  readonly bodyAt: Map<string, number>;
-  readonly reading: Map<string, Promise<unknown>>;
-  /** What came from a saved copy and no server read has replaced yet, by `savedMark`: drawn, never written over. */
-  readonly saved: Set<string>;
-  /** Words a read could not finish for, kept as missing: a saved copy that arrives after the failure still draws. */
-  readonly unread: Set<string>;
-  /** The projects kept outside the Projects folder, as last read (`projects/useOutsideProjects.ts`). */
-  outside?: readonly ListNote[];
-  /** Each opened folder's rows as its listing had them, for a page whose listing has not landed (`savedPage.ts`). */
-  readonly rows: Map<string, readonly FileEntry[]>;
-}
-
-const savedMark = (kind: "front" | "folder" | "body", at: string) => `${kind}\u0000${at}`;
-
-/** Folders and bodies kept per source, at most: a phone walks a few hundred folders at most in a session. */
-const MAX_KEPT = 400;
-
-let caches = new WeakMap<FolderListSource, SourceCache>();
-/** Bumped by `forgetPageCache`: a read that started before it files nothing. */
-let generation = 0;
 /** Bumped by every body kept (`rememberBody`, `touchBody`). */
 let bodyTick = 0;
-const listeners = new Set<() => void>();
-let version = 0;
-
-/** Folders and front notes kept for the tab across a reload (`pageCacheTab.ts`): a few pages, not every one. */
-const TAB_FOLDERS = 12;
-const TAB_FRONTS = 200;
-
-function cacheOf(from: FolderListSource): SourceCache {
-  const source = baseOf(from);
-  let cache = caches.get(source);
-  if (cache === undefined) {
-    cache = { front: new Map(), folders: new Map(), bodies: new Map(), bodyAt: new Map(), reading: new Map(), saved: new Set(), unread: new Set(), rows: new Map() };
-    caches.set(source, cache);
-    if (source.readBody !== undefined && source.tabKey !== undefined) tabKeys.set(source.readBody, source.tabKey);
-    // A reload draws what this tab last read, and reads again behind it.
-    if (source.tabKey !== undefined) {
-      for (const [folder, read] of keptSection<[string, FolderRead][]>(source.tabKey, "folders") ?? []) {
-        cache.folders.set(folder, read);
-        cache.saved.add(savedMark("folder", folder));
-      }
-      for (const [folder, notes] of keptSection<[string, ListNote[]][]>(source.tabKey, "fronts") ?? []) {
-        cache.front.set(folder, notes);
-        cache.saved.add(savedMark("front", folder));
-      }
-    }
-  }
-  return cache;
-}
-
-/** Which kept tab copy a source's `readBody` belongs to: the Areas page keeps its readings there (`areas/useReadings.ts`). */
-const tabKeys = new WeakMap<NonNullable<FolderListSource["readBody"]>, string>();
-
-export function tabKeyOfBody(readBody: FolderListSource["readBody"]): string | undefined {
-  return readBody === undefined ? undefined : tabKeys.get(readBody);
-}
-
-/** The cache for `source`, made only where there is something kept to draw. */
-function peek(source: FolderListSource): SourceCache | undefined {
-  return caches.get(baseOf(source)) ?? (source.tabKey === undefined ? undefined : cacheOf(source));
-}
-
-/** A note's whole text is never kept for the tab: only what a page draws. */
-export const withoutText = (notes: readonly ListNote[]): ListNote[] =>
-  notes.map((note) => {
-    if (note.text === undefined) return note;
-    const { text: _text, ...rest } = note;
-    return rest;
-  });
-
-function keepForTab(source: FolderListSource, cache: SourceCache): void {
-  if (source.tabKey === undefined) return;
-  keepSection(
-    source.tabKey,
-    "folders",
-    [...cache.folders].slice(-TAB_FOLDERS).map(([folder, read]) => [folder, { ...read, notes: withoutText(read.notes) }]),
-  );
-  keepSection(
-    source.tabKey,
-    "fronts",
-    [...cache.front].slice(-TAB_FRONTS).map(([folder, notes]) => [folder, withoutText(notes)]),
-  );
-}
-
-function changed(): void {
-  version += 1;
-  for (const listener of [...listeners]) listener();
-}
 
 /** Something a page draws from landed beside this cache (`projects/indexedLifecycles.ts`): its readers draw again. */
 export const rememberedElsewhere = changed;
-
-function keep<V>(map: Map<string, V>, key: string, value: V): void {
-  map.delete(key);
-  map.set(key, value);
-  if (map.size > MAX_KEPT) map.delete(map.keys().next().value as string);
-}
-
-/**
- * Forget everything: beside every clear of this device's copy (signing out,
- * leaving a workspace), so nothing read under one session is drawn in the next.
- */
-export function forgetPageCache(): void {
-  caches = new WeakMap();
-  forgetAllIndexed();
-  forgetTabPages();
-  generation += 1;
-  changed();
-}
-
-/** Heard whenever anything lands here; `pageCacheVersion` says which landing a render saw. */
-export function subscribePageCache(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function pageCacheVersion(): number {
-  return version;
-}
-
-/** Which page's cache is live: bumped by `forgetPageCache`, so a cache kept beside this one (`areas/useReadings`) forgets with it. */
-export function pageCacheGeneration(): number {
-  return generation;
-}
 
 export function cachedFront(source: FolderListSource | undefined, folder: string): readonly ListNote[] | undefined {
   if (source === undefined) return undefined;
@@ -371,50 +240,6 @@ export function restoreParts(source: FolderListSource, folder: string, parts: Pa
   return drawn;
 }
 
-/**
- * The server refused this reader: nothing read before the refusal is drawn from here again. The whole source rather
- * than the one folder, since a read of a folder above it holds the same notes.
- */
-export function forgetSourcePages(source: FolderListSource): void {
-  const cache = cacheOf(source);
-  cache.front.clear();
-  cache.folders.clear();
-  cache.bodies.clear();
-  cache.bodyAt.clear();
-  cache.saved.clear();
-  cache.rows.clear();
-  cache.unread.clear();
-  delete cache.outside;
-  forgetIndexedSource(source);
-  if (source.tabKey !== undefined) forgetTabKey(source.tabKey);
-  changed();
-}
-
-/** The browser's copies of every page of `source`'s workspace (`<clearance>:<workspaceId>`) go, at every clearance. */
-function forgetCopiesOf(source: FolderListSource): void {
-  const at = source.tabKey?.indexOf(":") ?? -1;
-  if (source.tabKey === undefined || at < 1) return;
-  const workspaceId = source.tabKey.slice(at + 1);
-  void forgetPageCopies((each) => each === workspaceId).catch(() => {});
-}
-
-/**
- * `run`, and where the server refuses the reader, every page kept for the workspace goes, here and in the browser.
- * Here in the read itself, so it holds whoever asked and whether or not they still wait: a page left before its
- * refusal landed kept its copy, and the next open drew the refused words (check of #1463, 2026-12-24).
- */
-async function orForget<T>(source: FolderListSource, run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    if (isServerRefusal(error)) {
-      forgetSourcePages(source);
-      forgetCopiesOf(source);
-    }
-    throw error;
-  }
-}
-
 /** The body clock now: a body kept after this moment has a `bodyKeptAt` above it. */
 export function bodyClock(): number {
   return bodyTick;
@@ -467,19 +292,6 @@ function once<T>(source: FolderListSource, key: string, run: () => Promise<T>, f
   return started;
 }
 
-/** Every folder above `folder`, nearest first, and the workspace root last. */
-export function ancestorsOf(folder: string): string[] {
-  if (folder === "") return [];
-  const out: string[] = [];
-  let at = folder;
-  while (at.includes("/")) {
-    at = at.slice(0, at.lastIndexOf("/"));
-    out.push(at);
-  }
-  out.push("");
-  return out;
-}
-
 /**
  * How deep a folder page reads (Dev2, 2026-12-16: "loading a page shouldn't need to load any more data than is in that
  * folder"): its own notes, its subfolders' notes (a row's progress counts them), and their subfolders' front notes.
@@ -495,7 +307,7 @@ export const PAGE_DEPTH = 2;
  */
 export function readFolder(source: FolderListSource, folder: string, fresh = false): Promise<FolderRead> {
   return once(source, `folder\u0000${folder}`, () => orForget(source, async () => {
-    const started = generation;
+    const started = pageCacheGeneration();
     const folders = ancestorsOf(folder);
     const above: Promise<readonly (readonly ListNote[])[]> =
       source.loadFront !== undefined
@@ -511,10 +323,11 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
       complete: result.complete,
       ...(result.missing === undefined ? {} : { missing: result.missing }),
     };
+    if (folder !== "" && result.complete && !read.notes.some((note) => note.path.startsWith(`${folder}/`))) forgetEmptied(source, folder);
     // A saved page that held everything is replaced by the whole folder only, never by part of it or by "not yet".
     const kept = folderIsSaved(source, folder) ? cachedFolder(source, folder) : undefined;
     const lesser = kept !== undefined && holdsFolder(kept, folder) && !holdsFolder(read, folder);
-    if (started === generation && !lesser) {
+    if (started === pageCacheGeneration() && !lesser) {
       rememberFolder(source, folder, read);
       if (result.sheets !== undefined) rememberLifecycles(source, folder, result.notes, result.sheets, result.complete);
       rememberAboutWords(source, result.notes);
@@ -609,9 +422,9 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
   const wanted = [...new Set(folders.filter((folder) => folder !== ""))];
   if (loadFront === undefined || wanted.length === 0) return Promise.resolve();
   return once(source, `front\u0000${wanted.join("\u0000")}`, () => orForget(source, async () => {
-    const started = generation;
+    const started = pageCacheGeneration();
     const notes = await loadFront(wanted);
-    if (started !== generation) return;
+    if (started !== pageCacheGeneration()) return;
     const byFolder = new Map<string, ListNote[]>(wanted.map((folder) => [folder, []]));
     for (const note of notes) byFolder.get(parentOf(note.path))?.push(note);
     const cache = cacheOf(source);
@@ -652,9 +465,9 @@ export function readAbout(source: FolderListSource, path: string, fresh = false)
   // Words from a saved copy are drawn while they are read again, never taken as the answer.
   if (kept !== undefined && !fresh && !bodyIsSaved(source, path)) return Promise.resolve(kept);
   return once(source, `body\u0000${path}`, async () => {
-    const started = generation;
+    const started = pageCacheGeneration();
     // A read that could not finish answers nothing (`readBody` null): a saved copy's words stay, still marked saved.
-    const unanswered = () => (started === generation && bodyIsSaved(source, path) ? cachedBody(source, path) : undefined);
+    const unanswered = () => (started === pageCacheGeneration() && bodyIsSaved(source, path) ? cachedBody(source, path) : undefined);
     let stands: PanelBody | undefined;
     let unread = false;
     const body = await readBody(path)
@@ -672,7 +485,7 @@ export function readAbout(source: FolderListSource, path: string, fresh = false)
         if (!unread && (held === "text" || held === "locked")) forgetCopiesOf(source);
         return (unread ? (stands = unanswered()) : undefined) ?? { kind: "missing" };
       });
-    if (started === generation && stands === undefined) {
+    if (started === pageCacheGeneration() && stands === undefined) {
       rememberBody(source, path, body);
       if (unread) cacheOf(source).unread.add(path);
     }

@@ -32,9 +32,9 @@ export interface PageCopyKey {
 }
 
 let queue: Promise<unknown> = Promise.resolve();
-/** Every forget asked for, in order: a read or a save asked for before one that covers its workspace is dropped. */
-const forgets: ((workspaceId: string) => boolean)[] = [];
-const forgotSince = (asked: number, workspaceId: string) => forgets.slice(asked).some((leaves) => leaves(workspaceId));
+/** Every forget asked for, in order: a read or a save asked for before one that covers its page is dropped. */
+const forgets: ((workspaceId: string, folder: string) => boolean)[] = [];
+const forgotSince = (asked: number, key: PageCopyKey) => forgets.slice(asked).some((leaves) => leaves(key.workspaceId, key.folder));
 
 function inTurn<T>(run: () => Promise<T>): Promise<T> {
   const next = queue.then(run, run);
@@ -44,14 +44,16 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
 
 const nameOf = (key: PageCopyKey) => `${PREFIX}${JSON.stringify([key.workspaceId, key.scope, key.folder])}`;
 
-function workspaceOf(name: string): string | null {
+/** The workspace and folder in a page's name: null for anything else kept here, both empty where it can't be read. */
+function pageOf(name: string): { workspace: string; folder: string } | null {
   if (!name.startsWith(PREFIX)) return null;
   try {
     const parts: unknown = JSON.parse(name.slice(PREFIX.length));
-    return Array.isArray(parts) && typeof parts[0] === "string" ? parts[0] : "";
+    if (Array.isArray(parts) && typeof parts[0] === "string") return { workspace: parts[0], folder: String(parts[2] ?? "") };
   } catch {
-    return "";
+    // Named by nothing this file writes.
   }
+  return { workspace: "", folder: "" };
 }
 
 interface Kept {
@@ -76,7 +78,7 @@ export async function getPageCopy<T>(key: PageCopyKey, now = Date.now(), open = 
     const store = await open();
     if (store === null) return null;
     const kept = parse(await store.get(nameOf(key)));
-    if (forgotSince(asked, key.workspaceId) || kept === null || now - kept.at > MAX_AGE_MS) return null;
+    if (forgotSince(asked, key) || kept === null || now - kept.at > MAX_AGE_MS) return null;
     return kept.page as T;
   }).catch(() => null);
 }
@@ -106,7 +108,7 @@ export async function putPageCopy(
   const asked = forgets.length;
   await inTurn(async () => {
     const [store, under] = await Promise.all([open(), session]);
-    if (store === null || under === null || epoch !== currentEpoch() || forgotSince(asked, key.workspaceId)) return;
+    if (store === null || under === null || epoch !== currentEpoch() || forgotSince(asked, key)) return;
     const text = JSON.stringify({ at: now, page });
     if (text.length > MAX_PAGE_BYTES) return store.remove(nameOf(key));
     if (await store.setWhile(nameOf(key), text, SESSION, under.mark)) await bound(store, now);
@@ -138,7 +140,7 @@ export function forgetPageCopies(only?: (workspaceId: string) => boolean, open =
     const store = await open();
     if (store === null) return 0;
     const mine = async () => (await store.keys()).filter((name) => {
-      const workspace = workspaceOf(name);
+      const workspace = pageOf(name)?.workspace ?? null;
       return workspace !== null && (workspace === "" || leaves(workspace));
     });
     // First, so another tab's save is either already here to be removed or refused.
@@ -147,5 +149,27 @@ export function forgetPageCopies(only?: (workspaceId: string) => boolean, open =
     const left = (await mine()).length;
     if (!ended) throw new Error("page_copies_session_not_ended");
     return left;
+  });
+}
+
+/**
+ * Forget every copy that holds something of `folder`, which the server now says holds nothing: its own page, those of
+ * the folders inside it, and any other of the workspace (a page above it) whose words name a path in it. At every
+ * clearance, as a refusal does.
+ */
+export function forgetFolderCopies(workspaceId: string, folder: string, open = openPageCopyStore): Promise<void> {
+  const inside = (at: string) => at === folder || at.startsWith(`${folder}/`);
+  // One on its way when this was asked is dropped unread, so a page above the folder counts whatever it holds.
+  forgets.push((workspace, at) => workspace === workspaceId && (inside(at) || folder.startsWith(`${at}/`)));
+  // As the copy's JSON writes a path in the folder: the opening quote, so no other folder's name can end this way.
+  const named = JSON.stringify(`${folder}/`).slice(0, -1);
+  return inTurn(async () => {
+    const store = await open();
+    if (store === null) return;
+    for (const name of await store.keys()) {
+      const page = pageOf(name);
+      if (page?.workspace !== workspaceId) continue;
+      if (inside(page.folder) || (await store.get(name))?.includes(named) === true) await store.remove(name);
+    }
   });
 }

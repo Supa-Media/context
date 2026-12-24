@@ -5,7 +5,7 @@
  * mark with a server read, and `useSavedPage` here turns the mark into a page with nothing on it that writes.
  *
  * Only a page somebody opened is kept, never one read ahead. A refusal drops every page of the workspace
- * (`pageCache.ts` `orForget`).
+ * (`pageCacheForget.ts` `orForget`).
  */
 
 import { useEffect, useState } from "react";

@@ -17,9 +17,13 @@ with no staff-only step. `app.browser-copy` is now on by default for notes and p
 - **Labeled**: the first failed read says "Cached copy. Read-only until it refreshes." with Try again. Nothing marks the
   copy before that, as with a note.
 - **A refusal drops every page kept for the workspace**, since a page above the refused folder holds the same notes.
-  The drop is in the read itself (`pageCache.ts` `orForget`), so it holds when the reader has already left the page: the
+  The drop is in the read itself (`pageCacheForget.ts` `orForget`), so it holds when the reader has already left the page: the
   first version did it in the page, and a refusal landing after somebody moved on left the copy to be drawn again.
   Sign-out, leaving a workspace and a membership that ended clear them too, verified by re-listing (`forget.ts`).
+- **A whole answer with no notes in it is treated the same for that folder** (`pageCacheForget.ts` `forgetEmptied`): it is
+  what a member is told of a folder made owners-only, never a refusal. Every copy naming something in the folder goes, a
+  page above it included. A folder somebody emptied looks the same and loses its copies too, which costs one slower
+  open. An answer that is not whole clears nothing.
 - **Sign-out holds for every tab.** The epoch that drops late writes is one tab's memory, and a second tab saves a page
   about two seconds after opening it. So the store carries a mark (`pageCopies.ts` `SESSION`, a random word) that a
   sign-out replaces before it removes anything, and a save is written only while the mark is the one its page was

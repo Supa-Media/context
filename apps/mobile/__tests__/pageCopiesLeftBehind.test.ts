@@ -2,6 +2,7 @@
  * Copies of opened pages that outlived what should have cleared them (independent check of #1463, 2026-12-24):
  *
  * - a refusal that lands after the reader left the page, or on a read no page is waiting for;
+ * - a folder made owners-only, which the server answers with no notes rather than a refusal;
  * - a save made in another tab after a sign-out in this one.
  *
  * Two tabs are two copies of the app's modules over one store, as in a browser: nothing in memory is shared.
@@ -129,6 +130,78 @@ describe("a refusal nobody is on the page for", () => {
     await at.cache.readFolder(source, FOLDER).catch(() => {});
     await later(0);
     expect((await pages()).length).toBe(2);
+  });
+});
+
+describe("a folder the server now answers with nothing", () => {
+  // No about.md: nothing else on the page is refused, so the empty answer is all that says it.
+  const PLAN = `${FOLDER}/plan.md`;
+  const OTHER = "projects/other/notes.md";
+  const note = (path: string) => ({ path, properties: { title: `Title of ${path}` }, updatedAt: 1 });
+  const NOTHING: ListSource = { notes: [], complete: true };
+  const row = { path: PLAN, name: "plan.md", kind: "file" } as unknown as Parameters<ReturnType<typeof tab>["cache"]["rememberRows"]>[2][number];
+  const held = async () => (await Promise.all((await mockStore!.keys()).map((name) => mockStore!.get(name)))).join("\n");
+
+  /** The folder, the page above it, one inside it and an unrelated one, all opened and kept; then a reload. */
+  const kept = async () => {
+    const at = tab();
+    const answers: Record<string, ListSource> = {
+      [FOLDER]: { notes: [note(PLAN), note(`${FOLDER}/art/logo.md`)], complete: true },
+      [`${FOLDER}/art`]: { notes: [note(`${FOLDER}/art/logo.md`)], complete: true },
+      projects: { notes: [note(PLAN), note(OTHER)], complete: true },
+      "projects/other": { notes: [note(OTHER)], complete: true },
+    };
+    const source = sourceOf({ load: async (folder, subfolders) => (subfolders ? answers[folder] : undefined) ?? NOTHING });
+    at.cache.rememberRows(source, FOLDER, [row]);
+    for (const folder of Object.keys(answers)) await openIn(at, source, folder);
+    await later(5000);
+    expect((await pages()).length).toBe(4);
+    at.cache.forgetPageCache();
+    return at;
+  };
+
+  test("the page left before the answer: its copy goes, and every copy that holds its notes", async () => {
+    const at = await kept();
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const source = sourceOf({ load: () => answered.then(() => NOTHING) });
+    await at.saved.drawSavedPage(source, FOLDER);
+    expect(at.cache.cachedFolder(source, FOLDER)?.notes.length).toBe(2);
+    const reading = at.cache.readFolder(source, FOLDER);
+    await later(0);
+    answer();
+    await reading;
+    await later(5000);
+    expect(await pages()).toEqual(["projects/other"]);
+    expect(await held()).not.toContain("pulse-launch");
+    // A reload: a new tab's memory, the same browser.
+    const again = tab();
+    const next = sourceOf({ load: () => new Promise(() => {}) });
+    await again.saved.drawSavedPage(next, FOLDER);
+    expect(again.cache.cachedFolder(next, FOLDER)).toBeUndefined();
+    expect(again.cache.cachedRows(next, FOLDER)).toBeUndefined();
+  });
+
+  test("the page still open: what is kept again holds none of what it had", async () => {
+    const at = await kept();
+    const source = sourceOf({ load: async () => NOTHING });
+    await at.saved.drawSavedPage(source, "projects");
+    await openIn(at, source);
+    // The page above, drawn a moment ago, must not be handed the notes back either.
+    expect(at.cache.cachedFolder(source, "projects")?.notes.map((each) => each.path)).toEqual([OTHER]);
+    expect(at.cache.cachedRows(source, FOLDER)).toBeUndefined();
+    await later(5000);
+    expect((await pages()).sort()).toEqual(["projects/other", FOLDER].sort());
+    expect(await held()).not.toContain("plan.md");
+  });
+
+  test("an answer that is not whole, or a folder that only shares its name's start, clears nothing", async () => {
+    const at = await kept();
+    await at.cache.readFolder(sourceOf({ load: async () => ({ notes: [], complete: false }) }), FOLDER);
+    await at.cache.readFolder(sourceOf({ load: async () => null }), FOLDER);
+    await at.cache.readFolder(sourceOf({ load: async () => NOTHING }), "projects/pulse");
+    await later(0);
+    expect((await pages()).length).toBe(4);
   });
 });
 

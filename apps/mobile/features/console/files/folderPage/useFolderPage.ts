@@ -294,7 +294,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
           });
         })
         .catch((error: unknown) => {
-          // What was kept is already gone, whether or not this page is still open (`pageCache.ts` `orForget`).
+          // What was kept is already gone, whether or not this page is still open (`pageCacheForget.ts` `orForget`).
           if (!current) return;
           if (isServerRefusal(error)) {
             shown = undefined;
