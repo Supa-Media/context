@@ -27,6 +27,7 @@ import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import { carriedDraft } from "./carriedDraft";
 import { INSTANT_OPEN_MS } from "./timing";
+import { useFollowRename } from "./useFollowRename";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
 import { noteReaderHandoff } from "../noteReaderHandoff";
 import { retryUnfinishedRead } from "./retryRead";
@@ -72,8 +73,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
   const {
     autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
     reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setDidntOpen, setNotFound,
-    settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, renamingRef, unsentCreates,
-    saveLedger, selectedPathRef,
+    settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, unsentCreates,
+    saveLedger,
   } = deps;
 
   // A read that left before this device's own save landed shows that save (`saveLedger.ts`, bug 1).
@@ -636,72 +637,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     return true;
   }, [autosave]);
 
-  /**
-   * The open note, renamed: the editor goes on to its new name with what it is
-   * holding. Not `select`, which is a navigation — it flushes the autosave to
-   * the path the editor is on, which is the name the file just left, and opens
-   * the bucket's copy over whatever was typed while the rename was in flight.
-   * That was the rename "bugging out": the words typed after a title came back
-   * as a second note at the old name, and vanished from the one on screen.
-   */
-  const followRename = useCallback(
-    (from: string, to: string, prepare?: () => Promise<void>, onLeave?: (path: string, text: string) => Promise<void>): void => {
-      if (workspaceId === null || editorRef.current.path !== from) return;
-      const shown = editorRef.current;
-      /*
-        Somebody has gone to another note and it is still being read, so the
-        editor holds this one for a moment longer. It takes its new name and
-        nothing else: selecting it would bring them back, and a new `openRun`
-        would drop the note they asked for (SUPA-341).
-      */
-      const next = headedTo.current;
-      if (next !== null && next !== from && next !== to && selectedPathRef.current === next) {
-        editorRef.current = { ...shown, path: to };
-        dispatch({ type: "renamed", from, to });
-        if (shown.draft !== shown.baseline) void onLeave?.(to, shown.draft);
-        return;
-      }
-      const epoch = workspaceGenerationRef.current.epoch;
-      const mine = ++openRun.current;
-      // Identity follows the committed move immediately. Keep its content
-      // until the canonical destination read can carry/rebase the draft.
-      editorRef.current = { ...shown, path: to };
-      dispatch({ type: "renamed", from, to });
-      setSelectedPath(to);
-      const hold = { path: to, held: shown.draft !== shown.baseline ? shown.draft : null };
-      renamingRef.current = hold;
-      void (async () => {
-        try {
-          if (prepare !== undefined) await raceTimeout(prepare(), {
-            ms: 10_000,
-            schedule: (fn, ms) => setTimeout(fn, ms),
-            cancel: (handle) => clearTimeout(handle),
-          });
-          if (workspaceGenerationRef.current.epoch !== epoch || openRun.current !== mine) return;
-          const reading = openNote(to, from);
-          const readRun = openRun.current;
-          const reread = await raceTimeout(reading, {
-            ms: 10_000,
-            schedule: (fn, ms) => setTimeout(fn, ms),
-            cancel: (handle) => clearTimeout(handle),
-          });
-          if (reread.kind === "timeout" && workspaceGenerationRef.current.epoch === epoch && openRun.current === readRun) {
-            // The move is committed; a lost confirmation read must not hold
-            // all future typing or overwrite it if the old read answers later.
-            openRun.current += 1;
-            settleOpening(to);
-          }
-        } finally {
-          if (workspaceGenerationRef.current.epoch === epoch) {
-            if (renamingRef.current === hold) renamingRef.current = null;
-            if (editorRef.current.path === to && editorRef.current.status === "dirty") autosave.edited(to);
-            else if (editorRef.current.path !== to && hold.held !== null) void onLeave?.(to, hold.held);
-          }
-        }
-      })();
-    },
-    [openNote, workspaceId, workspaceGenerationRef, autosave],
-  );
+  const followRename = useFollowRename({ ...deps, openNote, headedTo });
 
   return { openNote, prefetch, prefetchShown, select, deselect, followRename, openMissing };
 }
