@@ -22,18 +22,39 @@ import { WorkspaceRowRefused } from "./rows.js";
 
 const SCHEMA = [`CREATE TABLE IF NOT EXISTS ws_forwarding (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, entries TEXT NOT NULL)`];
 
+/** The most readers' answers kept for one ledger and one set of rules; the oldest goes first. */
+export const READERS_KEPT = 32;
+
 const NOT_SERVED = Object.freeze({ served: false });
 
 /** The ledger half of a workspace object. `sql` is the object's SQLite. */
 export function workspaceForwarding(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
 
-  /** `{version, entries}` as held, or `null` before the first send. */
+  /** The ledger last parsed, beside the stored text it came from: a changed text is parsed again. */
+  let parsedLast = null;
+  /** Ledger, then parsed rules, then reader: what that reader is answered. A new ledger or new rules is a new key. */
+  const answered = new WeakMap();
+
+  /** `{version, entries}` as held, or `null` before the first send. The same object until the stored row changes. */
   function held() {
     const [row] = sql.exec("SELECT version, entries FROM ws_forwarding WHERE id = 1").toArray();
     if (row === undefined) return null;
-    // Checked again on the way out, as the file is: what is stored is data.
-    return { version: Number(row.version), entries: parseForwarding(String(row.entries)).entries };
+    const version = Number(row.version);
+    const text = String(row.entries);
+    if (parsedLast === null || parsedLast.ledger.version !== version || parsedLast.text !== text) {
+      // Checked again on the way out, as the file is: what is stored is data.
+      parsedLast = { text, ledger: { version, entries: parseForwarding(text).entries } };
+    }
+    return parsedLast.ledger;
+  }
+
+  /** The answers kept for one ledger under one set of rules. */
+  function keptFor(ledger, rules) {
+    if (!answered.has(ledger)) answered.set(ledger, new WeakMap());
+    const byRules = answered.get(ledger);
+    if (!byRules.has(rules)) byRules.set(rules, new Map());
+    return byRules.get(rules);
   }
 
   return {
@@ -64,15 +85,28 @@ export function workspaceForwarding(sql) {
      * path the reader may not see is left out, and one whose new path it may not see comes back `to: null` ("moved
      * somewhere you cannot see"). A folder entry is judged as the listing shows the folder (`folderSees`), a note's as
      * a read (`sees`). Not served before the first send, so the control plane answers then.
+     *
+     * Judging up to a thousand entries again on every ask was one of the busiest object's largest loads (SUPA-203), so
+     * an answer is kept by everything it is judged from (`judge`, `serve.js` `judgeFor`): the ledger, the parsed rules
+     * (one object until their stored text changes, `parsedRules.js`), and the reader's scope and names. With no
+     * `judge` nothing is kept.
      */
-    answer(_fields, sees, folderSees) {
+    answer(_fields, sees, folderSees, judge = null) {
       const ledger = held();
       if (ledger === null) return NOT_SERVED;
+      const kept = judge?.parsed && judge.clearance ? keptFor(ledger, judge.parsed) : null;
+      const reader = kept === null ? "" : JSON.stringify([judge.clearance.scope, ...[...judge.clearance.names].sort()]);
+      const before = kept?.get(reader);
+      if (before !== undefined) return { served: true, forwarding: before };
       const seen = (path, kind) => (kind === "folder" ? folderSees(path) : sees(path));
       const forwarding = [];
       for (const entry of ledger.entries) {
         if (!seen(entry.from, entry.kind)) continue;
         forwarding.push({ ...entry, to: seen(entry.to, entry.kind) ? entry.to : null });
+      }
+      if (kept !== null) {
+        if (kept.size >= READERS_KEPT) kept.delete(kept.keys().next().value);
+        kept.set(reader, forwarding);
       }
       return { served: true, forwarding };
     },

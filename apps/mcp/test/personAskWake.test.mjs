@@ -299,7 +299,7 @@ test("a sweep works out what the person may read once, however many asks wait, a
       rows,
       commentPings: { userOf: (handle) => (handle === "@ada" ? "acct-ada" : null) },
       members: { home: () => "object", member: (id) => (id === "acct-ada" ? { role: "member", groups: [] } : null), groupTokens: () => new Set(), getMeta: () => null },
-      access: { judged: () => ((read.judged += 1), []) },
+      access: { judgedNaming: () => ((read.judged += 1), []) },
     };
     const told = [];
     const wake = personAskWakeHere(store, { env: {}, tell: (message) => void told.push(message), inbox: null });

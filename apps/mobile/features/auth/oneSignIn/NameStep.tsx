@@ -123,7 +123,7 @@ export function NameStep({ onDone }: { onDone: () => void }) {
           size="lg"
           disabled={busy}
           onPress={() => void submit()}
-          trailing={busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+          trailing={busy ? <ActivityIndicator color={colors.primaryDisabledLabel} size="small" /> : null}
           style={styles.block}
           testID="one-sign-in-name-submit"
         />

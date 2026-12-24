@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { coordinate, loadSession } from "../src/coordinator.mjs";
 import { claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
-import { SESSION_LIMIT_TOKENS, againOf, eventText, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
+import { SESSION_LIMIT_TOKENS, againOf, eventText, leftOf, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
 import { coordinatorPromptOf } from "../src/coordinatorPrompt.js";
 import { TOOLS, callTool, respond } from "../src/coordinatorTools.mjs";
 import { coordinatorOn } from "../src/coordinatorPlan.mjs";
@@ -435,6 +435,47 @@ test("it wakes itself again only for an unanswered person or work that moves", (
   assert.equal(ask({ work: [{}], free: 0 }), null);
   assert.equal(ask({ work: [{}], late: true }), null);
   assert.equal(ask({ threads: [{ ended: true }] }, { before: { moved: "b" }, idle: 1 }), null, "a turn that moved nothing twice rests");
+  assert.equal(ask({ work: [{ key: "a:1" }] }, { left: new Set(["a:1"]) }), null, "a row it already left");
+  assert.equal(ask({ work: [{ key: "a:1" }, { key: "b:1" }] }, { left: new Set(["a:1"]) }), "work", "a new row beside it");
+});
+
+// 2026-12-24: one mail a bot had marked as on it cost two more model turns after every turn that did something.
+test("a row the coordinator looked at twice and left doesn't wake it again until it changes", () => {
+  const state = (moved, work, over = {}) => ({ people: [], threads: [], work: work.map((key) => ({ key })), free: 1, late: false, moved, ...over });
+  const next = (left, before, snapshot, idle) => leftOf({ left, before: { ...snapshot, moved: before }, snapshot, idle });
+  assert.deepEqual([...next(new Set(), "a", state("b", ["r:1"]), 0)], [], "its turn did something");
+  assert.deepEqual([...next(new Set(), "b", state("b", ["r:1"]), 0)], [], "one more try");
+  const left = next(new Set(), "b", state("b", ["r:1"], { threads: [{ id: "t-1", ended: true }] }), 1);
+  assert.deepEqual([...left], ["t-1", "r:1"]);
+  assert.deepEqual([...next(left, "b", state("c", ["r:1"], { free: 0 }), 0)], ["r:1"], "a settled thread is forgotten, a full box forgets nothing");
+  assert.deepEqual([...next(left, "b", state("c", ["r:2"]), 0)], [], "a newer version is new work");
+  assert.deepEqual([...next(new Set(), "b", state("b", ["r:1"], { free: 0 }), 1)], [], "a row it had no slot for was not left");
+  assert.deepEqual([...leftOf({ left: new Set(), before: state("b", ["r:1"]), snapshot: state("b", ["r:1", "n:1"]), idle: 1 })], ["r:1"], "a row that came during the turn was not looked at");
+});
+
+test("work left alone is looked at twice, then no longer wakes it", linux, async (t) => {
+  const b = await box(t, [mail("a", "bot-x"), mail("b", "bot-y")], `
+    const first = !fs.existsSync(base + "/first");
+    fs.writeFileSync(base + "/first", "");
+    if (first) await tool("start_thread", { name: "Look", brief: "Look at it.", size: "small", keys: ["a:1"] });
+    if (input.includes("Ended: settle it now")) { await context({ answer: "a" }); await tool("finish_thread", { thread: "t-1", evidence: "the reply is there" }); }`);
+  b.shell(runCommand());
+  await until(() => b.wakes().length === 3, "the two looks after the first turn");
+  await sleep(600);
+  assert.equal(b.wakes().length, 3);
+  writeFileSync(join(b.base, "thread-done"), "");
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+  assert.equal(b.wakes().length, 4, "settling the thread is one turn, with the other row still left");
+});
+
+test("finishing a thread says which of its rows are still open, once", async (t) => {
+  const dir = scratch(t, "coordinator-finish-");
+  const finish = async (work) => callTool("finish_thread", { thread: "t-1", evidence: "replied in the thread" }, { dir, work: async ([action]) => {
+    if (action === "snapshot") return { ok: true, out: JSON.stringify({ people: [], work, threads: [{ id: "t-1", ended: true, state: "done", keys: ["a:1", "b:1"] }] }), error: "" };
+    return { ok: action === "retry", out: "", error: "Stale claim" };
+  } });
+  assert.deepEqual(await finish([{ key: "z:1" }]), { ok: true, text: "Settled t-1." });
+  assert.match((await finish([{ key: "a:2" }, { key: "z:1" }])).text, /^Settled t-1\. Still open[^:]*: a:2\. .*settle_work it now/);
 });
 
 test("a turn's tokens are counted whether or not it was cut off", () => {

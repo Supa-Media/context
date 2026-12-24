@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { More, SectionHead, T, useNow } from "../page/TexPageParts";
 import { ago } from "../page/texPageFormat";
 import { dayKey, dayTitle, timeOf } from "../history/historyLines";
 import type { Read, TexPageSource } from "../page/texPageSource";
 import type { Conversation, ConversationDetail } from "../page/texPageTypes";
+import { Loading } from "../../design/components/Loading";
 
 /**
  * A chat's conversations (Dev2, 2026-11-07: "mock a special UI for the threads
@@ -65,7 +66,7 @@ export function ConversationsList({
   const loaded = useConversations(source, chat, changes);
   const [open, setOpen] = useState<string | null>(null);
   const [allFinished, setAllFinished] = useState(false);
-  if (loaded.kind === "loading") return <ActivityIndicator size="small" testID={`${testID}-wait`} />;
+  if (loaded.kind === "loading") return <Loading words="Loading conversations" testID={`${testID}-wait`} />;
   if (loaded.kind !== "ok") {
     return (
       <T size={14} tone="muted" testID={`${testID}-failed`}>
@@ -195,7 +196,7 @@ function ConversationLines({ source, chat, id, group, phone }: { source: TexPage
       live = false;
     };
   }, [read]);
-  if (detail.kind === "loading") return <ActivityIndicator size="small" style={styles.wait} testID={`tex-conversation-${id}-wait`} />;
+  if (detail.kind === "loading") return <Loading words="Loading the conversation" style={styles.wait} testID={`tex-conversation-${id}-wait`} />;
   if (detail.kind === "failed") {
     return (
       <T size={13} tone="muted" style={styles.lines}>
