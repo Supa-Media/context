@@ -4,7 +4,6 @@ import { useMemo, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { Loading } from "../../../design/components/Loading";
-import { Text } from "../../../design/components/Text";
 import { layout, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { PhoneKey } from "../../phoneShell/PhoneKeys";
