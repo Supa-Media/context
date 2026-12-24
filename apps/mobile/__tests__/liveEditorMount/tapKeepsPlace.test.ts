@@ -10,7 +10,8 @@
  *
  * SABOTAGE: `replaceDocument` in place of `refreshNote` in `LiveEditor.web.tsx`
  * fails the "whole file" cases; in `sharedBinding.ts`, the "room" case;
- * dropping `Math.max(…, start)` in `sameNote.ts` fails the first-line case.
+ * dropping `Math.max(…, start)` in `sameNote.ts` fails the first-line case;
+ * dropping `runsAround` there fails the merge cases (SUPA-368).
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -18,7 +19,7 @@ import { undo } from "@codemirror/commands";
 import { Compartment } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { bindSharedDocument } from "../../features/console/files/liveEditorWeb/sharedBinding";
-import { refreshNote, singleRun } from "../../features/console/files/liveEditorWeb/sameNote";
+import { refreshNote, runsAround, singleRun } from "../../features/console/files/liveEditorWeb/sameNote";
 import { engageEditor, editorEngaged } from "../../features/console/files/livePreview/engagement";
 import { createSharedDoc, type SharedDoc } from "../../features/console/presence/sharedDoc";
 import { mount, renderedText, viewIn } from "./fixtures";
@@ -100,6 +101,51 @@ test("the room's text arriving keeps the place too", () => {
   cleanup?.();
   view.destroy();
   shared.destroy();
+});
+
+describe("somebody else's words merged in while typing goes on", () => {
+  const NOTE = `${FRONT}# Plan\n\nFirst line.\n\nLast line.\n`;
+  // On the preview the caret went to the title here, and the rest of the sentence with it.
+  const cases = [
+    ["their words above, a letter of mine not drawn yet", `${NOTE}GOzz`, `${NOTE.replace("# Plan", "# Plan PEER")}GOz`],
+    ["their words above, a letter of mine put back", `${NOTE}GOz`, `${NOTE.replace("# Plan", "# Plan PEER")}GOzz`],
+    ["their words above and below the title", `${NOTE}GOz`, `${NOTE.replace("# Plan", "# PEER Plan").replace("First", "Very first")}GOz`],
+    ["their words taken out above, others added", `${NOTE}GOz`, `${NOTE.replace("First ", "").replace("# Plan", "# Plan PEER")}GOz`],
+  ] as const;
+  for (const [name, before, after] of cases) test(name, () => {
+    const m = mount({ value: before, editable: true, notePath: "work.md" });
+    const view = viewIn(m.container);
+    tap(view, before.length);
+    m.update({ value: after });
+    expect(view.state.doc.toString()).toBe(after);
+    expect(view.state.selection.main.head).toBe(after.length);
+    expect(m.changes).toEqual([]);
+    m.unmount();
+  });
+
+  test("a text with little of the note left still starts at its beginning", () => {
+    const m = mount({ value: NOTE, editable: true, notePath: "work.md" });
+    const view = viewIn(m.container);
+    tap(view, NOTE.length);
+    m.update({ value: `${FRONT}Quite another text, about something else altogether.\n` });
+    expect(view.state.selection.main.head).toBe(FRONT.length);
+    m.unmount();
+  });
+});
+
+describe("runsAround", () => {
+  test("rebuilds the new text, whatever changed around the caret", () => {
+    const before = "one two three four five six seven 😀 end";
+    for (const after of ["one PEER two three four five six seven 😀 end more", "zero one three four five SIX seven 😎 end", "one two four five six seven 😀 end!"]) {
+      const runs = runsAround(before, after, 0)!;
+      let text = before;
+      for (const run of [...runs].reverse()) text = text.slice(0, run.from) + run.insert + text.slice(run.to);
+      expect(text).toBe(after);
+    }
+  });
+  test("a caret inside words that went has no place", () => {
+    expect(runsAround("keep this, drop these words, and keep the rest here", "Keep this, and keep the rest here!", 20)).toBeNull();
+  });
 });
 
 describe("singleRun", () => {
