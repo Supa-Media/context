@@ -113,6 +113,7 @@ function LookInChips({
               key={chip.look}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
+              aria-pressed={on}
               accessibilityLabel={chip.count === null ? chip.label : `${chip.label}, ${chip.count}`}
               onPress={() => onChange(chip.look)}
               testID={`look-in-${chip.look}`}

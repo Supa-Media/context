@@ -117,7 +117,7 @@ export function ConflictResolver({
             editable
             onChange={setProposal}
             onSave={() => onResolveWith(proposal)}
-            accessibilityLabel={`${review.path} merged markdown`}
+            accessibilityLabel={`${review.path}, merged note`}
           />
         </View>
 
