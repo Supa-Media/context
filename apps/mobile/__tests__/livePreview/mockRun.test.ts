@@ -8,7 +8,7 @@ import { decorationsFor, markdownLanguage } from "../../features/console/files/l
 import { FRAME_PATH } from "../../features/console/files/mockFrame/bridge";
 import { mockHost, type MockHost } from "../../features/console/files/mockFrame/host";
 import { forgetDeviceChoices } from "../../features/console/files/mockFrame/stage";
-import { MockFrameWidget, RUN_WARNING, type MockSource } from "../../features/console/files/mockFrame/widget";
+import { MockFrameWidget, type MockSource } from "../../features/console/files/mockFrame/widget";
 import { parsed } from "./fixtures";
 
 /**
@@ -21,6 +21,8 @@ import { parsed } from "./fixtures";
  */
 
 const ORIGIN = "https://context-embed.example.workers.dev";
+/** The product's words (Steve Jobs, 2026-12-24), written out so a change to them is a choice. */
+const BESIDE_RUN = "Once it runs, this mock can send out what's in it and anything you type. It may look blank until you run it.";
 const PAGE = "<b>page</b><script>1</script>";
 const hostWith = (read: MockHost["read"] = async () => null): MockHost => ({ origin: ORIGIN, notePath: () => "projects/a.md", read });
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -35,16 +37,17 @@ const frames = (block: HTMLElement) => [...block.querySelectorAll("iframe")];
 const run = (block: HTMLElement) => block.querySelector<HTMLButtonElement>(".cm-lp-mock-run");
 const word = (block: HTMLElement) => block.querySelector(".cm-lp-mock-state")!.textContent;
 
-function expectStill(block: HTMLElement, html = PAGE): void {
+function expectStill(block: HTMLElement, html = "<b>page</b>"): void {
   const [frame, ...rest] = frames(block);
   expect(rest).toEqual([]);
   expect(frame.getAttribute("sandbox")).toBe("");
   expect(frame.hasAttribute("src")).toBe(false);
   expect(frame.getAttribute("srcdoc")).toContain(html);
+  expect(frame.getAttribute("srcdoc")).not.toContain("<script");
   expect(frame.hasAttribute("inert")).toBe(true);
   expect(word(block)).toBe("Still");
   // Run and what it allows are side by side.
-  expect(run(block)!.nextElementSibling!.textContent).toBe(RUN_WARNING);
+  expect(run(block)!.nextElementSibling!.textContent).toBe(BESIDE_RUN);
 }
 
 function expectRunning(block: HTMLElement): void {
@@ -71,10 +74,6 @@ describe("a mock that is not from email", () => {
       run(block)!.click();
       expectRunning(block);
     }
-  });
-
-  test("the warning says it can send out what the viewer types", () => {
-    expect(RUN_WARNING).toMatch(/send out anything you type/);
   });
 
   test("nothing but Run starts it: not a click on the page, the device switch, Full screen, or time", () => {

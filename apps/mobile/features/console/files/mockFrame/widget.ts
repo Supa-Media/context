@@ -72,8 +72,10 @@ const layers = new WeakMap<HTMLElement, PinLayer>();
 /** Keyed by the DOM, for the reason `diagram.ts` gives: CodeMirror may destroy a different instance than it drew. */
 const teardowns = new WeakMap<HTMLElement, () => void>();
 
-/** Beside Run: what a running mock can do that a still one cannot. */
-export const RUN_WARNING = "Once it runs, this mock can send out anything you type in it.";
+/** Beside Run: what a running mock can do that a still one cannot (Steve Jobs's words, 2026-12-24). */
+export const RUN_WARNING = "Once it runs, this mock can send out what's in it and anything you type.";
+/** After it, on every still mock: a page its own script draws has nothing to show yet. */
+export const RUN_BLANK = "It may look blank until you run it.";
 /** The Run bar's height, for the editor's first guess at the block's. */
 const RUN_BAR = 40;
 
@@ -160,7 +162,7 @@ export class MockFrameWidget extends WidgetType {
     const bar = element("div", "cm-lp-mock-run-bar");
     const press = element("button", "cm-lp-mock-run", "Run");
     press.type = "button";
-    bar.append(press, element("span", "cm-lp-mock-run-text", RUN_WARNING));
+    bar.append(press, element("span", "cm-lp-mock-run-text", `${RUN_WARNING} ${RUN_BLANK}`));
     const body = element("div", "cm-lp-mock-body");
     const stage = element("div", "cm-lp-mock-stage");
     stage.append(body);

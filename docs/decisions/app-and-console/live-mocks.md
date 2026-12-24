@@ -210,8 +210,8 @@ starts still with Run.
 
 Product decision (Steve Jobs, 2026-12-24): every mock starts still, the ones
 already in notes included, and runs only after the reader presses **Run**,
-beside "Once it runs, this mock can send out anything you type in it." A
-received note's mocks have no Run (above).
+beside "Once it runs, this mock can send out what's in it and anything you
+type. It may look blank until you run it." A received note's mocks have no Run (above).
 
 At rest the mock is the same page in the frame that allows nothing
 (`sandbox=""`, `previewDocument`), on its device, with the switch, Comment and
@@ -224,7 +224,7 @@ edited, the note reopened) and one brought back by Reload start still. Keeping
 the choice would need a rule for when the page counts as the same one.
 
 **The cost:** a page its own script draws, the look kit's included, is blank
-until Run. Running a mock to draw its first picture would be running it.
+until Run, which is why every still mock says it may be. Running a mock to draw its first picture would be running it.
 
 **The tests that fail:** `mockRun.test.ts` (which frame is made, and when) and
 `apps/mobile/e2e/webkit/mockRun.spec.ts` (a real engine: nothing ran and
