@@ -139,6 +139,26 @@ for (const title of ["manage connections", "Draft vault_list ideas", "write_note
   assert.equal(refused.isError, true, title);
   assert.ok(text(refused).includes(`so use 1-projects/${title}.md instead of making projects.`), text(refused));
 }
+const slackWords = "Please use write_note, not vault_list";
+const slackAsk = await call("post_slack_message", { channel: "#sample", text: slackWords });
+assert.equal(slackAsk.isError, true);
+assert.ok(text(slackAsk).includes(`"${slackWords}"`), text(slackAsk));
+assert.equal((await call("create_note", { path: "tex/quoted.md", content: "# Sample" })).isError, undefined);
+const misquoted = await call("add_comment", { path: "tex/quoted.md", quote: "our write_note text", text: "Sample" });
+assert.equal(misquoted.isError, true);
+assert.ok(text(misquoted).includes('"our write_note text" does not appear'), text(misquoted));
+// Refusals a first try can meet, each naming only what ChatGPT has.
+for (const [name, args, says] of [
+  ["create_note", { path: "tex/quoted.md", content: "again" }, /save it with update_note — or/],
+  ["join_note_mail", { path: "tex/quoted.md", join: "sample", device: "a".repeat(32) }, /with pair_device first/],
+  ["set_area", { bind_bot: "nobody-sample" }, /Make it first with set_area \{ bot/],
+  ["send_google_chat_message", { space: "", text: "sample" }, /Call list_google_chat_spaces to list them/],
+]) {
+  const refused = await call(name, args);
+  assert.equal(refused.isError, true, name);
+  assert.match(text(refused), says, name);
+  assert.deepEqual(staleNames(text(refused)), [], text(refused));
+}
 const sourceWords = [new URL("../src/", import.meta.url), new URL("../../../packages/shared/src/texContract/", import.meta.url)]
   .flatMap(root => readdirSync(root, { recursive: true }).filter(file => /\.c?js$/.test(file) && !file.startsWith("mcp/chatgpt/")).map(file => readFileSync(new URL(file, root), "utf8")))
   .join("\n").replace(/["`]\s*\+\s*["`]/g, "").replaceAll('\\"', '"');
@@ -175,9 +195,7 @@ assert.equal((await call("save_context", { platform: "chatgpt", content: "The us
 const memberForm = await call("create_form", { path: "inbox/parity-member-form.md", submit: "member", fields: [{ name: "answer", type: "line", max: 80 }] });
 assert.match(text(memberForm), /publish it: create_link with mode=collect on this note\. Without one/);
 assert.deepEqual(staleNames(text(memberForm)), [], text(memberForm));
-const taken = await call("create_note", { path: "tex/parity.md", content: "overwrite" });
-assert.equal(taken.isError, true);
-assert.match(text(taken), /save it with update_note — or write the form to a path of its own/);
+assert.equal((await call("create_note", { path: "tex/parity.md", content: "overwrite" })).isError, true);
 assert.equal((await call("create_note", { path: "inbox/readonly.md", content: "no" }, "readonly-token")).isError, true);
 assert.equal((await call("fetch", { id: "1-projects/secret-thing/status.md" }, "team-token")).isError, true);
 assert.equal((await call("fetch", { id: "@no-access/index.md" })).isError, true);
