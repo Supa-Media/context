@@ -15,6 +15,10 @@
  *   a dropped person not laid over → "a person dropped here…" fails.
  *   the rules sent kept whole where the renderings differ → "a new note takes nothing…" and six more fail.
  *   rules kept without their set not caught up, refused or still to come → "rules kept without their set…" fails.
+ *   the moves since those rules were read not looked at → the "renamed back" and "back from the trash" cases fail.
+ *   moves the control plane has taken not kept → the same cases fail once taken.
+ *   the last of a row's earlier names taken alone → "the narrower of the rules…" fails.
+ *   a trashed row those rules do not name left out → "…leave a trashed note its owner's" fails.
  *   a clock margin of one second → "…where the control plane's clock is ahead" fails.
  *   no end to asking → "a fresh push is asked for only where one is wanted…" fails.
  */
@@ -22,6 +26,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { judgeFor } from "../src/workspaceStore/serve.js";
+import { trashListPage } from "../src/workspaceStore/trashList.js";
 import { HELD, NEW, NORA, NOTE, object, OPEN } from "./pushedObject.mjs";
 
 for (const landed of [false, true]) {
@@ -270,6 +276,92 @@ test("rules kept without their set, refused or still to come, keep a renamed not
     await o.push(400, { ...sent, rows: [OPEN, { ...TEAM_HELD, path: "areas/offer.md" }] });
     assert.equal(o.seen("areas/offer.md"), "team");
   }
+});
+
+const INNER = { token: "row-inner", kind: "folder", path: "areas/inner", base: "private", grantees: [] };
+const INSIDE = { token: NEW, kind: "file", path: "areas/inner/x.md", base: "private", grantees: [] };
+const refusedSet = { set: (access) => ({ ...access, rows: [...access.rows, access.rows[0]] }) };
+
+for (const landed of [false, true]) for (const [how, sent] of [["still to come", { alone: true }], ["refused", refusedSet]]) {
+  for (const [what, there, path, back] of [
+    ["a note renamed", "areas/offer.md", "areas/plan.md", async (o) => await o.rename("areas/offer.md", "areas/plan.md", 300)],
+    ["a note renamed twice", "areas/offer.md", "areas/plan.md", async (o) => {
+      await o.rename("areas/offer.md", "areas/bid.md", 250);
+      await o.rename("areas/bid.md", "areas/plan.md", 300);
+    }],
+  ]) {
+    test(`${what} and renamed back stays held by rules read in between (their set ${how}, ${landed ? "taken" : "waiting"})`, async () => {
+      const o = await object();
+      await o.rename("areas/plan.md", there, 200);
+      await back(o);
+      if (landed) await o.taken();
+      await o.push(400, { ...sent, rows: [OPEN, { ...HELD, path: there }], at: 1 });
+      for (const audience of ["member", "guest"]) assert.equal(o.seen(path, audience), "private", audience);
+      assert.equal(o.seen("areas/other.md"), "team", "the rest is as sent");
+      await o.push(500);
+      assert.equal(o.seen(path), "private");
+    });
+  }
+  for (const base of ["private", "team"]) {
+    test(`a held note in a ${base} folder renamed and renamed back stays held by rules read in between (their set ${how}, ${landed ? "taken" : "waiting"})`, async () => {
+      const o = await object();
+      o.store.rows.put([
+        { id: "row-inner", path: "areas/inner", kind: "folder", at: 1 },
+        { id: "row-x", noteId: NEW, path: "areas/inner/x.md", kind: "file", storageKey: `notes/${NEW}.md`, etag: "e2", at: 1 },
+      ]);
+      await o.push(110, { rows: [OPEN, HELD, { ...INNER, base }, INSIDE] });
+      await o.rename("areas/inner", "areas/later", 200);
+      await o.rename("areas/later", "areas/inner", 300);
+      if (landed) await o.taken();
+      await o.push(400, { ...sent, rows: [OPEN, HELD, { ...INNER, base, path: "areas/later" }, { ...INSIDE, path: "areas/later/x.md" }], at: 1 });
+      assert.equal(o.seen("areas/inner/x.md"), "private");
+      assert.equal(o.seen("areas/inner/new.md"), base);
+    });
+  }
+
+  test(`a note back from the trash stays held by rules read before that (their set ${how}, ${landed ? "taken" : "waiting"})`, async () => {
+    const o = await object();
+    const { to } = await o.write("ws.write.trash", { path: "areas/plan.md", scope: "private", groups: [], userId: "u1" }, 200);
+    await o.write("ws.write.restore", { from: to, to: "areas/plan.md", scope: "private", groups: [], userId: "u1" }, 300);
+    if (landed) await o.taken();
+    for (const rows of [[OPEN, { ...HELD, path: to }], [OPEN]]) {
+      await o.push(400, { ...sent, rows, at: 1 });
+      assert.equal(o.seen("areas/plan.md"), "private");
+    }
+  });
+}
+
+test("rules that do not name it, kept without their set, leave a trashed note its owner's", async () => {
+  const o = await object();
+  const { to } = await o.write("ws.write.trash", { path: "areas/plan.md", scope: "private", groups: [], userId: "u1" }, 200);
+  await o.taken();
+  const listed = (who) => trashListPage(o.store.sql, judgeFor(o.store.rows, { groups: [], audience: "member", ...who })).items.map((item) => item.path);
+  // The push after has it in the trash; the rules after that do not name it.
+  await o.push(300, { rows: [OPEN, { ...HELD, path: to }], at: Date.now() });
+  await o.push(400, { rows: [OPEN], at: Date.now() + 5000, alone: true });
+  assert.deepEqual(listed({ scope: "team", userId: "u2" }), []);
+  assert.deepEqual(listed({ scope: "private", userId: "u1" }), ["areas/plan.md"]);
+});
+
+test("the narrower of the rules at a note's earlier names is kept, without their set", async () => {
+  for (const [offer, bid] of [["private", "team"], ["team", "private"]]) {
+    const o = await object(TEAM_HELD);
+    await o.rename("areas/plan.md", "areas/offer.md", 200);
+    await o.rename("areas/offer.md", "areas/bid.md", 250);
+    await o.rename("areas/bid.md", "areas/plan.md", 300);
+    const edit = (rules) => ({ ...rules, notes: [{ path: "areas/bid.md", visibility: bid }, { path: "areas/offer.md", visibility: offer }] });
+    await o.push(400, { rows: [OPEN], edit, at: 1, alone: true });
+    assert.equal(o.seen("areas/plan.md"), "private");
+  }
+});
+
+test("a move the control plane had when it sent its rules changes nothing in them, kept without their set", async () => {
+  const o = await object();
+  await o.rename("areas/plan.md", "areas/offer.md", 200);
+  await o.rename("areas/offer.md", "areas/plan.md", 300);
+  await o.taken();
+  await o.push(400, { rows: [OPEN, TEAM_HELD], at: Date.now() + 5000, alone: true });
+  assert.equal(o.seen("areas/plan.md"), "team");
 });
 
 test("a setting made here is kept where the control plane's clock is ahead", async () => {

@@ -158,7 +158,9 @@ keeps every push and then lays its own recent changes over it, in the same trans
   deciding access. The rules are then rendered here, each row at its path now.
 - **Where the two renderings differ**, each path takes the narrower of the rules sent and the object's own rendering.
   Where rules are kept without a set (a push in several calls sends its set last, and a set may be refused), only the
-  rows this object moved or closed are treated so.
+  rows this object moved or closed are treated so. Moved means every path a row had since those rules were read,
+  trash and restore included: one renamed and renamed back stands where the set has it, and they may name it elsewhere.
+  Moves are kept as long as access changes are, for this. A row in the trash that such rules do not name is treated so too.
 - **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
   held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
   control plane never holds. Five in a row at most, counted afresh once a push needed no other.
