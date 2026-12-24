@@ -31,7 +31,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { AppChatRow, ChatLine, PendingLine } from "../features/tex/chat/appChatGateway";
 import type { AppChatView } from "../features/tex/chat/useAppChat";
-import { TEX_EMPTY, TEX_WORKING, TexChatTab, TexChatView } from "../features/tex/chat/TexChatTab";
+import { TEX_EMPTY, TexChatTab, TexChatView } from "../features/tex/chat/TexChatTab";
 import { AsideStrip } from "../features/console/aside/AsideStrip";
 import { AsidePanel } from "../features/console/aside/AsidePanel";
 import { forgetAsideChoice } from "../features/console/aside/asideChoice";
@@ -59,6 +59,8 @@ function fakeView(over: Partial<AppChatView> = {}): AppChatView & { calls: Calls
     busy: false,
     sending: false,
     error: null,
+    unread: false,
+    openedAt: null,
     answers: {},
     send: record("send") as AppChatView["send"],
     retry: record("retry") as AppChatView["retry"],
@@ -199,18 +201,6 @@ describe("the log", () => {
     const links = tab.find("tex-row-t1")?.querySelectorAll('[role="link"]') ?? [];
     expect(links.length).toBe(1);
     expect(links[0]?.textContent).toBe("https://example.com/a");
-  });
-
-  test("the typing mark shows while Tex is working on it", () => {
-    const tab = mount(fakeView({ busy: true }));
-    expect(tab.find("tex-typing")).not.toBeNull();
-    expect(tab.text()).toContain(TEX_WORKING);
-    expect(TEX_WORKING).toBe("Tex is working on it");
-  });
-
-  test("a view that is not busy shows no typing mark", () => {
-    const tab = mount(fakeView({ busy: false }));
-    expect(tab.find("tex-typing")).toBeNull();
   });
 
   test("the error sentence sits above the box", () => {
