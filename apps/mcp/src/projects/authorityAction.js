@@ -229,6 +229,12 @@ export async function authorityAction({ store, session, args, markdownReads = fa
       if (candidate === false) return { reviews: [] };
     }
   }
+  // A decision opened under an earlier chart is refused below whatever the notes say, and stays due, so every check-in's
+  // sweep asks again: refused here from the ledger alone, before every position and area note is read for it (SUPA-203).
+  if (action === "retry") {
+    const [decision, live] = await Promise.all([readRecord(client, id), readRecord(client, "chart")]);
+    ensure(decision && live && decision.record.proposal.chartRevision === String(live.version));
+  }
   // Independent reads: started together, so a slow workspace pays for the slower one, not both in turn.
   const [files, published] = await Promise.all([organizationFiles(ctx), readRecord(client, "chart")]);
   let stored = published;
