@@ -24,6 +24,7 @@ import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { harnessOf } from "./harnesses.js";
 export { BOT_USER, AGY_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
 import { helperAgentsOf } from "./prompts.js";
+import { coordinatorPromptOf } from "./coordinatorPrompt.js";
 import { reliableAsksOf } from "./reliableAsks.js";
 import { personFirstOn } from "./personFirst.mjs";
 import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanReplyPlan.mjs";
@@ -45,7 +46,10 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     HELPER_NOTES_CARD: cardPath,
     HELPER_NOTES: run.helperNotes === false ? "0" : "1",
     HELPER_HARNESS: run.harness ?? "claude-code",
-    PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
+    // SUPA-325: the runner sets `run.coordinator` to whether this run is a coordinator's (`coordinatorOn`).
+    COORDINATOR: run.coordinator === true ? "1" : "0",
+    COORDINATOR_HOME,
+    PROMPT: run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
     // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
     RUN_SCOPE: scope ? JSON.stringify(scope) : "",
     // A run started past the daily limit for a person's urgent message (`runner.js` `urgentExtra`): the reply slot's
@@ -54,6 +58,12 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }
+
+/**
+ * The coordinator's own folder: its session's record and the tasks it made (`coordinator.mjs`, `coordinatorLedger.mjs`).
+ * In the bot's home, so it is part of the kept workspace, and outside ~/work, so no repository's files are read there.
+ */
+const COORDINATOR_HOME = `${HOME}/.coordinator`;
 
 /**
  * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
@@ -267,7 +277,7 @@ export function runCommand(harness = "claude-code") {
     `  touch ${RUN_DIR}/continue`,
     `  cat > ${RUN_DIR}/work <<'WORK_CLI'`,
     "#!/bin/bash",
-    'if [ "${1:-}" = wait ]; then exec node /usr/local/lib/context-work.mjs wait; fi',
+    'case "${1:-}" in wait|snapshot) exec node /usr/local/lib/context-work.mjs "$@";; esac',
     'if [ "${1:-}" = end ]; then exec flock -E 73 -w 90 /tmp/botrun/work.lock node /usr/local/lib/context-work.mjs end; fi',
     'exec flock -w 90 /tmp/botrun/work.lock node /usr/local/lib/context-work.mjs "$@"',
     "WORK_CLI",

@@ -341,6 +341,16 @@ test("the current bot card controls the helper group limit at run start", async 
   assert.equal(answer.run.helperLimit, 4);
 });
 
+test("only a card that says coordinator: on makes the run a coordinator's", async () => {
+  for (const [line, on] of [["on", true], ["off", false], [true, false], [undefined, false]]) {
+    const { deps } = harness({ card: {
+      path: "bots/nora/ledger/about.md", props: { ...CLOUD, ...(line === undefined ? {} : { coordinator: line }) }, name: "Ledger", owner: "@nora", mine: true,
+    } });
+    const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+    assert.equal(answer.run.coordinator, on, String(line));
+  }
+});
+
 test("the card's warm_minutes reaches the run, capped at an hour", async () => {
   for (const [line, minutes] of [["60", 60], [45, 45], ["61", 0], ["soon", 0]]) {
     const { deps } = harness({ card: {
