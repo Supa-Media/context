@@ -10,7 +10,8 @@ and metric (`areas/ChartLines.tsx`, `areas/ChartMetric.tsx`, so the two charts
 cannot drift): the role, who holds it, then each area it is responsible for
 with its first metric. A second metric is behind "1 more metric", a position's
 reports behind "2 reports"; both are remembered per viewer
-(`areas/foldMemory.ts`, view `org`). The seat panel, the Office view and the
+(`areas/foldMemory.ts`, view `org`). On a phone, where the tree is one long
+column, only the top position starts open. The seat panel, the Office view and the
 Areas page are unchanged.
 
 - **An area belongs to the position its note names**, in `position:`, which the

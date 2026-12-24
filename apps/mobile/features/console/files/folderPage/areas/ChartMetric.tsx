@@ -25,10 +25,11 @@ export function metricWords(headline: Headline): string {
 }
 
 /**
- * `small`: a compact box's size, for a sub-area or an area's second metric. `nameLines`: how many lines the name may
- * take, 2 on the org chart, where a deep box is narrow and one line would cut off the time the metric covers.
+ * `small`: a compact box's size, for a sub-area or an area's second metric. `wholeName`:
+ * the name wraps instead of ending in "…", on the org chart, where a deep box is narrow and the cut would take the time
+ * the metric covers with it.
  */
-export function ChartMetric({ headline, small = false, nameLines = 1, style }: { headline: Headline; small?: boolean; nameLines?: number; style?: StyleProp<ViewStyle> }) {
+export function ChartMetric({ headline, small = false, wholeName = false, style }: { headline: Headline; small?: boolean; wholeName?: boolean; style?: StyleProp<ViewStyle> }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const ref = useRef<View>(null);
@@ -37,9 +38,9 @@ export function ChartMetric({ headline, small = false, nameLines = 1, style }: {
   const period = periodBeside(headline);
   return (
     <View ref={ref} style={[small ? styles.metricSmall : styles.metric, style]} testID="area-metric" accessibilityLabel={metricWords(headline)}>
-      <Text variant="treeMeta" style={styles.name} numberOfLines={nameLines} testID="area-metric-name">
+      <Text variant="treeMeta" style={styles.name} {...(wholeName ? {} : { numberOfLines: 1 })} testID="area-metric-name">
         {headline.label}
-        {period === "" ? null : <Text variant="treeMeta" style={styles.name} testID="area-metric-period">{nameLines === 1 ? ` · ${period}` : `\u00a0·\u00a0${period}`}</Text>}
+        {period === "" ? null : <Text variant="treeMeta" style={styles.name} testID="area-metric-period">{wholeName ? `\u00a0·\u00a0${period}` : ` · ${period}`}</Text>}
       </Text>
       {headline.value === null ? (
         <View style={[styles.valueLine, styles.wraps]}>

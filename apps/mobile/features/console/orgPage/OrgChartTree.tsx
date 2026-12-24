@@ -10,7 +10,7 @@ import { PersonFace } from "../faces/PersonFace";
 import { ChartColumn, ChartRow, ChartSub } from "../files/folderPage/areas/ChartLines";
 import { useFolds } from "../files/folderPage/areas/foldMemory";
 import { positionName, type Position } from "../settings/organization/projectAuthority";
-import { SeatArea, type AreaTools } from "./OrgSeatAreas";
+import { roundBottom, roundTop, SeatArea, type AreaTools } from "./OrgSeatAreas";
 import { handleWords } from "./orgPanelFacts";
 import { holderOf, orgTrees, type OrgNode } from "./orgTree";
 import { usePeopleNames } from "./peopleNames";
@@ -38,7 +38,7 @@ interface Ctx {
  *
  * A box is a position: the face of who holds it, its title, their name, and under a hairline each area it is responsible
  * for with that area's metric (`OrgSeatAreas.tsx`). A position nobody holds is a dashed box that says "Vacant". A box's
- * reports fold under a "4 reports" line; they start open, and what a viewer folds is kept for them (`foldMemory.ts`).
+ * reports fold under a "4 reports" line; they start open (on a phone, only the top one does), and what a viewer folds is kept for them (`foldMemory.ts`).
  * Areas whose notes name no position on the chart are drawn after it, on their own.
  *
  * `onSeat` is the one hook for what pressing a position does; `selected` outlines it in Tex blue.
@@ -65,11 +65,15 @@ export function OrgChartTree({
   const styles = useThemedStyles(makeStyles);
   const [folds, toggle] = useFolds(workspaceId === undefined ? undefined : { workspaceId, folder: "organization", view: "org" });
   const pressed = (key: string) => folds.has(key);
+  const trees = orgTrees(positions);
+  // On a phone the whole company is one long column, so only the top position starts open; the key says which default it flips.
+  const closed = (id: string) => compact && !trees.some((tree) => tree.position.id === id);
+  const keyOf = (id: string) => (closed(id) ? `phone:${id}` : id);
   const tools: AreaTools | null = areas === null ? null : { areas, isOpen: pressed, toggle, ...(onArea === undefined ? {} : { onArea }) };
-  const ctx: Ctx = { compact, selected, areas: tools, isFolded: pressed, toggle, ...(onSeat === undefined ? {} : { onSeat }) };
+  const ctx: Ctx = { compact, selected, areas: tools, isFolded: (id) => pressed(keyOf(id)) !== closed(id), toggle: (id) => toggle(keyOf(id)), ...(onSeat === undefined ? {} : { onSeat }) };
   return (
     <View style={styles.trees} testID="org-chart">
-      {orgTrees(positions).map((tree) => (
+      {trees.map((tree) => (
         <View key={tree.position.id} style={compact ? undefined : styles.tree} testID={`org-block-${tree.position.id}`}>
           <View style={compact ? undefined : styles.top}>
             <SeatBox node={tree} ctx={ctx} />
@@ -131,7 +135,7 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
         accessibilityRole="button"
         accessibilityLabel={`${positionName(position)}, ${holder === null ? "vacant" : `held by ${holder}`}`}
         aria-selected={selected}
-        style={[styles.seat, compact && styles.seatPhone]}
+        style={[styles.seat, compact && styles.seatPhone, roundTop(compact), held.length + reports.length === 0 && roundBottom(compact), selected && styles.seatSelected]}
         testID={`org-seat-${id}`}
       >
         {holder === null ? (
@@ -142,7 +146,7 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
           <BotAvatar bot={{ name: holder, src: bot?.src ?? null }} size={FACE} />
         )}
         <View style={styles.words}>
-          <Text variant="rowTitle" style={styles.title} numberOfLines={3}>
+          <Text variant="rowTitle" style={styles.title}>
             {positionName(position)}
           </Text>
           {holder === null ? (
@@ -156,17 +160,17 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
           )}
         </View>
       </Pressable>
-      {ctx.areas === null ? null : held.map((seat) => <SeatArea key={seat.folder} seat={seat} tools={ctx.areas!} compact={compact} />)}
+      {ctx.areas === null ? null : held.map((seat, at) => <SeatArea key={seat.folder} seat={seat} tools={ctx.areas!} compact={compact} last={reports.length === 0 && at === held.length - 1} />)}
       {reports.length === 0 ? null : (
         <Pressable
           onPress={() => ctx.toggle(id)}
           role="button"
           aria-expanded={!folded}
           accessibilityLabel={`${folded ? "Show" : "Hide"} who reports to ${positionName(position)}`}
-          style={({ hovered: over }: { hovered?: boolean; pressed: boolean }) => [styles.fold, compact && styles.foldPhone, over && styles.foldHover]}
+          style={({ hovered: over }: { hovered?: boolean; pressed: boolean }) => [styles.fold, compact && styles.foldPhone, roundBottom(compact), over && styles.foldHover]}
           testID={`org-fold-${id}`}
         >
-          <Text variant="treeMeta" style={styles.holder} numberOfLines={1}>
+          <Text variant="treeMeta" style={styles.count} numberOfLines={1}>
             {reports.length === 1 ? "1 report" : `${reports.length} reports`}
           </Text>
           <Icon name={folded ? "chevronDown" : "chevronUp"} size={12} />
@@ -181,13 +185,13 @@ function Unheld({ tools, compact }: { tools: AreaTools; compact: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.unheld} testID="org-unheld">
-      <Text variant="rowTitle" role="heading" aria-level={2}>
+      <Text variant="rowTitle" style={styles.unheldTitle} role="heading" aria-level={2}>
         Areas with no position on this chart
       </Text>
       <View style={compact ? styles.unheldPhone : styles.unheldRow}>
         {tools.areas.unheld.map((seat) => (
           <View key={seat.folder} style={[styles.box, styles.vacant, compact ? styles.boxPhone : styles.unheldBox]}>
-            <SeatArea seat={seat} tools={tools} compact={compact} line={false} />
+            <SeatArea seat={seat} tools={tools} compact={compact} first last />
           </View>
         ))}
       </View>
@@ -200,16 +204,19 @@ const makeStyles = (colors: Colors) =>
     trees: { width: "100%", gap: space.x8 },
     tree: { width: "100%", alignItems: "center" },
     top: { width: 240 },
-    box: { minWidth: 0, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2, overflow: "hidden" },
+    box: { minWidth: 0, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
     boxPhone: { borderRadius: radii.tile },
     boxHover: { borderColor: colors.lineStrong },
-    boxSelected: { backgroundColor: colors.rowSelected, borderColor: colors.accent },
+    boxSelected: { borderColor: colors.accent },
+    // The position is what is selected, so only its own part is filled, never its areas.
+    seatSelected: { backgroundColor: colors.rowSelected },
     vacant: { borderStyle: "dashed", borderColor: colors.lineStrong, backgroundColor: "transparent" },
     seat: { flexDirection: "row", alignItems: "flex-start", gap: space.x2, padding: space.x3 },
     seatPhone: { padding: space.x4 },
     words: { flex: 1, minWidth: 0, gap: 2 },
-    title: { fontSize: pointerType.ui, lineHeight: 20, color: colors.text },
-    holder: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
+    title: { fontSize: pointerType.ui, lineHeight: 20, fontWeight: "600", color: colors.text },
+    holder: { fontSize: pointerType.meta, lineHeight: 16, color: colors.text2 },
+    count: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     ring: { width: FACE, height: FACE, borderRadius: FACE / 2, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     fold: {
       flexDirection: "row",
@@ -223,6 +230,7 @@ const makeStyles = (colors: Colors) =>
     },
     foldPhone: { minHeight: 44, paddingHorizontal: space.x4 },
     foldHover: { backgroundColor: colors.surface3 },
+    unheldTitle: { fontWeight: "600" },
     unheld: { gap: space.x3 },
     unheldRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: space.x4 },
     unheldPhone: { gap: space.x2 },

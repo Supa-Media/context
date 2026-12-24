@@ -259,4 +259,16 @@ describe("the page", () => {
     expect(p.find("org-seat-pos-6")).toBeNull();
     expect(page({ kind: "ready", positions: ORG, version: 1 }).find("org-seat-pos-6")).toBeNull();
   });
+
+  test("on a phone only the top position starts open, and opening another is kept", () => {
+    const phone = { compact: true };
+    const p = page({ kind: "ready", positions: ORG, version: 1 }, undefined, phone);
+    expect(p.find("org-seat-pos-2")).not.toBeNull();
+    expect(p.find("org-seat-pos-6")).toBeNull();
+    p.press("org-fold-pos-2");
+    expect(p.find("org-seat-pos-6")).not.toBeNull();
+    expect(page({ kind: "ready", positions: ORG, version: 1 }, undefined, phone).find("org-seat-pos-6")).not.toBeNull();
+    // The phone's folds are its own: the wide chart keeps its default.
+    expect(page({ kind: "ready", positions: ORG, version: 1 }).find("org-seat-pos-6")).not.toBeNull();
+  });
 });
