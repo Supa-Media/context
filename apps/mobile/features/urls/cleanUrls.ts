@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import {
   CLEAN_URLS_FLAG,
   buildCleanPathIndex,
@@ -33,8 +33,31 @@ export function cleanPathIndexOf(listings: Listings, linkPaths: readonly string[
   return buildCleanPathIndex(entries);
 }
 
+/**
+ * `index`, still able to read back an address `before` could. A name on the
+ * list now always comes first, and no link is made to an old one.
+ */
+export function readsFormerAddresses(index: CleanPathIndex, before: CleanPathIndex | null): CleanPathIndex {
+  if (before === null) return index;
+  return { toClean: index.toClean, toStored: new Map([...before.toStored, ...index.toStored]) };
+}
+
+/**
+ * The index for one screen, which goes on reading the address it was opened at.
+ *
+ * A rename takes the old name off the list on the press, and the address moves
+ * only once the server has answered. Unread in between, the clean address was
+ * taken for a note of that literal name and opened as one: "Not found", with
+ * the address left behind (SUPA-377). Empty listings are a workspace just
+ * entered (`useListings`), which must not read the last one's addresses.
+ */
 export function useCleanPathIndex(listings: Listings, linkPaths: readonly string[]): CleanPathIndex {
-  return useMemo(() => cleanPathIndexOf(listings, linkPaths), [listings, linkPaths]);
+  const last = useRef<CleanPathIndex | null>(null);
+  return useMemo(() => {
+    const before = Object.keys(listings ?? {}).length === 0 ? null : last.current;
+    last.current = readsFormerAddresses(cleanPathIndexOf(listings, linkPaths), before);
+    return last.current;
+  }, [listings, linkPaths]);
 }
 
 /**
