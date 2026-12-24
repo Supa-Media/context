@@ -36,6 +36,7 @@ export function MenuTrigger({
   return (
     <Pressable
       ref={trigger.ref}
+      role="button"
       accessibilityLabel={accessibilityLabel}
       aria-haspopup="menu"
       aria-expanded={open}

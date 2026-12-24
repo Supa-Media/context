@@ -4,6 +4,7 @@ import { redactTelemetryValue, telemetryRoute } from "./privacy";
 import type { AnalyticsClient } from "./types";
 import { onPreferencesChange, preferences } from "./preferences";
 import type { TelemetryPreferences } from "./preferences";
+import { maskReplayAttribute } from "./replayAttributes";
 
 /** Sentry stays on web beside PostHog until the side-by-side run ends and `EXPO_PUBLIC_SENTRY_WEB` is `off`. */
 export function hasSentryNativeRuntime(): boolean {
@@ -109,13 +110,17 @@ const AUTOCAPTURE_PROPERTIES = new Set([
   "app_env", "app_product", "app_platform", "app_build",
 ]);
 
+/** Campaign tags, click ids and search words, which the SDK copies out of the address and the referrer. */
+const CAMPAIGN_PROPERTY =
+  /^(?:\$session_entry_|\$initial_)?(?:utm_\w+|gad_source|mc_cid|gclid|gclsrc|dclid|gbraid|wbraid|fbclid|msclkid|twclid|li_fat_id|igshid|ttclid|rdt_cid|epik|qclid|sccid|irclid|_kx|ph_keyword)$/;
+
 /** SDK person properties can nest the initial URL under $set_once. */
 function cleanVendorProperties(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(cleanVendorProperties);
   if (value === null || typeof value !== "object") return value;
   const clean: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
-    if (/^\$(?:title|initial_title|el_text|elements|elements_chain|external_click_url)$/.test(key)) continue;
+    if (/^\$(?:title|initial_title|el_text|elements|elements_chain|external_click_url)$/.test(key) || CAMPAIGN_PROPERTY.test(key)) continue;
     if (/^\$(?:.*_)?(?:url|referrer|pathname)$/.test(key) && typeof item === "string") {
       if (key.endsWith("referrer")) {
         try { clean[key] = new URL(item).origin; } catch { /* No opaque referrer. */ }
@@ -307,10 +312,7 @@ export function postHogWebOptions({
       maskAllInputs: true,
       maskTextSelector: "*",
       blockSelector: "img, video, canvas, input[type=file], [data-ph-block]",
-      maskAttributeFn: (name: string, value: string) =>
-        /^(?:alt|aria-label|data-testid|href|id|name|placeholder|src|title|value)$/i.test(name)
-          ? "[masked]"
-          : value,
+      maskAttributeFn: maskReplayAttribute,
       recordCrossOriginIframes: false,
       maskCapturedNetworkRequestFn: (request: CapturedNetworkRequest) => ({
         ...request,

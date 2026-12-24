@@ -12,7 +12,7 @@ import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState
 import { learnBot } from "./botState";
 import { sameSides } from "./names";
 import { NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
-import { join, keepOrder, orderChats } from "./words";
+import { join, keepOrder, MAY_HAVE_SENT, NOT_SENT, orderChats } from "./words";
 
 export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./held";
 
@@ -579,10 +579,10 @@ export class MailStore {
     void Promise.all([this.readThreads(this.state.mail[thread]?.thread?.chat ?? chat), this.readChats("inbox", { live: true }), this.readAsks()]);
   }
   async start(chat: string, topic: string, text: string): Promise<Sent> {
-    return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim() }).catch((): Sent => ({ ok: false, problem: NOT_SENT })));
+    return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
   async reply(thread: string, text: string): Promise<Sent> {
-    return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: NOT_SENT })));
+    return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
   async close(thread: string): Promise<string | null> {
     const problem = await this.api.close(thread).catch(() => NOT_CLOSED);
@@ -661,7 +661,7 @@ export class MailStore {
   }
   /** Answered where it sits. The row goes as it is sent, and comes back if it did not. */
   answerAsk(ask: string, text: string): Promise<AsksDone> {
-    return this.goingFirst([ask], () => this.api.answerAsk(ask, text), NOT_SENT);
+    return this.goingFirst([ask], () => this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: MAY_HAVE_SENT })), NOT_SENT);
   }
 }
 
@@ -673,4 +673,4 @@ const notTheirs = (error: unknown): boolean => [403, 404].includes((error as { s
 export const NOT_CHANGED = "That didn’t change. Try again in a moment.";
 export const NOT_CLOSED = "That didn’t close. Try again in a moment.";
 export const NOT_REOPENED = "That didn’t open again. Try again in a moment.";
-export const NOT_SENT = "That didn’t send. Your words are still here.";
+export { NOT_SENT };
