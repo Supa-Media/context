@@ -45,7 +45,7 @@ const first = launch({});
 await sleep(20_000);
 first.kill();
 await sleep(3_000);
-const app = launch({ CONTEXT_DESKTOP_CLOSE_MS: "20000", CONTEXT_DESKTOP_REST_MS: "3000" });
+const app = launch({ CONTEXT_DESKTOP_CLOSE_MS: "20000", CONTEXT_DESKTOP_REST_MS: "3000", CONTEXT_DESKTOP_LOOK_IN_MS: "60000" });
 await sleep(17_000);
 const open = held(app.pid);
 say("window open", open);
@@ -55,13 +55,25 @@ say("window closed", held(app.pid));
 await sleep(30_000);
 const after = held(app.pid);
 say("half a minute later", after);
+// Then it is built again unseen, for the day's meetings, and goes again.
+await sleep(32_000);
+const looking = held(app.pid);
+say("looking in", looking);
+await sleep(35_000);
+const again = held(app.pid);
+say("gone again", again);
 app.kill();
+const hasPage = (list) => list.some((p) => p.name === "com.apple.WebKit.WebContent");
+if (!hasPage(looking)) {
+  console.log("- the page was not built again");
+  process.exitCode = 1;
+}
 // A page this small never drew the console, and says nothing about closing it.
 if (!open.some((p) => p.name === "com.apple.WebKit.WebContent" && p.mb > 60)) {
   console.log("- the page never came up");
   process.exitCode = 1;
 }
-if (after.some((p) => p.name === "com.apple.WebKit.WebContent")) {
+if (hasPage(after) || hasPage(again)) {
   console.log("- the page's process is still there");
   process.exitCode = 1;
 }

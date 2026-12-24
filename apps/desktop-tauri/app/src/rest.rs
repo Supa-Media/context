@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{LogicalPosition, LogicalSize, WebviewWindow};
 use url::Url;
@@ -16,6 +16,17 @@ use crate::window;
 
 /// Long enough that closing the window and thinking again costs nothing.
 const AFTER: Duration = Duration::from_secs(60);
+
+/// How often a page that went is built again, unseen, for `STAY`. The day's
+/// meetings come from the page, today's only, so without this a window closed
+/// yesterday would mean no question before any meeting today.
+const LOOK_IN: Duration = Duration::from_secs(30 * 60);
+
+/// Once the console is up: time to sign in, ask for the day and send what waits.
+const STAY: Duration = Duration::from_secs(30);
+
+/// For the console to come up at all.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// Where the window was and what it showed when its page went.
 #[derive(Clone)]
@@ -40,6 +51,11 @@ impl Rest {
 
     pub fn take(&self) -> Option<Place> {
         self.place.lock().unwrap().take()
+    }
+
+    /// The window could not be made after all.
+    pub fn put(&self, place: Place) {
+        *self.place.lock().unwrap() = Some(place);
     }
 }
 
@@ -68,15 +84,63 @@ pub fn later(shell: &Arc<Shell>) {
 }
 
 fn after() -> Duration {
-    // To measure it without the wait. Never in a release.
-    #[cfg(debug_assertions)]
-    if let Some(ms) = std::env::var("CONTEXT_DESKTOP_REST_MS")
-        .ok()
-        .and_then(|ms| ms.parse().ok())
-    {
-        return Duration::from_millis(ms);
+    wait("CONTEXT_DESKTOP_REST_MS", AFTER)
+}
+
+/// `usual`, or what the environment says, to measure without the wait. Never in
+/// a release.
+fn wait(name: &str, usual: Duration) -> Duration {
+    if cfg!(debug_assertions) {
+        if let Some(ms) = std::env::var(name).ok().and_then(|ms| ms.parse().ok()) {
+            return Duration::from_millis(ms);
+        }
     }
-    AFTER
+    usual
+}
+
+/// The page went. Builds it again now and then for as long as nobody wants the
+/// window, and lets it go each time.
+fn look_in_later(shell: &Arc<Shell>, place: Place) {
+    let turn = shell.rest.turn.load(Ordering::SeqCst);
+    let shell = shell.clone();
+    tauri::async_runtime::spawn(async move {
+        let unwanted = |shell: &Shell| shell.rest.turn.load(Ordering::SeqCst) == turn;
+        loop {
+            tokio::time::sleep(wait("CONTEXT_DESKTOP_LOOK_IN_MS", LOOK_IN)).await;
+            if !unwanted(&shell) {
+                return;
+            }
+            // Without a connection there is no new day to hear about.
+            if !shell.recording() && window::reachable(&shell.live).await {
+                break;
+            }
+        }
+        let held = shell.clone();
+        let _ = shell.app.run_on_main_thread(move || {
+            if held.rest.turn.load(Ordering::SeqCst) == turn {
+                #[cfg(debug_assertions)]
+                eprintln!("[desktop] looking in");
+                window::build_unseen(&held);
+            }
+        });
+        let started = Instant::now();
+        while !shell.page.console_is_up() && started.elapsed() < PATIENCE {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        #[cfg(debug_assertions)]
+        eprintln!("[desktop] looked in: {}", shell.page.console_is_up());
+        tokio::time::sleep(STAY).await;
+        while unwanted(&shell) && (shell.recording() || shell.page.approval_is_open()) {
+            tokio::time::sleep(STAY).await;
+        }
+        let held = shell.clone();
+        let _ = shell.app.run_on_main_thread(move || {
+            if held.rest.turn.load(Ordering::SeqCst) == turn {
+                // Back to where the person left it, whatever came up unseen.
+                let_go_at(&held, Some(place));
+            }
+        });
+    });
 }
 
 /// For the memory bench: presses the close button once the page has been up a
@@ -143,14 +207,23 @@ fn may_go(shell: &Shell) -> bool {
 }
 
 fn let_go(shell: &Arc<Shell>) {
+    let_go_at(shell, None);
+}
+
+fn let_go_at(shell: &Arc<Shell>, kept: Option<Place>) {
     let Some(shown) = window::get(shell).filter(|w| !w.is_visible().unwrap_or(true)) else {
         return;
     };
-    *shell.rest.place.lock().unwrap() = place(&shown);
+    let place = kept.or_else(|| place(&shown));
+    shell.rest.place.lock().unwrap().clone_from(&place);
     shell.page.gone();
     close_page(&shown);
     if let Err(why) = shown.destroy() {
         eprintln!("[desktop] the page stayed: {why}");
+        return;
+    }
+    if let Some(place) = place {
+        look_in_later(shell, place);
     }
 }
 

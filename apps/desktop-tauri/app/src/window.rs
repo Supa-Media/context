@@ -107,13 +107,17 @@ fn console_pattern(live: &Url) -> String {
 
 pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
     allow_console(shell)?;
-    build(shell, None)?;
+    build(shell, None, true)?;
     keep_newest(shell);
     Ok(())
 }
 
 /// The window and its page: at launch, and again after the page was let go.
-fn build(shell: &Arc<Shell>, back: Option<Place>) -> Result<(), Box<dyn std::error::Error>> {
+fn build(
+    shell: &Arc<Shell>,
+    back: Option<Place>,
+    seen: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let picture = picture::last(shell);
     // At the size it had, or the last screen would not be the last screen.
     let (width, height) = picture
@@ -139,7 +143,8 @@ fn build(shell: &Arc<Shell>, back: Option<Place>) -> Result<(), Box<dyn std::err
         .min_inner_size(min_width, min_height)
         .background_color(tauri::window::Color(red, green, blue, 255))
         // A smoke run on somebody's Mac should not take their keyboard.
-        .focused(shell.flags.smoke.is_none())
+        .focused(seen && shell.flags.smoke.is_none())
+        .visible(seen)
         // Otherwise Tauri takes every drag before the page sees it, and dragging a
         // file onto a note or a note onto a folder does nothing.
         .disable_drag_drop_handler();
@@ -286,7 +291,7 @@ fn bring_back(shell: &Shell, target: Option<Url>) {
             target => (target, None),
         };
         back.address = target.or(back.address);
-        if let Err(why) = build(&shell, Some(back)) {
+        if let Err(why) = build(&shell, Some(back), true) {
             eprintln!("[desktop] the window did not come back: {why}");
             return;
         }
@@ -297,6 +302,18 @@ fn bring_back(shell: &Shell, target: Option<Url>) {
             }
         }
     });
+}
+
+/// The page again, with its window still closed (`rest.rs`). Pressing Open while
+/// it is there shows it as it is.
+pub fn build_unseen(shell: &Arc<Shell>) {
+    let Some(back) = shell.rest.take().filter(|_| get(shell).is_none()) else {
+        return;
+    };
+    if let Err(why) = build(shell, Some(back.clone()), false) {
+        eprintln!("[desktop] the page was not built again: {why}");
+        shell.rest.put(back);
+    }
 }
 
 /// The close button. The app goes on in the menu bar.
@@ -494,7 +511,7 @@ fn keep_newest(shell: &Arc<Shell>) {
     });
 }
 
-async fn reachable(live: &Url) -> bool {
+pub async fn reachable(live: &Url) -> bool {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
         .redirect(reqwest::redirect::Policy::none())
