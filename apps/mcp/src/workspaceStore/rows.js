@@ -280,7 +280,12 @@ export function workspaceRows(sql) {
     upsertValues(row.id, values, row.at, owned ? Number(held.own_at) : 0, owned ? held.own_fields : null);
   };
 
+  /** A held row's live path and kind, for the list of what changed: `null` for no row, or a removed one. */
+  const placeOf = (row) => (row !== null && Number(row.gone) === 0 ? { path: row.path, kind: row.kind } : null);
+
   return {
+    /** What changed in the tree since an app last asked (`treeChanges.js`), told of each row written here. The object sets it. */
+    treeLog: null,
     /**
      * Upsert rows; a row older than the one held (or its tombstone) is skipped. A pushed row that names an `objectAt`
      * older than the object's own write to it keeps the fields the object wrote (see `originate`).
@@ -305,6 +310,7 @@ export function workspaceRows(sql) {
           );
         }
         writeRow(row, held, owned);
+        this.treeLog?.row(placeOf(held), { path, kind: owned?.has("kind") ? held.kind : row.kind });
         kept += 1;
       }
       return { kept };
@@ -332,7 +338,11 @@ export function workspaceRows(sql) {
         `UPDATE ws_rows SET ${columns.map((column) => `${column} = ?`).join(", ")}, at = ?, own_at = ?, own_fields = ? WHERE id = ? AND gone = 0`,
         ...columns.map((column) => values[column]), at, at, JSON.stringify(own), change.id,
       );
-      return rowOut(heldRow(change.id));
+      const after = heldRow(change.id);
+      // The one report of an ordinary save, which sends no notice (`collabReplace.js` `recordVersion`), and of a
+      // version a listing corrects (`rowVersions.js`).
+      this.treeLog?.row(placeOf(held), placeOf(after));
+      return rowOut(after);
     },
     /**
      * A row the object creates at its clock `now`. It must not exist yet (a tombstone holds its id too), and every
@@ -362,10 +372,11 @@ export function workspaceRows(sql) {
       let removed = 0;
       for (const id of ids) {
         if (!text(id, 128)) continue;
-        const held = all(sql.exec("SELECT at FROM ws_rows WHERE id = ?", id))[0];
+        const held = all(sql.exec("SELECT at, path, kind, gone FROM ws_rows WHERE id = ?", id))[0];
         if (held && Number(held.at) > at) continue;
         if (held) sql.exec("UPDATE ws_rows SET gone = 1, at = ? WHERE id = ?", at, id);
         else sql.exec("INSERT INTO ws_rows (id, path, kind, at, gone) VALUES (?, '', 'file', ?, 1)", id, at);
+        if (held && Number(held.gone) === 0) this.treeLog?.row(placeOf(held), null);
         removed += 1;
       }
       return { removed };

@@ -39,7 +39,7 @@ export const FakePage: PageBody = ({ page, onHead, onOpen }) => {
   return <PageEditor onHead={onHead} {...(PAGES[page.path] === undefined ? {} : { title: page.title })} editor={{ state, canEdit: true, commenter: "@ada", commentModerator: true, onChange: (text) => dispatch({ type: "edited", text }), onSave: nothing, onDiscard: nothing, onUseTheirs: nothing, onKeepMine: nothing, onOpenNote: (path) => void (LINKS.at(path) !== null && onOpen(LINKS.at(path)!)) }} />;
 };
 
-const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-opus-5-6", billing: "subscription", plan: null, dailyLimit: 40, batchMinutes: 10, helperLimit: 3, warmMinutes: 0 };
+const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-opus-5-6", billing: "subscription", plan: null, dailyLimit: 40, batchMinutes: 10, helperLimit: 3, warmMinutes: 0, system: "runner", onlyMyComputers: false };
 const RUN_NOW: RunNow = { state: "idle", spentUsd: 6, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 4, lastRunAt: null, lastError: null, health: { ok: true }, workspace: { kept: true, at: null } };
 const FRESH = { fresh: "no", freshProblem: null, startFresh: () => {}, undoFresh: () => {} } as unknown as FreshControl;
 

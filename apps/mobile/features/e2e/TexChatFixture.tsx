@@ -8,7 +8,6 @@ import { space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import type { AppChatRow, AskChoice, ChatLine, ReactionEmoji } from "../tex/chat/appChatGateway";
 import type { AppChatView } from "../tex/chat/appChatView";
-import type { LiveStep } from "../tex/chat/appChatRun";
 import { TexChatView } from "../tex/chat/TexChatTab";
 
 /**
@@ -118,8 +117,6 @@ function mockRows(now: number): AppChatRow[] {
   const day = new Date(now);
   const at = (daysBack: number, h: number, m: number) =>
     new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysBack, h, m).getTime();
-  const steps = (start: number, n: number): LiveStep[] =>
-    Array.from({ length: n }, (_, i) => ({ k: "tool" as const, at: start + i * 1_000, name: "search", what: "Town Choir notes", ok: true, ms: 900 }));
   return [
     { id: "m1", who: "me", kind: "text", text: "whats on the town choir reading list?", at: at(1, 10, 30), state: "read" },
     {
@@ -128,7 +125,6 @@ function mockRows(now: number): AppChatRow[] {
       kind: "text",
       text: "I can't find a reading list in the Town Choir notes. Two searches came up empty, and the background job I started gave up without finding one.\n\nSend me the list's name or a link and I'll read it.",
       at: at(1, 10, 32),
-      run: { secs: 94, steps: steps(at(1, 10, 30), 3) },
     },
     {
       id: "m3",
@@ -146,7 +142,6 @@ function mockRows(now: number): AppChatRow[] {
       kind: "text",
       text: "Here's the email. It goes as a reply in your Puttery thread, and it waits for you.",
       at: now - 57_000,
-      run: { secs: 3, steps: steps(now - 60_000, 3) },
       ask: {
         id: "a1",
         open: true,
@@ -166,6 +161,23 @@ function mockRows(now: number): AppChatRow[] {
   ];
 }
 
+/** `working=<seconds>`: a question asked that long ago and a turn still open on it, for the line that says Tex is at work. */
+function askedRows(now: number, seconds = 0): AppChatRow[] {
+  return [{ id: "w1", who: "me", kind: "text", text: "what's still open for saturday's party?", at: now - seconds * 1_000, state: "reading" }];
+}
+
+/** `working=done`: the same question once Tex has answered it. */
+function answeredRows(now: number): AppChatRow[] {
+  return [
+    { ...askedRows(now, 20)[0]!, state: "answered" },
+    { id: "w2", who: "tex", kind: "text", text: "Two things: whether to add the $3 cake fee, and who picks up the cake. Want me to ask Sam about the cake?", at: now },
+  ];
+}
+
+/** `5` or `90` seconds into a turn, `done` once it is answered; undefined for the fixture's usual chat. */
+export type FakeTurn = number | "done" | undefined;
+export const fakeTurn = (word: string | undefined): FakeTurn => (word === "done" ? "done" : word === undefined || !Number.isFinite(Number(word)) ? undefined : Number(word));
+
 /**
  * A local `AppChatView`: sends, reactions, edits, unsends and answers change the
  * rows in `useState`, and nothing leaves the page.
@@ -173,10 +185,12 @@ function mockRows(now: number): AppChatRow[] {
  * Timers are cleared on unmount, so leaving the screen cannot write into a view
  * that is gone.
  */
-export function useFakeTexChat(mock = false): AppChatView {
-  const [lines, setLines] = useState<ChatLine[]>(() => (mock ? mockRows : seedRows)(Date.now()));
-  const [busy, setBusy] = useState(false);
+export function useFakeTexChat(mock = false, turn?: FakeTurn): AppChatView {
+  const working = turn === "done" ? undefined : turn;
+  const [lines, setLines] = useState<ChatLine[]>(() => (turn === "done" ? answeredRows : working !== undefined ? askedRows : mock ? mockRows : seedRows)(Date.now(), working));
+  const [busy, setBusy] = useState(working !== undefined);
   const [answers, setAnswers] = useState<Record<string, AskChoice>>({});
+  const [startedAt] = useState(() => Date.now() - (working ?? 0) * 1_000);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const nextId = useRef(0);
   const sentPictures = useRef(new Map<string, string>());
@@ -205,8 +219,10 @@ export function useFakeTexChat(mock = false): AppChatView {
     busy,
     sending: false,
     error: null,
+    unread: false,
     answers,
-    run: null,
+    run: busy && working !== undefined ? { turn: "turn-1", covers: ["w1"], startedAt } : null,
+    openedAt: null,
     toast: null,
     stop() {
       setBusy(false);
@@ -308,15 +324,16 @@ function TexAside({ folded, view }: { folded: boolean; view: AppChatView }) {
   );
 }
 
-function TexChatBoard({ folded, mock }: { folded: boolean; mock: boolean }) {
-  const view = useFakeTexChat(mock);
+function TexChatBoard({ folded, mock, turn }: { folded: boolean; mock: boolean; turn: FakeTurn }) {
+  const view = useFakeTexChat(mock, turn);
   return <AppFrameVisualFixture panel fakeMeeting={false} aside={<TexAside folded={folded} view={view} />} />;
 }
 
 export function TexChatFixture({ params }: { params: Record<string, string | string[] | undefined> }) {
   const fold = (Array.isArray(params.fold) ? params.fold[0] : params.fold) === "1";
   const mock = (Array.isArray(params.seed) ? params.seed[0] : params.seed) === "mock";
-  return <TexChatBoard folded={fold} mock={mock} />;
+  const turn = fakeTurn(Array.isArray(params.working) ? params.working[0] : params.working);
+  return <TexChatBoard folded={fold} mock={mock} turn={turn} />;
 }
 
 const makeStyles = (_colors: Colors) =>

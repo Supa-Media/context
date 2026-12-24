@@ -78,6 +78,19 @@ describe("a phone's search on the console", () => {
     app.unmount();
   });
 
+  // SABOTAGE: `tagsLast` always false puts every workspace after Tags, past the edge of a phone.
+  test("the workspaces come before Tags, before and after typing", async () => {
+    answerEverywhere();
+    const app = mountConsole(390);
+    openSearch(app);
+    const order = () => [...app.find("search-filters")!.querySelectorAll('[data-testid^="look-in-"], [data-testid^="palette-scope-"]')].map((each) => each.getAttribute("data-testid"));
+    const workspaces = ["palette-scope-all", "palette-scope-nora", "palette-scope-harbor-choir"];
+    expect(order()).toEqual(["look-in-notes", "look-in-folders", ...workspaces, "look-in-tags"]);
+    await type(app, "roadmap");
+    expect(order()).toEqual(["look-in-all", "look-in-notes", "look-in-folders", ...workspaces, "look-in-tags"]);
+    app.unmount();
+  });
+
   test("a computer's search still says how long it took", async () => {
     answerEverywhere();
     const app = mountConsole(1440);

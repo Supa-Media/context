@@ -36,7 +36,7 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   runner's binding) to start. The control plane mints a 60-minute grant for the bot's person, bound to that bot
   (`/gateway/bots/run-grant`, the same pattern as Tex's job grants); the gateway reads the flag, the card (it must be
   the grant holder's own) and today's spend as that person, opens the model credential from the person's vault, and
-  hands both to that one run, never into its container (below). The grant ends with the run. Only an entry its own
+  hands both to that one run, never into its container (below). The grant ends with the run ([one for each run](./bot-run-grants.md)). Only an entry its own
   person created is ever opened.
 - **The Claude login is a button.** The panel's "Connect Claude" runs `claude setup-token` in a short-lived container
   of its own, shows the person Claude's sign-in page, writes back the code they paste, and seals the token it prints
