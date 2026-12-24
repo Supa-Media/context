@@ -12,6 +12,7 @@ use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, Permission
 use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use url::Url;
 
+use crate::ground;
 use crate::offline;
 use crate::shell::Shell;
 
@@ -81,14 +82,13 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
     allow_console(shell)?;
     let (width, height) = sizes::DEFAULT_SIZE;
     let (min_width, min_height) = sizes::minimum_size(1.0);
-    let (red, green, blue) = sizes::BACKGROUND;
 
     let mut builder =
         WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::External(first_load(shell)))
             .title("Context")
             .inner_size(width, height)
             .min_inner_size(min_width, min_height)
-            .background_color(tauri::window::Color(red, green, blue, 255))
+            .background_color(ground::first(shell))
             // A smoke run on somebody's Mac should not take their keyboard.
             .focused(shell.flags.smoke.is_none())
             // Otherwise Tauri takes every drag before the page sees it, and dragging a
@@ -125,7 +125,10 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
                     let _ = window.navigate(watched.live.clone());
                 }
             }
-            PageLoadEvent::Finished => watched.page.finished(),
+            PageLoadEvent::Finished => {
+                watched.page.finished();
+                ground::learn(&watched);
+            }
         })
         .on_new_window(|target, _features| {
             open_in_browser(&target);
@@ -148,13 +151,23 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
     #[cfg(target_os = "macos")]
     no_screen_capture(&window)?;
+    #[cfg(not(target_os = "macos"))]
+    ground::paint(shell, &window);
 
     let closing = shell.clone();
-    window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
+    window.on_window_event(move |event| match event {
+        WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             hide(&closing);
         }
+        // Closing looks like this too, and the next window may be a new one.
+        WindowEvent::Focused(false) => ground::learn(&closing),
+        WindowEvent::ThemeChanged(_) => {
+            if let Some(window) = get(&closing) {
+                ground::paint(&closing, &window);
+            }
+        }
+        _ => {}
     });
     watch_first_load(shell);
     #[cfg(target_os = "macos")]
@@ -191,6 +204,21 @@ fn no_screen_capture(window: &WebviewWindow) -> tauri::Result<()> {
 
 pub fn get(shell: &Shell) -> Option<WebviewWindow> {
     shell.app.get_webview_window(LABEL)
+}
+
+/// What the page answers, or None if it does not within five seconds.
+pub async fn ask(window: &WebviewWindow, question: &str) -> Option<serde_json::Value> {
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let tell = std::sync::Mutex::new(Some(tell));
+    window
+        .eval_with_callback(question, move |answer| {
+            if let Some(tell) = tell.lock().ok().and_then(|mut held| held.take()) {
+                let _ = tell.send(answer);
+            }
+        })
+        .ok()?;
+    let answer = tokio::time::timeout(Duration::from_secs(5), told).await;
+    serde_json::from_str(&answer.ok()?.ok()?).ok()
 }
 
 pub fn show(shell: &Shell) {

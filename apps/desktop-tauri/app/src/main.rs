@@ -8,6 +8,7 @@ mod calendar;
 mod connect;
 mod dialogs;
 mod flags;
+mod ground;
 mod instance;
 mod ipc;
 mod menu;

@@ -46,6 +46,18 @@ is weaker, because a new frame has it again. Meetings record through the bridge
 and are not touched. Held by `--smoke-load`, which asks the live page on a Mac
 and fails if the function is there.
 
+### The window is painted in the console's own colour
+
+The window is up before its page has drawn, so for up to a second it shows its
+own background. That was always the dark ground, a black flash for anybody whose
+console is light, at each launch and each time a page that was let go comes
+back. Now it is the ground the page will paint: what was chosen in the console,
+or the system's theme. The choice is in the page's storage, out of reach before
+there is a page, so the last one seen is kept in the data folder as `appearance`
+(`app/src/ground.rs`). The first launch after a choice made elsewhere can still
+be the wrong one, once. Held by `ground::tests`, which reads the two colours
+from the console's document, and on a Mac by `--smoke-load`.
+
 ### The page's script is committed
 
 The bridge script is bundled from TypeScript into `app/src/preload.generated.js`
