@@ -31,7 +31,7 @@ export type Account = {
 };
 export type LastActive = { userId: string; lastAt: number };
 /** Null: who was active could not be read, so nobody can be called quiet. */
-export type People = { accounts: Account[]; active: { people: LastActive[]; wholeFrom: string } | null };
+export type People = { accounts: Account[]; active: { people: LastActive[]; from: string; wholeFrom: string } | null };
 
 export type GrowthView = {
   totals: Read<GrowthTotals>;
@@ -160,6 +160,9 @@ export const WHY = {
   noPhone: "No phone linked, so can't text Tex",
 } as const;
 
+/** A read stopped at its limit, so the oldest of the 30 days aren't all here. */
+const wasCut = (active: NonNullable<People["active"]>) => active.wholeFrom > active.from;
+
 export type FollowUp = { account: Account; why: string };
 
 /**
@@ -175,8 +178,10 @@ export function followUps({ accounts, active }: People, now: number): FollowUp[]
       // The first two need the sign-up day and every day since: not an account older than what is kept (30 days), nor
       // one from before a read stopped at its limit.
       const whole = dayOf(a.joinedAt) >= active.wholeFrom;
-      if (seen === undefined) return whole ? WHY.never : WHY.silent;
-      if (seen < now - AWAY_MS && (whole || seen >= firstDayEnds)) {
+      if (seen === undefined && whole) return WHY.never;
+      // Silent for all 30 days, which takes having read all 30: cut short, an earlier text could have been missed.
+      if (seen === undefined && !wasCut(active)) return WHY.silent;
+      if (seen !== undefined && seen < now - AWAY_MS && (whole || seen >= firstDayEnds)) {
         const days = Math.floor((now - seen) / DAY);
         return seen < firstDayEnds ? WHY.firstDay : `${WHY.stopped} ${days} days ago`;
       }
@@ -200,7 +205,12 @@ const CAME_FROM: Record<Account["from"], string> = { waitlist: "Waitlist", frien
 function follow(value: People, shown: number, now: number): string {
   const rows = followUps(value, now);
   // Without activity only the missing phones are known, and a list that short would read as good news.
-  const note = value.active === null ? failed("people", "We can't read who has been active right now, so this lists only people with no phone linked.") : "";
+  const note =
+    value.active === null
+      ? failed("people", "We can't read who has been active right now, so this lists only people with no phone linked.")
+      : wasCut(value.active)
+        ? `<div class="banner"><span class="tx">There was more activity than one read takes, so some people may be missing here.</span></div>`
+        : "";
   if (rows.length === 0) return note || `<div class="empty">Nobody to follow up with.</div>`;
   const next = rows.length - shown;
   const more = next <= 0 ? "" : rows.length <= ROW_GROUP ? `Show all ${rows.length}` : `Show ${Math.min(ROW_GROUP, next)} more of ${rows.length}`;
