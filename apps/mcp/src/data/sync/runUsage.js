@@ -122,8 +122,14 @@ export const USAGE_SHEETS = Object.freeze({
       // The first touch's `ref` token (Billy, 2026-12-01), added after the sheet was made: an older sheet gains it,
       // empty for every account before it, and nothing is guessed for them.
       { name: "ref", type: "text" },
+      // SUPA-349: whether they connected an AI app (never Tex or Context's own clients) within 24 hours of signing up,
+      // empty until those 24 hours are over; the minutes it took, for those who did; and `staff` as in activity.csv.
+      // Rows older than the export's month keep them empty, so a count asks for `ai_day1 >= 0`.
+      { name: "ai_day1", type: "number" },
+      { name: "ai_minutes", type: "number" },
+      { name: "staff", type: "number" },
     ],
-    added: ["ref"],
+    added: ["ref", "ai_day1", "ai_minutes", "staff"],
   },
   replies: {
     file: "tex-replies.csv",
@@ -348,6 +354,18 @@ export async function testPersonIds(key, testPeople) {
   return ids;
 }
 
+/**
+ * A sign-up's `ai_day1` and `ai_minutes`. A connection once written stays, whatever happens to its grant since; with no
+ * entry (an older control plane, or an account past the export's month) what the sheet holds stays.
+ */
+function firstDayCells(entry, old, now) {
+  const kept = { ai_day1: String(old?.ai_day1 ?? ""), ai_minutes: String(old?.ai_minutes ?? "") };
+  if (kept.ai_day1 === "1" || entry === undefined) return kept;
+  const took = Number.isFinite(entry.aiAt) ? entry.aiAt - entry.at : null;
+  if (took !== null && took <= DAY_MS) return { ai_day1: "1", ai_minutes: String(Math.max(0, Math.round(took / 60_000))) };
+  return { ai_day1: now - entry.at > DAY_MS ? "0" : "", ai_minutes: "" };
+}
+
 export async function usageRows(exported, { key, held, now, staff = new Set() }) {
   const macs = new Map();
   const mac = async (userId) => {
@@ -400,7 +418,17 @@ export async function usageRows(exported, { key, held, now, staff = new Set() })
 
   // Sign-ups: one row per person, active on their sign-up day or the day after.
   const signups = [];
-  for (const made of exported.signups ?? []) {
+  // The last month's accounts and their first AI connection. An account this run doesn't export as a sign-up is written
+  // again only when the sheet holds it: its first day may have ended, or it connected, since its row was written.
+  const firstDays = new Map();
+  for (const entry of exported.firstDay ?? []) {
+    const person = await mac(entry?.userId);
+    if (person !== null && Number.isFinite(entry.at)) firstDays.set(person, entry);
+  }
+  const exportedPeople = new Set();
+  for (const made of exported.signups ?? []) exportedPeople.add(await mac(made?.userId));
+  const again = [...firstDays].filter(([person]) => !exportedPeople.has(person) && held.signups.has(person)).map(([, entry]) => ({ at: entry.at, userId: entry.userId }));
+  for (const made of [...(exported.signups ?? []), ...again]) {
     const person = await mac(made?.userId);
     if (person === null || !Number.isFinite(made.at)) continue;
     const day = dayOf(made.at);
@@ -413,7 +441,7 @@ export async function usageRows(exported, { key, held, now, staff = new Set() })
     const channel = real !== "" ? real : typeof old?.channel === "string" ? old.channel : "";
     // The ref token the same way: the export's when it is a token, else what the sheet holds, never cleared.
     const ref = typeof made.ref === "string" && REF_TOKEN.test(made.ref) ? made.ref : typeof old?.ref === "string" && REF_TOKEN.test(old.ref) ? old.ref : "";
-    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0", ref });
+    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0", ref, ...firstDayCells(firstDays.get(person), old, now), staff: staff.has(person) ? "1" : "0" });
   }
 
   for (const reply of exported.replies ?? []) {
