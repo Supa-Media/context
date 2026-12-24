@@ -29,6 +29,8 @@ const {
   processHumanItem,
   runHumanReplyDaemon,
 } = await import("../src/humanReply.mjs");
+const { logReplyEnds, newEnds } = await import("../src/replyEndLog.js");
+const { sentReply } = await import("../src/replyEnds.mjs");
 
 const WHO = { workspaceId: "ws_1", bot: "torvalds", owner: "@nora", botName: "Torvalds" };
 const PERSON_MAIL = { type: "mail", note: "inbox/mail/direct/pos-1--pos-3.md", thread: "t_fast1", from: "@nora", human: "1", unified: "1", version: "v1" };
@@ -397,7 +399,7 @@ test("run script: the slot answers a person after the main session ends while a 
     const local = (text) => text.replaceAll("/usr/local/lib/helperPool.mjs", at("helperPool.mjs"))
       .replaceAll("/usr/local/lib/humanReply.mjs", join(base, "lib", "humanReply.mjs")).replaceAll("/tmp/botrun", dir);
     mkdirSync(join(base, "lib"));
-    for (const file of ["humanReply.mjs", "humanReplyPlan.mjs", "personFirst.mjs"]) writeFileSync(join(base, "lib", file), local(readFileSync(join(src, file), "utf8")));
+    for (const file of ["humanReply.mjs", "humanReplyPlan.mjs", "personFirst.mjs", "replyEnds.mjs"]) writeFileSync(join(base, "lib", file), local(readFileSync(join(src, file), "utf8")));
     const env = { PATH: bin + ":" + process.env.PATH, HOME: base, UNIFIED_INBOX: "1", HUMAN_REPLY_SLOT: "1", MODEL: "claude-opus-5-5", AGENTS: "{}" };
     const run = spawn("bash", ["-c", local(harnessOf("claude-code").command(60))], { env, stdio: "ignore" });
     let exit = null;
@@ -426,3 +428,73 @@ test("run script: the slot answers a person after the main session ends while a 
     assert.deepEqual(steers.map((item) => item.directive), ["pause the export"], "the next run gets the directive once");
     assert.equal(leftover.some((item) => item.thread === PERSON_MAIL.thread && item.type === "mail"), false, "never the answered message again");
   });
+
+test("each reply's end is kept in the box and logged once by the runner, with no content", async (t) => {
+  const dirs = tempDirs(t);
+  const line = (value) => `echo '${JSON.stringify(value)}'`;
+  const write = (input, isError) => [
+    line({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu_1", name: "mcp__context__write", input }] } }),
+    line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu_1", is_error: isError }] } }),
+    line({ type: "result", is_error: false, result: "Told Nora about the launch." }),
+  ].join("; ");
+  const mailed = { action: "mail", args: { text: "secret words", reply_to: "t_fast1" } };
+  const stats = { started: 0, replied: 0, failed: 0, fellBack: 0, running: 0, lastDurationMs: 0, model: "" };
+  const cases = [
+    [write(mailed, false), "answered", "ok", false],
+    [write(mailed, true), "no_reply", "ok", false],
+    [write({ action: "mail", args: { close: "t_fast1" } }, false), "no_reply", "ok", false],
+    ["sleep 5", "timed_out", "timeout", true],
+    ["exit 3", "model_error", "exit-3", true],
+  ];
+  for (const [index, [command]] of cases.entries()) {
+    const file = join(dirs.inbox, `${index}.json`);
+    writeFileSync(file, JSON.stringify(PERSON_MAIL));
+    await processHumanItem(file, { command, dirs, stats, timeoutMs: 1000, killGraceMs: 100 });
+  }
+  assert.deepEqual(stats.ends.map(({ outcome, reason, toInbox }) => [outcome, reason, toInbox]), cases.map(([, ...rest]) => rest));
+  assert.ok(stats.ends[3].durationMs >= 1000);
+
+  const { container, storage, lines, log } = logStage(JSON.stringify(stats));
+  const run = { startedAt: 5, asks: [PERSON_MAIL] };
+  await logReplyEnds({ container, storage, run, log });
+  await logReplyEnds({ container, storage, run, log });
+  assert.equal(lines.length, 5, "each end once");
+  assert.deepEqual(Object.keys(lines[0]).sort(), ["durationMs", "event", "mode", "outcome", "reason", "sent", "toInbox", "waitMs"]);
+  assert.doesNotMatch(JSON.stringify(lines), /secret|Nora|nora|t_fast1|inbox\//);
+  await logReplyEnds({ container, storage, run: { ...run, startedAt: 6 }, log });
+  assert.equal(lines.length, 10, "the next run counts from one again");
+});
+
+test("a Codex reply counts as answered only when its mail was sent", () => {
+  const done = (item) => JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", tool: "write", arguments: { action: "mail", args: { text: "x" } }, ...item } });
+  assert.equal(sentReply(done({ status: "completed" })), true);
+  assert.equal(sentReply(done({ status: "failed" })), false);
+  assert.equal(sentReply(done({ status: "completed", tool: "fetch" })), false);
+});
+
+test("ends the box wrote wrongly are dropped, and nothing is read for a run no person wrote to or a coordinator's", async () => {
+  const good = { n: 1, outcome: "answered", reason: "ok", sent: true, toInbox: false, mode: "forked", durationMs: 9, waitMs: 1 };
+  const bad = [{ ...good, n: 2, outcome: "what Nora said" }, { ...good, n: 3, reason: "what Nora said" }, { ...good, n: "4" }, null];
+  assert.deepEqual(newEnds(JSON.stringify({ ends: [{ ...good, note: "inbox/mail/x.md" }, ...bad] })), [good]);
+  assert.deepEqual(newEnds("not json"), []);
+  const stage = logStage(JSON.stringify({ ends: [good] }));
+  for (const run of [{ startedAt: 5, asks: [BOT_MAIL] }, { startedAt: 5, asks: [PERSON_MAIL], coordinator: true }]) await logReplyEnds({ ...stage, run });
+  assert.equal(stage.reads(), 0);
+  const failing = { ...stage, container: { exec: async () => { throw new Error("gone"); } } };
+  await logReplyEnds({ ...failing, run: { startedAt: 5, asks: [PERSON_MAIL] } });
+  assert.equal(stage.lines.length, 0);
+});
+
+/** A box holding `text` as its stats file, storage, and where the log lines go. */
+function logStage(text) {
+  const data = new Map();
+  const lines = [];
+  let reads = 0;
+  return {
+    lines,
+    reads: () => reads,
+    log: (fields) => lines.push(fields),
+    storage: { get: async (key) => data.get(key), put: async (key, value) => void data.set(key, value) },
+    container: { exec: async () => { reads += 1; return { output: async () => ({ stdout: new TextEncoder().encode(text) }) }; } },
+  };
+}
