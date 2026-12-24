@@ -153,29 +153,42 @@ export async function handleBotRun(request, store, session, env) {
 const refused = (message) => [{ error: "refused", message }, 409];
 const ok = (body) => [body, 200];
 
+/** What a caller is told when its bot's card, or who the connection speaks as, could not be read: never "not yours". */
+export const BUSY = "This workspace is busy, so whose bot this is couldn't be checked. Try again in a few seconds.";
+
 /** A wake spends the owner's budget. An empty bot list from a failed lookup
  * cannot prove a grant is unbound, so check the authoritative bindings directly. */
 export async function unboundOwner(store, session, card) {
+  return (await ownerConnection(store, session, card)) === "owner";
+}
+
+/**
+ * `"owner"` for the owner's own connection, `"bot"` for one bound as a bot, `"unread"` where the bindings could not be
+ * read (nothing is allowed on it, and the caller is told to try again), else `"other"`.
+ */
+async function ownerConnection(store, session, card) {
   const actor = store?.actor;
-  if (!actor || !session || card?.mine !== true || actor.helper || session.helper || actor.groupChat || session.texChatId) return false;
-  if (!hasScope(session, SCOPE_READ) || !hasScope(session, SCOPE_WRITE)) return false;
+  if (!actor || !session || card?.mine !== true || actor.helper || session.helper || actor.groupChat || session.texChatId) return "other";
+  if (!hasScope(session, SCOPE_READ) || !hasScope(session, SCOPE_WRITE)) return "other";
   const { actorClientId, actorUserId, workspaceId, grantId } = session;
-  if (![actorClientId, actorUserId, workspaceId, grantId].every((id) => typeof id === "string" && id.trim() !== "")) return false;
-  if (actor.clientId !== actorClientId || actor.userId !== actorUserId || actor.grantId !== grantId || actor.workspaceId !== workspaceId) return false;
-  if (actorClientId.startsWith("context_bot_runner_") || actorClientId === "context_tex_machine_run") return false;
+  if (![actorClientId, actorUserId, workspaceId, grantId].every((id) => typeof id === "string" && id.trim() !== "")) return "other";
+  if (actor.clientId !== actorClientId || actor.userId !== actorUserId || actor.grantId !== grantId || actor.workspaceId !== workspaceId) return "other";
+  if (actorClientId.startsWith("context_bot_runner_") || actorClientId === "context_tex_machine_run") return "other";
   try {
     const reader = objectReader(store.objectReading ?? {});
-    if (reader?.workspaceId !== workspaceId || reader.judged.audience !== "member") return false;
+    if (reader === null) return "unread";
+    if (reader.workspaceId !== workspaceId || reader.judged.audience !== "member") return "other";
     const answer = await reader.client.mail.bound({ ...reader.judged, grantId });
-    if (answer?.served !== true || !Array.isArray(answer.bots) || answer.bots.length !== 0) return false;
+    if (answer?.served !== true || !Array.isArray(answer.bots)) return "unread";
+    if (answer.bots.length !== 0) return "bot";
     // Bindings created before the workspace migration can still be carried on first use.
     if (typeof store.botHooks === "function") {
       const carried = await store.botHooks({ action: "carried" });
-      if (carried?.bot !== null) return false;
+      if (carried?.bot !== null) return "bot";
     }
-    return true;
+    return "owner";
   } catch {
-    return false;
+    return "unread";
   }
 }
 
@@ -221,7 +234,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   if (!runnerOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   const workspaceId = store?.actor?.workspaceId;
-  const card = await runnerCard(store, ask.bot).catch(() => null);
+  // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
+  const card = await runnerCard(store, ask.bot).catch(() => undefined);
+  if (card === undefined) {
+    log({ op: ask.op, workspaceId, bot: ask.bot, refused: "card_unread" });
+    return refused(BUSY);
+  }
   if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
@@ -249,11 +267,18 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
     return switchAct(ask,store,session,env,card,person).catch(()=>refused("Couldn't check the connection. Reopen Setup and try again."));
   }
 
-  const manual = (MANUAL_OPS.has(ask.op) || ask.op === "status") && hasScope(session, SCOPE_WRITE) && card?.mine === true &&
-    botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug) &&
-    (person || (!consoleDoor && await unboundOwner(store, session, card)));
+  // Past ownership, a wake asks two more things: the bot is one Context runs, and the owner's own connection asks, never a bot's.
+  const managed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
+  const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
+    : person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
+  const manual = asker === "owner";
   if (MANUAL_OPS.has(ask.op)) {
-    if (!manual) return refused("Wake is available only for your managed bots.");
+    if (card === null) return refused("Add the bot first.");
+    if (!managed) return refused("Wake is only for a bot Context runs, and this one runs elsewhere.");
+    if (asker !== "owner") log({ op: ask.op, workspaceId, bot: ask.bot, refused: asker });
+    if (asker === "unread") return refused(BUSY);
+    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner's own connection can wake one.");
+    if (!manual) return refused("Only the owner's own connection can wake a bot.");
     if (ask.op === "urgent") {
       // Stage one interrupt against this person's own mail note. The ordinary
       // note write still enforces clearance and checks the current revision.
