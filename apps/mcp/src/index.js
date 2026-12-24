@@ -110,12 +110,14 @@ import { isStagingPersonaSession, isStagingPersonaWorkspace, STAGING_REFUSED } f
 import { isGroupSession, logStagingGroup, stagingGroupCheckFailed } from "./http/stagingGroup.js";
 import { isStagingDeveloperWorkspace } from "./http/stagingDevelopers.js";
 import { serveRunnerGate } from "./botRunner/gate.js";
+import { serveTexBotMessage } from "./botRunner/texBots.js";
 import { resolvePresentedSession } from "./http/presentedToken.js";
 import { createControlPlane } from "./controlPlane.js";
 import { serveTexMcp } from "./http/texMcpDoor.js";
 import { TEX_STAGING_DEPLOYMENT } from "./context/identity.js";
 import { hearForTexts, TEXTS_HEAR_PATH } from "./http/textsHear.js";
 import { PresenceRoom as PresenceRoomDurableObject } from "./presenceRoom.js";
+import { BotStore as BotStoreDurableObject } from "./botStore.js";
 import { TexStore as TexStoreDurableObject } from "./texStore.js";
 import { WorkspaceStore as WorkspaceStoreDurableObject } from "./workspaceStore.js";
 import { BenchStore as BenchStoreObject } from "./searchBench/store.js";
@@ -190,6 +192,8 @@ export const LiveTicket = LiveTicketObject;
 
 /** Tex's notes, one Durable Object per person and per group chat (`texStore.js`). */
 export const TexStore = TexStoreDurableObject;
+/** One bot's own chats, one Durable Object per bot (`botStore.js`). */
+export const BotStore = BotStoreDurableObject;
 // Tex's live objects (each chat's `TexChat`, each job's `TexJob`) are Tex's Worker's (Supa-Media/tex): this gateway
 // reaches them by `script_name` where Tex runs beside it, and exports none of them, so it imports no Tex code for them.
 /** The search quality log's key root (`search/qualityKeyObject.js`), reached only from this Worker. */
@@ -277,6 +281,20 @@ export const TexMcpStaging = {
   async fetch(request, env, ctx) {
     try {
       return await serveTexMcp(request, env, ctx, { deployment: TEX_STAGING_DEPLOYMENT });
+    } catch {
+      return json({ error: "server_error" }, 500);
+    }
+  },
+};
+
+/**
+ * A message for a bot on Tex's system (`botRunner/texBots.js`, SUPA-367), for this Worker's own workspace objects alone:
+ * they reach it through `ctx.exports`, so no binding names it, and a named entrypoint has no public URL.
+ */
+export const TexBotGate = {
+  async fetch(request, env) {
+    try {
+      return await serveTexBotMessage(request, env);
     } catch {
       return json({ error: "server_error" }, 500);
     }

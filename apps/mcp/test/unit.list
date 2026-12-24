@@ -228,6 +228,8 @@ test/texStoreTicketCache.test.mjs
 test/texMerge.test.mjs
 test/texStoreMove.test.mjs
 test/texRouting.test.mjs
+test/botStore.test.mjs
+test/texKeyDoors.test.mjs
 test/texStoreReadsContract.test.mjs
 test/texMail.test.mjs
 test/texAlarms.test.mjs
@@ -312,6 +314,7 @@ test/shareTokensInObjects.test.mjs
 test/accessWrite.test.mjs
 test/noteVisibilityOp.test.mjs
 test/tierWrite.test.mjs
+test/tierSeen.test.mjs
 test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
@@ -356,8 +359,14 @@ test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs
 test/machineApp.test.mjs
+test/machineWhen.test.mjs
+test/machineBots.test.mjs
+test/botOnMachine.test.mjs
+test/botOnMachineStart.test.mjs
+test/machineNotes.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
+test/machineNoLending.test.mjs
 test/machineForJobs.test.mjs
 test/machineForTurn.test.mjs
 test/directoryEndpoint.test.mjs
@@ -438,6 +447,7 @@ test/sectionReads.test.mjs
 test/sectionWrites.test.mjs
 test/sectionCap.test.mjs
 test/sheetCacheBudget.test.mjs
+test/sheetRoom.test.mjs
 test/sheets.test.mjs
 test/fileKinds.test.mjs
 test/orientSheets.test.mjs
@@ -782,3 +792,5 @@ test/texSeatGrant.test.mjs
 test/oneKindOfBot.test.mjs
 test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
+test/texBots.test.mjs
+test/texBots.workerd.test.mjs

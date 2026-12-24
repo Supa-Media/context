@@ -56,6 +56,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
+import { heldForTex } from "./onTex.js";
 import { chooseSignIn } from "./signInSteps.js";
 
 const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
@@ -186,6 +187,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, mine, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
+  // A bot on Tex's system is answered there, so the box starts nothing for it (`onTex.js`).
+  const held = await heldForTex(card, session, env);
+  if (held !== null) return end(held);
   const primary = runSettings(card.props);
   const primaryAdapter = harnessOf(primary.harness);
   if (!primaryAdapter) return end("self-hosted");
@@ -343,9 +347,10 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
 
 /**
  * The run's transcript, scrubbed (again) and written as the bot beside its card. The path comes from the card, never
- * from the runner, and the grant minted for the write ends either way.
+ * from the runner, and the grant minted for the write ends either way. A run on a lent computer is written by the
+ * same writer (`machineRunGate.js`).
  */
-async function saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end }) {
+export async function saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end }) {
   const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
   const path = sessionPathOf(card.path, startedAt);
   if (path === null) return end("no folder");

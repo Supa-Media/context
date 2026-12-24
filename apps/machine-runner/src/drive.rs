@@ -25,6 +25,8 @@ pub enum Driver {
         exe: PathBuf,
         args: Vec<String>,
         cwd: PathBuf,
+        /// The whole environment, for a run held to its folder (`confine.rs`); the runner's own when None.
+        env: Option<Vec<(String, String)>>,
         first: String,
     },
     Codex {
@@ -93,8 +95,12 @@ pub async fn drive(
             exe,
             args,
             cwd,
+            env,
             first,
-        } => claude(exe, args, cwd, first, &mut inputs, deadline, &mut sink).await,
+        } => {
+            let started = spawn(&exe, &args, &cwd, true, env);
+            claude(started, first, &mut inputs, deadline, &mut sink).await
+        }
         Driver::Codex {
             exe,
             cwd,
@@ -276,6 +282,7 @@ fn spawn(
     args: &[String],
     cwd: &PathBuf,
     stdin: bool,
+    env: Option<Vec<(String, String)>>,
 ) -> std::io::Result<(Child, mpsc::Receiver<String>)> {
     let mut cmd = Command::new(exe);
     cmd.args(args)
@@ -284,6 +291,9 @@ fn spawn(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    if let Some(env) = env {
+        cmd.env_clear().envs(env);
+    }
     #[cfg(unix)]
     cmd.process_group(0);
     let mut child = cmd.spawn()?;
@@ -340,15 +350,13 @@ fn ended(outcome: Outcome, error: &str) -> DriveOutcome {
 }
 
 async fn claude(
-    exe: PathBuf,
-    args: Vec<String>,
-    cwd: PathBuf,
+    started: std::io::Result<(Child, mpsc::Receiver<String>)>,
     first: String,
     inputs: &mut mpsc::Receiver<RunInput>,
     deadline: tokio::time::Instant,
     sink: &mut Sink<'_>,
 ) -> DriveOutcome {
-    let Ok((mut child, mut lines)) = spawn(&exe, &args, &cwd, true) else {
+    let Ok((mut child, mut lines)) = started else {
         return ended(Outcome::Failed, "the tool did not start");
     };
     let mut stdin = child.stdin.take();
@@ -438,7 +446,7 @@ async fn codex(
                 .as_ref()
                 .and_then(|s| s.codex_model.as_deref()),
         });
-        let Ok((mut child, mut lines)) = spawn(&spec.exe, &args, &spec.cwd, false) else {
+        let Ok((mut child, mut lines)) = spawn(&spec.exe, &args, &spec.cwd, false, None) else {
             return ended(Outcome::Failed, "the tool did not start");
         };
         let mut pending: Vec<String> = vec![];

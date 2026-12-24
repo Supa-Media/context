@@ -4,7 +4,8 @@
  *  - `POST /gateway/bots/run-grant` `{ workspaceId, owner, bot, botName }` →
  *    `{ grant: { accessToken, grantId, expiresAt, workspaceId } | null }`. `workspaceId` in the body may be the workspace's slug, resolved here (SUPA-266). `owner` is the bot's person as a handle (`@seyi` or
  *    `seyi`), `bot` its mail name, `botName` its display name (at most 64 characters). Null for every reason the
- *    person may not be acted for there.
+ *    person may not be acted for there. With `onTex: true` (a bot on Tex's system, SUPA-367), `{ grant: null, off: true }`
+ *    and nothing minted while that is off for the person.
  *  - `POST /gateway/bots/run-end` `{ workspaceId, owner, bot, hashedAccessTokens? }` →
  *    `{ status: "ended" | "none" | "unknown" }`. `hashedAccessTokens` (1 to 8) names the run that ended by its tokens'
  *    hashes, so only that run's grants end; without it, every live one of the bot's.
@@ -52,6 +53,7 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
   const args = {
     ...run,
     botName,
+    ...(body.onTex === true ? { onTex: true } : {}),
     token: {
       hashedAccessToken: await hashToken(accessToken),
       hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
@@ -61,6 +63,7 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
     ? await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrant, args)
     : await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrantBehind, args);
   if (granted === null) return json({ grant: null });
+  if ("off" in granted) return json({ grant: null, off: true });
   // The object did not take it: the row is revoked, no token is handed out, and the runner tries again next run.
   if (person !== null && !(await kept(ctx, person, granted.grantId))) return json({ error: "connection_not_kept" }, 503);
   return json({ grant: { accessToken, grantId: granted.grantId, expiresAt: granted.expiresAt, workspaceId: granted.workspaceId } });

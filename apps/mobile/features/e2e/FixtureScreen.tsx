@@ -50,6 +50,7 @@ import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
 import { SettingsFixture } from "./SettingsFixture";
+import { ActionsFixture } from "./ActionsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { SheetFixture } from "./SheetFixture";
@@ -98,8 +99,10 @@ export interface FixtureParams {
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
-  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. */
+  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. `screen=rail-frame&at=computers`: the computer whose row starts open, or `add`. */
   open?: string | string[];
+  /** `screen=rail-frame&at=computers`: the panel's state, `empty`, `failed`, `states` or `long` (`ComputersPanelFixture.tsx`). */
+  computers?: string | string[];
   /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (on for everyone). */
   lifecycle?: string | string[];
   /** `screen=projects` with `lifecycle=1`: `1` has Grace reach no inbox, as the gateway would list her (SUPA-201). */
@@ -241,6 +244,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
   // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
   if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
+  if (first(params.screen) === "actions") return <ActionsFixture />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
   // A sheet with its column menu, filters and choice cells. See its own header.
   if (first(params.screen) === "sheet") return <SheetFixture />;
@@ -258,7 +262,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The real share dialog open over a plain page, with dense invented sharing. See its own header.
   if (first(params.screen) === "share-dialog") return <ShareDialogFixture />;
   if (first(params.screen) === "vault-panel") return <VaultPanelFixture />;
-  if (first(params.screen) === "rail-frame") return <RailFrameFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
+  if (first(params.screen) === "rail-frame") return <RailFrameFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} {...(first(params.computers) === undefined ? {} : { computers: first(params.computers)! })} {...(first(params.open) === undefined ? {} : { open: first(params.open)! })} />;
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
   if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
   // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
