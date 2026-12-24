@@ -261,3 +261,18 @@ test("the flag off refuses both operations, and every other bot_run ask still re
   assert.equal((await app({ op: "secrets", bot: "ledger", environment: "web" })).status, 200);
   assert.equal((await app({ op: "nonsense", bot: "ledger" })).status, 400);
 });
+
+test("an agent on its person's own connection saves; the same connection signed in as a bot does not", async () => {
+  const { store, session, call, text } = await world();
+  // objectReader needs the opened home; the notes themselves still come from the test's store.
+  const bound = (bots) => {
+    store.objectReading = { home: "object", scope: "private", workspaceId: session.workspaceId, names: [], client: { mail: { bound: async () => ({ served: true, bots }) } } };
+  };
+  const { revision } = answer(await call({ op: "order", bot: "ledger" }));
+  bound([{ bot: "ledger" }]);
+  assert.match(said(await call({ op: "order-save", bot: "ledger", backups: ["google"], revision })), /Only the bot's own person/);
+  bound([]);
+  const saved = answer(await call({ op: "order-save", bot: "ledger", backups: ["google"], revision }));
+  assert.deepEqual([saved.ok, saved.next], [true, "Saved. The bot's next run follows this order."]);
+  assert.match(await text(), /^fallbacks: \[google\]$/m);
+});
