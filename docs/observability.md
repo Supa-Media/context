@@ -260,6 +260,12 @@ tagged `app_env: ci-check`, and reads it back until PostHog resolves the frame
 to the made-up file and line. A refusal at `inject` or `upload` means the key
 lacks error tracking scopes; the slice waits for a key that has them.
 
+**Error volume (SUPA-256).** The `Error volume check` workflow
+(`.github/workflows/error-volume-check.yml`, manual, from `main`) reads 30 days
+of errors from Sentry and PostHog and says whether they fit PostHog's free
+100,000 a month, and whether production web errors read back with our source. Its
+log is public, so it prints bands and yes or no, never a count.
+
 For staging first:
 
 1. Produce a new EAS build so the Sentry native module is linked.
