@@ -8,10 +8,9 @@
     "shortDescription": "Your notes, for you and every AI you use",
     "externalBin": ["../packaging/out/context-machine"],
     "macOS": {
-      "minimumSystemVersion": "12.0",
+      "minimumSystemVersion": "13.0",
       "hardenedRuntime": true,
-      "entitlements": "../packaging/entitlements.plist",
-      "infoPlist": "../packaging/Info.plist"
+      "entitlements": "../packaging/entitlements.plist"
     },
     "linux": {
       "deb": {

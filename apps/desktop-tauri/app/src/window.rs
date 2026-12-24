@@ -30,6 +30,7 @@ fn first_load(shell: &Shell) -> Url {
 fn init_scripts(shell: &Shell) -> Vec<String> {
     #[allow(unused_mut)]
     let mut scripts = vec![preload(shell)];
+    scripts.extend(shell.moved.script());
     // A developer trying a page change against the shell. Never in a release.
     #[cfg(debug_assertions)]
     if let Some(extra) = std::env::var_os("CONTEXT_DESKTOP_INIT_SCRIPT") {
@@ -125,7 +126,10 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
                     let _ = window.navigate(watched.live.clone());
                 }
             }
-            PageLoadEvent::Finished => watched.page.finished(),
+            PageLoadEvent::Finished => {
+                watched.page.finished();
+                watched.moved.read_back(&watched, &window);
+            }
         })
         .on_new_window(|target, _features| {
             open_in_browser(&target);

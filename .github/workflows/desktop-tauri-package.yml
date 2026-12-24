@@ -72,3 +72,43 @@ jobs:
         run: bash apps/desktop-tauri/packaging/test-identity.sh "$CONTEXT_TEST_IDENTITY"
       - name: Test the move and the updater
         run: bash apps/desktop-tauri/packaging/test-on-mac.sh
+
+  # The dmg itself: built, opened and started against the live console. Not
+  # signed by Apple; `deploy-desktop.yml` does that, by hand.
+  preview:
+    name: Context Preview (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop-tauri
+            apps/machine-runner
+          key: ${{ matrix.arch }}
+      - name: Build it
+        run: bash apps/desktop-tauri/packaging/package-mac.sh "$ARCH" preview
+      - name: Start it
+        run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-preview-unsigned-${{ matrix.arch }}
+          path: apps/desktop-tauri/packaging/out/*.dmg
+          if-no-files-found: error
+          retention-days: 7

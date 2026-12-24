@@ -15,11 +15,14 @@ tauri-build = "2.8.1"
 async-trait.workspace = true
 context-connection.workspace = true
 context-desktop-bridge.workspace = true
+context-migrate.workspace = true
 context-settings.workspace = true
+context-update.workspace = true
 dirs = "6"
 gethostname = "1"
 open = "5"
 reqwest.workspace = true
+semver = "1"
 serde_json.workspace = true
 sha2.workspace = true
 tauri = { version = "=2.13.1", features = ["tray-icon"] }

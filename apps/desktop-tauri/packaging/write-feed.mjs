@@ -9,13 +9,14 @@
  * zip first and named again at the top level, which is what the oldest readers
  * take, and `arm64` in the other's name, which is how the rest choose.
  *
- * `minimumSystemVersion` is a Darwin kernel version: 21 is macOS 12.
+ * `minimumSystemVersion` is a Darwin kernel version: 22 is macOS 13, the
+ * first with everything the meeting recorder asks for.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const MINIMUM_DARWIN = "21.0.0";
+export const MINIMUM_DARWIN = "22.0.0";
 
 export const zipName = (version, arch) => `Context-${version}${arch === "arm64" ? "-arm64" : ""}-mac.zip`;
 

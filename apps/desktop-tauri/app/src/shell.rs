@@ -16,10 +16,11 @@ use url::Url;
 use crate::calendar::Calendar;
 use crate::connect::ConnectFlow;
 use crate::flags::Flags;
+use crate::moving::Moved;
 use crate::page::Page;
 use crate::platform::Platform;
 use crate::services::{self, Plumbing};
-use crate::updates::{NoUpdates, UpdateService};
+use crate::updates::{UpdateService, Updates};
 use crate::{menu, notices, smoke, tray, window};
 
 /// How long quitting waits for a recording to be closed and the runner to stop.
@@ -36,6 +37,8 @@ pub struct Shell {
     pub calendar: Mutex<Calendar>,
     pub connect: ConnectFlow,
     pub updates: Arc<dyn UpdateService>,
+    /// What the Electron app left for this window.
+    pub moved: Moved,
     pub tray: Mutex<Option<tray::Drawn>>,
     host: OnceLock<Host>,
     stopping: AtomicBool,
@@ -49,7 +52,11 @@ impl Shell {
 
     /// Runs on the main thread, before the event loop. Nothing here may wait on
     /// the network or the keychain: the window is up first.
-    pub fn start(app: &AppHandle, flags: Flags) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
+    pub fn start(
+        app: &AppHandle,
+        flags: Flags,
+        moved: Moved,
+    ) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
         let settings = Arc::new(SettingsStore::open(&flags.data_dir));
         let store: Arc<dyn SecretStore> = if flags.fake {
             Arc::new(MemoryStore::default())
@@ -72,7 +79,8 @@ impl Shell {
             page: Page::new(flags.live.clone()),
             calendar: Mutex::default(),
             connect: ConnectFlow::default(),
-            updates: Arc::new(NoUpdates),
+            updates: Arc::new(Updates::new(app, &flags)),
+            moved,
             tray: Mutex::default(),
             host: OnceLock::new(),
             stopping: AtomicBool::new(false),
@@ -109,6 +117,8 @@ impl Shell {
             loading.connection_moved();
         });
         crate::calendar::tick(&shell);
+        shell.updates.start(&shell);
+        shell.moved.say(&shell);
         smoke::report(&shell);
         Ok(shell)
     }
@@ -176,8 +186,8 @@ impl Shell {
 }
 
 /// Two copies of the app with different folders never share a credential.
-fn keychain_account(flags: &Flags) -> String {
-    if !flags.custom_data_dir {
+pub fn keychain_account(flags: &Flags) -> String {
+    if !flags.custom_data_dir && !flags.preview {
         return "connection".to_owned();
     }
     let name: String = folder_id(flags)

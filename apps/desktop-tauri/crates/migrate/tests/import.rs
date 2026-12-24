@@ -1,6 +1,6 @@
 //! The move, driven against storage a real Electron wrote.
 //!
-//! `tests/profile` is the `Local Storage/leveldb` folder that
+//! `tests/profile.tar.gz` holds the `Local Storage/leveldb` folder that
 //! `tests/electron/main.cjs` left behind under Electron 44.10.0 on Linux. Every
 //! value in it is made up. `tests/live.rs` does the same against an Electron on
 //! this machine, including the keychain half and a profile big enough to have
@@ -60,10 +60,7 @@ impl Computer {
         let new = root.path().join("lc.context.desktop");
         let storage = old.join("Partitions/console/Local Storage/leveldb");
         fs::create_dir_all(&storage).unwrap();
-        for entry in fs::read_dir(profile()).unwrap() {
-            let entry = entry.unwrap();
-            fs::copy(entry.path(), storage.join(entry.file_name())).unwrap();
-        }
+        unpack_profile(&storage);
         fs::write(storage.join("LOCK"), "").unwrap();
         fs::write(
             old.join("settings.json"),
@@ -104,8 +101,22 @@ impl Computer {
     }
 }
 
-fn profile() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/profile")
+fn unpack_profile(folder: &Path) {
+    let done = Command::new("tar")
+        .arg("-xzf")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/profile.tar.gz"))
+        .arg("-C")
+        .arg(folder)
+        .status()
+        .unwrap();
+    assert!(done.success());
+}
+
+/// The storage on its own, for a test that needs no more of a computer.
+fn profile() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    unpack_profile(folder.path());
+    folder
 }
 
 fn openssl(args: &[&str], input: &[u8]) -> Vec<u8> {
@@ -192,7 +203,7 @@ const REFRESH: &str = "__convexAuthRefreshToken_ns";
 
 #[test]
 fn reads_what_a_real_electron_stored() {
-    let rows = local_storage::read(&profile(), ORIGIN).unwrap();
+    let rows = local_storage::read(profile().path(), ORIGIN).unwrap();
     let value = |wanted: &str| {
         rows.iter()
             .find(|(key, _)| key == wanted)
@@ -220,7 +231,9 @@ fn another_origin_gets_nothing() {
         "",
     ] {
         assert!(
-            local_storage::read(&profile(), origin).unwrap().is_empty(),
+            local_storage::read(profile().path(), origin)
+                .unwrap()
+                .is_empty(),
             "{origin}"
         );
     }
@@ -446,7 +459,7 @@ fn a_computer_without_the_old_app_has_nothing_to_do() {
 }
 
 fn handover() -> String {
-    console::ConsoleImport::read(&profile(), ORIGIN)
+    console::ConsoleImport::read(profile().path(), ORIGIN)
         .unwrap()
         .script()
 }
@@ -637,7 +650,7 @@ fn launches_with_no_network_do_not_use_up_the_tries() {
 
 #[test]
 fn the_offline_pages_queue_joins_the_live_one_and_a_clash_is_said() {
-    let import = console::ConsoleImport::read(&profile(), ORIGIN).unwrap();
+    let import = console::ConsoleImport::read(profile().path(), ORIGIN).unwrap();
     // The same note in both queues, and the same draft in both places.
     assert_eq!(import.clashes(), 2);
     let after = run_script(&import.script(), ORIGIN, true, "{}", 99);

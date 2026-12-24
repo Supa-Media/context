@@ -11,6 +11,7 @@ mod flags;
 mod instance;
 mod ipc;
 mod menu;
+mod moving;
 mod notices;
 mod offline;
 mod page;
@@ -31,7 +32,13 @@ use crate::flags::Flags;
 use crate::shell::Shell;
 
 fn main() -> ExitCode {
-    let flags = match Flags::read(std::env::args().skip(1), |key| std::env::var(key).ok()) {
+    let context = tauri::generate_context!();
+    let read = Flags::read(
+        std::env::args().skip(1),
+        |key| std::env::var(key).ok(),
+        &context.config().identifier,
+    );
+    let flags = match read {
         Ok(flags) => flags,
         Err(why) => {
             eprintln!("[desktop] {why}");
@@ -50,6 +57,9 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     };
 
+    // After the claim: a second copy must not touch what the first is using.
+    let moved = moving::bring(&flags);
+
     let app = tauri::Builder::default()
         .register_uri_scheme_protocol(
             context_desktop_bridge::origin::MIRROR_SCHEME,
@@ -64,11 +74,11 @@ fn main() -> ExitCode {
             ipc::window_drag
         ])
         .setup(move |app| {
-            let shell = Shell::start(app.handle(), flags)?;
+            let shell = Shell::start(app.handle(), flags, moved)?;
             only.listen(shell);
             Ok(())
         })
-        .build(tauri::generate_context!());
+        .build(context);
     let app = match app {
         Ok(app) => app,
         Err(why) => {
@@ -91,7 +101,10 @@ fn on_run_event(shell: &Arc<Shell>, event: RunEvent) {
             code: None, api, ..
         } => api.prevent_exit(),
         // Quit from the Dock or a logout, which never asks first.
-        RunEvent::Exit => shell.stop_now(),
+        RunEvent::Exit => {
+            shell.stop_now();
+            shell.updates.leaving();
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::show(shell),
         #[cfg(target_os = "macos")]

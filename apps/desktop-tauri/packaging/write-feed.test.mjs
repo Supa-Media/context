@@ -9,7 +9,7 @@ test("has every line an installed Electron copy looks for", () => {
   assert.match(text, /^version: 0\.3\.1\nfiles:\n {2}- url: Context-0\.3\.1-mac\.zip\n/);
   assert.match(text, / {2}- url: Context-0\.3\.1-arm64-mac\.zip\n {4}sha512: [A-Za-z0-9+/]{86}==\n {4}size: 5\n/);
   assert.match(text, /\npath: Context-0\.3\.1-mac\.zip\n/);
-  assert.match(text, /\nminimumSystemVersion: 21\.0\.0\n$/);
+  assert.match(text, /\nminimumSystemVersion: 22\.0\.0\n$/);
 });
 
 test("names the zips as the last Electron release did", () => {

@@ -22,6 +22,9 @@ pub struct Flags {
     /// Set when `--user-data-dir` chose the folder: nothing may then be shared
     /// with the copy of the app the person uses.
     pub custom_data_dir: bool,
+    /// A test build that sits beside the app the person uses, and shares
+    /// nothing with it (`packaging/preview.conf.json`).
+    pub preview: bool,
     pub live: Url,
     /// A `context://` link, which is how Linux hands one over.
     pub link: Option<Url>,
@@ -35,6 +38,7 @@ impl Flags {
     pub fn read(
         args: impl Iterator<Item = String>,
         env: impl Fn(&str) -> Option<String>,
+        identifier: &str,
     ) -> Result<Self, String> {
         let mut smoke = None;
         let mut fake = false;
@@ -64,13 +68,14 @@ impl Flags {
             // that app keeps working until this one replaces it.
             None => dirs::config_dir()
                 .ok_or("this account has no folder for app data")?
-                .join("lc.context.desktop"),
+                .join(identifier),
         };
         Ok(Self {
             smoke,
             fake,
             data_dir,
             custom_data_dir,
+            preview: identifier.ends_with(".preview"),
             live,
             link,
         })
@@ -82,11 +87,25 @@ mod tests {
     use super::*;
 
     fn read(args: &[&str], ui: Option<&str>) -> Result<Flags, String> {
-        Flags::read(args.iter().map(|a| a.to_string()), |key| {
+        read_as("lc.context.desktop", args, ui)
+    }
+
+    fn read_as(identifier: &str, args: &[&str], ui: Option<&str>) -> Result<Flags, String> {
+        let env = |key: &str| {
             (key == "CONTEXT_DESKTOP_UI_URL")
                 .then(|| ui.map(str::to_owned))
                 .flatten()
-        })
+        };
+        Flags::read(args.iter().map(|a| a.to_string()), env, identifier)
+    }
+
+    #[test]
+    fn a_preview_keeps_its_own_folder() {
+        let ours = read(&[], None).unwrap();
+        let preview = read_as("lc.context.desktop.preview", &[], None).unwrap();
+        assert!(!ours.preview && preview.preview);
+        assert!(ours.data_dir.ends_with("lc.context.desktop"));
+        assert!(preview.data_dir.ends_with("lc.context.desktop.preview"));
     }
 
     #[test]

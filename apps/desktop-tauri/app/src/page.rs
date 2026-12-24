@@ -57,6 +57,14 @@ impl Page {
         self.held.lock().unwrap().committed.clone()
     }
 
+    /// The page that is up is the live console, not a sign-in or the saved copy.
+    pub fn is_console(&self) -> bool {
+        let held = self.held.lock().unwrap();
+        held.committed
+            .as_ref()
+            .is_some_and(|url| origin::origin_of(url) == origin::origin_of(&self.live))
+    }
+
     /// The console itself is up, and its bridge has asked to be told things.
     pub fn console_is_up(&self) -> bool {
         let held = self.held.lock().unwrap();
