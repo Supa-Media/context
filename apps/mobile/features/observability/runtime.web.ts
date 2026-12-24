@@ -287,9 +287,13 @@ export function postHogWebOptions({
       // Crash reporting and usage counting are independent privacy choices.
       if (event.event === "$exception" ? !preferences().crashReports : !preferences().screenCounts ||
           (event.event === "$snapshot" && !preferences().recordings)) return null;
-      const clean = {
-        ...event,
+      // Built from the fields PostHog needs, never copied: the SDK also puts person fields (`$set`, `$set_once`,
+      // `$unset`) beside `properties`, and anything a later version adds there stays out until it is named here.
+      const clean: CaptureResult = {
+        uuid: event.uuid,
+        event: event.event,
         properties: cleanPostHogProperties(event.properties, apiKey, event.event) as typeof event.properties,
+        timestamp: event.timestamp,
       };
       queuedEventGuard?.remember(clean);
       return clean;
