@@ -68,6 +68,16 @@ describe("the Bots page chat", () => {
     expect(all("bot-chat")).toHaveLength(1);
     expect(all("bot-chat", container)).toHaveLength(0);
     expect(one("bots-phone-page").contains(one("bot-chat"))).toBe(true);
+    // One paper under both, so the page never changes shade between the chat and the panel (#1599's review).
+    const paper = () => {
+      for (let at: HTMLElement | null = one("page-pushed") as HTMLElement; at !== null; at = at.parentElement) {
+        const colour = getComputedStyle(at).backgroundColor;
+        if (colour !== "" && !/, ?0(\.0+)?\)$|^transparent$/.test(colour)) return colour;
+      }
+      return "";
+    };
+    const chatPaper = paper();
+    expect(chatPaper).not.toBe("");
     expect(all("areas-bot-Steve Jobs", container)).toHaveLength(1);
     expect(document.body.textContent).toContain("Is the brief ready?");
     expect(document.body.textContent).toContain("Yes, it is approved.");
@@ -76,6 +86,7 @@ describe("the Bots page chat", () => {
     expect(all("bot-chat")).toHaveLength(0);
     expect(all("bot-panel-more")).toHaveLength(1);
     expect(one("bots-phone-page").contains(one("bot-panel-more"))).toBe(true);
+    expect(paper()).toBe(chatPaper);
     expect(one("bot-panel-back").getAttribute("aria-label")).toBe("Back to Chat");
     await press(one("bot-panel-back"));
     expect(all("bot-chat")).toHaveLength(1);

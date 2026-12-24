@@ -330,7 +330,7 @@ export function BotsPage(props: BotsPageProps) {
         <BotChatScreen {...chatProps} />
       </PushedPage>
     ) : bot !== undefined && "bot" in panel ? (
-      <PushedPage name="Bot settings" onBack={panel.onClose} arrives={arrives} level={1} testID="bots-phone-page">
+      <PushedPage name="Bot settings" onBack={panel.onClose} arrives={arrives} level={1} paper testID="bots-phone-page">
         <View style={styles.phoneBar}>
           <BackButton alone to={back ?? "Bots"} onPress={panel.onClose} touch testID="bot-panel-back" />
         </View>
