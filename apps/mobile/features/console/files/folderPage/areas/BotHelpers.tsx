@@ -8,18 +8,11 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { PressRow } from "../../../../design/components/PressRow";
-import { type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMailLook } from "../../../agentMail/parts/look";
-import type { HealthTone } from "./botHealth";
 import { endedLine, isLive, statusWords, type Helper } from "./botHelpers";
-
-/** A bot's health tone as the status words draw it: green underline on track, amber waiting, red highlighter blocked. */
-export function healthTone(tone: HealthTone): StatusTone {
-  return tone === "ok" ? "ok" : tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : "quiet";
-}
 
 export function BotHelpers({ helpers, now, open, selected }: { helpers: readonly Helper[]; now: number; open: (helper: Helper) => void; /** The path of the one open now. */ selected: string | null }) {
   const styles = useThemedStyles(makeStyles);

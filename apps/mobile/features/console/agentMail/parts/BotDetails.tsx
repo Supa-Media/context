@@ -85,7 +85,7 @@ export function BotDetails({
         {name === null ? null : <Text role="heading" aria-level={2} style={styles.name}>{name}</Text>}
         {seat === "" ? null : <Text style={[styles.muted, styles.seat, { fontSize: look.sub }]} testID="bot-panel-seat">{seat}</Text>}
       </View>
-      {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? <BotNow sign={sign} known={null} /> : <Body sign={sign} bot={bot} file={file} onFile={onFile} onHelper={onHelper} />}
+      {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? <BotNow sign={sign} known={null} /> : <Body name={name} sign={sign} bot={bot} file={file} onFile={onFile} onHelper={onHelper} />}
       {children}
       <OpenLinks links={links} />
     </>
@@ -109,7 +109,7 @@ function Open({ label, onPress, testID }: { label: string; onPress: () => void; 
   );
 }
 
-function Body({ sign, bot, file, onFile, onHelper }: { sign: BotSign | undefined; bot: BotView; file: string | null; onFile: (file: OpenFile) => void; onHelper: ((path: string) => void) | undefined }) {
+function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null; sign: BotSign | undefined; bot: BotView; file: string | null; onFile: (file: OpenFile) => void; onHelper: ((path: string) => void) | undefined }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [more, setMore] = useState(false);
@@ -140,8 +140,9 @@ function Body({ sign, bot, file, onFile, onHelper }: { sign: BotSign | undefined
   return (
     <>
       <BotNow sign={sign} known={bot.status === null ? null : [bot.status.words, bot.status.more].filter(Boolean).join(", ")} trouble={bot.trouble}>
-        {bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
+        {bot.onChat === undefined && bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
           <View style={styles.acts}>
+            {bot.onChat === undefined ? null : <Button kind="primary" size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
             {bot.onWake === undefined || bot.paused ? null : <Button kind="quiet" size={size} label={busy === "wake" || woken ? "Waking up" : "Wake now"} disabled={busy !== null || woken} onPress={() => void act("wake", bot.onWake!)} testID="bot-panel-wake" />}
             {bot.onPause === undefined ? null : <Button kind="quiet" size={size} label={bot.paused ? "Resume" : "Pause"} disabled={busy !== null} onPress={() => void act("pause", bot.onPause!)} testID="bot-panel-pause" />}
           </View>
@@ -221,7 +222,7 @@ const makeStyles = (colors: Colors) =>
     seat: { textAlign: "center" },
     who: { alignItems: "center", paddingTop: space.x2, paddingHorizontal: space.x4, paddingBottom: space.x4 },
     name: { marginTop: space.x3, fontSize: pointerType.h3, lineHeight: 28, fontWeight: "600", color: colors.text },
-    acts: { flexDirection: "row", gap: space.x2, paddingHorizontal: space.x5, paddingTop: space.x2 },
+    acts: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingHorizontal: space.x5, paddingTop: space.x2 },
     problem: { color: colors.warnText, paddingHorizontal: space.x5, paddingTop: space.x2 },
     section: { paddingBottom: space.x5 },
     pad: { paddingHorizontal: space.x5 },

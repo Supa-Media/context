@@ -49,6 +49,8 @@ export interface BotView {
   seat?: string;
   /** Each answers why it did not work, or null. Absent where the reader may not. */
   onWake?: () => Promise<string | null>;
+  /** Opens the reader's chat with it in this panel's place (the Bots page's side panel). Agent Mail has it beside. */
+  onChat?: () => void;
   onPause?: () => Promise<string | null>;
   /** The sessions it started for deep work, each with a thread of its own. */
   helpers?: readonly Helper[];

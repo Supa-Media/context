@@ -77,7 +77,7 @@ export interface BotPanelProps {
   editEnvironment?: (name: string | null) => void;
   /** Opens a helper's thread, its chat, from Helpers (the Bots page); absent, it opens in Agent Mail. */
   openHelper?: (path: string) => void;
-  /** Opens the reader's chat with it (the Bots page); absent, their mail with it opens in Agent Mail. */
+  /** Opens the reader's chat with it in this panel's place (the Bots page's side panel); absent, their mail with it opens in Agent Mail. */
   openChat?: () => void;
   /** Opens its own page; absent there. */
   openPage?: () => void;
@@ -159,11 +159,12 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const paused = card.paused === "true";
   const asking = run !== undefined && runner.status === undefined;
   const prompt = setupPromptOf(bot, hooked ? "webhook" : bot.card.reach === "mail" || (bot.card.reach !== "webhook" && health?.via === "check") ? "check" : "webhook", workspace, bot.card.path);
+  const unset = !managedCard && (health?.state === "not set up" || health?.state === "not checking");
   // Healthy or paused, its status is the panel's one line; anything to wait for or put right is drawn with its fix.
   const wrong =
     asking ||
     (managed
-      ? !live.run.health.ok || (live.run.state === "paused" && !paused)
+      ? !live.run.health.ok || (live.run.state === "paused" && !paused) || (health?.bad === true && !paused && live.run.state !== "running")
       : managedCard && run !== undefined
         ? true
         : health !== undefined && !paused && (health.bad || health.state === "not set up" || health.state === "not checking"));
@@ -179,6 +180,8 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       ? { trouble: <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={asking} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={showMore} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} /> }
       : {}),
     paused,
+    // Nothing reaches a bot that isn't set up, so it has no Chat until it is.
+    ...(openChat === undefined || unset ? {} : { onChat: openChat }),
     ...(manual === undefined
       ? {}
       : {
@@ -207,7 +210,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const unreplied = waiting?.unreplied ?? 0;
   const links: PanelLink[] = [
     ...(openChat !== undefined
-      ? [{ label: `Chat with ${bot.name}`, onPress: openChat, testID: "bot-panel-chat" }]
+      ? []
       : hasMine || (canWrite && mailRoute?.go !== undefined)
         ? [{ label: unreplied > 0 ? `Mail with ${bot.name}, ${unreplied} unanswered` : `Mail with ${bot.name}`, onPress: openTheirMail, testID: "bot-panel-mail" }]
         : []),

@@ -17,7 +17,7 @@ import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { appKey, appOf, reachOf, relays } from "@context/shared/src/botApps.cjs";
 import { agoLabel, timeLabel } from "../../mail/model";
-import { healthWordsTone, type BotHealth } from "./botHealth";
+import { botStatusNow, healthWordsTone, type BotHealth } from "./botHealth";
 import type { Bot } from "./bots";
 import { RowText, useRowLink, useRowVariant } from "./RowText";
 import { RunHealthLine } from "./RunHealthLine";
@@ -66,6 +66,8 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   }
   if (live !== null) {
     const paused = live.run.state === "paused";
+    const now = botStatusNow(health, live.run.state) ?? { word: "Online", tone: "ok" as const };
+    const last = live.run.lastRunAt === null ? `${live.run.runsToday} ${live.run.runsToday === 1 ? "run" : "runs"} today` : `last run ${agoLabel(new Date(live.run.lastRunAt).toISOString())}`;
     return (
       <View style={styles.box} testID="bot-panel-health">
         {paused ? (
@@ -78,12 +80,10 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
         ) : null}
         <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} />
         {paused || !live.run.health.ok ? null : (
-          <RowText style={styles.reason} testID="bot-panel-status">
-            <StatusWords tone="ok" variant={variant}>
-              {live.run.state === "running" ? "Running" : "Answering"}
-            </StatusWords>
-            {` ${live.run.lastRunAt === null ? `${live.run.runsToday} ${live.run.runsToday === 1 ? "run" : "runs"} today` : `last run ${agoLabel(new Date(live.run.lastRunAt).toISOString())}`}`}
-          </RowText>
+          // A bad health says why (mail it missed, a routine unanswered); a good one, when it last ran.
+          <StatusWords tone={now.tone} variant={variant} testID="bot-panel-status">
+            {`${now.word}, ${health?.bad === true && live.run.state !== "running" ? shortWhy(health, null) : last}`}
+          </StatusWords>
         )}
       </View>
     );
@@ -91,12 +91,9 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   if (managedCard) {
     return (
       <View style={styles.box} testID="bot-panel-health">
-        <RowText style={styles.reason} testID="bot-panel-status">
-          <StatusWords tone="quiet" variant={variant}>
-            No answer
-          </StatusWords>
-          {" from the runner. New mail still starts a run."}
-        </RowText>
+        <StatusWords tone={health === undefined ? "quiet" : healthWordsTone(health.tone)} variant={variant} testID="bot-panel-status">
+          {`${health === undefined ? "" : `${health.word}. `}No answer from the runner. New mail still starts a run.`}
+        </StatusWords>
       </View>
     );
   }

@@ -7,7 +7,8 @@ import { scopeLabel, SearchScopeChips } from "./SearchScope";
 import type { ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
 import type { PaletteSearch } from "./usePaletteSearch";
-import { lookInFor } from "./SearchLookIn";
+import { lookInFor, type PhoneScopes } from "./SearchLookIn";
+import type { EverywhereSearch } from "./useEverywhereSearch";
 import { showTagOnHome } from "../home/homeTag";
 import { NotePreview } from "./NotePreview";
 import { narrowTree, treeListening } from "../files/treeFilter";
@@ -67,11 +68,13 @@ export function consolePalette({
         /* No heading over the guesses: the bar lists them and says nothing about them (owner, 2026-11-04). */
         placeholder={scope === null ? "Search" : `Search in ${scopeLabel(scope)}`}
         scopeBar={
-          scope === null || setScope === undefined ? bar : (
+          // A phone's are in its one row of filters, with what to look for (`lookInFor`).
+          places !== undefined ? undefined : scope === null || setScope === undefined ? bar : (
             <SearchScopeChips folder={scope} onWiden={() => setScope(null)} />
           )
         }
-        fieldAccessory={accessory}
+        // How long a search took is for a wide window: on a phone it is noise over the results.
+        fieldAccessory={places === undefined ? accessory : undefined}
         filters={everywhere?.filters}
         /*
           Reached only when the whole-context search is idle too — under
@@ -137,13 +140,40 @@ export function consolePalette({
         lookIn={
           places === undefined
             ? undefined
-            : lookInFor({ ...places, scope, ...placeOpeners(data, () => setPaletteOpen(false)) })
+            : lookInFor({ ...places, scope, scopes: phoneScopes(scope, setScope, everywhere), ...placeOpeners(data, () => setPaletteOpen(false)) })
         }
       />
         )}
       />
     ) : null
   );
+}
+
+/** Where a phone's search is looking, for its one row of filters; `null` with nothing to choose between. */
+function phoneScopes(scope: string | null, setScope: ((scope: string | null) => void) | undefined, everywhere: EverywhereSearch | null): PhoneScopes | null {
+  if (scope !== null && setScope !== undefined) {
+    return {
+      first: true,
+      testID: "search-scope",
+      choices: [
+        { key: "folder", label: `In ${scopeLabel(scope)}`, on: true, testID: "search-scope-folder" },
+        { key: "everywhere", label: "Everywhere", on: false, onPress: () => setScope(null), accessibilityLabel: "Search everywhere", testID: "search-scope-everywhere" },
+      ],
+    };
+  }
+  if (everywhere === null || everywhere.contexts.length < 2) return null;
+  const choice = (slug: string | null, label: string) => ({
+    key: slug ?? "all",
+    label,
+    on: everywhere.narrowed === slug,
+    onPress: () => everywhere.narrow(slug),
+    testID: `palette-scope-${slug ?? "all"}`,
+  });
+  return {
+    first: false,
+    testID: "search-workspaces",
+    choices: [choice(null, "All workspaces"), ...everywhere.contexts.map((context) => choice(context.slug, `@${context.slug}`))],
+  };
 }
 
 /**

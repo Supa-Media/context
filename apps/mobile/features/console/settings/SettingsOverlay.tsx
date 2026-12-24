@@ -246,6 +246,9 @@ export function SettingsOverlay({
       closeLabel={compact ? "Close settings" : "Back to your notes"}
       backLabel={inner === null || listing ? "Settings" : inner.label}
       onBack={listing ? undefined : (inner?.onBack ?? (() => setListing(true)))}
+      // The list and each section are pages. A page inside a section says so a moment after it is drawn
+      // (`useSettingsBack`), too late to arrive as one, so it still changes at once.
+      page={listing ? "" : active}
       onDismiss={onDismiss}
       testID="settings-overlay"
     >

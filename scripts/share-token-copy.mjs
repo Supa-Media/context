@@ -22,7 +22,7 @@
  * Only a live share is copied: a revoked or expired one is left out, so the copy's whole set is the live set and a
  * revoke reaches the object as the row's absence. A share with no `entryNoteId` is left out and counted: its link keeps
  * resolving through Convex, which still answers every link until the readers switch (step 4). Nothing reads the
- * object's rows to answer a link yet, and `shares.tokens-in-objects` stays off.
+ * object's rows to answer a link yet.
  *
  * The copy's epoch (`at`) is the time the export was taken, not the time the job runs: the object keeps a copy only if
  * no newer copy is held (`held > at` refuses), so ordering by apply time would let an older export applied later win

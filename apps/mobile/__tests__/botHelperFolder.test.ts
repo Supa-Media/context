@@ -121,7 +121,7 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
     expect(side).toBeNull();
   });
 
-  test("in the side panel of the Bots page, a helper's thread goes back to its bot, and the bot's own chat has no Back", async () => {
+  test("in the side panel of the Bots page, a row opens the bot's panel, and a helper's thread goes back to it", async () => {
     let side: ((width: number) => ReactNode) | null = null;
     const { container } = await open(folder, "bots", (next) => {
       side = next;
@@ -135,9 +135,7 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
       beside.remove();
     });
     await act(async () => root.render(side!(360)));
-    expect(all("bot-chat-back", beside)).toHaveLength(0);
-    await press(one("bot-chat-header", beside));
-    await settle();
+    expect(all("bot-chat", beside)).toHaveLength(0);
     await press(one(row, beside));
     await settle();
     await press(one("bot-chat-back", beside));

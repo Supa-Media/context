@@ -408,8 +408,8 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0, { ok: false, why: "no sign-in", words })) });
     // Inside the health block, as one line: the red swipe's words, the reason, the fix.
     expect(one("bot-panel-health", container).contains(one("bot-run-health", container))).toBe(true);
-    expect(strip(one("bot-run-health-word", container).textContent)).toBe("Needs you");
-    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you no model sign-in Reconnect");
+    expect(strip(one("bot-run-health-reason", container).textContent)).toBe("Needs you: No model sign-in");
+    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you: No model sign-inReconnect");
     const fine = await panel({ run: fakeIO(status("idle", 0)) });
     expect(all("bot-run-health", fine.container)).toHaveLength(0);
   });
