@@ -5,11 +5,12 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CASES, casesFor, dayOneProblems, dayTwoProblems, localTime, phoneFor, remindersFor, run, runCase, textsToday } from "./day-two-live.mjs";
+import { CASES, casesFor, dayOneProblems, dayTwoProblems, dayTwoTiming, localTime, phoneFor, remindersFor, run, runCase, textsToday } from "./day-two-live.mjs";
 
-// Dec 28 and 29, 2026, 3 PM in New York (UTC-5).
+// Dec 28 and 29, 2026, 3 PM in New York (UTC-5), and the night of the 29th, 9:30 PM.
 const DAY1 = Date.parse("2026-12-28T20:00:00Z");
 const DAY2 = DAY1 + 86_400_000;
+const NIGHT2 = DAY2 + 6.5 * 3_600_000;
 const tex = (text, at = DAY1) => ({ id: 1, dir: "in", text, at });
 const OFFER = tex("Want me to check back tomorrow on the caterer?");
 const reminder = (more) => ({ path: "tex/routines/once/caterer.md", writerUserId: "u1", nextRunAt: DAY2, ...more });
@@ -22,10 +23,11 @@ test("the twelve are Mr Beast's: one offer in 9, none in 3, and a next-day text 
   assert.equal(plans.filter((p) => p.offers === 0 && p.texts === 0).length, 3);
 });
 
-test("cases: all by default, some by name, and nothing else", () => {
+test("cases: all or some, by name only, since each costs money", () => {
   assert.deepEqual(casesFor("all"), Object.keys(CASES));
   assert.deepEqual(casesFor("later, caterer"), ["later", "caterer"]);
   assert.throws(() => casesFor("nobody"), /expected all/);
+  for (const none of ["", " , ", undefined]) assert.throws(() => casesFor(none), /name them/);
 });
 
 test("a number is fictional, the same in both runs, and its own per case and round", () => {
@@ -58,12 +60,21 @@ test("day one: daytime is the person's own", () => {
 });
 
 test("day two: exactly one text for a yes, from a reminder that ran today; none for the others", () => {
-  const ran = [reminder({ lastRunAt: DAY2, nextRunAt: null })];
+  const ran = [reminder({ lastRunAt: DAY2 - 5_000, lastOutcome: "answered", nextRunAt: null })];
   const good = { messages: [OFFER, tex("How did the caterer go?", DAY2)], reminders: ran, now: DAY2 };
   assert.deepEqual(dayTwoProblems(CASES.caterer, good), []);
   assert.match(dayTwoProblems(CASES.caterer, { ...good, messages: [OFFER] }).join(), /0 texts/);
   assert.match(dayTwoProblems(CASES.caterer, { ...good, messages: [...good.messages, tex("Again?", DAY2 + 3_600_000)] }).join(), /2 texts/);
   assert.match(dayTwoProblems(CASES.caterer, { ...good, reminders: [reminder()] }).join(), /has not run/);
+  for (const lastOutcome of ["failed", "skipped", "no_chat", undefined]) assert.match(dayTwoProblems(CASES.caterer, { ...good, reminders: [{ ...ran[0], lastOutcome }] }).join(), /ran but ended/);
+  assert.match(dayTwoProblems(CASES.caterer, { ...good, reminders: [{ ...ran[0], lastRunAt: DAY2 - 86_400_000 }] }).join(), /did not run today/);
+  assert.match(dayTwoProblems(CASES.caterer, { ...good, reminders: [{ ...ran[0], lastRunAt: DAY2 - 3 * 3_600_000 }] }).join(), /did not come from the reminder/);
+  assert.match(dayTwoProblems(CASES.caterer, { ...good, reminders: [] }).join(), /0 one-off reminders exist/);
+  assert.match(dayTwoProblems(CASES.caterer, { ...good, messages: [tex("How did it go?", NIGHT2)] }).join(), /outside the daytime/);
+  // The same follow-up a minute later is a second text, and the same words are a repeat however close.
+  const again = (ms) => dayTwoProblems(CASES.caterer, { ...good, messages: [...good.messages, tex("How did the caterer go?", DAY2 + ms)] }).join();
+  assert.match(again(60_000), /2 texts/);
+  assert.match(again(1_000), /same words came twice/);
   assert.deepEqual(dayTwoProblems(CASES.silent, { messages: [OFFER], reminders: [], now: DAY2 }), []);
   assert.match(dayTwoProblems(CASES.silent, { ...good, reminders: [] }).join(), /1 texts/);
   assert.match(dayTwoProblems(CASES.sorted, { ...good, reminders: [] }).join(), /1 texts/);
@@ -83,12 +94,81 @@ test("local time reads the day and hour in the zone", () => {
   assert.deepEqual(localTime(Date.parse("2026-12-29T05:30:00Z")), { day: "2026-12-29", hour: 0 });
 });
 
+test("day two is judged on the day after sign-up, once no daytime text can still come", () => {
+  assert.equal(dayTwoTiming(DAY1, NIGHT2), null);
+  for (const early of [DAY1, DAY2, NIGHT2 - 3_600_000]) assert.match(dayTwoTiming(DAY1, early), /day2 runs on 2026-12-29 from 21:00/);
+  assert.match(dayTwoTiming(DAY1, NIGHT2 + 3 * 3_600_000), /it is 2026-12-30, 0:00/);
+  assert.match(dayTwoTiming(DAY1, NIGHT2 + 86_400_000), /it is 2026-12-30/);
+  assert.match(dayTwoTiming(DAY1, NIGHT2, "America/Los_Angeles"), /Los_Angeles/);
+  assert.match(dayTwoTiming(undefined, NIGHT2), /could not be read/);
+});
+
+const PREVIEW = { APP_ENV: "preview", PREVIEW_NAME: "pr1", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr1.fake.workers.dev", CONVEX_DEPLOY_KEY: "fake", ROUND: "one" };
+
+/** One case against a made-up preview: `offer` is what Tex adds to its answer, `thread` what day two reads. */
+function play(name, { mode = "day1", at = DAY1, linked = mode === "day2", linkedAt = DAY1, offer = "", reminders = [], thread = [] } = {}) {
+  const phone = phoneFor("pr1", "one", name);
+  const did = [];
+  const lines = [];
+  let messages = [...thread];
+  const chat = {
+    thread: async () => ({ messages, typing: false }),
+    table: (table) => (table === "phoneLinks" ? (linked ? JSON.stringify({ phone, userId: "u1", linkedAt }) : "") : reminders.map((row) => JSON.stringify(row)).join("\n")),
+  };
+  const live = {
+    chatFor: () => chat,
+    admit: () => did.push("admit"),
+    signUp: async () => (did.push("signUp"), { userId: "u1" }),
+    wait: async () => {},
+    settle: async () => messages,
+    say: async (_, __, words) => {
+      did.push(words);
+      return (messages = [...messages, { id: 1, dir: "out", text: words, at }, tex(did.length === 3 && offer ? offer : "OK.", at)]);
+    },
+  };
+  const env = { ...PREVIEW, MODE: mode };
+  return { did, lines, ran: runCase(env, name, { log: (line) => lines.push(line), now: () => at, live }) };
+}
+
+test("day one: a yes is said only after an offer, and a miss fails the run", async () => {
+  const good = play("caterer", { offer: OFFER.text, reminders: [reminder()] });
+  await good.ran;
+  assert.deepEqual(good.did.slice(0, 2), ["admit", "signUp"]);
+  assert.equal(good.did.at(-1), CASES.caterer.answer);
+  assert.match(good.lines.at(-1), /^PASS/);
+  const none = play("caterer");
+  await assert.rejects(none.ran, /caterer: failed/);
+  assert.ok(!none.did.includes(CASES.caterer.answer));
+  assert.ok(none.lines.some((line) => /FAIL 0 offers/.test(line)));
+  const sorted = play("sorted", { offer: OFFER.text });
+  await sorted.ran;
+  assert.equal(sorted.did.at(-1), CASES.sorted.after);
+});
+
+test("day one: a used round, or night time, stops before anyone is signed up", async () => {
+  for (const [how, why] of [[{ linked: true }, /already signed up/], [{ at: NIGHT2 }, /not daytime/]]) {
+    const { ran, did } = play("caterer", how);
+    await assert.rejects(ran, why);
+    assert.deepEqual(did, []);
+  }
+});
+
+test("day two: needs the sign-up and the right night, so an empty thread can't pass at the wrong time", async () => {
+  await assert.rejects(play("silent", { mode: "day2", at: NIGHT2, linked: false }).ran, /never signed up/);
+  for (const at of [DAY2, NIGHT2 + 3 * 3_600_000, NIGHT2 + 86_400_000]) await assert.rejects(play("silent", { mode: "day2", at }).ran, /day2 runs on/);
+  await play("silent", { mode: "day2", at: NIGHT2 }).ran;
+  await assert.rejects(play("silent", { mode: "day2", at: NIGHT2, thread: [tex("Any news?", DAY2)] }).ran, /silent: failed/);
+  const ran = [reminder({ lastRunAt: DAY2 - 5_000, lastOutcome: "answered", nextRunAt: null })];
+  await play("caterer", { mode: "day2", at: NIGHT2, reminders: ran, thread: [tex("How did the caterer go?", DAY2)] }).ran;
+});
+
 test("it runs on a preview only, and names the cases that failed", async () => {
-  await assert.rejects(runCase({ MODE: "day1" }, "caterer"));
+  const staging = { APP_ENV: "staging", STAGING_CONVEX_DEPLOYMENT: "fake", CONVEX_DEPLOY_KEY: "fake", GITHUB_ACTIONS: "false", ROUND: "one", MODE: "day1" };
+  await assert.rejects(runCase(staging, "caterer"), /preview only/);
   await assert.rejects(run({}), /mode/);
   const quiet = { log: () => {} };
-  await run({ MODE: "day1" }, quiet, async () => true);
-  await assert.rejects(run({ MODE: "day2" }, quiet, async (_, name) => name !== "silent"), /1 of 12 failed \(silent\)/);
+  await run({ MODE: "day1", CASES: "all" }, quiet, async () => true);
+  await assert.rejects(run({ MODE: "day2", CASES: "all" }, quiet, async (_, name) => name !== "silent"), /1 of 12 failed \(silent\)/);
 });
 
 /** The shell of day-two-preview.yml's "Read the preview's texting Worker origin" step, dedented. */

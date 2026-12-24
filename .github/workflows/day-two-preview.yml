@@ -1,7 +1,8 @@
 # Tex's day-two follow-up check (scripts/day-two-live.mjs, SUPA-237) on one pull
 # request's preview: made-up new people sign up by text, Tex may offer once to
 # check back tomorrow, and only a yes gets a text the next day. Run `day1`, then
-# `day2` the next evening with the same round and cases. The preview's pull
+# `day2` the next day from 9 PM until midnight in each person's zone, with the same
+# round and cases (`recruiter` is in Los Angeles, so midnight to 3 AM in New York). The preview's pull
 # request stays open in between, or its data is deleted.
 #
 # It uses real model calls, so Finance's yes with a cap comes before a run.
@@ -21,7 +22,7 @@ on:
         type: string
         required: true
       mode:
-        description: "day1 signs people up and answers the offer; day2, the next evening, checks what came."
+        description: "day1 signs people up and answers the offer; day2, the next day from 9 PM their time, checks what came."
         type: choice
         options: [day1, day2]
         required: true
@@ -30,10 +31,9 @@ on:
         type: string
         required: true
       cases:
-        description: "all twelve, or some, comma-separated (scripts/day-two-live.mjs)."
+        description: "Which people, comma-separated (scripts/day-two-live.mjs), or all twelve with: all. Each one costs model calls."
         type: string
-        required: false
-        default: "all"
+        required: true
 
 permissions:
   contents: read

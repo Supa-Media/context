@@ -7,8 +7,9 @@
  *
  *   - `MODE=day1`: signs each person up by text, texts their story, answers Tex's offer, then checks how many offers
  *     went and that a one-off reminder was set for a yes and for nothing else;
- *   - `MODE=day2`: the next evening, checks how many texts came that day, and when. Run it within 24 hours of the text:
- *     the simulator keeps a thread for one day (Tex's `simulatorLog.ts`), so each run prints what it read.
+ *   - `MODE=day2`: the next night, from 9 PM until midnight in the person's zone, checks how many texts came that day, and
+ *     when. Any earlier, a text could still come; any later is another day, and the simulator keeps a thread for one day
+ *     only (Tex's `simulatorLog.ts`), so each run prints what it read.
  *
  * Code counts; people judge the words. An offer is counted as a text of Tex's that asks a question and says "tomorrow",
  * so every thread is printed (`PRINT_TEX_TEXTS=1`, links masked) and read before a result is recorded. Any Tex text on
@@ -48,13 +49,18 @@ export const CASES = Object.freeze({
 const POLL_MS = 3_000;
 const QUIET_MS = 30_000;
 const ANSWER_MS = 4 * 60_000;
-/** Bubbles this close together are one text to the person. */
-const ONE_TEXT_MS = 2 * 60_000;
+/** Bubbles of one answer go out back to back. Anything further apart is a second text. */
+const ONE_TEXT_MS = 20_000;
+/** A run's text goes out within its grant's life (`docs/decisions/routines.md`, the lease). */
+const RUN_MS = 15 * 60_000;
+/** How a reminder's run ends when it had something to say and the phone was texted. */
+const TEXTED_OUTCOMES = new Set(["answered", "finished"]);
 
-/** The cases an input names, comma-separated; all twelve for "all" or nothing. */
+/** The cases an input names, comma-separated, or "all". Never a default: each case costs real model calls. */
 export function casesFor(input) {
   const names = String(input ?? "").split(",").map((name) => name.trim()).filter(Boolean);
-  if (names.length === 0 || (names.length === 1 && names[0] === "all")) return Object.keys(CASES);
+  if (names.length === 0) throw new StepError("cases: name them, or all.");
+  if (names.length === 1 && names[0] === "all") return Object.keys(CASES);
   for (const name of names) if (!Object.hasOwn(CASES, name)) throw new StepError(`cases: expected all, or some of ${Object.keys(CASES).join(", ")}.`);
   return [...new Set(names)];
 }
@@ -126,6 +132,15 @@ export function textsToday(messages, now, zone = HOME_ZONE) {
   return texts;
 }
 
+/** Why it is not yet, or no longer, the time to judge day two for someone who signed up at `linkedAt`; null when it is. */
+export function dayTwoTiming(linkedAt, now, zone = HOME_ZONE) {
+  if (typeof linkedAt !== "number") return "when they signed up could not be read";
+  const due = nextDay(localTime(linkedAt, zone).day);
+  const { day, hour } = localTime(now, zone);
+  if (day === due && hour >= DAYTIME.until) return null;
+  return `day2 runs on ${due} from ${DAYTIME.until}:00 until midnight in ${zone}; it is ${day}, ${hour}:00 there`;
+}
+
 /** What went wrong on day two. */
 export function dayTwoProblems(plan, { messages, reminders, now }) {
   const problems = [];
@@ -134,11 +149,16 @@ export function dayTwoProblems(plan, { messages, reminders, now }) {
   if (texts.length !== plan.texts) problems.push(`${texts.length} texts from Tex today (expected ${plan.texts})`);
   for (const { at } of texts) if (!inDaytime(localTime(at, zone).hour)) problems.push(`a text came at ${localTime(at, zone).hour}:00 in ${zone}, outside the daytime`);
   if (plan.reminders !== null && reminders.length !== plan.reminders) problems.push(`${reminders.length} one-off reminders exist (expected ${plan.reminders})`);
-  // A text with no reminder behind it is a check-in's, not the follow-up they said yes to.
+  const words = messages.filter((m) => m.dir === "in" && typeof m.at === "number" && localTime(m.at, zone).day === localTime(now, zone).day).map((m) => m.text.trim());
+  if (new Set(words).size !== words.length) problems.push("the same words came twice today");
+  // A text with no finished reminder behind it is a check-in's, not the follow-up they said yes to. `lastRunAt` is set as
+  // a run is handed out, so it alone does not say the run worked.
   if (plan.reminders === 1 && reminders.length === 1) {
-    const ran = reminders[0].lastRunAt;
+    const { lastRunAt: ran, lastOutcome } = reminders[0];
     if (typeof ran !== "number") problems.push("the reminder has not run");
     else if (localTime(ran, zone).day !== localTime(now, zone).day) problems.push("the reminder did not run today");
+    else if (!TEXTED_OUTCOMES.has(lastOutcome)) problems.push(`the reminder ran but ended ${lastOutcome ?? "with no outcome"}`);
+    else if (!texts.some(({ at }) => at >= ran && at - ran <= RUN_MS)) problems.push("today's text did not come from the reminder's run");
   }
   return problems;
 }
@@ -179,32 +199,38 @@ function printThread(env, name, phone, messages, zone, log) {
   }
 }
 
-export async function runCase(env, name, { log = console.log } = {}) {
-  const { origin, preview } = targetFor(env);
+/** What a case reaches the preview through; the tests hand in their own. */
+const LIVE = { chatFor: (env, { origin, preview }, phone) => simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone)), admit: admitOnPreview, signUp: setUpByText, wait: pause, settle: settled, say };
+
+export async function runCase(env, name, { log = console.log, now = Date.now, live = LIVE } = {}) {
+  const target = targetFor(env);
+  const { preview } = target;
   if (preview === null) throw new StepError(`${name}: runs on a preview only.`);
   const plan = CASES[name];
   const zone = plan.zone ?? HOME_ZONE;
   const phone = phoneFor(preview, env.ROUND, name);
-  const chat = simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone));
+  const chat = live.chatFor(env, target, phone);
   let link = linkFor(chat.table("phoneLinks"), phone);
   let messages;
   let problems;
   if (env.MODE === "day1") {
     if (link !== null) throw new StepError(`${name}: this round's number is already signed up; name another round.`);
-    if (!inDaytime(localTime(Date.now(), zone).hour)) throw new StepError(`${name}: it is not daytime in ${zone}, so "tomorrow" could be the wrong day.`);
-    admitOnPreview(env, preview, phone);
-    link = await setUpByText(chat, persona(), (line) => log(`${name}: ${line}`));
+    if (!inDaytime(localTime(now(), zone).hour)) throw new StepError(`${name}: it is not daytime in ${zone}, so "tomorrow" could be the wrong day.`);
+    live.admit(env, preview, phone);
+    link = await live.signUp(chat, persona(), (line) => log(`${name}: ${line}`));
     // Their notes are made about a minute after sign-up, and Tex may text again then.
-    await pause(90_000);
-    messages = await settled(chat, name);
-    for (const words of plan.story) messages = await say(chat, name, words);
-    if (plan.answer !== null && offersIn(messages).length > 0) messages = await say(chat, name, plan.answer);
-    if (plan.after) messages = await say(chat, name, plan.after);
-    problems = dayOneProblems(plan, { messages, reminders: remindersFor(chat.table("routines"), link.userId), now: Date.now() });
+    await live.wait(90_000);
+    messages = await live.settle(chat, name);
+    for (const words of plan.story) messages = await live.say(chat, name, words);
+    if (plan.answer !== null && offersIn(messages).length > 0) messages = await live.say(chat, name, plan.answer);
+    if (plan.after) messages = await live.say(chat, name, plan.after);
+    problems = dayOneProblems(plan, { messages, reminders: remindersFor(chat.table("routines"), link.userId), now: now() });
   } else {
     if (link === null) throw new StepError(`${name}: this round's number never signed up; run day1 first.`);
+    const wrongTime = dayTwoTiming(link.linkedAt, now(), zone);
+    if (wrongTime !== null) throw new StepError(`${name}: ${wrongTime}.`);
     ({ messages } = await readThread(chat, name));
-    problems = dayTwoProblems(plan, { messages, reminders: remindersFor(chat.table("routines"), link.userId), now: Date.now() });
+    problems = dayTwoProblems(plan, { messages, reminders: remindersFor(chat.table("routines"), link.userId), now: now() });
   }
   printThread(env, name, phone, messages, zone, log);
   for (const row of remindersFor(chat.table("routines"), link.userId)) {
