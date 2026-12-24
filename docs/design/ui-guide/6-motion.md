@@ -26,7 +26,7 @@ What,Arrives,Leaves,Component
 "Switch",200,,Switch
 "A row, notice or panel making room (it never pops)",200,200,"Reveal; Settle for a block that grows; useArrivals and useDepartures for a list"
 "Menu, question, the Undo line",200,120,"Menu, Dialog, Toast, UndoLine"
-"A page with Close","200, rising 12",120,"PageModal, Overlay"
+"A page with Close","200, rising 12",120,"PageModal, Overlay (ArrivingPage)"
 "A page on a phone, deeper or back","280, a third of the screen",At once,"PageSlide, PushedPage"
 "The same on a computer","200, a nudge of 24",At once,PageSlide
 "A cross-out","200 on a task, 120 on a row being archived",At once,
@@ -40,9 +40,14 @@ What,Arrives,Leaves,Component
 
 ## Pages
 
-- **On a phone, deeper comes from the right and back comes from the left.** A third of the screen, at the slowest speed. Only the arriving page moves.
-- **A page with Close fades in where it is,** rising 12. It never slides up from the bottom (section 5, call 9 A).
+- **On a phone, deeper comes from the right and back comes from the left.** A third of the screen, at the slowest of the three speeds. Only the arriving page moves; the one it replaces is gone at once. A page pushed over the app (a bot's chat, `PushedPage`) arrives the same way, and so do the pages inside it (the bot's settings); going back, the page under it arrives from the left.
+- **A page with Close fades in where it is,** rising 12, and fades away at the quick speed. It never slides up from the bottom (section 5, call 9 A). Settings is one (`Overlay`), and so is a task with its own way through (`PageModal`); both draw it with `ArrivingPage`.
+- **Two pages of words are never on the screen together.** A page over the app covers it at once with its own ground, and only what is on the ground fades or moves. Closed half way down, it stays half way down as it goes.
+- **Back is wherever you came from.** On a phone that is the page before (`phoneHistory`), on a computer the page behind the bar's Back (`computerHistory`), whatever opened it.
+- **A window made wider or narrower is not a navigation.** A chat that moves from the phone's page to the side panel does not arrive again.
 - **On a computer a page fades in with a small nudge** (24) at the middle speed: a third of a wide window is a long way to throw a page of text. A side panel makes room at the same speed.
+- **In a browser the browser moves the page** (`element.animate`), on a phone and a computer alike. Its clock starts when the page is painted, so a note that is slow to draw still gets its whole slide, and nothing is left on the page afterwards, so a picture opened to fill the window still fills the window.
+- **Settings' own pages arrive as pages do,** under a bar that stays: a section from the right, the list back from the left.
 - **A tab changes its list at once.** Only the highlighter moves.
 
 ## Popups
@@ -64,17 +69,16 @@ What,Arrives,Leaves,Component
 - **Start fast, settle soft.** The change answers at once and eases into place. No bounce, overshoot, wobble or spring.
 - **Only the thing that changed moves.** The rest of the page holds still; a list never re-animates what was already there.
 - **Never animate to stall.** No shimmer skeletons, no spinner that plays while the answer is already in hand. A pane stays quiet until it has an answer (section 7).
-- **Reduced motion:** every animation becomes an instant change. A drag still follows the finger. Nothing is lost when motion is off. Something that moves as it arrives (a menu, the Undo line, a page) reads the answer the whole app shares, `useSharedReducedMotion`, so it knows on its first frame; `useReducedMotion` asks again per component and starts at reduced, which is right for a loop and too late for an arrival.
+- **Reduced motion:** every animation becomes an instant change. A drag still follows the finger. Nothing is lost when motion is off. Something that moves as it arrives (a menu, the Undo line, a page) reads the answer the whole app shares, `useSharedReducedMotion`, which a browser gives on the first frame; `useReducedMotion` asks again per component and starts at reduced, which is right for a loop and too late for an arrival.
 - **No looping motion** anywhere in the interface, except something live (recording, someone typing, a bot working, the # while a page loads).
 
 ## Not in the code yet (Dec 24, 2026)
 
 Each line goes when its change lands.
 
-- On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. In a browser they move as written above.
-- A page with Close, and a page pushed on a phone, slide up from the bottom. A page on a computer changes at once.
-- On a phone the top bar changes at once while the page under it slides in.
-- On a phone a note that is slow to draw can lose the first half of its slide: the clock starts before the first frame is painted (filmed Dec 24).
+- On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. A page with Close and a page pushed on a phone slide up from the bottom there, the platform's way. In a browser all of these move as written above.
+- On a phone the top bar and the bottom bar change at once while the page between them slides in. So does the bar over settings.
+- The live map opens and closes at once. So does a page inside a settings section.
 - A folder closing in the sidebar takes its rows away at once; opening it takes the middle speed.
 - The back swipe jumps Home when the finger lifts; nothing follows it.
 - A press, a switch, a pick, a tick, a cross-out, archiving and a status change do not move.

@@ -27,7 +27,6 @@ import { TEX_PAGE_SOCKET_PATH } from "../src/http/texPage/live.js";
 import { ACCESS_SOCKET_PATH, TREE_SOCKET_PATH } from "../src/live/presenceRoute.js";
 import { LIVE_TICKET_PATH } from "../src/live/ticket.js";
 import { FILE_OP_PATHS } from "../src/live/fileOpsRoute.js";
-import { GRANT_PATHS } from "../src/live/grantReadRoute.js";
 import { MEETING_SUMMARY_PATH } from "../src/meetings/summarize.js";
 import { MOVER_PAGE_PATH } from "../src/moves/mover.js";
 import { TEX_STORE_PATH } from "../src/texStore/door.js";
@@ -96,7 +95,6 @@ const ROUTE_SETS = {
   METRICS_PATH: [METRICS_PATH],
   SEAT_PATH: [SEAT_PATH],
   PHONES_PATH: [PHONES_PATH],
-  GRANT_PATHS,
   // Exact paths `route.js` names inline.
   INLINE: ["/mcp", "/mcp/chatgpt", "/mcp/chatgpt/v2", "/inbox", "/agent", "/presence", "/collaboration", "/agent-activity", "/approvals"],
 };

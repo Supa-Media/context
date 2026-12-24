@@ -113,7 +113,10 @@ describe("a menu", () => {
     createElement(Menu, { items: [{ id: "open", label: "Open" }], anchor: { x: 200, y: 40 }, onSelect, onDismiss } as never);
 
   test("dismissed, it shrinks back toward its button at the quick speed, and the dimmed page clears with it", () => {
-    // jsdom's window has no width, so this is the phone's menu: the page behind it is stepped back.
+    // jsdom's window has no width, so this is the phone's menu: the page behind it is stepped back. It has a height
+    // here, so the menu has room to open down from its button.
+    Object.defineProperty(document.documentElement, "clientHeight", { value: 800, configurable: true });
+    act(() => void window.dispatchEvent(new Event("resize")));
     show(menu(() => {}, () => {}));
     expect(document.querySelector('[data-testid="menu-root"]')).not.toBeNull();
     show(null);

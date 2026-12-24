@@ -6,6 +6,7 @@ import { FolderView } from "../console/files/FolderView";
 import type { FolderPageHost } from "../console/files/folderPage/FolderPage";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
+import { PageSlide } from "../design/components/PageSlide";
 import { useColors } from "../design/theme";
 import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
 import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
@@ -288,23 +289,37 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
   const lookups = useMemo(() => {
     const now = Date.now();
     const hooks: HookRow[] = [{ bot: "Grok Bot", host: "bot.example.com", headerEnds: null, setByName: "Ada", lastCallAt: now - 20 * 60_000, lastCallOk: true, lastCallStatus: 200, canReplace: true }];
-    return botLookups(hooks, { week: "2026-12-07", routines: [], usage: [], checks: [{ bot: "Capabilities", at: now - 4 * 60_000 }], inbox: [{ bot: "Grok Bot", count: 3, unread: 1 }] }, now);
+    return botLookups(hooks, { week: "2026-12-07", routines: [], usage: [], checks: [{ bot: "Capabilities", at: now - 4 * 60_000 }], inbox: [
+      { bot: "Grok Bot", count: 3, unread: 1 },
+      // `?offline=1`: Pipeline, which Context runs, has had mail waiting since long past its window.
+      ...(param("offline") === "1" ? [{ bot: "Pipeline", count: 2, unread: 2, unreadSince: now - 5 * HOUR }] : []),
+    ] }, now);
   }, []);
   return { host, lookups };
 }
 
 export function BotsPageFixture() {
+  const { host, lookups } = useBotsFixtureHost();
+  return <BotsFixturePage host={host} lookups={lookups} />;
+}
+
+/** The page alone, for a window that holds the host itself so its side panel reads the same lookups. */
+export function BotsFixturePage({ host, lookups }: ReturnType<typeof useBotsFixtureHost>) {
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const { host, lookups } = useBotsFixtureHost();
   return (
-    <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
-      <View style={styles.inner}>
-        <BotLookupsScope lookups={lookups}>
-          <FolderView entry={entry("folder", "bots", "bots")} listing={LISTING} canSetVisibility contextLabel="@supa" onSelect={() => {}} page={host} />
-        </BotLookupsScope>
-      </View>
-    </ScrollView>
+    // A page of the console's, as `DocumentSurface` draws one, so a chat pushed over it on a phone brings it back.
+    <View style={[styles.page, { backgroundColor: colors.surface }]}>
+      <PageSlide pageKey="bots" directionOf={() => "none"} testID="page-slide">
+        <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
+          <View style={styles.inner}>
+            <BotLookupsScope lookups={lookups}>
+              <FolderView entry={entry("folder", "bots", "bots")} listing={LISTING} canSetVisibility contextLabel="@supa" onSelect={() => {}} page={host} />
+            </BotLookupsScope>
+          </View>
+        </ScrollView>
+      </PageSlide>
+    </View>
   );
 }
 

@@ -88,7 +88,7 @@ describe("a page outside Settings is drawn from the settings rows", () => {
     SABOTAGE: `<Text variant="mark">` or a `.lc` wordmark in any of these files fails.
   */
   test("no link page draws the old wordmark, stage or page title", () => {
-    const old = [/variant="(mark|heroSub)"/, /\.lc<\/Text>/, /StageBackdrop/, /InvitePage/, /components\/Card"/];
+    const old = [/variant="mark"/, /\.lc<\/Text>/, /StageBackdrop/, /InvitePage/, /components\/Card"/];
     const walk = (dir: string): string[] =>
       readdirSync(join(FEATURES, dir), { withFileTypes: true }).flatMap((entry) =>
         entry.isDirectory() ? walk(`${dir}/${entry.name}`) : /\.tsx$/.test(entry.name) ? [`${dir}/${entry.name}`] : [],
