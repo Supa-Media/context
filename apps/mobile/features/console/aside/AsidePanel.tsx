@@ -7,6 +7,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { useMeetingsSnapshot } from "../../meetings/useMeetings";
 import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
+import { ComputersTab, type ComputersTarget } from "../computers/ComputersTab";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
 import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
 import type { SeenBody } from "../../tex/chat/appChatSeen";
@@ -58,6 +59,7 @@ export function AsidePanel({
   texSeen = null,
   vault = null,
   vaultAt = null,
+  computers = null,
   texAt = null,
   onNewMeeting = null,
   resume = null,
@@ -68,6 +70,11 @@ export function AsidePanel({
    * no Vault tab. The vault left Settings for the rail (Dev, 2026-11-23).
    */
   vault?: { workspaceId: string } | null;
+  /**
+   * The person's own personal workspace, for the Computers tab: the computers their bots can run on. `null` on
+   * the demo and for someone with no personal workspace, and then there is no Computers tab.
+   */
+  computers?: ComputersTarget | null;
   /** When something last asked for the Vault tab (`?vault=1`), a counter as `started` is. */
   vaultAt?: number | null;
   /** When something last asked for the Tex tab (`?tex=1`), a counter as `started` is. */
@@ -135,6 +142,12 @@ export function AsidePanel({
     note: map?.noteKey != null,
     tex: tex !== null,
     vault: vault !== null,
+    /*
+      Desktop and web only for now: a phone has no side panel, and the tab has
+      no phone page yet. There the Tex page's own machine screens
+      (`/tex/@handle/machines`) still list and set every computer.
+    */
+    computers: computers !== null,
   });
   // A chosen tab that has gone (the note closed, the map left) falls back to the map's Activity, else Meetings.
   const showing: AsideTab = tabs.includes(wanted) ? wanted : tabs.includes("activity") ? "activity" : "meetings";
@@ -262,6 +275,10 @@ export function AsidePanel({
         ) : showing === "vault" && vault !== null ? (
           <View style={styles.body} testID="aside-vault">
             <VaultTab workspaceId={vault.workspaceId} />
+          </View>
+        ) : showing === "computers" && computers !== null ? (
+          <View style={styles.body} testID="aside-computers">
+            <ComputersTab {...computers} />
           </View>
         ) : texShowing ? null : (
           <MeetingsTab

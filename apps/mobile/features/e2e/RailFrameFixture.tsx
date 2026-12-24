@@ -7,6 +7,7 @@ import { useThemedStyles, type Colors } from "../design/theme";
 import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 import { BotPresencePage } from "./BotPresenceFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
+import { ComputersPanelBody } from "./ComputersPanelFixture";
 import { MembersFixture } from "./MembersFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { VaultPanelBody } from "./VaultPanelFixture";
@@ -17,6 +18,7 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  * empty ground, so a review compares the whole window to the mock.
  *
  * - `vault`: a note open, the Vault panel beside it.
+ * - `computers`: a note open, the Computers panel beside it (desktop only: a phone has no side panel).
  * - `bot`: the bots list as the page, one bot's panel beside it.
  * - `members`: the members page in the window.
  * - `bots`: the bots folder page in the window.
@@ -24,7 +26,7 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  *
  * Everything is the fakes the single fixtures already use: no real names.
  */
-const TABS: AsideTab[] = ["meetings", "tex", "vault", "area"];
+const TABS: AsideTab[] = ["meetings", "tex", "vault", "computers", "area"];
 
 function RailAside({ showing, children }: { showing: AsideTab; children: ReactNode }) {
   const frame = useFrame();
@@ -115,6 +117,18 @@ export function RailFrameFixture({ at }: { at?: string }) {
       />
     );
   }
+  if (at === "computers")
+    return (
+      <AppFrameVisualFixture
+        panel
+        fakeMeeting={false}
+        aside={
+          <RailAside showing="computers">
+            <ComputersPanelBody />
+          </RailAside>
+        }
+      />
+    );
   // The vault: a phone opens it as its own page, so it is the window there.
   if (phone)
     return (

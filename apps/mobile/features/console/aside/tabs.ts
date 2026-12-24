@@ -49,6 +49,13 @@ export const ASIDE_TABS = [
     than a page of Settings (Dev, 2026-11-23). Only with a workspace open.
   */
   { key: "vault", label: "Vault" },
+  /*
+    Computers: the computers the person's bots can run on, a side panel of its
+    own (the owner, 2026-12-24: "do option A";
+    docs/decisions/app-and-console/computers.md). Only for the owner of a
+    personal workspace, whose computers it lists.
+  */
+  { key: "computers", label: "Computers" },
 ] as const;
 
 export type AsideTab = (typeof ASIDE_TABS)[number]["key"];
@@ -70,6 +77,7 @@ export function visibleAsideTabs({
   note = false,
   tex = false,
   vault = false,
+  computers = false,
   area = false,
 }: {
   /** A page offers an area to show (`pageSide.tsx`). */
@@ -82,12 +90,15 @@ export function visibleAsideTabs({
   note?: boolean;
   /** A workspace is open, so its vault can be shown, after Tex. */
   vault?: boolean;
+  /** The person has a personal workspace of their own, whose computers can be listed, after the vault. */
+  computers?: boolean;
 }): AsideTab[] {
   return ASIDE_TABS.map((tab) => tab.key).filter((key) => {
     if (key === "activity") return map;
     if (key === "note") return map && note;
     if (key === "tex") return tex;
     if (key === "vault") return vault;
+    if (key === "computers") return computers;
     if (key === "area") return area;
     return true;
   });

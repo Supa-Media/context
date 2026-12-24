@@ -121,7 +121,23 @@ export interface Machine {
   /** The tools its runner can install from the page. */
   canInstall?: ToolName[];
   install?: MachineInstall;
+  /** When work its owner did not ask for themselves may start (docs/decisions/app-and-console/computers.md). */
+  when: MachineWhen;
+  /** Whose bots may run here. Only the computer's own owner may change it. */
+  bots: MachineBots;
+  /** Its runner can tell when nobody is using it, so "When I'm away" can be kept. */
+  canAway: boolean;
+  /** Its runner can run a bot. */
+  canBots: boolean;
+  /** The reader's own computer, not one they run as the workspace's owner. Absent reads as theirs. */
+  mine?: boolean;
 }
+
+/** When bots and other people's jobs may start on a computer. Absent reads as `always`. */
+export type MachineWhen = "never" | "away" | "always";
+
+/** Whose bots may run on a computer: nobody's, its owner's, or any bot of the workspace. Absent reads as `none`. */
+export type MachineBots = "none" | "mine" | "workspace";
 
 /** A device code waiting for the person's yes (screen 3b). */
 export interface Pairing {
@@ -180,6 +196,8 @@ export interface MachineValues {
   folders?: string[];
   /** Its name on every page and in Tex's words ("on kazoo-whiskey"). */
   name?: string;
+  when?: MachineWhen;
+  bots?: MachineBots;
 }
 
 export interface MachineChatValues {

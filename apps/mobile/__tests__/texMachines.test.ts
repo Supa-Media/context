@@ -60,6 +60,10 @@ function machine(over: Partial<Machine> = {}): Machine {
     folders: [],
     computerUse: false,
     chats: [],
+    when: "always",
+    bots: "none",
+    canAway: true,
+    canBots: true,
     ...over,
   };
 }

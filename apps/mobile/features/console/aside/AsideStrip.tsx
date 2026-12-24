@@ -27,6 +27,7 @@ const ICONS: Record<Exclude<AsideTab, "tex">, AccessoryGlyphName> = {
   area: "page",
   meetings: "calendar",
   vault: "key",
+  computers: "laptop",
 };
 /** The drawn rail's icon size: the file tree's folder icons' own. */
 const GLYPH = 18;
