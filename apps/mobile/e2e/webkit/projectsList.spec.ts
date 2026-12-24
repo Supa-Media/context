@@ -142,8 +142,12 @@ for (const width of [1440, 1100]) {
     await page.setViewportSize({ width, height: 900 });
     await openRedesign(page, "&lifecycle=1");
     const step = page.getByTestId("projects-row-step").first();
+    const nameWidth = () => step.evaluate((node) => node.parentElement!.firstElementChild!.getBoundingClientRect().width);
+    const before = await nameWidth();
     // The page's own row and styles, with the step he saw in it.
     await step.evaluate((node) => (node.textContent = "W2 own-workspace search boost (flag off, staff first), then live"));
+    // The name gives nothing up for the step: a fraction of a pixel is enough to draw "Harb…".
+    expect(await nameWidth()).toBe(before);
     expect(await step.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
     expect((await step.boundingBox())!.width).toBeGreaterThan(20);
     for (const each of await page.getByTestId("projects-row").all()) {
