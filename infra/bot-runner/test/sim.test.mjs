@@ -41,6 +41,14 @@ test("a day with every kind of trouble replays exactly from its seed, and uses n
   assert.deepEqual(calls, []);
 });
 
+test("a kept box's next run is not stopped by the last run's 2-hour limit", async () => {
+  const { world, minutes } = randomDay(code, { seed: 1, hours: 4, trouble: false });
+  await world.run(minutes);
+  const exits = world.logs.filter((line) => line.event === "run_result").map((line) => line.exit);
+  assert.ok(exits.length > 10);
+  assert.deepEqual(exits.filter((exit) => exit !== 0), []);
+});
+
 test("a person who writes after the main session ends is answered at once, and without the reply slot is a named gap", async () => {
   const now = await named("after-main");
   assert.equal(now.facts.people, 1);

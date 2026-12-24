@@ -133,6 +133,17 @@ export const SCENARIOS = Object.freeze({
       world.fault(6, "hang", "harbor");
     },
   }),
+  coordinator: small({
+    about: "A person writes to a bot with `coordinator: on`, once while its threads work and once after new work came",
+    minutes: 150,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
+      for (let i = 0; i < 4; i += 1) world.context.send({ from: LEAD, to: "harbor", kind: "work", size: "large", minutes: 50 });
+      world.clock.after(20 * 60_000, () => world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 15 }));
+      for (const minute of [12, 35]) world.clock.after(minute * 60_000, () => message(world, "@nora", "harbor"));
+    },
+  }),
   restart: small({
     about: "A deploy restarts the runner mid-run, just as a person writes",
     minutes: 90,

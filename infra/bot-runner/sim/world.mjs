@@ -4,7 +4,8 @@
  * `loadCode` imports the runner and gateway from a checkout, so the same day can be played against two versions.
  * A `Host` is what Cloudflare gives one bot: storage and an alarm that outlive a restart, and a container.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { register } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -28,7 +29,7 @@ export async function loadCode(root) {
     ["index.js", "scripts.js", "harnesses.js", "ledger.js", "work.mjs", "helperPool.mjs", "humanReply.mjs", "streamUsage.js", "transcript.js"].map((file) => from(`${runner}/${file}`)),
   );
   // Files an older or newer checkout may not have.
-  const [plan, signals] = await Promise.all(["humanReplyPlan.mjs", "signals.js"].map((file) => (has(`${runner}/${file}`) ? from(`${runner}/${file}`) : null)));
+  const [plan, signals, coordinator, coordinatorTools] = await Promise.all(["humanReplyPlan.mjs", "signals.js", "coordinator.mjs", "coordinatorTools.mjs"].map((file) => (has(`${runner}/${file}`) ? from(`${runner}/${file}`) : null)));
   const [deliver, gate, workList, mailUrgency, botWake, hookClearance, mail, privacy, engine, folders] = await Promise.all([
     "botRunner/deliver.js", "botRunner/gate.js", "orient/workList.js", "workspaceStore/mailUrgency.js", "workspaceStore/botWake.js",
     "workspaceStore/hookClearance.js", "tools/notes/mail.js", "store/privacyAuthority.js", "privacy/engine.js",
@@ -44,7 +45,7 @@ export async function loadCode(root) {
   // Until the helper pool writes `threads.json` itself, the box writes it for the bots whose card asks for threads.
   const poolWritesThreads = readFileSync(join(root, runner, "helperPool.mjs"), "utf8").includes("threads.json");
   return {
-    poolWritesThreads,
+    poolWritesThreads, coordinator, coordinatorTools,
     worker, harnesses, ledger, work, helperPool, humanReply, plan, commands, streamUsage: stream.streamUsage,
     gateway: { deliver, gate, workList, mailUrgency, botWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
   };
@@ -63,6 +64,8 @@ class Host {
       ...bot.card, ...world.cardFields,
     };
     this.data = new Map();
+    /** The bot's home folder: part of the kept workspace, so it outlives a run and its box. */
+    this.home = mkdtempSync(join(tmpdir(), "runner-sim-home-"));
     this.alarm = null;
     this.box = null;
     this.runs = 0;
@@ -191,7 +194,7 @@ export class World {
     this.items = [];
     this.errors = [];
     this.samples = [];
-    this.tokens = { main: 0, helper: 0, reply: 0 };
+    this.tokens = { main: 0, wake: 0, helper: 0, reply: 0 };
     this.outageUntil = 0;
     this.slowUntil = 0;
     this.logs = [];
@@ -294,7 +297,8 @@ export class World {
       },
       limit: () => {
         const { daily_limit: usual } = host.card;
-        host.card = { ...host.card, daily_limit: "1" };
+        // Under what one run costs, whichever model it runs on.
+        host.card = { ...host.card, daily_limit: "0.05" };
         // Its person raises it again after a while.
         if (fault.minutes > 0) this.clock.at(until, () => { host.card = { ...host.card, daily_limit: usual }; });
       },
@@ -372,6 +376,7 @@ export class World {
       for (const host of this.hosts) {
         host.scope.end();
         host.crash();
+        rmSync(host.home, { recursive: true, force: true });
       }
     }
     return this;
