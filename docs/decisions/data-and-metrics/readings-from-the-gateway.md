@@ -59,6 +59,30 @@ The same ask is 39 calls and about half a second, with the same answers byte
 for byte. The checks: "metrics that share a sheet read it, and its source's about
 note, once between them" and "a sheet's dates are read once for every window".
 
+## Sheets are read side by side (2026-12-24)
+
+Torvalds, 2026-12-24: after the change above, 40 metrics of a large workspace
+still took 39 and 21 seconds in production. Measured there the same day, metric
+by metric, the time did not follow the size of the sheets: a 226-character sheet
+took 1.5 to 2.7 seconds, one of 3.3 million characters 0.3 to 2.5. Each sheet
+was four trips to the workspace object (find the note, ask its version, find it
+again, read it), the sheets went one after another, and a trip is slow while the
+object is busy.
+
+- **Every sheet is found in one call, then read side by side**
+  (`apps/mcp/src/live/metricSheets.js`): at most 10 calls and 6 MB of sheet text
+  on the way at once. On a test object that takes 0.3 seconds a call, 40 metrics
+  over 20 sheets went from 25.4 seconds to 2.6, with the same answers.
+- **An ask that names more than 32 MB of sheets** still works its metrics out one
+  after another, so the isolate's 128 MB holds.
+- **Access is judged as before**: only paths the reader's `canSee` passed are
+  looked for, and `sheetAt` judges each again before it asks any cache.
+- The flag `areas.metrics-read-together` is on for everyone; off, sheets are read
+  one after another. It goes by 2026-12-31.
+
+The checks: "forty metrics read their sheets side by side" and "a sheet the
+reader may not read is never asked for" in `metricsRoute.test.mjs`.
+
 ## The rollback
 
 The flag `areas.metrics-in-browser` turned the gateway off and had the page work

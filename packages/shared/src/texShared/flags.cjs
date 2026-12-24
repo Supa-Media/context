@@ -279,6 +279,13 @@ const FLAGS = Object.freeze({
     added: "2026-12-24",
     expires: "2026-12-31",
   },
+  "areas.metrics-read-together": {
+    label: "Area metrics read together",
+    description: "The gateway reads the sheets behind the Areas page's and org chart's metrics side by side instead of one after another (SUPA-320). Off, they are read one after another.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: true,
+  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",

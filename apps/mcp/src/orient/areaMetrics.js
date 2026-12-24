@@ -73,10 +73,18 @@ async function textOf(object) {
 /**
  * A sheet's rows as this connection reads them, or null (missing and unseen alike). `cache` (`data/sheetCache.js`)
  * keeps a parsed sheet by its stored etag; it is asked only after this connection's own `canSee` passed, never instead.
- * One made for a single ask (`live/metricsRoute.js`) also answers `held`, a sheet that ask has already read.
+ * One made for a single ask (`live/metricsRoute.js`) also answers `held`, a sheet that ask has already read. One that
+ * reads sheets side by side (`live/metricSheets.js`) answers `once`, which shares a read already on its way, and
+ * `headOf` and `room`, which ask for a sheet's version and wait for room to read it.
  */
 async function sheetAt(store, scope, rules, overrides, path, groups, cache, columns) {
   if (!canSee(path, scope, rules, overrides, groups)) return null;
+  const read = () => readSheet(store, path, cache, columns);
+  return cache?.once ? await cache.once(path, read) : await read();
+}
+
+/** `sheetAt`'s read, only ever called for a path its `canSee` passed. */
+async function readSheet(store, path, cache, columns) {
   try {
     if (!cache) {
       const object = await getWithLegacyFallback(store, path);
@@ -84,24 +92,30 @@ async function sheetAt(store, scope, rules, overrides, path, groups, cache, colu
     }
     const already = cache.held?.(path);
     if (already !== undefined) return already;
-    const head = typeof store.head === "function" ? await store.head(path).catch(() => null) : null;
+    const head = cache.headOf ? await cache.headOf(store, path) : typeof store.head === "function" ? await store.head(path).catch(() => null) : null;
     const etag = typeof head?.etag === "string" && head.etag !== "" ? head.etag : null;
     const kept = etag === null ? undefined : cache.get(path, etag);
     if (kept !== undefined) return kept;
-    const object = await getWithLegacyFallback(store, path);
-    if (!object) {
-      cache.missing?.(path);
-      return null;
-    }
-    const text = await textOf(object);
-    const sheet = sheetOf(text, columns);
-    const stored = typeof object.etag === "string" && object.etag !== "" ? object.etag : etag;
-    if (stored !== null) cache.set(path, stored, sheet, text.length);
-    return sheet;
+    const load = async () => {
+      const object = await getWithLegacyFallback(store, path);
+      if (!object) {
+        cache.missing?.(path);
+        return null;
+      }
+      const text = await textOf(object);
+      const sheet = sheetOf(text, columns);
+      const stored = typeof object.etag === "string" && object.etag !== "" ? object.etag : etag;
+      if (stored !== null) cache.set(path, stored, sheet, text.length);
+      return sheet;
+    };
+    return cache.room ? await cache.room(head, load) : await load();
   } catch {
     return null;
   }
 }
+
+/** The sheet a "right now" metric's readings are kept in, beside its note. */
+export const keptSheetOf = (path) => `${withoutTextExtension(path)}.csv`;
 
 /** The sheets a formula reads, `[{source, dataset}]`, at most `MAX_SHEETS`. */
 function inputsOf(ast) {
@@ -194,16 +208,22 @@ export async function workMetric(store, scope, rules, overrides, note, dataFolde
   for (const input of inputs) await linked(input);
   const pathFor = (input) => pathOf(dataFolder, input, linksOf.get(`${dataFolder}/${input.source}/about.md`) ?? []);
   const wanted = columns ?? columnsOf(parsed.ast, on, pathFor);
+  const reading = [];
   for (const input of inputs) {
     const key = `${input.source}\u0000${input.dataset}`.toLowerCase();
     if (sheets.has(key)) continue;
     const path = pathFor(input);
-    sheets.set(key, await sheetAt(store, scope, rules, overrides, path, groups, cache, wanted.get(path)));
+    sheets.set(key, null);
+    const read = sheetAt(store, scope, rules, overrides, path, groups, cache, wanted.get(path)).then((sheet) => sheets.set(key, sheet));
+    // Side by side only for a cache that bounds it (`live/metricSheets.js`); else one after another.
+    if (cache?.once) reading.push(read);
+    else await read;
   }
+  await Promise.all(reading);
   const rowsOf = (source, dataset) => sheets.get(`${source}\u0000${dataset}`.toLowerCase()) ?? null;
   // Only a "right now" metric has readings kept in a sheet of its own; for any other there is none to look for.
   const now = isRightNow(parsed.ast, { rowsOf, ...(on ? { on } : {}) }) === true;
-  const kept = now ? await sheetAt(store, scope, rules, overrides, `${withoutTextExtension(note.path)}.csv`, groups, cache) : null;
+  const kept = now ? await sheetAt(store, scope, rules, overrides, keptSheetOf(note.path), groups, cache?.whole ?? cache) : null;
   const ctx = { rowsOf, every, now: at, dates: dates ?? new WeakMap(), ...(on ? { on } : {}), ...(kept ? { kept } : {}) };
   let newest = null;
   for (const sheet of sheets.values()) {

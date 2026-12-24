@@ -28,7 +28,8 @@ import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
 import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
-import { METRICS_PATH, MAX_METRICS, METRICS_VERSION } from "../src/live/metricsRoute.js";
+import { METRICS_PATH, MAX_METRICS, METRICS_VERSION, TOGETHER_FLAG } from "../src/live/metricsRoute.js";
+import { BYTES_AT_ONCE, BYTES_TOGETHER, CALLS_AT_ONCE, roomFor, sheetsTogether } from "../src/live/metricSheets.js";
 import { forgetSheets, sheetsKept } from "../src/data/sheetCache.js";
 import { readingOf } from "../src/live/metricsRoute.js";
 import { workMetric } from "../src/orient/areaMetrics.js";
@@ -64,8 +65,13 @@ function durableSql() {
 function namespace() {
   const objects = new Map();
   const ops = [];
+  // `wait`: how long the object takes over each call; `most`: the most calls, and the most reads, on their way at once; `asked`: each call's fields.
+  const busy = { wait: 0, now: 0, most: 0, reads: 0, mostReads: 0 };
+  const asked = [];
   return {
     ops,
+    busy,
+    asked,
     idFromName: (name) => ({ name, toString: () => name }),
     get(id) {
       if (!objects.has(id.name)) {
@@ -87,9 +93,22 @@ function namespace() {
         };
         objects.set(id.name, {
           store,
-          fetch: (request) => {
-            ops.push(JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op);
-            return serveWorkspaceStore(store, request);
+          fetch: async (request) => {
+            const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+            ops.push(op);
+            asked.push(`${op} ${decodeURIComponent(request.headers.get("x-tex-call") ?? "")} ${op.startsWith("ws.") ? await request.clone().text() : ""}`);
+            if (busy.wait === 0) return await serveWorkspaceStore(store, request);
+            busy.now += 1;
+            busy.most = Math.max(busy.most, busy.now);
+            if (op === "get") busy.reads += 1;
+            busy.mostReads = Math.max(busy.mostReads, busy.reads);
+            try {
+              await new Promise((resolve) => setTimeout(resolve, busy.wait));
+              return await serveWorkspaceStore(store, request);
+            } finally {
+              busy.now -= 1;
+              if (op === "get") busy.reads -= 1;
+            }
           },
         });
       }
@@ -175,11 +194,12 @@ const NOTES = {
   "areas/plain.md": "# Not a metric\n",
 };
 
-async function world() {
+async function world({ flags = [TOGETHER_FLAG], notes = NOTES } = {}) {
   forgetSheets();
   const ns = namespace();
   const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
-  const alice = await workspace(ns, env, { pwid: "pAlice", user: "uAlice", slug: "alice", notes: NOTES });
+  const alice = await workspace(ns, env, { pwid: "pAlice", user: "uAlice", slug: "alice", notes });
+  await workspaceClient(env, "pAlice").access.flags.put({ flags, at: 1 });
   return { ns, env, alice };
 }
 
@@ -313,4 +333,131 @@ test("the engine judges every sheet with canSee itself, whatever the store would
   assert.deepEqual(readingOf("data/metrics/x.md", held), { path: "data/metrics/x.md", found: true, latest: { value: null, status: "hidden" }, now: false, periods: [], newest: null });
   const owner = await workMetric(open, "private", state.rules, state.overrides, note("sum(stripe/revenue.amount)"), "data", { at });
   assert.equal(readingOf("data/metrics/x.md", owner).latest.value, 612);
+});
+
+// Production, 2026-12-24 (SUPA-320): forty metrics took 7 to 39 seconds, as busy as the workspace object was, because
+// each sheet was four trips to it and the sheets were read one after another. The app waits 8.
+const SHEETS = 20;
+const MANY = Object.fromEntries(
+  Array.from({ length: SHEETS }, (_, n) => [
+    [`data/s${n}/about.md`, `---\nsource: s${n}\n---\n# S\n`],
+    [`data/s${n}/rows.csv`, `id,made:date\n${Array.from({ length: n + 1 }, (_, row) => `${row},2026-11-25`).join("\n")}\n`],
+    [`data/metrics/m${n}.md`, `---\nmetric: M${n}\nformula: count(s${n}/rows.id)\nevery: month\n---\n# M\n`],
+    [`data/metrics/n${n}.md`, `---\nmetric: N${n}\nformula: count(s${n}/rows.id)\n---\n# N\n`],
+  ]).flat(),
+);
+const FORTY = Array.from({ length: SHEETS }, (_, n) => [`m${n}`, `n${n}`]).flat();
+/** The readings with a rolling window's own times left out: they follow the clock of each ask. */
+const values = (body) => body.readings.map(({ path, latest, now, periods, newest }) => ({ path, latest, now, newest, periods: periods.map(({ value, status }) => ({ value, status })) }));
+
+// SABOTAGE: await each metric in turn → `mostReads` is 1; drop `prime` → a lookup per sheet; drop `once` → twice the reads;
+// raise CALLS_AT_ONCE's use in `sheetsTogether` to Infinity → `most` passes the limit.
+test("forty metrics read their sheets side by side, each found in one call and read once, within the limit", { skip }, async () => {
+  const slow = await world({ flags: [], notes: MANY });
+  const before = await ask(slow, slow.alice.token, metrics(...FORTY));
+  const w = await world({ notes: MANY });
+  w.ns.busy.wait = 15;
+  w.ns.ops.length = 0;
+  const { status, body } = await ask(w, w.alice.token, metrics(...FORTY));
+  assert.equal(status, 200, JSON.stringify(body));
+  const count = (op) => w.ns.ops.filter((each) => each === op).length;
+  assert.equal(count("ws.rows.lookup"), 1, w.ns.ops.join(" "));
+  assert.equal(count("head"), SHEETS);
+  assert.equal(count("get"), SHEETS);
+  assert.ok(w.ns.busy.most > 4 && w.ns.busy.most <= CALLS_AT_ONCE, `${w.ns.busy.most} at once`);
+  assert.ok(w.ns.busy.mostReads > 4, `${w.ns.busy.mostReads} sheets read at once`);
+  assert.deepEqual(values(body), values(before.body), "the same answers as one after another");
+  assert.ok(body.readings.every((each) => each.latest.status !== "hidden"));
+});
+
+// SABOTAGE: read `kept` with `cache` rather than `cache.whole` in `areaMetrics.js` → the kept values are lost.
+test("a right-now metric's kept readings are whole, though another metric reads one column of that sheet", { skip }, async () => {
+  const hour = new Date(Date.now() - 36 * 3_600_000).toISOString();
+  const notes = {
+    "data/state/about.md": "---\nsource: state\n---\n# State\n",
+    "data/state/open.csv": "id,title\n1,a\n2,b\n",
+    "data/metrics/open.md": "---\nmetric: Open\nformula: count(state/open.id)\nevery: day\n---\n# Open\n",
+    "data/metrics/open.csv": `hour,value\n${hour},7\n`,
+    "data/metrics/hours.md": "---\nmetric: Hours\nformula: count(metrics/open.hour)\n---\n# Hours\n",
+  };
+  for (const flags of [[], [TOGETHER_FLAG]]) {
+    const w = await world({ flags, notes });
+    const { body } = await ask(w, w.alice.token, metrics("hours", "open"));
+    const open = byPath(body).get("open");
+    assert.equal(open.now, true, JSON.stringify(open));
+    assert.equal(open.latest.value, 2);
+    if (flags.length > 0) assert.ok(open.periods.some((period) => period.value === 7), JSON.stringify(open));
+  }
+});
+
+// SABOTAGE: drop `.filter(sees)` from `paths` in `sheetsTogether` → the held-back sheet is asked for.
+test("a sheet the reader may not read is never asked for, together or not, and never served from a kept copy", { skip }, async () => {
+  for (const flags of [[], [TOGETHER_FLAG]]) {
+    const w = await world({ flags });
+    const owner = byPath((await ask(w, w.alice.token, metrics("revenue", "per-pr"))).body);
+    assert.notEqual(owner.get("revenue").latest.status, "hidden");
+    assert.ok(sheetsKept() > 0, "the owner's sheets are kept");
+    w.ns.asked.length = 0;
+    const { body } = await ask(w, w.alice.teamToken, metrics("revenue", "per-pr", "merged"));
+    for (const name of ["revenue", "per-pr"]) {
+      assert.deepEqual(byPath(body).get(name), { path: `data/metrics/${name}.md`, found: true, latest: { value: null, status: "hidden" }, now: false, periods: [], newest: null });
+    }
+    assert.equal(byPath(body).get("merged").latest.status !== "hidden", true);
+    assert.ok(w.ns.asked.length > 0);
+    assert.ok(!w.ns.asked.some((each) => each.includes("data/stripe/revenue.csv") || each.includes(`notes/${id(4)}.md`)), `flags ${flags}`);
+  }
+});
+
+const shelf = (sizes, { failPrime = false } = {}) => {
+  const log = { heads: 0, primed: [] };
+  const reads = {
+    head: async (path) => {
+      log.heads += 1;
+      return path in sizes ? { etag: `e-${path}`, size: sizes[path] } : null;
+    },
+  };
+  return { log, ...reads, oneRead: () => ({ ...reads, view: true, prime: async (paths) => { log.primed.push(...paths); if (failPrime) throw new Error("busy"); } }) };
+};
+const none = { get: () => undefined, set: () => {} };
+
+// SABOTAGE: return `together: true` always → the first fails; let `prime`'s failure through → the last does.
+test("an ask of more sheets than it may hold at once is worked out one after another; missing sheets take no room", async () => {
+  const big = BYTES_TOGETHER / 8;
+  const naming = (n) => new Map(Array.from({ length: n }, (_, at) => [`data/metrics/m${at}.md`, [`data/s/${at}.csv`]]));
+  const sizes = Object.fromEntries(Array.from({ length: 9 }, (_, at) => [`data/s/${at}.csv`, big]));
+  const plan = async (store, n) => await sheetsTogether(store, none, naming(n), new Map(), () => true);
+  assert.equal((await plan(shelf(sizes), 9)).together, false);
+  assert.equal((await plan(shelf(sizes), 8)).together, true);
+  assert.equal((await plan(shelf({}), 40)).together, true, "none of them there");
+  const failing = shelf(sizes, { failPrime: true });
+  const { view } = await plan(failing, 2);
+  assert.equal(view, failing, "a lookup that failed is not remembered for every sheet");
+});
+
+// SABOTAGE: drop the `bytes` half of `fits` → "large reads" fails; drop `next()` → the waiting work never runs.
+test("room is kept: so many calls, so many bytes, large reads alone, small ones not held up behind them", async () => {
+  const room = roomFor(3, BYTES_AT_ONCE);
+  let bytes = 0;
+  let running = 0;
+  let mostBytes = 0;
+  let most = 0;
+  const order = [];
+  const read = (name, size) => room(size, async () => {
+    order.push(name);
+    running += 1;
+    bytes += size;
+    most = Math.max(most, running);
+    mostBytes = Math.max(mostBytes, bytes);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    running -= 1;
+    bytes -= size;
+    if (name === "fails") throw new Error("no");
+  });
+  const large = BYTES_AT_ONCE * 0.7;
+  const settled = await Promise.allSettled([read("a", large), read("b", large), read("small", 10), read("fails", 10), read("c", BYTES_AT_ONCE * 2), read("d", 0)]);
+  assert.deepEqual(settled.map((each) => each.status), ["fulfilled", "fulfilled", "fulfilled", "rejected", "fulfilled", "fulfilled"]);
+  assert.equal(order.length, 6);
+  assert.ok(order.indexOf("small") < order.indexOf("b"), order.join(" "));
+  assert.ok(most <= 3, `${most} at once`);
+  assert.equal(mostBytes, BYTES_AT_ONCE * 2, "only the one larger than the limit passes it, alone");
 });
