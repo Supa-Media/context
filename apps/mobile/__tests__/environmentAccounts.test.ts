@@ -66,3 +66,17 @@ test("finishes Antigravity with its one-time code and shows connection as status
   expect(host.querySelector('[data-testid="env-accounts-status"]')?.textContent).toBe("Account connected.");
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
+
+test("a failed action keeps its error visible after the status refresh", async () => {
+  const managed = jest.fn<NonNullable<BotRunIO["managed"]>>(async (body) => {
+    if (body.op === "environment-status") return { signIns: [{ harness: "codex", accounts: [{ account: "account-2", connected: true, resting: true, restingUntil: Date.UTC(2026, 11, 24, 14, 30, 45) }] }] };
+    return { error: "Couldn’t reach the gateway." };
+  });
+  const host = mount(managed);
+  await act(async () => {});
+  expect(host.textContent).not.toMatch(/Cooldown until .*:\d\d:\d\d/);
+  await click(host, "env-account-disconnect-codex-account-2");
+  expect(host.textContent).toContain("Couldn’t reach the gateway.");
+  await click(host, "env-accounts-refresh");
+  expect(host.textContent).not.toContain("Couldn’t reach the gateway.");
+});

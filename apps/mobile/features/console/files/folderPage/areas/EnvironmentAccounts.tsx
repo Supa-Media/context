@@ -11,6 +11,9 @@ type Account = { account: string; connected: boolean; resting: boolean; restingU
 type SignIn = { harness: string; accounts: Account[] };
 const LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 
+/** "Dec 24, 2:30 PM": a named month, no seconds. */
+const cooldownEnd = (at: number | null) => new Date(at ?? 0).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
 /** The environment's isolated model sign-ins. Provider credentials stay inside the gateway vault. */
 export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bot: string | null; environment: string | null }) {
   const styles = useThemedStyles(makeStyles);
@@ -20,13 +23,13 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
   const [busy, setBusy] = useState<string | null>(null);
   const [login, setLogin] = useState<{ harness: string; loginId: string; account?: string; code?: string; deviceCode?: string; url: string } | null>(null);
   const managed = io.managed;
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (clear = false) => {
     if (!managed || !bot || !environment) return;
     const answer = await managed({ op: "environment-status", bot, environment });
     if ("error" in answer) setProblem(answer.error ?? "Couldn’t load account status. Try again.");
-    else { setSignIns(Array.isArray(answer.signIns) ? answer.signIns as SignIn[] : []); setProblem(null); }
+    else { setSignIns(Array.isArray(answer.signIns) ? answer.signIns as SignIn[] : []); if (clear) setProblem(null); }
   }, [managed, bot, environment]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(true); }, [refresh]);
   const act = async (key: string, body: Record<string, string>) => {
     if (!managed || !bot || !environment) return;
     setBusy(key); setProblem(null); setStatus(null);
@@ -53,9 +56,9 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
     {(["claude-code", "codex", "antigravity"] as const).map((harness) => {
       const accounts = signIns.find((entry) => entry.harness === harness)?.accounts ?? [];
       return <View key={harness} style={styles.group} testID={`env-accounts-${harness}`}>
-        <Text variant="tree">{LABEL[harness]}</Text>
+        <Text variant="railHead">{LABEL[harness]}</Text>
         {accounts.map((account) => <View key={account.account} style={styles.row}>
-          <Text variant="treeMeta" style={styles.grow}>{account.account} · {account.connected ? "Connected" : "Disconnected"}{account.resting ? ` · Cooldown until ${new Date(account.restingUntil ?? 0).toLocaleString()}` : ""}</Text>
+          <Text variant="treeMeta" style={styles.grow}>{account.account} · {account.connected ? "Connected" : "Disconnected"}{account.resting ? ` · Cooldown until ${cooldownEnd(account.restingUntil)}` : ""}</Text>
           <Button label="Disconnect" kind="quiet" size="sm" disabled={busy !== null || !account.connected} onPress={() => void act(`${harness}-${account.account}`, { op: "environment-disconnect", harness, account: account.account })} testID={`env-account-disconnect-${harness}-${account.account}`} />
         </View>)}
         {accounts.length === 0 ? <Text variant="treeMeta">No accounts connected.</Text> : null}
@@ -67,7 +70,7 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
       {login.harness === "claude-code" || login.harness === "antigravity" ? <TextField label={login.harness === "antigravity" ? "One-time Google code" : "Paste the code Claude shows"} value={login.code ?? ""} onChangeText={(code) => setLogin((old) => old ? { ...old, code } : old)} autoCapitalize="none" autoCorrect={false} testID="env-account-code" /> : null}
       <View style={styles.row}><Button label={busy === login.harness ? "Checking…" : login.harness === "claude-code" ? "Save account" : "Check sign-in"} kind="quiet" size="sm" disabled={busy !== null} onPress={() => void finish()} testID="env-account-finish" /><Button label="Cancel" kind="quiet" size="sm" disabled={busy !== null} onPress={() => setLogin(null)} testID="env-account-cancel" /></View>
     </View> : null}
-    <Button label="Refresh account status" kind="quiet" size="sm" disabled={busy !== null || !bot || !environment} onPress={() => void refresh()} testID="env-accounts-refresh" />
+    <Button label="Refresh account status" kind="quiet" size="sm" disabled={busy !== null || !bot || !environment} onPress={() => void refresh(true)} testID="env-accounts-refresh" />
     {problem ? <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text> : null}
     {status ? <Text variant="treeMeta" testID="env-accounts-status">{status}</Text> : null}
   </View>;
