@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { useRouter } from "expo-router";
 import { useAction } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
@@ -161,7 +162,7 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
   }
 
   const signIn = () => router.push(loginHref(canonicalHrefFor(address)));
-  const spinner = submitting ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  const spinner = submitting ? <Busy color={colors.ink} /> : null;
 
   return (
     <View style={styles.ground} testID="guest-note">
@@ -174,7 +175,7 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
 
           {step.kind === "opening" ? (
             <View style={styles.centered}>
-              <ActivityIndicator color={colors.muted} />
+              <Busy size={24} />
               <Text variant="meta">Opening the note…</Text>
             </View>
           ) : null}

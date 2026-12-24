@@ -122,6 +122,8 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
     gap: 10,
   },
   noticeWarn: {},
+  /** One folder of the main folders band: its icon, then its words. */
+  noticeLine: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 24 },
   noticeWarnText: { color: colors.warnText },
   dismiss: { alignSelf: "flex-start" },
   /**

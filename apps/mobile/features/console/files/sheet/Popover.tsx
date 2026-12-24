@@ -1,15 +1,16 @@
 /**
- * The floating box a sheet's menus open in: a popover at the thing pressed,
- * flipped by `place` so it never clips at a window edge, and a sheet from the
- * bottom on a phone, where the room decides and not the device. The same
- * shape `OwnerPicker` and `Menu` use. Escape and a tap on the scrim close it.
+ * The floating box a sheet's menus open in: a popover under the thing pressed,
+ * on a phone as on a desktop (a menu is never a sheet from the bottom), sized
+ * to the room `placeFrom` finds so it never clips at a window edge. With
+ * nothing to open from (a cell being edited on a phone) it is a card near the
+ * top, clear of the keyboard. Escape and a tap outside close it.
  */
 
 import { useRef, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { place } from "../../../design/components/popoverPlacement";
+import { MARGIN, placeFrom } from "../../../design/components/popoverPlacement";
 import { radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../../design/theme";
 import { densityFor } from "../../../app/frame";
 
 export interface Anchor {
@@ -48,8 +49,10 @@ export function Popover({
 }) {
   const styles = useThemedStyles(makeStyles);
   const view = useWindowDimensions();
-  const sheet = anchor === null || densityFor(view.width) === "compact";
-  const box = sheet || anchor === null ? null : place(anchor.x, anchor.y, { width, height: maxHeight }, view, { minHeight: 120 });
+  const card = anchor === null;
+  const size = { width: Math.min(width, view.width - MARGIN * 2), height: maxHeight };
+  const box = card ? null : placeFrom({ x: anchor.x, y: anchor.bottom, width: 0, height: 0 }, size, view, { minHeight: 120 });
+  const phone = densityFor(view.width) === "compact";
   const dismissed = useRef(false);
   const dismiss = () => {
     if (dismissed.current) return;
@@ -57,18 +60,15 @@ export function Popover({
     onDismiss();
   };
   return (
-    <Modal transparent visible animationType={sheet ? "slide" : "none"} onRequestClose={dismiss}>
-      <Pressable style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close" onPress={dismiss}>
+    <Modal transparent visible animationType={card ? "fade" : "none"} onRequestClose={dismiss}>
+      <Pressable style={[styles.scrim, card && styles.scrimCard]} accessibilityLabel="Close" onPress={dismiss}>
+        {/* A phone's page steps back behind an open menu, as it does behind the shared one. */}
+        {phone && !card ? <View aria-hidden style={styles.fade} /> : null}
         <Pressable
           onPress={() => {}}
-          style={
-            sheet
-              ? styles.sheet
-              : [styles.popover, box === null ? null : { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]
-          }
+          style={[styles.popover, box === null ? [styles.card, { width: size.width, maxHeight }] : { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
           testID={testID}
         >
-          {sheet ? <View style={styles.grabber} /> : null}
           <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
         </Pressable>
       </Pressable>
@@ -76,28 +76,17 @@ export function Popover({
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
     scrim: { flex: 1 },
-    grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: colors.lineStrong, marginTop: -space.x1, marginBottom: space.x2 },
-    scrimSheet: { backgroundColor: "rgba(3,3,4,.72)", justifyContent: "flex-end" },
+    fade: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.pageFade },
+    scrimCard: { backgroundColor: colors.scrim, alignItems: "center", paddingTop: space.x6 * 2 },
     popover: {
       position: "absolute",
       padding: space.x1,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xl,
-      backgroundColor: colors.surface3,
-      boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)",
+      borderRadius: radii.popup,
+      backgroundColor: colors.menuSurface,
+      boxShadow: shadows.popup,
     },
-    sheet: {
-      maxHeight: "80%",
-      padding: space.x3,
-      paddingBottom: space.x6,
-      borderTopLeftRadius: radii.floating,
-      borderTopRightRadius: radii.floating,
-      borderTopWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface2,
-    },
+    card: { position: "relative", padding: 18, flexShrink: 1 },
   });

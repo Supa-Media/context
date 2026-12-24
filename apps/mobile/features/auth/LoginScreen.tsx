@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { densityFor } from "../app/frame";
 import { Button } from "../design/components/Button";
@@ -84,7 +85,7 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
   const wide = width >= 900;
   const phone = densityFor(width) === "compact";
 
-  const spinner = submitting ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  const spinner = submitting ? <Busy color={colors.ink} /> : null;
 
   const form = (
     <View style={styles.form}>
@@ -259,7 +260,7 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
                 />
               </View>
               <TextLink
-                label="Change email →"
+                label="Change email"
                 style={styles.link}
                 onPress={flow.changeEmail}
                 testID="login-change-email"
@@ -276,7 +277,7 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
                   testID="login-resend"
                 />
                 <Button
-                  label="Continue →"
+                  label="Continue"
                   variant="accent"
                   disabled={submitting || !canSubmit}
                   onPress={() => void flow.verify()}
@@ -286,14 +287,14 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
               </View>
               {flow.offersPassword ? (
                 <TextLink
-                  label="Sign in with a password instead →"
+                  label="Sign in with a password instead"
                   style={styles.link}
                   onPress={flow.usePassword}
                   testID="login-use-password"
                 />
               ) : null}
               <TextLink
-                label="Change email →"
+                label="Change email"
                 style={styles.link}
                 onPress={flow.changeEmail}
                 testID="login-change-email"

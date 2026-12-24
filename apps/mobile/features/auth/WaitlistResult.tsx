@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Icon } from "../design/components/Icon";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../design/components/Button";
 import { TextField } from "../design/components/Input";
@@ -26,7 +27,7 @@ export function WaitlistResult({ flow }: { flow: EmailSignIn }) {
   return (
     <View style={styles.wrap} testID="waitlist-result">
       <View style={styles.mark} aria-hidden>
-        <Text style={styles.markText}>✓</Text>
+        <Icon name="check" size={20} />
       </View>
       <Text role="heading" aria-level={2} style={styles.title}>
         {joined ? "You're on the list" : "You're already on the list"}
@@ -78,7 +79,6 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    markText: { color: colors.warn, fontWeight: "700" },
     title: { fontFamily: fonts.display, fontSize: t.h3, fontWeight: "600", color: colors.text },
     body: { color: colors.text2, lineHeight: leading(12.5, 1.5) },
     strong: { fontWeight: "600", color: colors.text },

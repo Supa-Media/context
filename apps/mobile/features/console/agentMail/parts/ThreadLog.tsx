@@ -79,7 +79,7 @@ export function ThreadLog({ held, me, people, two, reach = "both", bots = NO_BOT
     <Message message={message} me={me} people={people} two={two} now={now} sentNow={more.sentNow ?? null} read={more.read ?? null} wait={more.wait ?? null} answered={more.answered ?? null} offline={offline} onOpenPage={onOpenPage} onUnsent={onUnsent} />
   );
   if (rows === null || thread === null) {
-    return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad what="This thread" retry={onRetry} /> : <Loading words="Loading this thread" place="pane" testID="agent-mail-loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
+    return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad place="pane" what="This thread" retry={onRetry} /> : <Loading words="Loading this thread" place="pane" testID="agent-mail-loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
   }
   const lines = rows.filter((each) => each.kind !== "topic");
   const talk = lines.filter((each) => each.kind !== "close");

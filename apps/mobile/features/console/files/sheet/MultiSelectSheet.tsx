@@ -7,6 +7,7 @@
  * saves, as Done does.
  */
 
+import { Icon } from "../../../design/components/Icon";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../../design/components/Button";
@@ -68,7 +69,7 @@ export function MultiSelectSheet({
         style={[styles.field, fieldFont]}
         testID="sheet-cell-editor"
       />
-      <View style={styles.group}>
+      <View>
         {list.rows.map((word, i) => {
           const on = chosen.some((c) => c.toLowerCase() === word.toLowerCase());
           return (
@@ -81,7 +82,7 @@ export function MultiSelectSheet({
               testID="sheet-option-row"
             >
               <OptionChip word={word} options={options} size={15} centered />
-              {on ? <Text variant="body" style={styles.check}>✓</Text> : null}
+              {on ? <Icon name="check" size={20} style={styles.check} /> : null}
             </Pressable>
           );
         })}
@@ -113,17 +114,16 @@ const makeStyles = (colors: Colors) =>
     title: { color: colors.text, fontWeight: "600" },
     muted: { color: colors.muted },
     field: {
-      height: 44,
+      height: 48,
       paddingHorizontal: space.x3,
       borderWidth: 1,
-      borderColor: colors.lineStrong,
+      borderColor: colors.controlLine,
       borderRadius: radii.control,
       color: colors.text,
-      backgroundColor: colors.ground,
-      marginBottom: space.x3,
+      backgroundColor: "transparent",
+      marginBottom: space.x1,
     } as object,
-    group: { borderRadius: radii.tile, backgroundColor: colors.ground, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
-    row: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4 },
+    row: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.x2 },
     rule: { borderTopWidth: 1, borderColor: colors.line },
-    check: { marginLeft: "auto", color: colors.accentText, fontWeight: "600" },
+    check: { marginLeft: "auto" },
   });

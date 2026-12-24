@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -152,7 +153,7 @@ function TexComputerPage({ view, computer }: { view: TexPageView; computer: TexC
         </View>
       ) : computer.phase === "loading" ? (
         <View style={styles.centre}>
-          <ActivityIndicator size="small" />
+          <Busy />
         </View>
       ) : (
         <Off failed={computer.phase === "failed"} notice={notice} />
