@@ -1,4 +1,5 @@
 import { StyleSheet, View } from "react-native";
+import { radii } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon } from "./Icon";
 
@@ -24,7 +25,7 @@ const makeStyles = (colors: Colors) =>
       width: 16,
       height: 16,
       flexShrink: 0,
-      borderRadius: 5,
+      borderRadius: radii.sm,
       borderWidth: 1.5,
       borderColor: colors.controlLine,
       alignItems: "center",

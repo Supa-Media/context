@@ -30,8 +30,8 @@ sections 1, 2, 3 and 6; this is why they are what they are, and what holds them.
   The kit first shipped with words at 15 and 13, rows at 64 and 52, menu rows at
   44 and bigger switches, boxes and buttons. Dev asked for the old sizes back:
   "if people want bigger text like that it should be in accessibility
-  settings". So it is 13, 12 and 11 on a computer, a list row is 52, a table row
-  44 and a menu row 32, and the look above is unchanged. A larger interface is
+  settings". So it is 13, 12 and 11 on a computer, rows are 52 tall in a
+  list, 44 in a table and 32 in a menu, and the look above is unchanged. A larger interface is
   a setting somebody turns on, planned in @supa `projects/context-accessibility`.
 - **Every page title is 28.** The phone's 34 role is removed from the scale.
 
