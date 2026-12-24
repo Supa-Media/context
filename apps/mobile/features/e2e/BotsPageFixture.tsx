@@ -74,7 +74,7 @@ const computerRun = (): Record<string, Record<string, string>> =>
  * `?tex=on`: Finance is on Tex's system (SUPA-367), on Ada's Claude plan and her Mac, with a work list;
  * `?tex=offline` closes the Mac, `?tex=empty` has nothing in progress. Invented, like the rest.
  */
-const TEX = param("tex");
+const TEX = param("tex") === "first" || param("tex") === "only" ? null : param("tex");
 const TEX_CARD = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "mac-1", billing: "subscription", model: "claude-sonnet-5-6" };
 function texWork(): unknown[] {
   if (TEX === "empty") return [];
@@ -108,6 +108,12 @@ function fakeWork(): Pick<BotRunIO, "computers" | "work" | "workAct"> {
 const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
 
 const HOUR = 3_600_000;
+/** `?tex=first`: one kind of bot (`bots.on-tex`), with bots in every place one can run; `?tex=only`: nobody's bots yet. */
+const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
+const PLACES: Record<string, Record<string, string>> = {
+  architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
+  pipeline: { system: "tex", harness: "pi", runs_on: "" },
+};
 
 /**
  * `?chats=seed`: Ada's chats with two bots (SUPA-267), so the chat list shows its last line, time and order, and
@@ -253,7 +259,7 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
   { path: "areas/about.md", properties: { agents: cards.map(([, name]) => name) } },
   ...cards.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(computerRun()[slug] ?? {}), ...(TEX !== null && slug === "finance" ? TEX_CARD : {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
+    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(computerRun()[slug] ?? {}), ...(TEX !== null && slug === "finance" ? TEX_CARD : {}), ...(TEX_FIRST ? (PLACES[slug] ?? {}) : {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
   ...(TEX === null ? [] : ["agent.md", "memory.md"].map((leaf) => ({ path: `bots/finance/${leaf}`, properties: {} }))),
@@ -329,6 +335,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
       tasks: { io: { create }, say: () => {}, refresh: () => {} },
       seat: seatIO,
       ...(botRun === undefined ? {} : { botRun }),
+      ...(TEX_FIRST ? { botsOnTex: { tex: true } } : {}),
       people: ["Ada", "Lin"],
       me: ["@ada"],
       source: {
@@ -362,7 +369,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
 }
 
 export function BotsPageFixture() {
-  const { host, lookups } = useBotsFixtureHost();
+  const { host, lookups } = useBotsFixtureHost(param("tex") === "only" ? [] : CARDS);
   return (
     <BotsOnTexPreview.Provider value={TEX !== null}>
       <BotsFixturePage host={host} lookups={lookups} />

@@ -54,6 +54,8 @@ import { BotChatScreen, type BotChatScreenProps } from "../../../../botChat/BotC
 import { botMailNote } from "./bots";
 import { useChatLasts } from "../../../../botChat/useChatLasts";
 import { chatListOrder, lastLineWords, listTime, type ChatListItem } from "../../../../botChat/botChatModel";
+import { botPlaceWords, ELSEWHERE } from "./botPlace";
+import { TexRow, useStraightToTex, type BotsOnTex } from "./TexFirst";
 import { PushedPage, usePushedOver } from "../../../../design/components/PushedPage";
 import type { FolderListSource } from "../../listBlock/model";
 import { BackButton } from "../../../../design/components/BackButton";
@@ -100,6 +102,10 @@ export interface BotsPageProps {
   storePicture?: BotChatScreenProps["storePicture"];
   /** A picture a note embeds, read through that note, for the pictures in a bot's chat. */
   readPicture?: BotChatScreenProps["readPicture"];
+  /** One kind of bot (`bots.on-tex`): Tex first, and where each bot runs. Absent, the list is today's. */
+  onTex?: BotsOnTex;
+  /** Whether every note of the folder has been read, so a list with no bots has none. */
+  complete?: boolean;
 }
 
 /** The mail notes the page reads in full: the open bot's own, none while only the list shows. */
@@ -108,7 +114,7 @@ export function threadPathsFor(bot: Bot | undefined, conversations: readonly Con
 }
 
 export function BotsPage(props: BotsPageProps) {
-  const { hooks, routineState = null, seat, run, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace, storePicture, readPicture } = props;
+  const { hooks, routineState = null, seat, run, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace, storePicture, readPicture, onTex, complete = false } = props;
   const { width: windowWidth } = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
   // A bot with a saved webhook is reached by it, whatever its card says (`bots.ts` `withHooks`); every bot's health, for
@@ -188,6 +194,8 @@ export function BotsPage(props: BotsPageProps) {
   // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
   const threads = useThreads(threadPaths, read);
+  const texFirst = onTex?.tex === true && only === undefined;
+  useStraightToTex(`${workspaceId ?? ""}:${root}`, !texFirst || !complete ? null : bots.length === 0);
   // The reader's newest line with each bot, for the chat list: only their own notes that exist, read once per list.
   const lasts = useChatLasts(chatOn ? bots : [], me, notes, read);
 
@@ -354,62 +362,87 @@ export function BotsPage(props: BotsPageProps) {
     const key = each.mine ? "mine" : each.whose || "nobody";
     groups.set(key, [...(groups.get(key) ?? []), each]);
   }
-  return (
-    <BotLookupsScope lookups={lookups}>
-    <View style={styles.page} testID="areas-bots-view">
-      {phonePage}
-      {/* The reader's own seat, above the list (placement A, SUPA-194); drawn only while the seat is on for them. The
-          gateway knows who is reading, so the bar never waits on the owner search that names the "Yours" group. */}
+  // One kind of bot: the reader's own under "Your bots", with Add a bot as its last row.
+  const addsToMine = onTex !== undefined && addBot !== undefined && only === undefined;
+  if (addsToMine && !groups.has("mine")) groups.set("mine", []);
+  const grouped = addsToMine ? [...groups].sort(([a], [b]) => Number(b === "mine") - Number(a === "mine")) : [...groups];
+  const adder =
+    addBot === undefined ? null : adding ? (
+      <AddBotForm
+        people={whoseChoices}
+        label={label}
+        onAdd={async (name, whose, app) => {
+          const why = await addBot(name, whose, app);
+          if (why === null) {
+            setAdding(false);
+            setSelected(name);
+          }
+          return why;
+        }}
+        onCancel={() => setAdding(false)}
+      />
+    ) : (
+      <ListRow
+        icon="plus"
+        title="Add a bot"
+        picked={addPanel}
+        onPress={() => {
+          if (run === undefined || me === undefined) return setAdding(true);
+          setSelected(null);
+          setAddPanel(true);
+        }}
+        testID="bots-add"
+      />
+    );
+  // The reader's own seat (placement A, SUPA-194), drawn only while the seat is on for them, and Refresh all. The gateway
+  // knows who is reading, so the bar never waits on the owner search that names the "Yours" group. Above the list, or
+  // under it with one kind of bot, where nothing comes between Tex and the bots.
+  const tools = (
+    <>
       {seat === undefined ? null : <DelegateBar io={seat} faceOf={faceOf} compact={compact} />}
       {canEdit && create !== undefined && me !== undefined && bots.length > 0 ? (
         <AnyRefreshAll bots={bots} notes={notes} me={me} create={create} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
       ) : null}
-      {bots.length === 0 ? (
+    </>
+  );
+  return (
+    <BotLookupsScope lookups={lookups}>
+    <View style={styles.page} testID="areas-bots-view">
+      {phonePage}
+      {texFirst ? (
+        <TexRow
+          others={panel !== null}
+          onOpen={() => {
+            setAddPanel(false);
+            setFromChat(null);
+            setChatting(null);
+            setEnvOpen(null);
+            setSelected(null);
+          }}
+        />
+      ) : null}
+      {onTex === undefined ? tools : null}
+      {bots.length === 0 && !addsToMine ? (
         <Text variant="treeMeta" style={styles.muted}>
           {addBot === undefined ? "No bots yet." : "No bots yet. Add one below, then give it an area from that area's Owner list."}
         </Text>
       ) : null}
-      {[...groups].map(([key, list]) => (
+      {grouped.map(([key, list]) => (
         <View key={key} style={styles.group}>
           <GroupHeading>
-            {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
+            {key === "mine" && onTex !== undefined ? "Your bots" : key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
           </GroupHeading>
           <ListGroup>
           {list.map((each) => (
-            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer") ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn && onPanel === undefined) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer") ? run : undefined} helpers={liveLine(helpersOf(each, notes))} place={onTex === undefined ? null : botPlaceWords(notes.find((note) => note.path === each.card.path)?.properties, each.mine)} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn && onPanel === undefined) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
+          {addsToMine && key === "mine" && !adding ? adder : null}
           </ListGroup>
+          {addsToMine && key === "mine" && adding ? adder : null}
         </View>
       ))}
-      {addBot === undefined ? null : adding ? (
-        <AddBotForm
-          people={whoseChoices}
-          label={label}
-          onAdd={async (name, whose, app) => {
-            const why = await addBot(name, whose, app);
-            if (why === null) {
-              setAdding(false);
-              setSelected(name);
-            }
-            return why;
-          }}
-          onCancel={() => setAdding(false)}
-        />
-      ) : (
-        <ListGroup>
-          <ListRow
-            icon="plus"
-            title="Add a bot"
-            picked={addPanel}
-            onPress={() => {
-              if (run === undefined || me === undefined) return setAdding(true);
-              setSelected(null);
-              setAddPanel(true);
-            }}
-            testID="bots-add"
-          />
-        </ListGroup>
-      )}
+      {addsToMine || adder === null ? null : adding ? adder : <ListGroup>{adder}</ListGroup>}
+      {onTex === undefined ? null : tools}
       {run === undefined || me === undefined || ownersBots.length > 0 ? null : (
         <EnvironmentsList environments={environments} bots={bots.filter((each) => each.mine)} selected={envOpen === null ? undefined : envOpen.name} onOpen={editEnvironment} canAdd={canEdit} run={run} secretsBot={mineCloud[0]?.slug ?? null} />
       )}
@@ -423,7 +456,7 @@ function chatItemOf(bot: Bot, lasts: ReadonlyMap<string, ChatListItem["last"]>):
   return { slug: bot.slug, name: bot.shown, last: lasts.get(bot.slug) ?? null, unread: 0 };
 }
 
-function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { bot: Bot; compact: boolean; io: BotRunIO | undefined; face: Face; selected: boolean; helpers: string | null; last: ChatListItem | null; onPress: () => void }) {
+function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPress }: { bot: Bot; compact: boolean; io: BotRunIO | undefined; face: Face; selected: boolean; helpers: string | null; /** Where it runs, under one kind of bot; null draws today's row. */ place: string | null; last: ChatListItem | null; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   // The runner's own check, read only for the reader's own Cloudflare bots (`io` is undefined for the rest).
   const runner = useBotRun(io, bot.slug);
@@ -432,16 +465,20 @@ function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { 
   // A bot on a lent computer says where its run is, from the gateway: waiting for a computer, or running on one. Idle,
   // it says what every bot's row says.
   const hosted = bot.run?.runsOn === "computer" && runner.status?.on === true && health?.state !== "paused" ? runner.status : null;
-  const place = hosted === null ? null : placeStatus(hosted.place, hosted.run.state === "running");
+  const runPlace = hosted === null ? null : placeStatus(hosted.place, hosted.run.state === "running");
   const mail = useBotMail(bot.slug);
   const mailLine = mailWords(mail);
-  const now = botStatusNow(health, runner.status?.on === true ? runner.status.run.state : null);
+  // Its health is read off its webhook, its check-ins or the bot runner. A bot on a computer or our models has none of
+  // them, so its health is unknown here and not drawn, unless its card pauses it.
+  const known = place === null || place === ELSEWHERE || bot.run?.runsOn === "cloudflare" || health?.state === "paused" ? health : undefined;
+  const now = botStatusNow(known, runner.status?.on === true ? runner.status.run.state : null);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   const unread = (mail?.unread ?? 0) > 0;
   // On a computer it is what runs there, as its panel says, never the app its card once named.
-  const kind = bot.run?.runsOn === "computer" ? harnessWords(bot.run) : botLabel(bot.card.bot) || "Bot";
+  const kind = place ?? (bot.run?.runsOn === "computer" ? harnessWords(bot.run) : botLabel(bot.card.bot) || "Bot");
   // One line under the name, the one that matters most now: what needs its person, then the helpers it has at work
-  // (`botHelpers.ts`), then its newest line with the reader, then what it is and where.
+  // (`botHelpers.ts`), then its newest line with the reader, then what it is and where. With one kind of
+  // bot, where it runs takes the place of the last two.
   const under =
     needs !== null ? (
       <StatusWords tone="waiting" variant="treeMeta" numberOfLines={compact ? 2 : 1} testID={`areas-bot-needs-${bot.name}`}>
@@ -449,6 +486,8 @@ function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { 
       </StatusWords>
     ) : helpers !== null ? (
       <RowFact testID={`areas-bot-helpers-${bot.name}`}>{helpers}</RowFact>
+    ) : place !== null ? (
+      <RowFact testID={`areas-bot-place-${bot.name}`}>{place}</RowFact>
     ) : (
       <RowFact testID={last?.last ? `areas-bot-last-${bot.name}` : undefined}>{(last === null ? null : lastLineWords(last)) ?? `${kind} · ${where}`}</RowFact>
     );
@@ -466,9 +505,9 @@ function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { 
         // Its health, for everyone who sees the list, its person or not (Dev, 2026-11-27), then its mail waiting or
         // when it last wrote. Its caps are in the bot's Works in tab.
         <>
-          {place !== null ? (
+          {runPlace !== null ? (
             // One line: on a phone the short words ("Waiting", "On Studio Mac"), since the sentence wrapped and squeezed the name; its panel says it in full.
-            <StatusWords tone={place.tone} variant="treeMeta" numberOfLines={1} style={styles.end} testID={`areas-bot-place-${bot.name}`}>{compact && place.short !== undefined ? place.short : place.words}</StatusWords>
+            <StatusWords tone={runPlace.tone} variant="treeMeta" numberOfLines={1} style={styles.end} testID={`areas-bot-run-place-${bot.name}`}>{compact && runPlace.short !== undefined ? runPlace.short : runPlace.words}</StatusWords>
           ) : now === null ? null : (
             <StatusWords tone={now.tone} variant="treeMeta" style={styles.end} accessibilityLabel={now.word} testID={`areas-bot-${now.word === "Working" ? "working" : "health"}-${bot.name}`}>
               {now.word}

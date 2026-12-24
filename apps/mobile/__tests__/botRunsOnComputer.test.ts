@@ -277,7 +277,7 @@ test("the Bots page's row says a computer bot waits for a computer", async () =>
   const idle = status("idle", 0);
   const container = await page(withComputers({ ...idle, place: { computer: null, waiting: { since: 1 } } } as RunStatus), { props: ON_COMPUTER, compact: false });
   await settle();
-  expect(strip(one("areas-bot-place-Steve Jobs", container).textContent)).toBe("Waiting for a computer");
+  expect(strip(one("areas-bot-run-place-Steve Jobs", container).textContent)).toBe("Waiting for a computer");
   expect(all("areas-bot-health-Steve Jobs", container)).toHaveLength(0);
 });
 
@@ -285,7 +285,7 @@ test("on a phone the list row says it in one short line: Waiting, or On <name>",
   const idle = status("idle", 0);
   const waiting = await page(withComputers({ ...idle, place: { computer: null, waiting: { since: 1 } } } as RunStatus), { props: ON_COMPUTER, compact: true });
   await settle();
-  expect(strip(one("areas-bot-place-Steve Jobs", waiting).textContent)).toBe("Waiting");
+  expect(strip(one("areas-bot-run-place-Steve Jobs", waiting).textContent)).toBe("Waiting");
   expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: null }, true)).toMatchObject({ words: "Running on Studio Mac", short: "On Studio Mac" });
   expect(placeStatus({ computer: null, waiting: { since: 1 } }, false)).toMatchObject({ words: "Waiting for a computer", short: "Waiting" });
 });

@@ -43,6 +43,17 @@ rules, each with a test in `apps/mcp/test/oneKindOfBot.test.mjs`:
 - **`pi` is our own models and runs in the Worker only**, because no key of ours goes to a computer.
 - **`runSettings` answers every other field as it did.** It gains `system` and `onlyMyComputers`, which nothing acts on.
 
+## The bots list
+
+Under `bots.on-tex` the bots page is "Tex and your bots": Tex first, the reader's own bots, then everyone else's
+(`areas/BotsPage.tsx`, `areas/TexFirst.tsx`). Each row's fact is where its card sends the bot (`areas/botPlace.ts`), and
+a bot Context doesn't run says "Runs elsewhere". Someone with only Tex goes straight to the chat, once, and only when the
+whole folder has been read. Held by `apps/mobile/__tests__/botsTexFirst.test.ts`.
+
+- **A row claims only what is read.** Tex shows no status, and neither does a bot on a computer or our models: a webhook
+  or a check-in says nothing about them, and "Offline" drawn from one would be false.
+- **Someone else's computer is never called yours**, and a `computer:` line that can't be read is "No computer chosen".
+
 ## One owner per turn
 
 When a backup takes over, two runs can be alive at once. The chat's own object keeps one record per turn

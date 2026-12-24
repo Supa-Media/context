@@ -71,6 +71,7 @@ import { areaTree } from "./areas/seat";
 import { archiveFolderNow, areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./areas/areaProjects";
 import { useAreaChoices } from "./areas/useAreaChoices";
+import { TEX_AND_BOTS } from "./areas/TexFirst";
 import { botsShelfOf, useBotsFolderNotes } from "./areas/useBotsFolder";
 import type { LedeEditing } from "./LedeEditor";
 import { AboutBlock } from "./AboutBlock";
@@ -675,6 +676,7 @@ export function FolderPage({
       {...(botsShelf?.bot == null ? {} : { bot: botsShelf.bot })}
       compact={compact}
       canEdit={loaded.canEdit}
+      complete={loaded.complete}
       faceOf={(owner) => faceFor({ faceOf, owners }, owner ?? undefined)}
       label={label}
       isAgent={agents.isAgent}
@@ -703,7 +705,7 @@ export function FolderPage({
         large={compact}
         plain={plainHead}
         countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
-        title={summary?.title ?? fallbackTitle}
+        title={botsShelf?.bot === null && host?.botsOnTex?.tex === true ? TEX_AND_BOTS : (summary?.title ?? fallbackTitle)}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
         switcher={
