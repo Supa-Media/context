@@ -107,7 +107,7 @@ export const LINK_PAGES: Readonly<Record<string, () => ReactNode>> = {
   "vault-declined": () => vault({ kind: "declined" }),
   "vault-dead": () => vault({ kind: "dead", reason: "expired", headline: "This link has expired", detail: "Ask Tex for a new one." }),
   "vault-not-yours": () =>
-    vault({ kind: "dead", reason: "notYours", headline: "This link is for another account", detail: "Sign in as the person it was sent to.", signInAgain: "/login" }),
+    vault({ kind: "dead", reason: "notYours", headline: "This link is for someone else", detail: "Sign in as the person it was sent to.", signInAgain: "/login" }),
   "vault-view": () => vault({ kind: "view", workspace: personal, entry, env: "dev", revealed: null, busy: false, problem: null }),
   "vault-view-open": () =>
     vault({

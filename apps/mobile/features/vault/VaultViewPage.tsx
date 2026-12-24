@@ -73,7 +73,7 @@ export function VaultViewPage({
         <SettingsRow
           icon={entry.type === "card" ? "card" : "key"}
           title={view.workspace.kind === "personal" ? "In your personal vault" : `In the ${view.workspace.name} vault`}
-          value={login ? "Login" : entry.type === "card" ? "Card" : "Secret"}
+          value={login ? "Login" : entry.type === "card" ? "Card" : null}
         />
         {sites ? <SettingsRow icon="link" title={`${entry.type === "card" ? "Pays" : "Fills"} on ${sites}`} wrap /> : null}
       </FlowGroup>

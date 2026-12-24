@@ -170,20 +170,22 @@ export function VaultAddForm({
 
   return (
     <View style={styles.form}>
-      <ViewSwitch
-        role="radiogroup"
-        label="What you're saving"
-        options={[
-          { value: "login", label: "Login" },
-          // Three to a row on a phone: short words, the full name for screen readers.
-          { value: "secret", label: "API key", accessibilityLabel: "API key, secret or environment variables" },
-          { value: "card", label: "Card", accessibilityLabel: "Payment card" },
-        ]}
-        value={type}
-        onChange={choose}
-        disabled={busy}
-        testID="vault-type"
-      />
+      <View style={styles.kind}>
+        <ViewSwitch
+          role="radiogroup"
+          label="What you're saving"
+          options={[
+            { value: "login", label: "Login" },
+            // Three to a row on a phone: short words, the full name for screen readers.
+            { value: "secret", label: "API key", accessibilityLabel: "API key, secret or environment variables" },
+            { value: "card", label: "Card", accessibilityLabel: "Payment card" },
+          ]}
+          value={type}
+          onChange={choose}
+          disabled={busy}
+          testID="vault-type"
+        />
+      </View>
       <TextField
         label="Name"
         value={name}
@@ -348,8 +350,10 @@ export function saveBlocker(form: {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    // Its own line, not the first field's label.
+    kind: { marginBottom: 10 },
     form: { gap: 16 },
-    section: { gap: 10 },
+    section: { gap: 14 },
     save: { alignSelf: "stretch", justifyContent: "center", marginTop: 4 },
     foot: { color: colors.muted, lineHeight: leading(12.5, 1.5) },
   });

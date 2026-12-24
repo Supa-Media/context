@@ -45,7 +45,7 @@ export function EmptyState({
   headline: string;
   /** The heading level a screen reader announces: 1 where this is the whole page. */
   level?: 1 | 2;
-  /** One muted line, only when it helps the person act. */
+  /** One muted line, only when it helps the person act: words, or words with a `Text` among them. */
   detail?: ReactNode;
   /** The one next step, as an outline button. */
   action?: EmptyStateAction;
@@ -66,7 +66,7 @@ export function EmptyState({
       </Text>
       {detail === undefined ? null : (
         <View style={styles.detail}>
-          {typeof detail === "string" ? (
+          {typeof detail === "string" || Array.isArray(detail) ? (
             <Text variant="paneSub" style={[styles.muted, { fontSize: type.ui, lineHeight: leading(type.ui, 1.5) }]}>
               {detail}
             </Text>

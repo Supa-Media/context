@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useRouter } from "expo-router";
 import { FlowNote, FlowPage } from "../flow/Flow";
 import { NoteBody } from "../share/NoteBody";
-import type { Block } from "../share/markdown";
+import { parseInline, type Block } from "../share/markdown";
 
 type LegalSection = {
   title: string;
@@ -30,8 +30,11 @@ export function LegalPage({ content }: { content: LegalPageContent }) {
   );
 }
 
+/** An address somebody can press, since these pages are how a person without an account reaches us. */
+const EMAIL = /[\w.+-]+@[\w-]+\.\w[\w.]*\w/g;
+
 function legalBlocks(content: LegalPageContent): Block[] {
-  const paragraph = (text: string): Block => ({ kind: "paragraph", content: [{ kind: "text", text }] });
+  const paragraph = (text: string): Block => ({ kind: "paragraph", content: parseInline(text.replace(EMAIL, "[$&](mailto:$&)")) });
   return [
     paragraph(content.intro),
     ...content.sections.flatMap((section): Block[] => [

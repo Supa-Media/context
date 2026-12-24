@@ -285,5 +285,5 @@ function savedLine(view: Extract<VaultLinkView, { kind: "saved" }>): string {
     return `Tex can fill ${view.name} at ${view.site ? `checkout on ${view.site}` : "a checkout"} now. Tex texts you before each payment, and fills the card only when you say yes. Go back to Messages.`;
   }
   if (view.site) return `Tex can paste ${view.name} into ${view.site} for you now, without seeing it. Go back to Messages.`;
-  return `${view.name} is in your vault. When you need a value, ask Tex for a link to see it. Go back to Messages.`;
+  return `${view.name} is in your vault. Ask Tex for a link when you need it.`;
 }

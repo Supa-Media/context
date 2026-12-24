@@ -504,7 +504,7 @@ export function Note({
       {parsed.truncated ? <FlowNote>This note is longer than what is shown here.</FlowNote> : null}
 
       {links.length > 0 ? (
-        <FlowGroup title="Also shared with you" aside="Notes this one links to">
+        <FlowGroup title="Also shared with you">
           {links.map((path) => (
             <SettingsRow key={path} icon="note" title={linkLabel(path)} opens={{ label: linkLabel(path), onPress: () => onOpen(path) }} />
           ))}

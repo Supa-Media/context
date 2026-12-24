@@ -45,7 +45,7 @@ export function DeadLinkScreen({
 }) {
   const router = useRouter();
   return (
-    <FlowEnd title={title} testID="dead-link" action={{ label: "Go to your notes", onPress: () => router.replace(CONSOLE_ROUTE), testID: "dead-link-console" }}>
+    <FlowEnd icon="link" title={title} testID="dead-link" action={{ label: "Go to your notes", onPress: () => router.replace(CONSOLE_ROUTE), testID: "dead-link-console" }}>
       {detail}
     </FlowEnd>
   );

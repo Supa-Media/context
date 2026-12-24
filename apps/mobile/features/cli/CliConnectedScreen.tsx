@@ -1,4 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Text } from "../design/components/Text";
+import { fonts } from "../design/tokens";
 import { FlowEnd } from "../flow/FlowEnd";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 
@@ -16,6 +18,9 @@ import { CONSOLE_ROUTE } from "../auth/redirect";
  * link anybody can type, and "you are signed in" on a guess would be a claim
  * this page cannot check.
  */
+/** One piece, so the name never breaks in the middle. */
+const COMMAND = { fontFamily: fonts.mono, color: "inherit", fontSize: "inherit", whiteSpace: "nowrap" } as object;
+
 export type CliResult = "connected" | "refused";
 
 export function cliResult(value: string | string[] | undefined): CliResult {
@@ -38,9 +43,11 @@ export function CliConnectedBody({ result, onLeave }: { result: CliResult; onLea
       testID="cli-connected"
       action={{ label: "Go to your notes", onPress: () => onLeave(CONSOLE_ROUTE), testID: "cli-connected-console" }}
     >
-      {connected
-        ? "Close this tab and go back to your terminal to finish setting up. You can revoke this sign-in in Connections at any time."
-        : "The sign-in was refused, so the CLI has no access. Run npx @supa-media/context in your terminal to try again."}
+      {connected ? (
+        "Close this tab and go back to your terminal."
+      ) : (
+        ["To try again, run this in your terminal:\n", <Text key="command" style={COMMAND}>npx @supa-media/context</Text>]
+      )}
     </FlowEnd>
   );
 }

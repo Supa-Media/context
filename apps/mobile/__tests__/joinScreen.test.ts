@@ -145,7 +145,7 @@ describe("an invite that no longer works", () => {
     mockPreview = { works: false, inviterHandle: null };
     mockStatus = "joined";
     const view = mount();
-    expect(view.text()).toContain("This invite no longer works");
+    expect(view.text()).toContain("This invitation has expired");
     expect(view.text()).toContain("Ask whoever invited you for a new one, or sign in below.");
     await view.type("login-email", "jon@studio.test");
     await view.press("login-submit");
@@ -168,7 +168,7 @@ describe("an invite that no longer works", () => {
     mockQueried.length = 0;
     const view = mount();
     expect(mockQueried).toEqual(["skip"]);
-    expect(view.text()).toContain("This invite no longer works");
+    expect(view.text()).toContain("This invitation has expired");
     view.unmount();
   });
 });

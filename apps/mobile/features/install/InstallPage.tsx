@@ -71,16 +71,16 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
           title="Paste this into Claude Code or Codex"
           value={AGENT_CARD_LEAD}
           wrap
-          disclosure={{ open: showPrompt, label: showPrompt ? "Hide the instructions" : "Show the instructions", onToggle: () => setShowPrompt((v) => !v), testID: "install-agent-toggle" }}
           control={<CopyButton text={agentInstructions(tab)} name="Copy instructions" testID="install-agent-copy" />}
         />
-        {showPrompt ? (
-          <RowDetail>
+        <RowDetail attached>
+          <TextLink label={showPrompt ? "Hide the instructions" : "Read the instructions"} onPress={() => setShowPrompt((v) => !v)} testID="install-agent-toggle" />
+          {showPrompt ? (
             <Text selectable style={styles.prompt} testID="install-agent-text">
               {agentInstructions(tab)}
             </Text>
-          </RowDetail>
-        ) : null}
+          ) : null}
+        </RowDetail>
       </FlowGroup>
       <FlowNote>{INSTALL_FOOT}</FlowNote>
     </FlowPage>

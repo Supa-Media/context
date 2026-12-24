@@ -307,8 +307,8 @@ export function GuestNote({ path, text, onSignOut }: { path: string; text: strin
       <FlowGroup testID="guest-note-body">
         <SettingsRow
           icon="people"
-          title="Shared with your group chat"
-          value="Text Tex in the chat to change anything here"
+          title="Shared with your chat"
+          value="Text Tex there to change it"
           wrap
           control={<RowButton label="Sign out" onPress={onSignOut} testID="guest-sign-out" />}
         />

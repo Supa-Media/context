@@ -182,10 +182,11 @@ export function FlowStep({ n, children, value }: { n: number; children: ReactNod
   const compact = useCompactSettings();
   return (
     <View style={[styles.step, compact ? styles.stepTouch : null]} role="listitem">
+      {n > 1 ? <View style={styles.stepLine} /> : null}
       <Text style={[styles.number, compact ? styles.numberTouch : null]}>{n}</Text>
       <View style={styles.stepWords}>
         <Text style={[styles.stepText, compact ? styles.stepTextTouch : null]}>{children}</Text>
-        {value === undefined ? null : <Text style={[styles.quiet, compact ? styles.quietTouch : null]}>{value}</Text>}
+        {value === undefined ? null : <Text style={[styles.quiet, styles.stepValue]}>{value}</Text>}
       </View>
     </View>
   );
@@ -228,11 +229,14 @@ const makeStyles = (colors: Colors) =>
     foot: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
     fields: { gap: space.x1 },
     free: { fontFamily: fonts.body, fontSize: t.ui, fontWeight: "500", color: colors.okText },
-    step: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 9, borderTopWidth: 1, borderTopColor: colors.line },
+    step: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 9 },
+    // The rows' own hairline: it starts at the words.
+    stepLine: { position: "absolute", top: 0, right: 0, left: SETTINGS_ICON_SIZE + 14, height: 1, backgroundColor: colors.line },
     stepTouch: { minHeight: 60 },
     stepWords: { flex: 1, minWidth: 0 },
     number: { width: SETTINGS_ICON_SIZE, textAlign: "center", fontFamily: fonts.reading, fontWeight: "700", fontSize: t.body, lineHeight: 24, color: colors.accentText },
     numberTouch: { fontSize: t.h3 },
+    stepValue: { marginTop: 2, fontSize: t.meta },
     stepText: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: 20, color: colors.text },
     stepTextTouch: { fontSize: t.body, lineHeight: 22 },
     quiet: { fontFamily: fonts.body, fontSize: t.ui, lineHeight: 18, color: colors.muted },

@@ -12,7 +12,6 @@ import { firstParam } from "../invite/invite";
 import { loginHref } from "../auth/redirect";
 import { useSwitchAccount } from "../auth/useSwitchAccount";
 import {
-  EXPIRED_LINK_MESSAGE,
   browserCompletionStore,
   connectHref,
   connectLinkCopy,
@@ -127,8 +126,8 @@ export function ConnectLinkBody({
 /** The link that cannot be used any more. */
 export function ConnectLinkExpired() {
   return (
-    <FlowEnd icon="link" title="Link expired" testID="connect-link-expired">
-      {EXPIRED_LINK_MESSAGE}
+    <FlowEnd icon="link" title="This link has expired" testID="connect-link-expired">
+      Ask Tex for a new one.
     </FlowEnd>
   );
 }
