@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
@@ -41,7 +42,7 @@ export function LinkAskView({
           size="lg"
           disabled={sending}
           onPress={onSend}
-          trailing={sending ? <ActivityIndicator color={colors.primaryDisabledLabel} size="small" /> : null}
+          trailing={sending ? <Busy color={colors.primaryDisabledLabel} /> : null}
           style={styles.block}
           testID="signin-link-send"
         />

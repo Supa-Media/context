@@ -19,9 +19,12 @@ import { ACTIVITY_PATH } from "../../activity/activity";
 import { isPassphraseNote } from "../../encryption/envelope";
 import type { EditorControls } from "../LiveEditor";
 import { NoteAccessory } from "../NoteAccessory";
+import { setNoteUx } from "../noteUx";
+import { useNoteUx } from "../useNoteUx";
 import { LinkSheet } from "../LinkSheet";
 import { LinkHoldMenu, runLinkHold } from "../LinkHoldMenu";
 import type { HeldLink } from "../linkHold";
+import type { LinkRect } from "../linkRect";
 import { useVoiceHost } from "../../../voice/VoiceHost";
 import { makeStyles } from "./styles";
 import { noteFoot } from "./statusLine";
@@ -116,7 +119,9 @@ export function NoteEditor({
   onKeepMine,
   onOpenLink,
   onOpenTag,
+  onMissingNote,
   notePaths,
+  notePathsWhole,
   onSuggest,
   onPickSuggestion,
   onPreviewLinks,
@@ -315,7 +320,8 @@ export function NoteEditor({
   // A different note is a different editor, which holds no saved selection.
   useEffect(() => setLinkWords(null), [state.path]);
   /** A link held on a touch screen, whose menu is open (`linkHold.ts`). */
-  const [heldLink, setHeldLink] = useState<HeldLink | null>(null);
+  const [heldLink, setHeldLink] = useState<{ link: HeldLink; at?: LinkRect } | null>(null);
+  const holdLink = (link: HeldLink, at?: LinkRect) => setHeldLink({ link, at });
   useEffect(() => setHeldLink(null), [state.path]);
   const frame = useFrame();
   /*
@@ -436,6 +442,9 @@ export function NoteEditor({
     it did.
   */
   const { registerDismissable } = frame;
+  // Whether the new controls are on, told to the parts of the editor React does not draw (`noteUx.ts`).
+  const noteUx = useNoteUx();
+  useEffect(() => setNoteUx(noteUx), [noteUx]);
   useEffect(
     () => registerDismissable(() => controls.current?.closeFind?.() ?? false),
     [registerDismissable],
@@ -502,14 +511,14 @@ export function NoteEditor({
     texInNote,
     // Props, as destructured above.
     state, presence, drawingCollaboration, visibility, say, canEdit, reading, notices, pathBar,
-    onChange, onSave, onDiscard, onUseTheirs, onKeepMine, onOpenLink, onOpenTag, notePaths, onSuggest,
+    onChange, onSave, onDiscard, onUseTheirs, onKeepMine, onOpenLink, onOpenTag, onMissingNote, notePaths, notePathsWhole, onSuggest,
     onPickSuggestion, onPreviewLinks, onSubmitForm, onReadFormResponses, onVoteForm,
     onUpdateFormResponse, onRetractFormResponse, onLoadImage, onStoreImage, onImageProblem,
     folderLists, people, onTitleCaret, titleNote, nameEdit, encryption, activity, activityShared, activityEditable, onOpenNote, trashed,
     // Derived above, in the order the hooks require.
     styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, holdLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 
@@ -575,6 +584,7 @@ export function NoteEditor({
           controls={() => controls.current}
           onAskLink={setLinkWords}
           active={lineState}
+          highlight={noteUx}
           // The microphone lives in the bar now (board 3): a press asks the
           // note's `VoiceButton` to start, as the right-click menu's Dictate does.
           onDictate={voice === null ? undefined : () => setDictateAsked((asked) => (asked ?? 0) + 1)}
@@ -590,10 +600,11 @@ export function NoteEditor({
       */}
       {heldLink === null ? null : (
         <LinkHoldMenu
-          link={heldLink}
+          link={heldLink.link}
           editable={editable}
+          anchor={heldLink.at}
           onDismiss={() => setHeldLink(null)}
-          onRun={(action) => runLinkHold(action, heldLink, { controls: controls.current, openNote: onOpenLink, ask: setLinkWords })}
+          onRun={(action) => runLinkHold(action, heldLink.link, { controls: controls.current, openNote: onOpenLink, ask: setLinkWords })}
         />
       )}
       {linkWords === null ? null : (

@@ -64,7 +64,7 @@ test.describe("side by side, on a wide screen", () => {
     expect(frame.y + frame.height).toBeLessThanOrEqual(800 - 8);
 
     // The tree takes each step as it lands.
-    const tree = page.getByRole("tree").first();
+    const tree = page.getByRole("navigation", { name: "Folders and notes" }).first();
     await expect(tree).toContainText("beta-launch", { timeout: 15_000 });
     await expect(tree).toContainText("launch decisions", { timeout: 15_000 });
 

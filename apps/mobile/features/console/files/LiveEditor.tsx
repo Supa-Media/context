@@ -88,6 +88,7 @@ import {
 import { listSink, useExtras } from "./webview/host/useExtras";
 import { getSpelling, subscribeSpelling } from "./spelling/store";
 import { ACCESSORY_HEIGHT, accessoryUp } from "./accessory";
+import { inWindow, type LinkRect } from "./linkRect";
 import type { EditorControls, LiveEditorProps } from "./LiveEditor.web";
 import { useLinkTaker, type LinkTaker } from "./linkTaker";
 
@@ -121,9 +122,11 @@ export function LiveEditor({
   accessibilityLabel,
   onOpenNote,
   onOpenTag,
+  onMissingNote,
   onLinkHold,
   notePath,
   notePaths,
+  notePathsWhole,
   onSubmitForm,
   onReadFormResponses,
   onVoteForm,
@@ -203,6 +206,7 @@ export function LiveEditor({
     onScrollBy,
     onOpenNote,
     onOpenTag,
+    onMissingNote,
     onLinkHold,
     onSubmitForm,
     onReadFormResponses,
@@ -227,6 +231,7 @@ export function LiveEditor({
     onScrollBy,
     onOpenNote,
     onOpenTag,
+    onMissingNote,
     onLinkHold,
     onSubmitForm,
     onReadFormResponses,
@@ -278,6 +283,12 @@ export function LiveEditor({
       });
       if (overshoot > 0) scrollBy(overshoot);
     });
+  }, []);
+
+  /** A link's rect from the guest, moved to where the web view sits in the window. */
+  const placed = useCallback((at: LinkRect | undefined, then: (where?: LinkRect) => void) => {
+    if (at === undefined || host.current === null) return then();
+    host.current.measureInWindow((x, y) => then(inWindow(at, { x, y })));
   }, []);
 
   /** Who to tell when the guest answers `insertLink(ask)` with a `link-request`. */
@@ -338,7 +349,8 @@ export function LiveEditor({
           */
           onOpenNote: (path, mode, anchor) => handlers.current.onOpenNote?.(path, mode, anchor),
           onOpenTag: (tag) => handlers.current.onOpenTag?.(tag),
-          onLinkHold: (link) => handlers.current.onLinkHold?.(link),
+          onMissingNote: (target, at) => placed(at, (where) => handlers.current.onMissingNote?.(target, where)),
+          onLinkHold: (link, at) => placed(at, (where) => handlers.current.onLinkHold?.(link, where)),
           /*
             A web link leaves the app, so it is asked about first, with the
             address shown. The host has already allow-listed the scheme; the
@@ -411,7 +423,7 @@ export function LiveEditor({
           ...listSink(() => handlers.current.folderLists),
         },
       ),
-    [keepCaretClear],
+    [keepCaretClear, placed],
   );
 
   /**
@@ -447,6 +459,8 @@ export function LiveEditor({
     [bridge],
   );
 
+  /** Whether pressing a name with no note does something for this person. */
+  const makesNotes = onMissingNote !== undefined;
   const collaboration = presence?.collaboration;
   /** Whether the guest was last handed an offline draft (`offlineDraft.ts`). */
   const drafting = useRef(false);
@@ -512,8 +526,8 @@ export function LiveEditor({
     relative link in it as plain prose.
   */
   useEffect(() => {
-    bridge.setLinks(notePath ?? null, notePaths);
-  }, [bridge, notePath, notePaths]);
+    bridge.setLinks(notePath ?? null, notePaths, makesNotes, notePathsWhole);
+  }, [bridge, notePath, notePaths, makesNotes, notePathsWhole]);
 
   /*
     Whether a plugin can be asked for suggestions right now.
@@ -531,7 +545,7 @@ export function LiveEditor({
     bridge.setSuggest(onSuggest !== undefined);
   }, [bridge, onSuggest]);
 
-  useExtras(bridge, commenter, commentModerator === true, folderLists, onOpenNote !== undefined);
+  useExtras(bridge, commenter, commentModerator === true, folderLists, onOpenNote !== undefined, accessibilityLabel);
 
   /**
    * KEEPING THE CARET OFF THE KEYBOARD, and it is answered differently at the

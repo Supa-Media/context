@@ -4,8 +4,11 @@
  *  - `POST /gateway/bots/run-grant` `{ workspaceId, owner, bot, botName }` →
  *    `{ grant: { accessToken, grantId, expiresAt, workspaceId } | null }`. `workspaceId` in the body may be the workspace's slug, resolved here (SUPA-266). `owner` is the bot's person as a handle (`@seyi` or
  *    `seyi`), `bot` its mail name, `botName` its display name (at most 64 characters). Null for every reason the
- *    person may not be acted for there.
- *  - `POST /gateway/bots/run-end` `{ workspaceId, owner, bot }` → `{ status: "ended" | "none" | "unknown" }`.
+ *    person may not be acted for there. With `onTex: true` (a bot on Tex's system, SUPA-367), `{ grant: null, off: true }`
+ *    and nothing minted while that is off for the person.
+ *  - `POST /gateway/bots/run-end` `{ workspaceId, owner, bot, hashedAccessTokens? }` →
+ *    `{ status: "ended" | "none" | "unknown" }`. `hashedAccessTokens` (1 to 8) names the run that ended by its tokens'
+ *    hashes, so only that run's grants end; without it, every live one of the bot's.
  *
  * A malformed body is a 400. The plaintext token is made here and returned once; only its hash reaches the database.
  *
@@ -18,9 +21,9 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { keepConnection, objectPair, switchedPerson } from "../accessHandOff/objectMint";
-import { hashToken } from "../crypto";
+import { TOKEN_HASH_PATTERN, hashToken } from "../crypto";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
-import { BOT_MAIL_NAME, cleanBotName, ownerHandle } from "../botRunGrants";
+import { BOT_MAIL_NAME, MAX_ENDED_GRANTS, cleanBotName, ownerHandle } from "../botRunGrants";
 
 function runOf(body: Record<string, unknown>): { workspaceId: string; owner: string; bot: string } | null {
   const workspaceId = stringField(body, "workspaceId");
@@ -30,6 +33,14 @@ function runOf(body: Record<string, unknown>): { workspaceId: string; owner: str
   if (bot === null || !BOT_MAIL_NAME.test(bot)) return null;
   const owner = ownerHandle(rawOwner);
   return owner === null ? null : { workspaceId, owner, bot };
+}
+
+/** The tokens an end names, by hash: undefined when it names none, null for a list that is not one of token hashes. */
+function endedTokens(body: Record<string, unknown>): string[] | undefined | null {
+  const named = body.hashedAccessTokens;
+  if (named === undefined) return undefined;
+  if (!Array.isArray(named) || named.length === 0 || named.length > MAX_ENDED_GRANTS) return null;
+  return named.every((each) => typeof each === "string" && TOKEN_HASH_PATTERN.test(each)) ? named : null;
 }
 
 export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
@@ -42,6 +53,7 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
   const args = {
     ...run,
     botName,
+    ...(body.onTex === true ? { onTex: true } : {}),
     token: {
       hashedAccessToken: await hashToken(accessToken),
       hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
@@ -51,6 +63,7 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
     ? await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrant, args)
     : await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrantBehind, args);
   if (granted === null) return json({ grant: null });
+  if ("off" in granted) return json({ grant: null, off: true });
   // The object did not take it: the row is revoked, no token is handed out, and the runner tries again next run.
   if (person !== null && !(await kept(ctx, person, granted.grantId))) return json({ error: "connection_not_kept" }, 503);
   return json({ grant: { accessToken, grantId: granted.grantId, expiresAt: granted.expiresAt, workspaceId: granted.workspaceId } });
@@ -73,8 +86,11 @@ async function switchedOwner(ctx: ActionCtx, owner: string): Promise<{ userId: I
 }
 
 export async function gatewayBotRunEndHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  const run = runOf(body);
-  if (run === null) return badRequest();
+  const who = runOf(body);
+  const hashedAccessTokens = endedTokens(body);
+  // A malformed list is refused, never read as "end them all".
+  if (who === null || hashedAccessTokens === null) return badRequest();
+  const run = { ...who, ...(hashedAccessTokens === undefined ? {} : { hashedAccessTokens }) };
   const person = await switchedOwner(ctx, run.owner);
   if (person === null) return json({ status: (await ctx.runMutation(internal.functions.botRunGrants.endBotRunGrant, run)).status });
   const end = await ctx.runMutation(internal.functions.botRunGrants.endBotRunGrantBehind, run);

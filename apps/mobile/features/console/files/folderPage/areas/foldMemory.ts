@@ -17,7 +17,7 @@ import { useCallback, useEffect, useState } from "react";
 const PREFIX = "context.areaFolds";
 const memory = new Map<string, readonly string[]>();
 
-export type FoldView = "list" | "chart";
+export type FoldView = "list" | "chart" | "org";
 
 /** Whose folds and which page: the workspace and the open folder. */
 export interface FoldHome {

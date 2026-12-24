@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
@@ -161,7 +162,7 @@ export function GoogleSignInScreen() {
           <Text role="heading" aria-level={1} style={styles.title}>
             {local === "attaching" ? "Adding Google to your account" : "Signing you in"}
           </Text>
-          <ActivityIndicator color={colors.text2} size="small" />
+          <Busy />
         </View>
       </OneSignInFrame>
     );
@@ -293,7 +294,7 @@ export function GoogleSignInScreen() {
             size="lg"
             disabled={phone.submitting || !phone.canSend}
             onPress={() => void phone.send()}
-            trailing={phone.submitting ? <ActivityIndicator color={colors.primaryDisabledLabel} size="small" /> : null}
+            trailing={phone.submitting ? <Busy color={colors.primaryDisabledLabel} /> : null}
             style={styles.block}
             testID="google-phone-send"
           />

@@ -124,6 +124,26 @@ describe("console Growth page", () => {
     expect(waiting).toContain('aria-pressed="true" data-act="aud" data-v="wait"');
   });
 
+  it("prints a step whose read filled as at least that many, and no other step", () => {
+    const steps = census.growthFunnel!.map((s) => ({ ...s, isFloor: s.step === "connected-a-client" }));
+    const html = render({ census: { ...census, growthFunnel: steps }, usage, people: [ana] });
+    expect(html).toContain('<span class="t">40+ · 33%+</span>');
+    expect(html.match(/\d\+ · /g)).toHaveLength(1);
+  });
+
+  it("gives no share when the first step is itself at least that many", () => {
+    const steps = census.growthFunnel!.map((s) => ({ ...s, isFloor: true }));
+    const html = render({ census: { ...census, growthFunnel: steps }, usage, people: [ana] });
+    expect(html).toContain('<span class="t">120+ · 100%</span>');
+    expect(html).toContain('<span class="t">40+</span>');
+  });
+
+  it("marks Can text Tex when the phones read filled, and drops the count that read can't give", () => {
+    const html = render({ census: { ...census, texAccess: { canText: 25, phoneButOff: 3, isFloor: true } }, usage, people: [ana] });
+    expect(html).toContain('<div class="l">Can text Tex</div><div class="v">25+</div>');
+    expect(html).not.toContain("with a phone but switched off");
+  });
+
   it("escapes a name that holds markup", () => {
     const html = render({ census, usage, people: [hostile] });
     expect(html).not.toContain("<script>alert");
@@ -143,7 +163,25 @@ describe("console Growth page", () => {
   it("draws dashes and loading panels while the reports are still loading", () => {
     const html = render(undefined);
     expect(html.match(/<div class="v">—<\/div>/g)).toHaveLength(4);
-    expect(html.match(/<div class="empty">Loading…<\/div>/g)).toHaveLength(3);
+    expect(html.match(/aria-label="Loading"/g)).toHaveLength(3);
+  });
+
+  it("leaves staff out of the lists and says so, only when the census left them out", () => {
+    const people = [ana, { ...maya, staff: true }];
+    const on = render({ census: { ...census, staffLeftOut: true }, usage, people });
+    expect(on).toContain("Staff and test accounts are left out.");
+    expect(on).not.toContain('data-id="u3"');
+    // Maya is still named as the one who invited Ana.
+    expect(on).toContain("invited by Maya");
+    const off = render({ census: { ...census, staffLeftOut: false }, usage, people });
+    expect(off).not.toContain("are left out");
+    expect(off).toContain('data-id="u3"');
+  });
+
+  it("holds the lists until the census says whether staff are left out", () => {
+    const html = render({ census: undefined, usage, people: [{ ...maya, staff: true }] });
+    expect(html).not.toContain('data-id="u3"');
+    expect(html.match(/aria-label="Loading"/g)).toHaveLength(3);
   });
 
   it("is not windowed and owns the aud filter", () => {

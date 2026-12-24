@@ -42,8 +42,11 @@ function blockerOf(item, due) {
 
 function disposition(kind, item, blocker) {
   if (kind === "board" || kind === "handover") return "info";
-  if (kind === "sent") return "waiting";
-  if (kind === "project" && /^(parked|deferred)$/i.test(String(item.status).trim())) return "info";
+  // An ask another bot is late on is the asker's to move, until it writes in that thread after the due time
+  // (`workspaceStore/asks/answerBy.js`). Every other ask it sent only waits.
+  if (kind === "sent") return item.chase === true ? "actionable" : "waiting";
+  // Put off: by its status, or until the `look_again` day on a backlog project's page (`later`, `ownedProjects.js`).
+  if (kind === "project" && (item.later === true || /^(parked|deferred)$/i.test(String(item.status).trim()))) return "info";
   // The project's one holder acts on it: the ball is with this bot, whatever else the row says.
   if (item.holds === true && !blockedState(item.state)) return "actionable";
   if (item.holds === false) return "waiting";
@@ -100,6 +103,7 @@ async function taskOf(bot, item, kind = item.kind) {
     "step",
     "dead",
     "overdue",
+    "chased",
     "reason",
     "assignee",
     "holds",
@@ -225,6 +229,11 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
     if (!token || token[1] !== snapshot || Number(token[2]) >= tasks.length)
       return toolError("Work list changed or invalid workPage. Restart from the first page.");
     start = Number(token[2]);
+  }
+  // How much of the list its run can start on, in counts only: a run that starts and finds nothing says why here.
+  if (managed && workPage == null) {
+    const count = (disposition) => tasks.filter((task) => task.disposition === disposition).length;
+    console.log(JSON.stringify({ event: "work_list", bot, total: tasks.length, actionable: count("actionable"), review: count("review"), waiting: count("waiting"), blocks: blocks.length }));
   }
   const size = managed ? MANAGED_PAGE_SIZE : DEFAULT_PAGE_SIZE;
   const page = tasks.slice(start, start + size);

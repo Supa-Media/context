@@ -1,12 +1,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { RowFact } from "../../design/components/ListRow";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { useColors, useThemedStyles } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
+import { Pressable, StyleSheet, View } from "react-native";
+import { useThemedStyles } from "../../design/theme";
+import { TextField } from "../../design/components/Input";
 import { MoreMenu } from "../../design/components/MoreMenu";
 import { Switch } from "../../design/components/Switch";
-import { texPageType } from "../../design/tokens";
-import { Ghost, Hint, ListBox, ListRow, More, pageStyles, SubPage, T, useNow, useWide } from "./TexPageParts";
+import { Ghost, Hint, ListBox, ListRow, More, SubPage, T, useNow, useWide } from "./TexPageParts";
 import { day, isWhenField, whenField } from "./texPageFormat";
 import type { ViewProps } from "./TexPageBody";
 import { useTexList } from "./useTexPage";
@@ -324,43 +323,15 @@ function CheckinForm({
   const [when, setWhen] = useState(initial?.when ?? "");
   const [what, setWhat] = useState(initial?.what ?? "");
   const ready = isWhenField(when) && what.trim() !== "";
+  const size = useWide() ? "md" : "lg";
   return (
     <View style={[styles.form, inList ? styles.inList : null]} testID={testID}>
-      <Field label="When" value={when} onChangeText={setWhen} placeholder="2026-11-03 18:30" testID={`${testID}-when`} />
-      <Field label="What Tex does" value={what} onChangeText={setWhat} testID={`${testID}-what`} />
+      <TextField size={size} label="When" value={when} onChangeText={setWhen} placeholder="2026-11-03 18:30" testID={`${testID}-when`} />
+      <TextField size={size} label="What Tex does" value={what} onChangeText={setWhat} testID={`${testID}-what`} />
       <View style={styles.fb}>
         <Ghost primary label="Save" disabled={!ready} onPress={() => onSave(when.trim(), what.trim())} testID={`${testID}-save`} />
         {onCancel ? <Ghost label="Cancel this check-in" danger onPress={onCancel} testID={`${testID}-cancel`} /> : null}
       </View>
-    </View>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  testID,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  placeholder?: string;
-  testID: string;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const page = pageStyles(useColors(), useWide());
-  const field = useFieldFont(texPageType.field);
-  return (
-    <View style={styles.field}>
-      <T weight="600">{label}</T>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        style={[page.input, field]} testID={testID} />
     </View>
   );
 }
@@ -451,12 +422,11 @@ export function AboutPage({ source, page, chat, group }: ViewProps) {
 /** The inline editor under an About line: the text, then Save and Remove. */
 function FactEditor({ text, onSave, onRemove, testID }: { text: string; onSave: (text: string) => void; onRemove: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
-  const page = pageStyles(useColors(), useWide());
+  const wide = useWide();
   const [draft, setDraft] = useState(text);
-  const field = useFieldFont(texPageType.field);
   return (
     <View style={styles.form} testID={testID}>
-      <TextInput accessibilityLabel="Fix this line" value={draft} onChangeText={setDraft} style={[page.input, field]} testID={`${testID}-text`} />
+      <TextField label="Fix this line" labelHidden size={wide ? "md" : "lg"} value={draft} onChangeText={setDraft} testID={`${testID}-text`} />
       <View style={styles.fb}>
         <Ghost primary label="Save" disabled={draft.trim() === ""} onPress={() => onSave(draft.trim())} testID={`${testID}-save`} />
         <Ghost label="Remove" danger onPress={onRemove} testID={`${testID}-remove`} />
@@ -473,6 +443,5 @@ const makeStyles = () =>
     form: { gap: 10, paddingTop: 4, paddingBottom: 14 },
     // In a list the form lines up with the rows' words, not their hover fill.
     inList: { paddingHorizontal: 12 },
-    field: { gap: 6 },
     fb: { flexDirection: "row", gap: 8 },
   });

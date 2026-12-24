@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Linking, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { getDesktopBridge } from "@context/desktop-bridge";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -23,7 +24,7 @@ import { useMeetingsSnapshot } from "../useMeetings";
  *
  * Three shapes, one line each plus a muted fix (boards m3/m4, 2026-10-17):
  *
- *  - **Asked and given no sound**: the warning colour, then "Share call audio
+ *  - **Asked and given no sound**: the waiting clock and words, then "Share call audio
  *    and turn on Also share system audio". On a Mac in a browser that is not
  *    Chrome (Arc, Brave, Edge) a second muted line: Mac browsers need System
  *    Settings' permission and a restart after it changes, and some cannot hand
@@ -35,7 +36,7 @@ import { useMeetingsSnapshot } from "../useMeetings";
  *    few times, or the person chose to record the room. Muted, not red —
  *    nothing was chosen wrong — with a link that asks after all.
  *  - **A browser that can never share sound** (Safari, Firefox on a computer):
- *    the warning colour once, and where to record calls instead. It was
+ *    the waiting clock once, and where to record calls instead. It was
  *    silent before, so those meetings recorded one side with nothing said.
  */
 export function CallAudioWarning({
@@ -76,9 +77,9 @@ export function CallAudioWarning({
   if (warning != null) {
     return (
       <View style={[styles.band, style]} testID={testID}>
-        <Text variant="rowSub" style={styles.text}>
+        <StatusWords tone="waiting">
           {warning}
-        </Text>
+        </StatusWords>
         {!picker ? null : (
           <Text variant="rowSub" style={styles.hint}>
             {shareLink("Share call audio")}
@@ -115,9 +116,9 @@ export function CallAudioWarning({
   if (snapshot.capture != null && cannotHearCalls(snapshot.capture)) {
     return (
       <View style={[styles.band, style]} testID={`${testID}-cannot`}>
-        <Text variant="rowSub" style={styles.text}>
+        <StatusWords tone="waiting">
           {`${browser === "This browser" ? "This browser" : browser} can't hear the call, only your voice.`}
-        </Text>
+        </StatusWords>
         <Text variant="rowSub" style={styles.hint}>
           {"Record calls in Chrome or the "}
           {macApp}.
@@ -147,6 +148,5 @@ export function cannotHearCalls(capture: {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     band: { gap: 2 },
-    text: { color: colors.critText },
     hint: { color: colors.muted },
   });

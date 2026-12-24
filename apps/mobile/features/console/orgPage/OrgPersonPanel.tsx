@@ -194,7 +194,7 @@ const makeStyles = (colors: Colors) =>
     body: { paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x6, gap: space.x5 },
     top: { gap: space.x4 },
     figures: { flexDirection: "row", gap: space.x2 },
-    figure: { flex: 1, minWidth: 0, paddingVertical: space.x2, paddingHorizontal: space.x3, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
+    figure: { flex: 1, minWidth: 0, paddingVertical: space.x2, paddingHorizontal: space.x3, borderRadius: radii.popup, borderWidth: 1, borderColor: colors.line },
     hot: { color: colors.critText },
     acts: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
     section: { gap: space.x2 },

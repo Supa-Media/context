@@ -14,6 +14,7 @@
  * with the reply box and Resolve (`CommentItem.tsx`). Today's views are pills under Mail.
  */
 
+import { Icon } from "../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useFieldFont } from "../../design/fieldFont";
@@ -426,9 +427,7 @@ export function MailPage({
       />
       {query !== "" ? (
         <Pressable onPress={() => setQuery("")} accessibilityRole="button" accessibilityLabel="Clear the search" style={styles.searchClear} testID="mail-search-clear">
-          <Text variant="treeMeta" style={styles.muted}>
-            ×
-          </Text>
+          <Icon name="close" size={12} />
         </Pressable>
       ) : null}
     </View>

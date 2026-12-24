@@ -321,7 +321,9 @@ stays on the preview under its fictional number. The log holds step names,
 timings, the channel and the ref, never an account id, a key or Tex's words.
 The preview environment's `CONVEX_PREVIEW_DEPLOY_KEY` (which reaches only
 `pr<N>` deployments) and the Cloudflare token that reads the workers.dev
-subdomain, masked, are its secrets. **Actions → About-you setup live
+subdomain, masked, are its secrets. With `first_texts:
+sources` seven fresh numbers instead open with the words tex.lc types (SUPA-326), and with those words deleted, edited
+and made up; each must sign up with its name saved and the right `ref`, or none. **Actions → About-you setup live
 (preview)** runs the about-you check below the same way.
 
 **Actions → About-you setup live (staging)** runs

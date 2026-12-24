@@ -60,7 +60,7 @@ export async function runLinuxBuildChecks(check) {
     /"\$MAC_VERSION" != "\$LINUX_VERSION"[\s\S]*exit 1[\s\S]*gh release upload "v\$MAC_VERSION"/.test(ATTACH),
   );
   check(
-    "the Linux version rule is the Mac one: major.minor.<run number> only when publish was requested",
+    "a published Linux build has the Mac one's version: major.minor.<run number>",
     /PUBLISH_REQUESTED === "true"/.test(REUSABLE) && /version = `\$\{major\}\.\$\{minor\}\.\$\{run\}`/.test(REUSABLE),
   );
   check(

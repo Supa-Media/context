@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 import { HARNESS_LABEL, modelOf, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { Button } from "../../../../design/components/Button";
+import { SolidButton } from "../../../../design/components/SolidButton";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
@@ -125,10 +126,9 @@ export function ManagedHarness({
   }
 
   const action = (label: string, onPress: () => void, danger = false) => (
-    <Button
+    <SolidButton
       testID="managed-apply"
       size={size}
-      kind="primary"
       {...(danger ? { tone: "danger" as const } : {})}
       label={label}
       onPress={onPress}

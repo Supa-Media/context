@@ -23,9 +23,16 @@ sections 1, 2, 3 and 6; this is why they are what they are, and what holds them.
 - **A dialog is the same card on a phone as on a computer**, in the middle of
   the page with two equal buttons. The sheet from the bottom is retired; the
   `sheet` prop only says "this is a phone".
-- **Form and dialog fields are 48 tall**; 28 and 36 are for a toolbar row
-  beside a button of that height. Focus is one accent line, with no second
+- **Form fields are 48 tall**; 36 is for a dialog, and 28 and 36 for a toolbar
+  row beside a button of that height. Focus is one accent line, with no second
   outline.
+- **The default sizes stay the default** (Dev, 2026-12-24, later the same day).
+  The kit first shipped with words at 15 and 13, rows at 64 and 52, menu rows at
+  44 and bigger switches, boxes and buttons. Dev asked for the old sizes back:
+  "if people want bigger text like that it should be in accessibility
+  settings". So it is 13, 12 and 11 on a computer, rows are 52 tall in a
+  list, 44 in a table and 32 in a menu, and the look above is unchanged. A larger interface is
+  a setting somebody turns on, planned in @supa `projects/context-accessibility`.
 - **Every page title is 28.** The phone's 34 role is removed from the scale.
 
 - **There is one Back and one Close** (`BackButton`, `CloseButton`). Back is top
@@ -40,8 +47,15 @@ sections 1, 2, 3 and 6; this is why they are what they are, and what holds them.
   own height, line and arrow. A row says one fact and offers one thing on the
   right, and Report moved behind the row's ••• so it is not the loudest word on
   every row. A table is only for a list somebody sorts, and is rows on a phone.
+- **Nothing is typed that could be drawn.** Every arrow, tick, cross and sort
+  mark is an icon of the set (a sheet's kinds of column too, in its header and
+  in a table inside a note), and the only waiting mark is the # writing itself:
+  `Busy` where it stands beside words, `Loading` where it stands for a page.
+- **A sheet's menus are the shared menu's**: under the thing pressed on a phone
+  as on a computer, the same rows, with the field, the switch and the choices
+  of the kit on top where the menu also sets something.
 
 Held by `buttonPick`, `backAndClose`, `listAndTable`, `switchInk`, `cardMock`, `typeScale`, `menuRender*`,
 `sharedDialogButtons`, `folderViewSwitchUnderline`, `areaStatus` and
-`icons` under `apps/mobile/__tests__`, and by the component sheet at
+`icons`, `typedMarks` and `kitLoadingMoved` under `apps/mobile/__tests__`, and by the component sheet at
 `/preview/kit`.

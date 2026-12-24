@@ -17,6 +17,7 @@
  * reader could not open, and never leaves out one it could.
  */
 
+import { MAX_ANSWER_PATHS } from "./treeChanges.js";
 import { compareKeys } from "../tree/served.js";
 import { effectiveVisibility, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { folderPathOf, folderVisibleAtScope } from "./listing.js";
@@ -177,6 +178,60 @@ export const TREE_PAGE_ENTRIES = 10_000;
 
 const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
+/** One file as the tree draws it: the one shape a whole list and an answer of what changed both carry. */
+function treeEntry(row, { rules, overrides }) {
+  const inherited = visibilityOf(row.path, rules);
+  const visibility = effectiveVisibility(row.path, rules, overrides);
+  return {
+    path: row.path,
+    ...(typeof row.etag === "string" && row.etag !== "" ? { etag: row.etag } : {}),
+    ...(Number.isFinite(row.size) ? { size: row.size } : {}),
+    ...(Number.isFinite(row.uploaded) ? { updatedAt: row.uploaded } : {}),
+    ...(typeof row.noteId === "string" && row.noteId !== "" ? { noteId: row.noteId } : {}),
+    visibility,
+    inherited,
+    exception: visibility !== inherited,
+    readOnly: false,
+  };
+}
+
+/**
+ * The audience a tree ask is judged for, where its answers may be followed by "what changed since"; `null` for a chat,
+ * whose rules are made for each call, so nothing here could tell that they had changed.
+ */
+const followed = (fields) => {
+  const audience = fields?.audience ?? "member";
+  return audience === "member" || audience === "guest" ? audience : null;
+};
+
+/**
+ * `ws.rows.tree` with `since`: only what changed since that marker, judged now, or `full` with why (a code for the
+ * gateway's log, never sent on). A file at a changed path is an entry, and none there is a path gone; either is named
+ * only where this reader may see that path under the rules held now, which are the ones the marker was given under
+ * (`treeChanges.js`). A folder is named only as it appears or empties, by the whole list's own folder test.
+ */
+function changesPage(rows, fields, judge) {
+  const audience = followed(fields);
+  if (!rows.treeLog || audience === null) return { served: true, full: "not_kept" };
+  const found = rows.treeLog.since(fields.since, judge, audience);
+  if (found.full !== undefined) return { served: true, full: found.full };
+  const { rules, overrides } = judge.parsed;
+  const seen = found.paths.filter((path) => path !== PRIVACY_KEY && judge.sees({ path }));
+  if (seen.length > MAX_ANSWER_PATHS) return { served: true, full: "many" };
+  const entries = [];
+  const gone = [];
+  for (const path of seen) {
+    const row = rows.byPath(path);
+    if (row !== null && row.kind === "file") entries.push(treeEntry(row, judge.parsed));
+    else gone.push(path);
+  }
+  const drawn = found.folders.filter(({ path }) => folderVisibleAtScope(path, judge.clearance, rules, overrides));
+  const folders = drawn.filter(({ exists }) => exists).map(({ path }) => ({ path, visibility: visibilityOf(path, rules) }));
+  const goneFolders = drawn.filter(({ exists }) => !exists).map(({ path }) => path);
+  const marker = found.settle(entries.length + gone.length + drawn.length > 0);
+  return { served: true, changes: true, entries, gone, folders, goneFolders, marker, manifestUsable: true };
+}
+
 /**
  * `ws.rows.tree`: one page of the whole tree for the app's file panel, the shape the control plane's `syncManifest`
  * answers from these same rows (`apps/convex/functions/lib/fileOps/syncManifest.ts`), without the control plane on
@@ -191,14 +246,20 @@ const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf(
  * `privacy.md` is the rules the tree holds, never an entry (non-negotiable 3), as the control plane drops it.
  * `apps/convex/__tests__/workspaceObjectManifest.test.ts` runs this and `syncManifest` over one fixture.
  *
+ * The first page, asked with `mark`, carries the marker an app may ask what changed since (`changesPage`): the place
+ * the list was at as that page was read, so a file saved between two pages of the walk is told again, never lost.
+ *
  * @param {ReturnType<import("./rows.js").workspaceRows>} rows
- * @param {{cursor?: string, limit?: number}} fields
+ * @param {{cursor?: string, limit?: number, mark?: boolean, since?: string, audience?: string}} fields
  * @param {Parameters<typeof manifestPage>[2]} judge
  */
 export function treePage(rows, fields, judge) {
   const cursor = cursorOf(fields?.cursor);
   if (!cursor.ok || judge.clearance === null || judge.parsed === null) return { served: false };
+  if (typeof fields?.since === "string") return changesPage(rows, fields, judge);
   const { rules, overrides } = judge.parsed;
+  const audience = followed(fields);
+  const marker = fields?.mark === true && cursor.value === null && audience !== null ? rows.treeLog?.mark(judge, audience) ?? null : null;
   const limit = Math.max(1, Math.min(TREE_PAGE_ENTRIES, Number.isFinite(fields?.limit) ? Math.floor(fields.limit) : TREE_PAGE_ENTRIES));
   const under = rows
     .filesUnder("", cursor.value, null, FILE_SHAPES.LISTED)
@@ -213,19 +274,7 @@ export function treePage(rows, fields, judge) {
       end = entries[entries.length - 1].path;
       break;
     }
-    const inherited = visibilityOf(row.path, rules);
-    const visibility = effectiveVisibility(row.path, rules, overrides);
-    entries.push({
-      path: row.path,
-      ...(typeof row.etag === "string" && row.etag !== "" ? { etag: row.etag } : {}),
-      ...(Number.isFinite(row.size) ? { size: row.size } : {}),
-      ...(Number.isFinite(row.uploaded) ? { updatedAt: row.uploaded } : {}),
-      ...(typeof row.noteId === "string" && row.noteId !== "" ? { noteId: row.noteId } : {}),
-      visibility,
-      inherited,
-      exception: visibility !== inherited,
-      readOnly: false,
-    });
+    entries.push(treeEntry(row, judge.parsed));
   }
 
   // The folders of every key this page covers, up to its cursor (to the end on the last page), hidden keys included.
@@ -240,7 +289,7 @@ export function treePage(rows, fields, judge) {
       at = parentOf(at);
     }
   }
-  return { served: true, entries, folders, cursor: end, truncated: false, manifestUsable: true };
+  return { served: true, entries, folders, cursor: end, truncated: false, manifestUsable: true, ...(marker === null ? {} : { marker }) };
 }
 
 /**

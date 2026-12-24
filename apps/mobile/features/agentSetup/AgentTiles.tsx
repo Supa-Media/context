@@ -58,9 +58,9 @@ function SubscribedTiles(props: { workspaceId: string; onOpen: (agent: SetupAgen
 }
 
 function statusLine(state: TileState): string {
-  if (state.kind === "connected") return "● Connected";
-  if (state.kind === "partway") return `Step ${state.step} of ${state.of} · Continue →`;
-  return "Set up →";
+  if (state.kind === "connected") return "Connected";
+  if (state.kind === "partway") return `Step ${state.step} of ${state.of} · Continue`;
+  return "Set up";
 }
 
 function Tile({
@@ -84,7 +84,7 @@ function Tile({
   return (
     <Pressable
       role={connected ? undefined : "button"}
-      accessibilityLabel={`${name}: ${line.replace(/[●→]/g, "").trim()}`}
+      accessibilityLabel={`${name}: ${line}`}
       disabled={connected}
       onPress={() => onOpen(agent)}
       // `hovered` is react-native-web's addition to the press state.

@@ -557,3 +557,15 @@ export function mergeLinkPaths(
 ): string[] {
   return [...new Set([...knownNotePaths(listings), ...(indexed ?? [])])].sort();
 }
+
+/**
+ * The indexed paths once `removed`, a note or a folder, has gone. The index is
+ * read once a visit, so without this a link to a note just put in the trash
+ * would go on looking like one that opens (SUPA-341).
+ */
+export function withoutRemoved(indexed: readonly string[] | null, removed: string): readonly string[] | null {
+  if (indexed === null) return null;
+  const inside = `${removed.replace(/\/$/, "")}/`;
+  const left = indexed.filter((path) => path !== removed && !path.startsWith(inside));
+  return left.length === indexed.length ? indexed : left;
+}

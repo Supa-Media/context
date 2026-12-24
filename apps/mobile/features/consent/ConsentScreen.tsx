@@ -486,4 +486,4 @@ function firstParam(value: string | string[] | undefined): string | null {
 /** Re-exported for the tests and for anything typing a fixture request. */
 export type { AuthorizationRequest };
 
-const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.ground } });
+const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.noteSheet } });

@@ -4,6 +4,7 @@
  * that does not fit keeps its text and gets a wavy underline and a tooltip.
  */
 
+import { Icon } from "../../../design/components/Icon";
 import { Linking, StyleSheet, View, type TextStyle } from "react-native";
 import { cellProblem } from "../../../../../mcp/src/sheets/csv.js";
 import { Text } from "../../../design/components/Text";
@@ -14,7 +15,7 @@ import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { splitOptions } from "../../../../../mcp/src/sheets/csv.js";
 import { displayText, type ColumnType } from "./sheetModel";
 
-import { CHIP_GAP, chipsThatFit, WRAP_LINES } from "./columnLayout";
+import { CHIP_GAP, chipsThatFit, LINE_HEIGHT, WRAP_LINES } from "./columnLayout";
 
 
 /** The chip tints a select cell cycles through, by the option's first-seen order. */
@@ -67,13 +68,13 @@ export function CellDisplay({
   if (type === "checkbox") {
     const checked = text.trim() === "true";
     return (
+      // The drawing only: the cell is the control, and its name says whether it is ticked (`SheetGrid`).
       <View
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked }}
+        aria-hidden
         testID="sheet-checkbox"
         style={[styles.box, checked && { backgroundColor: colors.accent, borderColor: colors.accent }]}
       >
-        {checked ? <Text variant="meta" style={styles.tick}>✓</Text> : null}
+        {checked ? <Icon name="check" size={12} color={colors.ground} /> : null}
         {/* The tick sits on the accent, so it takes the ground colour, which reads on both palettes. */}
       </View>
     );
@@ -132,7 +133,7 @@ export function CellDisplay({
       <Text
         variant="body"
         numberOfLines={wrap ? WRAP_LINES : 1}
-        style={[styles.link, font, wrap && styles.wrapped]}
+        style={[styles.link, font]}
         accessibilityRole="link"
         onPress={() => {
           void Linking.openURL(text.trim());
@@ -146,7 +147,7 @@ export function CellDisplay({
     <Text
       variant="body"
       numberOfLines={wrap ? WRAP_LINES : 1}
-      style={[styles.text, font, type === "usd" || type === "number" ? styles.number : null, wrap && styles.wrapped]}
+      style={[styles.text, font, type === "usd" || type === "number" ? styles.number : null]}
     >
       {displayText(type, text)}
     </Text>
@@ -155,7 +156,8 @@ export function CellDisplay({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    text: { color: colors.text, flexShrink: 1 },
+    // Every kind of cell draws its line at the same height, so the values of a row sit level.
+    text: { color: colors.text, flexShrink: 1, lineHeight: LINE_HEIGHT },
     muted: { color: colors.chromeMuted },
     number: { fontVariant: ["tabular-nums"], textAlign: "right" },
     misfit: {
@@ -164,17 +166,18 @@ const makeStyles = (colors: Colors) =>
       textDecorationStyle: "wavy",
       textDecorationColor: colors.crit,
     } as unknown as TextStyle,
-    link: { color: colors.noteLink, flexShrink: 1 },
+    link: { color: colors.noteLink, flexShrink: 1, lineHeight: LINE_HEIGHT },
     box: {
       width: 16,
       height: 16,
+      // Centred on the words of the row's other cells.
+      marginTop: 2,
       borderRadius: radii.sm,
       borderWidth: 1.5,
       borderColor: colors.lineStrong,
       alignItems: "center",
       justifyContent: "center",
     },
-    tick: { color: colors.ground, lineHeight: 14 },
     // Hugs its text, as the approved grid's chips do, rather than filling the cell.
     chip: {
       alignSelf: "flex-start",
@@ -191,7 +194,6 @@ const makeStyles = (colors: Colors) =>
     chipInRow: { flexShrink: 1, minWidth: 0 },
     more: { height: 22, paddingHorizontal: 6, borderRadius: radii.sm, backgroundColor: colors.chipFill, justifyContent: "center" },
     moreText: { color: colors.muted, fontVariant: ["tabular-nums"] },
-    wrapped: { lineHeight: 18 },
     dot: { width: 7, height: 7, borderRadius: 2 },
     person: { flexDirection: "row", alignItems: "center", gap: space.x2, maxWidth: "100%" },
   });

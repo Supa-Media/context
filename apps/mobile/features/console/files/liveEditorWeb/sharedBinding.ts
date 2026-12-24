@@ -15,6 +15,7 @@ import { setCaretDocument } from "../../presence/remoteCarets";
 import type { SharedDoc } from "../../presence/sharedDoc";
 import { replaceDocument } from "../editorSetup";
 import type { LiveEditorProps } from "./contract";
+import { refreshNote } from "./sameNote";
 
 /**
  * Take the collaborative binding out, in a transaction that changes nothing
@@ -186,7 +187,7 @@ export function bindSharedDocument({
     const roomText = room.text.toString();
     if (roomText !== live.state.doc.toString()) {
       latestValue.current = roomText;
-      replaceDocument(live, roomText);
+      refreshNote(live, roomText);
     }
     live.dispatch({
       // No cast: `SharedDoc.text` is a `Y.Text`, which is exactly what the

@@ -38,8 +38,9 @@
  * - A note or folder whose ACCESS changed (`retiered`: `set_visibility`,
  *   `set_folder_visibility`, the console's visibility and group controls) has
  *   its held rows moved to the tier it has now, with no read. Its version did
- *   not change, so the sweep would never move them: a note opened to the team
- *   stayed out of every team caller's search (2026-10-29).
+ *   not change, and until the sweep compared tiers too (`storedVersions`) a
+ *   note opened to the team stayed out of every team caller's search
+ *   (2026-10-29).
  *
  * Bounded by `FOLLOW_NOTE_CAP` reads. Past it the sweep finishes the job, as
  * it did before; this only makes the common case immediate. The renames cost
@@ -84,17 +85,20 @@ function followsFolder(path) {
   );
 }
 
-/** `LIKE` pattern for everything under `folder/`, with `%`, `_` and `\` taken literally. */
-export function underPattern(folder) {
-  return `${folder.replace(/[\\%_]/g, (character) => `\\${character}`)}/%`;
-}
+/**
+ * Every path under `folder/`, as a range: `0` is the character after `/`.
+ *
+ * Never `LIKE`: D1 refuses a pattern over 50 bytes, so a long folder path threw
+ * and nothing moved. A range also matches case exactly, as paths do.
+ */
+const UNDER = "path >= ? AND path < ?";
+const underRange = (folder) => [`${folder}/`, `${folder}0`];
 
 /** Remove every row under a folder. */
 export function folderDeleteStatements(folder) {
-  const pattern = underPattern(folder);
   return TABLES.map((table) => ({
-    sql: `DELETE FROM ${table} WHERE path LIKE ? ESCAPE '\\'`,
-    params: [pattern],
+    sql: `DELETE FROM ${table} WHERE ${UNDER}`,
+    params: underRange(folder),
   }));
 }
 
@@ -103,23 +107,24 @@ export function folderDeleteStatements(folder) {
  *
  * Rows already at a destination path are removed first, so a stale row there
  * cannot collide with `notes`' primary key or leave an FTS table holding two
- * copies of one note. `substr(path, n)` is 1-based: with `n` the length of
- * `from` plus one it keeps the `/rest` after the folder.
+ * copies of one note. `substr(path, n)` is 1-based and counts code points, not
+ * JavaScript's UTF-16 units: with `n` the length of `from` plus one it keeps the
+ * `/rest` after the folder, even where the name holds an emoji.
  */
 export function folderMoveStatements(from, to) {
-  const pattern = underPattern(from);
-  const keep = from.length + 1;
+  const range = underRange(from);
+  const keep = [...from].length + 1;
   const statements = [];
   for (const table of TABLES) {
     statements.push({
       sql: `DELETE FROM ${table} WHERE path IN (
-              SELECT ? || substr(path, ?) FROM ${table} WHERE path LIKE ? ESCAPE '\\'
+              SELECT ? || substr(path, ?) FROM ${table} WHERE ${UNDER}
             )`,
-      params: [to, keep, pattern],
+      params: [to, keep, ...range],
     });
     statements.push({
-      sql: `UPDATE ${table} SET path = ? || substr(path, ?) WHERE path LIKE ? ESCAPE '\\'`,
-      params: [to, keep, pattern],
+      sql: `UPDATE ${table} SET path = ? || substr(path, ?) WHERE ${UNDER}`,
+      params: [to, keep, ...range],
     });
   }
   return statements;
@@ -280,11 +285,10 @@ export async function followChange(
     if (now !== held) tierMoves.push(...tierMoveStatements(path, held, now));
   };
   for (const { path, visibility } of renamedNotes) retier(path, visibility);
-  // A note or folder whose access changed. Its text and version did not, so
-  // the sweep, which re-projects only a version it does not hold, would leave
-  // its rows in the old tier for good: a note opened to the team stayed out
-  // of every team caller's search (2026-10-29), and one narrowed stayed in
-  // the team corpus every member is ranked against.
+  // A note or folder whose access changed. Its text and version did not. Left
+  // to the next sweep, which re-copies a row in the wrong tier, a note opened
+  // to the team is out of every team caller's search until then, and one
+  // narrowed stays in the team corpus every member is ranked against.
   const retieredNotes = [...new Set((Array.isArray(retiered) ? retiered : []).filter(followsNote))];
   for (let start = 0; start < retieredNotes.length; start += NOTE_LOOKUP_BATCH) {
     const batch = retieredNotes.slice(start, start + NOTE_LOOKUP_BATCH);
@@ -299,8 +303,8 @@ export async function followChange(
   const retieredFolders = [...new Set((Array.isArray(retiered) ? retiered : []).filter(followsFolder))];
   for (const folder of [...renamedFolders, ...retieredFolders]) {
     const rows = await client.query(
-      `SELECT path, visibility FROM notes WHERE path LIKE ? ESCAPE '\\'`,
-      [underPattern(folder)],
+      `SELECT path, visibility FROM notes WHERE ${UNDER}`,
+      underRange(folder),
     );
     for (const row of rows) {
       if (typeof row?.path === "string") retier(row.path, row.visibility);

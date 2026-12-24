@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 import { viewportHeight } from "../design/css";
 import { useThemedStyles } from "../design/theme";
@@ -7,6 +7,7 @@ import { FrameBare, FrameFillsParent } from "./appFrame/fillParent";
 import { frameAsideColumn, frameBody } from "./appFrame/body";
 import { frameBottomBar, frameStatusRow } from "./appFrame/bottomEdge";
 import { makeStyles } from "./appFrame/styles";
+import { PageSwipeProvider, useOwnPageSwipe } from "./appFrame/pageSwipe";
 import { frameTopBar } from "./appFrame/topBar";
 import { useFrameController } from "./appFrame/useFrameController";
 
@@ -167,6 +168,12 @@ export interface AppFrameProps {
    * plain edge rather than under floating keys. Off, the bar has no fill, as over a list or a page's cover.
    */
   paperBar?: boolean;
+  /**
+   * What the phone's bars hold on Home, for the Home drawn under a page while a finger pulls that page off it
+   * (`PageSwipe`). The bar over the page goes with the page; the one at the bottom is the same bar on both, and stays,
+   * so Home brings its own only under a page that has none.
+   */
+  homeBar?: Pick<AppFrameProps, "accountSlot" | "syncSlot" | "topTrailing" | "bottomBar">;
   /** Opens the palette. Renders the search field on web, a button on touch. */
   onSearch?: () => void;
   /**
@@ -212,6 +219,7 @@ export function AppFrame({
   accountSlot,
   syncSlot,
   paperBar = false,
+  homeBar,
   onSearch,
   explorer,
   wholePage = false,
@@ -249,7 +257,8 @@ export function AppFrame({
   const fillsParent = useContext(FrameFillsParent);
   const asideOutside = !compact && regions.aside === "column";
 
-  const topBar = (bare && compact) || (wholePage && !holdsLights) ? null : frameTopBar({
+  const swipe = useOwnPageSwipe();
+  const barIn = {
     styles,
     compact,
     insets,
@@ -257,12 +266,8 @@ export function AppFrame({
     holdsLights,
     lightsLeadPx,
     density,
-    accountSlot,
     lead,
     tabs,
-    syncSlot,
-    paperBar,
-    topTrailing,
     onSearch,
     asideToggle,
     regions,
@@ -270,7 +275,17 @@ export function AppFrame({
     columnTools,
     explorerWidth: state.explorerWidth,
     toggleExplorer,
+  };
+  const topBar = (bare && compact) || (wholePage && !holdsLights) ? null : frameTopBar({
+    ...barIn, accountSlot, syncSlot, paperBar, topTrailing, pulled: swipe.active ? swipe.across : null,
   });
+  const underBars = !swipe.active || !compact || bare || homeBar === undefined ? undefined : (
+    <>
+      {frameTopBar({ ...barIn, paperBar: true, ...homeBar })}
+      {frameBottomBar({ styles, bottomBarShowing: !bottomBarShowing && homeBar.bottomBar != null, chromeGap, bottomBar: homeBar.bottomBar })}
+    </>
+  );
+  const pageSwipe = useMemo(() => ({ ...swipe, homeBars: underBars }), [swipe, underBars]);
   const body = frameBody({
     styles,
     regions,
@@ -292,6 +307,7 @@ export function AppFrame({
 
   return (
     <FrameContext.Provider value={api}>
+      <PageSwipeProvider value={pageSwipe}>
       <View
         style={[
           styles.frame,
@@ -332,6 +348,7 @@ export function AppFrame({
 
         {frameBottomBar({ styles, bottomBarShowing, chromeGap, bottomBar })}
       </View>
+      </PageSwipeProvider>
     </FrameContext.Provider>
   );
 }

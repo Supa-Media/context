@@ -23,6 +23,7 @@ import { objectFirstGrep } from "../src/store/objectLookup.js";
 import { GREP_BYTES_PER_CALL, GREP_JUDGE_ROWS, GREP_LIST_ROWS, GREP_SLICE_BYTES, GREP_SLICE_NOTES, grepHere } from "../src/workspaceStore/grepHere.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
 import { toolGrepNotes } from "../src/tools/grepNotes.js";
+import { workspaceGrepIndex } from "../src/workspaceStore/grepIndex.js";
 
 let DatabaseSync = null;
 try {
@@ -55,7 +56,7 @@ function namespace(onStore = null, concurrency = true) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
         const kept = texObjects(sql);
-        const store = { objects: kept, rows: workspaceRows(sql), members: workspaceMembers(sql), facts: workspaceFacts(sql, kept), grepConcurrencyEnabled: concurrency };
+        const store = { sql, objects: kept, rows: workspaceRows(sql), members: workspaceMembers(sql), facts: workspaceFacts(sql, kept), grepConcurrencyEnabled: concurrency };
         onStore?.(store);
         objects.set(id.name, { fetch: (request) => serveWorkspaceStore(store, request) });
       }
@@ -313,4 +314,37 @@ test("listing and judging a big tree yield before the first note is read (SUPA-2
   assert.equal(readBeforeFirstYield, false, "the object yielded at least once before reading the first note");
   const expected = Math.floor((files + 2) / GREP_LIST_ROWS) + Math.floor((files + 1) / GREP_JUDGE_ROWS);
   assert.ok(yields >= expected - 1, `yielded ${yields} times while listing and judging ${files + 2} rows`);
+});
+
+test("an answer from the trigram index says what it searched, with no count of the notes it did not read", { skip }, async () => {
+  let held = null;
+  const ws = await seeded(NOTES, { onStore: (store) => {
+    held = store;
+    store.grepIndex = workspaceGrepIndex(store.sql, { rows: store.rows });
+    store.grepIndexServes = true;
+  } });
+  while (held.grepIndex.catchUp() > 0);
+  const { rules, overrides } = parsedRules(RULES);
+  const logged = [];
+  const objectGrep = objectFirstGrep({ client: ws, home: HOMES.OBJECT, scope: "private", names: [], workspaceId: "ws_one", log: (event, fields) => logged.push({ event, ...fields }) });
+  const say = async (args) => (await toolGrepNotes({ objectGrep }, "private", rules, overrides, args)).content.map((part) => part.text).join("\n");
+
+  const all = await say({ grep: "todo" });
+  assert.match(all, /^3 matching lines for "todo" in 3 notes \(searched every note\)\n/, all);
+  assert.match(all, /\[1 encrypted note was not searched\]/, all);
+  assert.deepEqual(logged.map(({ event, served, indexed }) => ({ event, served, indexed })), [{ event: "workspace_object_grep", served: true, indexed: true }]);
+  const first = await say({ grep: "todo", limit: 1 });
+  assert.match(first, /^1 matching line for "todo" in 1 note \(searched every note up to the cursor below\)/, first);
+  assert.match(first, /\[more: there are notes past this one still to search; call search again with the same query and args, and cursor: "areas\/health\/log\.md"\]/, first);
+  const none = await say({ grep: "nowhere", prefix: "projects", cursor: "projects/a.md" });
+  assert.match(none, /^\(no lines match "nowhere"; searched every note asked for from the cursor\)/, none);
+  for (const out of [all, first, none]) assert.doesNotMatch(out, /NaN|null|undefined|read \d/, out);
+
+  // A page that ends with no match yet, as one of very long notes can.
+  const partial = await toolGrepNotes({ objectGrep: async () => ({ served: true, indexed: true, notes: [], read: 3, encrypted: 0, cursor: "big/2.md", total: null, before: null, queueWaitMs: 0 }) }, "private", rules, overrides, { grep: "needle" });
+  assert.match(partial.content[0].text, /^\(no lines match "needle" yet; searched every note up to the cursor below, with more to search, so this is not a final answer\)/);
+
+  held.grepIndexServes = false;
+  assert.match(await say({ grep: "todo" }), /read 4 of 4 notes/);
+  assert.equal(logged.at(-1).indexed, false);
 });

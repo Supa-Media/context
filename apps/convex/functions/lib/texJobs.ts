@@ -36,7 +36,11 @@ export async function texJobWorkspace(
   return membership?.role === "owner" ? workspaceId : null;
 }
 
-/** The person's grant for `clientId` on their personal workspace, holding this token. */
+/**
+ * A grant for `clientId` on the person's personal workspace, holding this token. One run, one row: a row whose token is
+ * still live belongs to a run still going, whose reads and saves a replaced token would refuse partway (SB-105), so only
+ * a row whose token has ended is used again.
+ */
 export async function applyTexJobGrant(
   ctx: MutationCtx,
   args: {
@@ -53,7 +57,9 @@ export async function applyTexJobGrant(
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
     .collect();
-  const reusable = grants.find((grant) => grant.clientId === args.clientId && grant.status === "active");
+  const reusable = grants.find(
+    (grant) => grant.clientId === args.clientId && grant.status === "active" && (grant.accessTokenExpiresAt ?? 0) <= args.now,
+  );
   const fields = {
     scopes: args.scopes,
     hashedAccessToken: args.token.hashedAccessToken,
@@ -75,10 +81,13 @@ export async function applyTexJobGrant(
   }
 }
 
-/** End the job's grant now: its turn has reported, so its token has nothing left to do. */
+/**
+ * End the job's grant now: its turn has reported, so its token has nothing left to do. `hashedAccessToken` names the run
+ * that ended, and only its grant ends; without one (a Tex that does not say), every live run of the job ends.
+ */
 export async function endTexJobGrant(
   ctx: MutationCtx,
-  args: { clientId: string; userId: Id<"users">; workspaceId: Id<"workspaces">; now: number },
+  args: { clientId: string; userId: Id<"users">; workspaceId: Id<"workspaces">; hashedAccessToken?: string; now: number },
 ): Promise<void> {
   const grants = await ctx.db
     .query("oauthGrants")
@@ -86,6 +95,7 @@ export async function endTexJobGrant(
     .collect();
   for (const grant of grants) {
     if (grant.clientId !== args.clientId || grant.status !== "active") continue;
+    if (args.hashedAccessToken !== undefined && grant.hashedAccessToken !== args.hashedAccessToken) continue;
     if ((grant.accessTokenExpiresAt ?? 0) > args.now) {
       await forgetGrantResolveCache(ctx, { hashedAccessToken: grant.hashedAccessToken });
       await ctx.db.patch(grant._id, { accessTokenExpiresAt: args.now });

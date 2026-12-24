@@ -497,7 +497,13 @@ export const operationValidator = v.union(
   /** Sent only by `messagesExport.recentReads`, for an owner. */
   v.object({ kind: v.literal("readMessagesReads") }),
   /** Sent only by `linkRepairs.repairWorkspace`. */
-  v.object({ kind: v.literal("repairLinks"), pairs: v.array(v.object({ from: v.string(), to: v.string() })), only: v.optional(v.array(v.string())) }),
+  v.object({
+    kind: v.literal("repairLinks"),
+    pairs: v.array(v.object({ from: v.string(), to: v.string() })),
+    only: v.optional(v.array(v.string())),
+    inbound: v.optional(v.literal(true)),
+    queued: v.optional(v.array(v.string())),
+  }),
   v.object({
     kind: v.literal("delete"),
     path: v.string(),

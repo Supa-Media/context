@@ -35,7 +35,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { cadenceWords, DEFAULT_CHECK_MINUTES, offlineAfterMs, presenceOf } from "@context/shared/src/botPresence.cjs";
 import { Text } from "../../../../design/components/Text";
-import { StatusWords, type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
+import { type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
 import { useColors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
@@ -274,16 +274,17 @@ export function MailCounts({ mail, testID }: { mail: BotMail | undefined; testID
 
 export const useBotHookRow = (bot: string): HookRow | null | undefined => useContext(BotLookupsContext).hookRowOf(bot);
 
+/**
+ * The one word for how a bot is doing now, the same in the list, its panel and its chat (Dev, 2026-12-24, of a bot the
+ * list called Offline and its chat called Online): its run while the runner has one, else its health. Null while unknown.
+ */
+export function botStatusNow(health: BotHealth | undefined, runState: string | null | undefined): { word: string; tone: WordsTone } | null {
+  if (runState === "running") return { word: "Working", tone: "track" };
+  if (runState === "paused") return { word: "Paused", tone: "waiting" };
+  return health === undefined ? null : { word: health.word, tone: healthWordsTone(health.tone) };
+}
+
 /** A health tone as `StatusWords` tone: warn waiting, crit blocked, ok on track, the rest quiet words. */
 export function healthWordsTone(tone: HealthTone): WordsTone {
   return tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : tone === "ok" ? "ok" : "quiet";
-}
-
-/** The health word as status words, one line: "Answering". */
-export function HealthWord({ health, strong = false, testID }: { health: BotHealth; strong?: boolean; testID?: string }) {
-  return (
-    <StatusWords tone={healthWordsTone(health.tone)} variant={strong ? "tree" : "treeMeta"} testID={testID} accessibilityLabel={health.word}>
-      {health.word}
-    </StatusWords>
-  );
 }

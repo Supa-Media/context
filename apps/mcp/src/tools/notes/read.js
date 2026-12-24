@@ -245,7 +245,7 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
       // stale address is holding one somewhere, and the next write must use
       // the path it is being given rather than the one it asked for.
       `${path === requested ? "" : `\nmoved_from: ${requested}`}` +
-      `${drawingEmbedLine(actualText)}${attachedLine(actualText, path)}${tables}${mockLines}${commentsLine(actualText)}${mailLine(actualText)}\n\n${actualText}`
+      `${drawingEmbedLine(actualText)}${attachedLine(actualText, path)}${tables}${mockLines}${commentsLine(actualText, store.explicitToolContract?.next)}${mailLine(actualText, store.explicitToolContract?.next)}\n\n${actualText}`
   ), { path, text: actualText, encrypted: opened.encrypted, noteId });
 }
 
@@ -345,11 +345,11 @@ function withOpened(result, note) {
  * One header line when the note carries comments, so an agent that opens a
  * note learns there is feedback waiting and has the ids it needs to answer
  * through `write_note`'s `comment` argument. The threads themselves are in the
- * text below, in the note's own `comments` block.
+ * text below, in the note's own `comments` block. `next` is ChatGPT's wording (`mcp/chatgpt/orientation.js`).
  */
-function commentsLine(text) {
+function commentsLine(text, next) {
   const described = comments.describeComments(text);
-  return described ? `\ncomments: ${described}; answer with write { action: "comment", args: { action: "reply" | "resolve", thread } }` : "";
+  return described ? `\ncomments: ${described}; ${next?.answerComments ?? 'answer with write { action: "comment", args: { action: "reply" | "resolve", thread } }'}` : "";
 }
 
 /**
@@ -357,7 +357,7 @@ function commentsLine(text) {
  * (`tools/notes/mail.js`), so an agent opening it knows the conversation is
  * there and how to join it. The messages are in the note's `mail` block below.
  */
-function mailLine(text) {
+function mailLine(text, next) {
   const { events } = mail.parseMail(text);
   const sent = events.filter((event) => event.kind === "mail");
   if (!events.length) return "";
@@ -365,6 +365,6 @@ function mailLine(text) {
   return (
     `\nmail: ${sent.length} message${sent.length === 1 ? "" : "s"}` +
     `${joined.length ? ` between ${joined.join(", ")}` : ""}; ` +
-    'read only the mail with fetch { args: { mail: true } }, join with write { action: "mail", args: { join: "name" } }'
+    (next?.noteMail ?? 'read only the mail with fetch { args: { mail: true } }, join with write { action: "mail", args: { join: "name" } }')
   );
 }

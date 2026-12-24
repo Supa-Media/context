@@ -25,6 +25,7 @@
 import { Prec, StateEffect, StateField, type EditorState } from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { wikiTargetText } from "./livePreview/wikiTarget";
+import { linkRect, type LinkRect } from "./linkRect";
 import { TAP_MAX_MS, TAP_SLOP } from "./noteLinkGestures";
 import { webUrl } from "./webUrl";
 
@@ -36,6 +37,8 @@ export interface HeldLink {
   path?: string;
   anchor?: string;
   url?: string;
+  /** A name no note has yet: there is nothing to open, only words to edit. */
+  missing?: string;
   /** Whether Remove link can keep words: a bare address has none apart from itself. */
   removable: boolean;
 }
@@ -48,7 +51,7 @@ interface Held {
   label: string;
 }
 
-type Span = { from: number; to: number; path?: string; anchor?: string; url?: string; tag?: string };
+type Span = { from: number; to: number; path?: string; anchor?: string; url?: string; tag?: string; missing?: string };
 
 /** How soon after a still touch a selection inside the link counts as the platform's hold. */
 const HOLD_MIN_MS = 250;
@@ -94,6 +97,7 @@ export function holdLink(view: EditorView, span: Span): HeldLink {
     ...(span.path === undefined ? {} : { path: span.path }),
     ...(span.anchor === undefined ? {} : { anchor: span.anchor }),
     ...(span.url === undefined ? {} : { url: span.url }),
+    ...(span.missing === undefined ? {} : { missing: span.missing }),
     removable: label !== null,
   };
 }
@@ -137,12 +141,12 @@ export function heldForEdit(state: EditorState): { from: number; to: number; lab
  */
 export function linkHoldGesture(
   spanUnder: (view: EditorView, under: EventTarget | null) => Span | null,
-  onHold: () => ((link: HeldLink) => void) | undefined,
+  onHold: () => ((link: HeldLink, at?: LinkRect) => void) | undefined,
 ) {
   let press: { span: Span; x: number; y: number; at: number } | null = null;
   const fire = (view: EditorView, span: Span): void => {
     const tell = onHold();
-    if (tell !== undefined) tell(holdLink(view, span));
+    if (tell !== undefined) tell(holdLink(view, span), linkRect(view, span));
   };
   return [
     // Ahead of `noteLinks.ts`'s own handlers, so a tap clears the press before it follows the link.
@@ -151,7 +155,7 @@ export function linkHoldGesture(
         press = null;
         if (event.touches.length !== 1 || onHold() === undefined) return false;
         const span = spanUnder(view, event.target);
-        if (span === null || (span.path === undefined && span.url === undefined)) return false;
+        if (span === null || (span.path === undefined && span.url === undefined && span.missing === undefined)) return false;
         const touch = event.touches[0]!;
         press = { span, x: touch.clientX, y: touch.clientY, at: Date.now() };
         return false;
@@ -206,14 +210,15 @@ export function decodeHeldLink(value: unknown): HeldLink | null {
   const link = value as Record<string, unknown>;
   if (typeof link.label !== "string" || link.label.length > 500 || typeof link.removable !== "boolean") return null;
   const optional = (key: string): boolean => link[key] === undefined || typeof link[key] === "string";
-  if (!optional("path") || !optional("anchor") || !optional("url")) return null;
+  if (!optional("path") || !optional("anchor") || !optional("url") || !optional("missing")) return null;
   if (link.url !== undefined && webUrl(link.url as string) !== link.url) return null;
-  if (link.path === undefined && link.url === undefined) return null;
+  if (link.path === undefined && link.url === undefined && link.missing === undefined) return null;
   return {
     label: link.label,
     removable: link.removable,
     ...(link.path === undefined ? {} : { path: link.path as string }),
     ...(link.anchor === undefined ? {} : { anchor: link.anchor as string }),
     ...(link.url === undefined ? {} : { url: link.url as string }),
+    ...(link.missing === undefined ? {} : { missing: link.missing as string }),
   };
 }

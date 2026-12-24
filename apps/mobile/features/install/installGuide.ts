@@ -84,7 +84,7 @@ export const INSTALL_SECTIONS: readonly InstallSection[] = [
         body: "In the app, open Settings › Tex and turn on Let Tex use this Mac. Pick the folders Tex may work in. It shows up on your Tex page at once, with no code.",
       },
     ],
-    aside: "A Mac that nobody logs in to, like a Mac mini in a closet? Use the Headless server tab instead.",
+    aside: "A Mac that nobody logs in to, like a Mac mini in a closet? Pick Headless server instead.",
   },
   {
     tab: "linux",
@@ -111,7 +111,7 @@ export const INSTALL_SECTIONS: readonly InstallSection[] = [
   {
     tab: "headless",
     label: "Headless server",
-    shortLabel: "Headless",
+    shortLabel: "Headless server",
     intro:
       "For a server, a VM, or a Mac you reach over SSH. Type these on it, and approve it from the browser on your laptop.",
     steps: [
@@ -163,7 +163,7 @@ export function agentInstructions(tab: InstallTab): string {
 
 export const AGENT_CARD_TITLE = "Let your agent do it";
 export const AGENT_CARD_LEAD =
-  "Paste this into Claude Code or Codex on that computer. You still approve it yourself, in your browser or by texting the code to Tex.";
+  "You still approve it yourself";
 export const INSTALL_FOOT = "Windows isn't supported yet.";
 
 export function sectionFor(tab: InstallTab): InstallSection {

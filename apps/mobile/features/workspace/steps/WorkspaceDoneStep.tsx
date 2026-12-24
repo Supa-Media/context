@@ -2,6 +2,7 @@ import { endpointForContext } from "../../console/endpoints";
 import { MCP_ENDPOINT } from "../../console/placeholderData";
 import { RowButton, SettingsRow } from "../../console/settings/rows/SettingsRow";
 import { useCopy } from "../../design/useCopy";
+import { CopiedTick } from "../../design/components/CopiedTick";
 import { FlowButton, FlowFoot, FlowGroup, FlowNote } from "../../flow/Flow";
 import { describeInvitesSent, peopleCaveat } from "../create";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
@@ -53,7 +54,7 @@ export function WorkspaceDoneStep({
           title="Connect an AI app"
           value={endpoint.replace(/^https?:\/\//, "").replace(/\/mcp$/, "")}
           valueTestID="workspace-done-endpoint"
-          control={<RowButton label={copy.label} accessibilityLabel="Copy the MCP endpoint" onPress={copy.copy} testID="workspace-done-endpoint-copy" />}
+          control={<RowButton label={copy.label} leading={<CopiedTick on={copy.copied} />} accessibilityLabel="Copy the MCP endpoint" onPress={copy.copy} testID="workspace-done-endpoint-copy" />}
         />
       </FlowGroup>
       {caveat ? <FlowNote tone="warn">{caveat}</FlowNote> : null}

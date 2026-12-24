@@ -54,6 +54,7 @@ import { MESSAGES_BACKUP_ROUTE, parseFileRoute } from "../../../../packages/comm
 import { handleTexComputer, TEX_COMPUTER_PATHS } from "./texComputer.js";
 import { handleTexPage, TEX_PAGE_PATHS } from "./texPage/serve.js";
 import { APP_SEARCH_PATH, handleAppSearch } from "./appSearch.js";
+import { APP_TIMINGS_PATH, handleAppTimings } from "../observability/appTimings.js";
 import { handleTexPageLive, TEX_PAGE_SOCKET_PATH } from "./texPage/live.js";
 import { ACCESS_SOCKET_PATH, handleAccess, handleAgentActivity, handlePresence, handleTree, TREE_SOCKET_PATH } from "../live/presenceRoute.js";
 import { handleCollaboration } from "../live/collaborationRoute.js";
@@ -64,8 +65,8 @@ import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibili
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
+import { BOT_STORES_PATH, handleBotStores } from "../live/botStoresRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
-import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, askMailAhead, handleMailNotes } from "../live/mailNotesRoute.js";
 import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
 import { startLaps } from "../live/laps.js";
@@ -319,6 +320,8 @@ export async function route(request, env, ctx) {
     const projectListRoute = path === PROJECT_LIST_PATH;
     // The console's Trash list, from the workspace's object (`live/trashListRoute.js`).
     const trashListRoute = path === TRASH_LIST_PATH;
+    // The bots' own chats, for Download as folders (`live/botStoresRoute.js`).
+    const botStoresRoute = path === BOT_STORES_PATH;
     // The file panel's whole-tree walk, from the workspace's object (`live/treeManifestRoute.js`).
     const treeManifestRoute = path === TREE_MANIFEST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
@@ -329,14 +332,13 @@ export async function route(request, env, ctx) {
     const metricsRoute = path === METRICS_PATH;
     // The bots page's delegate bar: the reader's own seat, read and set through `personSeat.js` (`live/seatRoute.js`).
     const seatRoute = path === SEAT_PATH;
-    // An outsider's grant, judged by the granting workspace's object (`live/grantReadRoute.js`).
-    const grantRoute = GRANT_PATHS.has(path);
     if (
       summaryRoute ||
       path === "/inbox" ||
       path === "/agent/try" ||
       path === FEEDBACK_SHARING_PATH ||
       path === APP_SEARCH_PATH ||
+      path === APP_TIMINGS_PATH ||
       MACHINE_JOB_PATHS.has(path) ||
       MACHINE_APP_PATHS.has(path) ||
       path === "/collaboration" ||
@@ -348,12 +350,12 @@ export async function route(request, env, ctx) {
       folderNotesRoute ||
       projectListRoute ||
       trashListRoute ||
+      botStoresRoute ||
       treeManifestRoute ||
       mailNotesRoute ||
       attachmentRoute ||
       metricsRoute ||
       seatRoute ||
-      grantRoute ||
       appRoute ||
       texPageRoute ||
       messagesBackupRoute ||
@@ -426,8 +428,8 @@ export async function route(request, env, ctx) {
         if (refusal) return refusal;
       }
 
-      // A grant is judged by the granting workspace's object, not this session's own store, so none is opened.
-      if (grantRoute) return handleGrantRoute(request, path, session, { env, controlPlane });
+      // How long the app made people wait (`observability/appTimings.js`): no note is read, so no store is opened.
+      if (path === APP_TIMINGS_PATH) return handleAppTimings(request, env, session);
 
       // A tool call that names another workspace opens it beside this one, not after (`contextOpener.js`).
       const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));
@@ -482,6 +484,7 @@ export async function route(request, env, ctx) {
         return handleProjectList(request, store, session, Date.now(), env?.CONTEXT_PROJECT_INDEX);
       }
       if (trashListRoute) return handleTrashList(request, store, session);
+      if (botStoresRoute) return handleBotStores(request, store, session);
       if (treeManifestRoute) return handleTreeManifest(request, store, session);
       if (mailNotesRoute) {
         const answer = handleMailNotes(request, store, session, laps);
@@ -490,7 +493,7 @@ export async function route(request, env, ctx) {
         return answer;
       }
       if (attachmentRoute) return handleAttachment(request, store, session);
-      if (metricsRoute) return handleMetrics(request, store, session);
+      if (metricsRoute) return handleMetrics(request, store, session, ctx);
       if (seatRoute) {
         // The seat is the session's own person's (`personSeat.js` reads who from the actor).
         store.actor = actorFor(session);

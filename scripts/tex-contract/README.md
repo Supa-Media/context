@@ -38,6 +38,21 @@ Since 0.9.0:
 
 - `texContract/doorBatch.cjs` (with its types) names the door's batch: `BATCH_PATH` (`/tex-mcp/batch`), `BATCH_METHOD`, `MAX_BATCH_CALLS` (16) and `NOT_BATCHED`. Several calls of one turn go in one request, so the door resolves the token, opens the storage binding and opens and saves the turn once for all of them. Each entry answers `{ result }` or `{ error: { status, code } }`; a call to an outside service answers `not_batched` and goes alone, and a gateway without the path answers 404. Since 0.10.0, `params.stream: true` asks for `STREAM_CONTENT_TYPE` (NDJSON): each entry's `{ at, result }` or `{ at, error }` as soon as it has answered and its marks are kept, then `{ done: true }`. An older gateway answers JSON as before, so read the answer by its content type.
 
+Since 0.16.225 (one kind of bot, SUPA-367), each with its types:
+
+- `texContract/engineChoice.cjs` reads the `system`, `harness`, `runs_on`, `computer` and `only_my_computers` lines of a bot's card or a person's Tex about note into one engine choice (`engineLinesOf`). A null choice keeps today's engine.
+- `texContract/turnOwner.cjs` is the record of who owns a turn and what it already did (`turnOwnerOf`, `holdsLease`, `didKey`).
+- `texContract/workList.cjs` is a bot's work list (`workListOf`).
+- `texStoreWire.cjs` and `texKeys.cjs` know a bot's own store, `bot:<workspaceId>:<botId>`, in the `BOT_STORE` binding.
+
+Since 0.16.226 (a bot's message reaches Tex, SUPA-367), with its types:
+
+- `texContract/botRun.cjs` holds the shapes of `TexRoutines.botRun` (`readBotRunAnswer`), the door's `tex_bot_helper` (`readHelperCall`) `POST /tex-mcp/bot-wake` (`readWakeCall`) and `POST /tex-mcp/bot-lost` (`readLostCall`).
+
+Since 0.16.229 (no computers lent to group chats, SUPA-367):
+
+- `computerTool.cjs` adds `NO_GROUP_LENDING_FLAG` and `computerToolDefinition({ lending })`. `lending: false` is the computers tool without `lend`, `unlend`, `who` and `ask_first`; with no argument it is `COMPUTER_TOOL_DEFINITION`, unchanged.
+
 The contract carries facts, never Tex's wording, and Tex's titles, lines and judge questions stay in Tex.
 
 The snapshots are written by `node scripts/tex-contract/snapshot.mjs [--tex <Tex checkout>]`, and `--check` fails when they are stale. When Tex adds a model step or changes what a person can get it to do, it runs the snapshot against its checkout and a Context pull request bumps the contract.
