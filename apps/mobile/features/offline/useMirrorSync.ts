@@ -202,12 +202,17 @@ export function useMirrorSync(options: {
    */
   const promptRef = useRef<ReturnType<typeof feedPasses> | null>(null);
   const relistRef = useRef<(workspaceId: string) => void>(() => {});
+  /** Contexts relisted for access while a pass ran: a note it had already read is saved after, so they are listed again. */
+  const listAgain = useRef(new Set<string>());
   if (promptRef.current === null) {
     promptRef.current = feedPasses({
       now: () => Date.now(),
       run: (workspaceIds) => {
         const told = (workspaceId: string) => accessOf(feedRef.current?.get(workspaceId)) !== null;
-        workspaceIds.filter(told).forEach((workspaceId) => relistRef.current(workspaceId));
+        for (const workspaceId of workspaceIds.filter(told)) {
+          if (running.current) listAgain.current.add(workspaceId);
+          relistRef.current(workspaceId);
+        }
         const untold = workspaceIds.filter((workspaceId) => !told(workspaceId));
         if (untold.length > 0) syncRef.current(untold);
       },
@@ -387,6 +392,9 @@ export function useMirrorSync(options: {
       })
       .finally(() => {
         running.current = false;
+        const unsure = [...listAgain.current];
+        listAgain.current.clear();
+        if (mounted.current) for (const workspaceId of unsure) promptRef.current?.moved(workspaceId);
         const next = again.current;
         again.current = null;
         if (next === "all") sync();

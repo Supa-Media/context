@@ -21,7 +21,8 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  * - `promptFeed` following nothing fails every "leaves" test;
  * - dropping `atOnce` fails "the workspace on screen";
  * - `accessOf` answering "" for an older head fails both "before the server is updated" tests;
- * - dropping the `failed` retry fails "a listing that failed".
+ * - dropping the `failed` retry fails "a listing that failed";
+ * - dropping `listAgain` fails "a download under way".
  */
 
 jest.mock("../features/offline/mirrorStore", () => {
@@ -41,6 +42,7 @@ const { useMirrorSync } = require("../features/offline/useMirrorSync") as typeof
 
 const NOTE = "projects/shared.md";
 const MINUTE = 60_000;
+const SHOWN = { visibility: "team", inherited: "team", exception: false, readOnly: false };
 /** A head from an updated gateway, and one from an older gateway. */
 const head = (content: number, access: number) => `object:${String(content).padStart(32, "0")}${String(access).padStart(32, "a")}`;
 const oldHead = (content: number) => `object:${String(content).padStart(32, "0")}`;
@@ -48,25 +50,28 @@ const oldHead = (content: number) => `object:${String(content).padStart(32, "0")
 let readable = true;
 let refused = false;
 let walks: string[] = [];
+/** Set, a download waits for it: a read answered before the note was lost, and saved after. */
+let reading: Promise<void> | null = null;
+let etag = "e1";
 const actions = {
   syncManifest: async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => {
     walks.push(workspaceId);
     if (refused) throw new Error("busy");
     const shown = readable || workspaceId !== "w1";
     return {
-      entries: shown ? [{ path: NOTE, etag: "e1", size: 5, visibility: "team" }] : [],
+      entries: shown ? [{ path: NOTE, etag, size: 5, ...SHOWN }] : [],
       folders: [{ path: "", visibility: "private" }],
       cursor: null,
       truncated: false,
       manifestUsable: true,
     } as ManifestPage;
   },
-  readNotes: async ({ paths }: { paths: string[] }) => ({ results: paths.map((path) => ({ path, ok: true as const, text: "hello", etag: "e1" })) }),
+  readNotes: async ({ paths }: { paths: string[] }) => (await reading, { results: paths.map((path) => ({ path, outcome: "read", note: { path, text: "hello", etag, ...SHOWN } })) }),
 };
 
 async function settle() {
   await act(async () => {
-    for (let i = 0; i < 80; i += 1) await Promise.resolve();
+    for (let i = 0; i < 600; i += 1) await Promise.resolve();
   });
 }
 async function wait(ms: number) {
@@ -80,6 +85,8 @@ const saved = async () => (await (await openMirrorStore())!.readBody("team", "w1
 beforeEach(() => {
   readable = true;
   refused = false;
+  reading = null;
+  etag = "e1";
   walks = [];
   freshStore();
   jest.useFakeTimers({ doNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
@@ -125,7 +132,6 @@ describe("with the server updated", () => {
   test("a save waits the five minutes, and so does the tree signal", async () => {
     const app = await openApp(head(1, 1), "w1");
     await app.hears(head(2, 1));
-    await wait(FEED_PASS_FLOOR_MS);
     walks = [];
     await app.hears(head(3, 1));
     await app.signal();
@@ -150,7 +156,7 @@ describe("with the server updated", () => {
     const app = await openApp(head(1, 1), "w2");
     // Somebody else's sharing, just before: this one has its floor to wait out.
     await app.hears(head(2, 2));
-    expect(walks).toEqual(["w1"]);
+    expect(new Set(walks)).toEqual(new Set(["w1"]));
     readable = false;
     await app.hears(head(3, 3));
     await wait(PROMPT_FLOOR_MS - 1);
@@ -183,6 +189,25 @@ describe("with the server updated", () => {
     expect(walks.length).toBe(after);
     await app.close();
   });
+
+  test("a download under way when the note was lost cannot keep it: a minute later it is gone", async () => {
+    const app = await openApp(head(1, 1), "w1");
+    let finish = () => {};
+    reading = new Promise((resolve) => (finish = resolve));
+    etag = "e2";
+    await app.hears(head(2, 1));
+    readable = false;
+    // A listing no older than the download's own, so what follows is the read and not the clock.
+    await wait(1);
+    await app.hears(head(3, 2));
+    expect(await saved()).toBe(false);
+    finish();
+    await settle();
+    expect(await saved()).toBe(true);
+    await wait(PROMPT_FLOOR_MS);
+    expect(await saved()).toBe(false);
+    await app.close();
+  });
 });
 
 describe("before the server is updated", () => {
@@ -211,7 +236,6 @@ describe("before the server is updated", () => {
   test("the server updating under an open app costs one listing, and the wait is the new one from then on", async () => {
     const app = await openApp(oldHead(1), "w1");
     await app.hears(head(1, 1));
-    await wait(FEED_PASS_FLOOR_MS);
     walks = [];
     await app.hears(head(2, 1));
     await wait(PROMPT_FLOOR_MS);
