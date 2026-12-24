@@ -59,7 +59,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
-  "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. Off by default; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
+  "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. On for staff first; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false, staff: true },
   "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
   "runner.session-diagnostics": { label: "Runner session diagnostics", description: "Show helper and failed tool summaries in session notes.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
@@ -250,7 +250,7 @@ const FLAGS = Object.freeze({
   },
   "notes.editor-ux": {
     label: "Highlight and links that make the note",
-    description: "The note editor offers Highlight on the phone's writing bar, in the right-click menu and on a shortcut, and pressing a link to a note that doesn't exist makes the note (SUPA-341). Off for everyone until QA passes.",
+    description: "The note editor offers Highlight on the phone's writing bar, in the right-click menu and on a shortcut (SUPA-341). Off for everyone until QA passes.",
     added: "2026-12-24",
     expires: "2026-12-31",
   },
