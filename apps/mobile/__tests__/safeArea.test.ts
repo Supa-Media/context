@@ -342,6 +342,11 @@ const ROUTES: Record<string, Coverage> = {
     kind: "screen",
     mount: () => createElement(requireRoute("preview/onboarding/[step].tsx")),
   },
+  /* The component sheet (SUPA-337): kit components on fake data, theme context only. */
+  "preview/kit.tsx": {
+    kind: "screen",
+    mount: () => createElement(requireRoute("preview/kit.tsx")),
+  },
 
   "(auth)/_layout.tsx": { kind: "gate", mount: () => createElement(requireRoute("(auth)/_layout.tsx")) },
   /*
