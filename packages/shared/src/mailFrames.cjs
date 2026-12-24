@@ -9,6 +9,7 @@
  *   {t: "mail", chat, thread, at, what} one thread changed, at a time in milliseconds: `what` is "message", "state" or
  *                                       "seen"
  *   {t: "asks", counts}                 how many asks wait: {you, directs, team}
+ *   {t: "pins"}                         this person pinned or unpinned a chat, here or elsewhere
  *   {t: "not_served"}                   nothing live here: ask every 2 minutes instead
  *   {t: "pong"}
  *
@@ -71,7 +72,7 @@ function askCounts(counts) {
 function decodeMailServerFrame(raw) {
   const frame = parse(raw);
   if (frame === null) return null;
-  if (frame.t === "pong" || frame.t === "not_served") return { t: frame.t };
+  if (frame.t === "pong" || frame.t === "not_served" || frame.t === "pins") return { t: frame.t };
   if (frame.t === "mail") return mailChange(frame);
   if (frame.t === "asks") {
     const counts = askCounts(frame.counts);
@@ -84,6 +85,7 @@ const mailWatchFrame = () => JSON.stringify({ t: "watch" });
 const mailPingFrame = () => JSON.stringify({ t: "ping" });
 const mailPongFrame = () => JSON.stringify({ t: "pong" });
 const mailNotServedFrame = () => JSON.stringify({ t: "not_served" });
+const mailPinsFrame = () => JSON.stringify({ t: "pins" });
 /** The frame for one changed thread, or null when `change` names none. */
 const mailChangeFrame = (change) => {
   const frame = mailChange(change);
@@ -108,6 +110,7 @@ module.exports = {
   mailPingFrame,
   mailPongFrame,
   mailNotServedFrame,
+  mailPinsFrame,
   mailChangeFrame,
   mailAsksFrame,
 };

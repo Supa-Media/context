@@ -7,6 +7,7 @@ export type MailClientFrame = { t: "watch" } | { t: "ping" };
 export type MailServerFrame =
   | ({ t: "mail" } & MailChange)
   | { t: "asks"; counts: MailAskCounts }
+  | { t: "pins" }
   | { t: "not_served" }
   | { t: "pong" };
 
@@ -22,5 +23,6 @@ export function mailWatchFrame(): string;
 export function mailPingFrame(): string;
 export function mailPongFrame(): string;
 export function mailNotServedFrame(): string;
+export function mailPinsFrame(): string;
 export function mailChangeFrame(change: unknown): string | null;
 export function mailAsksFrame(counts: unknown): string | null;

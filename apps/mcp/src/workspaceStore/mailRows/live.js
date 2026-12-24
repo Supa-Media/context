@@ -27,6 +27,7 @@ import {
   mailAsksFrame,
   mailChangeFrame,
   mailNotServedFrame,
+  mailPinsFrame,
   mailPongFrame,
 } from "../../../../../packages/shared/src/mailFrames.cjs";
 import { HOMES } from "../api.js";
@@ -78,6 +79,8 @@ export function mailSockets(state, sql, store, deps = {}) {
   /** Changes waiting to be told, the newest of each kind per thread (and per person, for `seen`). */
   let pending = new Map();
   let asksPending = false;
+  /** Who pinned or unpinned a chat since the last pass. */
+  let pinned = new Set();
 
   const served = () => (store.mailRows ?? null) !== null && store.rows.home() === HOMES.OBJECT;
   /** The reader judged now, or null for someone who is not a member here (or where no rules are held to judge by). */
@@ -140,11 +143,15 @@ export function mailSockets(state, sql, store, deps = {}) {
 
   const flush = () => {
     const changes = [...pending.values()];
+    const theirs = pinned;
     pending = new Map();
-    if (changes.length === 0) return;
+    pinned = new Set();
+    if (changes.length === 0 && theirs.size === 0) return;
     for (const ws of openSockets()) {
       const socket = standing(ws);
       if (socket === null || !socket.watching) continue;
+      if (theirs.has(socket.reader.userId)) send(ws, mailPinsFrame());
+      if (changes.length === 0) continue;
       const notes = store.mailRows.visible(socket.judge);
       const own = (socket.reader.handles ?? []).map((handle) => ({ handle, account: socket.reader.userId }));
       // Named as this reader's own reads name it, or the page would not know the chat it has open.
@@ -215,16 +222,21 @@ export function mailSockets(state, sql, store, deps = {}) {
     /**
      * Mail in one note changed (`seams.js` `changed`). `threads` are the thread ids, `at` when (milliseconds), `what`
      * "message", "state" or "seen". `person` is the account whose read mark moved, and a `seen` change without one is
-     * told to nobody.
+     * told to nobody. "pins" has only the `person` whose pinned chats changed.
      */
     changed({ note_id: noteId, chat, threads, at, what, person = null } = {}) {
       if (what === "asks") return countAsksSoon();
+      if (what === "pins") {
+        if (typeof person !== "string" || person === "") return;
+        if (pending.size === 0 && pinned.size === 0) schedule(flush, MAIL_GATHER_MS);
+        return void pinned.add(person);
+      }
       if (typeof noteId !== "string" || noteId === "") return;
       if (what === "seen" ? typeof person !== "string" || person === "" : person !== null) return;
       for (const thread of Array.isArray(threads) ? threads : []) {
         const said = { chat, thread, at, what };
         if (mailChangeFrame(said) === null) continue;
-        if (pending.size === 0) schedule(flush, MAIL_GATHER_MS);
+        if (pending.size === 0 && pinned.size === 0) schedule(flush, MAIL_GATHER_MS);
         pending.set(JSON.stringify([noteId, thread, what, person]), { noteId, person, said });
       }
       if (what !== "seen") countAsksSoon();

@@ -333,3 +333,16 @@ test("an object behind on a change is told so, and a failure to ask counts as be
     assert.equal(JSON.parse(w.forwarded[0].request.headers.get(MAIL_READER_HEADER)).behind, true);
   }
 });
+
+test("a pin is told only to the person who pinned, on every device of theirs, and says no more than that", () => {
+  const w = world();
+  const [ada, phone, lin, idle] = [w.open("ada"), w.open("ada"), w.open("lin"), w.open("ada", { watch: false })];
+  w.store.mailRows.changes.changed({ what: "pins", person: "ada" });
+  w.live().flush();
+  const pinsOf = (ws) => ws.sent.filter((frame) => frame.t === "pins");
+  assert.deepEqual([ada, phone, lin, idle].map(pinsOf), [[{ t: "pins" }], [{ t: "pins" }], [], []]);
+  assert.deepEqual(decodeMailServerFrame(JSON.stringify({ t: "pins" })), { t: "pins" });
+  w.store.mailRows.changes.changed({ what: "pins" });
+  w.live().flush();
+  assert.equal(pinsOf(ada).length, 1, "a change with nobody named is told to nobody");
+});
