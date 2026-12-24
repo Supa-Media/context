@@ -202,6 +202,7 @@ test/messagesBackupRead.test.mjs
 test/texts.test.mjs
 test/pages.test.mjs
 test/pagesFormat.test.mjs
+test/pagesToNote.test.mjs
 test/pagesDesign.test.mjs
 test/pageInkDrawings.test.mjs
 test/pageLayouts.test.mjs

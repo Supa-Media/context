@@ -85,13 +85,17 @@ export const TIMED = Object.freeze({
   unchecked: 13 / 44, // closed without the last check
 });
 
-/** How projects are really run (`closing.mjs`). The waits are fitted to `TIMED` (`pnpm sim:org --fit`). */
+/**
+ * How projects are really run (`closing.mjs`). The waits are fitted to `TIMED` (`pnpm sim:org --fit`), whose projects
+ * waited for their owner's assistant to close them. Since context#1457 the bot that merges the last change closes the
+ * project, within 2 hours; that every bot does so in time is assumed.
+ */
 export const PRACTICE = Object.freeze({
   briefsLate: 21 / 36, // briefs approved after the first merge; measured
   asksLate: Object.freeze({ medianHours: 1.8, p90Hours: 9 }), // before anybody asks for such an approval
   betweenPulls: Object.freeze({ medianHours: 3, p90Hours: 15 }), // for each pull request after a project's first
   closing: Object.freeze({ medianHours: 6, p90Hours: 48 }), // the last check and closing: a few take days
-  closeWithinHours: null, // a rule that closes a project this long after its last merge
+  closeWithinHours: 2, // a project is closed at most this long after its last merge; null waits for `closing`
 });
 
 /**
@@ -152,7 +156,7 @@ export const POLICY_CHANGES = Object.freeze({
   "three-approvals": { about: "3 bot approvals instead of 2", change: policy({ approvals: 3 }) },
   "slow-escalation": { about: "a stuck vote goes to a person after 4 hours instead of 30 minutes", change: policy({ escalate: "4h" }) },
   "people-sign-briefs": { about: "people sign their own areas' briefs, with no assistant doing it for them", change: (input) => ({ ...input, links: [] }) },
-  "close-in-2-hours": { about: "whoever merges a project's last change closes it within 2 hours", change: (input) => ({ ...input, practice: { closeWithinHours: 2 } }) },
+  "close-by-owner": { about: "every project waiting for its owner's assistant to check and close it, as before Dec 24, 2026", change: (input) => ({ ...input, practice: { closeWithinHours: null } }) },
   "briefs-first": { about: "as written: nothing is built before its brief is approved", change: (input) => ({ ...input, practice: { briefsLate: 0 } }) },
   "check-in-first": { about: "a specialist who has drifted checks in with their person before a project they vote on starts", change: (input) => ({ ...input, checkIn: { before: true } }) },
   "regular-check-ins": { about: "every specialist checks in with their person every 2 days", change: (input) => ({ ...input, checkIn: { everyDays: 2 } }) },

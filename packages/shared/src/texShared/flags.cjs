@@ -121,6 +121,12 @@ const FLAGS = Object.freeze({
     expires: "2026-12-30",
     staff: true,
   },
+  "shares.grants-from-object": {
+    label: "Grants judged by the workspace object",
+    description: "Reading, saving or listing a note granted to somebody outside the workspace asks the workspace object whether the grant still opens it, instead of Convex's copy of the rows. Only for an object-home workspace whose every member has the flag, or everyone.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+  },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",

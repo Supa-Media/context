@@ -89,7 +89,7 @@ const words = ({ quality, medianHours, meanHours, timed, finishedShare, measured
   ["Cost a day", `${dollars(measured.tokenUsdPerDay)} tokens, ${dollars(measured.boxUsdPerDay)} boxes`],
 ];
 
-const LIMITS = { bots: "bots answered and built at once", people: "people answered at once, day and night", pulls: "a project's pull requests followed at once", closing: "projects closed 2 hours after the last merge", setAside: "no project were set aside for good", started: "a quarter more projects started" };
+const LIMITS = { bots: "bots answered and built at once", people: "people answered at once, day and night", pulls: "a project's pull requests followed at once", closing: "projects closed as soon as they were live", setAside: "no project were set aside for good", started: "a quarter more projects started" };
 
 function report({ now, before, changed, limits }) {
   const lines = [];
@@ -114,7 +114,6 @@ function report({ now, before, changed, limits }) {
   lines.push("", `What holds projects back${before ? ", with the change" : ""}. A month finishes ${whole(limits.now.finished)}, each in ${whole(limits.now.hours)} hours on average. If`);
   for (const [key, name] of Object.entries(LIMITS)) lines.push(`  ${`${name}:`.padEnd(50)}${whole(limits[key].finished)} finished, in ${whole(limits[key].hours)} hours`);
   const { measured, passes, settled } = now;
-  const { timed } = before ?? now;
   lines.push("", "How far to trust it:",
     `  Played in full with the real runner code: ${measured.days} days of the month. Bots' answer times, build times and costs come from those days and are carried over the rest.`,
     `  Projects, asks and approvals: ${SEEDS} random months of ${SPAN_DAYS} days through the real approval code. Brackets hold 8 in 10 days, weeks or months.`,
@@ -122,11 +121,12 @@ function report({ now, before, changed, limits }) {
     "Measured on a real organization, Dec 15 to 23, 2026:",
     `  ${MEASURED.openedPerDay} projects started and ${MEASURED.finishedPerDay} finished a day, ${percent(MEASURED.setAsideShare)} set aside, ${MEASURED.pullsPerProject} pull requests a finished project, ${MEASURED.otherPullsPerDay} other pull requests a day (long-running projects, or none).`,
     `  ${TIMED.projects} finished projects timed: ${TIMED.average} to ${TIMED.averageAtMost} hours on average, ${TIMED.median} to ${TIMED.medianAtMost} in the middle case, as only the day each began is known. "Start to finish" is timed the same way, over projects started and finished in one week. That misses the slowest, so "with the slowest ones" counts them all, and is a guess.`,
-    `  After the last merge the real ones took ${TIMED.after.average} hours on average and ${TIMED.after.median} in the middle case; the simulated ones take ${hours(timed.after.average)} and ${hours(timed.after.median)}.`,
+    `  After the last merge the real ones took ${TIMED.after.average} hours on average and ${TIMED.after.median} in the middle case. That was before the ${PRACTICE.closeWithinHours}-hour closing rule, so \`--policy close-by-owner\` is the one to hold beside them.`,
     `  ${percent(PRACTICE.briefsLate)} of briefs are approved after the first merge. ${percent(TIMED.unchecked)} of projects were closed without their last check.`,
     "  How often people write to each seat, Dec 20 to 23. Most seats only moved to that mail on the last day, so a seat may be closer than shown.",
-    `Fitted to those times: ${PRACTICE.betweenPulls.medianHours} hours before each next pull request of a project and ${PRACTICE.closing.medianHours} hours before the last check and closing, both in the middle case, 1 in 10 of the last over ${PRACTICE.closing.p90Hours}.`,
+    `Fitted to those times: ${PRACTICE.betweenPulls.medianHours} hours before each next pull request of a project and ${PRACTICE.closing.medianHours} hours before the last check and closing, both in the middle case, 1 in 10 of the last over ${PRACTICE.closing.p90Hours}. The closing rule cuts that last wait to ${PRACTICE.closeWithinHours} hours after the last merge.`,
     "Assumed, not measured:",
+    "  Every bot follows the closing rule, every time.",
     `  Quality points: ${QUALITY.person} for a person's review, ${QUALITY.changed} times their closeness and grounding for each specialist whose comment changed the project (${QUALITY.counted} at most), ${QUALITY.commented} for each other comment. A comment changes a project ${percent(QUALITY.changeShare)} of the time. A vote that comes after the decision is not counted.`,
     `  A message from a person closes ${percent(CLOSENESS.gain)} of a specialist's distance; half the closeness fades in ${CLOSENESS.halfLifeDays} days; it never falls under ${CLOSENESS.floor}.`,
     `  A grounding rate nobody measured counts as ${GROUNDING.unmeasured}. A builder with no grounding would do ${percent(GROUNDING.rework)} of its pull requests again; today's rework is already in the measured counts.`,

@@ -30,6 +30,20 @@ export function csvViewAlign(grid: TableGrid): CellAlign[] {
   });
 }
 
+/** Past this many characters a cell holds a phrase rather than a value: "Count rows in sign-ups.csv", not "$4". */
+export const PROSE_CELL_CHARS = 24;
+
+/**
+ * Which columns hold phrases, by the longest body cell in each (a header is left out: it never wraps). Such a column
+ * is given a floor of its own (`styles/tables.ts` `.cm-lp-grid-prose`), so a wide table scrolls sideways rather
+ * than squeezing a sentence into a column one word wide.
+ */
+export function proseColumns(grid: TableGrid): boolean[] {
+  return grid.header.map((_, column) =>
+    grid.rows.some((row) => cellPlain(row[column] ?? []).trim().length > PROSE_CELL_CHARS),
+  );
+}
+
 /** One CSV field: quoted when it holds a comma, a quote or a line break, with its quotes doubled. */
 function csvField(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;

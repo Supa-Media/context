@@ -41,6 +41,18 @@ export const plainTableStyles = `
 @media (min-width: 481px) { .cm-lp-grid-short .cm-lp-grid-table [data-lp-row]:not([data-lp-column="0"]) { width: 112px; } }
 /* A table wider than the column scrolls inside it, under its first column. */
 .cm-lp-grid-plain .cm-lp-grid-table [data-lp-column="0"] { position: sticky; left: 0; z-index: 1; background: var(--lp-bg); }
+/*
+  While columns are still hidden past the right edge, that edge casts a soft shadow, so a reader can tell the table
+  goes on (as a CSV block's does, Design/UI defect N-H2). Drawn without script: the shadow is pinned to the box, and a
+  strip of the page's own colour at the table's far end covers it once that end is scrolled into view.
+*/
+@media (min-width: 481px) {
+  .cm-lp-grid-plain {
+    background:
+      linear-gradient(var(--lp-bg), var(--lp-bg)) right center / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--lp-line-strong), transparent) right center / 14px 100% no-repeat scroll;
+  }
+}
 .cm-lp-grid-plain .cm-lp-grid-gutter, .cm-lp-grid-plain .cm-lp-grid-corner {
   width: var(--grid-gutter);
   min-width: var(--grid-gutter);
@@ -77,18 +89,28 @@ export const plainTableStyles = `
   .cm-lp-grid-plain .cm-lp-grid-table, .cm-lp-grid-plain tbody, .cm-lp-grid-plain thead { display: block; }
   .cm-lp-grid-plain thead tr { display: none; }
   .cm-lp-grid-plain tbody tr { display: block; position: relative; padding: 10px 0; border-bottom: 1px solid var(--lp-line); }
+  /*
+    A cell is one block of text, its column's name hung in the room on its left. Not a flex row: that made every bold,
+    code or plain run in the cell a column of its own, each squeezed to a letter or two ("F / il / l", Dec 24).
+  */
   .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row] {
-    display: flex;
+    display: block;
     position: static;
     width: auto;
     padding: 1px 0;
     border: 0;
     text-align: left;
+    /* A row is a list here and its line is the phone's width, so a word too long for it breaks rather than the page scrolling. */
+    overflow-wrap: anywhere;
   }
+  .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row].cm-lp-grid-prose { min-width: 0; }
   .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-column="0"] { font-weight: 600; padding-right: 44px; }
+  .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row]:not([data-lp-column="0"]) { position: relative; padding-left: 88px; }
   .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row]:not([data-lp-column="0"])::before {
     content: attr(data-lp-label);
-    flex: none;
+    position: absolute;
+    top: 1px;
+    left: 0;
     width: 88px;
     padding-right: 8px;
     box-sizing: border-box;
