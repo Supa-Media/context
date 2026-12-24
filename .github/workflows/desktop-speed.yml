@@ -43,7 +43,7 @@ jobs:
       - name: Measure
         run: |
           echo >> "$GITHUB_STEP_SUMMARY"
-          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 6 electron hosted scheme inline app | tee -a "$GITHUB_STEP_SUMMARY"
+          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 5 electron hosted secure inject picture | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

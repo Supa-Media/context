@@ -8,6 +8,9 @@
 //   scheme   the document at https://context.lc/console from memory, scripts from app://console
 //   inline   the same document with its scripts written into it
 //   app      everything from app://console, which changes the page's origin
+//   secure   "scheme", with app:// first registered as a secure scheme (WebKit private call)
+//   inject   the document as in "inline", its scripts handed to WebKit as user scripts
+//   picture  "secure", with the last window's picture drawn over the page until its words are there
 import AppKit
 import WebKit
 
@@ -37,14 +40,18 @@ final class Files: NSObject, WKURLSchemeHandler {
   func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
+var injected: [String] = []
 func document() -> String {
   var html = try! String(contentsOf: folder.appendingPathComponent("index.html"), encoding: .utf8)
   let pattern = try! NSRegularExpression(pattern: "<script src=\"(/_expo/[^\"]+)\" defer></script>")
   for match in pattern.matches(in: html, range: NSRange(html.startIndex..., in: html)).reversed() {
     let whole = Range(match.range, in: html)!
     let path = String(html[Range(match.range(at: 1), in: html)!])
-    if mode == "scheme" {
+    if ["scheme", "secure", "picture"].contains(mode) {
       html.replaceSubrange(whole, with: "<script src=\"app://console\(path)\" defer></script>")
+    } else if mode == "inject" {
+      injected.insert(try! String(contentsOf: folder.appendingPathComponent(path), encoding: .utf8), at: 0)
+      html.replaceSubrange(whole, with: "")
     } else {
       let code = try! String(contentsOf: folder.appendingPathComponent(path), encoding: .utf8).replacingOccurrences(of: "</script", with: "<\\/script")
       html.replaceSubrange(whole, with: "<script>\(code)</script>")
@@ -57,35 +64,57 @@ final class App: NSObject, NSApplicationDelegate {
   var window: NSWindow!
   var web: WKWebView!
   var windowAt = 0.0
+  var cover: NSImageView?
+  let picture = folder.deletingLastPathComponent().appendingPathComponent("last-window.jpg")
   func applicationDidFinishLaunching(_ note: Notification) {
     let config = WKWebViewConfiguration()
+    if ["secure", "picture"].contains(mode) {
+      let call = NSSelectorFromString("_registerURLSchemeAsSecure:")
+      if config.processPool.responds(to: call) { config.processPool.perform(call, with: "app") } else { fputs("no secure scheme call\n", stderr) }
+    }
+    let html = ["hosted", "app"].contains(mode) ? "" : document()
     config.setURLSchemeHandler(Files(), forURLScheme: "app")
     config.userContentController.addUserScript(WKUserScript(source: marks, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    for code in injected { config.userContentController.addUserScript(WKUserScript(source: code, injectionTime: .atDocumentEnd, forMainFrameOnly: true)) }
     window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 1280, height: 800), styleMask: [.titled, .resizable, .closable], backing: .buffered, defer: false)
     web = WKWebView(frame: window.contentLayoutRect, configuration: config)
     window.contentView = web
+    if mode == "picture", let last = NSImage(contentsOf: picture) {
+      cover = NSImageView(frame: web.bounds)
+      cover!.image = last
+      cover!.imageScaling = .scaleAxesIndependently
+      web.addSubview(cover!)
+    }
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
     windowAt = nowMs()
     switch mode {
     case "hosted": web.load(URLRequest(url: live))
     case "app": web.load(URLRequest(url: URL(string: "app://console/console")!))
-    default: web.loadSimulatedRequest(URLRequest(url: live), responseHTML: document())
+    default: web.loadSimulatedRequest(URLRequest(url: live), responseHTML: html)
     }
-    poll(until: nowMs() + 30_000)
+    poll(until: nowMs() + 15_000)
   }
   func poll(until deadline: Double) {
     web.evaluateJavaScript("window.__marks && (window.__marks.words !== null)") { done, _ in
       if (done as? Bool) == true || nowMs() > deadline {
+        self.cover?.removeFromSuperview()
         DispatchQueue.main.asyncAfter(deadline: .now() + settle) { self.finish() }
       } else {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.poll(until: deadline) }
       }
     }
   }
+  func keepPicture() {
+    web.takeSnapshot(with: nil) { image, _ in
+      guard let tiff = image?.tiffRepresentation, let bits = NSBitmapImageRep(data: tiff) else { return }
+      try? bits.representation(using: .jpeg, properties: [.compressionFactor: 0.8])?.write(to: self.picture)
+    }
+  }
   func finish() {
     web.evaluateJavaScript("window.__report ? window.__report() : null") { answer, error in
-      print("{\"window\":\(self.windowAt),\"page\":\(answer as? String ?? "null")}")
+      if mode == "picture" { self.keepPicture() }
+      print("{\"picture\":\(self.cover != nil),\"window\":\(self.windowAt),\"page\":\(answer as? String ?? "null")}")
       fflush(stdout)
       // Held open so the caller can read this process's memory, then told to go.
       if args.contains("--hold") { _ = readLine() }

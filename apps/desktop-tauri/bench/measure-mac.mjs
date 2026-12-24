@@ -2,7 +2,7 @@
 // Launches each app several times on this Mac and prints what a person waits
 // for: window, first paint, first words, and the memory it settles at.
 //   node measure-mac.mjs <work dir> <runs> <arm>...
-// Arms: electron, or a WebViewProbe mode (hosted, scheme, inline, app).
+// Arms: electron, or a WebViewProbe mode.
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -91,7 +91,7 @@ async function launch(arm, n) {
   else {
     let text = "";
     page = await new Promise((done, failed) => {
-      child.stdout.on("data", (d) => { text += d; if (text.includes("\n")) done(JSON.parse(text).page); });
+      child.stdout.on("data", (d) => { text += d; if (text.includes("\n")) { const said = JSON.parse(text); done({ ...said.page, probeWindow: said.window, picture: said.picture }); }; });
       setTimeout(() => failed(new Error(`${arm} said nothing`)), 45_000).unref();
     });
   }
@@ -101,7 +101,7 @@ async function launch(arm, n) {
   if (child.exitCode === null) child.kill("SIGKILL");
   await sleep(1000);
   const since = (t) => (t ? Math.round(t - started) : null);
-  return { arm, n, window: since(Number(watched)), navigation: since(page?.navStart), paint: since(page?.fcp), words: since(page?.words), ...mem, page };
+  return { arm, n, window: since(Number(watched)), navigation: since(page?.navStart), paint: since(page?.fcp), words: since(page?.words), picture: page?.picture ?? false, ...mem, page };
 }
 
 const all = [];
