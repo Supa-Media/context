@@ -49,8 +49,9 @@ import {
 } from "../outbox";
 import { beforeFolderMoves } from "../outboxPaths";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
+import { keptTypingIn } from "../../console/collaboration/record";
 import type { DrainReport } from "../sync";
-import type { CacheScope } from "../keys";
+import { scopedKeyFor, type CacheScope } from "../keys";
 import type { Reachability } from "../copy";
 import { newOpId } from "./reconcile";
 import { PERSIST_DEBOUNCE_MS, type OfflineNotes } from "./contract";
@@ -267,6 +268,9 @@ export function buildOfflineNotesApi({
     },
 
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
+    // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
+    keptTyping: async (path) =>
+      copies === null ? null : keptTypingIn(await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null)),
     rememberDraft: (draft) => {
       if (workspaceId === null) return;
       writeDraftDown(draft);

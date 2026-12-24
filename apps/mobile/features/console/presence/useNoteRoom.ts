@@ -44,7 +44,7 @@ export function useNoteRoom(options: {
   /** The last rename this console started; see `useCollaboration`. */
   renamed?: { id: number; from: string; to: string } | null;
   onCollaborationText?: (text: string) => void;
-  onCollaborationState?: (state: { text: string; etag: string | null; status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked"; pending: number; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
+  onCollaborationState?: (state: { text: string; etag: string | null; status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked"; pending: number; unsynced?: "refused" | "revoked"; recovery?: { baseline: string; desired: string; baseEtag?: string | null }; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
 }): { presence: Presence; drawingCollaboration: DrawingCollaboration | undefined } {
   const channel = useDrawingChannel();
   const path = options.notePath;
@@ -77,6 +77,7 @@ export function useNoteRoom(options: {
         etag: state.etag,
         status: state.status,
         pending: state.pending,
+        ...(state.unsynced === undefined ? {} : { unsynced: state.unsynced }),
         ...(state.recovery === undefined ? {} : { recovery: state.recovery }),
         ...(state.legacyAdopted === undefined ? {} : { legacyAdopted: state.legacyAdopted }),
       });

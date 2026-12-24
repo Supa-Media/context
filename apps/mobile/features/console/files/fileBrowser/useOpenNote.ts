@@ -26,6 +26,7 @@ import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import { carriedDraft } from "./carriedDraft";
+import { withKeptWords } from "./keptWords";
 import { INSTANT_OPEN_MS } from "./timing";
 import { useFollowRename } from "./useFollowRename";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
@@ -39,6 +40,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
 type OpenNoteDeps =
+  & { options: Pick<FileBrowserOptions, "canEdit"> }
   & Pick<FileActionsValues, "readNote" | "readNotesAction" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
@@ -74,8 +76,12 @@ export function useOpenNote(deps: OpenNoteDeps) {
     autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
     reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setDidntOpen, setNotFound,
     settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, unsentCreates,
-    saveLedger,
+    saveLedger, options,
   } = deps;
+  /** Words the sync record holds for a note this person may write: shown at once, over a copy or a late read (SUPA-368). */
+  const canEditRef = useRef(options.canEdit);
+  canEditRef.current = options.canEdit;
+  const keptTyping = async (path: string) => (canEditRef.current ? offlineRef.current.keptTyping(path) : null);
 
   // A read that left before this device's own save landed shows that save (`saveLedger.ts`, bug 1).
   const ledgerReads = useRef<LedgerReads<NoteRead> | null>(null);
@@ -286,8 +292,10 @@ export function useOpenNote(deps: OpenNoteDeps) {
               offline.pendingFor(path) !== undefined ||
               (await offline.savedDraft(path)) !== null;
             if (copy !== null && !waiting && openRun.current === mine) {
-              early = relabel(copy.value);
-              dispatch({ type: "opened", note: early, fromCache: true, checking: true });
+              const shown = withKeptWords(relabel(copy.value), await keptTyping(path));
+              if (openRun.current !== mine) return;
+              early = shown.note;
+              dispatch({ type: "opened", ...shown, fromCache: true, checking: true });
               trackEvent("note_opened", { cached: true });
               settleOpening(path);
             }
@@ -304,9 +312,12 @@ export function useOpenNote(deps: OpenNoteDeps) {
             } else note = relabel(read);
             if (early !== null) {
               if (openRun.current !== mine) return;
+              const kept = withKeptWords(note, await keptTyping(path));
+              if (openRun.current !== mine) return;
               const shown = editorRef.current;
-              if (shown.path === path && shown.status === "clean") {
-                dispatch({ type: "reloaded", note });
+              // Typing over the copy keeps it. A held copy takes none, so the current version goes in under the words it shows.
+              if (shown.path === path && (shown.status === "clean" || shown.heldCopy === true || (shown.keptInSync === true && note.encrypted === true))) {
+                dispatch({ type: "arrived", note: kept.note });
               } else dispatch({ type: "checked", path });
               return;
             }
@@ -386,8 +397,10 @@ export function useOpenNote(deps: OpenNoteDeps) {
         // in an editor that has moved on to another context, another note, or
         // no note at all — see the module comment at the top of this file.
         if (openRun.current !== mine) return;
+        const kept = restored === undefined ? withKeptWords(note, await keptTyping(forwardedTo ?? path)) : { note };
+        if (openRun.current !== mine) return;
         const carried = carriedDraft(carriedFrom, note, editorRef.current, collaborationPaths.current);
-        dispatch({ type: "opened", note, fromCache, notice, restored: restored ?? carried });
+        dispatch({ type: "opened", note: kept.note, fromCache, notice, restored: restored ?? carried ?? kept.restored });
         // Not a navigation: the address is corrected in place (`noteAddress.ts`, a `replace`), so Back never returns to the dead name.
         if (forwardedTo !== null) setSelectedPath(forwardedTo);
         trackEvent("note_opened", { cached: fromCache });
