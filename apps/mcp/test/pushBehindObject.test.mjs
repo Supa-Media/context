@@ -308,3 +308,37 @@ test("a fresh push is asked for only where one is wanted, and only so many times
   await o.push(now + 12_000, { at: now - 50 });
   assert.equal(asked(o), 6, "counted afresh once a push needed no other");
 });
+
+for (const landed of [false, true]) for (const [how, role] of [["the same role", "edit"], ["a lower role", "view"]]) {
+  test(`a person listed again with ${how} by somebody else has a fresh push asked for, the change ${landed ? "taken" : "waiting"}`, async () => {
+    const list = [{ kind: "user", id: "u2", role: "edit", grantedBy: "u1" }];
+    const set = (access) => ({ ...access, granters: true });
+    const o = await object();
+    const now = Date.now();
+    await o.push(now - 5000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 5000 });
+    const again = [{ kind: "user", id: "u2", role }];
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: [], actor: NORA }, now);
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: again, actor: { role: "owner", userId: "u9" } }, now + 1);
+    if (landed) await o.taken();
+    const behind = await o.push(now + 1000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 50 });
+    assert.equal(behind.access.asks, true);
+    const fresh = await o.push(now + 2000, { rows: [OPEN, { ...HELD, grantees: [{ ...again[0], grantedBy: "u9" }] }], set, at: now + 1500 });
+    assert.equal(fresh.access.asks, undefined, "the push that has it needs no other");
+    assert.deepEqual(o.store.access.set().rows.find((row) => row.token === NOTE).grantees, [{ ...again[0], grantedBy: "u9" }]);
+  });
+}
+
+for (const landed of [false, true]) {
+  test(`a push asked for brings about no other by itself, ${landed ? "taken" : "still waiting"}`, async () => {
+    const o = await object();
+    const now = Date.now();
+    await o.write("ws.write.access", { path: "areas/plan.md", base: "team", actor: NORA }, now);
+    assert.equal((await o.push(now + 1000, { at: now - 50 })).access.asks, true);
+    const [change, ask] = o.store.mirror.pending();
+    assert.equal(ask.change.op, "narrowBases");
+    o.store.mirror.taken([change.seq], now);
+    if (landed) o.store.mirror.taken([ask.seq], now + 5000);
+    const answer = await o.push(now + 6000, { rows: [OPEN, TEAM_HELD], edit: differs, at: now + 6000 });
+    assert.equal(answer.access.asks, undefined, "the rules differ still, and nothing here is unseen");
+  });
+}
