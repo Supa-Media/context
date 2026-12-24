@@ -85,8 +85,7 @@ describe("Toast as a line of text", () => {
   });
 
   test("on a phone Undo is 44 tall for a thumb, whatever size the word is", () => {
-    widthIs(390);
-    mount(createElement(ToastHost, { toasts: [undoable], onDismiss: () => {} }));
+    mount(createElement(ToastHost, { toasts: [undoable], strip: true, onDismiss: () => {} }));
     const { lineHeight, paddingTop, paddingBottom } = css(byTestId("toast-undo-moved"));
     expect(Math.floor(parseFloat(lineHeight)) + parseFloat(paddingTop) + parseFloat(paddingBottom)).toBeGreaterThanOrEqual(44);
   });
