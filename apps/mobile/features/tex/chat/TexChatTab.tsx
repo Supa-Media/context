@@ -87,6 +87,8 @@ export interface ChatPlace {
   aboveBox?: (send: (text: string) => void) => ReactNode;
   /** The box's empty words. */
   placeholder?: string;
+  /** What stands in the middle while nothing has been said, in place of "Say hi to Tex". */
+  empty?: ReactNode;
 }
 
 /** The tab's face: a header with Tex, the log, the line while Tex works, the approval, the box. */
@@ -98,6 +100,7 @@ export function TexChatView({
   active = true,
   aboveBox,
   placeholder,
+  empty,
 }: {
   view: AppChatView;
   approvals?: ApprovalsView;
@@ -230,9 +233,13 @@ export function TexChatView({
       >
         {timeline.length === 0 ? (
           <View style={styles.empty}>
-            <Text variant="foot" style={styles.muted} testID="tex-empty">
-              {view.available ? (view.phase === "idle" ? "" : TEX_EMPTY) : TEX_UNAVAILABLE}
-            </Text>
+            {view.available && view.phase !== "idle" && empty !== undefined ? (
+              empty
+            ) : (
+              <Text variant="foot" style={styles.muted} testID="tex-empty">
+                {view.available ? (view.phase === "idle" ? "" : TEX_EMPTY) : TEX_UNAVAILABLE}
+              </Text>
+            )}
           </View>
         ) : null}
 

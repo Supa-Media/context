@@ -4,7 +4,8 @@ import type { CommentThread } from "@context/shared/src/comments.cjs";
 import { Button } from "../../design/components/Button";
 import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { fonts, radii, space, touchType } from "../../design/tokens";
+import { TextLink } from "../../design/components/TextLink";
+import { fonts, layout, radii, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { PersonFace } from "../faces/PersonFace";
 import { BotAvatar } from "../faces/BotAvatar";
@@ -76,8 +77,8 @@ function Thread({ thread, onReply, onResolve }: { thread: CommentThread; onReply
       ))}
       {reply === null ? (
         <View style={styles.acts}>
-          {onReply === undefined ? null : <Button kind="quiet" label="Reply" onPress={() => setReply("")} testID={`phone-reply-${thread.id}`} />}
-          {onResolve === undefined ? null : <Button kind="quiet" label="Resolve" onPress={() => setProblem(onResolve(thread.id))} testID={`phone-resolve-${thread.id}`} />}
+          {onReply === undefined ? null : <TextLink label="Reply" onPress={() => setReply("")} style={styles.act} testID={`phone-reply-${thread.id}`} />}
+          {onResolve === undefined ? null : <TextLink label="Resolve" onPress={() => setProblem(onResolve(thread.id))} style={styles.act} testID={`phone-resolve-${thread.id}`} />}
         </View>
       ) : (
         <View style={styles.reply}>
@@ -106,7 +107,8 @@ const makeStyles = (colors: Colors) =>
     name: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.meta, fontWeight: "600", color: colors.text },
     when: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted },
     words: { fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 23, color: colors.text },
-    acts: { flexDirection: "row", gap: space.x2 },
+    acts: { flexDirection: "row", gap: space.x6 },
+    act: { fontSize: touchType.ui, lineHeight: layout.minTouchTarget, fontWeight: "600" },
     reply: { gap: space.x2 },
     problem: { color: colors.crit },
   });

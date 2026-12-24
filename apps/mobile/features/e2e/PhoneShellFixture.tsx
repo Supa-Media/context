@@ -32,7 +32,7 @@ const client = {
     onUpdate: () => () => {},
     localQueryResult: () => harborPlaces()[getFunctionName(query).split(":").at(-1)!],
   }),
-  action: async () => ({ results: [] }),
+  action: async () => ({ results: [], sources: [] }),
   query: async () => null,
   mutation: async () => null,
 } as unknown as ConvexReactClient;

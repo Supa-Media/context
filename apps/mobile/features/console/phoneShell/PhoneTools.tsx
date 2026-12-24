@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useKeyboardRoom } from "../../design/keyboardRoom";
@@ -16,7 +17,11 @@ import { PhoneComments } from "./PhoneComments";
 import type { ToolsPane } from "./PhoneShellContext";
 
 /** Questions ready to ask about the note on screen. */
-const ASKS = ["Summarize this note", "What is left to do?"] as const;
+const ASKS = [
+  { label: "Summarize", ask: "Summarize this note" },
+  { label: "What is left to do?", ask: "What is left to do in this note?" },
+  { label: "Draft an update", ask: "Draft a short update on this note" },
+] as const;
 
 /** Beside an open note, one swipe left: Tex, who can see the note, and the note's comments. */
 export function PhoneTools({
@@ -35,7 +40,7 @@ export function PhoneTools({
   /** The comment whose words were pressed in the note. */
   wanted: string | null;
   /** The person's chat with Tex; `null` where they have none, and the drawer is then the comments alone. */
-  tex: Omit<ComponentProps<typeof TexChatTab>, "active" | "aboveBox" | "placeholder"> | null;
+  tex: Omit<ComponentProps<typeof TexChatTab>, "active" | "aboveBox" | "placeholder" | "empty"> | null;
   /** Whose name a comment is signed with; `null` for somebody who cannot comment. */
   author: string | null;
 }) {
@@ -73,20 +78,26 @@ export function PhoneTools({
             {...tex}
             active={open && shown === "tex"}
             placeholder="Ask Tex about this note"
+            empty={
+              <View style={styles.empty} testID="phone-tex-empty">
+                <Icon name="sparkle" size={layout.minTouchTarget / 2} color={styles.emptyMark.color} />
+                <Text style={styles.emptyWords}>Ask about this note</Text>
+              </View>
+            }
             aboveBox={(send) =>
               askedOn === path ? null : (
                 <View style={styles.asks}>
-                  {ASKS.map((words) => (
+                  {ASKS.map(({ label, ask }) => (
                     <Pressable
-                      key={words}
+                      key={label}
                       onPress={() => {
                         setAskedOn(path);
-                        send(words);
+                        send(ask);
                       }}
                       accessibilityRole="button"
                       style={({ pressed }) => [styles.ask, pressed && styles.pressed]}
                     >
-                      <Text style={styles.askWords}>{words}</Text>
+                      <Text style={styles.askWords}>{label}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -116,5 +127,8 @@ const makeStyles = (colors: Colors) =>
     asks: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingHorizontal: space.x4, paddingVertical: space.x2 },
     ask: { minHeight: layout.minTouchTarget, justifyContent: "center", paddingHorizontal: space.x3, borderRadius: radii.control, borderWidth: 1, borderColor: colors.lineStrong },
     pressed: { backgroundColor: colors.chipFill },
+    empty: { alignItems: "center", gap: space.x2 },
+    emptyMark: { color: colors.accentText },
+    emptyWords: { fontFamily: fonts.reading, fontSize: touchType.h3, color: colors.text },
     askWords: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },
   });
