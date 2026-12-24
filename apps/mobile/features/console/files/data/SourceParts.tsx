@@ -4,8 +4,10 @@
  * sends a row, and a few of a sheet's latest rows.
  */
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { ListGroup, ListRow } from "../../../design/components/ListRow";
+import { TableHead, TableRow, type Column } from "../../../design/components/Table";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType, radii } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -25,55 +27,61 @@ export interface FileLine {
   readonly last?: string;
 }
 
+const FILE_COLUMNS: readonly Column[] = [{ label: "File", width: 210 }, { label: "Holds" }, { label: "Rows", width: 90, align: "right" }, { label: "Last row", width: 132, align: "right" }];
+
+/** The files a source holds: the shared table on a pointer, the shared list row on a phone. */
 export function FileRows({ files, compact, onOpen }: { files: readonly FileLine[]; compact: boolean; onOpen: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
+  if (compact) {
+    return (
+      <View style={styles.files}>
+        <ListGroup>
+          {files.map((file) => (
+            <ListRow key={file.name} title={file.name} icon={file.sheet ? "table" : "file"} side={file.rows === "" ? undefined : file.rows} role="link" {...opens(file, onOpen)} testID="data-file-row" />
+          ))}
+        </ListGroup>
+      </View>
+    );
+  }
   return (
-    <View style={styles.files}>
-      {files.map((file) => (
-        <FileRow key={file.name} file={file} compact={compact} onOpen={onOpen} />
+    <View style={styles.files} role="table">
+      {files.map((file, index) => (
+        <TableRow
+          key={file.name}
+          inset={0}
+          columns={FILE_COLUMNS}
+          last={index === files.length - 1}
+          label={file.name}
+          {...opens(file, onOpen)}
+          testID="data-file-row"
+          cells={[<FileName key="name" file={file} />, <FileHolds key="holds" file={file} />, file.rows ?? "", file.last ?? ""]}
+        />
       ))}
     </View>
   );
 }
 
-function FileRow({ file, compact, onOpen }: { file: FileLine; compact: boolean; onOpen: (path: string) => void }) {
+const opens = ({ path }: FileLine, onOpen: (path: string) => void) => (path === null ? {} : { onPress: () => onOpen(path) });
+
+function FileName({ file }: { file: FileLine }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const [hovered, setHovered] = useState(false);
-  const path = file.path;
   return (
-    <Pressable
-      role={path === null ? undefined : "link"}
-      disabled={path === null}
-      accessibilityLabel={file.name}
-      onPress={path === null ? undefined : () => onOpen(path)}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      style={[styles.file, compact && styles.fileCompact, hovered && path !== null && styles.fileHover]}
-      testID="data-file-row"
-    >
+    <View style={styles.file}>
       {file.sheet ? <SheetGlyph size={15} color={colors.chromeMuted} /> : <FileGlyph size={15} color={colors.chromeMuted} />}
-      <Text style={[styles.fileName, compact && styles.fileNameCompact]} numberOfLines={1}>
+      <Text style={styles.fileName} numberOfLines={1}>
         {file.name}
       </Text>
-      {compact ? null : file.columns !== undefined ? (
-        <Text style={styles.columns} numberOfLines={1}>
-          {file.columns}
-        </Text>
-      ) : (
-        <Text style={styles.kind} numberOfLines={1}>
-          {file.kind ?? ""}
-        </Text>
-      )}
-      <Text style={styles.rows} numberOfLines={1}>
-        {file.rows ?? ""}
-      </Text>
-      {compact ? null : (
-        <Text style={styles.last} numberOfLines={1}>
-          {file.last ?? ""}
-        </Text>
-      )}
-    </Pressable>
+    </View>
+  );
+}
+
+function FileHolds({ file }: { file: FileLine }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Text style={file.columns === undefined ? styles.kind : styles.columns} numberOfLines={1}>
+      {file.columns ?? file.kind ?? ""}
+    </Text>
   );
 }
 
@@ -205,27 +213,15 @@ export function CodeCommand({ text }: { text: string }) {
   return <Text style={styles.codeCommand}>{text}</Text>;
 }
 
-/** A few rows of a sheet, header shaded, numbers on the right. */
+/** A few rows of a sheet, numbers on the right. The same small table on a phone: it shows the sheet's own columns. */
 export function MiniTable({ columns, rows }: { columns: readonly { name: string; numeric: boolean }[]; rows: readonly (readonly string[])[] }) {
   const styles = useThemedStyles(makeStyles);
-  const flex = (numeric: boolean, at: number) => (numeric ? styles.cellNumeric : at === 1 ? styles.cellWide : styles.cell);
+  const drawn = columns.map(({ name, numeric }, at): Column => (numeric ? { label: name, width: 56, align: "right" } : { label: name, flex: at === 1 ? 2 : 1 }));
   return (
-    <View style={styles.mini}>
-      <View style={[styles.miniRow, styles.miniHead]}>
-        {columns.map((column, at) => (
-          <Text key={column.name} style={[styles.miniTh, flex(column.numeric, at), column.numeric && styles.right]} numberOfLines={1}>
-            {column.name}
-          </Text>
-        ))}
-      </View>
+    <View style={styles.mini} role="table">
+      <TableHead inset={0} columns={drawn} />
       {rows.map((row, r) => (
-        <View key={r} style={[styles.miniRow, r < rows.length - 1 && styles.miniRule]}>
-          {row.map((cell, at) => (
-            <Text key={at} style={[styles.miniTd, flex(columns[at]?.numeric ?? false, at), columns[at]?.numeric === true && styles.right]} numberOfLines={1}>
-              {cell}
-            </Text>
-          ))}
-        </View>
+        <TableRow key={r} inset={0} columns={drawn} cells={row} last={r === rows.length - 1} />
       ))}
     </View>
   );
@@ -233,16 +229,11 @@ export function MiniTable({ columns, rows }: { columns: readonly { name: string;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    files: { borderTopWidth: 1, borderTopColor: colors.line, marginBottom: 24 },
-    file: { flexDirection: "row", alignItems: "center", gap: 12, height: 44, borderBottomWidth: 1, borderBottomColor: colors.line, paddingHorizontal: 4 },
-    fileCompact: { height: 44 },
-    fileHover: { backgroundColor: colors.chipFill },
-    fileName: { width: 210, flexShrink: 0, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text },
-    fileNameCompact: { width: undefined, flexGrow: 1, flexShrink: 1 },
-    columns: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.mono, fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    kind: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    rows: { width: 90, flexShrink: 0, textAlign: "right", fontSize: pointerType.meta, lineHeight: 16, color: colors.text2 },
-    last: { width: 116, flexShrink: 0, textAlign: "right", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
+    files: { marginBottom: 24 },
+    file: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: "100%" },
+    fileName: { flexShrink: 1, fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
+    columns: { fontFamily: fonts.mono, fontSize: pointerType.meta, lineHeight: 18, color: colors.muted },
+    kind: { fontSize: pointerType.ui, lineHeight: 21, color: colors.muted },
     props: { borderTopWidth: 1, borderTopColor: colors.line, marginBottom: 24 },
     propRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.line, minHeight: 34 },
     propKey: { width: 140, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 7, paddingHorizontal: 4 },
@@ -301,14 +292,5 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.line,
     },
     copyText: { fontSize: pointerType.meta, lineHeight: 16, fontWeight: "600", color: colors.text },
-    mini: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, overflow: "hidden", marginBottom: 24 },
-    miniRow: { flexDirection: "row", alignItems: "center", minHeight: 30, paddingHorizontal: 4 },
-    miniHead: { backgroundColor: colors.surface2, borderBottomWidth: 1, borderBottomColor: colors.line },
-    miniRule: { borderBottomWidth: 1, borderBottomColor: colors.line },
-    miniTh: { fontSize: pointerType.meta, lineHeight: 16, fontWeight: "500", color: colors.text2, paddingHorizontal: 6 },
-    miniTd: { fontSize: pointerType.meta, lineHeight: 16, color: colors.text, paddingHorizontal: 6 },
-    cell: { width: 180, flexShrink: 0 },
-    cellWide: { flexGrow: 1, flexBasis: 0, minWidth: 0 },
-    cellNumeric: { width: 90, flexShrink: 0 },
-    right: { textAlign: "right" },
+    mini: { marginBottom: 24 },
   });

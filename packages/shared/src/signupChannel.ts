@@ -173,6 +173,20 @@ export function refTokenOf(raw: unknown): string | undefined {
   return REF_TOKEN.test(token) ? token : undefined;
 }
 
+/**
+ * Where a person's first text to Tex may say they found Tex (SUPA-326): tex.lc types "Hey Tex, found you on X. My name
+ * is " for a visit from one of these, Tex's Worker reads the phrase and names the source to `/agent-texts/setup`, and
+ * it is saved as the account's `ref`. A fixed list, for counting only: never a person, a device or a click, and never a
+ * reason to let somebody in or give them anything.
+ */
+export const TEXTED_SOURCES = ["x", "instagram", "tiktok", "google"] as const;
+
+export type TextedSource = (typeof TEXTED_SOURCES)[number];
+
+export function isTextedSource(raw: unknown): raw is TextedSource {
+  return typeof raw === "string" && (TEXTED_SOURCES as readonly string[]).includes(raw);
+}
+
 /** Which door brought an invited account in, as the server can prove it. */
 export type InvitedAs = "invitation" | "referral" | "guest_pass";
 

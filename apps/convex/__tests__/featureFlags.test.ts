@@ -153,6 +153,7 @@ describe("a flag on for staff in code", () => {
     expect(staffFirst).toEqual([
       "files.privacy-from-object",
       "files.share-cards-in-objects",
+      "mcp.orient-bound-held",
       "notes.app-visibility-in-objects",
       "shares.granted-in-objects",
       "shares.grants-from-object",

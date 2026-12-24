@@ -566,6 +566,23 @@ export function useListings(deps: ListingsDeps) {
     };
   }, [isCurrent, notePathsAction, workspaceId]);
 
+  /** The same list read for one question (`useLinkedNote.ts`): `null` for offline, refused or too slow, never a guess. */
+  const readNotePaths = useCallback(async (): Promise<readonly string[] | null> => {
+    if (workspaceId === null || offlineRef.current.reachability === "offline") return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooSlow = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), NOTE_PATHS_WAIT_MS);
+    });
+    try {
+      const found = await Promise.race([notePathsAction({ workspaceId }), tooSlow]);
+      return found === null || !isCurrent() ? null : (found.pathChunks?.flat() ?? found.paths);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }, [isCurrent, notePathsAction, offlineRef, workspaceId]);
+
   const toggleFolder = useCallback(
     (path: string) => {
       setExpanded((current) => {
@@ -644,7 +661,7 @@ export function useListings(deps: ListingsDeps) {
   );
 
   return {
-    refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished,
+    refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished, readNotePaths,
   };
 }
 
