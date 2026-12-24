@@ -68,6 +68,7 @@ const SPLIT_FROM = 900;
 const ACROSS_FROM = 620;
 /** As fine as a row's time is said: given another number each time, every row would be drawn again each time. */
 const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 
 export function MailApp(props: { ports: MailPorts; onBack: () => void }) {
   return (
@@ -376,6 +377,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         list={state.chats[view]}
         pins={state.pins}
         people={people}
+        now={Math.floor(now / HOUR_MS) * HOUR_MS}
         open={chat}
         asksOpen={fromAsks}
         texOpen={place?.kind === "tex"}
@@ -496,7 +498,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =
     finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
-      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Closed for you" : "Asks"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane
         key={open.thread}

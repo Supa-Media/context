@@ -77,7 +77,7 @@ afterEach(() => {
 
 test("your people are bosses, peers, then directs, each with a position, and other chats have none", async () => {
   await show(0);
-  const [, yours, others] = /Your people(.*)Other chats(.*)/.exec(words())!;
+  const [, yours, others] = /Your people(.*)Others(.*)/.exec(words())!;
   expect(yours).toMatch(/^@rowanHarbor director.*Ferry lead.*Dock lead/);
   expect(yours!.indexOf("Fairground lead")).toBeLessThan(yours!.indexOf("Shipwright lead"));
   expect(others).toContain("Regatta week3");
@@ -86,7 +86,7 @@ test("your people are bosses, peers, then directs, each with a position, and oth
 
 test("a pinned chat is beside Tex and Asks, named and counted, and never listed twice", async () => {
   await show(2);
-  expect(find("agent-mail-tex")!.parentElement!.textContent).toBe("Tex3AsksRegatta week3Marlow");
+  expect(find("agent-mail-tex")!.parentElement!.textContent).toBe("Tex3Needs youRegatta week3Marlow");
   expect(find(`agent-mail-chat-${[ME, "marlow", "quill"].join("--")}`)!.getAttribute("aria-label")).toBe("Regatta week. 3 unread. Pinned");
   expect(find(row("marlow"))!.getAttribute("aria-label")).toBe("Marlow. Shipwright lead. Pinned");
   expect(words()).not.toMatch(/Regatta week|Marlow/);

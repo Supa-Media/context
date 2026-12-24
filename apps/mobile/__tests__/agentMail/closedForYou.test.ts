@@ -69,7 +69,7 @@ test("a close by the reader's own rule is said as the rule, though it is signed 
 test("each row says who closed it, why and by which rule, and nothing is asked for before the list opens", async () => {
   const mail = await show();
   expect(mail.asked).not.toContain("closed");
-  expect(find("agent-mail-to-closed")!.textContent).toBe("Closed for you, 4 new");
+  expect(find("agent-mail-to-closed")!.textContent).toBe("Handled for you, 4 new");
   await press("agent-mail-to-closed");
   expect(find("agent-mail-closed-ask-ob-31")!.textContent).toContain("From Bram. Juniper closed it: Tansy has it free on Friday");
   expect(find("agent-mail-closed-ask-ob-19")!.textContent).toContain("Fennel closed their own ask");
@@ -85,7 +85,7 @@ test("each row says who closed it, why and by which rule, and nothing is asked f
   expect(mail.asked.some((each) => each.startsWith("thread:"))).toBe(true);
   // What was listed is no longer new.
   await press("agent-mail-closed-back");
-  expect(find("agent-mail-to-closed")!.textContent).toBe("Closed for you");
+  expect(find("agent-mail-to-closed")!.textContent).toBe("Handled for you");
 });
 
 test("the whole reason can be read: in the thread where it was closed, and in the row that is open", async () => {
