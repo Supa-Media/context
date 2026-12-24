@@ -9,24 +9,18 @@
  * itself: `workspaceStore/mailOps.js`), only on calls that pass a mailbox, and it never fails the call it rides on: anything that goes
  * wrong is simply no line.
  *
- * The note is read through `readNoteForGateway` against the store for the
- * mailbox's workspace, so what the line counts is exactly what `read_note`
- * would show this connection now: a note it can no longer see has no news.
+ * The note's Markdown is read from the store for the mailbox's workspace and
+ * judged as `read_note` judges it (`markdownOf`): a note this connection can no
+ * longer see has no news.
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
-import { readNoteForGateway } from "../tools/dispatch.js";
-import { flagOn } from "../flags.js";
 import { phase } from "../mcp/phase.js";
 import { canSee } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
-import { parseRead } from "../tools/notes/comment.js";
 import { withChaosLines } from "../chaos/report.js";
 import { boundBotsOf } from "./boundBot.js";
-
-/** The footer counts from the mail note's Markdown, never its editing history (`markdownOf`); `off` is the rollback. */
-export const FOOTER_MARKDOWN_FLAG = "mcp.mail-footer-markdown";
 
 /** The store and scope that reach `workspaceId` for this request, or null. */
 async function storeFor(workspaceId, { store, session, targetStore, target }) {
@@ -62,17 +56,9 @@ export async function mailFooter(mailboxId, where) {
   const timed = (name, run) => phase(where.store, name, run);
   const counted = (await timed("mail_footer_since", () => reach.store.objectMail?.since(mailbox.path, mailbox.name, mailbox.readThrough))) ?? null;
   if (counted !== null) return counted.found === true ? footerLine(counted.fresh ?? [], mailbox, counted.path || mailbox.path, mailboxId) : null;
-  if (flagOn(where.session, FOOTER_MARKDOWN_FLAG)) {
-    const text = await timed("mail_footer_markdown", () => markdownOf(reach.store, reach.scope, mailbox.path));
-    if (text === null) return null;
-    return footerLine(mail.newFor(mail.parseMail(text).events, mailbox.name, mailbox.readThrough), mailbox, mailbox.path, mailboxId);
-  }
-  const read = await timed("mail_footer_read", () => readNoteForGateway(reach.store, reach.scope, mailbox.path));
-  if (read?.isError) return null;
-  const parsed = parseRead(read);
-  if (!parsed) return null;
-  const fresh = mail.newFor(mail.parseMail(parsed.body).events, mailbox.name, mailbox.readThrough);
-  return footerLine(fresh, mailbox, parsed.fields.path || mailbox.path, mailboxId);
+  const text = await timed("mail_footer_markdown", () => markdownOf(reach.store, reach.scope, mailbox.path));
+  if (text === null) return null;
+  return footerLine(mail.newFor(mail.parseMail(text).events, mailbox.name, mailbox.readThrough), mailbox, mailbox.path, mailboxId);
 }
 
 /**
