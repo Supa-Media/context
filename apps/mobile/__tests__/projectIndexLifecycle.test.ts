@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { act, createElement } from "react";
+import { act, createElement, Fragment, useState, type FunctionComponent } from "react";
 import { createRoot } from "react-dom/client";
 import { drawnSheet } from "../../mcp/src/workspaceStore/projectSheets.js";
 import type { FolderItem } from "../features/console/files/folderPage/model";
@@ -34,7 +34,7 @@ afterEach(() => {
   while (roots.length > 0) roots.pop()!();
 });
 
-function mount(Probe: () => null) {
+function mount(Probe: FunctionComponent) {
   const container = document.createElement("div");
   const root = createRoot(container);
   roots.push(() => act(() => root.unmount()));
@@ -193,25 +193,34 @@ test("the sheet the page holds wins over the index", () => {
 describe("an edit is never followed by the lifecycle from before it", () => {
   test("a change reads the sheet itself, on rows drawn already and on rows drawn after it", async () => {
     const { source, readBody, signal } = sourceWith({ state: "done", loadProjects: async () => [note(told("active"))] });
-    let late = false;
     const seen: Record<string, string | undefined> = {};
-    let again: () => void = () => undefined;
-    mount(() => {
-      const { notes } = useOutsideProjectsState(source, true);
-      const lifecycle = rows(notes)[0]?.lifecycle;
-      seen.row = useCardLifecycle(source, "areas/ops", "folder", lifecycle)?.steps[0]!.state;
-      seen.late = late ? `${lifecycle === undefined}` : undefined;
-      again = () => (late = true);
+    // As the page draws it: a row is there only once the list names its project.
+    function Row({ name, item }: { name: string; item: FolderItem }) {
+      seen[name] = useCardLifecycle(source, item.path, "folder", item.lifecycle)?.steps[0]!.state;
       return null;
-    });
+    }
+    let showLate: (on: boolean) => void = () => undefined;
+    function Page() {
+      const items = rows(useOutsideProjectsState(source, true).notes);
+      const [late, setLate] = useState(false);
+      showLate = setLate;
+      return createElement(
+        Fragment,
+        null,
+        items.map((item) => createElement(Row, { key: item.path, name: "row", item })),
+        late ? items.map((item) => createElement(Row, { key: `late ${item.path}`, name: "late", item })) : null,
+      );
+    }
+    mount(Page);
     await settle();
-    expect(seen.row).toBe("active");
+    expect(seen).toEqual({ row: "active" });
     expect(readBody).not.toHaveBeenCalled();
-    again();
+    // The list is read again at most every 30 seconds, so the old answer is still the newest one it has.
     act(signal);
     await settle();
-    // The list is read again at most every 30 seconds, so the old answer is still the newest: it is dropped, not drawn.
-    expect(seen).toEqual({ row: "done", late: "true" });
+    act(() => showLate(true));
+    await settle();
+    expect(seen).toEqual({ row: "done", late: "done" });
     expect(readBody.mock.calls.filter(([path]) => path === SHEET)).toHaveLength(1);
   });
 
