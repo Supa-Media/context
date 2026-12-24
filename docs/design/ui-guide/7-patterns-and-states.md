@@ -44,7 +44,7 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 
 ```csv
 State,Rule
-Loading,"Keep the last content, or stay quiet. Never show zero, empty or 'not connected' before the answer arrives (an absence is a claim). After about 1 second the # writes itself: alone in a waiting pane, beside what is happening on a line (Dev, Dec 24); after 10, show progress."
+Loading,"Keep the last content, or stay quiet. Never show zero, empty or 'not connected' before the answer arrives (an absence is a claim). After about 1 second the # writes itself: alone in a waiting pane, beside what is happening on a line (Dev, Dec 24); after 10, show progress. Tex's chat is the exception: one line, 'Tex is working on it', then 'Still working. This may take a while.' after a minute, never its steps or the time (Dev, Dec 24)."
 Empty,"Say why it is empty and give the one next action (call 7). An empty filter says so and offers to clear it."
 Error,"Next to the thing that failed, in plain words, with a fix or Try again. Never a code alone. Never blame the person."
 Offline,"The status bar says so; edits queue and say they will sync; nothing pretends to have saved."

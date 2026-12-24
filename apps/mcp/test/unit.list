@@ -630,6 +630,7 @@ test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
 test/delegateSeat.test.mjs
 test/delegateBar.test.mjs
+test/texSeatLine.test.mjs
 test/seatInObject.test.mjs
 test/bindingRefresh.test.mjs
 test/mailRedeliver.test.mjs

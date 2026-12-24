@@ -17,6 +17,8 @@ export interface AppChatView {
   sending: boolean;
   /** One short sentence for the line above the composer, or `null`. */
   error: string | null;
+  /** True while the last read of the chat failed, so nothing here can say whether Tex is still at work. */
+  unread: boolean;
   /** The answer the person gave to each approval this session: `approve` or `deny`. */
   answers: Record<string, AskChoice>;
   /**
@@ -46,8 +48,10 @@ export interface AppChatView {
   pictureUrl: (id: string) => string | null;
   /** The person is typing: asks the gateway to warm the model's cache, at most once every `WARM_AGAIN_MS`. */
   typing: () => void;
-  /** The turn running now, for the live run card; null when none runs. */
+  /** The turn running now; null when none runs. */
   run: LiveRun | null;
+  /** When the person opened the turn still waiting for Tex, in epoch milliseconds; null when none is. A tap opens one too. */
+  openedAt: number | null;
   /** Stop the turn running now (the stop key, Esc). What Tex already did stays. */
   stop: () => void;
   /** Try again on one of the person's texts that shows failed or stopped. */
@@ -67,8 +71,8 @@ export interface State {
   sendsInFlight: number;
   answers: Record<string, AskChoice>;
   /** A turn the person opened (a text or an answer), until Tex's next text or the give-up. */
-  waiting: { texCount: number } | null;
-  /** The turn running now, its steps as they come (`liveSteps.js`). */
+  waiting: { texCount: number; at: number } | null;
+  /** The turn running now. */
   run: LiveRun | null;
   /** One short line shown above the composer for a moment (the stop's). */
   toast: string | null;

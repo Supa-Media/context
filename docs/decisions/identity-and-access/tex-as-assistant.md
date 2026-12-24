@@ -20,8 +20,13 @@ assistant: nobody was shown their asks, and mail to the position was refused.
   Tex's check-ins go through a person's asks unprompted only where it says "Tex" (the owner, 2026-12-23, 6:32 AM ET:
   "yes, only if its my EA"), so answering "Tex" for anyone else would have Tex close asks nobody gave it. Asking Tex by
   text is the person's own act and does not read it.
+- **Tex can read that it holds the position** (Dev, 2026-12-24). Asked "are you onboarded as my EA", it searched for over
+  three minutes: the roster names areas and bots, and `orient { about: "org" }` said nobody held a position, since Tex has
+  no card and no connection is bound to it. Both, and the overview, now open with "Tex is @ana's executive assistant in this
+  workspace", with the position's note where the reader may open it (`orient/texSeat.js`). It is said only of the caller's
+  own person. Taking it out sends Tex back to searching.
 - **No new power.** An edit to the chart by anyone who may edit it can seat Tex, and gives nobody anything: Tex acts for
   the person it already belongs to.
 
-Tests: `apps/mcp/test/asksForPerson.test.mjs`, `delegateSeat.test.mjs`, `delegateBar.test.mjs`, `mailRoleTo.test.mjs`, `assigneeRoutes.test.mjs`
+Tests: `apps/mcp/test/texSeatLine.test.mjs`, `asksForPerson.test.mjs`, `delegateSeat.test.mjs`, `delegateBar.test.mjs`, `mailRoleTo.test.mjs`, `assigneeRoutes.test.mjs`
 and `lifecycleAsks.test.mjs`.

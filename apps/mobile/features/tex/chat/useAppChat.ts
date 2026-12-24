@@ -117,7 +117,7 @@ export function useAppChat(options: {
   const localSeq = useRef(0);
   const answering = useRef(new Set<string>());
   const typingSince = useRef<number | null>(null);
-  const waitingNow = useRef<{ texCount: number } | null>(null);
+  const waitingNow = useRef<State["waiting"]>(null);
   const giveUp = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const kick = useRef<() => void>(() => {});
   /** The pictures, files and reply of each send still pending, so a failed one can be sent again. */
@@ -156,7 +156,7 @@ export function useAppChat(options: {
 
   /** A turn the person opened: fast polling until Tex answers, and given up after `FAST_WINDOW_MS`. */
   const openTurn = useCallback((lines: readonly ChatLine[]) => {
-    const mine = { texCount: texCountOf(lines) };
+    const mine = { texCount: texCountOf(lines), at: Date.now() };
     waitingNow.current = mine;
     setState((s) => ({ ...s, waiting: mine }));
     clearTimeout(giveUp.current);
@@ -599,7 +599,7 @@ export function useAppChat(options: {
       if (reply !== null && readStopped(reply.status, reply.body)) {
         waitingNow.current = null;
         clearTimeout(giveUp.current);
-        setState((s) => ({ ...s, toast: STOPPED_TOAST, waiting: null }));
+        setState((s) => ({ ...s, toast: STOPPED_TOAST, waiting: null, typing: false, run: null }));
         clearTimeout(toastTimer.current);
         toastTimer.current = setTimeout(() => setState((s) => (s.toast === STOPPED_TOAST ? { ...s, toast: null } : s)), TOAST_MS);
       } else if (reply === null) {
@@ -631,6 +631,7 @@ export function useAppChat(options: {
       busy: state.typing || state.waiting !== null || state.run !== null,
       sending: state.sendsInFlight > 0,
       error: state.loadError ?? state.error,
+      unread: state.loadError !== null,
       answers: state.answers,
       send,
       retry,
@@ -643,6 +644,7 @@ export function useAppChat(options: {
       downloadFile,
       typing,
       run: state.run,
+      openedAt: state.waiting?.at ?? null,
       stop,
       retryRow,
       toast: state.toast,

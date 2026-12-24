@@ -38,6 +38,7 @@ import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer, visibleEntries } from "./area.js";
 import { POLICIES_ROOTS } from "../projects/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
+import { texSeatLine } from "./texSeat.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
 import { botCheckAnswer, recordCheckInSince, withHandovers } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
@@ -193,7 +194,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   }
   if (about === "pages") return toolText(PAGE_GUIDE);
   // The org section alone (`orgGuide.js`): what a bot runner reads first on every run, cheaper than the whole overview.
-  if (about === "org") return toolText(await orgAboutAnswer(store, { scope, entries: () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS), sees: (path) => canSee(path, scope, rules, overrides) }));
+  if (about === "org") return toolText(await orgAboutAnswer(store, { tex: await texSeatLine(store, scope, rules, overrides), scope, entries: () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS), sees: (path) => canSee(path, scope, rules, overrides) }));
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
   if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
   // Each bot's obligations opened and fulfilled over 24h and 7d (`obligationsAnswer.js`, SUPA-255).
@@ -238,7 +239,7 @@ async function overview(store, scope, rules, overrides) {
     // Their own mailboxes, said only when one needs them (`agent/mailHealth.js`); the control plane answers the owner alone.
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("mail_health", () => readMailHealth(store)) : Promise.resolve([]),
     // Who holds each area and how to reach it, so an agent routes a problem to the area that owns it.
-    timed("area_seats", () => areaSeatsSection(tree, scope, rules, overrides)),
+    timed("area_seats", async () => (await Promise.all([texSeatLine(tree, scope, rules, overrides), areaSeatsSection(tree, scope, rules, overrides)])).filter(Boolean).join("\n\n")),
     // The workspaces the person was invited to (t116): theirs alone, so only on their own workspace.
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("invitations", () => readInvitations(store)) : Promise.resolve([]),
     // The comments waiting for this person (or bound bot): the same counts the app's mail page reads (`tools/commentsList.js`).

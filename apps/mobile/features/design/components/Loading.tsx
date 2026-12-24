@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { densityFor } from "../../app/frame";
-import { motion, space, typeFor } from "../tokens";
+import { motion, space, texChatType, typeFor } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { useFlagOrDefaultWhereConnected } from "../../flags/useFlag";
 import { useReducedMotion } from "../useReducedMotion";
@@ -36,12 +36,15 @@ export function Loading({
   words,
   place = "line",
   wordless = false,
+  size = "ui",
   style,
   testID,
 }: {
   words: string;
   place?: LoadingPlace;
   wordless?: boolean;
+  /** `chat`: beside a chat's bubbles, in their size, which does not grow on a phone. */
+  size?: "ui" | "chat";
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
@@ -62,7 +65,7 @@ export function Loading({
       {shown ? (
         <View style={place === "pane" && on ? styles.stack : styles.row}>
           <HashLoader size={place === "pane" && on ? PANE_MARK : LINE_MARK} still={reduced} testID={testID === undefined ? undefined : `${testID}-spinner`} />
-          <Text style={alone ? styles.heard : [styles.words, { fontSize: type.ui }]}>{words}</Text>
+          <Text style={alone ? styles.heard : [styles.words, { fontSize: size === "chat" ? texChatType.bubble : type.ui }]}>{words}</Text>
         </View>
       ) : null}
     </View>
