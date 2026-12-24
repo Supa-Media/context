@@ -99,6 +99,8 @@ export function Explorer({
     menu,
     setMenu,
     dropTarget,
+    carried,
+    gap,
     refusal,
     setRefusal,
     setPicked,
@@ -172,6 +174,8 @@ export function Explorer({
         onPick={onPick}
         dragHandlers={dragHandlers}
         dropTarget={dropTarget}
+        carried={carried}
+        gap={gap}
         markedPaths={markedPaths}
         agentMarks={agentMarks}
         background={background}
