@@ -20,6 +20,13 @@ import { withinDepth } from "./serverLists";
  * Only properties, the first heading and the first paragraph are kept, in
  * memory, keyed by etag so a note is re-read only when it changes. Encrypted notes are left out: their frontmatter is inside
  * the envelope. `forgetMirrorLists` drops it all beside every mirror clear.
+ *
+ * What is kept is also saved, in the mirror's own store, in a `lists` slot
+ * beside the clearance's bodies (`docs/decisions/app-and-console/kept-list-notes.md`).
+ * A launch otherwise read and parsed every note on the device before Home
+ * could say one title. It is filed at the same clearance as the bodies it was
+ * read from, the mirror's clears remove it with them, and a saved line is
+ * used only while the index still names that note at that etag.
  */
 
 interface Held {
@@ -29,6 +36,27 @@ interface Held {
 }
 
 const held = new Map<string, Held>();
+
+const KEPT_PATH = "notes.json";
+const KEPT_VERSION = 1;
+
+/** What a launch before this one read out of the notes. Anything unreadable is nothing kept. */
+async function kept(store: MirrorStore, scope: CacheScope, workspaceId: string): Promise<Held["notes"]> {
+  const notes: Held["notes"] = new Map();
+  try {
+    const text = await store.readBody(scope, workspaceId, "lists", KEPT_PATH);
+    if (text === null) return notes;
+    const saved = JSON.parse(text) as { v?: unknown; notes?: unknown };
+    if (saved.v !== KEPT_VERSION || !Array.isArray(saved.notes)) return notes;
+    for (const line of saved.notes as Array<{ etag?: unknown; note?: { path?: unknown } }>) {
+      if (typeof line?.etag !== "string" || typeof line.note?.path !== "string") continue;
+      notes.set(line.note.path, { etag: line.etag, note: line.note as ListNote });
+    }
+  } catch {
+    notes.clear();
+  }
+  return notes;
+}
 let generation = 0;
 
 function keyOf(scope: CacheScope, workspaceId: string): string {
@@ -66,12 +94,20 @@ export async function mirroredListNotes(
   const key = keyOf(scope, workspaceId);
   let memo = held.get(key);
   if (memo === undefined || memo.epoch !== epoch || memo.store !== store) {
-    memo = { store, epoch, notes: new Map() };
-    held.set(key, memo);
+    const notes = await kept(store, scope, workspaceId);
+    if (ended()) return null;
+    // Another read may have started the memo while this one was reading what was kept.
+    const raced = held.get(key);
+    if (raced !== undefined && raced.epoch === epoch && raced.store === store) memo = raced;
+    else {
+      memo = { store, epoch, notes };
+      held.set(key, memo);
+    }
   }
 
   const index = parseIndex(await store.readIndex(scope, workspaceId));
   if (ended() || index === null) return null;
+  let changed = false;
 
   const notes: ListNote[] = [];
   const wanted = [];
@@ -108,12 +144,28 @@ export async function mirroredListNotes(
         lede: noteLede(body),
       };
       memo.notes.set(entry.path, { etag: entry.etag, note });
+      changed = true;
       notes.push(note);
     });
   }
   // A note gone from the index is gone from memory too, not kept until a forget.
+  // So is one the index now holds sealed or without its words: nothing read from it may outlive that.
   for (const path of [...memo.notes.keys()]) {
-    if (!index.entries.has(path)) memo.notes.delete(path);
+    const entry = index.entries.get(path);
+    if (entry !== undefined && entry.encrypted !== true && entry.body) continue;
+    memo.notes.delete(path);
+    changed = true;
+  }
+  if (changed) {
+    const json = JSON.stringify({ v: KEPT_VERSION, notes: [...memo.notes.values()] });
+    try {
+      await store.writeBody(epoch, scope, workspaceId, "lists", KEPT_PATH, json);
+      // A clear that ran while this was writing must not leave titles behind it.
+      if (ended()) await store.removeBody(scope, workspaceId, "lists", KEPT_PATH);
+    } catch {
+      // Nothing saved is the next launch reading the notes again, as before.
+    }
+    if (ended()) return null;
   }
   const listed = index.listedComplete !== false;
   return { notes, complete: missing.length === 0 && listed, ...(listed ? { missing } : {}) };

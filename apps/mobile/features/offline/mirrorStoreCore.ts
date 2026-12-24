@@ -41,8 +41,8 @@ import { memoryStore, type KeyValueStore } from "./memory";
  * sign-out wants.
  */
 
-/** A body slot: the note as the bucket last had it, an ancestor held for a merge, or a picture kept here (`devicePictures.ts`). */
-export type MirrorSlot = "current" | "base" | "pictures";
+/** A body slot: the note as the bucket last had it, an ancestor held for a merge, a picture kept here (`devicePictures.ts`), or what the lists read out of the notes (`mirrorLists.ts`). */
+export type MirrorSlot = "current" | "base" | "pictures" | "lists";
 
 export interface MirrorRoot {
   scope: CacheScope;

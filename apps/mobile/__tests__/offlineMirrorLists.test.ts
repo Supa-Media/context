@@ -139,3 +139,88 @@ describe("which notes are still on their way", () => {
     expect(source?.missing).toBeUndefined();
   });
 });
+
+/**
+ * What the lists read out of the notes is kept between launches.
+ *
+ * Sabotage: skipping the write in `mirroredListNotes` fails "a launch after
+ * one that read the notes reads no note again"; keeping a sealed note's line
+ * fails "a note sealed since is not in what is kept".
+ */
+describe("kept between launches", () => {
+  /** The same store, counting the notes it is asked for. */
+  function counting(): { reads: () => number } {
+    let reads = 0;
+    const readBody = store.readBody;
+    store = {
+      ...store,
+      readBody: (scope, workspaceId, slot, path) => {
+        if (slot === "current") reads += 1;
+        return readBody(scope, workspaceId, slot, path);
+      },
+    };
+    return { reads: () => reads };
+  }
+
+  const keptText = () => store.readBody("private", WS, "lists", "notes.json");
+
+  test("a launch after one that read the notes reads no note again", async () => {
+    await put([
+      { path: "a.md", text: "---\nstatus: active\n---\n# A\n\nFirst words." },
+      { path: "b.md", text: "# B" },
+    ]);
+    const first = await mirroredListNotes(store, "private", WS, "", true);
+    forgetMirrorLists(); // what a new launch starts with: nothing in memory
+    const count = counting();
+    const second = await mirroredListNotes(store, "private", WS, "", true);
+    expect(count.reads()).toBe(0);
+    expect(second).toEqual(first);
+  });
+
+  test("a note that changed since is read again, and only that one", async () => {
+    await put([
+      { path: "a.md", text: "# A" },
+      { path: "b.md", text: "# B" },
+    ]);
+    await mirroredListNotes(store, "private", WS, "", true);
+    forgetMirrorLists();
+    await put([{ path: "a.md", text: "# A again", etag: "e-2" }]);
+    const count = counting();
+    const source = await mirroredListNotes(store, "private", WS, "", true);
+    expect(count.reads()).toBe(1);
+    expect(source!.notes.find((note) => note.path === "a.md")!.heading).toBe("A again");
+  });
+
+  test("what is kept is filed at the clearance it was read at", async () => {
+    await put([{ path: "secret.md", text: "# Secret" }], "private");
+    await put([{ path: "open.md", text: "# Open" }], "team");
+    await mirroredListNotes(store, "private", WS, "", true);
+    await mirroredListNotes(store, "team", WS, "", true);
+    expect(await store.readBody("team", WS, "lists", "notes.json")).not.toContain("Secret");
+    expect(await keptText()).toContain("Secret");
+  });
+
+  test("a note sealed since is not in what is kept", async () => {
+    await put([{ path: "a.md", text: "# Plain title" }]);
+    await mirroredListNotes(store, "private", WS, "", true);
+    expect(await keptText()).toContain("Plain title");
+    await put([{ path: "a.md", text: "sealed", encrypted: true, etag: "e-2" }]);
+    await mirroredListNotes(store, "private", WS, "", true);
+    expect(await keptText()).not.toContain("Plain title");
+  });
+
+  test("forgetting the workspace removes it with the notes", async () => {
+    await put([{ path: "a.md", text: "# A" }]);
+    await mirroredListNotes(store, "private", WS, "", true);
+    await store.forgetWorkspace(WS);
+    forgetMirrorLists(WS);
+    expect(await keptText()).toBeNull();
+  });
+
+  test("something unreadable where it is kept is nothing kept", async () => {
+    await put([{ path: "a.md", text: "# A" }]);
+    await store.writeBody(currentEpoch(), "private", WS, "lists", "notes.json", "{not json");
+    const source = await mirroredListNotes(store, "private", WS, "", true);
+    expect(paths(source)).toEqual(["a.md"]);
+  });
+});
