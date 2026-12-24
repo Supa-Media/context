@@ -12,6 +12,8 @@
  *
  * With a grant for each run on: reusing any active row failed "two runs of one bot at once"; ending every live row
  * failed it and "a late end". With it off, ending only the named tokens failed "off: one row".
+ *
+ * For Tex's system: minting before reading the two flags failed "with either flag off nothing is minted".
  */
 
 import { describe, expect, test, vi } from "vitest";
@@ -180,8 +182,8 @@ describe("a bot's run grant", () => {
 });
 
 /** `bots.grant-per-run` for everyone, or off for everyone, by its console row. */
-async function grantPerRun(t: TestConvex, by: Id<"users">, mode: "everyone" | "off") {
-  await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: "bots.grant-per-run", mode, updatedAt: 0, updatedBy: by }));
+async function grantPerRun(t: TestConvex, by: Id<"users">, mode: "everyone" | "off", flagId = "bots.grant-per-run") {
+  await t.run((ctx) => ctx.db.insert("featureFlags", { flagId, mode, updatedAt: 0, updatedBy: by }));
 }
 
 describe("a grant for each run of a bot (bots.grant-per-run)", () => {
@@ -271,6 +273,39 @@ describe("a grant for each run of a bot (bots.grant-per-run)", () => {
   });
 });
 
+describe("a grant asked for a run on Tex's system (bots.on-tex)", () => {
+  const run = (supa: Id<"workspaces">, owner = "@nora") => ({ workspaceId: supa, owner, bot: "finance", botName: "Finance" });
+
+  test("with either flag off nothing is minted, and the run the box has going keeps its token", async () => {
+    for (const [onTex, perRun] of [["off", "everyone"], ["everyone", "off"], ["off", "off"]] as const) {
+      const { t, nora, supa } = await world();
+      await grantPerRun(t, nora, onTex, "bots.on-tex");
+      await grantPerRun(t, nora, perRun);
+      const going = (await json(await mint(t, run(supa)))).grant;
+      const before = await runnerGrants(t);
+      expect(await json(await mint(t, { ...run(supa), onTex: true }))).toEqual({ grant: null, off: true });
+      expect(await runnerGrants(t)).toEqual(before);
+      expect(await sessionFor(t, going.accessToken)).toMatchObject({ grantId: going.grantId });
+    }
+  });
+
+  test("with both on it is a grant of that run's own, and only the word true asks for it", async () => {
+    const { t, nora, supa } = await world();
+    await grantPerRun(t, nora, "everyone", "bots.on-tex");
+    await grantPerRun(t, nora, "everyone");
+    const going = (await json(await mint(t, run(supa)))).grant;
+    const tex = (await json(await mint(t, { ...run(supa), onTex: true }))).grant;
+    expect(tex.grantId).not.toBe(going.grantId);
+    expect(await sessionFor(t, going.accessToken)).not.toBeNull();
+    expect(await sessionFor(t, tex.accessToken)).toMatchObject({ actorUserId: nora, clientId: "context_bot_runner_finance" });
+  });
+
+  test("a person who may not be acted for there reads the same null as ever, never whether a flag is off", async () => {
+    const { t, supa } = await world();
+    for (const owner of ["@kim", "@out", "@nobody-here"]) expect(await json(await mint(t, { ...run(supa, owner), onTex: true }))).toEqual({ grant: null });
+  });
+});
+
 /** Switch a person: their personal workspace's connections are decided in its object. */
 async function switchPerson(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
   await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "bucket", since: 0, personAccess: "object", personAccessSince: 0 }));
@@ -298,11 +333,11 @@ describe("a bot's run grant for a person whose connections live in their object"
     expect(await runnerGrants(t)).toEqual([]);
 
     const granted = await t.mutation(internal.functions.botRunGrants.mintBotRunGrantBehind, await mintArgs(supa, "nora", "finance"));
-    expect(granted).not.toBeNull();
-    expect(await runnerGrants(t)).toMatchObject([{ _id: granted!.grantId, status: "active", clientId: "context_bot_runner_finance" }]);
+    if (granted === null || "off" in granted) throw new Error("nothing was minted");
+    expect(await runnerGrants(t)).toMatchObject([{ _id: granted.grantId, status: "active", clientId: "context_bot_runner_finance" }]);
 
     const end = await t.mutation(internal.functions.botRunGrants.endBotRunGrantBehind, { workspaceId: supa, owner: "nora", bot: "finance" });
-    expect(end).toEqual({ status: "ended", grantIds: [granted!.grantId] });
+    expect(end).toEqual({ status: "ended", grantIds: [granted.grantId] });
     const [row] = await runnerGrants(t);
     expect(row!.accessTokenExpiresAt).toBeLessThanOrEqual(Date.now());
   });
