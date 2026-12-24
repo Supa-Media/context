@@ -96,13 +96,24 @@ async function select(api) {
 
 const QUEUED = new Set(['queued', 'waiting', 'pending', 'requested']);
 
+// GitHub also reports a deploy that is under way as `queued` while its next
+// jobs wait for a runner. On 2026-12-24 that cancelled run 51494745887 after
+// Convex had deployed and before the gateway had. A run has started once any
+// of its jobs has, whatever status the run itself shows. The newest attempt's
+// jobs are the ones that count, which is what this endpoint returns.
+async function hasStarted(api, run) {
+  const data = await api(`/actions/runs/${run.id}/jobs?per_page=100`);
+  return (data.jobs ?? []).some(job => job.status === 'in_progress' || job.status === 'completed');
+}
+
 // A queued run has not deployed. Cancelling it lets the newest pin take
-// the one waiting slot. An in-progress run is left alone.
+// the one waiting slot. A run that has started is left alone.
 async function cancelQueuedOthers(api, sha) {
   const data = await api('/actions/workflows/deploy-production.yml/runs?per_page=30');
   let cancelled = 0;
   for (const run of data.workflow_runs ?? []) {
     if (run.head_sha === sha || !QUEUED.has(run.status) || !run.id) continue;
+    if (await hasStarted(api, run)) continue;
     await api(`/actions/runs/${run.id}/cancel`, { method: 'POST' });
     cancelled += 1;
   }

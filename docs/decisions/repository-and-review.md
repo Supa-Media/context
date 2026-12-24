@@ -270,7 +270,9 @@ A queued deploy of an older commit is cancelled when a newer one is green.
 `concurrency: deploy-production` already drops a pending run, and
 `promote-production.mjs` cancels one too, so the replacement does not depend
 on that. A deploy that has started is not cancelled, because it may already
-have shipped a component. Its first step reads main again and stops, before
+have shipped a component. GitHub shows a run as `queued` between its jobs, so
+"started" means one of its jobs has started, not the run's own status (run
+51494745887 was cancelled halfway on 2026-12-24). Its first step reads main again and stops, before
 the plan, when a newer commit already has green CI. Once, two deploys of
 older commits ran to completion after the newer commit was green, and the
 merge waited 14.6 minutes to start. Stopping at that step releases the queue
