@@ -248,6 +248,7 @@ test("a preview starts and waits for Tex only when its pull request asks", () =>
   const found = steps.filter((step) => touchesTex.test(code(step)));
   assert.deepEqual(found.map((step) => step.split("\n")[0]), [
     "name: Deploy the texting assistant from Tex's repository",
+    "name: Stop Tex's deploy if this one was cancelled or failed",
     "name: Wait for the texting assistant",
     "name: Check the texting assistant holds no line, mail or payment key",
     "name: Give the preview's pin Tex's setup",
