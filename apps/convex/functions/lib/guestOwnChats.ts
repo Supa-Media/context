@@ -7,13 +7,13 @@
  * leaves: what is answered is a week and two counts, and a count under `MIN_GUESTS`, zero included, is answered as
  * null, so a week of one or two people is never told apart from a week of none.
  *
- * Nothing new is stored: it is worked out each time the usage run asks, and the run asks only while its sheet exists.
+ * Nothing is stored for it, not even an index (Convex keeps sign-in only, `convex-auth-only.md`): the usage export works
+ * it out from the chats seen in those weeks, and only when the run asks, which it does while its sheet exists.
  */
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { personalWorkspaceOf } from "../textLinks";
-import { staffUserIds } from "./staffAccounts";
 import { isFictionalPhone } from "./testAccounts";
 import { linkedUser } from "./textGroupAccounts";
 import { dayKey } from "./usage";
@@ -25,11 +25,11 @@ export const MIN_GUESTS = 5;
 export const GUEST_WEEKS = 4;
 /** A guest has the day they first tagged Tex that week and this many after it to text Tex themselves. */
 export const OWN_CHAT_DAYS = 7;
-/** Most guest rows read for one day; past it the export says it was cut. */
-const MAX_ROWS_PER_DAY = 2000;
-/** `textGroupUsage.who` for a guest's number (`textGroupUsage.ts` `usageWho`): `phone:` up to, not including, `phone;`. */
-const GUEST_FROM = "phone:";
-const GUEST_TO = "phone;";
+/** Most chats, and most usage rows of one chat, read for a count; past either the export says it was cut. */
+const MAX_CHATS = 2000;
+const MAX_ROWS_PER_CHAT = 1000;
+/** `textGroupUsage.who` for a guest: their number after this (`textGroupUsage.ts` `usageWho`). */
+const GUEST = "phone:";
 
 export interface GuestWeek {
   /** The week's Monday, UTC. */
@@ -55,35 +55,18 @@ function mondayOf(at: number): number {
   return day - ((new Date(day).getUTCDay() + 6) % 7) * DAY_MS;
 }
 
-/** The last `GUEST_WEEKS` weeks' counts, oldest first, staff, test and synthetic people left out. */
-export async function guestOwnChatWeeks(ctx: QueryCtx, now: number): Promise<{ weeks: GuestWeek[]; cut: boolean }> {
-  const staff = await staffUserIds(ctx);
+/** The last `GUEST_WEEKS` weeks' counts, oldest first, leaving out `staff` (test and synthetic accounts among them). */
+export async function guestOwnChatWeeks(ctx: QueryCtx, now: number, staff: ReadonlySet<Id<"users">>): Promise<{ weeks: GuestWeek[]; cut: boolean }> {
+  const oldest = mondayOf(now) - (GUEST_WEEKS - 1) * 7 * DAY_MS;
+  const { tags, cut } = await firstTags(ctx, oldest);
   const accounts = new Map<string, Id<"users"> | null>();
-  const accountOf = async (phone: string) => {
-    if (!accounts.has(phone)) accounts.set(phone, await linkedUser(ctx, phone));
-    return accounts.get(phone) ?? null;
-  };
-  let cut = false;
   const weeks: GuestWeek[] = [];
-  for (let back = GUEST_WEEKS - 1; back >= 0; back -= 1) {
-    const monday = mondayOf(now) - back * 7 * DAY_MS;
-    // Each guest's first tag of the week: the days are read in order, so the first one seen stays.
-    const firstTag = new Map<string, number>();
-    for (let day = monday; day < monday + 7 * DAY_MS && day <= now; day += DAY_MS) {
-      const rows = await ctx.db
-        .query("textGroupUsage")
-        .withIndex("by_day_who", (q) => q.eq("day", dayKey(day)).gte("who", GUEST_FROM).lt("who", GUEST_TO))
-        .take(MAX_ROWS_PER_DAY + 1);
-      if (rows.length > MAX_ROWS_PER_DAY) cut = true;
-      for (const row of rows.slice(0, MAX_ROWS_PER_DAY)) {
-        const phone = row.who.slice(GUEST_FROM.length);
-        if (!isFictionalPhone(phone) && !firstTag.has(phone)) firstTag.set(phone, day);
-      }
-    }
+  for (let monday = oldest; monday <= now; monday += 7 * DAY_MS) {
     let guests = 0;
     let ownChat = 0;
-    for (const [phone, day] of firstTag) {
-      const userId = await accountOf(phone);
+    for (const [phone, day] of tags.get(monday) ?? []) {
+      if (!accounts.has(phone)) accounts.set(phone, await linkedUser(ctx, phone));
+      const userId = accounts.get(phone) ?? null;
       if (userId !== null && staff.has(userId)) continue;
       guests += 1;
       if (userId !== null && (await textedTex(ctx, userId, day, day + (OWN_CHAT_DAYS + 1) * DAY_MS))) ownChat += 1;
@@ -91,6 +74,31 @@ export async function guestOwnChatWeeks(ctx: QueryCtx, now: number): Promise<{ w
     weeks.push({ week: dayKey(monday), guests: hidden(guests), ownChat: hidden(ownChat), final: now >= monday + (7 + OWN_CHAT_DAYS) * DAY_MS });
   }
   return { weeks, cut };
+}
+
+/** By week (its Monday), each guest's number and the first day they tagged Tex that week, in any chat. */
+async function firstTags(ctx: QueryCtx, oldest: number): Promise<{ tags: Map<number, Map<string, number>>; cut: boolean }> {
+  const tags = new Map<number, Map<string, number>>();
+  const chats = await ctx.db.query("textGroups").take(MAX_CHATS + 1);
+  let cut = chats.length > MAX_CHATS;
+  for (const chat of chats.slice(0, MAX_CHATS)) {
+    // A chat not seen since has no usage since; the simulator's chats are test-only.
+    if (chat.lastSeenAt < oldest || chat.staging === true) continue;
+    const rows = await ctx.db
+      .query("textGroupUsage")
+      .withIndex("by_group_day_who", (q) => q.eq("groupId", chat._id).gte("day", dayKey(oldest)))
+      .take(MAX_ROWS_PER_CHAT + 1);
+    if (rows.length > MAX_ROWS_PER_CHAT) cut = true;
+    for (const row of rows.slice(0, MAX_ROWS_PER_CHAT)) {
+      const phone = row.who.startsWith(GUEST) ? row.who.slice(GUEST.length) : "";
+      if (phone === "" || isFictionalPhone(phone)) continue;
+      const day = Date.parse(`${row.day}T00:00:00Z`);
+      const week = tags.get(mondayOf(day)) ?? new Map<string, number>();
+      week.set(phone, Math.min(day, week.get(phone) ?? day));
+      tags.set(mondayOf(day), week);
+    }
+  }
+  return { tags, cut };
 }
 
 /** Whether the person texted Tex 1:1 in `[from, to)`: a turn in their own personal workspace. */

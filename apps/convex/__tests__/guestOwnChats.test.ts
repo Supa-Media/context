@@ -15,7 +15,9 @@ import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type Te
  * 2. The window one day longer: "the last day to text is the 7th after the first tag" fails.
  * 3. `isOwnText` taking any kind: "a group turn is not a text of their own" fails.
  * 4. No staff check, or no fictional-number check: "staff and fictional numbers are left out" fails.
- * 5. The route answering without being asked: "the export carries the count only when asked" fails.
+ * 5. A later tag taking the first one's place: "the 7 days run from the first tag ..." fails.
+ * 6. The simulator's chats kept: "a simulator's chat is left out ..." fails.
+ * 7. `exportRows` counting without being asked: "the export carries the count only when asked" fails.
  */
 
 const DAY = 86_400_000;
@@ -25,7 +27,7 @@ const NOW = MONDAY + 22 * DAY + 3_600_000;
 const phoneOf = (n: number) => `+1212555${String(2000 + n)}`;
 
 const newChat = (t: TestConvex, key: string): Promise<Id<"textGroups">> =>
-  t.run(async (ctx) => await ctx.db.insert("textGroups", { groupKey: key, lastSeenAt: MONDAY } as never));
+  t.run(async (ctx) => await ctx.db.insert("textGroups", { groupKey: key, lastSeenAt: Date.now() + 365 * DAY } as never));
 
 const tags = (t: TestConvex, chat: Id<"textGroups">, phones: string[], day: number) =>
   t.run(async (ctx) => {
@@ -47,7 +49,7 @@ async function starts(t: TestConvex, n: number, at: number, kind: "one" | "group
   return userId;
 }
 
-const weeksAt = async (t: TestConvex, at = NOW) => (await t.query(internal.functions.usagePeople.guestChatWeeks, { at })).weeks;
+const weeksAt = async (t: TestConvex, at = NOW) => (await t.query(internal.functions.usagePeople.exportRows, { since: at, guestChats: true, at })).guestChats!;
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
 
 describe("group-chat guests who start their own chat", () => {
@@ -91,6 +93,18 @@ describe("group-chat guests who start their own chat", () => {
     expect((await weeksAt(t))[0]!.ownChat).toBe(5);
   });
 
+  test("the 7 days run from the first tag of the week, whichever chat it was in", async () => {
+    const t = setupTest();
+    const phones = range(0, 6).map(phoneOf);
+    // Chats are read in the order they were made: the earlier tag is in the first, then in the second.
+    for (const [first, second] of [[0, 5], [5, 0]] as const) {
+      await tags(t, await newChat(t, `chat-${first}`), phones, first);
+      await tags(t, await newChat(t, `chat-${first}-too`), phones, second);
+    }
+    for (const n of range(0, 6)) await starts(t, n, 10);
+    expect((await weeksAt(t))[0]).toMatchObject({ guests: 6, ownChat: null });
+  });
+
   test("a week is final only once its Sunday's guests have had 7 days", async () => {
     const t = setupTest();
     expect((await weeksAt(t, MONDAY + 14 * DAY - 1)).find((row) => row.week === "2026-11-30")!.final).toBe(false);
@@ -122,6 +136,17 @@ describe("group-chat guests who start their own chat", () => {
     expect((await weeksAt(t))[0]!.guests).toBe(5);
     await tags(t, chat, [phoneOf(6)], 0);
     expect((await weeksAt(t))[0]!.guests).toBe(6);
+  });
+
+  test("a simulator's chat is left out, and so is a chat not seen in those weeks", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 6).map(phoneOf), 0);
+    expect((await weeksAt(t))[0]!.guests).toBe(6);
+    await t.run(async (ctx) => await ctx.db.patch(chat, { staging: true }));
+    expect((await weeksAt(t))[0]!.guests).toBeNull();
+    await t.run(async (ctx) => await ctx.db.patch(chat, { staging: undefined, lastSeenAt: MONDAY - DAY }));
+    expect((await weeksAt(t))[0]!.guests).toBeNull();
   });
 
   test("the export carries the count only when asked, and never a number, an account or a chat", async () => {

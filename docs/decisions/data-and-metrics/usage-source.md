@@ -146,7 +146,9 @@ chat brings people to Tex.*
 - **Counted in the control plane, where the numbers stay** (`apps/convex/functions/lib/guestOwnChats.ts`). A guest is
   known only by the phone number in `textGroupUsage`; the count joins it to the account that number is linked to and
   that account's 1:1 turn marks. The answer is a week and two counts: no number, hash, account id, chat or name, not even
-  the MAC other sheets carry. Nothing new is stored but an index.
+  the MAC other sheets carry. Nothing is stored for it, not even an index, since Convex keeps sign-in only
+  ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)): the export reads the usage of the chats seen in
+  those weeks. When `textGroupUsage` leaves Convex, this count leaves with it.
 - **Never a small count** (the CTO, 2026-12-24): under 5, zero included, the control plane answers null and the sheet
   reads `<5`, so the small number itself never leaves.
 - **This week and the three before, each run**: a 1:1 turn's mark is kept 30 days. Older weeks keep their last row.

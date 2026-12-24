@@ -12,7 +12,6 @@ import type { ActionCtx } from "../../../_generated/server";
 import { json } from "../gatewayAuth";
 import { usageTimings, type UsageTimings } from "../usagePeopleTimings";
 import { MAX_EXPORT_DAYS, type UsageExport } from "../../usagePeople";
-import type { GuestWeek } from "../guestOwnChats";
 import { VITALS_RETENTION_DAYS, type VitalsExport } from "../../appVitals";
 
 const DAY_MS = 86_400_000;
@@ -26,10 +25,8 @@ export async function gatewayUsageExportHandler(ctx: ActionCtx, body: Record<str
   // Calls are read back 14 days at most: the sheet keeps no more, and a busy fortnight stays under its rows.
   const callsSince = Math.max(since, now - 14 * DAY_MS);
   const vitalsSince = Math.max(since, now - VITALS_RETENTION_DAYS * DAY_MS);
-  // The guests' count only when the run asks: it asks once its sheet is there, which is its off switch.
-  const guestChats = body.guestChats === true ? ctx.runQuery(internal.functions.usagePeople.guestChatWeeks, {}) : null;
-  const [rows, vitals, timings, guests]: [UsageExport, VitalsExport, UsageTimings, { weeks: GuestWeek[]; cut: boolean } | null] = await Promise.all([
-    ctx.runQuery(internal.functions.usagePeople.exportRows, { since, bugsSince, ...(toolsSince === undefined ? {} : { toolsSince }) }),
+  const [rows, vitals, timings]: [UsageExport, VitalsExport, UsageTimings] = await Promise.all([
+    ctx.runQuery(internal.functions.usagePeople.exportRows, { since, bugsSince, ...(toolsSince === undefined ? {} : { toolsSince }), ...(body.guestChats === true ? { guestChats: true } : {}) }),
     ctx.runQuery(internal.functions.appVitals.exportRows, { since: vitalsSince }),
     usageTimings(
       {
@@ -39,7 +36,6 @@ export async function gatewayUsageExportHandler(ctx: ActionCtx, body: Record<str
       },
       callsSince,
     ),
-    guestChats,
   ]);
-  return json({ ...rows, ...(guests === null ? {} : { guestChats: guests.weeks }), cut: rows.cut || vitals.cut || guests?.cut === true, vitals: vitals.vitals, calls: timings.calls.filter((call) => call.at >= callsSince), connectors: timings.connectors.filter((c) => c.at >= callsSince), replies: timings.replies, timingsError: timings.error });
+  return json({ ...rows, cut: rows.cut || vitals.cut, vitals: vitals.vitals, calls: timings.calls.filter((call) => call.at >= callsSince), connectors: timings.connectors.filter((c) => c.at >= callsSince), replies: timings.replies, timingsError: timings.error });
 }

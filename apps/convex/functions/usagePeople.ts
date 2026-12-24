@@ -132,6 +132,11 @@ export interface UsageExport {
    */
   toolCalls?: ToolCallRow[];
   /**
+   * Group-chat guests who start their own chat, by week (`lib/guestOwnChats.ts`): a week and two counts, a small one
+   * null, nobody's number or id. Only when the run asked with `guestChats`.
+   */
+  guestChats?: GuestWeek[];
+  /**
    * Every staff, test and synthetic account's id (`lib/staffAccounts.ts`; Sayo through Billy, 2026-12-08, SUPA-188).
    * Their rows stay: the run MACs these and marks every `activity.csv` row of theirs `staff`, so Active humans
    * (non-staff) can leave them out.
@@ -154,7 +159,7 @@ export const MAX_TOOLS_DAYS = 8;
 
 /** Everything since `since` (ms), each list oldest first. */
 export const exportRows = internalQuery({
-  args: { since: v.number(), bugsSince: v.optional(v.number()), toolsSince: v.optional(v.number()), at: v.optional(v.number()) },
+  args: { since: v.number(), bugsSince: v.optional(v.number()), toolsSince: v.optional(v.number()), guestChats: v.optional(v.boolean()), at: v.optional(v.number()) },
   handler: async (ctx, args): Promise<UsageExport> => {
     const now = args.at ?? Date.now();
     const since = Math.max(args.since, now - MAX_EXPORT_DAYS * DAY_MS);
@@ -255,14 +260,12 @@ export const exportRows = internalQuery({
     return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
   },
 });
+    // Group-chat guests who start their own chat: worked out only when the run asks (its sheet is there).
+    const guests = args.guestChats === true ? await guestOwnChatWeeks(ctx, now, staff) : null;
+    if (guests?.cut === true) cut = true;
 
-/**
- * Group-chat guests who start their own chat, by week (`lib/guestOwnChats.ts`): counts only, small ones hidden. A
- * query of its own, asked only when the run's sheet is there, so it never adds to what `exportRows` reads.
- */
-export const guestChatWeeks = internalQuery({
-  args: { at: v.optional(v.number()) },
-  handler: async (ctx, args): Promise<{ weeks: GuestWeek[]; cut: boolean }> => await guestOwnChatWeeks(ctx, args.at ?? Date.now()),
+    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks }), cut };
+  },
 });
 
 /** Tex onboarding's events and rungs, less every test user's. */
