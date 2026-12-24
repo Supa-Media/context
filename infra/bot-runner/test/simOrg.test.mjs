@@ -25,10 +25,10 @@ const quickDay = ({ mail, builds }, { minutes = 3, hours = 1 } = {}) => ({
   answers: mail.map(({ to }) => ({ to, waitMs: minutes * 60_000, answered: true })), builds: builds.map(({ scope }) => ({ scope, hours, finished: true })),
   pulls: 80, pullsMerged: 80, runs: 100, runsKilled: 0, tokenUsd: 100, boxUsd: 10, boxHours: 40, errors: [],
 });
+const code = await loadCode(fileURLToPath(new URL("../../../", import.meta.url)));
 const measuredBy = (options) => measure(sampled(2).map((day) => quickDay(workloadOf(monthOf({ seed: 1 }), positions, day), options)));
 
 test("a day's asks and builds from the policy simulator are played by the real runner, and replay exactly", async () => {
-  const code = await loadCode(fileURLToPath(new URL("../../../", import.meta.url)));
   const month = monthOf({ seed: 2 });
   const workload = workloadOf(month, positions, WARM_DAYS);
   const from = START + WARM_DAYS * 24 * HOUR;
@@ -47,6 +47,14 @@ test("a day's asks and builds from the policy simulator are played by the real r
   assert.ok(day.tokenUsd > 0 && day.boxUsd > 0);
   assert.deepEqual(await playWorkday(code, { ...slice, trouble: false }), day);
   assert.deepEqual(calls, []);
+});
+
+test("the joined run's days cost less with coordinators on, so the card reaches its runner too", async () => {
+  const workload = workloadOf(monthOf({ seed: 1 }), positions, WARM_DAYS + 1);
+  const slice = { ...workload, others: [], messages: workload.messages.slice(0, 6), builds: workload.builds.slice(0, 3), mail: workload.mail.slice(0, 12), trouble: false };
+  const [off, on] = [await playWorkday(code, slice), await playWorkday(code, { ...slice, cardFields: { coordinator: "on" } })];
+  assert.deepEqual(on.errors, []);
+  assert.ok(on.tokenUsd < 0.75 * off.tokenUsd, `$${on.tokenUsd} with them on, $${off.tokenUsd} with them off`);
 });
 
 test("the times the runner showed replace the policy simulator's guesses, and slower bots make projects take longer", () => {

@@ -4,7 +4,7 @@
  * `loadCode` imports the runner and gateway from a checkout, so the same day can be played against two versions.
  * A `Host` is what Cloudflare gives one bot: storage and an alarm that outlive a restart, and a container.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { register } from "node:module";
 import { join } from "node:path";
@@ -29,11 +29,12 @@ export async function loadCode(root) {
     ["index.js", "scripts.js", "harnesses.js", "ledger.js", "work.mjs", "helperPool.mjs", "humanReply.mjs", "streamUsage.js", "transcript.js"].map((file) => from(`${runner}/${file}`)),
   );
   // Files an older or newer checkout may not have.
-  const [plan, signals, coordinator, coordinatorTools, threadMessages, helperMessages] = await Promise.all(["humanReplyPlan.mjs", "signals.js", "coordinator.mjs", "coordinatorTools.mjs", "threadMessages.mjs", "helperMessages.mjs"].map((file) => (has(`${runner}/${file}`) ? from(`${runner}/${file}`) : null)));
+  const [plan, signals, coordinator, coordinatorTools, threadMessages, helperMessages, threadRecords] = await Promise.all(["humanReplyPlan.mjs", "signals.js", "coordinator.mjs", "coordinatorTools.mjs", "threadMessages.mjs", "helperMessages.mjs", "threadRecords.mjs"].map((file) => (has(`${runner}/${file}`) ? from(`${runner}/${file}`) : null)));
   const [deliver, gate, workList, mailUrgency, botWake, hookClearance, mail, privacy, engine, folders] = await Promise.all([
     "botRunner/deliver.js", "botRunner/gate.js", "orient/workList.js", "workspaceStore/mailUrgency.js", "workspaceStore/botWake.js",
     "workspaceStore/hookClearance.js", "tools/notes/mail.js", "store/privacyAuthority.js", "privacy/engine.js",
   ].map((file) => from(`${gateway}/${file}`)).concat(from("packages/shared/src/botFolders.cjs")));
+  const workWake = has(`${gateway}/workspaceStore/workWake.js`) ? await from(`${gateway}/workspaceStore/workWake.js`) : null;
   const botRunner = await from("packages/shared/src/botRunner.cjs");
   const [{ withServedTree }, { createMemoryStore }] = await Promise.all([from("apps/mcp/test/servedTree.mjs"), from("apps/mcp/test/gmailSync/fixtures.mjs")]);
   const commands = new Map([
@@ -46,10 +47,10 @@ export async function loadCode(root) {
   // Until the helper pool writes `threads.json` itself, the box writes it for the bots whose card asks for threads.
   const poolWritesThreads = readFileSync(join(root, runner, "helperPool.mjs"), "utf8").includes("threads.json");
   return {
-    poolWritesThreads, coordinator, coordinatorTools, threadMessages, helperMessages,
+    poolWritesThreads, coordinator, coordinatorTools, threadMessages, helperMessages, threadRecords,
     worker, harnesses, ledger, work, helperPool, humanReply, plan, commands, streamUsage: stream.streamUsage,
     boxes: botRunner.default.BOXES,
-    gateway: { deliver, gate, workList, mailUrgency, botWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
+    gateway: { deliver, gate, workList, mailUrgency, botWake, workWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
   };
 }
 
@@ -68,10 +69,14 @@ class Host {
     this.data = new Map();
     /** The bot's home folder: part of the kept workspace, so it outlives a run and its box. */
     this.home = mkdtempSync(join(tmpdir(), "runner-sim-home-"));
+    /** What the box runs, which a deploy changes: a workspace kept on another one is thrown away. */
+    this.image = "simulated@sha256:0";
     this.alarm = null;
     this.box = null;
     this.runs = 0;
     this.limitedUntil = 0;
+    /** How many more main sessions read their list and end with all of it left. */
+    this.leaves = 0;
     this.brokenStarts = 0;
     this.#wake();
   }
@@ -147,7 +152,7 @@ class Host {
     const host = this;
     return {
       get running() { return host.box !== null; },
-      images: { base: "simulated@sha256:0" },
+      get images() { return { base: host.image }; },
       start({ instance } = {}) {
         if (host.brokenStarts > 0) {
           host.brokenStarts -= 1;
@@ -271,10 +276,10 @@ export class World {
   async runnerDoor(url, init) {
     await this.clock.sleep(200);
     const answer = await this.code.worker.default.fetch(new Request(url, init), {
-      BOT_RUNNER_DO: { idFromName: (name) => name, get: (name) => ({ deliver: (ask) => {
+      BOT_RUNNER_DO: { idFromName: (name) => name, get: (name) => {
         const host = this.host(name.slice(WORKSPACE.length + 1));
-        return runIn(host.scope, () => host.object.deliver(ask));
-      } }) },
+        return { deliver: (ask) => runIn(host.scope, () => host.object.deliver(ask)), status: () => runIn(host.scope, () => host.object.status()) };
+      } },
     }, { waitUntil() {} });
     return answer;
   }
@@ -320,6 +325,14 @@ export class World {
       slow: () => { this.slowUntil = until; },
       outage: () => { this.outageUntil = until; },
       restart: () => host.restart(),
+      deploy: () => {
+        // A new image: the box goes, and the home that came with the old one.
+        host.image = `simulated@sha256:${this.minute()}`;
+        host.crash();
+        rmSync(host.home, { recursive: true, force: true });
+        mkdirSync(host.home);
+        host.restart();
+      },
       rename: () => { host.cardPath = `bots/${host.bot.owner.slice(1)}/${host.bot.mail}-renamed/about.md`; },
       "no-start": () => { host.brokenStarts = 2; },
       hang: () => { fault.ready = true; },

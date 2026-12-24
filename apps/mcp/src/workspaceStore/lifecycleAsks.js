@@ -255,6 +255,8 @@ export function waitsOn(step, { ownerOnlyWhenBlocked = false } = {}) {
  * front note, or `<name>.lifecycle.csv` beside a one-note project. A folder's shared `projects/lifecycle.csv` is a
  * template, never a project's, as are sheets under `archive/` or a `_` folder.
  */
+const isLifecycleSheetPath = (path) => path.endsWith(`/${LIFECYCLE_FILE}`) || path.endsWith(`.${LIFECYCLE_FILE}`);
+
 export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
   if (typeof path !== "string" || path.toLowerCase().startsWith("archive/")) return null;
   const slash = path.lastIndexOf("/");
@@ -388,13 +390,24 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
    */
   function saved({ path, text } = {}) {
     if (!enabled()) return { watched: false, off: true };
-    const project = projectOfLifecycle(typeof path === "string" ? path : "", roots());
-    if (project === null || typeof text !== "string") return { watched: false };
+    let project = projectOfLifecycle(typeof path === "string" ? path : "", roots());
+    if (typeof text !== "string") return { watched: false };
+    // A sheet already held that now sits where no project owns it (its project moved to `archive/`): its rows go, as a
+    // parked project's do.
+    let retired = false;
+    if (project === null && typeof path === "string" && isLifecycleSheetPath(path)) {
+      const gone = rows.byPath?.(path)?.noteId;
+      if (typeof gone === "string" && all(sql.exec("SELECT 1 FROM ws_lifecycle_files WHERE note_id = ?", gone)).length > 0) {
+        project = { project: "", path };
+        retired = true;
+      }
+    }
+    if (project === null) return { watched: false };
     const row = rows.byPath?.(project.path) ?? null;
     const noteId = typeof row?.noteId === "string" && row.noteId !== "" ? row.noteId : null;
     if (noteId === null) return { watched: false };
     const at = now();
-    const projectParked = lifecycleProjectParked(facts, path);
+    const projectParked = retired || lifecycleProjectParked(facts, path);
     const steps = projectParked ? [] : lifecycleSteps(text);
     const wanted = new Map();
     const unknown = [];
@@ -522,7 +535,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       project.path,
       typeof row?.etag === "string" ? row.etag : null,
       at,
-      projectParked ? "project-parked" : modeNow(),
+      retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
     return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
@@ -582,7 +595,11 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       let waiting = 0;
       for (const file of files) {
         const held = typeof file.note_id === "string" ? seen.get(file.note_id) : undefined;
-        if (typeof file.note_id !== "string" || projectOfLifecycle(file.path, projectRoots) === null) continue;
+        if (typeof file.note_id !== "string") continue;
+        if (projectOfLifecycle(file.path, projectRoots) === null) {
+          if (held !== undefined && held.mode !== "project-archived") saved({ path: file.path, text: "" });
+          continue;
+        }
         if (pauseIfParked(file.path, held)) continue;
         if (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode) continue;
         waiting += 1;

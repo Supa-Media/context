@@ -8,6 +8,8 @@ test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
+test/workWake.test.mjs
+test/finishedAsks.test.mjs
 test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
@@ -357,6 +359,7 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
+test/errorCapture.test.mjs
 test/dueTimes.test.mjs
 test/rowVersions.test.mjs
 test/treeFilesCache.test.mjs
@@ -470,6 +473,7 @@ test/areaRoutines.test.mjs
 test/positionRoutines.test.mjs
 test/botFolders.test.mjs
 test/botPresence.test.mjs
+test/botStates.test.mjs
 test/botsRoot.test.mjs
 test/movedFolderWrite.test.mjs
 test/areaRoutinesRoute.test.mjs
@@ -591,6 +595,7 @@ test/texContractDownloads.test.mjs
 test/peopleVsAgents.test.mjs
 test/mailBoard.test.mjs
 test/mailBoardPost.test.mjs
+test/mailBotReads.test.mjs
 test/projectStalls.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
@@ -669,6 +674,7 @@ test/decisionDelegation.test.mjs
 test/authorityBinding.test.mjs
 test/organizationFiles.test.mjs
 test/orgChartFromNotes.test.mjs
+test/positionActorLinks.test.mjs
 test/positionPaths.test.mjs
 test/organizationPermission.test.mjs
 test/orgCoreAcceptance.test.mjs
@@ -717,6 +723,8 @@ test/mailRowsReads.test.mjs
 test/mailRowsReach.test.mjs
 test/mailRowsLive.test.mjs
 test/mailRowsSeen.test.mjs
+test/mailRowsPins.test.mjs
+test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
 test/closeAsks.test.mjs

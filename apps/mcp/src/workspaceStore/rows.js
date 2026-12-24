@@ -9,6 +9,7 @@
  * cannot bring the row back.
  */
 
+import { forgetCardsLeft } from "./actorLinks.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
@@ -433,6 +434,8 @@ export function workspaceRows(sql) {
       // that leaves it out drops it as usual.
       for (const [id, before] of held) if (!copied.has(id)) keep(before);
       sql.exec("DELETE FROM ws_stage");
+      // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
+      forgetCardsLeft(sql);
       return { staged: page.length, swapped: true, rows: staged.length };
     },
     /** Live rows counted, and a SHA-256 over them in id order, so a copy can be compared without pulling every row. */

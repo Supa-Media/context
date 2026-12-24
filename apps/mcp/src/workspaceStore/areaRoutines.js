@@ -37,6 +37,7 @@ import { botDirectory } from "./botDirectory.js";
 import { cutOverOf } from "./cutOver.js";
 import { texSitsFor } from "./texAssistant.js";
 import { botHandover } from "./botHandover.js";
+import { seatActorAt } from "./orgChart.js";
 import { POSITIONS_ROOT, isPositionFolder, positionHolderBot, positionRoutineOf } from "./positionRoutines.js";
 
 const { cardMailName } = botFolders;
@@ -174,7 +175,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     if (!about || about.sealed) return null;
     // A position's routine goes to whoever holds the seat now; a seat has no share of a week to spend.
     if (isPositionFolder(area)) {
-      const holder = positionHolderBot(about.props);
+      const holder = positionHolderBot(about.props, () => seatActorAt(sql, `${area}/about.md`));
       if (holder === null) return null;
       const name = bots.mailOf(holder) ?? mailJoinName(holder);
       return { bot: holder, name, cap: null, used: usedIn(name, area, weekOf(at, DEFAULT_ROUTINE_ZONE)) };

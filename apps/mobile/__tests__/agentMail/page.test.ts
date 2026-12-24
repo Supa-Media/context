@@ -77,7 +77,7 @@ describe("on a desktop", () => {
     expect(text.indexOf("Which timber")).toBeLessThan(text.indexOf("Who opens the regatta?"));
     expect(text).toContain("Was due at noon");
     expect(text).toContain("Waiting on your directs");
-    expect(find("agent-mail-rows")!.textContent).toMatch(/Your directs.*Marlow.*Other chats.*Bram/);
+    expect(find("agent-mail-rows")!.textContent).toMatch(/Your people.*Marlow.*Other chats.*Bram/);
   });
   test("a chat opens on its threads; a thread opens beside them, and pressing it again, X or Escape hides it", async () => {
     await show(1400);

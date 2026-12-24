@@ -24,6 +24,7 @@ async function world(notes) {
   };
   const env = {
     CONTEXT_ORG_CORE: "on",
+    CONTEXT_POSITION_ACTOR_LINKS: "on",
     GATEWAY_SECRET: "fixture-only-secret-not-for-deployment",
     WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: (request) => object.fetch(request) }) },
   };
@@ -97,4 +98,15 @@ test("a position note whose text changed is read again even when its row's versi
   const row = w.sql.exec("SELECT storage_key FROM ws_rows WHERE path = 'organization/positions/cto/about.md'").toArray()[0];
   await w.raw.objects.put(row.storage_key, cto("new-bot"));
   assert.equal(orgChart(w.sql).seats.find((s) => s.id === "pos-3").actor, "new-bot");
+});
+
+test("linked bot actors follow card edits and fail closed when mail names collide", async () => {
+  const bot = "bots/ada/forge/about.md";
+  const w = await world({ ...NOTES, "organization/positions/cto/about.md": cto('"[[bots/ada/forge/about]]"'), [bot]: "---\nbot: Forge\nmail_name: forge\n---\n" });
+  const actor = () => orgChart(w.sql).seats.find((s) => s.id === "pos-3").actor;
+  assert.equal(actor(), "forge");
+  await w.save(bot, "---\nbot: Forge\nmail_name: renamed\n---\n");
+  assert.equal(actor(), "renamed", "card text version invalidates the cached chart");
+  await w.save("bots/other/other/about.md", "---\nbot: Other\nmail_name: renamed\n---\n");
+  assert.equal(actor(), null, "a duplicate mail name cannot hold the seat");
 });

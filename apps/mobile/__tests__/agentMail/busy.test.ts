@@ -85,8 +85,8 @@ describe("the page", () => {
     host.remove();
   });
 
-  test("Your directs holds the three one-to-one chats and nothing else", () => {
-    const [, directs, others] = /Your directs(.*)Other chats(.*)/.exec(text("agent-mail-rows"))!;
+  test("Your people holds the three one-to-one chats and nothing else", () => {
+    const [, directs, others] = /Your people(.*)Other chats(.*)/.exec(text("agent-mail-rows"))!;
     expect(directs).toBe("Tide KeeperTide lead1Log KeeperLogbook lead1BuoyYour assistant");
     expect(others).toContain("Tide gauge");
     expect(others).not.toContain("Ledger and Tide Keeper");

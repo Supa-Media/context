@@ -31,10 +31,13 @@ import {
   imageSelection,
   type ImageRow,
 } from "../imageBlock";
+import { hiddenEmbeds, inlineImageDecorations, inlineImages } from "../imageBlock/inline";
 import { CalloutArrowWidget, CalloutBadgeWidget, CalloutTitleWidget, callouts, plainQuotes } from "./callouts";
 import { CastWidget, castFences } from "./castBlock";
 import { JoinWidget, joinFences } from "./joinBlock";
 import { quietHeadings, revealSelection } from "./engagement";
+import { PIPE_DIALECT } from "./gridDialect";
+import { drawnForTyping } from "./typingSoon";
 import { markSelection, symbolsHidden } from "./symbols";
 import { footnoteAt } from "./footnotes";
 import { frontmatterBlock, frontmatterHidden, frontmatterLine, frontmatterRange } from "./frontmatter";
@@ -310,6 +313,11 @@ export function decorationsFor(state: EditorState): DecorationSet {
     joins.some((join) => pos >= join.from && pos < join.to) ||
     insideGrid(pos);
 
+  // Pictures on a line that also has words: drawn under them, the embed's own text put away (`imageBlock/inline.ts`).
+  const inline = inlineImages(state, frontEnd).filter(({ row }) => !insidePreview(row.from));
+  const embedsAway = hiddenEmbeds(state, inline);
+  const insideEmbed = (pos: number): boolean => embedsAway.some((embed) => pos >= embed.from && pos < embed.to);
+
   /*
     THE MARKERS THIS PASS IS ACTUALLY REPLACING, and why the rest of the file
     has to keep out of them.
@@ -399,7 +407,10 @@ export function decorationsFor(state: EditorState): DecorationSet {
   })
     .filter(
       (range) =>
-        !insidePreview(range.from) && !insideMarker(range.from) && !insideEngagedHead(range.from),
+        !insidePreview(range.from) &&
+        !insideMarker(range.from) &&
+        !insideEmbed(range.from) &&
+        !insideEngagedHead(range.from),
     )
     .map((range) => hideMark.range(range.from, range.to));
 
@@ -490,21 +501,24 @@ export function decorationsFor(state: EditorState): DecorationSet {
     );
   }
 
+  hides.push(...inlineImageDecorations(state, inline, embedsAway));
+
   /*
     And the tables, by the same rule about the passes above keeping out of the
     range a block widget swallows. `tableGrids` has already refused anything
     that does not occupy whole lines.
   */
+  const forTyping = drawnForTyping(state);
   for (const grid of grids) {
     hides.push(
       Decoration.replace({
-        widget: new TableGridWidget(grid, !state.readOnly),
+        widget: new TableGridWidget(grid, !state.readOnly, PIPE_DIALECT, forTyping),
         block: true,
       }).range(grid.from, grid.to),
     );
     // A long one gets the "move it to a CSV" tip under it, in the editor only — see `wantsTableTip`.
     const tipKey = tableTipKey(grid.source);
-    if (wantsTableTip(grid.rows.length, !state.readOnly, tipKey)) {
+    if (wantsTableTip(grid.rows.length, forTyping, tipKey)) {
       hides.push(Decoration.widget({ widget: new TableTipWidget(grid.rows.length, tipKey), block: true, side: 1 }).range(grid.to));
     }
   }
@@ -522,8 +536,8 @@ export function decorationsFor(state: EditorState): DecorationSet {
     without losing a cell, gets the drawing it always had.
   */
   for (const block of csvBlocks) {
-    const grid = state.readOnly ? null : CSV_DIALECT.gridAt(state, block.from);
-    const widget = grid === null ? new CsvFenceWidget(block) : new TableGridWidget(grid, true, CSV_DIALECT);
+    const grid = forTyping ? CSV_DIALECT.gridAt(state, block.from) : null;
+    const widget = grid === null ? new CsvFenceWidget(block) : new TableGridWidget(grid, !state.readOnly, CSV_DIALECT, forTyping);
     hides.push(Decoration.replace({ widget, block: true }).range(block.from, block.to));
   }
   // A csv block showing its Markdown keeps its caption under it, with the way back to the table.

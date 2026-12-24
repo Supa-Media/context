@@ -463,11 +463,12 @@ test("a chat whose mail has all been archived keeps its row, and is not taken fo
   agrees(space);
 });
 
-test("turned off, nothing of the mail stays, and what people have seen does", async () => {
+test("turned off, nothing of the mail stays, and what people have seen and pinned and bots have read does", async () => {
   const space = workspace();
   await space.make("n1", DIRECT, note([ASK, REPLY]));
   space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES ('u', '', 5)");
+  space.sql.exec("INSERT INTO ws_mail_pins (who, chat, place) VALUES ('u', 'pos-1--pos-2', 1)");
   space.turn(false);
-  assert.deepEqual(space.all("SELECT name FROM sqlite_master WHERE name LIKE 'ws_mail%' AND type = 'table'").map((row) => row.name), ["ws_mail_seen"]);
-  assert.equal(space.all("SELECT * FROM ws_mail_seen").length, 1);
+  assert.deepEqual(space.all("SELECT name FROM sqlite_master WHERE name LIKE 'ws_mail%' AND type = 'table' ORDER BY name").map((row) => row.name), ["ws_mail_bot_reads", "ws_mail_pins", "ws_mail_seen"]);
+  for (const kept of ["ws_mail_seen", "ws_mail_pins"]) assert.equal(space.all(`SELECT * FROM ${kept}`).length, 1);
 });

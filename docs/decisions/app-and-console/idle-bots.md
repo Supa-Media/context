@@ -1,0 +1,45 @@
+# An idle bot with work it can move is started again (2026-12-24)
+
+SUPA-325. Seyi asked why the bots were idle on 2026-12-24 at 1:21 AM ET. A managed bot's run starts only when something
+new reaches it, so one that ended with work left slept on it: two builders were off for up to an hour with 9 and 10 open
+asks, and most of the threads waiting on them were about projects already finished. Asked "Wake idle bots every 15
+minutes while they have work they can move?", Seyi said "Yes, build it".
+
+- **It runs in the workspace's own object, on its alarm** (`apps/mcp/src/workspaceStore/workWake.js`). The object
+  already holds every work list, so a look costs one question to the runner and one read, and no run, box or model. The
+  runner's daily sweep is unchanged.
+- **The runner is asked first.** A bot that is running, waiting, paused, signed out or at today's limit is left alone and
+  its work is not read. The runner drops the wake if the bot got busy in between, so it never adds a second run.
+- **Only work the bot can move counts:** a row to act on, or its own approval. A row waiting on someone else, one it said
+  it is on in the last 2 hours, and a notice do not.
+- **So does a row that has waited 30 minutes**, for the bot to unblock: one try, then the rest below. Seyi, 2026-12-24,
+  1:38 AM ET: "lets be sure to tell them why they were woken up, and prompt them how to unblock things".
+- **The run is told why it was woken and what to do about each kind of row.** The object sorts the open rows by what they
+  wait on (`workspaceStore/wakePlan.js`): the bot itself, a decision, the person it assists, another bot or a review,
+  code, a date or a real case, or only the closing. The runner writes the prompt from the kinds that are there
+  (`infra/bot-runner/src/wakePrompt.js`), so advice for a kind is said only when there is a row of it.
+- **It reads the mail before the project note.** That night some projects noted as waiting on a person had their answer
+  already, and others had never been asked. An ask an assistant holds waits on the assistant, not on the person.
+- **It points at the organization's own policies and grants nothing:** a hold, a failed check and a named person's
+  approval stand.
+- **The plan holds ids, paths, names and times,** never a subject or a line of mail, and the runner refuses any other
+  shape. The simulator found the runner refusing the plan before it was taught it: the wake then counts as not taken.
+- **Mail about finished projects wakes nobody** (`asks/finishedWork.js`): every project the topic names is finished, and
+  the ask is older than the project's last save. A person's line, an approval, an ask opened again and an ask made since
+  the project ended still count.
+- **That mail closes itself.** On a bot's check-in, the threads that wait on it and the ones it asked close behind the
+  answer when their projects are finished (`asks/finishedAsks.js`), 10 at a time, with a line that names the project. The
+  asker's bot is not woken, as nothing is left to do, and an ask opened again stays open. It goes through the one close
+  act, so a reader who may not write closes nothing, and `CONTEXT_ASK_RULES=off` stops it.
+  `apps/mcp/test/finishedAsks.test.mjs` fails if it is reversed.
+- **Two tries at the same rows, then a rest** of 6 hours or until a row is new or changes. A bot whose runs failed gets
+  one, because the runner already retried it. This is what keeps a bot with work it can't move from running all day.
+- **Bots take turns,** one a minute at most, each every 15 minutes.
+
+In the simulator (`pnpm sim`), a bot whose sessions end with 3 pieces of work left never finished them before and now
+finishes all 3 at minute 68 (`left-work`). A bot that leaves the same work every time runs 12 times in 8 hours, where it
+ran 4 times and stopped (`stuck-work`); without the rest it would be tried at every look. Over 20 random days the cost
+per finished task did not change ($1.53, made-up token counts).
+
+Off switch: `CONTEXT_WORK_WAKE=off` on the gateway. Each look logs `work_wake` with why. Reversing it:
+`apps/mcp/test/workWake.test.mjs`, `infra/bot-runner/test/wakePrompt.test.mjs` and `sim.test.mjs` fail.
