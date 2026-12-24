@@ -1,7 +1,8 @@
 /**
- * Signed Sentry webhook -> one short Markdown note in Context.
+ * Signed Sentry webhook, or signed PostHog error alert -> one short Markdown
+ * note in Context.
  *
- * This adapter holds a Context grant for a dedicated test identity. The Sentry
+ * This adapter holds a Context grant for a dedicated test identity. The
  * signature authorizes one fixed transformation; neither the request body nor
  * its URL can choose a context or folder. Raw events and stack traces are never
  * stored here.
@@ -11,6 +12,8 @@ export const MAX_BODY_BYTES = 256_000;
 const ISSUE_ID_PATTERN = /^\d{1,32}$/;
 const EVENT_ID_PATTERN = /^[a-f0-9]{32}$/i;
 const ENVIRONMENTS = new Set(["development", "preview", "staging", "production"]);
+const POSTHOG_ISSUE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const POSTHOG_ALERTS = new Set(["$error_tracking_issue_created", "$error_tracking_issue_reopened"]);
 const LEVELS = new Set(["debug", "info", "warning", "error", "fatal"]);
 
 export default {
@@ -109,9 +112,10 @@ export class ContextTokenBroker {
 
 async function route(request, env) {
   const url = new URL(request.url);
-  if (url.pathname !== "/sentry") return json({ error: "not_found" }, 404);
+  const source = url.pathname === "/sentry" ? SENTRY : url.pathname === "/posthog" ? POSTHOG : null;
+  if (!source) return json({ error: "not_found" }, 404);
   if (request.method !== "POST") return new Response(null, { status: 405 });
-  if (!configured(env)) return json({ error: "not_found" }, 404);
+  if (!configured(env, source.settings)) return json({ error: "not_found" }, 404);
 
   const declaredLength = Number(request.headers.get("Content-Length"));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
@@ -121,8 +125,8 @@ async function route(request, env) {
   if (rawBody === null) return json({ error: "too_large" }, 413);
   if (!(await signatureIsValid(
     rawBody,
-    request.headers.get("Sentry-Hook-Signature"),
-    env.SENTRY_WEBHOOK_CLIENT_SECRET
+    source.signature(request),
+    env[source.secret]
   ))) {
     return json({ error: "unauthorized" }, 401);
   }
@@ -133,14 +137,11 @@ async function route(request, env) {
   } catch {
     return json({ error: "bad_request" }, 400);
   }
-  const resource = (request.headers.get("Sentry-Hook-Resource") || "").toLowerCase();
-  const incident = parseIncident(payload, resource);
-  if (!incident || incident.project !== env.SENTRY_PROJECT_SLUG.trim().toLowerCase()) {
-    return json({ accepted: true, ignored: true }, 202);
-  }
+  const incident = source.read(payload, request, env);
+  if (!incident) return json({ accepted: true, ignored: true }, 202);
 
   const path = incidentPath(env.SENTRY_INCIDENT_PREFIX, incident.shortId);
-  const content = renderIncident(incident);
+  const content = source.render(incident);
   const accessToken = await contextAccessToken(env);
   const response = await fetch(env.CONTEXT_MCP_ENDPOINT, {
     method: "POST",
@@ -199,15 +200,31 @@ async function readBodyUpTo(request, maximum) {
   return new TextDecoder().decode(bytes);
 }
 
-function configured(env) {
-  return [
-    env?.SENTRY_WEBHOOK_CLIENT_SECRET,
-    env?.CONTEXT_MCP_REFRESH_TOKEN,
-    env?.CONTEXT_MCP_CLIENT_ID,
-    env?.CONTEXT_MCP_ENDPOINT,
-    env?.SENTRY_PROJECT_SLUG,
-    env?.SENTRY_INCIDENT_PREFIX,
-  ].every((value) => typeof value === "string" && value.trim()) && env?.CONTEXT_TOKEN_BROKER;
+const SHARED_SETTINGS = ["CONTEXT_MCP_REFRESH_TOKEN", "CONTEXT_MCP_CLIENT_ID", "CONTEXT_MCP_ENDPOINT", "SENTRY_INCIDENT_PREFIX"];
+
+/** The two senders. Each is off until its own settings are there, and neither can use the other's secret. */
+const SENTRY = {
+  secret: "SENTRY_WEBHOOK_CLIENT_SECRET",
+  settings: ["SENTRY_WEBHOOK_CLIENT_SECRET", "SENTRY_PROJECT_SLUG"],
+  signature: (request) => request.headers.get("Sentry-Hook-Signature"),
+  read(payload, request, env) {
+    const incident = parseIncident(payload, (request.headers.get("Sentry-Hook-Resource") || "").toLowerCase());
+    return incident && incident.project === env.SENTRY_PROJECT_SLUG.trim().toLowerCase() ? incident : null;
+  },
+  render: (incident) => renderIncident(incident),
+};
+const POSTHOG = {
+  secret: "POSTHOG_WEBHOOK_SECRET",
+  settings: ["POSTHOG_WEBHOOK_SECRET"],
+  // PostHog's "HMAC-SHA256 of the body" format: `X-Hub-Signature-256: sha256=<hex>`.
+  signature: (request) => /^sha256=([a-f0-9]{64})$/i.exec(request.headers.get("X-Hub-Signature-256") || "")?.[1] ?? null,
+  read: (payload, _request, env) => parsePostHogIncident(payload, env),
+  render: (incident) => renderPostHogIncident(incident),
+};
+
+function configured(env, settings) {
+  return [...SHARED_SETTINGS, ...settings]
+    .every((name) => typeof env?.[name] === "string" && env[name].trim()) && env?.CONTEXT_TOKEN_BROKER;
 }
 
 async function contextAccessToken(env) {
@@ -259,6 +276,47 @@ function parseIncident(payload, resource) {
     level: allowedValue(source.level, LEVELS) || "error",
     webUrl: issueUrl(source.web_url ?? source.webUrl ?? payload.url, issueId),
   };
+}
+
+/**
+ * The alert body set in PostHog (README): `event`, `issue_id`, `environment`
+ * and `severity`. Its name, description and exception are never read, so a
+ * destination left on PostHog's fuller default body copies nothing more.
+ */
+function parsePostHogIncident(payload, env) {
+  if (!object(payload) || !POSTHOG_ALERTS.has(field(payload.event))) return null;
+  const issueId = field(payload.issue_id).toLowerCase();
+  if (!POSTHOG_ISSUE_PATTERN.test(issueId)) return null;
+  const environment = field(payload.environment).toLowerCase();
+  // CI's own source-map check sends made-up errors as `ci-check`; no other name is one of ours.
+  if (environment && environment !== "null" && !ENVIRONMENTS.has(environment)) return null;
+  const project = field(env.POSTHOG_PROJECT_ID);
+  return {
+    issueId,
+    eventId: "",
+    shortId: `posthog-${issueId}`,
+    environment: allowedValue(environment, ENVIRONMENTS),
+    level: allowedValue(payload.severity, LEVELS) || "error",
+    reopened: field(payload.event) === "$error_tracking_issue_reopened",
+    webUrl: /^\d{1,12}$/.test(project) ? `https://us.posthog.com/project/${project}/error_tracking/${issueId}` : "",
+  };
+}
+
+function renderPostHogIncident(incident, now = new Date()) {
+  const lines = [
+    "---",
+    `updated: ${now.toISOString().slice(0, 10)}`,
+    "source: posthog",
+    "status: open",
+    "visibility: team",
+    `posthog-issue-id: ${JSON.stringify(incident.issueId)}`,
+    `severity: ${JSON.stringify(incident.level)}`,
+  ];
+  if (incident.environment) lines.push(`environment: ${JSON.stringify(incident.environment)}`);
+  lines.push("---", "", `# PostHog issue ${incident.issueId.slice(0, 8)}`, "",
+    `**What is happening:** PostHog reported ${incident.reopened ? "an error that had been resolved" : "a new error"}.`);
+  if (incident.webUrl) lines.push("", `PostHog: <${incident.webUrl}>`);
+  return `${lines.join("\n")}\n`;
 }
 
 function renderIncident(incident, now = new Date()) {

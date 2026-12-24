@@ -84,10 +84,16 @@ jobs:
           CONTEXT_MCP_ENDPOINT: ${{ secrets.CONTEXT_MCP_ENDPOINT }}
           SENTRY_PROJECT_SLUG: ${{ vars.SENTRY_PROJECT_SLUG || secrets.SENTRY_PROJECT_SLUG }}
           SENTRY_INCIDENT_PREFIX: ${{ vars.SENTRY_INCIDENT_PREFIX || secrets.SENTRY_INCIDENT_PREFIX }}
+          POSTHOG_WEBHOOK_SECRET: ${{ secrets.POSTHOG_WEBHOOK_SECRET }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
         run: |
           set -euo pipefail
           for name in SENTRY_WEBHOOK_CLIENT_SECRET CONTEXT_MCP_REFRESH_TOKEN CONTEXT_MCP_CLIENT_ID CONTEXT_MCP_ENDPOINT SENTRY_PROJECT_SLUG SENTRY_INCIDENT_PREFIX; do
             printf '%s' "${!name}" | pnpm exec wrangler secret put "$name"
+          done
+          # PostHog's alerts: without the signing secret, /posthog answers 404.
+          for name in POSTHOG_WEBHOOK_SECRET POSTHOG_PROJECT_ID; do
+            if [ -n "${!name:-}" ]; then printf '%s' "${!name}" | pnpm exec wrangler secret put "$name"; else echo "::notice::$name is not set; PostHog alerts stay off or unlinked."; fi
           done
 
       - name: Verify public route

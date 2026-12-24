@@ -114,7 +114,9 @@ The inbox therefore derives a note only from the configured project, restricted
 issue and short ids, closed severity and environment values, and a link rebuilt
 as the issue's own page on the verified `sentry.io` host (never the payload's
 path, which can carry a search's terms). The human sentence is
-generic. A reviewer opens Sentry for the diagnostic text.
+generic. A reviewer opens Sentry for the diagnostic text. PostHog's alerts
+(SUPA-256) follow the same rule: only the issue id, environment and severity are
+read, whatever else the alert carries.
 
 The cost is one extra click and less detail in the quiet queue. Reversing the
 decision would copy vendor-held customer data into a shared workspace and give
