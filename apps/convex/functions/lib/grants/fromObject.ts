@@ -24,7 +24,7 @@ import { normalizePath } from "../fileOps";
 import { flagOnForEveryMember } from "../featureFlags";
 import { objectHomeNow } from "../nodes/listing";
 import { copyStale } from "../nodes/treeCopyStop";
-import { objectDoor } from "../rowWatch/objectDoor";
+import { objectDoor, ObjectUnreachable } from "../rowWatch/objectDoor";
 
 export const GRANTS_FROM_OBJECT_FLAG = "shares.grants-from-object";
 /** The most members a workspace may have and still be switched by a `people` (staff) row. */
@@ -120,4 +120,55 @@ export async function resolveGrant(
   if (view === null || (view.kind !== "file" && view.kind !== "folder")) return null;
   const visible = list && view.kind === "folder" ? new Set((view.entries ?? []).map((entry) => entry.path)) : null;
   return { path: view.path, kind: view.kind, names: [...view.names], canEdit: view.kind === "file" && view.mayEdit === true, visible };
+}
+
+/**
+ * Of the grants Convex's copy lists for `userId` in one workspace (Shared with me, `grantedItemsFor`), the note ids the
+ * judge keeps. `null`: Convex judges this workspace's grants (the flag off, not on its object, or the reader unknown),
+ * so its own list stands as it is.
+ *
+ * Each grant is asked of the object by its note id (`ws.grants.view`), as the granted read asks it, so the list never
+ * shows a grant the read would refuse. Only narrows: a note id not given is never kept.
+ * - `view: null`: dropped (the owner took it back in the object, or it is held back there).
+ * - `served: false`: kept where Convex still judges behind the object (`object`), dropped once the copy has stopped.
+ * - An object that cannot be reached: every grant in that workspace is dropped for this answer, never read from the
+ *   copy. The list asks again on its next change.
+ */
+export async function grantsTheObjectKeeps(
+  ctx: ActionCtx,
+  userId: Id<"users">,
+  workspaceId: Id<"workspaces">,
+  noteIds: readonly string[],
+): Promise<Set<string> | null> {
+  const reader = await ctx.runQuery(internal.functions.grantReader.readerOf, {
+    grantee: { kind: "user", id: userId },
+    workspaceId,
+    judge: true,
+  });
+  const judge: GrantJudge = reader !== null && "judge" in reader && reader.judge !== undefined ? reader.judge : "convex";
+  if (reader === null || judge === "convex") return null;
+  const kept = new Set<string>();
+  if (reader.reviewer) return kept;
+
+  const call = objectDoor(ctx, workspaceId, { caller: "grants.fromObject.list" });
+  const asked = [...new Set(noteIds)].filter((noteId) => NOTE_ID.test(noteId));
+  try {
+    const answers = await Promise.all(
+      asked.map((noteId) =>
+        call<ObjectAnswer>("ws.grants.view", {
+          userId,
+          emails: reader.emails,
+          ...(reader.blocked.length > 0 ? { blocked: reader.blocked } : {}),
+          noteId,
+        }),
+      ),
+    );
+    answers.forEach((answer, index) => {
+      if (!answer.served ? judge === "object" : answer.view !== null) kept.add(asked[index]);
+    });
+  } catch (error) {
+    if (error instanceof ObjectUnreachable) return new Set();
+    throw error;
+  }
+  return kept;
 }
