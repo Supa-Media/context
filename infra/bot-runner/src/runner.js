@@ -54,7 +54,7 @@ import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./huma
 import { COORDINATOR_REST_MS, coordinatorOn, coordinatorSwitch, hasLoop, neverReached } from "./coordinatorPlan.mjs";
 import { sendState } from "./botState.js";
 import { boxWork, stoppedWork, workOf } from "./workSignal.js";
-import { SAVE_MS, bringThreads, saveThreads } from "./threadKeeper.js";
+import { bringThreads, saveThreads } from "./threadKeeper.js";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
@@ -91,7 +91,6 @@ export class BotRunner extends DurableObject {
   #phase = null; // Suppress repeated progress logs across polls. Never used for control flow.
   #lastHeartbeatAt = 0; // Rate-limit periodic mid-run heartbeat logs across polls.
   #pullsAt = 0; // Rate-limit reading the threads' pull requests across polls.
-  #threadsAt = 0; // Rate-limit copying out the threads' conversations (`threadKeeper.js`).
 
   #handoff(work) {
     const done = this.#tail.then(work);
@@ -552,7 +551,7 @@ export class BotRunner extends DurableObject {
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
         await this.signal(run);
-        if (Date.now() - this.#threadsAt >= SAVE_MS) { this.#threadsAt = Date.now(); await saveThreads(this, run, log); }
+        await saveThreads(this, run, log);
         await logReplyEnds({ container, storage: this.storage, run, log });
         if (refreshDue(run)) await this.refreshCredentials(run).catch(() => null);
         await this.storage.setAlarm(Date.now() + POLL_MS);
