@@ -16,7 +16,7 @@ test("both reporters receive errors queued while they start", async () => {
   process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED = "true";
   process.env.EXPO_PUBLIC_POSTHOG_KEY = "phc_fixture";
   process.env.EXPO_PUBLIC_SENTRY_DSN = "https://fixture@example.invalid/1";
-  globalThis["__DEV__"] = true;
+  (globalThis as typeof globalThis & { __DEV__: boolean }).__DEV__ = true;
   const captureException = jest.fn(() => "posthog-id");
   const client = {
     ready: async () => {}, register: jest.fn(), identify: jest.fn(), forgetAccount: jest.fn(),
@@ -26,7 +26,7 @@ test("both reporters receive errors queued while they start", async () => {
   runtime.createAnalyticsClient.mockResolvedValue(client);
   const telemetry = require("../features/observability/client");
   const sentryCapture = jest.fn(() => "sentry-id");
-  const sdk = { init: jest.fn(), setUser: jest.fn(), withScope: (fn) => fn({ setTag: jest.fn(), setContext: jest.fn() }), captureException: sentryCapture };
+  const sdk = { init: jest.fn(), setUser: jest.fn(), withScope: (fn: (scope: { setTag: typeof jest.fn; setContext: typeof jest.fn }) => void) => fn({ setTag: jest.fn(), setContext: jest.fn() }), captureException: sentryCapture };
   telemetry.sentryLoader.load = async () => sdk;
   const error = new Error("fixture");
   telemetry.reportError(error);

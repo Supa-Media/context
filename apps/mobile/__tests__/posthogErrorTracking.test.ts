@@ -1,4 +1,5 @@
 import { expect, jest, test } from "@jest/globals";
+import type { CaptureResult } from "posthog-js";
 
 jest.mock("../features/observability/preferences", () => ({
   preferences: jest.fn(),
@@ -10,10 +11,10 @@ import { hasSentryNativeRuntime, postHogWebOptions, setWebCapturing, startPostHo
 
 const prefs = jest.mocked(preferences);
 const options = () => postHogWebOptions({ apiKey: "phc_fixture", host: "https://us.i.posthog.com", replaySampleRate: 0 });
-const event = (name) => ({ uuid: "fixture-event-id", event: name, properties: {
+const event = (name: string) => ({ uuid: "fixture-event-id", event: name, properties: {
   $exception_list: [{ type: "Error", value: "Fictional private note title" }],
   token: "phc_fixture",
-} });
+} } as CaptureResult);
 
 test("web exceptions and usage obey independent choices and exceptions are scrubbed", () => {
   const beforeSend = options().before_send;
