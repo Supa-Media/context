@@ -1,11 +1,16 @@
 // Tex is told it is its person's Executive assistant (`src/orient/texSeat.js`): in the roster its turns read, and in
 // `orient { about: "org" }`, which used to answer that nobody held a position.
 //
+// The store here has no org chart (`mailPositionChart`), as Tex's own calls about a shared workspace have none: a first
+// version read the chart, passed its tests on a stand-in chart, and said nothing on a real preview.
+//
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `texSeatLine` returning "" → "says so first" and "about org" fail.
-//  2. `canSee` dropped → "a note it can't open" fails.
-//  3. `speakerOf(store)` replaced by "@ana" → "only its own person" fails.
+//  2. `sees(path)` dropped from the paths read → "a note it can't open" fails.
+//  3. `speakersOf(store)` replaced by ["@ana"] → "only its own person" fails.
 //  4. The position read only when `texSeated` is true → "whoever the delegate setting names" fails.
+//  5. `groupChat` dropped → "a group chat" fails.
+//  6. `seat.parent` matched at any depth → "a position further down" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
@@ -21,22 +26,20 @@ const rules = (hidden = false) =>
       "```\n\n<!-- END BRAIN PRIVACY RULES -->\n",
   );
 
-async function world({ as = "@ana", holder = "tex", seats = "on", card = "" } = {}) {
+async function world({ as = "@ana", holder = "tex", seats = "on", card = "", parent = "lead", actor = {} } = {}) {
   const base = createMemoryStore();
   await base.put("areas/shop/about.md", '---\nowner: "@ana"\n---\n\n# Shop\n');
   await base.put("areas/people/ana.md", `---\nkind: person\nholder: "@ana"\n${card}---\n\n# Ana\n`);
+  await base.put("organization/positions/lead/about.md", '---\nid: lead\npos: pos-1\ntitle: Lead\nkind: human\nholder: "@ana"\nactor: acct-ana\n---\n\n# Lead\n');
+  await base.put("organization/positions/buyer/about.md", "---\nid: buyer\npos: pos-3\ntitle: Buyer\nkind: bot\nactor: rex\nreports_to: lead\n---\n\n# Buyer\n");
+  await base.put(PATH, `---\nid: ea\npos: pos-2\ntitle: Executive assistant\nkind: bot\nactor: ${holder}\nreports_to: ${parent}\n---\n\n# Executive assistant\n`);
   const store = withServedTree(base);
-  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Tex", grantId: "grant-1", name: as, role: "editor" };
+  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Tex", grantId: "grant-1", name: as, role: "editor", ...actor };
   Object.defineProperty(store, "env", { value: { CONTEXT_DELEGATE_SEAT: seats, CONTEXT_ORG_CORE: "on" }, configurable: true });
   store.treeEntries = async () => ["areas/shop/about.md", "areas/people/ana.md"].map((key) => ({ key, uploaded: new Date(0) }));
   const served = store.treeFacts;
   store.treeFacts = async (request) =>
     request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request);
-  const positions = [
-    { id: "pos-1", kind: "human", actor: "acct-ana", handle: "@ana", parent: null, title: "Lead", path: "organization/positions/lead/about.md" },
-    { id: "pos-2", kind: "bot", actor: holder, parent: "pos-1", title: "Executive assistant", path: PATH },
-  ];
-  store.mailPositionChart = async () => ({ version: 1, authorityStale: false, issues: [], chart: { positions, links: [] } });
   return store;
 }
 
@@ -57,10 +60,16 @@ test("about org names it too, not that nobody holds a position", async () => {
   assert.doesNotMatch(out, /No position note seats/);
 });
 
-test("a note it can't open is not named", async () => {
-  const out = await orient(await world(), "org", true);
-  assert.match(out, /^Tex is @ana's executive assistant in this workspace\./);
-  assert.doesNotMatch(out, /positions|pos-2/);
+test("a note it can't open is not named, nor that Tex holds it", async () => {
+  assert.doesNotMatch(await orient(await world(), "org", true), /Tex is|positions\/|pos-2/);
+});
+
+test("a position further down is not the assistant's", async () => {
+  assert.doesNotMatch(await orient(await world({ parent: "buyer" }), "roster"), /Tex is/);
+});
+
+test("a group chat is told nothing", async () => {
+  assert.doesNotMatch(await orient(await world({ actor: { groupChat: true } }), "roster"), /Tex is/);
 });
 
 test("only its own person hears it, and only while Tex holds the position", async () => {

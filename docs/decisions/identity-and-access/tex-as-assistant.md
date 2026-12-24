@@ -24,7 +24,8 @@ assistant: nobody was shown their asks, and mail to the position was refused.
   three minutes: the roster names areas and bots, and `orient { about: "org" }` said nobody held a position, since Tex has
   no card and no connection is bound to it. Both, and the overview, now open with "Tex is @ana's executive assistant in this
   workspace", with the position's note where the reader may open it (`orient/texSeat.js`). It is said only of the caller's
-  own person. Taking it out sends Tex back to searching.
+  own person, never to a group chat, and read from the position notes the reader may open: the org chart refuses a Tex
+  grant, so a line read from it would never reach Tex. Taking it out sends Tex back to searching.
 - **No new power.** An edit to the chart by anyone who may edit it can seat Tex, and gives nobody anything: Tex acts for
   the person it already belongs to.
 

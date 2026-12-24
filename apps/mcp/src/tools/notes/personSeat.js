@@ -146,7 +146,7 @@ const chartOnce = (store) => (store.seatChart ??= store.mailPositionChart(undefi
  * The position Tex holds straight under this person's own, which makes Tex their assistant whatever bot their card
  * names (`workspaceStore/texAssistant.js`, the same rule inside the workspace object), or null.
  */
-export async function texPositionOf(store, handle) {
+async function texPositionOf(store, handle) {
   // Read where `cutOverSeatOf` reads it, once for both: a chart costs a read of every position note.
   if (!orgRouting(store?.env, store?.actor?.workspaceSlug) || typeof store?.mailPositionChart !== "function") return null;
   const positions = (await chartOnce(store))?.chart?.positions ?? [];
