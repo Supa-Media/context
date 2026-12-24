@@ -2,6 +2,9 @@
 // choose, who owns a turn, a bot's own store, and that none of it changes what runs today.
 import "./gatewayConnected.mjs";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
@@ -11,6 +14,7 @@ import texKeys from "../../../packages/shared/src/texContract/texKeys.cjs";
 import turnOwner from "../../../packages/shared/src/texContract/turnOwner.cjs";
 import wire from "../../../packages/shared/src/texContract/texStoreWire.cjs";
 import workList from "../../../packages/shared/src/texContract/workList.cjs";
+import { threadBoard } from "../../../infra/bot-runner/src/threads.mjs";
 import { applySteps, MAX_STEPS, MAX_STEP_TEXT } from "../../../infra/bot-runner/src/threadSteps.mjs";
 import { noteProperties } from "../src/lists/properties.js";
 import { isPlumbing } from "../src/privacy/engine.js";
@@ -193,4 +197,27 @@ test("the work list keeps the ids, states and limits of the runner's threads", (
   assert.deepEqual(list.threads.map((each) => [each.id, each.state, each.steps.length]), [["t-3", "review", 2], ["t-5", "working", MAX_STEPS]]);
   assert.equal(list.threads[1].steps[0].text, "a b");
   assert.deepEqual(workList.workListOf(null), { threads: [] });
+});
+
+test("every state the runner writes in threads.json is one the work list reads, and there is no other", () => {
+  const dir = mkdtempSync(join(tmpdir(), "threads-"));
+  try {
+    const board = threadBoard(dir, () => 5);
+    const start = (group) => board.add({ group, model: "claude-opus-5-6", tasks: [{ name: `Thread ${group}`, note: "projects/card/about.md" }] });
+    start(1);
+    start(2).report({ steps: [], state: "waiting" });
+    const third = start(3);
+    third.opened("ada/repo#12");
+    third.finish({ status: "done" });
+    start(4).finish({ status: "done" });
+    start(5).finish({ status: "failed", reason: "error" });
+    board.flush();
+    const written = JSON.parse(readFileSync(join(dir, "threads.json"), "utf8"));
+    const read = workList.workListOf(written).threads;
+    assert.deepEqual(read.map((each) => each.state), workList.THREAD_STATES);
+    // Nothing the runner wrote is lost on the way.
+    for (const [i, row] of written.threads.entries()) for (const [key, value] of Object.entries(row)) assert.deepEqual(read[i][key], value, `${row.id} ${key}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

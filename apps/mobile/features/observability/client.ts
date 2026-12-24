@@ -9,6 +9,7 @@ import {
 import type { AnalyticsClient, TelemetryProperties } from "./types";
 import { recordActivity } from "./activity";
 import { loadPreferences, onPreferencesChange, preferences } from "./preferences";
+import { addressRoute, timingRecord } from "./timingRecord";
 import { noteVital } from "./vitals";
 
 export type { TelemetryProperties } from "./types";
@@ -58,6 +59,27 @@ function sampleRate(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : fallback;
 }
 
+/** The page an error happened on, as its route, and the browser. Not the query, the referring page or anything else. */
+function cleanRequest(request: unknown): { url?: string; headers?: Record<string, string> } {
+  const { url, headers } = (request ?? {}) as { url?: unknown; headers?: Record<string, unknown> };
+  const route = addressRoute(url);
+  const browser = headers?.["User-Agent"];
+  return {
+    ...(route === undefined ? {} : { url: route }),
+    ...(typeof browser === "string" ? { headers: { "User-Agent": browser } } : {}),
+  };
+}
+
+/** The addresses a breadcrumb carries (a request, or a move between pages), as routes. */
+function cleanAddresses(data: unknown): unknown {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return data;
+  const clean: Record<string, unknown> = { ...data };
+  for (const key of ["url", "from", "to"]) {
+    if (typeof clean[key] === "string") clean[key] = addressRoute(clean[key]) ?? "[redacted]";
+  }
+  return clean;
+}
+
 function cleanSentryEvent<T>(event: T): T {
   if (event === null || typeof event !== "object") return event;
   const source = event as T & {
@@ -73,10 +95,10 @@ function cleanSentryEvent<T>(event: T): T {
   const clean = { ...source };
 
   if (typeof source.message === "string") clean.message = redactTelemetryText(source.message);
-  if (source.data !== undefined) clean.data = redactTelemetryValue(source.data);
+  if (source.data !== undefined) clean.data = cleanAddresses(redactTelemetryValue(source.data));
   if (source.extra !== undefined) clean.extra = redactTelemetryValue(source.extra);
   if (source.contexts !== undefined) clean.contexts = redactTelemetryValue(source.contexts);
-  if (source.request !== undefined) clean.request = redactTelemetryValue(source.request);
+  if (source.request !== undefined) clean.request = cleanRequest(source.request);
   // The internal id is the entire identity contract. Drop any SDK-added fields.
   if (source.user !== undefined) clean.user = source.user.id ? { id: source.user.id } : undefined;
   if (source.breadcrumbs !== undefined) {
@@ -114,6 +136,8 @@ async function initSentry(): Promise<void> {
       __DEV__ ? 1 : 0.1,
     ),
     beforeSend: (event) => (preferences().crashReports ? cleanSentryEvent(event) : null),
+    // Timing records come through here, not `beforeSend`, under the same switch.
+    beforeSendTransaction: (event) => (preferences().crashReports ? timingRecord(event) : null),
     beforeBreadcrumb: (breadcrumb) => cleanSentryEvent(breadcrumb),
   });
   sentry = sdk;

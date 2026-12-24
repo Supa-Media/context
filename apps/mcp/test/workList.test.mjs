@@ -3,6 +3,7 @@ import test from "node:test";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { ownedProjects } from "../src/workspaceStore/ownedProjects.js";
+import { noteProperties } from "../src/lists/properties.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { refresh } from "../../../infra/bot-runner/src/work.mjs";
 
@@ -322,4 +323,56 @@ test("a blocked or failed UX/QA step is actionable for the holder or its owner, 
   assert.equal(await disp(item("qa", "blocked", { holds: true, assignee: "Worker" })), "actionable");
   assert.equal(await disp(item("qa", "blocked", { holds: false, assignee: "Bug Basher" })), "waiting");
   assert.equal(await disp(item("code", "blocked")), "waiting");
+});
+
+// A backlog page's look_again date: not offered for review before that day, in Eastern Time.
+const lookAgain = async (props, at) => {
+  const projects = ownedProjects({ projects: () => [{ path: "projects/p/about.md" }], propsAt: () => ({ owner: "Worker", status: "backlog", ...props }),
+    textOf: () => null, isBot: (name) => name === "Worker", updatedAt: () => 0 }, "worker", () => true, Date.parse(at));
+  return parse(await read({ cursor: 2, items: [], projects })).tasks[0];
+};
+
+test("a backlog project with a future look_again date is listed but not offered for review", async () => {
+  const before = await lookAgain({ look_again: "2026-12-29" }, "2026-12-24T17:00:00Z");
+  assert.equal(before.disposition, "info");
+  assert.equal(before.note, "projects/p/about.md");
+  // 11:59 PM ET the night before is still before, though it is already the 29th in UTC.
+  assert.equal((await lookAgain({ look_again: "2026-12-29" }, "2026-12-29T04:59:00Z")).disposition, "info");
+  // Held by this bot through an assignee line, it waits for the date all the same.
+  assert.equal((await lookAgain({ look_again: "2026-12-29", assignee: "Worker" }, "2026-12-24T17:00:00Z")).disposition, "info");
+});
+
+test("it comes back when that day starts in Eastern Time, as a new version of the task", async () => {
+  const before = await lookAgain({ look_again: "2026-12-29" }, "2026-12-29T04:59:00Z");
+  const on = await lookAgain({ look_again: "2026-12-29" }, "2026-12-29T05:00:00Z");
+  assert.equal(on.disposition, "review");
+  assert.equal(on.id, before.id);
+  assert.notEqual(on.version, before.version);
+});
+
+test("a missing, unreadable or past look_again date, or another status, changes nothing", async () => {
+  const now = "2026-12-24T17:00:00Z";
+  for (const look_again of [undefined, null, "", "Dec 29", "2027-13-01", "2027-02-30", "2027-1-5", "2027-01-05 maybe", "2026-12-24", "2026-12-01"]) {
+    assert.equal((await lookAgain({ look_again }, now)).disposition, "review", String(look_again));
+  }
+  assert.equal((await lookAgain({ status: "in progress", look_again: "2026-12-29" }, now)).disposition, "review");
+});
+
+test("mail and lifecycle steps about a put-off project still show as work", async () => {
+  const projects = [{ path: "projects/p/about.md", status: "backlog", later: true }];
+  const items = [
+    { kind: "mail", note: "inbox/mail/direct/a--b.md", thread: "t_1" },
+    { kind: "doc", note: "projects/p/lifecycle.csv", thread: "lifecycle:brief", lifecycle: { roles: ["owner"], step: "brief", owner: "Worker" } },
+  ];
+  const { tasks } = parse(await read({ cursor: 2, items, projects }));
+  assert.deepEqual(tasks.map((task) => [task.kind, task.disposition]).sort(), [["doc", "actionable"], ["mail", "actionable"], ["project", "info"]]);
+});
+
+test("the date is read from a page's front matter as written, quoted or not", async () => {
+  for (const written of ["2026-12-29", '"2026-12-29"']) {
+    const props = noteProperties(`---\nstatus: backlog\nowner: Worker\nlook_again: ${written}\n---\n\n# Parked\n`);
+    const [project] = ownedProjects({ projects: () => [{ path: "projects/backlog/p/about.md" }], propsAt: () => props, textOf: () => null,
+      isBot: (name) => name === "Worker", updatedAt: () => 0 }, "worker", () => true, Date.parse("2026-12-24T17:00:00Z"));
+    assert.equal(project.later, true, written);
+  }
 });

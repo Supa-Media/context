@@ -781,4 +781,5 @@ test/narrowSheet.test.mjs
 test/checkInReadsOnce.test.mjs
 test/texSeatGrant.test.mjs
 test/oneKindOfBot.test.mjs
+test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
