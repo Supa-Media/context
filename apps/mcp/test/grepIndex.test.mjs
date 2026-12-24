@@ -32,6 +32,7 @@ import { GREP_SLICE_BYTES, GREP_SLICE_NOTES, grepHere } from "../src/workspaceSt
 import { takeWideGrepTurn, WIDE_GREPS } from "../src/workspaceStore/grepConcurrency.js";
 import { compareKeys } from "../src/tree/served.js";
 import { partsOf, workspaceGrepIndex } from "../src/workspaceStore/grepIndex.js";
+import { slotsOf } from "../src/workspaceStore/grepIndexParts.js";
 import { compileGlob, compileGrep, matchingLines, matchingLinesOfBytes, planGrep } from "../src/search/grep.js";
 
 let DatabaseSync = null;
@@ -133,7 +134,7 @@ const WORDS = ["deploy", "Deployed", "t_ab12", "t_cd34", "#730", "context#1648",
 const PATTERNS = [
   ["deploy"], ["DEPLOY", { caseSensitive: true }], ["t_ab12"], ["#730"], ["TODO(sam)"], ["naïve"], ["café"], ["日本"], ["a\"b"], ["sky"], ["key"], ["b1"], ["x"], ["istanbul"], ["it's"], ["🙂"], ["not anywhere"], ["y ke"],
   ["t_ab12|t_cd34", { regex: true }], ["^deploy", { regex: true }], ["deploy$", { regex: true }], ["\\bkey\\b", { regex: true }], ["over.*mem", { regex: true }], ["#(730|1648)\\b", { regex: true }],
-  ["T09:1[0-9]", { regex: true }], ["(dep)?loy", { regex: true }], ["(?:deploy|x)", { regex: true }], ["sky\\s+key", { regex: true }], ["deploy\\s", { regex: true }], ["[^a]key", { regex: true }], ["\\Adeploy", { regex: true }],
+  ["T09:1[0-9]", { regex: true }], ["(dep)?loy", { regex: true }], ["(dep)?key", { regex: true }], ["key\\s+the", { regex: true }], ["(?:deploy|x)", { regex: true }], ["sky\\s+key", { regex: true }], ["deploy\\s", { regex: true }], ["[^a]key", { regex: true }], ["\\Adeploy", { regex: true }],
   ["the\\z", { regex: true }], ["(?i)SKY", { regex: true, caseSensitive: true }], ["(?-i)SKY", { regex: true }], ["(?x) dep loy", { regex: true }], ["de{1}ploy", { regex: true }], ["(ab|a\"b){1,2}", { regex: true }], ["\\d{4}-\\d{2}", { regex: true }], ["deploy\\nthe", { regex: true }], ["[k-l]ey", { regex: true }], ["", { regex: true, skip: true }],
 ].filter(([, options]) => !options?.skip).map(([pattern, options = {}]) => ({ pattern, ...options }));
 
@@ -557,4 +558,87 @@ test("a grep before the first build makes nothing: today's grep answers, and the
   assert.equal(answer.indexed, undefined);
   assert.equal(answer.notes.length, 1);
   assert.deepEqual(ws.sql.exec("SELECT name FROM sqlite_master WHERE name LIKE 'ws\\_grep%' ESCAPE '\\'").toArray(), []);
+});
+
+test("a log that grows at its end and is cut at its start keeps its parts in its own places", { skip }, async () => {
+  const ws = workspace();
+  const block = (n) => `entry ${n} ${"lorem ipsum dolor ".repeat(500)}\n`;
+  for (const n of [1, 2]) ws.row(n, `projects/log-${n}.md`);
+  ws.text(2, "the neighbour's needle\n");
+  for (let n = 0; n < 40; n += 1) {
+    ws.text(1, [n, n + 1, n + 2, n + 3].map(block).join(""));
+    ws.settle();
+    ws.text(1, [n + 1, n + 2, n + 3].map(block).join(""));
+    ws.settle();
+  }
+  const { parts } = ws.sql.exec("SELECT parts FROM ws_grep_notes WHERE path = 'projects/log-1.md'").toArray()[0];
+  assert.ok(Math.max(...slotsOf(parts)) <= 4, `slots ${slotsOf(parts)}`);
+  assert.deepEqual((await page(ws, "team", { pattern: "entry 42 " })).notes.map(({ path }) => path), ["projects/log-1.md"]);
+});
+
+test("a note the index cannot hold is read whole, and holds back none after it", { skip }, async () => {
+  const ws = workspace();
+  const long = (word) => `${"x".repeat(2 * 1024 * 1024)} ${word}\n`;
+  ["projects/a.md", "projects/b.md", "projects/secret/c.md"].forEach((path, n) => ws.row(n + 1, path));
+  ws.text(1, long("needle"));
+  ws.text(2, "needle\n");
+  ws.text(3, long("needle"));
+  const { log } = console;
+  const said = [];
+  console.log = (line) => said.push(line);
+  try {
+    ws.settle();
+  } finally {
+    console.log = log;
+  }
+  assert.equal(said.length, 2);
+  assert.doesNotMatch(said.join(""), /needle|projects/);
+  assert.equal(ws.index.catchUp(), 0);
+  const paths = async (scope, ask) => {
+    const answer = await page(ws, scope, ask);
+    assert.equal(answer.indexed, true);
+    assert.equal(answer.encrypted, 0);
+    return answer.notes.map(({ path }) => path);
+  };
+  for (const pattern of ["needle", "ne"]) {
+    assert.deepEqual(await paths("team", { pattern }), ["projects/a.md", "projects/b.md"], pattern);
+    assert.deepEqual(await paths("private", { pattern, folder: "projects" }), ["projects/a.md", "projects/b.md", "projects/secret/c.md"], pattern);
+  }
+  ws.text(1, "short now\n");
+  ws.settle();
+  assert.deepEqual(await paths("team", { pattern: "needle" }), ["projects/b.md"]);
+  assert.deepEqual(await paths("team", { pattern: "short now" }), ["projects/a.md"]);
+});
+
+test("changed rules are read a page at a time, and no grep is answered by half of them", { skip }, async () => {
+  const ws = workspace();
+  for (let n = 0; n < 1200; n += 1) {
+    ws.row(n, `projects/${n}.md`);
+    ws.text(n, `needle ${n}\n`);
+  }
+  ws.settle();
+  ws.rows.putRules({ ...RULES, etag: "m.2", accessVersion: 2, folders: [{ prefix: "projects", visibility: "private" }] });
+  let calls = 0;
+  while (ws.index.catchUp({ rows: 1, bytes: 1 }) > 0 && ws.sql.exec("SELECT value FROM ws_grep_meta WHERE name = 'judging'").toArray().length > 0) {
+    calls += 1;
+    assert.equal((await page(ws, "team", { pattern: "needle" })).indexed, undefined, "today's grep, by the new rules");
+    assert.deepEqual((await page(ws, "team", { pattern: "needle" })).notes, []);
+  }
+  assert.equal(calls, 2);
+  ws.settle();
+  assert.deepEqual((await page(ws, "team", { pattern: "needle" })).notes, []);
+  assert.equal((await page(ws, "private", { pattern: "needle 77" })).indexed, true);
+});
+
+test("bytes that are not text match as the text they are read as", { skip }, async () => {
+  const ws = workspace();
+  ws.row(1, "projects/odd.md");
+  ws.text(1, new Uint8Array([...new TextEncoder().encode("abc"), 0xff, ...new TextEncoder().encode("def tail\n")]));
+  ws.settle();
+  for (const ask of [{ pattern: "abc.def", regex: true }, { pattern: "abc\ufffddef" }, { pattern: "tail" }]) {
+    const answer = await page(ws, "team", ask);
+    assert.equal(answer.indexed, true);
+    assert.deepEqual(answer.notes, (await page(ws, "team", ask, { index: false })).notes);
+    assert.equal(answer.notes.length, 1, ask.pattern);
+  }
 });

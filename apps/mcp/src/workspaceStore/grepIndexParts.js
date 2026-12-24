@@ -19,6 +19,8 @@ export const PLAIN = 0;
 /** Holds a comment marker or a byte order mark: matched whole, as text, with those taken out. */
 export const WHOLE = 1;
 export const ENCRYPTED = 2;
+/** Holds no part, as an encrypted one does, because the index could not take it: every grep reads it whole. */
+export const APART = 3;
 /** The four tables, by a note's number for them (`ws_grep_notes.tbl`). */
 export const TABLES = ["ws_grep_team", "ws_grep_private", "ws_grep_team_old", "ws_grep_private_old"];
 
@@ -78,10 +80,22 @@ function holds(bytes, needle) {
 export const asText = (bytes) => new TextDecoder().decode(bytes);
 export const withoutMarkers = (bytes) => asText(bytes).replace(comments.MARKER_RE, "");
 
-/** Which of the three a note's bytes are. */
+const strict = new TextDecoder("utf-8", { fatal: true });
+/** Whether the bytes are text as they stand: any other are matched as the text they are read as. */
+function readsAsIs(bytes) {
+  try {
+    strict.decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Which of the first three a note's bytes are. */
 export function formOf(bytes) {
   if (holds(bytes, ENCRYPTION_KEY) && isEncryptedNote(asText(bytes))) return ENCRYPTED;
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return WHOLE;
+  if (!readsAsIs(bytes)) return WHOLE;
   return holds(bytes, COMMENT_OPEN) && asText(bytes) !== withoutMarkers(bytes) ? WHOLE : PLAIN;
 }
 

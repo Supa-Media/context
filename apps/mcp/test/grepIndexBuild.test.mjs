@@ -221,7 +221,7 @@ test("a failed build is rolled back, waits longer each time, and recovers; greps
   const exec = ws.disk.sql.exec;
   let writes = 0;
   ws.disk.sql.exec = (query, ...binds) => {
-    if (broken && query.startsWith("INSERT INTO ws_grep_notes") && (writes += 1) % 5 === 0) throw new Error("disk projects/secret.md");
+    if (broken && query.startsWith("INSERT INTO ws_grep_notes") && (writes += 1) >= 5) throw new Error("disk projects/secret.md");
     return exec(query, ...binds);
   };
   await ws.grep();

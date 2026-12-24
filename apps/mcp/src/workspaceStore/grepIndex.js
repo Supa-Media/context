@@ -23,7 +23,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { TEX_TABLES } from "../texStore/objects.js";
 import { changeLog, PERSON_TEX_KEY } from "./changeLog.js";
 import { parsedRules } from "./parsedRules.js";
-import { decoder, encoder, ENCRYPTED, FIELDS, formOf, PARTS_PER_NOTE, partsOf, slotsOf, TABLES, viewOf, WHOLE, withoutMarkers } from "./grepIndexParts.js";
+import { APART, decoder, encoder, ENCRYPTED, FIELDS, formOf, PARTS_PER_NOTE, partsOf, slotsOf, TABLES, viewOf, WHOLE, withoutMarkers } from "./grepIndexParts.js";
 import { grepIndexSearch, rulesStamp } from "./grepIndexSearch.js";
 
 export { partsOf } from "./grepIndexParts.js";
@@ -31,6 +31,10 @@ export { FRESH_BYTES, FRESH_NOTES } from "./grepIndexSearch.js";
 
 const LAYOUT = "1";
 const NOBODY = new Set();
+/** The longest line the index takes: SQLite in the runtime refuses a value of about 4.2 MB. */
+const VALUE_MAX = 2 * 1024 * 1024;
+/** Notes judged again in one `catchUp` after the access rules change: about 15 ms with 200 folder rules. */
+const JUDGED_A_CALL = 500;
 /** The table a note is in: `team` for one a member who holds no name sees, so a folder sealed to everyone is not in it. */
 const tableOf = (path, rules, overrides) => (canSee(path, "team", rules, overrides, NOBODY) ? 0 : 1) + (isArchived(path) ? 2 : 0);
 
@@ -47,9 +51,9 @@ const SCHEMA = [
     form INTEGER NOT NULL,
     parts BLOB
   )`,
-  // Each table's notes in path order, and its encrypted ones, which hold no part and are counted instead.
+  // Each table's notes in path order, and those that hold no part: encrypted ones, counted, and `APART` ones, read.
   `CREATE INDEX IF NOT EXISTS ws_grep_notes_walk ON ws_grep_notes (tbl, path, id, size)`,
-  `CREATE INDEX IF NOT EXISTS ws_grep_notes_locked ON ws_grep_notes (tbl, path, id) WHERE form = 2`,
+  `CREATE INDEX IF NOT EXISTS ws_grep_notes_partless ON ws_grep_notes (tbl, path, id) WHERE form >= 2`,
   `CREATE TABLE IF NOT EXISTS ws_grep_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   ...TABLES.map((table) => `CREATE VIRTUAL TABLE IF NOT EXISTS ${table} USING fts5(text, content='', contentless_delete=1, detail='none', tokenize='trigram case_sensitive 1')`),
 ];
@@ -123,8 +127,34 @@ export function workspaceGrepIndex(sql, { rows }) {
     for (const slot of slotsOf(note.parts)) sql.exec(`DELETE FROM ${table} WHERE rowid = ?`, Number(note.id) * PARTS_PER_NOTE + slot);
   };
 
-  /** One row's entry brought up to it. Answers the bytes of text read, or `null` where that is over `room`. */
+  /**
+   * `take`, where one note that cannot be indexed never holds back the rest: it is set apart, with no parts, and every
+   * grep reads it whole until it changes. An object that can write nothing at all fails here too, and the slice with it.
+   */
   const refresh = (rowId, rules, overrides, room) => {
+    try {
+      return take(rowId, rules, overrides, room);
+    } catch (error) {
+      const live = liveAt(rowId);
+      if (live === null) throw error;
+      const was = all(sql.exec("SELECT id FROM ws_grep_notes WHERE row_id = ?", rowId))[0];
+      const id = was === undefined ? nextId() : Number(was.id);
+      for (const table of TABLES) sql.exec(`DELETE FROM ${table} WHERE rowid >= ? AND rowid < ?`, id * PARTS_PER_NOTE, (id + 1) * PARTS_PER_NOTE);
+      keep(id, rowId, live, tableOf(live.path, rules, overrides), APART, new Uint32Array(0));
+      console.log(JSON.stringify({ event: "grep_note_apart", kind: String(error?.name ?? "Error"), bytes: live.size }));
+      return live.size;
+    }
+  };
+
+  const nextId = () => Number(all(sql.exec("SELECT coalesce(max(id), 0) + 1 AS id FROM ws_grep_notes"))[0].id);
+  const keep = (id, rowId, live, tbl, form, view) => sql.exec(
+    `INSERT INTO ws_grep_notes (id, row_id, path, key, tex, etag, size, tbl, form, parts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET path = excluded.path, key = excluded.key, tex = excluded.tex, etag = excluded.etag, size = excluded.size, tbl = excluded.tbl, form = excluded.form, parts = excluded.parts`,
+    id, rowId, live.path, live.key, live.tex, live.etag, live.size, tbl, form, new Uint8Array(view.buffer),
+  );
+
+  /** One row's entry brought up to it. Answers the bytes of text read, or `null` where that is over `room`. */
+  const take = (rowId, rules, overrides, room) => {
     const live = liveAt(rowId);
     const was = all(sql.exec("SELECT id, path, key, tex, etag, tbl, parts FROM ws_grep_notes WHERE row_id = ?", rowId))[0] ?? null;
     if (was !== null) search.changing(rowId, was.path, was.id);
@@ -145,19 +175,17 @@ export function workspaceGrepIndex(sql, { rows }) {
     const form = formOf(bytes);
     const text = form === WHOLE ? encoder.encode(withoutMarkers(bytes)) : bytes;
     const parts = form === ENCRYPTED ? [] : partsOf(text);
-    // Every part but the last is `PART_MIN` or more, so the largest note a store keeps (25 MB) stays under this.
-    if (parts.length > PARTS_PER_NOTE) throw new RangeError("a note of too many parts");
-    const id = was === null ? Number(all(sql.exec("SELECT coalesce(max(id), 0) + 1 AS id FROM ws_grep_notes"))[0].id) : Number(was.id);
+    // Every part but the last is `PART_MIN` or more, so the largest note a store keeps (25 MB) stays under this. One line
+    // may be longer than SQLite takes in one value: `refresh` sets such a note apart.
+    if (parts.length > PARTS_PER_NOTE || parts.some((part) => part.length > VALUE_MAX)) throw new RangeError("a note the index cannot hold");
+    const id = was === null ? nextId() : Number(was.id);
     if (was === null) search.changing(rowId, null, id);
     // The parts it already holds, by what is in them: those stay as they are, wherever in the note they are now.
     const kept = new Map();
-    const free = [];
-    let nextSlot = 0;
     if (was !== null && Number(was.tbl) !== tbl) dropParts(was);
     else if (was !== null) {
       const view = viewOf(was.parts);
       for (let at = 0; at < view.length; at += FIELDS) kept.set(`${view[at + 4]}.${view[at + 5]}.${view[at + 1]}`, view[at + 3]);
-      nextSlot = Math.max(-1, ...slotsOf(was.parts)) + 1;
     }
     const wanted = new Map();
     const stale = new Map(kept);
@@ -168,24 +196,24 @@ export function workspaceGrepIndex(sql, { rows }) {
     }
     for (const slot of stale.values()) {
       sql.exec(`DELETE FROM ${TABLES[tbl]} WHERE rowid = ?`, id * PARTS_PER_NOTE + slot);
-      free.push(slot);
     }
+    // The lowest slots not in use, so none ever reaches the next note's: a note has fewer parts than slots.
+    const held = new Set([...kept].filter(([name]) => !stale.has(name)).map(([, slot]) => slot));
+    for (const name of stale.keys()) kept.delete(name);
+    let free = 0;
     const view = new Uint32Array(parts.length * FIELDS);
     parts.forEach((part, n) => {
       const name = `${part.h1}.${part.h2}.${part.length}`;
       let slot = kept.get(name);
       if (slot === undefined) {
-        slot = free.length > 0 ? free.pop() : nextSlot++;
+        while (held.has(free)) free += 1;
+        slot = free++;
         kept.set(name, slot);
         sql.exec(`INSERT INTO ${TABLES[tbl]} (rowid, text) VALUES (?, ?)`, id * PARTS_PER_NOTE + slot, foldForIndex(decoder.decode(text.subarray(part.offset, part.offset + part.length))));
       }
       view.set([part.offset, part.length, part.line, slot, part.h1, part.h2], n * FIELDS);
     });
-    sql.exec(
-      `INSERT INTO ws_grep_notes (id, row_id, path, key, tex, etag, size, tbl, form, parts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET path = excluded.path, key = excluded.key, tex = excluded.tex, etag = excluded.etag, size = excluded.size, tbl = excluded.tbl, form = excluded.form, parts = excluded.parts`,
-      id, rowId, live.path, live.key, live.tex, live.etag, live.size, tbl, form, new Uint8Array(view.buffer),
-    );
+    keep(id, rowId, live, tbl, form, view);
     return bytes.byteLength;
   };
 
@@ -198,9 +226,16 @@ export function workspaceGrepIndex(sql, { rows }) {
       const { rules, overrides } = parsedRules(held);
       const stamp = rulesStamp(held);
       if (meta("rules") !== stamp) {
-        // full-scan-ok: only when the access rules change, which can move any note between tables; no text is read
-        const notes = all(sql.exec("SELECT row_id, path, tbl FROM ws_grep_notes"));
+        // Changed rules can move any note between tables. Judged a page at a time, one a call, no text read; a grep
+        // finds the old stamp and stands aside until the last page is done.
+        const reached = JSON.parse(meta("judging") ?? "null");
+        const notes = all(sql.exec("SELECT id, row_id, path, tbl FROM ws_grep_notes WHERE id > ? ORDER BY id LIMIT ?", reached?.stamp === stamp ? reached.id : 0, JUDGED_A_CALL));
         for (const note of notes) if (tableOf(note.path, rules, overrides) !== Number(note.tbl)) log.again(note.row_id);
+        if (notes.length === JUDGED_A_CALL) {
+          setMeta("judging", JSON.stringify({ stamp, id: Number(notes.at(-1).id) }));
+          return log.pending() + 1;
+        }
+        sql.exec("DELETE FROM ws_grep_meta WHERE name = 'judging'");
         setMeta("rules", stamp);
       }
       log.keysToRows();

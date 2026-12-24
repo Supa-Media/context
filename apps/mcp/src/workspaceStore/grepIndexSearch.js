@@ -22,7 +22,7 @@ import { compareKeys } from "../tree/served.js";
 import { isArchived } from "../search/priors.js";
 import { matchingLines, matchingLinesOfBytes } from "../search/grep.js";
 import { parsedRules } from "./parsedRules.js";
-import { asText, ENCRYPTED, FIELDS, formOf, PARTS_PER_NOTE, PLAIN, TABLES, viewOf, WHOLE } from "./grepIndexParts.js";
+import { APART, asText, ENCRYPTED, FIELDS, formOf, PARTS_PER_NOTE, PLAIN, TABLES, viewOf, WHOLE } from "./grepIndexParts.js";
 
 /** Notes changed since the last catch-up a grep reads whole; past either, it is not answered from the index. */
 export const FRESH_NOTES = 100;
@@ -141,7 +141,7 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
       tally.bytes += bytes?.byteLength ?? 0;
       spent += 1 / TURN.notes + (bytes?.byteLength ?? 0) / TURN.bytes;
       if (bytes === null) return take(rowId, note, [], false);
-      const form = note.form === undefined ? formOf(bytes) : Number(note.form);
+      const form = note.form === undefined || Number(note.form) === APART ? formOf(bytes) : Number(note.form);
       if (form === ENCRYPTED) return take(rowId, note, [], true);
       if (form === WHOLE) return take(rowId, note, matchingLines(asText(bytes), matcher, maxLines), false);
       if (form !== PLAIN || slots === null || plan.crosses) return take(rowId, note, matchingLinesOfBytes(bytes, matcher, maxLines), false);
@@ -253,23 +253,23 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
     }
 
     /** A table's notes in path order, a page at a time, those the index offered alone. */
-    const walk = (tbl, locked) => {
-      const notes = { page: [], at: 0, done: false, locked, fill };
+    const walk = (tbl, partless) => {
+      const notes = { page: [], at: 0, done: false, partless, fill };
       let after = start;
-      let most = locked ? WALK_MAX : WALK_FIRST;
+      let most = partless ? WALK_MAX : WALK_FIRST;
       function fill() {
-        const index = locked ? "ws_grep_notes_locked" : "ws_grep_notes_walk";
-        const page = all(sql.exec(`SELECT id, path FROM ws_grep_notes INDEXED BY ${index} WHERE tbl = ?${locked ? " AND form = 2" : ""} AND (path, id) > (?, ?)${bounds.end} ORDER BY path, id LIMIT ?`, tbl, ...after, ...bounds.to, most));
+        const index = partless ? "ws_grep_notes_partless" : "ws_grep_notes_walk";
+        const page = all(sql.exec(`SELECT id, path FROM ws_grep_notes INDEXED BY ${index} WHERE tbl = ?${partless ? " AND form >= 2" : ""} AND (path, id) > (?, ?)${bounds.end} ORDER BY path, id LIMIT ?`, tbl, ...after, ...bounds.to, most));
         spent += page.length / TURN.walked;
         notes.done = page.length < most;
         if (page.length > 0) after = [page.at(-1).path, Number(page.at(-1).id)];
-        notes.page = locked || offered === null ? page : page.filter((note) => offered.has(Number(note.id)));
+        notes.page = partless || offered === null ? page : page.filter((note) => offered.has(Number(note.id)));
         notes.at = 0;
         most = Math.min(WALK_MAX, most * 4);
       }
       return notes;
     };
-    const listOf = (page) => ({ page, at: 0, done: true, locked: false });
+    const listOf = (page) => ({ page, at: 0, done: true, partless: false });
     const streams = tables.map((tbl) => walk(tbl, true));
     streams.push(...few.map(listOf));
     if (offered === null || offered.size > LOOKED_UP) streams.push(...asked.map((tbl) => walk(tbl, false)));
@@ -302,9 +302,10 @@ export function grepIndexSearch({ sql, rows, log, meta, bytesAt, liveAt }) {
       if (fresh !== null) read(fresh.rowId, fresh);
       else {
         const note = all(sql.exec("SELECT row_id, path, key, tex, etag, form, parts FROM ws_grep_notes WHERE id = ?", id))[0];
-        // An encrypted note is counted where the locked ones are walked, and never read.
-        if (next.locked) take(note.row_id, note, [], true);
-        else if (Number(note.form) !== ENCRYPTED) read(note.row_id, note, offered?.get(Number(id)) ?? null);
+        // A note with no parts is taken where those are walked: an encrypted one counted and never read, any other read.
+        const form = Number(note.form);
+        if (next.partless) form === ENCRYPTED ? take(note.row_id, note, [], true) : read(note.row_id, note);
+        else if (form < ENCRYPTED) read(note.row_id, note, offered?.get(Number(id)) ?? null);
       }
       last = path;
     }

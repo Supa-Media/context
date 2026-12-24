@@ -92,6 +92,8 @@ greps pays nothing. After that a save adds 2 rows, and about 8 more when its not
 - A reader none of whose names is in the access rules is never answered from the private tables. **Accepted:** for a
   member who does hold a named grant, the time a search takes still varies with how many private notes hold its letters
   (about 0.1 ms a note in a local test), never what it answers. Closing it needs a table per audience.
+- One note never holds up the rest. One the index cannot take, such as one with a line over 2 MB, is set apart and read
+  whole by every grep until it changes (`grep_note_apart` in the logs).
 - A search of the whole workspace that the index cannot narrow (one or two letters, a regex with no fixed text) takes a
   turn in `grepConcurrency.js`, as the grep that reads every note does.
 
