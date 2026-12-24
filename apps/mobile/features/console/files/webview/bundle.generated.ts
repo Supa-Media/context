@@ -170,7 +170,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/mockFrame/widget.ts": "31f3d6a51a3b8d7d7b5cedf3d34c829afbd9dafc57d65da6c46bc73bbe208bd3",
   "apps/mobile/features/console/files/noteChoices.ts": "f204dac930cdbe6907833fde1e567444f6059d533093b8a2b40f8ce8ded74703",
   "apps/mobile/features/console/files/noteLinkGestures.ts": "d8ac3358f1ff6dce6991b48bbc34c833bff78277892ea76cf32baf158033d10c",
-  "apps/mobile/features/console/files/noteLinks.ts": "bfdf69f03f5c50002b7b105e23a7f9539d1db4415864262012367b1b6250c9d7",
+  "apps/mobile/features/console/files/noteLinks.ts": "9812a6142402813283359c33049b6bd5f2fd1d77e72850312899361aa434b61b",
   "apps/mobile/features/console/files/noteName.ts": "72e0b31ba98b2293e04a0722a7eb88775a90993c1c2461bb3c3ff741fd48efd7",
   "apps/mobile/features/console/files/owners.ts": "44bff83e5712fbdfb07e77ee28a3404629268d24108906a7e8819e216548455b",
   "apps/mobile/features/console/files/paths.ts": "bbd7576909b7415919e39905513a89c694ebb6a97995cec346fe9a23b0091953",
