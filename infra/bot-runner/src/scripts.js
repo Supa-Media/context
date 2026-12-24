@@ -26,7 +26,7 @@ export { BOT_USER, AGY_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./conta
 import { helperAgentsOf } from "./prompts.js";
 import { coordinatorPromptOf } from "./coordinatorPrompt.js";
 import { reliableAsksOf } from "./reliableAsks.js";
-import { wakePromptOf } from "./wakePrompt.js";
+import { wakePromptOf, wokenIn } from "./wakePrompt.js";
 import { personFirstOn } from "./personFirst.mjs";
 import { workLine } from "./workSignal.js";
 import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanReplyPlan.mjs";
@@ -60,6 +60,8 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     // A run started past the daily limit for a person's urgent message (`runner.js` `urgentExtra`): the reply slot's
     // live-state snapshot says so (`humanReply.mjs` `readLiveState`).
     RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
+    // The rows a timed wake named: `work.mjs` lists the waiting ones too, for this run to unblock.
+    RUN_WOKEN: woken ? wokenIn(run.wakePlan) : "",
     AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }

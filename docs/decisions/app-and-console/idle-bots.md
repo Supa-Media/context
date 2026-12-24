@@ -14,6 +14,11 @@ minutes while they have work they can move?", Seyi said "Yes, build it".
   it is on in the last 2 hours, and a notice do not.
 - **So does a row that has waited 30 minutes**, for the bot to unblock: one try, then the rest below. Seyi, 2026-12-24,
   1:38 AM ET: "lets be sure to tell them why they were woken up, and prompt them how to unblock things".
+- **That run is given the waiting rows it was woken for** (`RUN_WOKEN`, `infra/bot-runner/src/workHints.mjs`). A run
+  whose list has nothing to act on ends before its model starts, so until 5 AM ET that night a bot whose rows all waited
+  was woken and did nothing. They count in that run only, and none is left over to start a follow-up run.
+- **A wait of a day or more needs a written reason,** the bot's own waits included: that first night, bots looked into a
+  row and set it aside until two days later.
 - **The run is told why it was woken and what to do about each kind of row.** The object sorts the open rows by what they
   wait on (`workspaceStore/wakePlan.js`): the bot itself, a decision, the person it assists, another bot or a review,
   code, a date or a real case, or only the closing. The runner writes the prompt from the kinds that are there
