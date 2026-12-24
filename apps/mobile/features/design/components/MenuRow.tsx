@@ -142,7 +142,7 @@ export function Row({
         beside it and pushing the chord and the chevron off the edge.
       */}
       <View style={styles.labelColumn} testID={`menu-labels-${id}`}>
-        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={checked === true ? styles.picked : undefined}>
+        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={[styles.held, checked === true && styles.picked]}>
           <Text
             variant={touch ? "treeTouch" : "tree"}
             numberOfLines={1}
@@ -263,6 +263,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   label: { flexShrink: 1, color: colors.text },
   /** The label and its detail, stacked. */
   labelColumn: { flexShrink: 1, gap: 2, justifyContent: "center", alignItems: "flex-start" },
+  /** A long name stops at the row and ends in "…", never past the menu. */
+  held: { maxWidth: "100%" },
   picked: { paddingHorizontal: 6, marginHorizontal: -6 },
   pickedLabel: { color: colors.pickInk, fontWeight: "600" },
   dangerLabel: { color: colors.crit },
