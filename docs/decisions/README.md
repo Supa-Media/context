@@ -467,6 +467,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot has as many backups as there are accounts](./app-and-console/bot-backup-accounts.md) (2026-12-23)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
+- [Each run of a bot has its own grant](./app-and-console/bot-run-grants.md) (2026-12-24)
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
@@ -482,6 +483,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Agent Mail is at `/mail/<workspace>/<note path>`](./app-and-console/mail-address.md) (2026-12-22)
 - [Agent Mail asks only about the workspace it shows](./app-and-console/approvals-in-tex-chat.md#agent-mail-asks-only-about-the-workspace-it-shows-supa-292-2026-12-23) (2026-12-23)
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
+- [A bot has one panel, wherever it opens](./app-and-console/one-bot-panel.md) (2026-12-24)
 - [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
@@ -874,6 +876,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
 - Auto-merge turns itself on when a pull request is ready
+- The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 
 ## [Routines](./routines.md)

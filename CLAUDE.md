@@ -416,6 +416,9 @@ checked is not a guard.**
      sandbox. Mark it ready only when the work is finished: `pnpm precheck`
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
+     Where approvals are needed, whoever gives the last one marks it ready
+     for that exact commit, within 15 minutes, unless something still holds it
+     ([last approval](./docs/decisions/repository-and-review.md#the-last-approval-marks-it-ready)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
      credentials. Auto-merge is approved for agent pull requests. Never merge
      with `GITHUB_TOKEN`; that merge does not start the deploy. Skip a pull
