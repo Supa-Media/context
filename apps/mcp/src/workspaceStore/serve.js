@@ -1,12 +1,11 @@
 /**
  * A workspace object's answer to one call (`workspaceStore/api.js`).
  *
- * Bucket-shaped calls (`head`, `get`, `put`, `delete`, `list`) are Tex's
- * objects' own (`texStore/wire.js` `serveTexStore`), over the same storage.
+ * Bucket-shaped calls (`head`, `get`, `put`, `delete`, `list`) are Tex's objects' own (`texStore/wire.js` `serveTexStore`), over the same storage.
  * The `ws.*` calls carry JSON bodies and answer JSON.
  */
 
-import { BOT_STATE_OP, serveBotState } from "./botStates.js";
+import { BOT_STATE_OP, serveBotState, serveTexBots } from "./botStates.js";
 import { isBotStoreOp, serveBotStores } from "./botStores.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
@@ -371,6 +370,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
     if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
+    if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
     if (isBotStoreOp(op)) return Response.json(await settledAnswer(store, () => serveBotStores(store, op, fields, judgeFor(rows, fields, store.members ?? null)))); // `botStores.js`
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {

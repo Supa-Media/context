@@ -110,6 +110,7 @@ import { isStagingPersonaSession, isStagingPersonaWorkspace, STAGING_REFUSED } f
 import { isGroupSession, logStagingGroup, stagingGroupCheckFailed } from "./http/stagingGroup.js";
 import { isStagingDeveloperWorkspace } from "./http/stagingDevelopers.js";
 import { serveRunnerGate } from "./botRunner/gate.js";
+import { serveTexBotMessage } from "./botRunner/texBots.js";
 import { resolvePresentedSession } from "./http/presentedToken.js";
 import { createControlPlane } from "./controlPlane.js";
 import { serveTexMcp } from "./http/texMcpDoor.js";
@@ -280,6 +281,20 @@ export const TexMcpStaging = {
   async fetch(request, env, ctx) {
     try {
       return await serveTexMcp(request, env, ctx, { deployment: TEX_STAGING_DEPLOYMENT });
+    } catch {
+      return json({ error: "server_error" }, 500);
+    }
+  },
+};
+
+/**
+ * A message for a bot on Tex's system (`botRunner/texBots.js`, SUPA-367), for this Worker's own workspace objects alone:
+ * they reach it through `ctx.exports`, so no binding names it, and a named entrypoint has no public URL.
+ */
+export const TexBotGate = {
+  async fetch(request, env) {
+    try {
+      return await serveTexBotMessage(request, env);
     } catch {
       return json({ error: "server_error" }, 500);
     }

@@ -41,6 +41,8 @@ import { objectByName } from "../objectPlace.js";
 import { callTexStore, texBucket } from "../texStore/wire.js";
 import { personAccessClient } from "./personClient.js";
 import { restartSafeStub } from "./restartRetry.js";
+import { TEX_GIVEN_OP } from "./texGiven.js";
+import { TEX_HELPER_OP } from "./texHelpers.js";
 
 /** Where a workspace's note bodies are read from. */
 export const HOMES = Object.freeze({ BUCKET: "bucket", DUAL: "dual", OBJECT: "object" });
@@ -154,6 +156,10 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
     // How a bot is doing, from its runner (`botStates.js`).
     botState: fields => ask(BOT_STATE_OP, fields),
+    // Which run of a Tex bot started which helper (`texHelpers.js`).
+    texHelper: fields => ask(TEX_HELPER_OP, fields),
+    // What was handed to Tex on which run's grant, and what became of a run Tex lost (`texGiven.js`).
+    texGiven: fields => ask(TEX_GIVEN_OP, fields),
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
