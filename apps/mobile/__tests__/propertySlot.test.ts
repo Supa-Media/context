@@ -5,11 +5,15 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { EditorState } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
+import { insertNewlineAndIndent } from "@codemirror/commands";
+import { lightColors } from "../features/design/tokens";
+import { liveEditorCss } from "../features/console/files/liveEditorWeb/stylesheet";
 import { frontmatterBlock, frontmatterHidden } from "../features/console/files/livePreview/frontmatter";
 import {
   propertySlot,
   propertySlotAt,
   showPropertySlot,
+  spacedBelow,
 } from "../features/console/files/liveEditorWeb/propertySlot";
 
 /**
@@ -133,5 +137,84 @@ describe("the box", () => {
     showPropertySlot(view, null);
     expect(view.dom.querySelector(".cm-lp-property-slot")).toBeNull();
     expect(host.isConnected).toBe(false);
+  });
+});
+
+/*
+  A note just made on a phone draws nothing in the box (`PropertyChips.tsx`), and the box's padding was the only space
+  between its title and words typed after Enter (SUPA-343).
+
+  SABOTAGE: `padding: 0` for every empty box in `stylesheet.ts` fails the Enter test (0px, not 16px).
+  `spacedBelow` always true, or always false, fails the table at the end. `updateDOM` always false fails the focus test.
+*/
+describe("the space under the title when the box is empty", () => {
+  const NEW = "# \n\n";
+
+  /** The editor on the note's own stylesheet, with an empty box, and what the box leaves under the title. */
+  function styled(doc: string) {
+    const sheet = document.createElement("style");
+    sheet.textContent = liveEditorCss(lightColors);
+    const view = editor(doc);
+    view.dom.parentElement!.className = "cm-lp-root";
+    document.body.appendChild(sheet);
+    const host = document.createElement("div");
+    showPropertySlot(view, host);
+    const box = () => view.dom.querySelector<HTMLElement>(".cm-lp-property-slot")!;
+    return { view, host, box, under: () => getComputedStyle(box()).paddingBottom };
+  }
+
+  function type(view: EditorView, words: string) {
+    for (const letter of words) view.dispatch(view.state.replaceSelection(letter));
+  }
+
+  test("a title, Enter and words: 16, from the moment Enter is pressed", () => {
+    const { view, under } = styled(NEW);
+    view.dispatch({ selection: { anchor: 2 } });
+    type(view, "Plan");
+    expect(under()).toBe("0px");
+    insertNewlineAndIndent(view);
+    expect(under()).toBe("16px");
+    type(view, "Two quotes");
+    expect(view.state.doc.toString()).toBe("# Plan\nTwo quotes\n\n");
+    expect(under()).toBe("16px");
+  });
+
+  test("the grey line and what is typed on it keep the blank line's own space", () => {
+    const { view, under } = styled("# Plan\n\n");
+    expect(under()).toBe("0px");
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    type(view, "Two quotes");
+    expect(under()).toBe("0px");
+  });
+
+  test("a box with something in it is spaced the same whatever is under it", () => {
+    for (const doc of ["# Plan\nWords", "# Plan\n\nWords"]) {
+      const { host, under } = styled(doc);
+      host.appendChild(document.createElement("span"));
+      expect(under()).toBe("16px");
+    }
+  });
+
+  test("the box is kept when only its spacing changes, so nothing in it loses the focus", () => {
+    const { view, host, box } = styled("# Plan\n\nWords");
+    const field = host.appendChild(document.createElement("input"));
+    field.focus();
+    const before = box();
+    view.dispatch({ changes: { from: "# Plan".length, to: "# Plan\n".length } });
+    expect(box()).toBe(before);
+    expect(document.activeElement).toBe(field);
+  });
+
+  test.each([
+    ["# Plan", false],
+    ["# Plan\n", false],
+    ["# Plan\n\n", true],
+    ["# Plan\n\n\n", false],
+    ["# Plan\nWords", false],
+    ["# Plan\n\nWords", true],
+    ["---\nstatus: to do\n---\n\n# Plan\n\nWords", true],
+    ["Words", false],
+  ])("%j brings its own: %s", (doc, spaced) => {
+    expect(spacedBelow(EditorState.create({ doc }))).toBe(spaced);
   });
 });
