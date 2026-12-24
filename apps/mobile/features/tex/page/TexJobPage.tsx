@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Image, Linking, Pressable, StyleSheet, Text as RNText, View } from "react-native";
 import { router } from "expo-router";
 import { fonts, texPageType } from "../../design/tokens";
-import { TextField } from "../../design/components/Input";
+import { TextField, useFieldSize } from "../../design/components/Input";
 import { onSite } from "./texPageFormat";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { Frame } from "../texComputer";
@@ -70,6 +70,7 @@ export function TexJobPage(props: TexJobPageProps) {
   const styles = useThemedStyles(makeStyles);
   const now = useNow();
   const wide = useWide();
+  const steerSize = useFieldSize(wide ? "md" : "lg");
   const read = useTexJob(source, chat, id, page);
   const [openWhy, setOpenWhy] = useState<Record<number, boolean>>({});
   const [sent, setSent] = useState<Record<number, boolean>>({});
@@ -210,7 +211,7 @@ export function TexJobPage(props: TexJobPageProps) {
             <TextField
               label="Tell it something"
               labelHidden
-              size={wide ? "md" : "lg"}
+              size={steerSize}
               value={draft}
               onChangeText={setDraft}
               placeholder="Tell it something"
@@ -218,8 +219,8 @@ export function TexJobPage(props: TexJobPageProps) {
               containerStyle={styles.input}
               testID="tex-steer-input"
             />
-            <Button label="Send" kind="quiet" size={wide ? "md" : "lg"} style={{ alignSelf: "center" }} onPress={send} disabled={!canSend} testID="tex-steer-send" />
-            <Button label="Stop" kind="quiet" size={wide ? "md" : "lg"} style={{ alignSelf: "center" }} onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
+            <Button label="Send" kind="quiet" size={steerSize} style={{ alignSelf: "center" }} onPress={send} disabled={!canSend} testID="tex-steer-send" />
+            <Button label="Stop" kind="quiet" size={steerSize} style={{ alignSelf: "center" }} onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
           </View>
         ) : null}
 
