@@ -54,6 +54,7 @@ import { shareIndexClient } from "./workspaceStore/shareIndex.js";
 import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
+import { treeChanges } from "./workspaceStore/treeChanges.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
 import { workspaceMailRows } from "./workspaceStore/mailRows/index.js";
 import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
@@ -541,7 +542,11 @@ export class WorkspaceStore {
     this.mailLive = mailSockets(this.state, sql, this.store);
     mailRows?.changes.listen((change) => this.mailLive.changed(change));
     store.botStates.listen((which) => this.mailLive.botChanged(which));
+    // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
+    rows.treeLog = treeChanges(rows);
     this.store.onTreeChange = (change) => {
+      // First, so a watcher below that throws cannot leave a change out of it.
+      rows.treeLog.noticed(change);
       tree.changed(change);
       store.grepBuild?.saved(change?.paths ?? (change?.rules ? [] : null));
       if (change?.rules) store.grepBuild?.rulesChanged();
