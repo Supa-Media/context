@@ -296,3 +296,16 @@ for (const surface of SURFACES) for (const reload of [false, true]) {
     expect(server.markdown()).toBe("# Note PEER\n\nbase\nFIRST xyz");
   }, 30_000);
 }
+
+for (const surface of SURFACES) test(`${surface}: two sends of the same words out at once do not double anybody's words`, async () => {
+  on(surface);
+  let unmount = await typeThenReload("503", `${BASE}FIRST `);
+  await open(3000);
+  peerWrites("# Note PEER\n\nbase\n");
+  answersIn = 800; mockRefused = null;
+  // The window comes back while the note's own try is still out.
+  await act(async () => { room.repair(); }); await tick(300);
+  await act(async () => { room.repair(); room.onChange(`${files.editor.draft}MORE`); });
+  await tick(60_000); unmount();
+  expect(server.markdown()).toBe("# Note PEER\n\nbase\nFIRST MORE");
+});

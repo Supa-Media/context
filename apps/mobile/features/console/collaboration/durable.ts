@@ -629,11 +629,12 @@ export class DurableCollaborationController {
         this.emit("error");
         return;
       }
-      // Clear recovery only after an authorized response for the exact same
-      // generation. A response from a recreated note must never consume an
-      // old offline draft.
+      // Clear recovery only after an authorized response for the exact same generation. A response from a recreated
+      // note must never consume an old offline draft.
       const adopted = recovery;
-      const now = this.record.recovery ?? recovery;
+      const now = this.record.recovery;
+      // Two sends of one text can be out at once (`start` and a repair): the first answer settled it.
+      if (now === undefined || now.sent !== text || now.baseEtag !== expectedBaseEtag) return;
       // The answer can hold somebody else's words, which no editor here has drawn yet.
       const all = this.unseen.answered(text, response.text, now.desired);
       this.record.documentId = response.documentId;
