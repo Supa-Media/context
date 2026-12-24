@@ -4,6 +4,7 @@
  * waiting and stays quiet for the first moment (UI/UX guide, section 7). The list only grows, one batch at a
  * time, until the family is at zero and scripts/check-hand-set-styles.mjs blocks the raw spinner everywhere.
  */
+import { describe, expect, it } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -21,7 +22,7 @@ const MOVED = [
 const root = join(__dirname, "..");
 
 describe("screens moved onto the kit Loading", () => {
-  it.each(MOVED)("%s draws the kit Loading, never its own spinner", (file) => {
+  it.each(MOVED)("%s draws the kit Loading, never its own spinner", (file: string) => {
     const source = readFileSync(join(root, file), "utf8");
     expect(source).not.toMatch(/\bActivityIndicator\b/);
     expect(source).toMatch(/from "(\.\.\/)+design\/components\/Loading"/);
