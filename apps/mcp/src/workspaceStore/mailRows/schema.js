@@ -109,6 +109,7 @@ export function ensureMailRows(sql) {
   if (!columns.includes("gone")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN gone TEXT");
   if (!columns.includes("grouped")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN grouped TEXT");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_gone ON ws_mail_notes (note_id) WHERE gone IS NULL");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_grouped ON ws_mail_notes (note_id) WHERE grouped IS NOT NULL");
   made.add(sql);
 }
 
