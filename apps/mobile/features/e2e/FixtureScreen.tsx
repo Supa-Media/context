@@ -83,6 +83,8 @@ import { VaultPanelFixture } from "./VaultPanelFixture";
  * framework's own guardrails fail the build for it.
  */
 export interface FixtureParams {
+  /** `screen=bot-run-order` only: draws that one state of the row. */
+  case?: string | string[];
   /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. `screen=gmail-done`: see `GmailDoneFixture`. */
   state?: string | string[];
   /**
