@@ -1,6 +1,6 @@
 /** The files messages carry, at the gateway's `/files/attachment` beside its mail (`apps/mcp/src/live/attachmentRoute.js`). */
 
-import type { FilesPort } from "../data/attachments";
+import { onPhone, type FilesPort } from "../data/attachments";
 
 /** A big file on a slow line takes a while; past this it has stopped. */
 const TIMEOUT_MS = 90_000;
@@ -30,7 +30,8 @@ export function liveFiles({ url, token, fetchImpl = (...asked) => globalThis.fet
   const opened = new Map<string, Promise<Blob | null>>();
   return {
     store: async (file, type) => {
-      const answer = await send(type, file);
+      // React Native sends the file at `uri` itself, so a photo is never read into the app to be sent.
+      const answer = await send(type, onPhone(file) ? ({ uri: file.uri } as unknown as Blob) : file);
       const said = (await answer?.json().catch(() => null)) as { leaf?: unknown; problem?: unknown } | null | undefined;
       if (answer?.status === 200 && typeof said?.leaf === "string") return { ok: true, leaf: said.leaf };
       return { ok: false, problem: typeof said?.problem === "string" ? said.problem : NO_ANSWER };
