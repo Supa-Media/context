@@ -1,7 +1,7 @@
 /** What Agent Mail says and in what order (`agentMail/data/words.ts`). */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { answeredAt, closedWords, doneGroup, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
+import { answeredAt, closedWords, doneGroup, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, subjectOf, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -75,8 +75,8 @@ describe("a thread's line", () => {
     expect(line({ last_from: "ada", last_app: "Claude · @ada" })).toBe("Claude, for you: It came.");
     // Sent from this page: signed by the app itself, and still their own words.
     expect(line({ last_from: "ada", last_app: "Context this app · @ada" })).toBe("You: It came.");
-    expect(line({ state: "closed", closed_by: "ada" })).toBe("Closed by you");
-    expect(closedWords({ closed_by: null, reason: null }, "ada", PEOPLE)).toBe("Closed after a quiet day");
+    expect(line({ state: "closed", closed_by: "ada" })).toBe("Marked done by you");
+    expect(closedWords({ closed_by: null, reason: null }, "ada", PEOPLE)).toBe("Done after a quiet day");
   });
   test("an id nobody named is never shown", () => {
     expect(nameOf("pos-9", PEOPLE)).toBe("someone");
@@ -101,8 +101,13 @@ describe("a conversation", () => {
   });
 });
 
-test("a new thread needs a subject and a message", () => {
-  expect(missing({ subject: "", words: "Hello" })).toEqual({ field: "subject", say: "Add a subject to send this." });
+test("a new thread needs a message, and takes a subject or is named by its first line", () => {
+  // The subject is the writer's to give or leave (Dev, 2026-12-24).
+  expect(missing({ subject: "", words: "Hello" })).toBeNull();
+  expect(subjectOf("  Rope  ", "Hello")).toBe("Rope");
+  expect(subjectOf("", "  Are we ready?\nThe tide turns at six.")).toBe("Are we ready?");
+  expect(subjectOf("", `${"sail ".repeat(30)}`)).toBe(`${"sail ".repeat(14).trim()}…`);
+  expect(subjectOf("", "   ")).toBe("No subject");
   expect(missing({ subject: "Rope", words: "  " })).toEqual({ field: "words", say: "Write a message to send this." });
   expect(missing({ subject: "Rope", words: "Hello" })).toBeNull();
   expect(missing({ subject: null, words: "Hello" })).toBeNull();
