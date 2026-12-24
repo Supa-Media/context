@@ -26,7 +26,8 @@ it loaded.
   in the call counts' dataset, so nothing new is in Convex. Blobs are `app`, kind, name, end and platform; doubles are
   1, the milliseconds and the gap. The gateway's own `in` points carry the same call name in `blob5`, so a slow call can
   be split into the server's time and the way there. A request that threw is now counted there too.
-- **Sent once a minute, and as the page is hidden**, with a grant the app already holds. It never asks for one: each
+- **Sent once a minute, and as the page is hidden**, all of it, at most 100 to a request (opening a workspace, a note and
+  a folder makes more than that), with a grant the app already holds. It never asks for one: each
   counts against the hour's limit.
 
 ## Who and what is left out

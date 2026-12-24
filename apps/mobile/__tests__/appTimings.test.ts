@@ -213,4 +213,18 @@ describe("keeping and sending", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(queue.takeTimings(10)).toEqual([]);
   });
+
+  test("a busy minute is all sent at once, at most 100 to a request, and kept whole when nothing can be reached", async () => {
+    for (let i = 0; i < 250; i += 1) queue.noteTiming(one, queue.now());
+    const down = jest.fn(() => {
+      throw new TypeError("Failed to fetch");
+    });
+    await sendTimings("u", "t", down as unknown as typeof fetch);
+    expect(down).toHaveBeenCalledTimes(3);
+    const send = jest.fn(async (_url: string, _init: { body: string }) => answer(200));
+    const sending = sendTimings("u", "t", send as unknown as typeof fetch);
+    expect(send.mock.calls.map(([, init]) => JSON.parse(init.body).timings.length)).toEqual([100, 100, 50]);
+    await sending;
+    expect(queue.takeTimings(10)).toEqual([]);
+  });
 });

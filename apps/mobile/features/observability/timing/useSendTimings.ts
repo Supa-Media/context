@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 import { heldGrant } from "../../agent/consoleGrantCache";
 import { MCP_ENDPOINT } from "../../console/placeholderData";
-import { returnTimings, takeTimings, timingPlatform } from "./queue";
+import { MAX_HELD, returnTimings, takeTimings, timingPlatform, type Timing } from "./queue";
 
-/** How often what is held is sent, and the most one send carries (`MAX_TIMINGS` on the gateway). */
+/** How often what is held is sent, and the most one request carries (`MAX_TIMINGS` on the gateway). */
 export const SEND_EVERY_MS = 60_000;
 export const PER_SEND = 100;
 
@@ -18,13 +18,21 @@ export function timingsUrl(endpoint: string): string | null {
 }
 
 /**
- * Sends what is held, with a grant the app already has: it never asks for one, because each is counted against the
- * hour's limit. With none, the timings wait. A send that found no server is put back; a refused one is dropped.
+ * Sends all that is held, in as many requests as it takes (one busy minute holds more than one carries), all begun
+ * at once so they leave before a closing tab does. It uses a grant the app already has and never asks for one, because
+ * each is counted against the hour's limit. With none, the timings wait. A request that found no server is put back;
+ * a refused one is dropped.
  */
 export async function sendTimings(url: string, token: string | null, send: typeof fetch = globalThis.fetch): Promise<void> {
   if (token === null) return;
-  const timings = takeTimings(PER_SEND);
-  if (timings.length === 0) return;
+  // All taken before any is sent: one put back at once must not be taken again in the same pass.
+  const held = takeTimings(MAX_HELD);
+  const requests: Promise<void>[] = [];
+  for (let at = 0; at < held.length; at += PER_SEND) requests.push(sendOne(url, token, held.slice(at, at + PER_SEND), send));
+  await Promise.all(requests);
+}
+
+async function sendOne(url: string, token: string, timings: Timing[], send: typeof fetch): Promise<void> {
   try {
     const response = await send(url, {
       method: "POST",
