@@ -324,7 +324,7 @@ function groupTurn(session, sandbox) {
  * `door` is what the `TexMcp` binding hands over (`http/texMcpDoor.js`: the env and control plane), for `tex_model`.
  */
 export async function callTexAction(params, store, session, door = {}) {
-  if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments);
+  if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments, session);
   if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
   if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
   if (params?.name === "tex_ledger") return (await import("./texLedger.js")).texLedgerAction(store, params.arguments, session);

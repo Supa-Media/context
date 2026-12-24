@@ -26,6 +26,7 @@
  *   - Every key is checked against the allow-list below, per operation, before
  *     the store is touched; anything else is refused. The lists are exactly
  *     what those call sites use, no wider.
+ *   - In a personal workspace every op takes the session check below (`sessionKey`) before the store is touched.
  *   - A list answers only keys of the shapes its folder may hold, so a key it
  *     answers can always be read or deleted by the same rules.
  *   - The store's answer is passed through as it is: a store error is thrown as
@@ -116,6 +117,26 @@ export function stateKeyAllowed(op, key) {
   return false;
 }
 
+/** The client a routine's run signs in as (`apps/convex/functions/lib/routines/model.ts` `ROUTINES_CLIENT_ID`). */
+const ROUTINES_CLIENT = "context_routines";
+
+/** Where a routine's runs are kept for a writer who is not the workspace's owner: a folder per account, which no call can name. */
+const RUNS_BY = ".context/agent/runs-by/";
+const ACCOUNT = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * The key this call reads or writes, or null when the session may not make it, by the workspace's kind and the role and
+ * account there, all the control plane's: `key` as named for the workspace's owner and for a shared workspace's session,
+ * as the lists above allow; for a routine's own login, its runs' record alone (all a run reads or writes here), under
+ * that login's account. A session that names neither kind is no one's.
+ */
+function sessionKey(session, op, key) {
+  if (session?.workspaceKind === "shared" || (session?.workspaceKind === "personal" && session.role === "owner")) return key;
+  if (session?.actorClientId !== ROUTINES_CLIENT || (op !== "get" && op !== "put") || !stateKeyAllowed(op, key) || !ROUTINE_RUNS.test(key)) return null;
+  if (typeof session.actorUserId !== "string" || !ACCOUNT.test(session.actorUserId)) return null;
+  return `${RUNS_BY}${session.actorUserId}/${key.slice(".context/agent/".length)}`;
+}
+
 /** Whether a list may name `prefix`. */
 export function stateFolderAllowed(prefix) {
   return typeof prefix === "string" && !dotted(prefix) && LISTS.some((entry) => entry.folder.test(prefix));
@@ -159,24 +180,26 @@ async function list(store, { prefix, limit, cursor }) {
  * One `tex_state` call on the session's own store: `{ op: "get" | "put" | "delete" | "list", key, value, prefix, limit, cursor }`.
  * get → `{ found, text }`; put and delete → `{ done: true }`; list → `{ keys, objects: [{ key, uploaded }], truncated, cursor }`.
  */
-export async function toolTexState(store, args) {
+export async function toolTexState(store, args, session) {
   const given = args !== null && typeof args === "object" && !Array.isArray(args) ? args : {};
   const extra = Object.keys(given).find((name) => !ARGUMENTS.has(name));
   if (extra !== undefined) return toolError(`${TEX_STATE_TOOL} takes no ${extra}: leave it out, then try again.`);
   const { op, key, value, prefix, limit, cursor } = given;
+  const kept = sessionKey(session, op, key);
+  if (kept === null) return toolError(`${TEX_STATE_TOOL} keeps nothing for this connection: connect to your own personal workspace, then try again.`);
   if (op === "list") return list(store, { prefix, limit, cursor });
   if (!["get", "put", "delete"].includes(op)) return toolError(`${TEX_STATE_TOOL} has no such op: pass get, put, delete or list.`);
   if (!stateKeyAllowed(op, key)) return toolError(`${TEX_STATE_TOOL} cannot ${op} that key: use one of Tex's own plumbing keys.`);
   if (op === "get") {
-    const object = await store.get(key);
+    const object = await store.get(kept);
     return ok(object ? { found: true, text: await object.text() } : { found: false, text: null });
   }
   if (op === "delete") {
-    await store.delete(key);
+    await store.delete(kept);
     return ok({ done: true });
   }
   const most = maxValueOf(key);
   if (typeof value !== "string" || value.length > most) return toolError(`${TEX_STATE_TOOL} puts only a string of at most ${most} characters: pass a shorter string.`);
-  await store.put(key, value);
+  await store.put(kept, value);
   return ok({ done: true });
 }
