@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, Text as RNText, TextInput, View } from "react-native";
+import { Image, Linking, Pressable, StyleSheet, Text as RNText, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { fonts, texPageType } from "../../design/tokens";
 import { useFieldFont } from "../../design/fieldFont";
@@ -18,6 +18,7 @@ import { useTexJob } from "./useTexPage";
 import { TexHistoryLines } from "../history/TexHistoryLines";
 import { radii } from "../../design/tokens/radii";
 import { Button } from "../../design/components/Button";
+import { Loading } from "../../design/components/Loading";
 
 type LiveFrame = Extract<Frame, { running: true }>;
 
@@ -72,9 +73,7 @@ export function TexJobPage(props: TexJobPageProps) {
 
   if (read === null) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.muted} testID="tex-job-loading" />
-      </View>
+      <Loading words="Loading the job" place="pane" testID="tex-job-loading" />
     );
   }
   if (read.kind === "notYours") {
@@ -245,7 +244,6 @@ export function TexJobPage(props: TexJobPageProps) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    center: { paddingVertical: 24, alignItems: "center" },
     head: { flexDirection: "column", gap: 14 },
     detail: { gap: 14 },
     work: { gap: 8, marginTop: 12 },

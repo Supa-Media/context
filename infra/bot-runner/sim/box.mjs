@@ -344,6 +344,8 @@ export class Box {
 
   #answer(argv, options, exact) {
     const kind = this.code.commands.get(argv[2]) ?? null;
+    // The box is this checkout's own image, so it has the coordinator's loop (`hasLoop`), wherever this machine keeps it.
+    if (argv[0] === "test" && argv[2] === "/usr/local/lib/coordinator.mjs") return ["", 0];
     if (argv[0] === "true" || kind === "trust" || kind === "transcript") return ["", 0];
     if (kind === "launch") {
       this.launch(options.env);

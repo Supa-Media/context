@@ -77,7 +77,12 @@ export async function callTool(name, args, { dir, work = (list) => run(join(dir,
         if (!gone.ok) return fail(done.error);
         released += 1;
       }
-      return { ok: true, text: released ? `Settled ${thread.id}. ${released} of its rows changed meanwhile; any still open will be on your list.` : `Settled ${thread.id}.` };
+      if (!released) return { ok: true, text: `Settled ${thread.id}.` };
+      const now = await snapshot("--all");
+      if (!now) return { ok: true, text: `Settled ${thread.id}. ${released} of its rows changed meanwhile; check_work shows any still open.` };
+      const ids = new Set(thread.keys.map((key) => key.split(":")[0]));
+      const open = [...now.people, ...now.work].filter((row) => ids.has(row.key.split(":")[0])).map((row) => row.key);
+      return { ok: true, text: `Settled ${thread.id}.${open.length ? ` Still open, because something was written there while it worked: ${open.join(", ")}. If its own reply is the newest line, or the newest line asks you nothing, settle_work it now; else start a thread for what is new.` : ""}` };
     }
     case "restart_thread": {
       const thread = await threadOf();

@@ -272,7 +272,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
             )}
           </View>
           {placed ? (
-            <Text numberOfLines={1} style={[styles.muted, styles.seat, { fontSize: look.sub, lineHeight: 20 }]}>
+            <Text numberOfLines={1} style={[styles.muted, styles.seat, { fontSize: look.seat, lineHeight: 20 }]}>
               {title}
             </Text>
           ) : null}

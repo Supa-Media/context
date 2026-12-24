@@ -13,6 +13,7 @@ import { BotLimit } from "../../files/folderPage/areas/BotSpend";
 import { BotRunRows } from "../../files/folderPage/areas/BotRunRows";
 import { baseName } from "../../files/paths";
 import { seatLine, shownName, shownSides } from "../data/names";
+import type { PageLink } from "./MailWords";
 import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
 import { Loading } from "../../../design/components/Loading";
@@ -27,6 +28,8 @@ export interface OpenFile {
   who: string;
   label: BotFile["label"];
   path: string;
+  /** The page a link in it opened, in its place. */
+  page?: PageLink;
 }
 
 export function Details({

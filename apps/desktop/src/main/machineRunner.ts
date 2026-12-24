@@ -66,6 +66,8 @@ export interface MachineRunnerDeps {
   computerName: () => string;
   /** One-shot command, e.g. `run` from `platform/exec.ts`. */
   exec: (command: string, args: readonly string[]) => Promise<string>;
+  /** What `spawn` needs first: the login shell's PATH. Waited for by the first start, never by the launch. */
+  ready?: Promise<void>;
   spawn: (command: string, args: readonly string[]) => RunnerChild;
   fetch: typeof fetch;
   power: {
@@ -142,6 +144,8 @@ export function createMachineRunner(deps: MachineRunnerDeps): MachineRunner {
     const binary = deps.binary;
     if (binary === null) return set({ state: "unavailable", message: "This build of the app can't run Tex's jobs." });
     set({ state: "starting", message: null });
+    await deps.ready;
+    if (mine !== epoch) return;
     let key;
     try {
       key = readKeyAnswer(await deps.exec(binary, keyArgv(deps.dataDir)));

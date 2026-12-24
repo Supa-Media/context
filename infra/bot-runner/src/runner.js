@@ -35,7 +35,7 @@ import {
   prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand,
 } from "./scripts.js";
 import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
-import { SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
+import { ALERT_TRIES, SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
@@ -273,6 +273,7 @@ export class BotRunner extends DurableObject {
       state: await this.read("state", "idle"),
       queue: await this.read("queue", []),
       queuedAt: await this.read("queuedAt"),
+      freedAt: await this.read("freedAt"),
       batchMs: await this.read("batchMs", BATCH_MS),
       failStreak: await this.read("failStreak", 0),
       lastError: await this.read("lastError"),
@@ -284,7 +285,7 @@ export class BotRunner extends DurableObject {
   /**
    * The bot's health now; as it turns bad, its person is mailed by the bot through the gateway (`/runner/alert`), at
    * most once a day per problem. The turn is kept before the call, so two checks at once mail once; a call the gateway
-   * never answered is put back, so the next check tries again.
+   * never answered is put back, so the next check tries again, and a notice it refused stays owed (`alertDue`).
    */
   async checkHealth() {
     this.ctx.waitUntil(this.report());
@@ -295,14 +296,16 @@ export class BotRunner extends DurableObject {
     const alerts = await this.read("alerts");
     await this.storage.put("health", health.ok ? { ok: true } : { ok: false, why: health.why });
     const who = await this.read("who");
-    if (who === null || !alertDue({ health, before, alerts, day })) return health;
+    if (who === null || !alertDue({ health, before, alerts, day, now })) return health;
+    const sent = alerts?.day === day && Array.isArray(alerts.sent) ? alerts.sent : [];
+    const tries = alerts?.day === day && alerts.owed?.why === health.why ? alerts.owed.tries : 0;
+    await this.storage.put("alerts", { day, sent, owed: { why: health.why, tries: tries + 1, at: now } });
     const answer = await this.gateway("/runner/alert", { ...who, why: health.why, words: health.words });
     if (answer === null) {
-      await this.storage.put("health", before);
+      await this.storage.put({ health: before, alerts });
       return health;
     }
-    const sent = alerts?.day === day && Array.isArray(alerts.sent) ? alerts.sent : [];
-    await this.storage.put("alerts", { day, sent: [...sent, health.why] });
+    if (answer.ok === true) await this.storage.put("alerts", { day, sent: [...sent, health.why] });
     log({ event: "alert", why: health.why, mailed: answer.ok === true });
     return health;
   }
@@ -347,7 +350,7 @@ export class BotRunner extends DurableObject {
     await this.storage.put("ledger", ledger);
     if ((await this.read("state")) === "paused") {
       const waiting = (await this.read("queue", [])).length > 0;
-      await this.storage.put("state", waiting ? "waiting" : "idle");
+      await this.storage.put({ state: waiting ? "waiting" : "idle", freedAt: Date.now() });
       if (waiting) await this.storage.setAlarm(Date.now());
     }
     this.ctx.waitUntil(this.report());
@@ -376,6 +379,8 @@ export class BotRunner extends DurableObject {
   async startRun(who, queue) {
     const ledger = ledgerFor(await this.read("ledger"));
     await this.storage.put("ledger", ledger);
+    // A pause held the queue on purpose, so its wait starts now (`health.js`).
+    if ((await this.read("state")) === "paused") await this.storage.put("freedAt", Date.now());
     const generation = await this.read("generation");
     const answer = await this.gateway("/runner/start", {
       ...who,
@@ -391,7 +396,9 @@ export class BotRunner extends DurableObject {
     // A bot moved back to its own computer keeps nothing here.
     if (answer?.skip === "self-hosted") await dropWorkspace(this.storage);
     if (answer?.paused === true) {
-      await this.storage.put("ledger", { ...ledger, pausedMailed: true });
+      // A notice that did not reach the person is tried again at the next recheck, a few times a day.
+      const pauseTries = (ledger.pauseTries ?? 0) + 1;
+      await this.storage.put("ledger", { ...ledger, pauseTries, pausedMailed: answer.mailed !== false || pauseTries >= ALERT_TRIES });
       await this.storage.put("state", "paused");
       await this.storage.setAlarm(Date.now() + PAUSED_RECHECK_MS);
       return;
@@ -667,7 +674,7 @@ export class BotRunner extends DurableObject {
       // A fast run's follow-up takes the background and bot work it left out; owed asks run even on a parked inbox.
       const waiting = [...owed.items, ...(parked ? [] : [...[...queue, ...pending].map((item) => (reliableAsksOn(this.env) ? missedRun(item) : item)), ...signals, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
       const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
-      await this.storage.put({ ledger, queue: waiting, queuedAt, lastError: error, failStreak, handedOff, retrying: true, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
+      await this.storage.put({ ledger, queue: waiting, queuedAt, freedAt: now, lastError: error, failStreak, handedOff, retrying: true, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
       await this.storage.delete("run");
       let next = null;
       if (waiting.length) {

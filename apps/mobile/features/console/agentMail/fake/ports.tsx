@@ -8,7 +8,8 @@ import type { BotRunIO } from "../../files/folderPage/areas/useBotRunIO";
 import type { RunNow } from "../../files/folderPage/areas/runSetup";
 import type { MailApi, MailParty, Outgoing, OutboxPort, SavedPort } from "../data/types";
 import { PageEditor } from "../parts/PageEditor";
-import type { BotView, MailPorts, PageBody } from "../ports";
+import type { BotView, MailPorts, PageBody, TexBodyProps } from "../ports";
+import { noteLinks } from "../data/noteLinks";
 import type { FakeMail } from "./api";
 import { fakeFiles } from "./files";
 import { ME, chatOf, sidesOf } from "./people";
@@ -26,12 +27,15 @@ const PAGES: Record<string, string> = {
   "bots/marlow/agent.md": "# Marlow\n\nWrite short. Say what you need by when.\n",
 };
 
-export const FakePage: PageBody = ({ page, onHead }) => {
+/** The made-up workspace is @harbor. */
+const LINKS = noteLinks({ slug: "harbor", paths: Object.keys(PAGES) });
+
+export const FakePage: PageBody = ({ page, onHead, onOpen }) => {
   const [state, dispatch] = useReducer(editorReducer, page.path, (path) =>
     editorReducer(emptyEditor, { type: "opened", note: { path, text: PAGES[path] ?? `# ${page.title}\n`, etag: "1", visibility: "team", inherited: "team", exception: false, readOnly: false } }),
   );
   const nothing = () => {};
-  return <PageEditor onHead={onHead} {...(PAGES[page.path] === undefined ? {} : { title: page.title })} editor={{ state, canEdit: true, commenter: "@ada", commentModerator: true, onChange: (text) => dispatch({ type: "edited", text }), onSave: nothing, onDiscard: nothing, onUseTheirs: nothing, onKeepMine: nothing }} />;
+  return <PageEditor onHead={onHead} {...(PAGES[page.path] === undefined ? {} : { title: page.title })} editor={{ state, canEdit: true, commenter: "@ada", commentModerator: true, onChange: (text) => dispatch({ type: "edited", text }), onSave: nothing, onDiscard: nothing, onUseTheirs: nothing, onKeepMine: nothing, onOpenNote: (path) => void (LINKS.at(path) !== null && onOpen(LINKS.at(path)!)) }} />;
 };
 
 const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-opus-5-6", billing: "subscription", plan: null, dailyLimit: 40, batchMinutes: 10, helperLimit: 3, warmMinutes: 0 };
@@ -118,7 +122,7 @@ export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = 
   };
 }
 
-export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<MailPorts, "Tex">> & { Tex?: ComponentType<{ active: boolean }> | null } = {}): MailPorts {
+export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<MailPorts, "Tex">> & { Tex?: ComponentType<TexBodyProps> | null } = {}): MailPorts {
   return {
     me: ME,
     api: mail.api,
@@ -132,6 +136,7 @@ export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<
       return others.map((id) => people[id] ?? { id, name: "Someone", seat: "", kind: "bot" });
     },
     Page: FakePage,
+    links: LINKS,
     openFull: () => {},
     useBot: useFakeBot,
     Tex,

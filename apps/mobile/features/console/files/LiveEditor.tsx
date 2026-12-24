@@ -89,6 +89,7 @@ import { listSink, useExtras } from "./webview/host/useExtras";
 import { getSpelling, subscribeSpelling } from "./spelling/store";
 import { ACCESSORY_HEIGHT, accessoryUp } from "./accessory";
 import type { EditorControls, LiveEditorProps } from "./LiveEditor.web";
+import { useLinkTaker, type LinkTaker } from "./linkTaker";
 
 export type { EditorControls, LiveEditorProps };
 
@@ -281,6 +282,8 @@ export function LiveEditor({
 
   /** Who to tell when the guest answers `insertLink(ask)` with a `link-request`. */
   const askLink = useRef<((text: string) => void) | null>(null);
+  const taker = useRef<LinkTaker | null>(null);
+  taker.current = useLinkTaker();
 
   const bridge = useMemo(
     () =>
@@ -343,7 +346,9 @@ export function LiveEditor({
             exist from posting a note to an address nobody saw. See the
             `open-url` case in `host.ts`.
           */
-          onOpenUrl: confirmOpenUrl,
+          onOpenUrl: (url) => {
+            if (taker.current?.(url) !== true) confirmOpenUrl(url);
+          },
           // The Link sheet belongs to whoever pressed the key; see `insertLink`.
           onLinkRequest: (text) => askLink.current?.(text),
           /*
