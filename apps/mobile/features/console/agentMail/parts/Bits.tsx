@@ -70,11 +70,11 @@ export function Named({ words, more, style, rest }: { words: string; more: strin
 }
 
 /** `inset`: over rows that carry their own side padding, so it lines up with what is in them. */
-export function Head({ words, first = false, inset = 0, end = null }: { words: string; first?: boolean; inset?: number; end?: ReactNode }) {
+export function Head({ words, first = false, inset = 0, end = null, quiet = false }: { words: string; first?: boolean; inset?: number; end?: ReactNode; /** Over the chat list: smaller and greyer, so the chats lead (Dev, 2026-12-24). */ quiet?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const head = (
-    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: look.row, paddingHorizontal: inset }, first && bits.firstHead]}>
+    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: quiet ? look.seat : look.row, paddingHorizontal: inset }, quiet && styles.muted, first && bits.firstHead]}>
       {words}
     </Text>
   );

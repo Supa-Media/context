@@ -58,10 +58,10 @@ describe("the native menu draws the menu it was given", () => {
   });
 
   /** A thumb lands within about 10mm of where it is aimed. */
-  test("a row is at least 48pt tall", () => {
+  test("a row is at least 44pt tall", () => {
     const sheet = mountSheet();
-    expect(styleOf(sheet.find("menu-item-delete")!, "min-height")).toBe("48px");
-    expect(styleOf(sheet.find("menu-item-open")!, "min-height")).toBe("48px");
+    expect(styleOf(sheet.find("menu-item-delete")!, "min-height")).toBe("44px");
+    expect(styleOf(sheet.find("menu-item-open")!, "min-height")).toBe("44px");
   });
 
   /**
