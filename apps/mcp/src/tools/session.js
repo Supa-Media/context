@@ -57,7 +57,7 @@ import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./adve
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { MACHINE_RUN_REFUSAL, machineRunRefuses } from "./machineRun.js";
-import { seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
+import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
 import { NoteCapReached, asRelocation } from "../store/noteCap.js";
@@ -365,13 +365,15 @@ export async function callTexAction(params, store, session, door = {}) {
 
 /** Run one tool call for this session, enforcing scope. Shared by both eras. */
 export async function callToolForSession(params, store, session, options = {}) {
-  const { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
+  let { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
   // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
   {
     const seatRefused = seatRunRefusal(session, call);
     if (seatRefused !== null) return inWordsOf(v2, toolError(seatRefused));
   }
+  // A seat run's answer is an ack, so the ask stays open on the person's list (`seatRun.js` `asSeatAck`).
+  call = asSeatAck(session, call);
   if (call?.name === "project_authority" && !authorityPreviewEnabled(store)) return toolError("unknown tool: project_authority");
   // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
   // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.

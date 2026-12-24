@@ -35,7 +35,7 @@ import { createSearchBudget } from "../search/maintain.js";
 import { BUDGET_EXHAUSTED, budgetedStore } from "../search/budget.js";
 import { SEARCH_SUBREQUEST_BUDGET } from "../search/visible.js";
 import { compileGlob, compileGrep, matchingLines } from "../search/grep.js";
-import { effectiveVisibility } from "../privacy/engine.js";
+import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { toolError, toolText } from "./results.js";
 import { PRIVATE_HIT_LABEL } from "./search.js";
 
@@ -156,7 +156,13 @@ export async function toolGrepNotes(store, scope, rules, overrides, args = {}, {
     const answer = await store.objectGrep({ pattern: args.grep, regex, caseSensitive, folder: prefix, files, cursor: cursor || undefined, limit });
     if (answer?.error) return toolError(answer.error === "invalid pattern" ? "grep needs a pattern in query, at most 300 characters" : answer.error);
     if (answer && Array.isArray(answer.notes)) {
-      const shared = { what, notes: answer.notes, encrypted: answer.encrypted ?? 0, cursor: answer.cursor, rules, overrides, markPrivate };
+      // Each path checked again here with this session's own scope and names, as the other reads do (Torvalds's review
+      // of #1796): a seat run's names are empty, so a note shared only with a group never comes back.
+      // Only for a seat run: its names are empty, while an ordinary member's groups are added by the object, not held
+      // on the session, so filtering everyone by the session's names would hide group notes they may read.
+      const seat = store.objectReading?.seatRun === true;
+      const notes = seat ? answer.notes.filter((one) => typeof one?.path === "string" && canSee(one.path, scope, rules, overrides, new Set())) : answer.notes;
+      const shared = { what, notes, encrypted: answer.encrypted ?? 0, cursor: answer.cursor, rules, overrides, markPrivate };
       // Answered from its index (`workspaceStore/grepIndex.js`), which reads only the notes that can match: there is no count of the rest.
       if (answer.indexed === true) return grepAnswer({ ...shared, scanned: `searched every note${prefix || files ? " asked for" : ""}${cursor ? " from the cursor" : ""}${answer.cursor ? " up to the cursor below" : ""}`, remaining: null });
       const left = (Number.isFinite(answer.total) ? answer.total : 0) - (Number.isFinite(answer.before) ? answer.before : 0);

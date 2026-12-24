@@ -300,8 +300,8 @@ test("two asks from two bots get two answers, each a reply in its own thread, an
   assert.match(world.runs[1].ask, /budget signed off/);
   const writes = world.calls.filter(([name]) => name === "write_note");
   assert.deepEqual(writes, [
-    ["write_note", { path: PATH, mail: { text: "Yes, approved.", to: "steve-jobs", used: 0, reply_to: AT } }],
-    ["write_note", { path: PATH, mail: { text: "Yes, signed.", to: "grok-bot", used: 0, reply_to: AT2 } }],
+    ["write_note", { path: PATH, mail: { text: "Yes, approved.", to: "steve-jobs", used: 0, kind: "ack", reply_to: AT } }],
+    ["write_note", { path: PATH, mail: { text: "Yes, signed.", to: "grok-bot", used: 0, kind: "ack", reply_to: AT2 } }],
   ]);
   // Each is the one write the seat gate lets through, and the run reaches no texts of the person's.
   for (const [name, args] of writes) assert.equal(seatRunRefusal(world.session, { name, arguments: args }), null);
@@ -334,4 +334,36 @@ test("a seat mailbox only with a seat token for it, and a tex by name never with
     Object.defineProperty(session, "accessToken", { value: TOKEN, enumerable: false });
     assert.equal((await doorWorld({ session }).run()).status, 403, JSON.stringify(over));
   }
+});
+
+test("a seat run's answer is an ack, so the ask stays waiting on the person's seat, and notify_me stays refused", async () => {
+  const { threadsOf } = await import("../../../packages/shared/src/texShared/mailThreads.cjs").then((m) => m.default ?? m);
+  const world = doorWorld({ session: seatSession({ seatRun: { ...payload().seatRun, asks: NAMED } }) });
+  await world.run();
+  const writes = world.calls.filter(([name]) => name === "write_note");
+  assert.ok(writes.length > 0);
+  for (const [, args] of writes) assert.equal(args.mail.kind, "ack");
+  // The model's own write of its answer is turned into an ack too.
+  const modelWrite = { name: "write_note", arguments: { path: PATH, mail: { text: "Yes, approved.", to: "steve-jobs", used: 0, reply_to: AT } } };
+  assert.equal(seatRunRefusal(seatSession(), modelWrite), null);
+  const note = noteWith([
+    say(AT, "steve-jobs", "role:pos-12", "Please approve the post"),
+    say("2026-12-24T20:08:00.000Z", "tex", "steve-jobs", "Yes, approved.", "ack", { replyTo: AT }),
+  ]);
+  const [thread] = threadsOf(mail.parseMail(note).events, Date.parse("2026-12-24T20:09:00.000Z"), PATH);
+  assert.equal(thread.state, "waiting");
+  assert.equal(thread.waitingOn, "role:pos-12");
+  assert.ok(refused(await callToolForSession({ name: "notify_me", arguments: { message: "x", urgency: "fyi" } }, {}, seatSession(), { legacy: true })));
+});
+
+test("twelve asks in twelve threads are all answered by one run, none marked read unanswered", async () => {
+  const lines = [];
+  const asks = [];
+  for (let i = 0; i < 12; i++) {
+    const at = `2026-12-24T20:${String(10 + i).padStart(2, "0")}:00.000Z`;
+    lines.push(say(at, "steve-jobs", "role:pos-12", `Question ${i}?`));
+    asks.push({ at, from: "steve-jobs" });
+  }
+  const turns = seatTurns(noteWith(lines), "2026-12-24T19:00:00.000Z", asks);
+  assert.equal(turns.length, 12);
 });

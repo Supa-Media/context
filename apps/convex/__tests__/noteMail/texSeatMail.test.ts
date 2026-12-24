@@ -124,6 +124,18 @@ describe("an ask to a Tex-held executive assistant seat", () => {
     expect(await readClearance(t, TEX, sayoWs)).toMatchObject({ scope: "private" });
   });
 
+  test("claiming a seat run writes an audit row naming who asked and the note", async () => {
+    const { t, sayo, sayoWs, team, asks } = await world();
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: sayo, since: SINCE, asks: asks() });
+    const before = await t.run(async (ctx) => (await ctx.db.query("auditEvents").collect()).filter((row) => row.action === "tex.seat_run.claimed").length);
+    expect(before).toBe(0);
+    const runs = await claim(t, sayoWs);
+    expect(runs).toHaveLength(1);
+    const rows = await t.run(async (ctx) => (await ctx.db.query("auditEvents").collect()).filter((row) => row.action === "tex.seat_run.claimed"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ workspaceId: team, actorUserId: sayo, paths: [PATH], details: { askedBy: "steve-jobs", asks: 1 } });
+  });
+
   test("an owner of the shared workspace is read as an editor there, so a private note stays shut", async () => {
     const { t, sayo, sayoWs, team, asks } = await world({ sayoRole: "owner" });
     await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: sayo, since: SINCE, asks: asks() });

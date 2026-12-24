@@ -50,7 +50,9 @@ const MAX_LINE = 4_000;
 const MAX_ASK = 4_000;
 const MAILBOX = /^mb_[a-z0-9]{8,32}$/;
 /** The most asks one seat run answers, each in its own thread. */
-const MAX_SEAT_ANSWERS = 5;
+// As many threads as the token can name asks (`seatRunGrants.ts` `MAX_SEAT_ASKS`): a smaller cap answered the newest
+// threads and marked every ask read, so older asks never got an answer (Torvalds's review of #1796).
+const MAX_SEAT_ANSWERS = 20;
 
 const json = (body, status = 200) => Response.json(body, { status });
 const text = (value, max, min = 1) => typeof value === "string" && value.length >= min && value.length <= max;
@@ -123,7 +125,8 @@ export function seatTurns(noteText, readThrough, asks) {
       toPosition(event),
   );
   const threads = new Map();
-  for (const event of fresh.slice(-NEW_LINES)) {
+  // Every named ask, not only the newest lines: the token names at most MAX_SEAT_ASKS.
+  for (const event of fresh) {
     const root = typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at;
     threads.set(root, [...(threads.get(root) ?? []), event]);
   }
@@ -224,7 +227,8 @@ async function serveRun(request, store, session, env, deps) {
     if (answer === "") continue;
     // From the mailbox's own grant, unjoined, so the line is signed "tex"; `used` is what a line in a mail folder must say.
     // A seat run's answer is a reply in its asker's own thread (`reply_to`), the one write its token may make.
-    const mailLine = { text: answer, to: turn.to, used: 0, ...(turn.replyTo !== undefined ? { reply_to: turn.replyTo } : {}) };
+    // A seat run's answer is an ack, so the ask stays waiting on the person until they have seen it (`tools/seatRun.js` `asSeatAck`).
+    const mailLine = { text: answer, to: turn.to, used: 0, ...(seat !== null ? { kind: "ack" } : {}), ...(turn.replyTo !== undefined ? { reply_to: turn.replyTo } : {}) };
     const written = await dispatch("write_note", { path, mail: mailLine, ...(target.context ? { context: target.context } : {}) }).catch(() => null);
     if (written !== null && written?.isError !== true) {
       sent = true;

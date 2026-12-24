@@ -53,7 +53,8 @@ export function isSeatAnswer(seat, args) {
   if (typeof mail.reply_to !== "string" || mail.reply_to === "") return false;
   // Only into a thread this run was woken for: a reply to any other line on the note is mail to another thread.
   if (!Array.isArray(seat.asks) || !seat.asks.some((ask) => ask?.at === mail.reply_to)) return false;
-  if (mail.kind !== undefined && mail.kind !== "note") return false;
+  // Its answer is written as an ack (`asSeatAck`), which leaves the ask waiting on the person until they have seen it.
+  if (mail.kind !== undefined && mail.kind !== "note" && mail.kind !== "ack") return false;
   return true;
 }
 
@@ -76,4 +77,14 @@ export function seatRunRefusal(session, call) {
 export function seatRunActionRefusal(session, name) {
   if (seatRunOf(session) === null) return null;
   return SEAT_RUN_ACTIONS.has(name) ? null : SEAT_RUN_REFUSAL;
+}
+
+/**
+ * A seat run's answer, as an ack (Torvalds's review of #1796, 2026-12-24): an ack changes no thread's state
+ * (`packages/shared/src/texShared/mailThreads.cjs`), so Tex's reply does not move the ask from "waiting on" the
+ * person's seat to "answered". The ask stays open on the person's list until they answer or close it themselves.
+ */
+export function asSeatAck(session, call) {
+  if (seatRunOf(session) === null || call?.name !== "write_note" || !plainObject(call?.arguments?.mail)) return call;
+  return { ...call, arguments: { ...call.arguments, mail: { ...call.arguments.mail, kind: "ack" } } };
 }

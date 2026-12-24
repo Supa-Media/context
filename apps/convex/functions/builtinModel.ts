@@ -72,6 +72,7 @@ import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
 import { resolveGrantByAccessTokenHandler } from "./lib/controlPlane/session";
 import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
+import { resolveSeatRunGrant } from "./lib/controlPlane/seatRunGrants";
 
 /** The clients that may spend the built-in model. Nothing else, whatever its plan. */
 const BUILTIN_CLIENTS: ReadonlySet<string> = new Set([
@@ -108,7 +109,14 @@ async function chargedWorkspace(
 ): Promise<{ workspaceId: Id<"workspaces">; chat: boolean; group?: { groupId: Id<"textGroups">; who: UsageWho } } | { refused: "not_texts" } | null> {
   const turn = await resolveTurn(ctx, hashedAccessToken, expectedWorkspaceId);
   if (turn === null) return null;
-  if (BUILTIN_CLIENTS.has(turn.clientId)) return { workspaceId: turn.workspaceId, chat: turn.clientId === TEXTS_CLIENT_ID };
+  if (BUILTIN_CLIENTS.has(turn.clientId)) {
+    // A seat run (SUPA-254) acts in the shared workspace, but its model calls are the person's own Tex answering for
+    // them, so they count on the person's personal workspace, where their texting grant lives, not on the shared
+    // workspace's daily cap (Torvalds's review of #1796).
+    const seat = await resolveSeatRunGrant(ctx, hashedAccessToken);
+    if (seat !== null) return { workspaceId: seat.grant.workspaceId, chat: true };
+    return { workspaceId: turn.workspaceId, chat: turn.clientId === TEXTS_CLIENT_ID };
+  }
   // A group chat's turn is charged to the chat's sponsor, who brought Tex in: their personal workspace's plan, cap and
   // meter (`mintGroupGrant`). Its cost is also recorded against the person who tagged Tex (`recordBuiltinUsage`).
   if (turn.clientId === TEXTS_GROUP_CLIENT_ID) {

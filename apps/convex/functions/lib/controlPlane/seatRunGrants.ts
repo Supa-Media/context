@@ -19,7 +19,9 @@
  *
  * Registers no function. `resolveLiveGrant` never returns one of these (`earlierTextsToken` skips them), so no owner
  * clearance, share mint, storage binding or Tex page route accepts the token; only the session, the read clearance and
- * note mail resolve it, each through `resolveSeatRunGrant`.
+ * note mail resolve it, each through `resolveSeatRunGrant`. In fact everything that calls
+ * `resolveGrantByAccessTokenHandler` resolves it, the built-in model and the storage binding included, and each gets
+ * the same bounded session: one shared workspace at the team tier.
  */
 
 import type { Doc, Id } from "../../../_generated/dataModel";
@@ -27,6 +29,7 @@ import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import { phoneSignInPaused } from "../emailProof";
 import { getMembership } from "../workspaceAuth";
+import { recordAudit } from "../audit";
 import { SCOPE_READ, SCOPE_WRITE } from "../consentScopes";
 import { TEXTS_CLIENT_ID } from "../../textLinks";
 import { type LiveGrant, validateLiveGrantRecord } from "./liveGrants";
@@ -128,6 +131,19 @@ export async function mintSeatRunToken(
   if ((await getMembership(ctx, run.workspaceId, run.userId)) === null) return null;
   const asks = await liveSeatAsks(ctx, run.workspaceId, run.seat.asks);
   if (asks.length === 0) return null;
+  // The record that this person's Tex was woken to answer for them (Torvalds's review of #1796): who asked, on which
+  // note. Names and a path, never a word of the mail.
+  await recordAudit(ctx, {
+    workspaceId: run.workspaceId,
+    actorUserId: run.userId,
+    action: "tex.seat_run.claimed",
+    paths: [run.path],
+    details: {
+      askedBy: [...new Set(asks.map((ask) => ask.from))].join(", ").slice(0, 400),
+      asks: asks.length,
+      mailboxId: run.mailboxId,
+    },
+  });
   await ctx.db.insert("textsEarlierTokens", {
     grantId: texts._id,
     hashedAccessToken: token.hashedAccessToken,
