@@ -12,6 +12,8 @@ pub trait Gateway: Send + Sync {
     fn base_url(&self) -> Option<String>;
     /// A token good for a request now, renewed if it had to be. May block.
     fn token(&self) -> Option<String>;
+    /// The gateway would not take this one. Do not hand it out again.
+    fn refused(&self, token: &str);
 }
 
 pub struct HttpReply {
@@ -48,6 +50,14 @@ pub struct Standing {
     pub note_path: Option<String>,
 }
 
+/// The whole queue, as the page shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QueueStatus {
+    pub pending: usize,
+    pub parked: usize,
+    pub last_error: Option<String>,
+}
+
 /// The durable outbox. Text only: audio never goes in it.
 pub trait MeetingQueue: Send + Sync {
     /// On disk before it returns.
@@ -63,49 +73,5 @@ pub trait MeetingQueue: Send + Sync {
     /// Send what can be sent now, and wait for it.
     fn drain(&self);
     fn standing(&self, session_id: &str) -> Standing;
-}
-
-#[cfg(feature = "http")]
-pub struct UreqHttp(ureq::Agent);
-
-#[cfg(feature = "http")]
-impl Default for UreqHttp {
-    fn default() -> Self {
-        // No redirects: a bearer token goes to the address it was minted for.
-        let config = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .build();
-        Self(config.into())
-    }
-}
-
-#[cfg(feature = "http")]
-impl Http for UreqHttp {
-    fn post_json(
-        &self,
-        url: &str,
-        token: &str,
-        body: &[u8],
-        timeout: Duration,
-    ) -> Result<HttpReply, String> {
-        let mut response = self
-            .0
-            .post(url)
-            .config()
-            .timeout_global(Some(timeout))
-            .build()
-            .header("content-type", "application/json")
-            .header("authorization", &format!("Bearer {token}"))
-            .send(body)
-            .map_err(|error| error.to_string())?;
-        let status = response.status().as_u16();
-        let body = response
-            .body_mut()
-            .with_config()
-            .limit(4 << 20)
-            .read_to_vec()
-            .map_err(|error| error.to_string())?;
-        Ok(HttpReply { status, body })
-    }
+    fn status(&self) -> QueueStatus;
 }

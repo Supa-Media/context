@@ -47,7 +47,7 @@ pub fn system_collectors() -> Option<Arc<dyn Collectors>> {
 pub(crate) fn collect(
     collectors: &dyn Collectors,
     now_ms: i64,
-) -> (DetectionSignals, Option<String>) {
+) -> (DetectionSignals, Vec<&'static str>, Option<String>) {
     let (processes, windows, microphone, calendar) = thread::scope(|scope| {
         let processes = scope.spawn(|| collectors.processes());
         let windows = scope.spawn(|| collectors.windows());
@@ -78,7 +78,7 @@ pub(crate) fn collect(
         microphone_in_use,
         calendar_events,
     };
-    (signals, notice)
+    (signals, unseen, notice)
 }
 
 fn or_unseen<T: Default>(
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn one_that_cannot_look_costs_only_its_own_signal() {
-        let (signals, notice) = collect(&Half, 0);
+        let (signals, _, notice) = collect(&Half, 0);
         assert_eq!(signals.processes, ["zoom.us"]);
         assert!(signals.microphone_in_use);
         let notice = notice.unwrap();

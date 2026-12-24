@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use context_meetings::audio::{AudioBackend, Health, InputDevice, OpenInput, Timing};
 use context_meetings::controller::Deps;
-use context_meetings::gateway::{Gateway, Http, HttpReply, MeetingQueue, Standing, WriteKind};
+use context_meetings::gateway::{
+    Gateway, Http, HttpReply, MeetingQueue, QueueStatus, Standing, WriteKind,
+};
 use context_meetings::permissions::{PermissionStatus, Permissions};
 use context_meetings::protocol::{Channel, MeetingDevice};
 use context_meetings::Event;
@@ -178,6 +180,7 @@ impl Gateway for Connected {
     fn token(&self) -> Option<String> {
         self.connected().then(|| TOKEN.into())
     }
+    fn refused(&self, _: &str) {}
 }
 
 pub struct Post {
@@ -290,6 +293,9 @@ impl MeetingQueue for Outbox {
     }
     fn standing(&self, _: &str) -> Standing {
         self.standing.lock().unwrap().clone()
+    }
+    fn status(&self) -> QueueStatus {
+        QueueStatus::default()
     }
 }
 

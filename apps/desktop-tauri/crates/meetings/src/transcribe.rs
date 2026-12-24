@@ -186,9 +186,9 @@ impl Shared {
     }
 
     fn post(&self, id: &str, frame: &AudioFrame) -> Result<Value, Refusal> {
-        let (Some(base), Some(token)) = (self.gateway.base_url(), self.gateway.token()) else {
-            return Err(Refusal::Permanent);
-        };
+        let base = self.gateway.base_url().ok_or(Refusal::Permanent)?;
+        // Connected with no token to hand is a network that is down.
+        let token = self.gateway.token().ok_or(Refusal::Temporary)?;
         let body = json!({
             "audioBase64": BASE64_STANDARD.encode(&frame.data),
             "mimeType": frame.mime_type,
@@ -201,6 +201,9 @@ impl Shared {
             .http
             .post_json(&url, &token, body.to_string().as_bytes(), TIMEOUT)
             .map_err(|_| Refusal::Temporary)?;
+        if reply.status == 401 {
+            self.gateway.refused(&token);
+        }
         let answer = serde_json::from_slice::<Value>(&reply.body);
         if (200..300).contains(&reply.status) {
             return answer.map_err(|_| Refusal::Temporary);

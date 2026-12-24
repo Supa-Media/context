@@ -13,10 +13,10 @@
 //! - Logs carry ids and counts, never a word from a meeting.
 
 pub mod audio;
-pub mod calendar;
 pub mod collect;
 pub mod consent;
 pub mod controller;
+pub mod desktop;
 pub mod detect;
 pub mod gateway;
 pub mod journal;

@@ -8,10 +8,10 @@ use std::sync::{mpsc, Arc, Mutex, Weak};
 use std::thread;
 use std::time::Duration;
 
+use context_desktop_bridge::calendar::Meeting;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::calendar::Meeting;
 use crate::collect::{collect, Collectors};
 use crate::consent::{
     decide, episode_key, is_blocked_source, redact_blocked, Consent, ConsentAction, Decision,
@@ -34,7 +34,9 @@ pub type Settings = Arc<dyn Fn() -> MeetingSettings + Send + Sync>;
 pub struct DetectionUpdate {
     pub result: DetectionResult,
     pub state: DetectorState,
-    /// What could not be looked at, in words, if anything.
+    /// What could not be looked at.
+    pub degraded: Vec<&'static str>,
+    /// The same as a sentence, with what to do about it.
     pub degraded_notice: Option<String>,
 }
 
@@ -135,6 +137,39 @@ struct Subject {
     source: MeetingSource,
     title: Option<String>,
     attendees: Vec<Attendee>,
+}
+
+impl From<&Meeting> for Subject {
+    fn from(meeting: &Meeting) -> Self {
+        let kind = match &meeting.conference_url {
+            None => "in-person",
+            Some(url) => {
+                let host = url.host_str().unwrap_or_default();
+                // The page's list only holds links to these.
+                ["meet", "zoom", "teams", "webex", "facetime"]
+                    .into_iter()
+                    .find(|kind| host.split('.').any(|part| part == *kind))
+                    .unwrap_or("unknown")
+            }
+        };
+        Self {
+            source: MeetingSource {
+                url: meeting.conference_url.as_ref().map(ToString::to_string),
+                calendar_event_id: Some(meeting.id.clone()),
+                ..MeetingSource::of(kind)
+            },
+            title: Some(meeting.title.clone()),
+            attendees: meeting
+                .attendees
+                .iter()
+                .map(|person| Attendee {
+                    name: person.name.clone(),
+                    email: Some(person.email.clone()),
+                    via: Some("calendar".into()),
+                })
+                .collect(),
+        }
+    }
 }
 
 struct Plan {
@@ -254,7 +289,7 @@ impl Service {
         if !settings.detection_enabled {
             return;
         }
-        let (signals, degraded_notice) = collect(&**collectors, now_ms());
+        let (signals, degraded, degraded_notice) = collect(&**collectors, now_ms());
         // Before any rule sees it, so a blocked app is not even evidence.
         let signals = redact_blocked(signals, &settings.blocklist);
         let result = detect(&signals);
@@ -269,6 +304,7 @@ impl Service {
             let update = DetectionUpdate {
                 result,
                 state: watching.detector.clone(),
+                degraded,
                 degraded_notice,
             };
             watching.latest = Some(update.clone());
@@ -316,18 +352,26 @@ impl Service {
     }
 
     fn begin_detected(&self, episode: String) {
-        let Some(latest) = self.latest_detection() else {
+        let Some(subject) = self.noticed() else {
             return;
         };
-        let subject = Subject {
+        if let Err(why) = self.begin_here(episode.clone(), subject) {
+            // Or every look for the rest of the call would try and explain again.
+            self.answer(&episode, Decision::Declined);
+            (self.events)(Event::Explain(why));
+        }
+    }
+
+    /// The meeting in front of the person, as detection sees it.
+    fn noticed(&self) -> Option<Subject> {
+        let latest = self
+            .latest_detection()
+            .filter(|latest| latest.state.active)?;
+        Some(Subject {
             source: latest.state.source.unwrap_or(latest.result.source),
             title: latest.result.suggested_title,
             attendees: latest.result.suggested_attendees,
-        };
-        if !self.begin_here(episode.clone(), subject) {
-            // Or every look for the rest of the call would try and explain again.
-            self.answer(&episode, Decision::Declined);
-        }
+        })
     }
 
     // --- Starting --------------------------------------------------------
@@ -415,44 +459,35 @@ impl Service {
         }
     }
 
-    /// Start a meeting this app files itself, or say why not.
-    fn begin_here(&self, episode: String, subject: Subject) -> bool {
+    /// Start a meeting this app files itself.
+    fn begin_here(&self, episode: String, subject: Subject) -> Result<(), &'static str> {
         let plan = self.plan();
-        let started = if plan.channels.is_empty() {
-            Err(plan.notice.unwrap_or(notices::NOTHING_TO_OPEN))
-        } else {
-            self.begin(episode, None, subject, plan).map_err(Self::why)
-        };
-        if let Err(why) = started {
-            (self.events)(Event::Explain(why));
-            (self.events)(Event::Changed);
+        if plan.channels.is_empty() {
+            return Err(plan.notice.unwrap_or(notices::NOTHING_TO_OPEN));
         }
-        started.is_ok()
+        let started = self.begin(episode, None, subject, plan);
+        (self.events)(Event::Changed);
+        started.map(drop).map_err(Self::why)
     }
 
     /// "Record a meeting" in the tray, or "Join and take notes" on a nudge.
-    pub fn record_now(&self, meeting: Option<&Meeting>) {
+    /// With no calendar meeting, one that detection has noticed gives its name.
+    pub fn record_now(&self, meeting: Option<&Meeting>) -> Result<(), &'static str> {
         if self.recording() {
-            return;
+            return Ok(());
         }
-        if let Err(why) = self.allowed() {
-            return (self.events)(Event::Explain(why));
-        }
+        self.allowed()?;
         let episode = format!("manual:{}", now_ms());
         self.answer(&episode, Decision::Granted);
-        let subject = match meeting {
-            Some(meeting) => Subject {
-                source: meeting.source(),
-                title: Some(meeting.title.clone()),
-                attendees: meeting.invited(),
-            },
-            None => Subject {
+        let subject = meeting
+            .map(Subject::from)
+            .or_else(|| self.noticed())
+            .unwrap_or_else(|| Subject {
                 source: MeetingSource::of("unknown"),
                 title: None,
                 attendees: vec![],
-            },
-        };
-        self.begin_here(episode, subject);
+            });
+        self.begin_here(episode, subject)
     }
 
     /// The page's Record button. The page files this meeting's writes itself.
@@ -583,24 +618,5 @@ impl Service {
         };
         self.watching.lock().unwrap().last_summary = summary.clone();
         summary
-    }
-
-    /// The app is closing. Waits at most `limit`; what is not finished by then
-    /// is finished by the next launch.
-    pub fn quit(&self, limit: Duration) {
-        self.watching.lock().unwrap().watcher = None;
-        if !self.recording() {
-            return;
-        }
-        let (done, ended) = mpsc::channel();
-        let Some(me) = self.me.upgrade() else { return };
-        thread::spawn(move || {
-            me.controller.end();
-            me.queue.drain();
-            let _ = done.send(());
-        });
-        if ended.recv_timeout(limit).is_err() {
-            log::warn!("meeting_quit_before_filed");
-        }
     }
 }

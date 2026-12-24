@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use context_meetings::calendar::Upcoming;
+use context_desktop_bridge::calendar::upcoming_from;
 use context_meetings::collect::{Collectors, Refused, Windows};
 use context_meetings::consent::MeetingSettings;
 use context_meetings::controller::{Begin, BeginError, Controller};
@@ -105,7 +105,7 @@ fn a_meeting_becomes_segments_and_exactly_one_finalize() {
         folder,
         ..
     } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     let id = service.view().unwrap().id;
     // The row goes in before any audio could.
@@ -141,7 +141,7 @@ fn a_meeting_becomes_segments_and_exactly_one_finalize() {
 #[test]
 fn each_side_keeps_its_name_and_its_own_ids() {
     let Bench { world, service, .. } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     let id = service.view().unwrap().id;
     world.machine.play(Channel::Mic, 20_500, 0.3);
@@ -181,7 +181,7 @@ fn audio_and_words_never_reach_this_crates_own_files() {
         folder,
         ..
     } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     world.machine.play(Channel::Mic, 20_500, 0.3);
     eventually("words", || service.view().unwrap().segments >= 1);
@@ -226,8 +226,8 @@ fn nothing_records_without_a_yes() {
 fn nothing_opens_without_the_microphone_permission() {
     let Bench { world, service, .. } = bench();
     *world.permissions.0.lock().unwrap() = PermissionStatus::Denied;
-    service.record_now(None);
-    assert_eq!(world.explained(), [notices::MICROPHONE_PERMISSION]);
+    let refused = service.record_now(None);
+    assert_eq!(refused, Err(notices::MICROPHONE_PERMISSION));
     assert_eq!(
         *world.permissions.1.lock().unwrap(),
         0,
@@ -283,7 +283,7 @@ fn a_call_this_machine_may_not_hear_is_recorded_from_the_microphone_and_says_so(
 #[test]
 fn a_silent_tap_is_rebuilt_then_named_then_forgotten_when_sound_comes() {
     let Bench { world, service, .. } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&[Channel::Mic]);
     world
         .machine
@@ -317,7 +317,7 @@ fn a_silent_tap_is_rebuilt_then_named_then_forgotten_when_sound_comes() {
 #[test]
 fn a_changed_microphone_is_followed() {
     let Bench { world, service, .. } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     world.machine.with(Channel::Mic, |mic| mic.gone = true);
     eventually("a second open", || {
@@ -337,7 +337,7 @@ fn a_lost_microphone_files_what_was_heard() {
         folder,
         ..
     } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let room = world.machine.humming(&BOTH);
     world.machine.play(Channel::Mic, 20_500, 0.3);
     eventually("words", || service.view().unwrap().segments >= 1);
@@ -360,7 +360,7 @@ fn a_lost_microphone_files_what_was_heard() {
 #[test]
 fn a_pause_records_nothing_and_does_not_count() {
     let Bench { world, service, .. } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     service.pause();
     let paused_at = service.view().unwrap();
@@ -379,7 +379,7 @@ fn a_pause_records_nothing_and_does_not_count() {
 #[test]
 fn a_slow_gateway_costs_words_and_never_the_recording() {
     let Bench { world, service, .. } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     world.whisper.hold(true);
     for _ in 0..5 {
@@ -397,7 +397,7 @@ fn a_slow_gateway_costs_words_and_never_the_recording() {
 #[test]
 fn a_meeting_the_gateway_does_not_know_yet_gets_time_and_then_says_so_once() {
     let Bench { world, service, .. } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     world
         .whisper
@@ -595,9 +595,8 @@ fn a_blocked_app_is_never_noticed_and_cannot_be_recorded() {
         .blocklist
         .push("meet.google.com".into());
     service.accept(&asked[0]);
-    service.record_now(None);
+    assert_eq!(service.record_now(None), Err(notices::BLOCKED));
     assert!(!service.recording());
-    assert_eq!(world.explained(), [notices::BLOCKED]);
 }
 
 #[test]
@@ -623,11 +622,11 @@ fn a_start_that_fails_is_not_tried_again_every_few_seconds() {
 #[test]
 fn a_calendar_meeting_brings_its_name_and_its_people() {
     let Bench { world, service, .. } = bench();
-    let upcoming = Upcoming::from_page(&json!({ "meetings": [{
+    let upcoming = upcoming_from(&json!({ "meetings": [{
         "id": "a:1", "title": "Planning", "startsAt": "2026-12-24T15:00:00Z", "endsAt": "2026-12-24T15:30:00Z",
         "conferenceUrl": "https://zoom.us/j/1", "attendees": [{ "name": "Ada", "email": "ada@example.com" }],
     }]}));
-    service.record_now(upcoming.find("a:1"));
+    service.record_now(upcoming.meetings.first()).unwrap();
     let row = &world.outbox.of(WriteKind::Session)[0];
     assert_eq!(row["title"], "Planning");
     assert_eq!(
@@ -696,7 +695,7 @@ fn a_full_disk_keeps_the_meeting_for_the_next_launch() {
         folder,
         ..
     } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let id = service.view().unwrap().id;
     *world.outbox.no_room.lock().unwrap() = vec![WriteKind::Finalize];
     service.end_meeting();
@@ -708,35 +707,26 @@ fn a_full_disk_keeps_the_meeting_for_the_next_launch() {
 }
 
 #[test]
-fn quitting_ends_the_meeting_and_does_not_wait_forever() {
-    let Bench { world, service, .. } = bench();
-    service.record_now(None);
-    service.quit(Duration::from_secs(5));
-    assert_eq!(world.outbox.of(WriteKind::Finalize).len(), 1);
-
+fn a_quit_that_cannot_wait_leaves_the_ending_for_the_next_launch() {
     let Bench {
         world,
         service,
         folder,
         ..
     } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     world.whisper.hold(true);
     world.machine.play(Channel::Mic, 20_100, 0.3);
     eventually("a piece in flight", || world.whisper.count() >= 1);
-    let began = std::time::Instant::now();
-    service.quit(Duration::from_millis(100));
-    assert!(began.elapsed() < Duration::from_secs(2));
-    assert!(
-        folder.path().join("open-meeting.json").exists(),
-        "left for the next launch"
-    );
-    assert!(
-        !world.machine.with(Channel::Mic, |mic| mic.open_now),
-        "the microphone is closed all the same"
-    );
+    let ending = std::thread::spawn(move || service.end_meeting());
+    eventually("the microphone to close", || {
+        !world.machine.with(Channel::Mic, |mic| mic.open_now)
+    });
+    assert!(folder.path().join("open-meeting.json").exists());
     world.whisper.hold(false);
+    ending.join().unwrap();
+    assert!(!folder.path().join("open-meeting.json").exists());
 }
 
 #[test]
@@ -744,7 +734,7 @@ fn a_second_copy_of_the_app_leaves_an_open_meeting_alone() {
     let Bench {
         service, folder, ..
     } = bench();
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let (other, recovered) = relaunch(folder.path());
     assert_eq!(recovered, None);
     assert!(other.outbox.writes.lock().unwrap().is_empty());
@@ -778,7 +768,7 @@ fn victim() {
         audio: (true, true),
     };
     let service = Service::new(host, world.deps(Path::new(&folder)));
-    service.record_now(None);
+    service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     world.machine.play(Channel::Mic, 20_500, 0.3);
     std::thread::sleep(Duration::from_secs(60));

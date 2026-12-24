@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use crate::calendar::Upcoming;
+use crate::calendar::{Meeting, Upcoming};
 use crate::types::*;
 
 pub type Answer<T> = Result<T, String>;
@@ -29,9 +29,9 @@ pub trait CaptureService: Send + Sync + 'static {
     /// Safe to call twice.
     async fn stop(&self) -> Answer<CaptureSummary>;
 
-    /// The menu bar's Record, with no page involved. `title` is the calendar
+    /// The menu bar's Record, with no page involved. `meeting` is the calendar
     /// meeting the person pressed Join on, when there was one.
-    async fn record_from_tray(&self, title: Option<String>) -> Answer<()>;
+    async fn record_from_tray(&self, meeting: Option<Meeting>) -> Answer<()>;
     /// The menu bar's End & write up.
     async fn end_from_tray(&self) -> Answer<()>;
     /// What the menu bar draws. Asked once a second while recording.
@@ -150,7 +150,7 @@ impl CaptureService for Unavailable {
     async fn stop(&self) -> Answer<CaptureSummary> {
         Ok(CaptureSummary::default())
     }
-    async fn record_from_tray(&self, _title: Option<String>) -> Answer<()> {
+    async fn record_from_tray(&self, _meeting: Option<Meeting>) -> Answer<()> {
         Err(NOT_HERE.into())
     }
     async fn end_from_tray(&self) -> Answer<()> {

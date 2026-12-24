@@ -60,7 +60,10 @@ impl CaptureService for Spy {
     async fn stop(&self) -> Answer<CaptureSummary> {
         Ok(CaptureSummary::default())
     }
-    async fn record_from_tray(&self, _title: Option<String>) -> Answer<()> {
+    async fn record_from_tray(
+        &self,
+        _meeting: Option<context_desktop_bridge::calendar::Meeting>,
+    ) -> Answer<()> {
         Ok(())
     }
     async fn end_from_tray(&self) -> Answer<()> {
