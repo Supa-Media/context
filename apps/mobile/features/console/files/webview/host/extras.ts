@@ -28,6 +28,8 @@ export interface HostExtras {
   setCommenter: (author: string | null, moderator?: boolean) => void;
   /** The workspace's bots, with their logos, for the comment cards (`bots` message). */
   setBots: (faces: BotFaceMap) => void;
+  /** The editor's new controls (`../../noteUx.ts`), on or off. */
+  setNoteUx: (on: boolean) => void;
   /** `readable`: an embedded CSV can be read here (`sheet-load`). */
   setLists: (available: boolean, editable: boolean, readable?: boolean) => void;
   listsChanged: () => void;
@@ -82,6 +84,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
   */
   const listed = new Set<string>();
   let bots: BotFaceMap = {};
+  let noteUx = false;
   const botsMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "bots", faces: bots });
   const commenter = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "commenter", author, moderator });
   const listing = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "lists", ...lists });
@@ -96,6 +99,11 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
     setBots: (faces) => {
       bots = faces;
       post(botsMessage());
+    },
+    setNoteUx: (on) => {
+      if (on === noteUx) return;
+      noteUx = on;
+      post({ v: PROTOCOL_VERSION, type: "note-ux", on });
     },
     setLists: (available, editable, readable = false) => {
       const next = { available, editable: available && editable, readable: available && readable };
@@ -113,6 +121,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       send(commenter());
       send(botsMessage());
       send(listing());
+      if (noteUx) send({ v: PROTOCOL_VERSION, type: "note-ux", on: true });
     },
     receive: (message, reply) => {
       switch (message.type) {

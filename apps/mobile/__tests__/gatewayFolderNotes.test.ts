@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, projectNotesThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
+import { aboutNotesThroughGateway, folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, projectNotesThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
 import { tableListNotes, withinDepth } from "../features/offline/serverLists";
 import { PAGE_DEPTH, cachedBody, readFolder } from "../features/console/files/folderPage/pageCache";
 
@@ -261,4 +261,29 @@ test("project metadata survives the gateway; malformed entries fall back to shee
   expect(notes?.[0].lifecycle).toEqual(lifecycle);
   expect(notes?.[1].lifecycle).toBeUndefined();
   expect(notes?.[2].lifecycle).toEqual({ ...lifecycle, sealed: true, text: null });
+});
+
+describe("the areas' about notes for the org chart", () => {
+  const about = (path: string) => ({ path, props: JSON.stringify({ properties: { position: "lead" }, heading: null, lede: null }) });
+  const abouts = (answers: { status: number; body: unknown }[], sent: { url: string; init: RequestInit }[] = []) =>
+    aboutNotesThroughGateway({ url: URL_, token, folder: "areas", fetchImpl: fakeFetch(answers, sent) });
+
+  test("is one ask with no depth, page after page, so a deep area is never cut off", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const list = await abouts(
+      [
+        { status: 200, body: { ...PAGE, notes: [about("areas/a/about.md")], cursor: "areas/a/about.md" } },
+        { status: 200, body: { ...PAGE, notes: [about("areas/b/c/d/e/about.md")] } },
+      ],
+      sent,
+    );
+    expect(list?.notes.map((note) => note.path)).toEqual(["areas/a/about.md", "areas/b/c/d/e/about.md"]);
+    expect(JSON.parse(String(sent[0].init.body))).toEqual({ folder: "areas", subfolders: true, abouts: true });
+  });
+
+  test("is handed back by a gateway that does not serve it, and a failed one throws", async () => {
+    expect(await abouts([{ status: 409, body: { error: "not_object" } }])).toBeNull();
+    expect(await abouts([{ status: 400, body: { error: "invalid_request" } }])).toBeNull();
+    await expect(abouts([{ status: 503, body: { error: "unavailable" } }])).rejects.toThrow("about_notes_unavailable");
+  });
 });

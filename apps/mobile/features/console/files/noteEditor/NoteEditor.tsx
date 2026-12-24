@@ -19,6 +19,8 @@ import { ACTIVITY_PATH } from "../../activity/activity";
 import { isPassphraseNote } from "../../encryption/envelope";
 import type { EditorControls } from "../LiveEditor";
 import { NoteAccessory } from "../NoteAccessory";
+import { NOTE_UX_FLAG, setNoteUx } from "../noteUx";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { LinkSheet } from "../LinkSheet";
 import { LinkHoldMenu, runLinkHold } from "../LinkHoldMenu";
 import type { HeldLink } from "../linkHold";
@@ -436,6 +438,9 @@ export function NoteEditor({
     it did.
   */
   const { registerDismissable } = frame;
+  // The new controls' flag, told to the parts of the editor React does not draw (`noteUx.ts`).
+  const noteUx = useFlagWhereConnected(NOTE_UX_FLAG);
+  useEffect(() => setNoteUx(noteUx), [noteUx]);
   useEffect(
     () => registerDismissable(() => controls.current?.closeFind?.() ?? false),
     [registerDismissable],
@@ -575,6 +580,7 @@ export function NoteEditor({
           controls={() => controls.current}
           onAskLink={setLinkWords}
           active={lineState}
+          highlight={noteUx}
           // The microphone lives in the bar now (board 3): a press asks the
           // note's `VoiceButton` to start, as the right-click menu's Dictate does.
           onDictate={voice === null ? undefined : () => setDictateAsked((asked) => (asked ?? 0) + 1)}
