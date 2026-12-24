@@ -240,6 +240,27 @@ warns below 100 free, and the Preview workflow checks before a new preview's
 first Worker deploys, failing at once with what to do rather than leaving a
 half-deployed preview. A preview whose Workers already exist always redeploys.
 
+**One new preview at a time adds namespaces (2026-12-24).** A count holds
+nothing: that morning two new previews each read the same 41 free within a
+minute, both deployed, and the account reached 503 of 500, with the 20 kept for
+production and staging gone. So a run that will add namespaces takes one place,
+the `preview-namespace-place` concurrency group on the deploy job, before it
+counts, and keeps it until the job ends. GitHub gives the place back when the
+job finishes, fails, is cancelled or loses its runner, so there is no lock of
+ours to leave stuck. `queue: max` keeps up to 100 runs waiting in order; the
+default keeps one and cancels the rest. `scripts/preview-room.mjs` decides who
+takes it: a new, recreated or half-made preview, one adding Tex, one leaving the
+shared host, and any it cannot answer for. A push to a finished preview does not
+wait. If a run would add namespaces without the place, `namespaces.mjs check`
+stops it. A cancelled, failed or pending run also stops the Tex deploy it
+started, which would otherwise go on adding namespaces after the next run had
+counted. While GitHub's rate limit is spent that stop cannot get through either,
+so Tex may still add up to 8 after the place is given back; the 20 kept free
+cover that.
+The group covers this repository's previews only, and production and staging
+never name it. Taking the lock out, or moving the count out of the deploy job,
+brings the bug back; `scripts/preview-room.test.mjs` fails.
+
 A deletion is not done until it is checked (decided 2026-11-20, after the
 first sweeps left every managed bucket behind as "not empty" and never
 revoked a token). `deletePreview` deletes, in order, the Workers (their Durable
