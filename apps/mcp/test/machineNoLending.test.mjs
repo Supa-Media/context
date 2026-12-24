@@ -131,10 +131,10 @@ test("with the flag on, the computers tool neither lends nor mentions it, and a 
   state.ended = true;
   const refused = await computers(group(), "Tex lend my computer here", { do: "lend", who: "everyone" });
   assert.equal(refused.error, true);
-  assert.match(refused.said, /no longer lent to group chats/);
+  assert.match(refused.said, /Lending a computer to a group is going away/);
   assert.equal(state.attached, 0);
   // In their own texts too, where they were sent to the group to lend it.
-  assert.match((await computers(own(), "lend my computer", { do: "lend" })).said, /no longer lent to group chats/);
+  assert.match((await computers(own(), "lend my computer", { do: "lend" })).said, /Lending a computer to a group is going away/);
   assert.deepEqual(refused.tool, computerToolDefinition({ lending: false }));
   for (const [session, args] of [[group(), { do: "list" }], [group(), { do: "setup_prompt", system: "mac" }], [group("user_ade"), { do: "list" }], [own(), { do: "list" }]]) {
     assert.doesNotMatch((await computers(session, "my computer", args)).said, /\b(lend|lent)\b/i, `${session.actorClientId} ${args.do}`);
@@ -149,7 +149,7 @@ test("a session that hasn't heard of the flag yet is still refused by the contro
   state.ended = true;
   const refused = await computers(behind, "Tex lend my computer here", { do: "lend" });
   assert.equal(refused.error, true);
-  assert.match(refused.said, /no longer lent to group chats/);
+  assert.match(refused.said, /Lending a computer to a group is going away/);
 });
 
 test("the app's lend is refused as lending_off, and leaves the computer's rules alone", async () => {
@@ -159,7 +159,7 @@ test("the app's lend is refused as lending_off, and leaves the computer's rules 
   const before = (await w.call("ws.machine.get", { id: "mch_1" })).machine.chats;
   const path = "/machines/app/lend";
   const response = await handleMachineApp(new Request(`${ORIGIN}${path}`, { method: "POST", body: JSON.stringify({ workspaceId: "ws_a", machineId: "mch_1", chat: CHAT, who: "everyone" }) }), env, session, { path, controlPlane });
-  assert.deepEqual(await response.json(), { ok: false, code: "lending_off" });
+  assert.deepEqual(await response.json(), { ok: false, code: "lending_off", message: "Lending a computer to a group is going away. A group's long work runs in Tex's cloud, with nothing to set up." });
   assert.deepEqual((await w.call("ws.machine.get", { id: "mch_1" })).machine.chats, before);
 });
 

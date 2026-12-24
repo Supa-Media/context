@@ -42,7 +42,7 @@
 import { workspaceStub } from "../workspaceStore/api.js";
 import { callTexStore } from "../texStore/wire.js";
 import { flagOn } from "../flags.js";
-import { groupChatId, lentToChat, TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "./reach.js";
+import { groupChatId, LENDING_OFF, lentToChat, TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "./reach.js";
 import { setupPrompt, SETUP_SYSTEMS } from "./setupPrompt.js";
 import { namesOrAnswers } from "../../../../packages/shared/src/texContract/consentYes.cjs";
 import { CHAT_KEY, CODING_TOOLS as TOOLS, COMPUTER_DOES as DOES, COMPUTER_SEND_ACTIONS, COMPUTER_TOOL, computerToolDefinition, computerToolOffered, NO_GROUP_LENDING_FLAG } from "../../../../packages/shared/src/texContract/computerTool.cjs";
@@ -101,7 +101,6 @@ export function computerConsent(words, judge = null, offered = "") {
   };
 }
 
-const LENDING_OFF = "Computers are no longer lent to group chats: a group's long work runs in Tex's cloud, with nothing to set up. Nothing was changed.";
 const OWN_WORDS = "They have to ask for that in their own words. Nothing was changed; tell them so.";
 
 async function objectCall(env, workspaceId, op, fields) {
@@ -241,7 +240,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
       return text(`Not paired: ${why}. Nothing was changed.`, true);
     }
 
-    if (does === "lend" && !lending) return text(LENDING_OFF, true);
+    if (does === "lend" && !lending) return text(`${LENDING_OFF} Nothing was changed.`, true);
     if ((does === "lend" || does === "unlend") && groupKey === null) {
       return text(`A computer is lent to a group chat from that chat: they say there "Tex, ${does === "lend" ? "lend my computer here" : "stop lending my computer here"}". Nothing was changed.`, true);
     }
@@ -261,7 +260,7 @@ export function computerTools({ env, session, controlPlane, group, words, offere
 
     if (does === "lend") {
       const lent = await controlPlane.texMachineChatAttach(session.actorUserId, machine.id, groupKey).catch(() => null);
-      if (lent?.refused === 410) return text(LENDING_OFF, true);
+      if (lent?.refused === 410) return text(`${LENDING_OFF} Nothing was changed.`, true);
       if (lent?.attached !== true) return text(lent?.refused === 409 ? "This chat already has as many computers as it can take. Nothing was changed." : "It couldn't be lent here. Nothing was changed; say so plainly.", true);
       let who = "owner";
       if (args?.who === "everyone") who = "everyone";

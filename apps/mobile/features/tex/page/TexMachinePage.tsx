@@ -1,7 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Linking, StyleSheet, View } from "react-native";
-import { NO_GROUP_LENDING_FLAG } from "@context/shared/src/texContract/computerTool.cjs";
-import { useFlagWhereConnected } from "../../flags/useFlag";
 import { Switch } from "../../design/components/Switch";
 import { TextField } from "../../design/components/Input";
 import { useThemedStyles } from "../../design/theme";
@@ -51,8 +49,6 @@ const OTHERS_OPTIONS: readonly SelectOption[] = OTHERS_PER_DAY.map((n) => ({ key
 export function MachinePage(props: ViewProps) {
   const { source, page, chat, go, machine: id } = props;
   const [again, setAgain] = useState(0);
-  // Lending to group chats has ended for them (SUPA-367): nobody else starts jobs here, and "Shared with" would list only themselves.
-  const lendingEnded = useFlagWhereConnected(NO_GROUP_LENDING_FLAG);
   const read = useTexMachines(source, chat, page.changes, again);
   const now = useNow();
   // The coding tool being signed in from here, while its panel is open.
@@ -262,23 +258,21 @@ export function MachinePage(props: ViewProps) {
             />
           }
         />
-        {lendingEnded ? null : (
-          <ListRow
-            title="Jobs others can start a day"
-            sub="Across every chat it is in"
-            testID="tex-machine-others-row"
-            right={
-              <TexSelect
-                look="sel"
-                label="Jobs others can start a day"
-                options={OTHERS_OPTIONS}
-                selected={String(m.othersPerDay)}
-                onPick={(key) => set({ othersPerDay: Number(key) })}
-                testID="tex-machine-others"
-              />
-            }
-          />
-        )}
+        <ListRow
+          title="Jobs others can start a day"
+          sub="Across every chat it is in"
+          testID="tex-machine-others-row"
+          right={
+            <TexSelect
+              look="sel"
+              label="Jobs others can start a day"
+              options={OTHERS_OPTIONS}
+              selected={String(m.othersPerDay)}
+              onPick={(key) => set({ othersPerDay: Number(key) })}
+              testID="tex-machine-others"
+            />
+          }
+        />
         <ListRow
           title="Pause near my plan's limit"
           sub="When Claude Code says you are close, new jobs wait or go to the cloud"
@@ -405,7 +399,7 @@ export function MachinePage(props: ViewProps) {
       {notReady ? null : codingTools}
       {canUse}
       {notReady ? null : limits}
-      {notReady || lendingEnded ? null : shared}
+      {notReady ? null : shared}
       {confirming ? (
         <View style={styles.confirm}>
           <T testID="tex-machine-disconnect-confirm">

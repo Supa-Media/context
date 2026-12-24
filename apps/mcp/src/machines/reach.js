@@ -21,6 +21,9 @@ export { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID };
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CHAT_KEY = /^[0-9a-f]{64}$/;
 
+/** What a person is told when lending has ended for them (`tex.no-group-lending`), in the app and by Tex. */
+export const LENDING_OFF = "Lending a computer to a group is going away. A group's long work runs in Tex's cloud, with nothing to set up.";
+
 /** The chat a job's ask comes from, as the owner's rules name it: `texts-<user>` for their own texts, `group-<key>` for a group. */
 export function jobChatOf(session) {
   if (session.actorClientId === TEXTS_CLIENT_ID) return `texts-${session.actorUserId}`;
