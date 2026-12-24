@@ -175,6 +175,7 @@ test("any answer but a plain yes to both ends that one grant, by its hash", asyn
     [async () => ({ taken: false, keeps: true }), "not_taken"],
     [async () => ({ taken: "yes", keeps: "yes" }), "not_taken"],
     [async () => ({ taken: false, keeps: false, why: "paused" }), "not_taken"],
+    [async () => ({ taken: false, keeps: false, why: "daily_limit", until: 5000 }), "not_taken"],
     [async () => ({ taken: false, keeps: false, why: "off" }), "today"],
     [async () => ({ taken: false, keeps: false, why: "runner" }), "today"],
     [async () => null, "not_taken"],
@@ -190,6 +191,13 @@ test("any answer but a plain yes to both ends that one grant, by its hash", asyn
     assert.equal(w.seen.kept.size, expected === "taken" ? 1 : 0, "what Tex did not take is not Tex's to lose");
   }
   assert.deepEqual(readBotRunAnswer({ taken: true, keeps: true, why: "x\ny" }), { taken: true, keeps: true, why: null });
+  assert.deepEqual(readBotRunAnswer({ taken: false, keeps: false, why: "daily_limit", until: 5000 }), { taken: false, keeps: false, why: "daily_limit", until: 5000 });
+  for (const until of ["5000", -1, 1.5, undefined]) assert.deepEqual(readBotRunAnswer({ taken: false, why: "daily_limit", until }), { taken: false, keeps: false, why: "daily_limit" });
+  for (const limit of ["daily_cap", "bot_limit"]) assert.equal(readBotRunAnswer({ taken: false, why: "daily_limit", limit }).limit, limit);
+  for (const other of [{ taken: false, why: "daily_limit", limit: "mine" }, { taken: false, why: "busy", limit: "bot_limit", until: 5000 }, { taken: true, why: "daily_limit", limit: "bot_limit", until: 5000 }]) {
+    const read = readBotRunAnswer(other);
+    assert.equal("limit" in read || "until" in read, false, JSON.stringify(other));
+  }
 });
 
 test("off for the bot's person, or in Tex, is today's path, with nothing minted and nothing told", async (t) => {
@@ -519,6 +527,8 @@ test("ATTACK: a report delivers, ends and marks nothing for a run, a bot or a wo
   assert.equal(w.live.has(run), true, "the run goes on");
   assert.equal(sign().word, undefined);
   const good = { workspaceId: WS, botId: space.botId, lost: [{ run, acted: true }] };
+  for (const each of [{ run, acted: true }, { run, acted: false, limit: "daily_cap" }, { run, acted: true, limit: "bot_limit", until: 5000 }]) assert.deepEqual(readLostCall({ ...good, lost: [each] }).lost, [each]);
+  for (const part of [{ limit: "mine" }, { limit: null }, { until: 5000 }, { limit: "bot_limit", until: "5000" }, { limit: "bot_limit", until: -1 }]) assert.equal(readLostCall({ ...good, lost: [{ run, acted: true, ...part }] }), null, JSON.stringify(part));
   for (const bad of [{}, { ...good, extra: 1 }, { ...good, lost: [] }, { ...good, lost: [{ run }] }, { ...good, lost: [{ run, acted: "no" }] }, { ...good, lost: [{ run, acted: true, bot: "x" }] }, { ...good, lost: Array(21).fill({ run, acted: true }) }, { ...good, workspaceId: "../x" }]) {
     assert.equal(readLostCall(bad), null);
     assert.equal(await w.lost(bad), 400);

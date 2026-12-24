@@ -11,6 +11,8 @@
  *    Tex queues the turn and answers in seconds `{ taken, keeps, why? }`. `keeps: true` hands Tex the grant: the turn
  *    runs on it, the bot answers with its own mail tools, and Tex ends it by its hash. Any other answer, or none, and
  *    Context ends it at once. `taken` without `keeps`: a turn already running reads the message. The token is never stored.
+ *    At a day's limit: `{ taken: false, keeps: false, why: "daily_limit", limit: "daily_cap" | "bot_limit", until? }`,
+ *    the person's own cap or the bot's. Context alone tells the person; Tex tells nobody.
  *
  * 2. `tex_bot_helper` on the door, called on the run's own live grant: `{ op: "started" | "settled", helper }` →
  *    `{ ok }`. Context keeps which run started which helper, by the hash of the grant the call came on.
@@ -20,10 +22,12 @@
  *    `{ grant: { accessToken, expiresAt, grant, workspaceId, bot, session } }`, or `{ grant: null }` for every refusal.
  *    One helper gives one grant: a second ask for it is refused, unless the woken run says it started the helper again.
  *
- * 4. `POST /tex-mcp/bot-lost` `{ workspaceId, botId, lost: [{ run, acted }] }`, on the binding with no bearer: turns a
- *    restart of Tex's object ended. `run` is the hash of the grant Context minted for that message. `acted: false`:
- *    Context delivers the message again on a fresh grant, once. `acted: true`: a tool that can change something was
- *    asked, so nothing is repeated and a person sees it. Any 2xx is received; anything else may be sent again.
+ * 4. `POST /tex-mcp/bot-lost` `{ workspaceId, botId, lost: [{ run, acted, limit?, until? }] }`, on the binding with no
+ *    bearer: turns Tex took and did not finish, because its object restarted, a day's limit was reached or no model
+ *    answered. `run` is the hash of the grant Context minted for that message. `limit`, and `until` when it is known,
+ *    are there only when a limit stopped the turn. `acted: false`: Context delivers the message again on a fresh grant,
+ *    once. `acted: true`: a tool that can change something was asked, so nothing is repeated and a person sees it.
+ *    Any 2xx is received; anything else may be sent again.
  *
  * Pure, with no imports. It holds no wording and no secret.
  */
@@ -39,6 +43,9 @@ const BOT_HELPER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Tex's reasons that mean "not mine": the message goes the way it went before. */
 const TODAYS_PATH = Object.freeze(["off", "runner"]);
 
+/** Whose day's limit stopped a turn: the person's own cap, or the one on the bot's card. */
+const BOT_LIMITS = Object.freeze(["daily_cap", "bot_limit"]);
+
 const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const BOT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const HELPER_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -48,11 +55,16 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const only = (value, keys) => isObject(value) && Object.keys(value).every((key) => keys.includes(key));
 const matches = (value, pattern) => typeof value === "string" && pattern.test(value);
 
+const isTime = (value) => Number.isSafeInteger(value) && value > 0;
+
 /** Tex's answer to `botRun`, read strictly: Tex owns the grant only when it said both words. */
 function readBotRunAnswer(value) {
   const taken = isObject(value) && value.taken === true;
   const why = isObject(value) && typeof value.why === "string" && /^[a-z_]{1,32}$/.test(value.why) ? value.why : null;
-  return { taken, keeps: taken && value.keeps === true, why };
+  const answer = { taken, keeps: taken && value.keeps === true, why };
+  if (why !== "daily_limit" || taken) return answer;
+  // Which limit it was, and when the message may be told again, in milliseconds.
+  return { ...answer, ...(BOT_LIMITS.includes(value.limit) ? { limit: value.limit } : {}), ...(isTime(value.until) ? { until: value.until } : {}) };
 }
 
 /** `tex_bot_helper`'s arguments, or null. */
@@ -69,12 +81,21 @@ function readWakeCall(value) {
   return { workspaceId, botId, helper, run };
 }
 
+/** One lost turn: `until` is taken only beside the limit it belongs to. */
+function readLost(value) {
+  if (!only(value, ["run", "acted", "limit", "until"]) || !matches(value.run, RUN) || typeof value.acted !== "boolean") return null;
+  const { run, acted, limit, until } = value;
+  if (limit === undefined) return until === undefined ? { run, acted } : null;
+  if (!BOT_LIMITS.includes(limit) || (until !== undefined && !isTime(until))) return null;
+  return { run, acted, limit, ...(until === undefined ? {} : { until }) };
+}
+
 /** A lost turns report, or null for one with any part that can't be read. */
 function readLostCall(value) {
   if (!only(value, ["workspaceId", "botId", "lost"]) || !matches(value.workspaceId, WORKSPACE_ID) || !matches(value.botId, BOT_ID)) return null;
   if (!Array.isArray(value.lost) || value.lost.length === 0 || value.lost.length > MAX_LOST) return null;
-  if (!value.lost.every((each) => only(each, ["run", "acted"]) && matches(each.run, RUN) && typeof each.acted === "boolean")) return null;
-  return { workspaceId: value.workspaceId, botId: value.botId, lost: value.lost.map(({ run, acted }) => ({ run, acted })) };
+  const lost = value.lost.map(readLost);
+  return lost.includes(null) ? null : { workspaceId: value.workspaceId, botId: value.botId, lost };
 }
 
-module.exports = { BOT_WAKE_PATH, BOT_LOST_PATH, MAX_LOST, BOT_HELPER_ACTION, BOT_HELPER_TTL_MS, TODAYS_PATH, readBotRunAnswer, readHelperCall, readWakeCall, readLostCall };
+module.exports = { BOT_WAKE_PATH, BOT_LOST_PATH, MAX_LOST, BOT_HELPER_ACTION, BOT_HELPER_TTL_MS, BOT_LIMITS, TODAYS_PATH, readBotRunAnswer, readHelperCall, readWakeCall, readLostCall };
