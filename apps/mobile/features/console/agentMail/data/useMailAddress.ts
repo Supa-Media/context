@@ -111,7 +111,7 @@ export function useMailAddress(
   const shown = address === undefined ? null : addressOf(showing, state, list);
   const now = shown === null ? null : readBack(shown);
   const words = now === null ? null : said(now);
-  const step = [showing.view, JSON.stringify(showing.place?.kind === "chat" ? showing.place.chat : (showing.place?.kind ?? null)), showing.open?.thread, showing.asked?.page.path, showing.page?.path, showing.find !== null].join("|");
+  const step = [showing.view, JSON.stringify(showing.place?.kind === "chat" ? showing.place.chat : (showing.place?.kind ?? null)), showing.open?.thread, showing.asked?.page.workspace, showing.asked?.page.path, showing.page?.workspace, showing.page?.path, showing.find !== null].join("|");
   const stepWas = useRef(step);
   useEffect(() => {
     const moved = stepWas.current !== step;

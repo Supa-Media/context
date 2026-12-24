@@ -16,10 +16,12 @@ import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { visibilityTierForRole } from "../../visibility";
 import type { Presence } from "../../presence/usePresence";
+import { consoleOrigin } from "../../files/shareOrigin";
 import { knowPeople } from "../data/names";
+import { noteLinks } from "../data/noteLinks";
 import { promptsOf } from "../data/prompts";
 import type { MailParty } from "../data/types";
-import type { MailPorts, PageBody } from "../ports";
+import type { MailPorts, PageBody, TexBodyProps } from "../ports";
 import { LivePage } from "./LivePage";
 import { liveApi } from "./liveApi";
 import { liveFiles } from "./liveFiles";
@@ -88,9 +90,12 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   const texId = target?.workspaceId;
   const texAt = target?.endpoint;
   const Tex = useMemo(
-    () => (texId === undefined || texAt === undefined ? null : ({ active }: { active: boolean }) => <TexChatTab workspaceId={texId} endpoint={texAt} approvals={held.current} active={active} />),
+    () => (texId === undefined || texAt === undefined ? null : ({ active, onOpen }: TexBodyProps) => <TexChatTab onOpenNote={onOpen} workspaceId={texId} endpoint={texAt} approvals={held.current} active={active} />),
     [texId, texAt],
   );
+  const slug = data?.contexts.find((each) => each.id === workspaceId)?.slug;
+  const paths = data?.files.linkPaths;
+  const links = useMemo(() => (slug === undefined ? undefined : noteLinks({ slug, paths: paths ?? [], origins: [consoleOrigin()] })), [slug, paths]);
   const canEdit = data?.files.canEdit === true;
 
   return {
@@ -104,6 +109,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     sides: (chat, people) => mail.wire.sides(chat, people),
     ...(route.address === undefined || route.go === undefined ? {} : { address: { current: route.address, go: route.go } }),
     Page,
+    ...(links === undefined ? {} : { links }),
     openFull: ({ path }) => onOpen(path),
     // A hook, called once by the page on every render.
     // eslint-disable-next-line react-hooks/rules-of-hooks
