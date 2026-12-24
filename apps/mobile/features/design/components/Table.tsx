@@ -102,28 +102,26 @@ export function nextSort(sorted: Sorted | null, key: string, first: SortDirectio
 /**
  * One row; `cells` line up with the head's `columns`. A plain string is drawn as the column wants it.
  *
- * A row that opens in place (`expanded`) holds a button round its first cell, which is what Tab reaches, Enter and
- * Space press, and a screen reader calls a button that is open or not; it carries the `label` and the `testID`.
- * The row stays a row, so its cells keep their column names, and a click anywhere on it still opens it. A browser
- * gives focus to the row for a click beside the button; the row hands it on, so Space presses and does not scroll.
+ * A row that opens in place (`expanded`) holds a button laid over its first cell, which is what Tab reaches, Enter
+ * and Space press, and a screen reader calls a button that is open or not; it carries the `label` and the `testID`.
+ * The button is empty and the pointer goes through it, because a browser selects no text inside a button: every
+ * cell's words can be dragged over, and a click anywhere on the row opens it. Only that finished click, never the
+ * press that may start a selection, gives the button focus, so Space then presses it and does not scroll.
  */
 export function TableRow({ columns, cells, last = false, onPress, label, expanded, inset = space.x5, testID }: { columns: readonly Column[]; cells: readonly ReactNode[]; last?: boolean; onPress?: () => void; label?: string; /** A row that opens in place: whether it is open, for a screen reader. */ expanded?: boolean; testID?: string } & Inset) {
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const button = useRef<View>(null);
-  const handOn = (event: { target: unknown; currentTarget: unknown }) => {
-    if (Platform.OS === "web" && event.target === event.currentTarget) (button.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+  const pressRow = () => {
+    if (Platform.OS === "web") (button.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    onPress?.();
   };
   const shape = [styles.row, styles.body, { paddingHorizontal: inset }, !last && styles.ruled];
   const focus = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
-  const opener = (first: ReactNode) =>
-    onPress === undefined || expanded === undefined ? (
-      first
-    ) : (
-      <Pressable ref={button} role="button" accessibilityLabel={label} aria-expanded={expanded} onPress={onPress} {...focus} style={styles.opener} testID={testID}>
-        {first}
-      </Pressable>
+  const opener =
+    onPress === undefined || expanded === undefined ? null : (
+      <Pressable ref={button} role="button" accessibilityLabel={label} aria-expanded={expanded} onPress={onPress} {...focus} style={styles.opener} testID={testID} />
     );
   const drawn = cells.map((cell, index) => {
     const column = columns[index];
@@ -137,7 +135,8 @@ export function TableRow({ columns, cells, last = false, onPress, label, expande
       );
     return (
       <View key={column?.label || index} role="cell" style={columnBox(column)}>
-        {index === 0 ? opener(shown) : shown}
+        {shown}
+        {index === 0 ? opener : null}
       </View>
     );
   });
@@ -151,8 +150,8 @@ export function TableRow({ columns, cells, last = false, onPress, label, expande
   return (
     <Pressable
       role="row"
-      {...(expanded === undefined ? { accessibilityLabel: label, testID, ...focus } : { accessible: false, tabIndex: -1 as const, onFocus: handOn })}
-      onPress={onPress}
+      {...(expanded === undefined ? { accessibilityLabel: label, testID, ...focus } : { accessible: false, tabIndex: -1 as const })}
+      onPress={expanded === undefined ? onPress : pressRow}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       style={[shape, hovered && styles.hover]}
@@ -186,7 +185,7 @@ const makeStyles = (colors: Colors) =>
     offered: { opacity: 0.45 },
     sortRight: { flexDirection: "row-reverse" },
     body: { minHeight: TABLE_ROW, paddingVertical: space.x2, outlineStyle: "none" } as never,
-    opener: { maxWidth: "100%", outlineStyle: "none" } as never,
+    opener: { ...StyleSheet.absoluteFillObject, pointerEvents: "none", outlineStyle: "none" } as never,
     ruled: { borderBottomWidth: 1, borderBottomColor: colors.line },
     hover: { backgroundColor: colors.chipFill },
     cell: { fontSize: pointerType.ui, lineHeight: 21, color: colors.muted },

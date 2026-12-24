@@ -84,11 +84,29 @@ describe("the Indexes rows", () => {
     expect([line, ...line.querySelectorAll<HTMLElement>("*")].filter((each) => each.tabIndex === 0)).toEqual([button]);
   });
 
-  test("focus a click puts on the row goes to its button, so Space presses it and does not scroll", () => {
+  // jsdom selects nothing by dragging, so what is held is what a browser needs to: no words inside a button,
+  // the pointer going through it, and focus left alone until a click is finished.
+  test("every cell's words can be selected: none is in a button, and a press alone moves no focus", () => {
     const box = mount(1440);
-    // A browser focuses the nearest focusable parent of what was clicked, which beside the button is the row.
-    act(() => opener(box).closest<HTMLElement>('[role="row"]')!.focus());
-    expect(document.activeElement).toBe(opener(box));
+    const button = opener(box);
+    const line = button.closest<HTMLElement>('[role="row"]')!;
+    expect(line.textContent).toContain("@maya");
+    expect(line.querySelectorAll("button")).toHaveLength(1);
+    expect(button.textContent).toBe("");
+    expect(getComputedStyle(button).pointerEvents).toBe("none");
+    // On mouse down a browser focuses the row, the nearest focusable parent of the words.
+    act(() => line.focus());
+    expect(document.activeElement).toBe(line);
+  });
+
+  test("a finished click on any cell leaves focus on the button, so Space presses it and does not scroll", () => {
+    const box = mount(1440);
+    const cells = opener(box).closest('[role="row"]')!.querySelectorAll<HTMLElement>('[role="cell"]');
+    for (const cell of cells) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      act(() => cell.click());
+      expect(document.activeElement).toBe(opener(box));
+    }
   });
 
   test("a click anywhere on a row opens it, once", () => {
