@@ -168,10 +168,11 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
     { label: "overview", name: "orient", args: {}, bound: false, cap: 7, op: "ws.orient.survey", text: /^# Context/ },
     // Check-ins read the org chart once more (`orient/orgGuide.js`): the bot's positions and what moved. The fixture's
     // position notes are the chart now (no publish step), so the check finds the bot seated and reads two more facts.
-    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 14, op: "ws.rows.manifest", text: /^# Areas Grok Bot holds/ },
-    { label: "runner first check", name: "orient", args: checkIn, cap: 19, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
+    // A check-in lists its four folders in a call each, where one call listed the whole tree: three calls more, far fewer rows.
+    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 17, op: "ws.rows.manifest", times: 4, text: /^# Areas Grok Bot holds/ },
+    { label: "runner first check", name: "orient", args: checkIn, cap: 22, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
     { label: "runner repeat check", name: "orient", args: checkIn, cap: 8, op: "ws.bots.check", text: /^Nothing new/ },
-    { label: "runner work without reviews", name: "orient", args: { ...checkIn, work: true }, cap: 9, op: "ws.decisions.hasReview", text: /"total":0,"tasks":\[\]/ },
+    { label: "runner work without reviews", name: "orient", args: { ...checkIn, work: true }, cap: 9, op: "ws.decisions.reviewCandidates", text: /"total":0,"tasks":\[\]/ },
     { label: "area", name: "orient", args: { area: "areas/ops" }, cap: 15, op: "ws.rows.manifest", text: /^# Area: Ops/ },
     { label: "fetch", name: "fetch", args: { id: plan }, cap: 4, op: "get", text: /Run the local fixture/ },
     { label: "search", name: "search", args: { query: "fixture" }, cap: 3, op: "ws.search", text: /areas\/ops\/plan\.md/ },
@@ -179,7 +180,7 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
   ];
   const small = await fixture(0);
   const large = await fixture(10);
-  for (const { label, name, args, bound, cap, op, text } of cases) {
+  for (const { label, name, args, bound, cap, op, times = 1, text } of cases) {
     await t.test(label, async () => {
       const baseline = await small(name, args, bound);
       const expanded = await large(name, args, bound);
@@ -188,7 +189,7 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
         const calls = Object.values(measured.byOp).reduce((sum, count) => sum + count, 0);
         assert.ok(calls <= cap, `Expected at most ${cap} calls, got ${calls}: ${JSON.stringify(measured.byOp)}`);
         assert.equal(measured.byOp["ws.open"], 1);
-        assert.equal(measured.byOp[op], 1);
+        assert.equal(measured.byOp[op], times);
       }
       assert.deepEqual(expanded.byOp, baseline.byOp, "Ten additional visible areas and positions must add no object calls");
       if (args.work) {
