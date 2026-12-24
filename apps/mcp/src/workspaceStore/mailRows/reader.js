@@ -91,11 +91,19 @@ export function mailReader(store, fields, judge) {
   const handlesOf = (account) => people.filter((each) => each.account === account).map((each) => each.handle);
   /** The bot a name in a comment is, by its mail name, or null. */
   const botNamed = (tag) => (cards().byMail.has(tag) ? tag : null);
+  /** The mail name of the bot a line is sent to, by its own name or the position it holds; null for anyone else. */
+  const botAt = (name) => {
+    const id = idOf(name);
+    if (id === null || id === "everyone" || id.startsWith("@")) return null;
+    const seat = seatOf(seats, id);
+    if (!seat) return id;
+    return seat.kind === "human" || !text(seat.actor) ? null : seat.actor;
+  };
   /** The reader's own ids as an answer writes them: their names and each position they hold. */
   const me = [...new Set([...(person === null ? bots : handles), ...mine])];
   /** Which chat each note is shown in, the reader's own handles known as well as those kept here. */
   const chats = sameChats(store, { seats, cards, people: person === null ? people : [...people, ...handles.map((handle) => ({ handle, account: person }))] });
-  return { person, actors, chats, seats, mine, team, directs, forms, me, titled, isMe, isApp, idOf, seatFor, botNamed, handlesOf, describe };
+  return { person, actors, chats, seats, mine, team, directs, forms, me, titled, isMe, isApp, idOf, seatFor, botAt, botNamed, handlesOf, describe };
 }
 
 /** The people an answer names, gathered as it is made: `{ id: { id, name, seat, kind } }`. */

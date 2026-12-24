@@ -6,8 +6,8 @@
  *   {t: "watch"}                       tell me when mail I may see changes
  *   {t: "ping"}
  * Object to page:
- *   {t: "mail", chat, thread, at, what} one thread changed, at a time in milliseconds: `what` is "message", "state" or
- *                                       "seen"
+ *   {t: "mail", chat, thread, at, what} one thread changed, at a time in milliseconds: `what` is "message", "state",
+ *                                       "seen" or "read"
  *   {t: "asks", counts}                 how many asks wait: {you, directs, team}
  *   {t: "not_served"}                   nothing live here: ask every 2 minutes instead
  *   {t: "pong"}
@@ -29,8 +29,8 @@ const MAIL_SOCKET_PATH = "/presence/mail";
 const MAIL_SOCKET_MAX_MS = 5 * 60_000;
 const MAIL_CLOSE_REAUTH = 4001;
 const MAIL_CLOSE_NOT_SERVED = 4404;
-/** What can change in a thread: a new line, how it stands (closed, answered, renamed), or this person's read mark. */
-const MAIL_CHANGES = Object.freeze(["message", "state", "seen"]);
+/** What can change in a thread: a new line, how it stands (closed, answered, renamed), this person's read mark, or its bot's. */
+const MAIL_CHANGES = Object.freeze(["message", "state", "seen", "read"]);
 const MAX_FRAME_CHARS = 4096;
 const MAX_ID = 300;
 

@@ -214,7 +214,7 @@ export function mailSockets(state, sql, store, deps = {}) {
 
     /**
      * Mail in one note changed (`seams.js` `changed`). `threads` are the thread ids, `at` when (milliseconds), `what`
-     * "message", "state" or "seen". `person` is the account whose read mark moved, and a `seen` change without one is
+     * "message", "state", "seen" or "read". `person` is the account whose read mark moved, and a `seen` change without one is
      * told to nobody.
      */
     changed({ note_id: noteId, chat, threads, at, what, person = null } = {}) {
@@ -227,7 +227,7 @@ export function mailSockets(state, sql, store, deps = {}) {
         if (pending.size === 0) schedule(flush, MAIL_GATHER_MS);
         pending.set(JSON.stringify([noteId, thread, what, person]), { noteId, person, said });
       }
-      if (what !== "seen") countAsksSoon();
+      if (what !== "seen" && what !== "read") countAsksSoon();
     },
 
     /** Rules, members, rows or the switch changed: every socket is judged again now, and its asks counted again. */

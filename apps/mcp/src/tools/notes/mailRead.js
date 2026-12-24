@@ -15,6 +15,7 @@
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { askMailRows } from "../../mail/rowsRead.js";
+import { showed } from "../../mail/threadsShown.js";
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import { normalizePath } from "../../notes/paths.js";
 import { attachedLine } from "../../notes/noteFiles.js";
@@ -69,6 +70,7 @@ async function newFromRows(store, scope, rules, overrides, path, mailbox) {
     .sort((a, b) => a[1].at(-1).at - b[1].at(-1).at)
     .map(([id, lines]) => [`${headOf({ thread: id, ...(threads[id] ?? { topic: null, state: "open" }) })}:`, ...lines.map(lineOf)].join("\n"))
     .join("\n");
+  showed(store, path, messages);
   await markRead(store, mailbox, iso(answer.read_through));
   const heading = messages.length === 0 ? 'Nothing new for you. Pass mail: "threads" for the open threads, or mail: "all" to read everything.' : `New for you (${answer.more ? `the newest ${messages.length}` : messages.length}), by thread:`;
   const joined = answer.joined.length ? answer.joined.join(", ") : "nobody yet";
@@ -91,7 +93,7 @@ function threadText(path, thread, messages, next) {
 }
 
 /** Threads or one thread off the note's own mail: the same answer, its newest `READ_LIMIT`, for a note with no rows. */
-function fromNote(path, events, args) {
+function fromNote(store, path, events, args) {
   const threads = threadsOf(events, Date.now(), path).map((thread) => {
     const lines = events.filter((event) => event.kind === "mail" && event.thread === thread.id);
     const last = lines.at(-1);
@@ -105,6 +107,7 @@ function fromNote(path, events, args) {
   const thread = threads.find((each) => each.thread === args.mail);
   if (thread === undefined) return toolError(`no thread ${args.mail} in this note's mail: list them with mail: "threads", then pass one's id`);
   const messages = thread.lines.slice(-READ_LIMIT).map((event) => ({ at: Date.parse(event.at), from: event.from, to: event.to, app: event.app, used: event.used, kind: event.mailKind, text: event.text }));
+  showed(store, path, messages.map((message) => ({ thread: thread.thread, at: message.at })));
   return threadText(path, { ...thread, topic: thread.name }, messages, null);
 }
 
@@ -119,7 +122,10 @@ async function readThreads(store, scope, rules, overrides, args) {
       if (answer !== null) return threadsText(path, answer, closed);
     } else {
       const answer = await fromRows(store, scope, rules, overrides, { ask: "thread", path, thread: args.mail, next });
-      if (answer !== null) return threadText(path, answer.thread, [...answer.messages].reverse(), answer.next);
+      if (answer !== null) {
+        showed(store, path, answer.messages.map((message) => ({ thread: answer.thread.thread, at: message.at })));
+        return threadText(path, answer.thread, [...answer.messages].reverse(), answer.next);
+      }
     }
   }
   if (next !== undefined) return toolError("that next is no longer good here: call it again without next");
@@ -127,7 +133,7 @@ async function readThreads(store, scope, rules, overrides, args) {
   if (read?.isError) return read;
   const parsed = parseRead(read);
   if (!parsed || !parsed.fields.etag) return toolError("this note has no mail: read it without mail, or join its mail first with mail { join }");
-  return fromNote(parsed.fields.path, parseMail(parsed.body).events, args);
+  return fromNote(store, parsed.fields.path, parseMail(parsed.body).events, args);
 }
 
 /** `read_note`'s `mail` argument: the note's mail instead of its text. */
@@ -157,6 +163,7 @@ export async function toolReadMail(store, scope, rules, overrides, args) {
   if (args.mail === "new" && !mailbox) return toolError('mail: "new" needs your mailbox; pass mailbox, or mail: "all"');
   const chosen = all ? events : newFor(events, mailbox.name, mailbox.readThrough);
   const shown = chosen.slice(-READ_LIMIT);
+  showed(store, path, shown.filter((event) => event.kind === "mail").map((event) => ({ thread: event.thread, at: Date.parse(event.at) })));
   const lines = [`etag: ${parsed.fields.etag}`, `path: ${path}`];
   const names = members(events);
   lines.push(`mail: ${events.filter((event) => event.kind === "mail").length} messages; joined: ${names.length ? names.join(", ") : "nobody yet"}`);

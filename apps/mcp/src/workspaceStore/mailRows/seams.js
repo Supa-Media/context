@@ -5,11 +5,12 @@
  *   visibleNotes(sees, rowOf) → { sees(noteId) }           whether one reader may see a mail note, for reads and sockets
  *   askCounts(store, judge) → { you, directs, team }       the asks waiting, counted one way (`reads.js`)
  *
- * `what` is "message" (a line landed), "state" (a thread opened, closed or was renamed) or "seen" (with `person`);
+ * `what` is "message" (a line landed), "state" (a thread opened, closed or was renamed), "seen" (with `person`) or
+ * "read" (the bot it was sent to read it);
  * "asks" alone, with nothing beside it, says only the counts of asks moved.
  */
 
-export const CHANGES = Object.freeze(["message", "state", "seen"]);
+export const CHANGES = Object.freeze(["message", "state", "seen", "read"]);
 
 const text = (value, max = 256) => typeof value === "string" && value !== "" && value.length <= max;
 
