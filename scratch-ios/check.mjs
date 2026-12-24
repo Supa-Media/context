@@ -24,19 +24,33 @@ await until("the note", `return document.querySelectorAll('.cm-line').length>4`)
 await wait(3000); shot("1-note"); console.log("open", JSON.stringify(await state()));
 const lines = () => js(`return [...document.querySelectorAll('.cm-line')].map(e=>{const r=e.getBoundingClientRect();return {t:e.textContent.slice(0,40),top:Math.round(r.top),h:Math.round(r.height)}}).filter(l=>l.t.trim().length>12&&l.top>120&&l.top<innerHeight-60)`);
 const all = await lines(); console.log("lines", JSON.stringify(all));
-for (const [name, line] of [["first", all[0]], ["middle", all[Math.floor(all.length / 2)]], ["last", all.at(-1)]]) {
+
+// Ways to tap, each timed by the page itself: a tap longer than about 400 ms is a long press to iOS.
+const quick = (x, y) => call("POST", S + "/actions", { actions: [{ type: "pointer", id: "f", parameters: { pointerType: "touch" }, actions: [{ type: "pointerMove", duration: 0, x: Math.round(x), y: Math.round(y) }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+const press = async (find) => { const e = await js("return " + find); await call("POST", S + "/element/" + Object.values(e)[0] + "/click", {}); };
+const listen = () => js("window.__t=[];for(const k of ['touchstart','touchend','mousedown','click','contextmenu'])addEventListener(k,e=>window.__t.push(k+'@'+Math.round(performance.now())+(e.touches&&e.touches[0]?':'+Math.round(e.touches[0].clientX)+','+Math.round(e.touches[0].clientY):e.clientX?':'+Math.round(e.clientX)+','+Math.round(e.clientY):'')),true)");
+const heard = () => js("return (window.__t||[]).join(' ')");
+const PARAS = "[...document.querySelectorAll('.cm-line')].filter(e=>e.textContent.trim().length>30)";
+for (const way of ["click", "quick"]) for (const which of [0, 1]) for (let n = 0; n < 3; n++) try {
   await call("POST", S + "/url", { url: URL_ });
-  await until("the note", `return document.querySelectorAll('.cm-line').length>4`);
-  await wait(2500);
-  await tap(60, line.top + Math.min(12, line.h / 2)); await wait(2500);
-  const s = await state(); shot("2-tap-" + name);
-  console.log(name, "tapped", JSON.stringify(line), "->", JSON.stringify(s), s.caret === line.t ? "CARET KEPT" : "CARET ELSEWHERE", s.view < s.inner - 100 ? "keyboard up" : "no keyboard seen", s.caretTop > 0 && s.caretTop < s.view ? "line visible" : "LINE HIDDEN");
-}
-await call("POST", S + "/url", { url: URL_ });
-await until("Back", `return !!document.querySelector('[data-testid="phone-back"]')`); await wait(2500);
-for (let i = 0; i < 4; i++) {
-  const b = await js(`const b=document.querySelector('[data-testid="phone-back"]');if(!b)return null;const r=b.getBoundingClientRect();return {l:b.getAttribute('aria-label'),x:r.left+r.width/2,y:r.top+r.height/2,w:Math.round(r.width),h:Math.round(r.height)}`);
-  if (!b) { console.log("no Back: at the top"); break; }
-  console.log("back says", b.l, b.w + "x" + b.h); await tap(b.x, b.y); await wait(1800); shot("3-back-" + i);
-}
+  await until("the note", "return document.querySelectorAll('.cm-line').length>4");
+  await wait(2000); await listen();
+  const line = await js("const e=" + PARAS + ".filter(e=>!/^Context/.test(e.textContent))[" + which + "];const r=e.getBoundingClientRect();return {t:e.textContent.slice(0,40),top:Math.round(r.top),h:Math.round(r.height)}");
+  if (way === "click") await press(PARAS + ".filter(e=>!/^Context/.test(e.textContent))[" + which + "]"); else await quick(120, line.top + 12);
+  await wait(2200); const st = await state(); shot("t-" + way + which + n);
+  console.log("TAP", way, which, n, "on", line.t.slice(0, 18), "->", JSON.stringify(st), st.caret === line.t ? "CARET KEPT" : "CARET ELSEWHERE", "|", await heard());
+} catch (e) { console.log("TAP", way, which, n, "ERR", e.message.slice(0, 200)); }
+// Search filters (context#1727)
+try {
+  await call("POST", S + "/url", { url: URL_ });
+  await until("Back", "return !!document.querySelector('[data-testid=\"phone-back\"]')"); await wait(2000);
+  for (let i = 0; i < 4 && await js("return !!document.querySelector('[data-testid=\"phone-back\"]')"); i++) { console.log("BACK", await js("return document.querySelector('[data-testid=\"phone-back\"]').getAttribute('aria-label')")); await press("document.querySelector('[data-testid=\"phone-back\"]')"); await wait(1500); }
+  shot("s-home");
+  await press("document.querySelector('[data-testid=\"notes-bar-search\"]')"); await until("filters", "return !!document.querySelector('[data-testid=\"search-filters\"]')"); await wait(1500);
+  const row = () => js("const r=document.querySelector('[data-testid=\"search-filters\"]');return {w:innerWidth,x:Math.round(r.scrollLeft),b:[...r.querySelectorAll('[data-testid^=\"look-in-\"],[data-testid^=\"palette-scope-\"]')].map(e=>{const q=e.getBoundingClientRect();return e.dataset.testid+(e.getAttribute('aria-pressed')==='true'?'*':'')+' '+Math.round(q.left)+'-'+Math.round(q.right)+' h'+Math.round(q.height)})}");
+  const type = (q) => js("const i=document.querySelector('[data-testid=\"palette-input\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,arguments[0]);i.dispatchEvent(new Event('input',{bubbles:true}))", q);
+  console.log("ROW empty", JSON.stringify(await row())); shot("s-1empty");
+  await type("notes"); await wait(2500); console.log("ROW typed", JSON.stringify(await row())); shot("s-2typed");
+  await js("[...document.querySelectorAll('[data-testid^=\"palette-scope-\"]')].at(-1).click()"); await wait(2500); console.log("ROW picked", JSON.stringify(await row())); shot("s-3picked");
+} catch (e) { console.log("ROW ERR", e.message.slice(0, 300)); shot("s-err"); }
 await call("DELETE", S);
