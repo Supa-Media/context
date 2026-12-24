@@ -9,6 +9,9 @@
  * hosts this run already injects are replaced: a refresh never widens the run's network or adds a host. A different
  * harness or model, a skip or no answer changes nothing; the old values stay until they expire.
  *
+ * With a grant for each run (`bots.grant-per-run`, judged in the control plane), a refresh leaves the token before it live
+ * to its hour, and the run's end names every grant it was given (`grantsOf`). What follows is for a bot without it.
+ *
  * A refresh that failed is tried again after `REFRESH_RETRY_MS`, not a whole REFRESH_MS later: the gateway mints before it
  * can refuse, so a refused refresh has usually ended the run's own token already (Forge, 2026-12-24, was locked out of
  * its mail for 45 minutes by one busy answer). After the last try the bot's person is told, once a day, and the run is
@@ -19,6 +22,15 @@ import { egressPlan } from "./egressPlan.js";
 // Late in the grant's hour on purpose: minting again replaces the grant's token on its one row (`botRunGrants.ts`), so a
 // swap the container did not take would cut Context off at once; this late, that costs at most the hour's last minutes.
 export const REFRESH_MS = 50 * 60 * 1000;
+
+/** The most grants a run names at its end, as the gateway takes them; an older one has expired by itself. */
+const MAX_GRANTS = 8;
+
+/** The grants `run` was given, by the names the gateway gave them (`run.grant`, a token's hash): its start's, then each refresh's. */
+export function grantsOf(run, answer = null) {
+  const held = Array.isArray(run?.grants) ? run.grants : [run?.grant];
+  return [...held, answer?.run?.grant].filter((each) => typeof each === "string" && each !== "").slice(-MAX_GRANTS);
+}
 
 /** The waits before each new try after a failed refresh; then it is given up and told (`gaveUp`). */
 export const REFRESH_RETRY_MS = [1, 2, 4, 8, 15].map((minutes) => minutes * 60 * 1000);

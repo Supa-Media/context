@@ -251,7 +251,7 @@ describe("on a desktop", () => {
     await key(document, "Escape");
     expect(find("agent-mail-file")).toBeNull();
     expect(find("agent-mail-details")).not.toBeNull();
-    await press("agent-mail-pause");
+    await press("bot-panel-pause");
     expect(find("agent-mail-details")!.textContent).toContain("Paused");
     // On a computer the box for a new topic waits for New topic.
     await press("agent-mail-new-topic");

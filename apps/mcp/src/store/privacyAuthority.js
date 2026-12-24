@@ -123,7 +123,8 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
   /**
    * One row's tier through the control plane's `setAccess` from the version held. The held rules are then brought
    * up to date, so a later check in this request sees the write. `base` is `inherit` when a note's tier is what it
-   * would inherit anyway, and `tier` otherwise.
+   * would inherit anyway, and `tier` otherwise. `tier` goes with it, since the row's list answers to it too: the
+   * built-in grants go and the people named stay, as with the app's own switch (`accessWrite.js` `tierChange`).
    */
   const setRowTier = async (path, tier, { folder = false } = {}) => {
     const inherited = visibilityOf(
@@ -131,7 +132,7 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
       held.folders.map((rule) => ({ prefix: rule.prefix, vis: rule.visibility })),
     );
     const base = !folder && tier !== "inherit" && tier === inherited ? "inherit" : tier;
-    const change = { path, base, ...(folder ? { kind: "folder" } : {}) };
+    const change = { path, base, ...(tier === "private" || tier === "team" ? { tier } : {}), ...(folder ? { kind: "folder" } : {}) };
     let answer = await authority.setAccess({ ...change, expectedVersion: held.accessVersion });
     // The version is the whole workspace's, so another row's change since this request began moves it. One row's
     // base is the same write whatever else changed, so it is sent once more without the version rather than failing.

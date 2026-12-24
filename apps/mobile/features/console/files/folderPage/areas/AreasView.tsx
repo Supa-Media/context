@@ -419,6 +419,7 @@ export function AreasView(props: AreasViewProps) {
           root={root}
           {...(bot === undefined ? {} : { only: bot })}
           notes={withCards}
+          {...(host?.source === undefined ? {} : { source: host.source })}
           compact={compact}
           canEdit={canEdit}
           {...(myHandle === undefined ? {} : { me: myHandle })}
