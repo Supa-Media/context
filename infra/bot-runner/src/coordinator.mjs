@@ -1,0 +1,259 @@
+/**
+ * A coordinator run's main process (SUPA-325, the box only). The bot's card says `coordinator: on`, so its main session
+ * does no task work: this loop sleeps until someone writes, a thread ends or the runner sends a signal, then gives the
+ * bot's small model one turn of at most 90 seconds and sleeps again. It ends when nothing is left to do and no thread
+ * runs, so a person who writes while threads work is always answered here; no reply slot stands in for it.
+ *
+ * - **What a turn may use** is set by its command: Claude Code's own tools are off, and Context and the thread tools
+ *   (`coordinatorTools.mjs`) are the only ones left.
+ * - **One session goes on** across wakes and runs (`session.json` in COORDINATOR_HOME, part of the kept workspace). Past
+ *   `SESSION_LIMIT_TOKENS` the next wake starts a new one from the last turns' own one-line records.
+ * - **Every wake starts from a fresh snapshot** (`work snapshot`): who waits for an answer, the threads, the work.
+ * - Turns' output goes to stdout as it came, then one result line with the whole run's tokens (`scripts.js` `resultCommand`).
+ */
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fromPerson } from "./personFirst.mjs";
+import { humanReplyModel } from "./humanReplyPlan.mjs";
+import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, noUsage, turnOutcome, wakeText } from "./coordinatorWake.mjs";
+
+/** The timings of one loop; tests shorten them. */
+export const TIMES = Object.freeze({
+  poll: 500, turn: TURN_MS, turnForPerson: PERSON_TURN_MS, kill: 5_000,
+  // A burst of anything but a person's message is one wake, and such wakes keep a distance: each one is a model turn.
+  burst: 3_000, gap: 15_000,
+  // Reading the work list may be slow in a large workspace: a waiting person's turn does not wait long for it.
+  refresh: 60_000, refreshForPerson: 8_000,
+  backoff: [5_000, 20_000, 60_000], limited: 300_000,
+  // After the pool stops the last threads, one more turn records them; then the run's own last steps need the time.
+  last: 120_000,
+});
+/** Turns one run may take before only a person's message wakes it again. */
+export const MAX_TURNS = 150;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+const readJson = (file) => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } };
+const writeJson = (file, value) => { writeFileSync(file + ".tmp", JSON.stringify(value), { mode: 0o600 }); renameSync(file + ".tmp", file); };
+const names = (dir, pattern) => (existsSync(dir) ? readdirSync(dir).filter((name) => pattern.test(name)).sort() : []);
+
+/** The `claude -p` arguments of one turn: no built-in tool, only Context and the thread tools, everything else denied. */
+export function turnArgs({ model, prompt, mcpConfig, session }) {
+  return ["-p", ...(session.resume ? ["--resume", session.id] : ["--session-id", session.id]),
+    "--model", model, "--append-system-prompt", prompt, "--output-format", "stream-json", "--verbose", "--max-turns", "30",
+    "--tools", "", "--mcp-config", mcpConfig, "--strict-mcp-config", "--setting-sources", "",
+    "--permission-mode", "dontAsk", "--allowedTools", "mcp__context", "mcp__threads"];
+}
+
+/** Runs a program in a process group of its own, stopped at `timeoutMs` or when `until()` says so. */
+function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, until = null, poll = 250, onChild = () => {} }) {
+  return new Promise((resolve) => {
+    let stdout = "", cut = false, done = false, killer = null;
+    const child = spawn(program, args, { env, cwd, detached: true, stdio: ["pipe", "pipe", "inherit"] });
+    onChild(child);
+    const kill = (signal) => { try { process.kill(-child.pid, signal); } catch { /* gone */ } };
+    const stop = () => {
+      if (cut) return;
+      cut = true;
+      kill("SIGTERM");
+      killer = setTimeout(() => kill("SIGKILL"), killMs);
+    };
+    const timer = setTimeout(stop, timeoutMs);
+    const watch = until ? setInterval(() => { if (until()) stop(); }, poll) : null;
+    const end = (code) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer); clearTimeout(killer); clearInterval(watch);
+      onChild(null);
+      resolve({ code, cut, stdout });
+    };
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.on("error", () => end(127));
+    child.on("close", (code) => { kill("SIGKILL"); end(code); });
+    child.stdin.on("error", () => {});
+    child.stdin.end(input);
+  });
+}
+
+/** The kept session: its id (null for a new one), how full it is, and one line about each of the last turns. */
+export function loadSession(home) {
+  const saved = readJson(join(home, "session.json"));
+  return {
+    id: UUID.test(saved?.id ?? "") ? saved.id : null,
+    context: Number.isFinite(saved?.context) ? saved.context : 0,
+    recaps: (Array.isArray(saved?.recaps) ? saved.recaps : []).filter((r) => typeof r?.text === "string").slice(-MAX_RECAPS),
+  };
+}
+
+/** Deletes a dropped session's file, so the kept workspace doesn't grow by one with every trim. */
+function dropSession(id, env) {
+  const projects = join(env.CLAUDE_CONFIG_DIR || join(env.HOME ?? "/nonexistent", ".claude"), "projects");
+  for (const project of names(projects, /./)) {
+    for (const name of [id + ".jsonl", id]) rmSync(join(projects, project, name), { recursive: true, force: true });
+  }
+}
+
+export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = "claude", emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {} } = {}) {
+  const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
+  mkdirSync(home, { recursive: true });
+  const prompt = readFileSync(join(dir, "prompt.txt"), "utf8");
+  const model = humanReplyModel(env.HELPER_MODELS, env.MODEL);
+  const mcpConfig = join(dir, "coordinator-mcp.json");
+  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME"]
+    .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
+  writeJson(mcpConfig, { mcpServers: { ...readJson(join(dir, "mcp.json"))?.mcpServers, threads: { command: "node", args: [join(lib, "coordinatorTools.mjs")], env: { ...kept, COORDINATOR_DIR: dir } } } });
+
+  const startedAt = Date.now();
+  const deadline = Number(env.POOL_DEADLINE_MS) > 0 ? Number(env.POOL_DEADLINE_MS) : Infinity;
+  const session = loadSession(home);
+  const saveSession = () => { try { writeJson(join(home, "session.json"), session); } catch { /* the next run starts a new one */ } };
+  const usage = noUsage();
+  const shown = new Set(); // inbox and signal files a turn has seen
+  const seen = new Set(); // signals by thread, kind and time: the runner may send one twice
+  const ends = new Set(); // threads whose end a turn has seen
+  const asked = new Map(); // how many turns were shown each unanswered message
+  let steers = [], turns = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
+  let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
+
+  const program = (command, args, options) => runProgram(command, args, { env, killMs: times.kill, onChild, ...options });
+  const personFile = (name) => { const item = readJson(join(dir, "inbox", name)); return item !== null && fromPerson(item); };
+  const freshPerson = (known) => names(join(dir, "inbox"), /\.json$/).some((name) => !shown.has(name) && !known.has(name) && personFile(name));
+  const refresh = async (timeoutMs, known = null) => {
+    const result = await program(join(dir, "work"), ["refresh"], { timeoutMs, ...(known ? { until: () => freshPerson(known), poll: times.poll } : {}) });
+    return result.code === 0 && !result.cut;
+  };
+  let now = null;
+  const look = async () => {
+    const result = await program(join(dir, "work"), ["snapshot"], { timeoutMs: 20_000 });
+    // One read that fails must not end the loop while threads run: the last snapshot stands until the next one.
+    try { now = JSON.parse(result.stdout); } catch (error) { if (now === null) throw error; return now; }
+    if (Array.isArray(now.steer)) steers.push(...now.steer);
+    groups = now.threads.filter((t) => !t.ended).map((t) => t.id.slice(2));
+    return now;
+  };
+  const running = () => groups.some((group) => !existsSync(join(dir, `helper-${group}.json`)));
+  const ended = () => names(dir, /^helper-\d+\.json$/).filter((name) => !ends.has(name));
+  const collect = () => {
+    const events = [];
+    for (const folder of ["inbox", "signals"]) for (const name of names(join(dir, folder), /\.json$/)) {
+      if (shown.has(name)) continue;
+      const item = readJson(join(dir, folder, name));
+      if (item === null) continue;
+      if (item.type === "signal") {
+        const id = [item.thread, item.signal, item.at].join("|");
+        const group = String(item.thread ?? "").slice(2);
+        // The end of a thread is seen here first, from its result file; the runner's word for it is old news.
+        if (seen.has(id) || (["finished", "failed", "exited"].includes(item.signal) && ends.has(`helper-${group}.json`))) { shown.add(name); continue; }
+        seen.add(id);
+        // Thread ids start again at t-1 in every run, so one the last run left behind is never read as this run's.
+        if (Date.parse(item.at) < startedAt) item.lastRun = true;
+      }
+      events.push({ name, item, file: join(dir, folder, name) });
+    }
+    return events;
+  };
+
+  const turn = async (text, timeoutMs) => {
+    if (session.id && session.context > SESSION_LIMIT_TOKENS) { dropSession(session.id, env); session.id = null; }
+    const attempt = async () => {
+      const resume = session.id !== null;
+      const id = session.id ?? randomUUID();
+      const input = text(resume ? [] : session.recaps);
+      const result = await program(claude, turnArgs({ model, prompt, mcpConfig, session: { id, resume } }), { cwd: home, input, timeoutMs, env: { ...env, MODEL: model, ENABLE_TOOL_SEARCH: "false" } });
+      emit(result.stdout.endsWith("\n") || !result.stdout ? result.stdout : result.stdout + "\n");
+      const outcome = turnOutcome(result);
+      addUsage(usage, outcome.usage);
+      if (outcome.acted) Object.assign(session, { id: outcome.sessionId ?? id, context: outcome.context });
+      return { ...outcome, resume };
+    };
+    let outcome = await attempt();
+    // A kept session that can't be opened (its file went with an old workspace) fails before it says anything.
+    if (!outcome.ok && !outcome.acted && !outcome.cut && !outcome.limited && outcome.resume) {
+      session.id = null;
+      outcome = await attempt();
+    }
+    turns += 1;
+    if (outcome.text && outcome.ok) session.recaps = [...session.recaps, { at: new Date().toISOString(), text: outcome.text.slice(-400) }].slice(-MAX_RECAPS);
+    saveSession();
+    return outcome;
+  };
+
+  for (;;) {
+    if (Date.now() > deadline + times.last) break;
+    const events = collect();
+    const finished = ended();
+    const person = events.some((e) => fromPerson(e.item));
+    if (!again && !events.length && !finished.length) {
+      if (!running()) break;
+      burstAt = 0;
+      await sleep(times.poll);
+      continue;
+    }
+    if (!person && again !== "start") {
+      if (turns >= MAX_TURNS) {
+        again = null;
+        if (!running()) break;
+        for (const e of events) shown.add(e.name);
+        for (const name of finished) ends.add(name);
+        continue;
+      }
+      if (!again) {
+        burstAt ||= Date.now();
+        if (Date.now() < Math.max(burstAt + times.burst, lastTurnAt + times.gap)) {
+          await sleep(times.poll);
+          for (const e of events) if (e.item.type === "signal") seen.delete([e.item.thread, e.item.signal, e.item.at].join("|"));
+          continue;
+        }
+      }
+    }
+    burstAt = 0;
+    // New mail means the list is old. `work start` read it a moment ago for the first turn.
+    if (again !== "start" && events.some((e) => e.item.type !== "signal")) await refresh(person ? times.refreshForPerson : times.refresh);
+    const before = await look();
+    // A slow provider can use up a whole turn before a reply is sent. The next one then only answers, with longer to do it;
+    // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
+    const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
+    const outcome = await turn((recaps) => wakeText({ snapshot: before, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people" }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
+    lastTurnAt = Date.now();
+    last = outcome;
+    cut = outcome.cut;
+    if (outcome.ok || outcome.acted) {
+      for (const e of events) {
+        shown.add(e.name);
+        if (e.item.type === "signal") rmSync(e.file, { force: true }); // what stays in the inbox is handed to the next run
+      }
+      for (const t of before.threads) if (t.ended) ends.add(`helper-${t.id.slice(2)}.json`);
+      for (const p of before.people) asked.set(p.key, (asked.get(p.key) ?? 0) + 1);
+      steers = [];
+    } else for (const e of events) if (e.item.type === "signal") seen.delete([e.item.thread, e.item.signal, e.item.at].join("|"));
+    if (!outcome.ok) {
+      fails += 1;
+      await look();
+      if ((outcome.limited || fails > times.backoff.length) && !running()) break;
+      const until = Date.now() + (outcome.limited ? times.limited : times.backoff[Math.min(fails, times.backoff.length) - 1]);
+      while (Date.now() < until && Date.now() < deadline + times.last) await sleep(Math.min(times.poll, Math.max(1, until - Date.now())));
+      again = "retry";
+      continue;
+    }
+    fails = 0;
+    await refresh(times.refresh, new Set(events.map((e) => e.name)));
+    const after = await look();
+    again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle });
+    idle = after.moved !== before.moved ? 0 : idle + 1;
+  }
+  const failed = fails > 0;
+  emit(JSON.stringify({ type: "result", subtype: failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
+  return { turns, failed, usage };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let child = null;
+  // The run's own stop reaches the turn's process group too, which is not this one.
+  process.on("SIGTERM", () => { if (child) try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } process.exit(143); });
+  const { failed } = await coordinate({ onChild: (next) => { child = next; } });
+  process.exit(failed ? 1 : 0);
+}

@@ -1,0 +1,33 @@
+# A bot can be a coordinator of its own threads (SUPA-325, Seyi, 2026-12-23)
+
+Seyi: "I wanted each bot to effectively be a coordinator of many threads, not a coordinator on top of all these bots."
+A bot whose card says `coordinator: on` answers people and hands out work, and its threads do all of it. On Dec 23 a
+person wrote while a bot's helpers were still working, but its main session had already ended, and the message waited
+21 minutes. A coordinator is there for as long as a thread is.
+
+- **The main process is a loop, not one long session** (`infra/bot-runner/src/coordinator.mjs`). It waits on the inbox,
+  the runner's signals ([coordinator-signals](./coordinator-signals.md)) and the threads' result files, and wakes a
+  model only when one of them changes. Waiting costs nothing. A person's message wakes it at once; other events that
+  arrive together are one wake.
+- **A turn does no task work, and cannot.** It gets Context and nine thread tools (`coordinatorTools.mjs`): start,
+  nudge, stop, finish and restart a thread, settle a row, read the work, a report or a pull request. No shell and no
+  file tools are offered, and anything else is denied by the command line, not by the prompt. Each turn is stopped at
+  90 seconds and the next one is told. If a person was still waiting (a slow provider can use up a turn before a reply
+  is sent), the next turn only answers them and has 4 minutes; the rest of the work is in the turn after.
+- **It runs on the card's small model** (`model_small`). Each thread's model follows the size the coordinator gives it.
+- **Each wake starts from a snapshot built in code**: who still waits for an answer, every thread with its checklist
+  ("3 of 5 done, now: ..."), and the work not started. The model never has to remember what is open.
+- **Its session goes on across runs**, kept in the bot's home. Past 60,000 tokens it is replaced by a new one that
+  starts from the last 20 turns' one-line records.
+- **No second answerer.** The parallel reply slot is not started beside a coordinator, because the main inbox is
+  always read. Every other bot keeps the slot.
+- **A task it made itself outlives the run.** Work with no row in Context is saved when the run ends and is in the next
+  run's first snapshot.
+- **Only a unified Claude Code run has it.** Codex and Antigravity bots, and a run on a fallback harness, run as before
+  whatever the card says.
+
+The model a wake uses is smaller than the one the run's cost is priced at, so a coordinator's own turns are counted
+against its daily limit at more than they cost.
+
+Off switches: remove the card line, or set `COORDINATOR` to `0` on the runner Worker for every bot at once. Reversing
+it: `infra/bot-runner/test/coordinator.test.mjs` fails.
