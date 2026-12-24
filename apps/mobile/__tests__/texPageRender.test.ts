@@ -82,7 +82,7 @@ async function render(source: TexPageSource, start: Place = { chat: "me" }) {
 }
 
 const text = () => container.textContent ?? "";
-// A dropdown's list is drawn in a layer over the whole page (`TexSelect`), outside the page's own box.
+// A dropdown's list is drawn in a layer over the whole page (`TexSelect`, the kit's `Menu`), outside the page's own box.
 const byTestId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 async function press(id: string) {
   const el = byTestId(id);
@@ -132,8 +132,8 @@ describe("the Tex page", () => {
     await render(fixtureSource());
     await press("tex-chat-picker");
     // The list is drawn over the whole page, not inside the header, where the tiles after it painted over it.
-    expect(byTestId("tex-chat-picker-menu")).not.toBeNull();
-    expect(container.contains(byTestId("tex-chat-picker-menu"))).toBe(false);
+    expect(byTestId("menu-root")).not.toBeNull();
+    expect(container.contains(byTestId("menu-root"))).toBe(false);
     await press("tex-chat-picker-option-g-team");
     expect(text()).toContain("Tex in Team Night");
     expect(text()).toContain("5 people · working on 1 job");
