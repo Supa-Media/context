@@ -7,7 +7,8 @@
  *   pnpm sim --scenario after-main one known failure on its own
  *   pnpm sim --days 100            more days, for a steadier score
  *   pnpm sim --against ../main     the same days on another checkout too, side by side
- *   pnpm sim --var RELIABLE_ASKS=0 with one of the runner's own settings changed
+ *   pnpm sim --var RELIABLE_ASKS=0  with one of the runner's own settings changed
+ *   pnpm sim --card coordinator=on with one line changed on every bot's card
  *   pnpm sim --seed 7 --trace      what the runner and its work command did, minute by minute
  */
 import { spawn } from "node:child_process";
@@ -24,13 +25,14 @@ import { loadCode } from "./world.mjs";
 const { values: options } = parseArgs({
   options: {
     seed: { type: "string" }, days: { type: "string", default: "20" }, hours: { type: "string", default: "8" }, scenario: { type: "string" },
-    repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true },
-    calm: { type: "boolean" }, exact: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
+    repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true }, card: { type: "string", multiple: true },
+    calm: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
   },
 });
 
 /** Runner settings to try, as `--var HUMAN_REPLY_SLOT=0`; the box and gateway have none of their own. */
-const switches = Object.fromEntries((options.var ?? []).map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
+const pairs = (list = []) => Object.fromEntries(list.map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
+const [switches, cardFields] = [pairs(options.var), pairs(options.card)];
 
 const mean = (list) => list.reduce((sum, each) => sum + each, 0) / Math.max(1, list.length);
 const clockOf = (minute) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`;
@@ -48,14 +50,14 @@ function traced(world) {
 }
 
 async function play(code, { name, seed }) {
-  const shared = { seed, exact: options.exact === true, switches };
+  const shared = { seed, switches, cardFields };
   const { world, minutes } = name ? namedDay(code, name, shared) : randomDay(code, { ...shared, hours: Number(options.hours), trouble: options.calm !== true });
   await traced(world).run(minutes);
   return scoreOf(world);
 }
 
 /** This command again in a process of its own, for its JSON. */
-const passed = ["hours", "calm", "exact"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat((options.var ?? []).flatMap((each) => ["--var", each]));
+const passed = ["hours", "calm"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
 const another = (args) => new Promise((resolve, reject) => {
   const child = spawn(process.execPath, ["--no-warnings", fileURLToPath(import.meta.url), "--json", ...passed, ...args], { stdio: ["ignore", "pipe", "inherit"] });
   const parts = [];

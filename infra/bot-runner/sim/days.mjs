@@ -18,7 +18,7 @@ export const FLEET = Object.freeze([
 ]);
 const LEAD = FLEET[0].mail;
 const BUILDERS = FLEET.slice(1).map((bot) => bot.mail);
-/** Mail stops this long before the day ends, so what is still open at the end was left, not late. */
+/** Mail stops this long before the day ends (a quarter of a short day), so what is still open at the end was left, not late. */
 const QUIET_MINUTES = 120;
 export const TROUBLE = Object.freeze(["offline", "memory", "limit", "provider", "slow", "outage", "restart", "rename", "no-start", "hang", "hang-main", "duplicate"]);
 
@@ -34,7 +34,7 @@ function workFor(random, to) {
 export function randomDay(code, { seed, hours = 8, trouble = true, ...options }) {
   const world = new World(code, { seed, bots: FLEET, ...options });
   const random = seeded(seed * 7919 + 17);
-  const open = hours * 60 - QUIET_MINUTES;
+  const open = hours * 60 - Math.min(QUIET_MINUTES, hours * 15);
   const at = (minute, work) => world.clock.at(world.start + minute * 60_000, work);
   const spread = (perHour, plan) => {
     for (let minute = random.between(0, 60 / perHour); minute < open; minute += random.between(0.4, 1.6) * (60 / perHour)) plan(minute);
@@ -119,6 +119,16 @@ export const SCENARIOS = Object.freeze({
     about: "A helper goes silent and never ends",
     minutes: 150,
     play(world) {
+      world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 20 });
+      world.fault(6, "hang", "harbor");
+    },
+  }),
+  "hung-thread": small({
+    about: "A thread of a bot with `coordinator: on` goes silent: its bot should hear within 10 minutes 30 seconds",
+    minutes: 150,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
       world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 20 });
       world.fault(6, "hang", "harbor");
     },

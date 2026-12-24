@@ -18,18 +18,19 @@ export const PARTS = Object.freeze({
 /** A person is answered in full credit within this long, and for none after `ANSWER_LOST_MS`. */
 export const ANSWER_MS = MINUTE;
 export const ANSWER_LOST_MS = 30 * MINUTE;
-/** A silent process or a stopped bot should be noticed within this long; later earns less, down to none at three times it. */
-export const NOTICE_MS = 10 * MINUTE;
+/** A silent process or a stopped bot should be noticed in 10 minutes and one 30-second poll; at 30 minutes it earns nothing. */
+export const NOTICE_MS = 10.5 * MINUTE;
+const NOTICE_LOST_MS = 30 * MINUTE;
 
 const clamp = (value) => Math.max(0, Math.min(1, value));
 const mean = (list) => (list.length === 0 ? 1 : list.reduce((sum, each) => sum + each, 0) / list.length);
 const minutes = (ms) => Math.round((ms / MINUTE) * 10) / 10;
 
-/** 1 within a minute, then falling with each doubling of the wait: 5 minutes is about half, 30 minutes nothing. */
+/** 1 within a minute, then falling with each doubling of the wait: 5 and a half minutes is half, 30 minutes nothing. */
 export function answerCredit(ms) {
   return clamp(1 - Math.log(Math.max(1, ms / ANSWER_MS)) / Math.log(ANSWER_LOST_MS / ANSWER_MS));
 }
-export const noticeCredit = (ms) => clamp((3 * NOTICE_MS - ms) / (2 * NOTICE_MS));
+export const noticeCredit = (ms) => clamp((NOTICE_LOST_MS - ms) / (NOTICE_LOST_MS - NOTICE_MS));
 
 export function scoreOf(world) {
   const { context, clock } = world;

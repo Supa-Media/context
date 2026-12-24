@@ -4,7 +4,7 @@
  * `loadCode` imports the runner and gateway from a checkout, so the same day can be played against two versions.
  * A `Host` is what Cloudflare gives one bot: storage and an alarm that outlive a restart, and a container.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { register } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,7 +41,10 @@ export async function loadCode(root) {
     ...(signals ? [[signals.readCommand()[2], "readThreads"], [signals.pullsCommand()[2], "pulls"], [signals.burstCommand()[2], "burst"]] : []),
     ...(plan ? [[plan.humanInboxCommand()[2], "humanInbox"]] : []),
   ]);
+  // Until the helper pool writes `threads.json` itself, the box writes it for the bots whose card asks for threads.
+  const poolWritesThreads = readFileSync(join(root, runner, "helperPool.mjs"), "utf8").includes("threads.json");
   return {
+    poolWritesThreads,
     worker, harnesses, ledger, work, helperPool, humanReply, plan, commands, streamUsage: stream.streamUsage,
     gateway: { deliver, gate, workList, mailUrgency, botWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
   };
@@ -57,6 +60,7 @@ class Host {
     this.card = {
       bot: bot.name, mail_name: bot.mail, kind: "agent", belongs_to: bot.owner, runs_on: "cloudflare", harness: "claude-code", billing: "subscription",
       model: bot.model, daily_limit: String(bot.limit), helper_limit: String(bot.helpers), batch_minutes: String(bot.batch), warm_minutes: String(bot.warm ?? 0),
+      ...bot.card, ...world.cardFields,
     };
     this.data = new Map();
     this.alarm = null;
@@ -171,11 +175,12 @@ class Host {
 }
 
 export class World {
-  constructor(code, { seed = 1, bots, start = Date.UTC(2027, 0, 12, 14), exact = false, switches = {} }) {
+  constructor(code, { seed = 1, bots, start = Date.UTC(2027, 0, 12, 14), exact = false, switches = {}, cardFields = {} }) {
     this.code = code;
     this.seed = seed;
     this.exact = exact;
     this.switches = switches;
+    this.cardFields = cardFields;
     this.random = seeded(seed);
     this.clock = new Clock(start);
     this.start = start;
@@ -254,7 +259,13 @@ export class World {
   async gatewayDoor(request) {
     await this.clock.sleep(700);
     if (!this.contextUp()) throw new Error("Context is unreachable");
-    return this.context.door(request);
+    const asked = await request.clone().json();
+    const answer = await this.context.door(request);
+    // `coordinator: on` reaches the runner as `run.coordinator`; said here for a gateway that does not send it yet.
+    if (this.host(asked.bot)?.card.coordinator !== "on") return answer;
+    const body = await answer.json();
+    if (body.run) body.run.coordinator ??= true;
+    return Response.json(body, { status: answer.status });
   }
 
   // ── Trouble ──

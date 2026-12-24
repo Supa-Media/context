@@ -5,7 +5,7 @@
  * (`humanReply.mjs`), each reading and writing a real folder. Played: the model programs they start (`bots.mjs`) and
  * the shell around them. `launch` follows `runCommand` and the adapter's `command` in the runner; the small file
  * scripts (poll, inbox, leftovers) have fast copies below, and `exact` runs the real shell for them instead, which is
- * how the test proves the copies right. A script this file does not know always runs for real.
+ * how `test/sim.test.mjs` proves the copies right. A script this file does not know always runs for real.
  */
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -59,12 +59,15 @@ class Child extends EventEmitter {
 
   /** One line of the program's JSON output. */
   say(event) {
-    if (this.scope.alive) this.stdout.write(`${JSON.stringify(event)}\n`);
+    if (!this.scope.alive) return;
+    this.box.noteThread(this);
+    this.stdout.write(`${JSON.stringify(event)}\n`);
   }
 
   exit(code, signal = null) {
     if (this.scope.ended) return;
     this.scope.end();
+    this.box.noteThread(this, code === 0 ? "done" : "failed");
     processes.delete(this.pid);
     this.stdout.once("end", () => {
       this.emit("close", code, signal);
@@ -126,6 +129,16 @@ export class Box {
     this.children.add(child);
     child.once("exit", () => this.children.delete(child));
     return child;
+  }
+
+  /** Keeps `threads.json` for a coordinator's helpers, in the shape the pool will write (SUPA-325 build notes). */
+  noteThread(child, state = "working") {
+    if (child.kind !== "helper" || this.code.poolWritesThreads || this.host.card?.coordinator !== "on" || this.scope.ended) return;
+    const now = this.world.clock.now;
+    this.threads ??= new Map();
+    const thread = this.threads.get(child) ?? { id: `t-${this.threads.size + 1}`, name: "Scripted work", task: null, model: null, pr: null, startedAt: now };
+    this.threads.set(child, { ...thread, state, lastProgressAt: now, ...(state === "working" ? {} : { endedAt: now }) });
+    writeFileSync(this.path("threads.json"), JSON.stringify({ threads: [...this.threads.values()] }));
   }
 
   helpers() {
@@ -191,6 +204,7 @@ export class Box {
   }
 
   launch(env) {
+    this.threads = undefined;
     rmSync(this.dir, { recursive: true, force: true });
     for (const folder of ["inbox", "taken"]) mkdirSync(this.path(folder), { recursive: true });
     String(env.ITEMS ?? "").split("\n").filter(Boolean).forEach((line, i) => writeFileSync(this.path(`inbox/0-${i + 1}.json`), line));
