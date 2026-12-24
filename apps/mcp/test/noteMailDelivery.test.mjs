@@ -70,6 +70,14 @@ test("a reply to a person goes past the hourly count, three lines for each line 
   assert.match(mailGuard({ ...line, events: [...sent, person(21, { replyTo: at(-9) })] }), refused, "nor does a person's line in another thread");
   assert.match(mailGuard({ ...line, events: [...sent, person(21, { mailKind: "close" })] }), refused, "nor their closing it");
   assert.match(mailGuard({ ...line, events: [...sent, person(21)], replyTo: null }), refused, "nor a line that answers nothing");
+  const toAgent = sent.map((event) => (event === opened ? event : { ...event, to: "b" }));
+  assert.match(mailGuard({ ...line, to: "b", events: [...toAgent, person(21)] }), /already sent 20 messages to b/, "nor a line to another agent, even in the person's thread");
+  const old = sent.map((event) => (event === opened ? event : { ...event, at: new Date(NOW - 60_000).toISOString() }));
+  assert.match(mailGuard({ ...line, events: [opened, { ...person(0), at: new Date(NOW - 61 * 60_000).toISOString() }, ...old.slice(1)] }), refused, "nor a person's line from over an hour ago");
+  // Two agents answering each other in one thread, with no person writing: each is still stopped at twenty.
+  const burst = [opened, ...Array.from({ length: 40 }, (_, i) => ({ kind: "mail", mailKind: "note", at: at(i / 2), from: i % 2 ? "b" : "a", to: "everyone", text: `${i}`, replyTo: at(-5) }))];
+  assert.match(mailGuard({ ...line, events: burst }), refused);
+  assert.match(mailGuard({ ...line, from: "b", events: burst }), refused);
 });
 
 test("asks go three deep and no deeper", () => {
