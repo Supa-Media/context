@@ -428,7 +428,7 @@ jobs:
           node --test scripts/ci-required-gate.test.mjs
           node --test scripts/auto-merge-sweep.test.mjs
           # Errors to PostHog (SUPA-256): the source-map upload, the incident inbox deploy, and what the control plane sends.
-          node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/posthog-web-sourcemaps.test.mjs scripts/sentry-inbox-deploy.test.mjs apps/convex/functions/lib/observability/posthog.test.mjs
+          node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/posthog-web-sourcemaps.test.mjs scripts/server-source-map.test.mjs scripts/sentry-inbox-deploy.test.mjs apps/convex/functions/lib/observability/posthog.test.mjs
           node --test scripts/reserved-names-occupancy.test.mjs
           node --test scripts/preview-clean-urls-label.test.mjs
           node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/devlog-draft.test.mjs scripts/devlog-sync.test.mjs
