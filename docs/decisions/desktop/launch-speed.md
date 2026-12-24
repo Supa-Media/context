@@ -159,9 +159,21 @@ On the Apple silicon runners WebKit's page process does the same steps with the
 same priority far more slowly in many launches: even a one-line page starts about
 0.1 s after the window in some and about 1 s in others. Processor and memory
 speed taken just before each launch do not track it, and the Intel runner showed
-no such split. Whether a real Apple silicon Mac does this is **not known**: these
-runners are virtual machines. Time it on one before relying on the finished-page
-numbers.
+no such split. A real Apple silicon Mac does not show the delay either, so the
+finished-page numbers from those runners say little about a person's Mac.
+
+One real Mac (M2 Pro, macOS 26.4.1, 2026-12-24), signed out, ten launches each
+after the first, the apps taking turns, medians:
+
+| | Electron | Rust |
+|---|---|---|
+| Window | 1.35 s | 0.51 s |
+| Finished page | 1.86 s (1.45 to 1.99) | 1.63 s (1.34 to 1.85) |
+| Memory | 240 MB | 252 MB |
+
+Rust finished first in nine rounds of ten and used more memory in all ten. It is
+one run on one Mac in ordinary use, with no notes loaded.
+`apps/desktop-tauri/bench/RealMac.swift` is the program that did it.
 
 Nor does it matter where the console's code comes from. The app's files, the
 console's service worker, WebKit's own disk cache and the plain hosted page gave
