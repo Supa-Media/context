@@ -59,6 +59,13 @@ export interface MirrorRoot {
   workspaceId: string;
 }
 
+/** A note as a store that keeps one row a file answers it: the index's own entry, and the text at the version it names. */
+export interface StoredNote {
+  /** One element of the index's `entries`, as `serialiseIndex` wrote it. Checked by `mirror.ts` like any other. */
+  entry: unknown;
+  text: string;
+}
+
 /** The port. Strings in and out; `mirror.ts` owns what they mean. */
 export interface MirrorStore {
   readonly kind: "files" | "indexeddb" | "memory";
@@ -81,6 +88,18 @@ export interface MirrorStore {
     text: string,
   ): Promise<boolean>;
   removeBody(scope: CacheScope, workspaceId: string, slot: MirrorSlot, path: string): Promise<void>;
+  /**
+   * One note from the best copy `scope` may read, without the whole index.
+   *
+   * Only a store with an index of its own has it (the desktop app's, in
+   * Rust). The others leave it out and the note is found by reading the whole
+   * list, which for a large workspace is most of the time opening one takes.
+   * `null` is "not on this device"; a rejection is "ask the slow way".
+   *
+   * Deliberately outside `guardMirror`'s queue, so opening a note does not
+   * wait behind a sync. The row and its text are one read inside the store.
+   */
+  readNote?(scope: CacheScope, workspaceId: string, path: string): Promise<StoredNote | null>;
   /**
    * Every (scope, workspace) holding anything. Rejects when it cannot list —
    * the same stance `KeyValueStore.keys` takes, for the same reason: every
@@ -105,6 +124,7 @@ export type RawMirrorStore = {
     text: string,
   ): Promise<void>;
   removeBody: MirrorStore["removeBody"];
+  readNote?: MirrorStore["readNote"];
   roots: MirrorStore["roots"];
   forgetWorkspace: MirrorStore["forgetWorkspace"];
   clearAll: MirrorStore["clearAll"];
@@ -135,6 +155,7 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
 
   return {
     kind: raw.kind,
+    ...(raw.readNote === undefined ? {} : { readNote: raw.readNote.bind(raw) }),
     readIndex: (scope, workspaceId) =>
       run(() => raw.readIndex(scope, workspaceId)).catch(() => null),
     writeIndex: (epoch, scope, workspaceId, json) =>

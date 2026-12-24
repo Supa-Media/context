@@ -67,7 +67,7 @@ export {
   type MirrorEntry,
   type MirrorIndex,
 } from "./mirrorIndex";
-import { emptyIndex, parseIndex, serialiseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
+import { emptyIndex, parseEntry, parseIndex, serialiseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
 
 /**
  * Whether the console opens a path as a note, and so whether the mirror
@@ -398,6 +398,16 @@ export async function mirroredNote(
   workspaceId: string,
   path: string,
 ): Promise<Cached<OpenNote> | null> {
+  if (store.readNote !== undefined) {
+    try {
+      const found = await store.readNote(scope, workspaceId, path);
+      if (found === null) return null;
+      const entry = parseEntry(found.entry);
+      if (entry?.path === path && entry.body) return { value: noteOf(entry, found.text), cachedAt: entry.syncedAt };
+    } catch {
+      // The app behind the page is older than the page, or did not answer. The list still has it.
+    }
+  }
   for (const at of readableAt(scope)) {
     const entry = (await readIndex(store, at, workspaceId))?.entries.get(path);
     if (entry === undefined || !entry.body) continue;
