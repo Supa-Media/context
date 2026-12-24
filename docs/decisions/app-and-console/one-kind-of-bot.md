@@ -167,6 +167,14 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   The object wrote each hand-over down first (`workspaceStore/texGiven.js`). Nothing asked yet: the message goes again on a
   fresh grant, once. Something asked, or lost twice: nobody can say what it did, so it is not repeated, and the bot reads
   "Stopped" for a day. A hash the object never wrote does nothing.
+- **Messages wait for each other, as they do for the box.** The first one that can wait is offered to Tex, which says
+  whether a turn is going (`TexRoutines.botStatus`). None going: the workspace's object keeps it for the card's
+  `batch_minutes`, others join it, and its alarm hands over one message that names the rest (`workspaceStore/texBatch.js`).
+  A person's line, an interrupt, a comment tag or a due routine goes now and takes the waiting ones along. A turn going
+  gets each at once. A row goes only when its hand-over was taken, so a restart or a Tex that is down drops nothing. Mail
+  answered while it waited starts nothing. The flag is judged before anything waits, so with it off nothing does.
+- **An idle bot on Tex with open work is woken**, by the same rules as one in the box (`workspaceStore/workWake.js`). Only
+  who says it is free differs: Tex, for a bot whose last message Tex took. No answer counts as busy.
 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
