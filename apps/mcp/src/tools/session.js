@@ -57,6 +57,7 @@ import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./adve
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { MACHINE_RUN_REFUSAL, machineRunRefuses } from "./machineRun.js";
+import { seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
 import { NoteCapReached, asRelocation } from "../store/noteCap.js";
@@ -326,6 +327,9 @@ function groupTurn(session, sandbox) {
  * `door` is what the `TexMcp` binding hands over (`http/texMcpDoor.js`: the env and control plane), for `tex_model`.
  */
 export async function callTexAction(params, store, session, door = {}) {
+  // A seat run's bounded token makes no action of Tex's but a model call (`seatRun.js`).
+  const seatRefused = seatRunActionRefusal(session, params?.name);
+  if (seatRefused !== null) return toolError(seatRefused);
   if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments, session);
   if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
   if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
@@ -363,6 +367,11 @@ export async function callTexAction(params, store, session, door = {}) {
 export async function callToolForSession(params, store, session, options = {}) {
   const { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
+  // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
+  {
+    const seatRefused = seatRunRefusal(session, call);
+    if (seatRefused !== null) return inWordsOf(v2, toolError(seatRefused));
+  }
   if (call?.name === "project_authority" && !authorityPreviewEnabled(store)) return toolError("unknown tool: project_authority");
   // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
   // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.

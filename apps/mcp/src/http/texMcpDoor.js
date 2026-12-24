@@ -123,7 +123,8 @@ async function readCall(request, path) {
 /** The session the request's own bearer token resolves to, or the refusal. Never a token in the URL. */
 async function sessionOrRefusal(request, controlPlane) {
   try {
-    return await resolvePresentedSession(request, { pathToken: null, path: "/mcp", slug: null, controlPlane });
+    // A seat run's bounded token is honoured here, its every call gated by `tools/seatRun.js`.
+    return await resolvePresentedSession(request, { pathToken: null, path: "/mcp", slug: null, controlPlane, seatRun: true });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) throw error;
     return refusal(error.status === 403 ? 403 : 401, error.status === 403 ? "forbidden" : "unauthorized");

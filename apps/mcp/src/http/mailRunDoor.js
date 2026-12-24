@@ -13,6 +13,13 @@
  * workspace the person is a live member of, and a mailbox this grant joined as "tex" on that same note. Nothing logged
  * but the event, the outcome and the time: never the mail, the answer or a path.
  *
+ * A seat run (SUPA-254; Torvalds's review of #1796): an ask to an executive assistant position Tex holds for the person,
+ * from another member or a member's bot, woke it. It comes on its own seat mailbox with a bounded token
+ * (`apps/convex/functions/lib/controlPlane/seatRunGrants.ts`): one shared workspace at the team tier, and every tool but
+ * note reads and its answer refused (`tools/seatRun.js`). Here a seat mailbox takes only such a token and a "tex" by
+ * name only the person's own, so the two never share a run; the run reads only the asks its token names, each still an
+ * ask or interrupt to a position, not Tex's own; and each ask's thread gets its own answer, a reply in that thread.
+ *
  * Context's side, here: those checks, the note read, the new lines picked out as the ask, and the answer sent back. The
  * run itself is Tex's, in Tex's Worker, over the `TEXTING` binding (`TexRoutines.mailRun`,
  * Tex's `gateway/agent/noteRunWorker.js`), handed the person's own grant token and the ask as data; each call it
@@ -24,13 +31,9 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 import { newLedger } from "../../../../packages/shared/src/texContract/egressLedger.cjs";
 import { readNoteAs, targetOf } from "../../../../packages/shared/src/texContract/noteRunFacts.cjs";
 import { readsAs, runWired, sessionFacts, texWorker } from "./noteRunDoor.js";
-import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../projects/positionPaths.js";
-import { positionsFromNotes } from "../projects/positionsFromNotes.js";
-import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
-import { texSeated } from "../tools/notes/personSeat.js";
-import { factProps } from "../tree/facts.js";
-import { folderEntries } from "../tree/level.js";
-import { withTexSeats } from "../workspaceStore/orgChart.js";
+import { deliveredKind } from "../mail/kinds.js";
+import { hasScope } from "../session.js";
+import { seatRunOf } from "../tools/seatRun.js";
 
 export const MAIL_RUN_PATH = "/tex/mail-run";
 /** The texting client (`apps/convex/functions/textLinks.ts` `TEXTS_CLIENT_ID`). */
@@ -46,40 +49,30 @@ const NEW_LINES = 10;
 const MAX_LINE = 4_000;
 const MAX_ASK = 4_000;
 const MAILBOX = /^mb_[a-z0-9]{8,32}$/;
-const SILENT = new Set(mail.SILENT_KINDS ?? []);
-
-/**
- * The positions whose asks this person's Tex answers here (SUPA-254): the executive assistant position Tex holds
- * straight under one of theirs, and their own positions while Tex is their assistant. Read from the position notes
- * the run's session reads, as orient's Tex seat line reads them; none when it holds none.
- */
-export async function texSeatIds(store) {
-  try {
-    const listed = (await folderEntries(store, POSITIONS_ROOT, { depth: 1 })).map(({ key }) => key);
-    const paths = preferFolders(listed.filter((path) => isPositionNotePath(path)));
-    if (paths.length === 0) return [];
-    const facts = await factProps(store, paths);
-    const notes = paths.map((path) => ({ path, properties: facts?.get(path)?.props?.properties })).filter((note) => note.properties);
-    const plain = positionsFromNotes(notes, [], true).positions;
-    const seats = withTexSeats(plain);
-    const names = new Set(speakersOf(store));
-    const mine = seats.filter((seat) => seat.kind === "human" && seat.tex !== true && names.has(String(seat.handle ?? "").toLowerCase()));
-    const ids = new Set(mine.flatMap((seat) => [seat.id, ...(seat.aliases ?? [])]));
-    const held = seats.filter((seat) => seat.tex === true && mine.some((own) => own.id === seat.parent));
-    for (const seat of held) for (const id of [seat.id, ...(seat.aliases ?? [])]) ids.add(id);
-    return held.length > 0 || (await texSeated(store, speakerOf(store)).catch(() => false)) ? [...ids] : [];
-  } catch {
-    return [];
-  }
-}
+/** The most asks one seat run answers, each in its own thread. */
+const MAX_SEAT_ANSWERS = 5;
 
 const json = (body, status = 200) => Response.json(body, { status });
 const text = (value, max, min = 1) => typeof value === "string" && value.length >= min && value.length <= max;
 const who = (event) => (event.app ? `${event.from} (${event.app})` : event.from);
 
-/** The texting client, as the owner of a personal workspace. */
+/** The texting client, as the owner of a personal workspace; or a seat run's bounded token (`seatBounded`). */
 function texting(session) {
-  return session?.actorClientId === TEXTS_CLIENT_ID && session.workspaceKind === "personal" && session.role === "owner";
+  if (session?.actorClientId !== TEXTS_CLIENT_ID) return false;
+  if (seatRunOf(session) !== null) return seatBounded(session);
+  return session.workspaceKind === "personal" && session.role === "owner";
+}
+
+/**
+ * A seat run's token as the control plane bounds it, checked again here: one shared workspace, its default, read at the
+ * team tier, with no private scope and no granted names. Anything else is refused, never run (`sessionPayload.js`).
+ */
+function seatBounded(session) {
+  const seat = seatRunOf(session);
+  if (seat === null || session.workspaceKind !== "shared" || session.workspaceId !== seat.workspaceId || session.role === "owner") return false;
+  if (session.scope !== "team" || hasScope(session, "context:private") || (session.grantScopes ?? []).includes("context:private")) return false;
+  if (!Array.isArray(session.workspaces) || session.workspaces.length !== 1 || session.workspaces[0].workspaceId !== seat.workspaceId) return false;
+  return (session.grantedGroups?.size ?? session.grantedGroups?.length ?? 0) === 0;
 }
 
 /**
@@ -87,14 +80,12 @@ function texting(session) {
  * Tex), as the ask, and the lines before them as the thread. A line to everyone, or to another name, is never Tex's
  * ask (Dev, 2026-11-29: Tex answered asks meant for Grok Bot). `null` when nothing new waits.
  */
-export function mailTurn(noteText, readThrough, seats = []) {
+export function mailTurn(noteText, readThrough) {
   const { events } = mail.parseMail(typeof noteText === "string" ? noteText : "");
   const lines = events.filter((event) => event.kind === "mail");
-  // An ask to an executive assistant position this person's Tex holds is Tex's ask too (SUPA-254, seat wake).
-  const seatTo = (event) => seats.some((id) => event.to === "role:" + id || (Array.isArray(event.also) && event.also.includes("role:" + id)));
-  const after = Number.isFinite(Date.parse(readThrough)) ? Date.parse(readThrough) : -Infinity;
-  const fresh = lines
-    .filter((event) => Date.parse(event.at) > after && event.from !== TEX && (event.to === TEX || (seats.length > 0 && seatTo(event) && !SILENT.has(event.mailKind))))
+  const fresh = mail
+    .newFor(lines, TEX, readThrough)
+    .filter((event) => event.to === TEX)
     .slice(-NEW_LINES);
   if (fresh.length === 0) return null;
   const first = lines.indexOf(fresh[0]);
@@ -105,6 +96,47 @@ export function mailTurn(noteText, readThrough, seats = []) {
   const ask = fresh.map((event) => `${who(event)}: ${event.text}`).join("\n").slice(0, MAX_ASK);
   const last = fresh[fresh.length - 1];
   return { ask, history, to: last.from, newest: last.at };
+}
+
+/** Whether a mail line is addressed to a position: its `to`, or one of its `[also:]` names. */
+const toPosition = (event) => (typeof event.to === "string" && event.to.startsWith("role:")) || (Array.isArray(event.also) && event.also.some((name) => typeof name === "string" && name.startsWith("role:")));
+
+/**
+ * A seat run's turns (SUPA-254): only the lines its token names (`asks`, each a line's time and signer, checked when
+ * the run was woken and claimed: an ask to a Tex-held seat from a live member or a member's bot), newer than the
+ * mailbox's read mark, and each still an ask or interrupt to a position that Tex did not write. A plain note, an ack, a
+ * close, a line to "tex" by name and anyone else's line never enters, whatever else the note holds. One turn per
+ * thread, so each asker gets its own answer as a reply in its own thread (`replyTo`), at most `MAX_SEAT_ANSWERS`.
+ */
+export function seatTurns(noteText, readThrough, asks) {
+  const { events } = mail.parseMail(typeof noteText === "string" ? noteText : "");
+  const lines = events.filter((event) => event.kind === "mail");
+  const named = new Set((Array.isArray(asks) ? asks : []).map((ask) => `${ask.at}|${ask.from}`));
+  const after = Number.isFinite(Date.parse(readThrough)) ? Date.parse(readThrough) : -Infinity;
+  const fresh = lines.filter(
+    (event) =>
+      named.has(`${event.at}|${event.from}`) &&
+      Date.parse(event.at) > after &&
+      String(event.from).toLowerCase() !== TEX &&
+      event.to !== TEX &&
+      deliveredKind(event.mailKind) === "ask" &&
+      toPosition(event),
+  );
+  const threads = new Map();
+  for (const event of fresh.slice(-NEW_LINES)) {
+    const root = typeof event.replyTo === "string" && event.replyTo !== "" ? event.replyTo : event.at;
+    threads.set(root, [...(threads.get(root) ?? []), event]);
+  }
+  return [...threads.values()].slice(-MAX_SEAT_ANSWERS).map((group) => {
+    const first = lines.indexOf(group[0]);
+    const history = lines
+      .slice(0, first)
+      .slice(-THREAD_LINES)
+      .map((event) => ({ who: who(event).slice(0, 200), body: String(event.text).slice(0, MAX_LINE) }));
+    const ask = group.map((event) => `${who(event)}: ${event.text}`).join("\n").slice(0, MAX_ASK);
+    const last = group[group.length - 1];
+    return { ask, history, to: last.from, newest: last.at, replyTo: last.at };
+  });
 }
 
 /** `POST /tex/mail-run` (`APP_ROUTES`): one Tex-in-mail run. */
@@ -135,6 +167,11 @@ async function serveRun(request, store, session, env, deps) {
   // The mailbox is this grant's own "tex", on this same note: the control plane answers only the grant that joined it.
   const box = typeof store?.mail?.get === "function" ? await store.mail.get(mailboxId).catch(() => null) : null;
   if (!box || box.name !== TEX || box.workspaceId !== target.workspaceId || box.path !== path) return json({ error: "forbidden" }, 403);
+  // A seat mailbox only with a seat run's bounded token, for this very mailbox and note; a "tex" by name never with one.
+  // So a seat ask and a line to Tex by name never share a run, and a seat run never runs on the person's own token.
+  const seat = seatRunOf(session);
+  if ((box.seat === true) !== (seat !== null)) return json({ error: "forbidden" }, 403);
+  if (seat !== null && (seat.mailboxId !== mailboxId || seat.path !== path || seat.workspaceId !== target.workspaceId)) return json({ error: "forbidden" }, 403);
   const tex = deps.texting !== undefined ? deps.texting : texWorker(env, "mailRun");
   if (!(await runWired(tex, "mail"))) return json({ outcome: "not_wired" }, 503);
   if (typeof session.accessToken !== "string" || session.accessToken === "") return json({ error: "forbidden" }, 403);
@@ -145,45 +182,55 @@ async function serveRun(request, store, session, env, deps) {
   // `person_said` (`apps/mcp/src/tools/session.js` `judgedGate`). Tex's Worker marks each of its calls the same way.
   const run = { ...session, egress: { ...(session.egress ?? {}), complete: true, ledger: newLedger(), texting: false, ownRun: true } };
   Object.defineProperty(run, "accessToken", { value: session.accessToken, enumerable: false });
-  let dispatch = (deps.dispatchFor ?? readsAs)(store, run);
+  const dispatch = (deps.dispatchFor ?? readsAs)(store, run);
   const readStarted = Date.now();
   const note = await readNoteAs(dispatch, path, target.context);
   if (note === null) return json({ error: "not_readable" }, 404);
-  const seats = await texSeatIds(store);
-  const turn = mailTurn(note.note, box.readThrough, seats);
+  const turns = seat !== null ? seatTurns(note.note, box.readThrough, seat.asks) : [mailTurn(note.note, box.readThrough)].filter((turn) => turn !== null);
   const started = (deps.now ?? Date.now)();
-  if (turn === null) {
+  if (turns.length === 0) {
     console.log(JSON.stringify({ event: "mail_run", outcome: "nothing" }));
     return json({ outcome: "nothing", sent: false });
   }
   // Read through the newest line this run answers, so the next line, and only it, wakes the next run.
-  await store.mail.read(mailboxId, turn.newest).catch(() => {});
+  const newest = turns.map((turn) => turn.newest).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+  await store.mail.read(mailboxId, newest).catch(() => {});
 
-  let result;
-  try {
-    result = await tex.mailRun({
-      grantToken: session.accessToken,
-      session: sessionFacts(session),
-      texts: Boolean(store?.texts),
-      context: target.context ?? null,
-      path,
-      noteText: note.note,
-      ask: turn.ask,
-      history: turn.history,
-      audience: note.audience,
-      noteReadMs: Date.now() - readStarted,
-    });
-  } catch (error) {
-    result = { outcome: "failed", error: String(error?.name ?? "Error") };
-  }
-  const outcome = typeof result?.outcome === "string" ? result.outcome : "failed";
-  const answer = outcome === "answered" && typeof result.answer === "string" ? result.answer.trim() : "";
+  let outcome = "failed";
   let sent = false;
-  if (answer !== "") {
+  let answered = 0;
+  for (const turn of turns) {
+    let result;
+    try {
+      result = await tex.mailRun({
+        grantToken: session.accessToken,
+        session: sessionFacts(session),
+        // A seat run reaches no texts: its token opens nothing of the person's own (`tools/seatRun.js`).
+        texts: seat === null && Boolean(store?.texts),
+        context: target.context ?? null,
+        path,
+        noteText: note.note,
+        ask: turn.ask,
+        history: turn.history,
+        audience: note.audience,
+        noteReadMs: Date.now() - readStarted,
+      });
+    } catch (error) {
+      result = { outcome: "failed", error: String(error?.name ?? "Error") };
+    }
+    const each = typeof result?.outcome === "string" ? result.outcome : "failed";
+    if (outcome !== "answered") outcome = each;
+    const answer = each === "answered" && typeof result.answer === "string" ? result.answer.trim() : "";
+    if (answer === "") continue;
     // From the mailbox's own grant, unjoined, so the line is signed "tex"; `used` is what a line in a mail folder must say.
-    const written = await dispatch("write_note", { path, mail: { text: answer, to: turn.to, used: 0 }, ...(target.context ? { context: target.context } : {}) }).catch(() => null);
-    sent = written !== null && written?.isError !== true;
+    // A seat run's answer is a reply in its asker's own thread (`reply_to`), the one write its token may make.
+    const mailLine = { text: answer, to: turn.to, used: 0, ...(turn.replyTo !== undefined ? { reply_to: turn.replyTo } : {}) };
+    const written = await dispatch("write_note", { path, mail: mailLine, ...(target.context ? { context: target.context } : {}) }).catch(() => null);
+    if (written !== null && written?.isError !== true) {
+      sent = true;
+      answered += 1;
+    }
   }
-  console.log(JSON.stringify({ event: "mail_run", outcome, sent, ms: (deps.now ?? Date.now)() - started }));
-  return json({ outcome, sent });
+  console.log(JSON.stringify({ event: "mail_run", outcome, sent, answered, seat: seat !== null, ms: (deps.now ?? Date.now)() - started }));
+  return json({ outcome, sent, ...(seat !== null ? { answered } : {}) });
 }

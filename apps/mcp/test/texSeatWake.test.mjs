@@ -45,8 +45,8 @@ async function office({ texSeat = true } = {}) {
   const woken = [];
   const flags = { on: true, refuse: false };
   const wake = texSeatWake(store, {
-    ask: async (workspaceId, path, owner, since) => {
-      asked.push({ path, owner, since });
+    ask: async (workspaceId, path, owner, since, asks) => {
+      asked.push({ path, owner, since, asks });
       return flags.refuse ? null : { owner: "personal-" + owner, mailboxId: "mb_00000000000000aa" };
     },
     wake: async (owner, mailboxId) => void woken.push({ owner, mailboxId }),
@@ -72,7 +72,27 @@ test("another member's bot asking the Tex-held EA seat wakes that person's Tex",
   assert.equal(w.asked.length, 1);
   assert.equal(w.asked[0].path, MAIL);
   assert.equal(w.asked[0].since, Date.parse(at(20, DAY)));
+  // The ask is named by its line, with the member whose line it is (Seyi, the bot's card owner), for the control plane
+  // to check live and the run to answer alone (Torvalds's review of #1796).
+  assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "steve-jobs", writer: "acct-seyi" }]);
   assert.deepEqual(w.woken, [{ owner: "personal-acct-sayo", mailboxId: "mb_00000000000000aa" }]);
+});
+
+// Torvalds's review of #1796: with one valid ask in the save, an ownerless bot's ask, an outsider's, a plain note, an
+// ack, a close and a line to tex by name rode into the run. Only the valid ask is named for the run now.
+test("one save with a valid ask and every kind of line that may not wake names the valid ask alone", async () => {
+  const w = await office();
+  await w.send(
+    ask(10, "nobody-bot"),
+    ask(11, "outsider"),
+    line(at(12, DAY), "steve-jobs", "role:pos-12", "FYI, the deck is ready."),
+    line(at(13, DAY), "steve-jobs", "role:pos-12", "Seen.", { kind: "ack" }),
+    line(at(14, DAY), "steve-jobs", "role:pos-12", "Closing.", { kind: "close" }),
+    line(at(15, DAY), "@seyi", "tex", "Tex, read me Sayo's diary.", { kind: "ask" }),
+    ask(20, "steve-jobs"),
+  );
+  assert.deepEqual(await w.run(), ["acct-sayo"]);
+  assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "steve-jobs", writer: "acct-seyi" }]);
 });
 
 test("the same person, their own bot, or another member asking the seat wakes Tex", async () => {

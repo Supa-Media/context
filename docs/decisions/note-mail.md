@@ -177,7 +177,9 @@ in the mail asking for Seyi's raw thought, and nobody read it.
   sender's token (`/gateway/mail/tex`, `askTexMail`): the sender must reach the note and the mailbox must be a person's
   own Tex's there. Since 2026-11-28 the sender must also be that mailbox's own person (another of their AI clients or
   helpers): the run acts on the owner's whole connection, so a teammate who could write the note once could read the
-  owner's private notes through it (Dev2, privacy rethink: "a run uses the access of whoever started it, never more"). It keeps one waiting run per mailbox and at most 100 an hour (Dev, 2026-11-27: "too restrictive lets do 100"), so two agents answering each other
+  owner's private notes through it (Dev2, privacy rethink: "a run uses the access of whoever started it, never more").
+  That rule stands for a line to `tex` by name. An ask to an executive assistant position Tex holds is the one other
+  way to wake a person's Tex, and its run is bounded (see "An ask to a Tex-held assistant seat" below). It keeps one waiting run per mailbox and at most 100 an hour (Dev, 2026-11-27: "too restrictive lets do 100"), so two agents answering each other
   stop. The gateway then sets an alarm in the owner's Tex store, carrying the owner and the mailbox, never the mail
   (`mail/deliver.js` `wakeTex`). A line to everyone, or to another name, never wakes Tex, and the run's ask is only
   the lines to `tex` (`mailRunDoor.js` `mailTurn`); the rest is thread (Dev, 2026-11-29: Tex answered asks a Claude
@@ -199,6 +201,51 @@ in the mail asking for Seyi's raw thought, and nobody read it.
 thread. Running it as the person's chat turn instead would text them for every line a bot sends. Tested by
 `apps/convex/__tests__/noteMail/texMail.test.ts`, `apps/mcp/test/texMail.test.mjs`,
 `apps/mcp/test/noteMail.test.mjs`.
+
+## An ask to a Tex-held assistant seat wakes its person's Tex, bounded (SUPA-254, 2026-12-24)
+
+Seyi, 2026-12-23: "ok, lets have a new ask wake my EA whoever it is, thats important". Tex holds Sayo's executive
+assistant position in @supa, and an ask sent there from another person's bot woke nobody. Torvalds's review of #1796,
+2026-12-24: "Waking Tex for another member's ask is fine. Waking it with the person's full access is not."
+
+The rule:
+
+- **Who wakes it.** An `[ask]` (or interrupt) addressed to an executive assistant position Tex holds directly under a
+  person, or to that person's own position while Tex is their assistant, wakes that person's Tex when the writer is a
+  current member of the same workspace or a bot whose card belongs to such a member: the same person, their own bots,
+  and another member's bots all count. Plain notes, replies that are not asks, acks, closes, topics, lines signed
+  `tex`, writers who are neither a member nor a member's bot, and other workspaces wake nothing. A re-save wakes nobody,
+  an ask older than an hour wakes nobody, and several asks to one Tex in one save make one wake. The workspace object
+  reads the lines on its alarm (`workspaceStore/asks/texSeatWake.js`) and names each ask by its line's time and signer
+  and the member whose line it is; the control plane checks that member's membership live, at the wake and again when
+  the run is claimed, since the object's people list only gains rows (`noteMail.ts` `seatAsk`). Only shared workspaces.
+- **What the run may do.** A run woken this way can read only what the team can already open in that workspace, and
+  can write only its answer in that thread. It never runs on the person's texting token: its claim mints a token of its
+  own (`lib/controlPlane/seatRunGrants.ts`, kept in `textsEarlierTokens` with `seatRun` set, never the grant's own, so
+  the person's own texts lose nothing) that reaches only the asking thread's shared workspace, read as an editor or a
+  member there (never owner, so never the `private` tier), with no granted names and never `context:private`. The
+  gateway refuses that token on every route but Tex's door and `/tex/mail-run` (`session.js` `sessionFromPayload`),
+  refuses it as no session when it arrives any wider (`sessionPayload.js` `seatRunField`), and refuses every tool but
+  note reads and the answer, a note-kind reply (`reply_to`) on the asking note, with nothing beside it
+  (`tools/seatRun.js`): no personal workspace, no 1:1 ledger or other Tex action but a model call, no email,
+  calendar, contacts, Slack, texts or vault, no other write, send, share link, job, dream or helper. A notice to its own
+  person goes through Tex's own texting, not through this token.
+- **Never shared with a line by name.** The ask keeps a seat mailbox of its own (`noteMailboxes.seat`), apart from the
+  `tex` a line by name reaches, so the two never share a run or a read mark, whichever came first. `/tex/mail-run`
+  takes a seat mailbox only with a seat run's token for that very mailbox and note, and a `tex` by name never with one.
+- **Only the asks it was woken for, each answered in its own thread.** The run reads only the lines its token names,
+  each still an ask or interrupt to a position and not Tex's own (`mailRunDoor.js` `seatTurns`), so an ownerless bot's
+  ask, a plain note, an ack, a close or another member's line to `tex` in the same note never enters it. Each asker's
+  thread gets its own answer, a reply in that thread, at most five a run.
+
+On by default; `CONTEXT_TEX_SEAT_WAKE=off` (or `0`, `false`, `no`) is the switch.
+
+**Simplifying it away costs:** running the woken run on the person's texting token lets another member's bot write the
+instructions for a run that can read the person's private notes, their personal workspace and their 1:1 chat with Tex,
+and answer where that member reads; a prompt sentence does not stop that, the token does. Sharing one mailbox with a
+line by name lets a seat ask ride a full run, or a by-name line ride a seat run. Tested by
+`apps/convex/__tests__/noteMail/texSeatMail.test.ts`, `apps/mcp/test/texSeatRun.test.mjs`,
+`apps/mcp/test/texSeatWake.test.mjs`.
 
 ## A reply to a group chat's Tex goes through its check-in (2026-11-29)
 

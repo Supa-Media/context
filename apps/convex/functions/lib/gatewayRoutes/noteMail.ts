@@ -131,20 +131,36 @@ export async function gatewayMailJobsHandler(ctx: ActionCtx, body: Record<string
  * a line was sent to a person's own Tex on this note, so their Tex in mail is woken (`functions/noteMail.ts`
  * `askTexMail`). The token is the sender's; `null` answers every refusal alike.
  */
+/** A seat wake's asks, `[{ at, from, writer }]`, 1 to 20 of short strings; null for anything else. */
+function seatAsksField(value: unknown): Array<{ at: string; from: string; writer: string }> | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 20) return null;
+  const out: Array<{ at: string; from: string; writer: string }> = [];
+  for (const each of value) {
+    if (each === null || typeof each !== "object") return null;
+    const { at, from, writer } = each as Record<string, unknown>;
+    if (typeof at !== "string" || typeof from !== "string" || typeof writer !== "string") return null;
+    if (at.length > 40 || from.length > 64 || writer.length > 64) return null;
+    out.push({ at, from, writer });
+  }
+  return out;
+}
+
 export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const workspaceId = stringField(body, "workspaceId");
   const path = stringField(body, "path");
-  // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since }`, from the
-  // workspace object that saved the line, with no sender token; `{ owner, mailboxId }` comes back.
+  // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since, asks }`, from
+  // the workspace object that saved the lines, with no sender token; each ask is `{ at, from, writer }`, the line's time
+  // and signer and the member whose line it is. `{ owner, mailboxId }` comes back.
   if (body.seatOwner !== undefined) {
     const seatOwner = stringField(body, "seatOwner");
     const since = typeof body.since === "number" ? body.since : null;
-    if (workspaceId === null || path === null || seatOwner === null || since === null) return json({ owner: null });
+    const asks = seatAsksField(body.asks);
+    if (workspaceId === null || path === null || seatOwner === null || since === null || asks === null) return json({ owner: null });
     const seated = await ctx.runMutation(internal.functions.noteMail.askTexMail, {
       workspaceId,
       path,
       mailboxId: `mb_${randomOpaqueToken(8)}`,
-      seat: { owner: seatOwner, since },
+      seat: { owner: seatOwner, since, asks },
     });
     return json(seated === null || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
   }

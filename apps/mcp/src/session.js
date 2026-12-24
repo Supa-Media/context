@@ -136,7 +136,7 @@ export function bearerToken(request) {
  * in particular no "carry on with a default". `transport` says how the token
  * came (`http/presentedToken.js`) and changes nothing about the answer.
  */
-export async function resolveSession(token, slug, controlPlane, transport = null) {
+export async function resolveSession(token, slug, controlPlane, transport = null, options = {}) {
   if (!token) {
     throw new SessionRefusal(401, "invalid_token", "An OAuth access token is required.");
   }
@@ -166,7 +166,7 @@ export async function resolveSession(token, slug, controlPlane, transport = null
   if (resolved === null) {
     throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
   }
-  return sessionFromPayload(resolved, slug, token);
+  return sessionFromPayload(resolved, slug, token, options);
 }
 
 /**
@@ -174,8 +174,13 @@ export async function resolveSession(token, slug, controlPlane, transport = null
  * workspace selected and clamped, the token carried non-enumerable. Also how a Lab test chat serves its turn on a
  * chat's grant read without its token (`labSandbox/harness.js`), with the caller's token carried instead.
  */
-export function sessionFromPayload(resolved, slug, token) {
+export function sessionFromPayload(resolved, slug, token, options = {}) {
   const session = normalizeSession(resolved);
+  // A seat run's bounded token (SUPA-254, `tools/seatRun.js`) is honoured only where its caller says it may be: Tex's
+  // door and `/tex/mail-run`. Everywhere else it is refused exactly as a token that does not work.
+  if (session.seatRun !== undefined && options.seatRun !== true) {
+    throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
+  }
 
   if (typeof session.expiresAt === "number" && session.expiresAt <= Date.now()) {
     throw new SessionRefusal(401, "invalid_token", "The access token is invalid or expired.");
@@ -233,6 +238,8 @@ export function sessionFromPayload(resolved, slug, token) {
     ...(typeof session.texTaggerId === "string" && session.texTaggerStaff === true ? { texTaggerStaff: true } : {}),
     // A bot's helper (`sessionPayload.js`): who to sign and show it as. It acts as the bot's grant in every other way.
     ...(session.helper !== undefined ? { helper: session.helper } : {}),
+    // A seat run's bounded token (`sessionPayload.js` `seatRunField`): every tool and action it may not make is refused (`tools/seatRun.js`).
+    ...(session.seatRun !== undefined ? { seatRun: session.seatRun } : {}),
     expiresAt: session.expiresAt,
     // When this client last fetched our tool list; `orient` names what
     // changed since (`tools/news.js`). A time, and nothing about the tools.

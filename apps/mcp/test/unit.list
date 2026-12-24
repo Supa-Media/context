@@ -780,3 +780,4 @@ test/checkInReadsOnce.test.mjs
 test/texSeatGrant.test.mjs
 test/botRunnerGrants.test.mjs
 test/texSeatWake.test.mjs
+test/texSeatRun.test.mjs

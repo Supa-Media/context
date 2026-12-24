@@ -413,7 +413,7 @@ export class WorkspaceStore {
     store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
     // An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254, asks/texSeatWake.js).
     store.texSeatWake = texSeatWake(store, {
-      ask: (workspaceId, path, owner, since) => createControlPlane(this.env).askTexSeatMail(workspaceId, path, owner, since),
+      ask: (workspaceId, path, owner, since, asks) => createControlPlane(this.env).askTexSeatMail(workspaceId, path, owner, since, asks),
       wake: async (owner, mailboxId) => {
         const stub = texStoreStub(this.env, { person: owner });
         if (stub !== null) await texTimers(stub).schedule({ id: TEX_MAIL_ALARM + mailboxId, at: Date.now(), payload: { owner: ownerName({ person: owner }), mail: mailboxId } });

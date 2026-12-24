@@ -11,13 +11,16 @@
  *   down is not their assistant's. Plain notes, replies, acks, closes and topics wake nobody, nor a line signed "tex".
  * - **Who may.** The line's writer must be a member of this workspace (their `@handle` is one it knows) or a bot whose
  *   card belongs to one (`principals.js` `principalOf`). The same person, their own bots, and another member's bots
- *   all count; a name that is neither wakes nobody. The line stays in the note, where its writer could already read it.
+ *   all count; a name that is neither wakes nobody. The control plane checks that member's membership live, since the
+ *   people kept here only gain rows (`noteMail.ts` `seatAsk`). The line stays in the note, where its writer could
+ *   already read it.
  * - **Once.** Each note's lines are marked as read (`ws_tex_seat_seen`), so re-saving wakes nobody; only a line from
  *   the last hour counts; several asks to one Tex in one save make one wake.
- * - **How.** The control plane, behind the gateway's secret, gives that person's Tex a mailbox as "tex" on the note
- *   and keeps a Tex-in-mail run (`noteMail.ts` `askTexSeatMail`); their Tex store's alarm hands it to the texting
- *   Worker, as for a line to Tex by name. The run reads the asks to the seat as its ask and answers in the thread
- *   (`http/mailRunDoor.js` `mailTurn`). A failed wake never fails a save.
+ * - **How.** The control plane, behind the gateway's secret, gives that person's Tex a seat mailbox on the note and
+ *   keeps a seat run naming exactly these asks (`noteMail.ts` `seatAsk`); their Tex store's alarm hands it to the
+ *   texting Worker. The run is bounded (Torvalds's review of #1796): its token reads only what the team can open in this
+ *   shared workspace and writes only its answers, one reply in each asker's thread (`http/mailRunDoor.js` `seatTurns`,
+ *   `tools/seatRun.js`). It never shares a run with a line to Tex by name. A failed wake never fails a save.
  *
  * The privacy rule for a line to "tex" by name is unchanged: only the same person's own account or bots wake their Tex
  * there (`askTexMail`). On by default; `CONTEXT_TEX_SEAT_WAKE=off` (or `0`, `false`, `no`) is the switch.
@@ -124,7 +127,7 @@ function addressed(line) {
 
 /**
  * {noted, run, pending} over the object's store. ask(workspace-relative) → control plane
- * askTexSeatMail(workspaceId, path, owner, since); wake(owner, mailboxId) schedules the owner's Tex store.
+ * askTexSeatMail(workspaceId, path, owner, since, asks); wake(owner, mailboxId) schedules the owner's Tex store.
  */
 export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => true, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now, log = () => {} }) {
   const { sql } = store;
@@ -147,7 +150,7 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
     return found;
   }
 
-  /** The asks this save brought to a Tex-held seat, as {owner, path, since}, one per owner. */
+  /** The asks this save brought to a Tex-held seat, as {owner, path, since, asks}, one per owner. */
   function check(noteId, at) {
     const row = store.rows?.byNoteId?.(noteId);
     if (!isMailNote(row?.path)) return [];
@@ -177,25 +180,29 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
       if (!Number.isFinite(lineAt) || lineAt < at - FRESH_MS) continue;
       const targets = addressed(line);
       if (targets.length === 0) continue;
+      if (typeof line.from !== "string" || line.from.toLowerCase() === "tex") continue;
       seats ??= texSeats(store);
       if (seats.size === 0) continue;
-      if (writerMember(store, line.from) === null) continue;
+      const writer = writerMember(store, line.from);
+      if (writer === null) continue;
       for (const [owner, ids] of seats) {
         if (!targets.some((id) => ids.has(id))) continue;
-        const since = byOwner.get(owner);
-        byOwner.set(owner, since === undefined ? lineAt : Math.min(since, lineAt));
+        const held = byOwner.get(owner) ?? { since: lineAt, asks: [] };
+        held.since = Math.min(held.since, lineAt);
+        held.asks.push({ at: line.at, from: line.from, writer });
+        byOwner.set(owner, held);
       }
     }
-    return [...byOwner].map(([owner, since]) => ({ owner, path: row.path, since }));
+    return [...byOwner].map(([owner, { since, asks }]) => ({ owner, path: row.path, since, asks }));
   }
 
   async function send(found) {
     const id = workspaceId();
     if (id === null || id === undefined) return [];
     const woke = [];
-    for (const { owner, path, since } of found) {
+    for (const { owner, path, since, asks } of found) {
       try {
-        const answer = await ask(id, path, owner, since);
+        const answer = await ask(id, path, owner, since, asks);
         if (answer === null) continue;
         await wake(answer.owner, answer.mailboxId);
         woke.push(owner);
