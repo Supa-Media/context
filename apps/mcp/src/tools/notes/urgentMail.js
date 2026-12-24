@@ -15,7 +15,8 @@ export async function ownerWakeSender(store, session, args) {
   if (args.mailbox !== undefined || ["sender", "from", "human", "as", "urgentFrom", "join"].some((key) => request[key] !== undefined)) return null;
   const sender = speakerOf(store).toLowerCase();
   if (!/^@[a-z0-9][a-z0-9-]{0,63}$/.test(sender)) return null;
-  const card = await runnerCard(store, request.to);
+  // A card that could not be read makes this ordinary mail; it never fails the person's send.
+  const card = await runnerCard(store, request.to).catch(() => null);
   if (!card?.path?.endsWith("/about.md") || !botRunner.runsOnCloudflare(card.props)) return null;
   const expected = card.path.slice(0, -"/about.md".length) + "/mail/" + sender.slice(1) + ".md";
   if (expected !== args.path || !(await unboundOwner(store, session, card))) return null;
