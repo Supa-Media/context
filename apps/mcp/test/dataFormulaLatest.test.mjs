@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseFormula } from "../src/data/formula/parse.js";
-import { evaluate, series } from "../src/data/formula/evaluate.js";
+import { evaluate, newestRowAt, series } from "../src/data/formula/evaluate.js";
 import { plainReading, toText } from "../src/data/formula/render.js";
 import { parseSheet } from "../src/sheets/csv.js";
 
@@ -114,4 +114,17 @@ test("on picks the column that places rows in time", () => {
   assert.deepEqual(byOpened, { value: 1, status: "ok" });
   const byClosed = evaluate(ok("latest(evals/runs.value)"), { ...ctx, rowsOf: () => spans, on: "closed" });
   assert.deepEqual(byClosed, { value: 2, status: "ok" });
+});
+
+// Dev, 2026-12-24: every metric on the Areas chart showed "…"; a large sheet's dates were read again for every window
+// of every metric, two thirds of the gateway's work. SABOTAGE: have `timesOf` keep nothing → this fails.
+test("a sheet's dates are read once for every window, and once across metrics that share `dates`", () => {
+  const spans = sheet("at:date,value:number", ["2026-11-20T08:00:00Z,1", "2026-11-24T08:00:00Z,2"]);
+  let reads = 0;
+  const rows = spans.rows.map((row) => Object.defineProperty({ value: row.value }, "at", { enumerable: true, get: () => ((reads += 1), row.at) }));
+  const shared = { ...ctx, rowsOf: () => ({ columns: spans.columns, rows }), dates: new WeakMap() };
+  assert.equal(series(ok("sum(evals/runs.value)"), shared, 7).at(-1).value, 3);
+  assert.equal(evaluate(ok("latest(evals/runs.value)"), shared).value, 2);
+  assert.equal(newestRowAt({ columns: spans.columns, rows }, shared.dates), Date.parse("2026-11-24T08:00:00Z"));
+  assert.equal(reads, 2, "each row's date once");
 });
