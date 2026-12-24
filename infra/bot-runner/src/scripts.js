@@ -28,6 +28,7 @@ import { coordinatorPromptOf } from "./coordinatorPrompt.js";
 import { reliableAsksOf } from "./reliableAsks.js";
 import { wakePromptOf } from "./wakePrompt.js";
 import { personFirstOn } from "./personFirst.mjs";
+import { workLine } from "./workSignal.js";
 import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanReplyPlan.mjs";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
@@ -402,6 +403,7 @@ export function pollCommand(progress = false) {
   const report = progress ? [
     'if [ -f /tmp/botrun/helper-stats.json ]; then printf "\nhelpers "; head -c 262144 /tmp/botrun/helper-stats.json; fi',
     `if [ -f ${RUN_DIR}/out.jsonl ] || [ -f ${RUN_DIR}/err.log ]; then printf "\nprobe %s %s %s" "$(stat -c %s ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %Y ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %s ${RUN_DIR}/err.log 2>/dev/null || echo 0)"; fi`,
+    workLine(),
   ] : [];
   return ["bash", "-c", [`cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`, ...report].join("\n")];
 }

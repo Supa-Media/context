@@ -8,6 +8,8 @@ import { Text } from "../../../design/components/Text";
 import { ViewSwitch } from "../../../design/components/ViewSwitch";
 import { radii, space, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useHoverTitle } from "../../../design/useHoverTitle";
+import { troubleWords, useBotStates } from "../data/botState";
 import type { Listed } from "../data/store";
 import type { ChatRow, MailView, PeopleMap } from "../data/types";
 import { chatName, isDirect, namesOf, peopleKnown, seatLine, sharedNames, useBotCards } from "../data/names";
@@ -233,7 +235,11 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
   const waits = row.refused === true ? NOT_GONE : row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
   const title = row.with[0] === undefined ? "" : seatLine(row.with[0]);
   const unread = unreadWords(row);
-  const label = [name, seat && title !== "" ? title : null, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null].filter(Boolean).join(". ");
+  useBotStates();
+  const trouble = troubleWords(row.with);
+  const box = useRef<View>(null);
+  useHoverTitle(box, trouble === null ? null : `${name}. ${trouble}`);
+  const label = [name, seat && title !== "" ? title : null, trouble, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null].filter(Boolean).join(". ");
   const ground = on ? colors.rowSelected : look.compact ? colors.noteSheet : colors.chromeSurface;
   const placed = seat && title !== "";
   if (faces) {
@@ -244,34 +250,36 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
     );
   }
   return (
-    <PressRow
-      accessibilityLabel={label}
-      onPress={onPress}
-      onIntent={() => onExpect?.(row)}
-      selected={on}
-      radius={look.compact ? radii.card : radii.control}
-      style={[styles.row, { height: look.chat }, look.compact && styles.rowTouch]}
-      hoverStyle={styles.hover}
-      selectedStyle={styles.on}
-      testID={`agent-mail-chat-${row.chat}`}
-    >
-      <ChatFace parties={row.with} size={look.face} ground={ground} />
-      <View style={styles.words}>
-        <View style={styles.name}>
-          {waits !== null ? (
-            <Waiting {...shown} size={look.row} bold />
-          ) : (
-            <Named {...shown} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, row.unread && styles.bold]} />
-          )}
+    <View ref={box}>
+      <PressRow
+        accessibilityLabel={label}
+        onPress={onPress}
+        onIntent={() => onExpect?.(row)}
+        selected={on}
+        radius={look.compact ? radii.card : radii.control}
+        style={[styles.row, { height: look.chat }, look.compact && styles.rowTouch]}
+        hoverStyle={styles.hover}
+        selectedStyle={styles.on}
+        testID={`agent-mail-chat-${row.chat}`}
+      >
+        <ChatFace parties={row.with} size={look.face} ground={ground} />
+        <View style={styles.words}>
+          <View style={styles.name}>
+            {waits !== null ? (
+              <Waiting {...shown} size={look.row} bold />
+            ) : (
+              <Named {...shown} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, row.unread && styles.bold]} />
+            )}
+          </View>
+          {placed ? (
+            <Text numberOfLines={1} style={[styles.muted, styles.seat, { fontSize: look.seat, lineHeight: 20 }]}>
+              {title}
+            </Text>
+          ) : null}
         </View>
-        {placed ? (
-          <Text numberOfLines={1} style={[styles.muted, styles.seat, { fontSize: look.seat, lineHeight: 20 }]}>
-            {title}
-          </Text>
-        ) : null}
-      </View>
-      {unread === null ? null : <Text style={[styles.ink, styles.bold, styles.unread, { fontSize: look.row, lineHeight: 20 }]} testID="agent-mail-unread">{unread}</Text>}
-    </PressRow>
+        {unread === null ? null : <Text style={[styles.ink, styles.bold, styles.unread, { fontSize: look.row, lineHeight: 20 }]} testID="agent-mail-unread">{unread}</Text>}
+      </PressRow>
+    </View>
   );
 });
 
@@ -293,7 +301,7 @@ const makeStyles = (colors: Colors) =>
     words: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x2 },
     // The position gives way before the name does.
     name: { flexShrink: 1, minWidth: 0 },
-    seat: { flexGrow: 1, flexShrink: 100, flexBasis: "auto", minWidth: 0 },
+    seat: { flexGrow: 1, flexShrink: 1_000_000, flexBasis: "auto", minWidth: 0 },
     ink: { color: colors.text },
     bold: { fontWeight: "600" },
     unread: { flexShrink: 0, fontVariant: ["tabular-nums"] },
