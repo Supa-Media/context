@@ -66,3 +66,57 @@ test("finishes Antigravity with its one-time code and shows connection as status
   expect(host.querySelector('[data-testid="env-accounts-status"]')?.textContent).toBe("Account connected.");
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
+
+test("a failed action keeps its error visible after the status refresh", async () => {
+  const managed = jest.fn<NonNullable<BotRunIO["managed"]>>(async (body) => {
+    if (body.op === "environment-status") return { signIns: [{ harness: "codex", accounts: [{ account: "account-2", connected: true, resting: true, restingUntil: Date.UTC(2026, 11, 24, 14, 30, 45) }] }] };
+    return { error: "Couldn’t reach the gateway." };
+  });
+  const host = mount(managed);
+  await act(async () => {});
+  expect(host.textContent).not.toMatch(/Cooldown until .*:\d\d:\d\d/);
+  await click(host, "env-account-disconnect-codex-account-2");
+  expect(host.textContent).toContain("Couldn’t reach the gateway.");
+  await click(host, "env-accounts-refresh");
+  expect(host.textContent).not.toContain("Couldn’t reach the gateway.");
+});
+
+test("a blocked sign-in window can be opened from the panel, and Cancel says a new code is needed", async () => {
+  const opened = jest.spyOn(window, "open").mockReturnValue(null);
+  const managed = jest.fn<NonNullable<BotRunIO["managed"]>>(async (body) =>
+    body.op === "environment-status" ? { signIns: [] } : { url: "https://example.invalid/start", loginId: "login" });
+  const host = mount(managed);
+  await act(async () => {});
+  await click(host, "env-account-add-claude-code");
+  opened.mockClear();
+  await click(host, "env-account-reopen");
+  expect(opened).toHaveBeenCalledWith("https://example.invalid/start", "_blank", "noopener");
+  await click(host, "env-account-cancel");
+  expect(host.querySelector('[data-testid="env-account-login"]')).toBeNull();
+  expect(host.textContent).toContain("Sign-in closed. Add the account again to get a new code.");
+  opened.mockRestore();
+});
+
+test("while an action runs every other one is off, a disconnected account can't be disconnected, and pending stays said", async () => {
+  jest.spyOn(window, "open").mockReturnValue(null);
+  let answer: (value: Awaited<ReturnType<NonNullable<BotRunIO["managed"]>>>) => void = () => {};
+  const managed = jest.fn<NonNullable<BotRunIO["managed"]>>((body) =>
+    body.op === "environment-status"
+      ? Promise.resolve({ signIns: [{ harness: "codex", accounts: [{ account: "account-1", connected: true, resting: false, restingUntil: null }, { account: "account-2", connected: false, resting: false, restingUntil: null }] }] })
+      : new Promise((done) => { answer = done; }));
+  const host = mount(managed);
+  await act(async () => {});
+  const off = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.getAttribute("aria-disabled") === "true";
+  expect(off("env-account-disconnect-codex-account-2")).toBe(true);
+  expect(off("env-account-disconnect-codex-account-1")).toBe(false);
+  await click(host, "env-account-add-codex");
+  expect(host.textContent).toContain("Starting…");
+  for (const id of ["env-account-disconnect-codex-account-1", "env-account-add-claude-code", "env-account-add-antigravity", "env-accounts-refresh"]) expect(off(id)).toBe(true);
+  await act(async () => answer({ url: "https://example.invalid", loginId: "login", code: "ABCD-1234" }));
+  expect(host.textContent).toContain("ABCD-1234");
+  await click(host, "env-account-finish");
+  expect(host.textContent).toContain("Checking…");
+  await act(async () => answer({ state: "pending" }));
+  expect(host.textContent).toContain("Sign-in is still pending. Check again shortly.");
+  expect(off("env-account-disconnect-codex-account-1")).toBe(false);
+});

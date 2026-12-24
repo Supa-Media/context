@@ -15,7 +15,7 @@
 
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
-import type { IndexedLifecycle, ListNote } from "../console/files/listBlock/model";
+import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";
 import { tableListNotes, type FolderNotesPage } from "./serverLists";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
@@ -255,6 +255,43 @@ export async function frontNotesThroughGateway(options: {
   const byPath = new Map<string, ListNote>();
   for (const page of pages) for (const note of page ?? []) byPath.set(note.path, note);
   return [...byPath.values()];
+}
+
+/**
+ * Every `about.md` beneath `folder` with its front matter, however deep, in one call (`folderNotesRoute.js` `abouts`):
+ * what the org chart needs of the areas, without their other notes. `null` where the control plane should be asked for
+ * the folder instead: handed back, no grant, or a gateway from before `abouts` (400). A gateway that does not answer
+ * throws, for `folderPageThroughGateway`'s reason.
+ */
+export async function aboutNotesThroughGateway(options: {
+  url: string;
+  token: (refresh: false | { rejected: string }) => Promise<string>;
+  folder: string;
+  fetchImpl?: typeof fetch;
+}): Promise<ListSource | null> {
+  let handedBack = false;
+  const token = async (refresh: false | { rejected: string }) => {
+    try {
+      return await options.token(refresh);
+    } catch (error) {
+      if (refresh === false) handedBack = true;
+      throw error;
+    }
+  };
+  const folderNotes = async (folder: string, subfolders: boolean, cursor: string | undefined): Promise<FolderNotesPage> => {
+    const body = JSON.stringify({ folder, subfolders, abouts: true, ...(cursor === undefined ? {} : { cursor }) });
+    const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+    if (answer?.status === 409 || answer?.status === 400) handedBack = true;
+    const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
+    if (page === null) throw new Error("about_notes_unavailable");
+    return page;
+  };
+  try {
+    return await tableListNotes({ readNotes: async () => [], folderNotes }, options.folder, true);
+  } catch (error) {
+    if (handedBack) return null;
+    throw error;
+  }
 }
 
 function parentOf(path: string): string {

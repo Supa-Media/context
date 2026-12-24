@@ -410,6 +410,8 @@ export type ToGuest =
    * older host sends it, every bot is drawn as an agent.
    */
   | { v: number; type: "bots"; faces: BotFaceMap }
+  /** Whether the editor's new controls are on (`noteUx.ts`). Resent on `ready` while on; absent, they are off. */
+  | { v: number; type: "note-ux"; on: boolean }
   /**
    * Whether this surface can read notes for a ```list block. `false` leaves
    * every list as its source, which is what the guest did before lists
@@ -697,6 +699,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "image-stored",
   "commenter",
   "bots",
+  "note-ux",
   "lists",
   "list-loaded",
   "lists-changed",
