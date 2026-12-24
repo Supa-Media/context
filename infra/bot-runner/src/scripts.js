@@ -43,7 +43,7 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     HELPER_MODELS: JSON.stringify(parseModelClasses(JSON.stringify(run.modelClasses ?? null)) ?? {}),
     UNIFIED_INBOX: unified ? "1" : "0",
     HELPER_NOTES_CARD: cardPath,
-    HELPER_NOTES: run.helperNotes === true ? "1" : "0",
+    HELPER_NOTES: run.helperNotes === false ? "0" : "1",
     HELPER_HARNESS: run.harness ?? "claude-code",
     PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
     // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
@@ -214,10 +214,14 @@ export function runEnvOf(run, extra, worker) {
     HEAVY_LOCK: restartRetryOf(worker?.HEAVY_LOCK),
     // SUPA-317's helper classes (`heavy-lock.sh`, `budget.mjs`): light helpers and heavy slots, "1" or "0".
     HELPER_CLASSES: helperClassesOf(worker, run),
+    // Each helper's own memory limit (`threads.mjs` `threadMemoryLimit`), on unless "0" or "off".
+    HELPER_MEMORY_LIMIT: restartRetryOf(worker?.HELPER_MEMORY_LIMIT),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
     ...extra,
+    // The runner Worker's HELPER_NOTES at "0" or "off" stops every bot's helper notes, whatever its card says.
+    ...(restartRetryOf(worker?.HELPER_NOTES) === "0" ? { HELPER_NOTES: "0" } : {}),
   };
 }
 

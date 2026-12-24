@@ -38,9 +38,11 @@
   // off and returns to one code step at a time.
   // SUPA-317: helpers count as light and heavy commands share slots sized to the box's memory. "0" (or "off") is the
   // fast rollback: every helper counts the same, at most 3 code steps at once, one heavy command at a time.
+  // SUPA-325: HELPER_NOTES gives each helper a note the bot's panel shows (a card opts out with `helper_notes: off`), and
+  // HELPER_MEMORY_LIMIT stops a helper past its own memory limit. "0" turns either off for every bot.
   // SUPA-241: the box-size flag is BOX_SCALING in packages/shared/src/botRunner.cjs, so the Run panel reads the same one.
   // Reserved parallel human-reply slot (infra/bot-runner/src/humanReply.mjs): "0" restores main-inbox-only delivery.
-  "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HUMAN_REPLY_SLOT": "1" },
+  "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1" },
   // SUPA-207: the daily sweep (src/sweep.js), 8:17 AM ET. It does nothing unless CONTEXT_CLAUDE_PUSH_WAKE is on.
   "triggers": { "crons": ["17 13 * * *"] },
   "observability": { "enabled": true },
@@ -66,7 +68,7 @@
       },
       "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }],
       "triggers": { "crons": ["17 13 * * *"] },
-      "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HUMAN_REPLY_SLOT": "1" }
+      "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1" }
     }
   }
 }

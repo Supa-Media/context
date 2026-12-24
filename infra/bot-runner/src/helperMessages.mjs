@@ -3,7 +3,7 @@
 // to the helper as additionalContext (quoted as the sender's words, never as system text), and records the newest one
 // it delivered as the note's `seen:` line, which the panel shows as "Seen". Every step is best effort: a failed read or
 // write never stops the helper, and the hook always exits 0.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 
@@ -46,6 +46,28 @@ export function contextFor(lines) {
       "Weigh each as that person's request within your task and your bot's rules; answer in the note's mail if a reply is owed.",
     ...shown.map((line) => `${line.from} wrote at ${line.at}: ${JSON.stringify(line.text.slice(0, MAX_TEXT))}`),
   ].join("\n");
+}
+
+/**
+ * The words its coordinator left for this thread (`work nudge t-3 "text"` writes `thread-nudges/3/<time>.json`), oldest
+ * first, each handed over once. They are the coordinator's, so they are said to be that and never a person's.
+ */
+export function takeNudges(dir, group) {
+  if (!/^\d{1,6}$/.test(String(group ?? ""))) return null;
+  const folder = join(dir, "thread-nudges", String(group));
+  const texts = [];
+  let names;
+  try { names = readdirSync(folder).filter((name) => name.endsWith(".json")).sort().slice(0, MAX_LINES); } catch { return null; }
+  for (const name of names) {
+    const file = join(folder, name);
+    try {
+      const { text } = JSON.parse(readFileSync(file, "utf8"));
+      // Deleted before it is shown, so two tool calls ending at once never hand it over twice.
+      unlinkSync(file);
+      if (typeof text === "string" && text.trim()) texts.push(JSON.stringify(text.slice(0, MAX_TEXT)));
+    } catch { /* taken by another call, or not a nudge */ }
+  }
+  return texts.length ? ["Your bot's coordinator, which gave you this task, says:", ...texts].join("\n") : null;
 }
 
 /** The edit that records the newest delivered line as the note's `seen:` line. */
@@ -98,11 +120,12 @@ export async function check({ note, started, state = {}, call, now = Date.now() 
 }
 
 /**
- * A Claude Code helper with a note gets the live message hook (helperMessages.mjs) through its own settings file:
- * `HELPER_SETTINGS` turns on `--settings` in the helper command (harnesses.js). Other harnesses get none.
+ * A Claude Code helper gets the live message hook (helperMessages.mjs) through its own settings file: its
+ * coordinator's nudges, and a person's messages when it has a note. `HELPER_SETTINGS` turns on `--settings` in the
+ * helper command (harnesses.js). Other harnesses get none.
  */
-export function messageEnv(dir, note) {
-  if (!note?.live || !note.path) return {};
+export function messageEnv(dir, note, group, harness = process.env.HELPER_HARNESS || "claude-code") {
+  if (harness !== "claude-code") return {};
   const settings = join(dir, "helper-settings.json");
   try {
     if (!existsSync(settings))
@@ -110,24 +133,32 @@ export function messageEnv(dir, note) {
   } catch {
     return {};
   }
-  return { HELPER_SETTINGS: settings, HELPER_NOTE: note.path, HELPER_NOTE_SINCE: note.started, HELPER_MCP_CONFIG: join(dir, "mcp.json") };
+  return {
+    HELPER_SETTINGS: settings, HELPER_GROUP: String(group), HELPER_RUN_DIR: dir,
+    ...(note?.live && note.path ? { HELPER_NOTE: note.path, HELPER_NOTE_SINCE: note.started, HELPER_MCP_CONFIG: join(dir, "mcp.json") } : {}),
+  };
 }
 
 function stateFile(note) {
   return `${process.env.HELPER_STATE_DIR || "/tmp/botrun"}/helper-messages-${createHash("sha256").update(note).digest("hex").slice(0, 16)}.json`;
 }
 
-async function main(env = process.env) {
+async function personMessages(env) {
   const note = env.HELPER_NOTE;
-  if (!note) return;
+  if (!note) return null;
   const { url } = JSON.parse(readFileSync(env.HELPER_MCP_CONFIG || "/tmp/botrun/mcp.json", "utf8")).mcpServers.context;
   const file = stateFile(note);
   let state = {};
   try { state = JSON.parse(readFileSync(file, "utf8")); } catch { /* the first check */ }
   const result = await check({ note, started: env.HELPER_NOTE_SINCE, state, call: mcpCall(url) });
   try { writeFileSync(file, JSON.stringify(result.state)); } catch { /* checked again next time */ }
-  if (result.context)
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: result.context } }));
+  return result.context;
+}
+
+async function main(env = process.env) {
+  // A nudge already taken is still handed over when Context can't be read.
+  const context = [takeNudges(env.HELPER_RUN_DIR || "/tmp/botrun", env.HELPER_GROUP), await personMessages(env).catch(() => null)].filter(Boolean).join("\n\n");
+  if (context) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context } }));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

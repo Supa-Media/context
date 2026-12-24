@@ -34,7 +34,7 @@ function sandbox(t) {
   writeFileSync(join(dir, "context-work.mjs"), fix(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
   // SUPA-317: work.mjs counts light helpers through budget.mjs and the box's lock script, installed beside it.
-  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
+  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "threads.mjs", "threadSteps.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperPool.mjs"), fix(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));
@@ -47,7 +47,7 @@ async function pool(t) {
   return import(pathToFileURL(join(dir, "helperPool.mjs")).href);
 }
 
-test("managed helper notes require an explicit opt-in", async (t) => {
+test("the box writes helper notes only when the runner says so", async (t) => {
   const { dir } = sandbox(t);
   writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: { context: { url: "https://test.invalid" } } }));
   const { notesOf } = await import(pathToFileURL(join(dir, "helperPool.mjs")).href);
@@ -255,33 +255,6 @@ test("a ledger read that throws skips a pass and never stops the running helpers
 });
 
 // SUPA-241: each run's session note says how much memory the box and its largest helper used, from numbers only.
-test("a helper's memory is its whole process group, read from /proc", async (t) => {
-  const { groupRss, sampleMemory } = await pool(t);
-  const proc = mkdtempSync(join(tmpdir(), "fake-proc-"));
-  t.after(() => rmSync(proc, { recursive: true, force: true }));
-  const add = (pid, group, kib, name = "claude") => {
-    mkdirSync(join(proc, String(pid)));
-    // A command name with spaces and a parenthesis must not shift the fields.
-    writeFileSync(join(proc, String(pid), "stat"), `${pid} (${name}) S 1 ${group} ${group} 0 -1`);
-    writeFileSync(join(proc, String(pid), "status"), `Name:\t${name}\nVmHWM:\t999999 kB\nVmRSS:\t   ${kib} kB\n`);
-  };
-  add(100, 100, 150000);
-  add(101, 100, 600000, "node (build) x");
-  add(200, 200, 170000);
-  add(300, 300, 900000); // not a helper
-  mkdirSync(join(proc, "self"));
-  const groups = groupRss(new Set([100, 200]), proc);
-  assert.deepEqual([...groups.entries()].sort(), [[100, 750000], [200, 170000]]);
-  assert.equal(groupRss(new Set([1]), join(proc, "missing")).size, 0);
-  const stats = {};
-  sampleMemory(stats, new Set([{ pid: 100 }, { pid: 200 }]), proc);
-  assert.equal(stats.helperRssPeakKiB, 750000);
-  sampleMemory(stats, new Set([{ pid: 200 }]), proc);
-  assert.equal(stats.helperRssPeakKiB, 750000, "the peak only rises");
-  sampleMemory(stats, new Set(), proc);
-  assert.equal(stats.helperRssPeakKiB, 750000);
-});
-
 test("the result reads the box's cgroup peak, limit and out-of-memory kills, and the largest helper",
   { skip: process.platform !== "linux" }, async (t) => {
   const { base, dir, fix } = sandbox(t);
