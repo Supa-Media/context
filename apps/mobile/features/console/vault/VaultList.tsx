@@ -19,12 +19,14 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 
 import { Button } from "../../design/components/Button";
 import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 import { TextLink } from "../../design/components/TextLink";
 import { Icon } from "../../design/components/Icon";
+import { ListGroup, ListRow } from "../../design/components/ListRow";
+import { SideScroll } from "../../design/components/SideScroll";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { touchType } from "../../design/tokens";
@@ -329,8 +331,8 @@ export function VaultList({
       {entries !== null && (entries.length > 0 || adding !== null) ? (
         <View style={wide ? styles.split : null}>
           {(wide || side === null) && entries.length > 0 ? (
-            <View style={wide ? styles.listSide : styles.list}>
-              <View style={styles.filters}>
+            <View style={wide ? styles.listSide : null}>
+              <SideScroll style={styles.filterRow} contentContainerStyle={styles.filters}>
                 {VAULT_FILTERS.filter((option) => option.key !== "stale").map((option) => (
                   <SwipeChoice
                     key={option.key}
@@ -340,8 +342,9 @@ export function VaultList({
                     testID={`vault-filter-${option.key}`}
                   />
                 ))}
-              </View>
+              </SideScroll>
               {shownEntries.length === 0 ? <Text variant="hint">No keys here.</Text> : null}
+              <ListGroup>
               {shownEntries.map((entry) => (
                 <VaultRow
                   key={entry.entryId}
@@ -351,6 +354,7 @@ export function VaultList({
                   onPress={() => setPicked(entry.entryId)}
                 />
               ))}
+              </ListGroup>
             </View>
           ) : null}
           {side !== null ? <View style={wide && entries.length > 0 ? styles.detailSide : null}>{side}</View> : null}
@@ -364,31 +368,23 @@ export function VaultList({
 const rowTone = (tone: "ok" | "warn" | "neutral"): StatusTone => (tone === "ok" ? "ok" : tone === "warn" ? "waiting" : "quiet");
 
 function VaultRow({ entry, now, selected, onPress }: { entry: VaultEntry; now?: Date; selected: boolean; onPress: () => void }) {
-  const styles = useThemedStyles(makeStyles);
   const pill = vaultRowPill(entry, now);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
+    <ListRow
+      title={entry.name}
+      sub={vaultRowLine(entry)}
+      picked={selected}
       onPress={onPress}
-      style={[styles.row, entry.type === "secret" && entry.proxy === null && styles.rowQuiet]}
       testID={`vault-row-${entry.entryId}`}
-    >
-      <View style={styles.flex}>
-        <Text variant="rowTitle" numberOfLines={1} style={selected ? styles.nameOn : undefined}>
-          {entry.name}
-        </Text>
-        <Text variant="rowSub" numberOfLines={1}>
-          {vaultRowLine(entry)}
-        </Text>
-      </View>
-      {/* Who waits, or when an AI last used it, as plain status words at the row's end. */}
-      {pill !== null ? (
-        <StatusWords tone={rowTone(pill.tone)} testID={`vault-pill-${entry.entryId}`}>
-          {pill.text.charAt(0).toUpperCase() + pill.text.slice(1)}
-        </StatusWords>
-      ) : null}
-    </Pressable>
+      // Who waits, or when an AI last used it, as plain status words at the row's end.
+      side={
+        pill === null ? null : (
+          <StatusWords tone={rowTone(pill.tone)} testID={`vault-pill-${entry.entryId}`}>
+            {pill.text.charAt(0).toUpperCase() + pill.text.slice(1)}
+          </StatusWords>
+        )
+      }
+    />
   );
 }
 
@@ -578,22 +574,10 @@ const makeStyles = (colors: Colors) =>
     split: { flexDirection: "row", alignItems: "stretch", gap: 0, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     listSide: { flex: 1, paddingTop: 10, paddingRight: 14 },
     detailSide: { flex: 1.15, paddingTop: 10, paddingLeft: 18, borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-    list: { marginHorizontal: -8 },
     // The filter in force is swiped with the highlighter (`SwipeChoice`, UI guide: filters).
-    filters: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 2, paddingHorizontal: 2 },
-    // A flat row: no box, no fill, a hairline under it. Its status words sit at the right.
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingVertical: 9,
-      paddingHorizontal: 8,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
-    },
-    // Where you are: the picked key's name in the link blue, and nothing else.
-    nameOn: { color: colors.accentText },
-    rowQuiet: { opacity: 0.75 },
+    // The scroll cuts what is past its edges, so it holds the room a thumb has round a word.
+    filterRow: { marginHorizontal: -4, marginVertical: -7, flexGrow: 0 },
+    filters: { gap: 4, paddingHorizontal: 4, paddingVertical: 7 },
     detail: { gap: 0 },
     // A group: a hairline above it and a sentence-case label, 18 above and 4 below the label.
     section: { gap: 4, marginTop: 18, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },

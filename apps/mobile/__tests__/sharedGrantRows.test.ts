@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
  *
  *  1. **It is listed and opened under its grant key**, and a share under its token,
  *     so a press on a grant names the grant and nothing else.
- *  2. **It carries a report control too**, named by its note id (2026-10-17). It
+ *  2. **It can be reported too**, from the opened item's ••• (2026-12-24). It
  *     offers to block only when the grant records who wrote it.
  *  3. **A granted folder reads as a folder, and an unrecorded granter is "Someone".**
  *
@@ -21,7 +21,7 @@ import { createRoot } from "react-dom/client";
  * Applied as local edits, suite re-run, failing tests counted.
  *
  *   row opens by token for a grant (undefined)                    1
- *   a grant row gets no report control                            1
+ *   a row draws Report again                                      1
  *   the sidebar selects a grant by its token                      1
  */
 
@@ -34,6 +34,8 @@ jest.mock("react-native-safe-area-context", () => ({
 const { SharedList } = require("../features/console/shared/SharedPane") as typeof import("../features/console/shared/SharedPane");
 const { SharedSidebar } =
   require("../features/console/shared/SharedSidebar") as typeof import("../features/console/shared/SharedSidebar");
+const { ReportMenu } = require("../features/report/ReportMenu") as typeof import("../features/report/ReportMenu");
+const { reportPersonOf, reportTargetOf } = require("../features/console/shared/sharedInbox") as typeof import("../features/console/shared/sharedInbox");
 type SharedItem = import("../features/console/shared/sharedInbox").SharedItem;
 
 const NOW = new Date(2026, 9, 14, 15, 0).getTime();
@@ -136,7 +138,7 @@ describe("grant rows in the list", () => {
     expect(opened).toEqual([GRANT_KEY, "tok-chaos"]);
   });
 
-  test("a grant row names its workspace, and says the note is read-only", () => {
+  test("a grant row says who shared it, and its workspace to a screen reader", () => {
     const ui = mount(
       createElement(SharedList, {
         items: [plan],
@@ -148,13 +150,13 @@ describe("grant rows in the list", () => {
         onBack: () => {},
       }),
     );
-    const row = ui.find(`shared-row-${GRANT_KEY}`)!.textContent ?? "";
-    expect(row).toContain("in Acme Editorial Collective for the Long Tail of Shared Work");
-    expect(row).toContain("can read");
-    expect(row).toContain("A long plan title that runs well past seventy characters");
+    const row = ui.find(`shared-row-${GRANT_KEY}`)!;
+    expect(row.getAttribute("aria-label")).toContain("in Acme Editorial Collective for the Long Tail of Shared Work");
+    expect(row.textContent).toContain("From Someone");
+    expect(row.textContent).toContain("A long plan title that runs well past seventy characters");
   });
 
-  test("a grant row has a report control; with no recorded granter it reports without offering a block", () => {
+  test("Report is in the opened item's •••, never on a row; with no recorded granter it offers no block", () => {
     const ui = mount(
       createElement(SharedList, {
         items: [share, plan],
@@ -166,8 +168,13 @@ describe("grant rows in the list", () => {
         onBack: () => {},
       }),
     );
-    expect(ui.find("shared-report-tok-chaos")?.textContent).toBe("Report");
-    expect(ui.find(`shared-report-${GRANT_KEY}`)?.textContent).toBe("Report");
+    expect(ui.find("shared-pane")!.textContent).not.toContain("Report");
+    for (const [item, words] of [[share, "Report or block"], [plan, "Report"]] as const) {
+      const more = mount(createElement(ReportMenu, { target: reportTargetOf(item), person: reportPersonOf(item), touch: false, testID: "more" }));
+      more.press("more");
+      expect(more.find("more-report")?.textContent).toBe(words);
+      live.pop()!();
+    }
   });
 
   test("a grant with no recorded granter shows Someone, and a granted folder opens as a row too", () => {

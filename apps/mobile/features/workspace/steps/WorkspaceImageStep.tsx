@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../../design/components/ListRow";
 import { useState } from "react";
 import { WorkspaceEmojiGrid, useWorkspaceIconSave } from "../../console/settings/panels/WorkspaceIconPicker";
 import { RowButton, RowProblem, SettingsRow } from "../../console/settings/rows/SettingsRow";
@@ -34,7 +35,7 @@ export function WorkspaceImageStep({ controller }: { controller: CreateWorkspace
     <>
       <FlowGroup testID="workspace-image-step">
         <SettingsRow
-          picture={<WorkspaceMark label={controller.created?.slug ?? ""} size={26} />}
+          picture={<WorkspaceMark label={controller.created?.slug ?? ""} size={ROW_FACE} />}
           title="A photo"
           value={photo ? null : "Once it has somewhere to keep notes"}
           control={photo ? <RowButton label="Upload" accessibilityLabel="Upload a photo" disabled={icon.busy} onPress={icon.pickPhoto} testID="workspace-icon-photo" /> : null}

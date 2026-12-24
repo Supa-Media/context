@@ -163,12 +163,22 @@ export function judgeRestart({ written, read, mark, how, crashed }) {
   ];
 }
 
-export function judgeOffline({ seed, offline, offlineCode, fresh, freshCode }) {
+export function judgeOffline({ online, offline, fresh, freshCode, running }) {
   return [
-    row("offline: the page is copied while online", seed?.loaded === true && seed.snapshotIsHtmlDocument === true, show(seed)),
-    row("offline: the copy opens with no network", offline?.mirrorServed === true, show(offline)),
-    row("offline: that launch exits zero", offlineCode === 0, `exit ${offlineCode}`),
+    row("offline: the page opens while online", online !== null, "the page never reported"),
+    row("offline: the copy opens and runs with no network", offline !== null, "the page never reported"),
+    row("offline: and the app stays open", running === true, "it exited"),
     row("offline: a first launch with no copy is an honest failure", fresh !== null && fresh.mirrorServed !== true && freshCode !== 0 && freshCode !== null, `exit ${freshCode}, ${show(fresh)}`),
+  ];
+}
+
+export function judgeUpgrade({ before, after, mark }) {
+  const was = before?.outbox?.value?.pending;
+  const now = after?.outbox?.value?.pending;
+  return [
+    row("upgrade: the Electron app left a meeting unsent", was >= 1, show(before)),
+    row("upgrade: that meeting is still waiting to send", was >= 1 && now === was, `${was} before, ${now} after`),
+    row("upgrade: what the page kept in localStorage came too", after?.localStorage === mark, show(after?.localStorage)),
   ];
 }
 

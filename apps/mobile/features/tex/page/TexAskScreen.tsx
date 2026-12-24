@@ -54,11 +54,11 @@ export function TexAskScreen() {
   return (
     <Screen testID="tex-ask-screen">
       <View style={{ flex: 1, backgroundColor: colors.pageSurface, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
-        <T size={22} serif line={1.25}>
+        <T size={20} serif weight="600" line={1.25}>
           {heading}
         </T>
         {line ? (
-          <T size={14} tone="muted" style={{ textAlign: "center", maxWidth: 420 }} testID="tex-ask-line">
+          <T tone="muted" style={{ textAlign: "center", maxWidth: 420 }} testID="tex-ask-line">
             {line}
           </T>
         ) : null}

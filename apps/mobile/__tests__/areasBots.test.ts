@@ -9,7 +9,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { botMailNote, botsOf, conversationsOf, mailOfBot, routinesOfBot, withHooks } from "../features/console/files/folderPage/areas/bots";
 import { actingLabel } from "../features/console/files/folderPage/areas/seat";
-import { capWords, threadPathsFor } from "../features/console/files/folderPage/areas/BotsPage";
+import { threadPathsFor } from "../features/console/files/folderPage/areas/BotsPage";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 
@@ -58,8 +58,6 @@ describe("bots", () => {
       { folder: "areas/finance", title: "Finance", role: "delegate", cap: null, modes: [], actsFor: "@nora" },
       { folder: "areas/operations/scorecard", title: "Scorecard", role: "owner", cap: 20, modes: [] },
     ]);
-    expect(capWords(grok)).toBe("20% of its week here");
-    expect(capWords(bots[2]!)).toBe("No caps");
   });
 
   // Dev, 2026-11-27: "these bots say they setup their webhooks but it still shows as setup in mail".

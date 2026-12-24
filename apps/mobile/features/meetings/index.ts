@@ -76,7 +76,7 @@ export { MeetingNoteScreen } from "./MeetingNoteScreen";
 export { MeetingsListScreen } from "./MeetingsListScreen";
 export { RecordingBar } from "./components/RecordingBar";
 export { NotesPad } from "./components/NotesPad";
-export { MeetingRow, RowDivider } from "./components/MeetingRow";
+export { MeetingRow } from "./components/MeetingRow";
 export { Waveform, waveformProfile } from "./components/Waveform";
 export { LiveWaveform } from "./components/LiveWaveform";
 

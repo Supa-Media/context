@@ -163,7 +163,7 @@ test("it says what it is on while a turn is still going, not once the turn is ov
   const now = () => { try { return readFileSync(join(l.dir, "coordinator-now.json"), "utf8"); } catch { return ""; } };
   const done = l.run();
   await until(() => now().includes("search"), "the tool of a turn that is going");
-  assert.deepEqual(JSON.parse(now()), { model: "claude-haiku-5-5", doing: "mcp__context__search" }, "the model it runs on, a tool's name and nothing of the call");
+  assert.deepEqual(JSON.parse(now()), { model: "claude-opus-5-6", doing: "mcp__context__search" }, "the model it runs on, a tool's name and nothing of the call");
   assert.equal(l.out.length, 0, "its output comes only at the end");
   writeFileSync(join(l.dir, "go"), "");
   await done;

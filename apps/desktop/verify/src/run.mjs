@@ -5,8 +5,8 @@
  *   pnpm --filter @context/desktop verify --electron
  *   pnpm --filter @context/desktop verify --app path/to/Context.app --out result.json
  *
- * `--from-electron` also opens an Electron profile with this shell, which is
- * the upgrade every installed Mac will go through. `--runs N` sets how many
+ * `--from-electron`, on Linux with a release build, also moves a person from
+ * the Electron app to this shell. `--runs N` sets how many
  * launches are timed. `--name` is what the app calls itself to the page: the
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
@@ -67,9 +67,9 @@ async function bench() {
   }
 
   /** Launch on a page, wait for its report, stop. */
-  async function visit(scenario, { on = profile(), more, reports = [scenario], signal, limitMs, with: using = shell } = {}) {
+  async function visit(scenario, { on = profile(), more, reports = [scenario], signal, limitMs, with: using = shell, as = { profile: on } } = {}) {
     home.forget();
-    const running = launch(using, { profile: on, url: page(scenario, more) });
+    const running = launch(using, { ...as, url: page(scenario, more) });
     const seen = {};
     for (const kind of reports) {
       const answer = await Promise.race([home.report(kind, limitMs), running.ended.then(() => home.reports.find((each) => each.kind === kind) ?? null)]);
@@ -160,25 +160,46 @@ const checks = {
     say.push(`      its files are in: ${[...folders].join(", ") || "nowhere this check looked"}`);
     note([{ id: "files: kept in one folder", ok: folders.size === 1, detail: `${folders.size} found` }]);
   },
-  async offline({ home, page, smoke, note }) {
+  /**
+   * The page reports to the stranger here, because its own server is the one
+   * that goes away. Ordinary launches: a smoke run can end before the copy is made.
+   */
+  async offline({ home, stranger, page, smoke, note }) {
     const on = profile();
-    const url = page("ready");
-    const seed = await smoke(["--smoke-load"], { on, url });
+    const url = page("ready", { collector: stranger.url });
+    async function open(settleMs) {
+      stranger.forget();
+      const running = launch(shell, { profile: on, url });
+      const report = await stranger.report("ready", 30_000);
+      await new Promise((resolve) => setTimeout(resolve, settleMs));
+      const open = running.code === undefined;
+      await running.stop();
+      return { report, open };
+    }
+    const online = await open(8_000);
     await home.stop();
-    const offline = await smoke(["--smoke-load"], { on, url });
+    const offline = await open(1_000);
     const fresh = await smoke(["--smoke-load"], { url });
     await home.start();
-    note(judge.judgeOffline({ seed: seed.report, offline: offline.report, offlineCode: offline.code, fresh: fresh.report, freshCode: fresh.code }));
+    note(judge.judgeOffline({ online: online.report, offline: offline.report, running: offline.open, fresh: fresh.report, freshCode: fresh.code }));
   },
+  /**
+   * Linux only. A Mac moves nothing out of the Electron app unless Apple's
+   * certificate signed both, so there `packaging/move-from-old.sh` in the
+   * signing workflow asks this instead.
+   */
   async upgrade({ visit, note }) {
     if (!flag("--from-electron")) return;
-    const on = profile();
-    const electron = shellFrom({ electron: true, args: extra });
-    const { seen: before } = await visit("write", { on, more: { mark: "old" }, reports: ["written"], with: electron });
-    const { seen: after } = await visit("read", { on });
-    const pending = after.read?.outbox?.value?.pending;
-    const was = before.written?.outbox?.value?.pending;
-    note([{ id: "upgrade: meetings the Electron app had queued are kept", ok: was >= 1 && pending === was, detail: `${was} before, ${pending} after` }]);
+    if (process.platform !== "linux") throw new Error("--from-electron works on Linux only");
+    const root = profile();
+    const mark = `m${Date.now()}`;
+    const old = join(root, "@context/desktop");
+    const electron = shellFrom({ electron: true, args: ["--no-sandbox"] });
+    const { seen: before } = await visit("write", { on: old, more: { mark }, reports: ["written"], with: electron });
+    // Its own folder and not `--user-data-dir`, which moves nothing. `APPIMAGE` is how an installed copy knows it is one.
+    const env = { HOME: root, XDG_CONFIG_HOME: root, XDG_DATA_HOME: join(root, "data"), XDG_CACHE_HOME: join(root, "cache"), APPIMAGE: shell.command };
+    const { seen: after } = await visit("read", { as: { env, installed: true } });
+    note(judge.judgeUpgrade({ before: before.written, after: after.read, mark }));
   },
 };
 
@@ -239,7 +260,7 @@ await runChecks(Object.keys(checks).filter((name) => !only || only.includes(name
 
 // Alone, after everything else has gone: a timing taken beside other work is not a timing.
 let measured = null;
-if (runs > 0 && !only) {
+if (runs > 0 && (!only || flag("--runs"))) {
   const tools = await bench();
   measured = await measure(tools);
   await tools.close();
@@ -252,4 +273,5 @@ const failed = rows.filter((each) => !each.ok).length;
 const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured };
 if (option("--out")) writeFileSync(option("--out"), `${JSON.stringify(result, null, 2)}\n`);
 console.log(`\n${shell.name}: ${rows.length - failed} passed, ${failed} failed`);
-process.exit(failed === 0 && rows.length > 0 ? 0 : 1);
+const answered = rows.length > 0 || measured?.launchToPageMs !== undefined;
+process.exit(failed === 0 && answered ? 0 : 1);
