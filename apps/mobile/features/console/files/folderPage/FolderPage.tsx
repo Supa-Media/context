@@ -268,7 +268,8 @@ export function FolderPage({
   const items = derived.items;
   // Instant pages A4 (SUPA-272): hold until each row's lifecycle and the outside projects are in, so rows land once.
   const instantPages = useFlagOrDefaultWhereConnected(INSTANT_PAGES_FLAG);
-  const holdingDetails = useDetailsHold(folder, instantPages, derived.known && outside.known);
+  // Before its notes are in, a Projects List has no rows to wait for: that is not every row being known.
+  const holdingDetails = useDetailsHold(folder, instantPages, (!projectsList || notes !== null) && derived.known && outside.known);
   // The List draws the listing in the tree's order: with the redesign on, it is told the priorities to put first.
   const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
   const ranksSaid = ranks === null ? null : ranksKey(ranks);

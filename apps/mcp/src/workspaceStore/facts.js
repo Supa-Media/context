@@ -187,6 +187,9 @@ export function workspaceFacts(sql, objects) {
     projectIndexNoted: index.noted,
     // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.
     projectSheetSaved: sheets.saved,
+    // The sheets behind, for a check-in's sweep, and the row changes that flag it.
+    projectSheetStale: sheets.stale,
+    projectSheetsChanged: sheets.treeChanged,
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
