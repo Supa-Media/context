@@ -4,7 +4,8 @@
  * revokes the connections in each object the deletion touches, then deletes
  * Convex's rows behind them in one transaction (`finish`). An object that does
  * not answer is retried with backoff; the deletion stays queued, and is never
- * finished in Convex before the objects took it.
+ * finished in Convex before the objects took it. `retried` books each next try,
+ * also for a try that threw or never ran (`lib/accessHandOff/tries.ts`).
  */
 
 import { v } from "convex/values";
@@ -18,17 +19,14 @@ import { finishUngroup, ungroupSteps } from "./lib/accessHandOff/ungroup";
 import { renameSteps } from "./lib/accessHandOff/rename";
 import { connectionSteps, finishConnection } from "./lib/accessHandOff/connection";
 import { finishSignedOut, signedOutSteps } from "./lib/accessHandOff/signedOut";
+import { backoffMs, bookTry, MAX_ATTEMPTS } from "./lib/accessHandOff/tries";
 import { finishRole, roleSteps } from "./lib/workspaces/coOwners";
 import { leaveDroppedDomains } from "./lib/domainMembership";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { deleteAccountFor, deleteWorkspaceCascade } from "./account";
 
-/** Tries before it stops and says so in the logs: about a day with the backoff below. */
-const MAX_ATTEMPTS = 12;
 /** Keys per object call, under the contract's `MAX_ROWS_PER_CALL`. */
 const PER_CALL = 1000;
-
-const backoffMs = (attempt: number) => Math.min(30_000 * 2 ** attempt, 6 * 60 * 60 * 1000);
 
 /** The calls a take-away makes on one object: the gateway's own client (`apps/mcp/src/workspaceStore/api.js`). */
 export interface TakeAwayObject {
@@ -90,7 +88,13 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
  * something newer replaced) or `"failed"` (left queued).
  */
 export async function runTakeAway(ctx: ActionCtx, id: Id<"accessTakeAways">, open: OpenObject, passes = 3, attempt?: number): Promise<"done" | "gone" | "failed"> {
-  const plan = (await ctx.runQuery(internal.functions.accessTakeAway.planOf, { id })) as { at: number; attempt: number; steps: TakeAwayStep[] } | null;
+  let plan: { at: number; attempt: number; steps: TakeAwayStep[] } | null;
+  try {
+    plan = await ctx.runQuery(internal.functions.accessTakeAway.planOf, { id });
+  } catch {
+    console.error(JSON.stringify({ event: "access_take_away_plan_failed", takeAwayId: id }));
+    return "failed";
+  }
   if (plan === null || (attempt !== undefined && plan.attempt !== attempt)) return "gone";
   try {
     for (const step of plan.steps) await applyStep(open, step, plan.at);
@@ -115,27 +119,25 @@ export const run = internalAction({
   returns: v.null(),
   handler: async (ctx, { id, attempt: on }) => {
     const open: OpenObject = (workspaceId) => consoleWorkspaceClient(ctx, workspaceId, { caller: "accessTakeAway" }) as unknown as TakeAwayObject | null;
-    if ((await runTakeAway(ctx, id, open, 3, on)) !== "failed") return null;
-    const attempt = await ctx.runMutation(internal.functions.accessTakeAway.retried, { id });
-    if (attempt === null) return null;
-    if (attempt >= MAX_ATTEMPTS) {
-      // Ids and counts only. The deletion stays queued and is named here for someone to look at.
-      console.error(JSON.stringify({ event: "access_take_away_stuck", takeAwayId: id, attempts: attempt }));
-      return null;
-    }
-    await ctx.scheduler.runAfter(backoffMs(attempt), internal.functions.accessTakeAway.run, { id, attempt });
+    // Should this write fail too, the look back booked with this try makes it later.
+    if ((await runTakeAway(ctx, id, open, 3, on)) === "failed") await ctx.runMutation(internal.functions.accessTakeAway.retried, { id, attempt: on });
     return null;
   },
 });
 
+/** The try for `attempt` failed, or was never heard from: count it and book the next. Nothing when the entry is gone or past it. */
 export const retried = internalMutationAfterTakeAway({
-  args: { id: v.id("accessTakeAways") },
+  args: { id: v.id("accessTakeAways"), attempt: v.optional(v.number()) },
   returns: v.union(v.null(), v.number()),
-  handler: async (ctx, { id }) => {
+  handler: async (ctx, { id, attempt: on }) => {
     const job = await ctx.db.get(id);
-    if (job === null) return null;
-    await ctx.db.patch(id, { attempt: job.attempt + 1 });
-    return job.attempt + 1;
+    if (job === null || (on !== undefined && job.attempt !== on)) return null;
+    const attempt = job.attempt + 1;
+    await ctx.db.patch(id, { attempt });
+    if (attempt < MAX_ATTEMPTS) await bookTry(ctx, id, job.kind, attempt, backoffMs(attempt));
+    // Ids and counts only. The deletion stays queued and is named here for someone to look at.
+    else console.error(JSON.stringify({ event: "access_take_away_stuck", takeAwayId: id, attempts: attempt }));
+    return attempt;
   },
 });
 

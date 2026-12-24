@@ -3,18 +3,18 @@
  *
  * The object is the authority and a mutation cannot call one, so the removal is queued as deletions are
  * (`takeAway.ts`): the object takes it first, Convex's row follows in one transaction with the queue entry, and either
- * side failing leaves the entry to be tried again. Until both have it the connection is still listed, with where its
+ * side failing leaves the entry to be tried again (`tries.ts`). Until both have it the connection is still listed, with where its
  * removal stands (`removalOf`), so the app never shows as gone something that may still work.
  */
 
 import { v } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
-import { internal } from "../../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
 import { forgetGrantResolveCache } from "../controlPlane/grantCacheRows";
 import { objectHolding, personHome } from "./heldGrants";
 import type { TakeAwayStep } from "./takeAway";
+import { bookTry } from "./tries";
 
 /**
  * How long a new connection its object does not hold is waited for. Convex's row is made first and the object's a
@@ -26,7 +26,7 @@ const ARRIVING_MS = 10 * 60 * 1000;
 /** More queued entries than one person can have: an entry a connection at most, and a workspace lists 200. */
 const MOST_QUEUED = 1000;
 
-/** `removing`: asked for, not finished. `failing`: a try failed; it is tried again, and still works until one succeeds. */
+/** `removing`: asked for, not finished. `failing`: a try failed or was lost; it is tried again, and still works until one succeeds. */
 export const removalValidator = v.optional(v.union(v.literal("removing"), v.literal("failing")));
 export type Removal = "removing" | "failing";
 
@@ -69,7 +69,7 @@ export async function removeAtObjectFirst(ctx: MutationCtx, grant: Doc<"oauthGra
   const queued = (await queuedRemovals(ctx, grant.userId)).find((job) => job.grantId === grant._id);
   const id = queued?._id ?? (await ctx.db.insert("accessTakeAways", { kind: "connection", userId: grant.userId, grantId: grant._id, actorId, at: Date.now(), attempt: 0 }));
   if (queued !== undefined && queued.attempt !== 0) await ctx.db.patch(id, { attempt: 0 });
-  await ctx.scheduler.runAfter(0, internal.functions.accessTakeAway.run, { id, attempt: 0 });
+  await bookTry(ctx, id, "connection");
   return true;
 }
 

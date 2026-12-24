@@ -7,7 +7,8 @@
  * Sabotage, each confirmed to fail a case here: write Convex's row in the mutation for a switched person; answer
  * `revoked: true` when it was only queued; finish when the object refused; let a throwing `finish` escape the retry;
  * queue a second job for a second press; leave a pressed job on its old backoff; let an editor queue one; finish a new
- * grant its object does not hold yet; wait for ever on an old one it never held.
+ * grant its object does not hold yet; wait for ever on an old one it never held; book no next try after a failed one;
+ * book no look back at a try; let a throwing plan escape; let the look back act on an entry that moved on.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -20,7 +21,25 @@ import { DESKTOP_SOFTWARE_ID } from "../functions/lib/machineGrant";
 import { addMember, asUser, captureError, createUser, createWorkspace, errorCode, gatewayPost, type TestConvex } from "./fixtures.helpers";
 import { consoleWorld } from "./consoleWorld.helpers";
 
+/** Convex itself failing once, inside the real functions: reading the plan, or counting a failed try. */
+const faults = vi.hoisted(() => ({ plan: 0, count: 0 }));
+vi.mock("../functions/lib/accessHandOff/connection", async (original) => {
+  const real = await original<typeof import("../functions/lib/accessHandOff/connection")>();
+  return { ...real, connectionSteps: async (...args: Parameters<typeof real.connectionSteps>) => {
+    if (faults.plan > 0 && faults.plan--) throw new Error("convex down");
+    return await real.connectionSteps(...args);
+  } };
+});
+vi.mock("../functions/lib/accessHandOff/tries", async (original) => {
+  const real = await original<typeof import("../functions/lib/accessHandOff/tries")>();
+  return { ...real, backoffMs: (attempt: number) => {
+    if (faults.count > 0 && faults.count--) throw new Error("convex down");
+    return real.backoffMs(attempt);
+  } };
+});
+
 afterEach(() => {
+  faults.plan = faults.count = 0;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -173,6 +192,99 @@ describe("a person whose object decides", () => {
     expect((await macs()).map((row) => row.removal)).toEqual(["removing"]);
     await drain(t);
     expect(await macs()).toEqual([]);
+  });
+});
+
+describe("a try that fails or is lost, with nobody pressing again", () => {
+  const MINUTE = 60_000;
+  const booked = (t: TestConvex) => t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect())
+      .filter((row) => row.state.kind === "pending" && row.name.includes("accessTakeAway"))
+      .map((row) => ({ id: row._id, name: row.name.split(":").pop(), attempt: (row.args[0] as { attempt?: number }).attempt, inMs: row.scheduledTime - Date.now() })));
+  /** Time passing, with whatever Convex has booked running when it is due. */
+  async function wait(t: TestConvex, ms: number) {
+    for (let left = ms; left > 0; left -= MINUTE / 2) {
+      vi.advanceTimersByTime(Math.min(left, MINUTE / 2));
+      await t.finishInProgressScheduledFunctions();
+    }
+  }
+  async function pressed() {
+    const made = await world();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: Date.now() });
+    await press(made.t, made.alice, made.claude.grantId);
+    const removal = async () => (await listed(made.t, made.alice, made.shared, made.claude.grantId))?.removal;
+    const ended = async () => {
+      expect((await rowOf(made.t, made.claude.grantId))?.status).toBe("revoked");
+      expect(await made.sessionOf(made.claude.token)).toBeNull();
+      expect(await jobs(made.t)).toEqual([]);
+    };
+    return { ...made, removal, ended };
+  }
+
+  test("a refusing object: the failed try books the next with its number, and that one ends it", async () => {
+    const { t, hold, removal, ended } = await pressed();
+    hold(true);
+    await wait(t, 1000);
+    expect(await removal()).toBe("failing");
+    expect((await booked(t)).filter((row) => row.name === "run")).toMatchObject([{ attempt: 1 }]);
+    hold(false);
+    await wait(t, 2 * MINUTE);
+    await ended();
+  });
+
+  test("the plan cannot be read once", async () => {
+    faults.plan = 1;
+    const { t, removal, ended } = await pressed();
+    await wait(t, 1000);
+    expect(faults.plan).toBe(0);
+    expect(await removal()).toBe("failing");
+    await wait(t, 2 * MINUTE);
+    await ended();
+  });
+
+  test("the failed try cannot be counted once: the look back counts it, and it stops reading as under way", async () => {
+    const { t, hold, removal, ended } = await pressed();
+    hold(true);
+    faults.count = 1;
+    await wait(t, 1000);
+    expect(faults.count).toBe(0);
+    hold(false);
+    expect((await booked(t)).filter((row) => row.name === "run")).toEqual([]);
+    await wait(t, 2 * MINUTE);
+    expect(await removal()).toBe("failing");
+    await wait(t, 2 * MINUTE);
+    await ended();
+  });
+
+  test("a booked run that never happens", async () => {
+    const { t, removal, ended } = await pressed();
+    for (const row of await booked(t)) if (row.name === "run") await t.run((ctx) => ctx.scheduler.cancel(row.id));
+    await wait(t, MINUTE);
+    expect(await removal()).toBe("removing");
+    await wait(t, 1.5 * MINUTE);
+    expect(await removal()).toBe("failing");
+    await wait(t, 2 * MINUTE);
+    await ended();
+  });
+
+  test("the look back at a try the entry has moved past does nothing", async () => {
+    const { t } = await pressed();
+    const [job] = await jobs(t);
+    await t.run((ctx) => ctx.db.patch(job!._id, { attempt: 3 }));
+    expect(await t.mutation(internal.functions.accessTakeAway.retried, { id: job!._id, attempt: 0 })).toBeNull();
+    expect((await jobs(t)).map((row) => row.attempt)).toEqual([3]);
+  });
+
+  test("after the last try nothing more is booked, and it is named in the logs", async () => {
+    const { t, removal } = await pressed();
+    const [job] = await jobs(t);
+    await t.run((ctx) => ctx.db.patch(job!._id, { attempt: 11 }));
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await t.mutation(internal.functions.accessTakeAway.retried, { id: job!._id, attempt: 11 })).toBe(12);
+    expect(said.mock.calls.flat().join()).toContain("access_take_away_stuck");
+    said.mockRestore();
+    expect((await booked(t)).filter((row) => row.attempt !== 0)).toEqual([]);
+    expect(await removal()).toBe("failing");
   });
 });
 
