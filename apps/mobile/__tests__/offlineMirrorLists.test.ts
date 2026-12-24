@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import { currentEpoch } from "../features/offline/epoch";
 import type { CacheScope } from "../features/offline/keys";
-import { NOTHING_NEEDED, putMirroredNotes, updateIndex } from "../features/offline/mirror";
+import { NOTHING_NEEDED, forgetMirroredNote, putMirroredNotes, updateIndex } from "../features/offline/mirror";
 import { forgetMirrorLists, mirroredListNotes } from "../features/offline/mirrorLists";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
 
@@ -145,7 +145,9 @@ describe("which notes are still on their way", () => {
  *
  * Sabotage: skipping the write in `mirroredListNotes` fails "a launch after
  * one that read the notes reads no note again"; keeping a sealed note's line
- * fails "a note sealed since is not in what is kept".
+ * fails "a note sealed since is not in what is kept"; removing only the body
+ * in the store's `removeBody` fails "a note forgotten here takes its title
+ * off the device at once".
  */
 describe("kept between launches", () => {
   /** The same store, counting the notes it is asked for. */
@@ -207,6 +209,33 @@ describe("kept between launches", () => {
     await put([{ path: "a.md", text: "sealed", encrypted: true, etag: "e-2" }]);
     await mirroredListNotes(store, "private", WS, "", true);
     expect(await keptText()).not.toContain("Plain title");
+  });
+
+  test("a note forgotten here takes its title off the device at once, with no list read after", async () => {
+    await put([
+      { path: "a.md", text: "# Plain title\n\nFirst line." },
+      { path: "b.md", text: "# B" },
+    ]);
+    await mirroredListNotes(store, "private", WS, "", true);
+    expect(await keptText()).toContain("Plain title");
+    await forgetMirroredNote(store, currentEpoch(), WS, "a.md");
+    expect(await keptText()).toBeNull();
+  });
+
+  test("...and the next list read keeps the notes that are left, without reading them again", async () => {
+    await put([
+      { path: "a.md", text: "# Plain title" },
+      { path: "b.md", text: "# B" },
+    ]);
+    const count = counting();
+    await mirroredListNotes(store, "private", WS, "", true);
+    await forgetMirroredNote(store, currentEpoch(), WS, "a.md");
+    const before = count.reads();
+    const source = await mirroredListNotes(store, "private", WS, "", true);
+    expect(paths(source)).toEqual(["b.md"]);
+    expect(count.reads()).toBe(before);
+    expect(await keptText()).not.toContain("Plain title");
+    expect(await keptText()).toContain('"B"');
   });
 
   test("forgetting the workspace removes it with the notes", async () => {

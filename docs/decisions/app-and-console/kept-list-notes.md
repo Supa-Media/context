@@ -26,6 +26,11 @@ index differs from the saved line.
 - **Clears.** It lives under the mirror's own keys, so sign-out, leaving a
   workspace and "remove downloads" remove it with the notes. A pass that
   finds a clear ran while it was writing removes what it wrote.
+- **A note removed.** The store removes the whole record in the same step as
+  any note's body (`guardMirror`, `removeBody`), so a note that is sealed,
+  deleted or sent back online-only leaves no title on disk even if the app
+  closes before a list is read again. The next list read writes the record
+  again from what it still holds, without reading the notes.
 - **Sealed notes.** A note the index holds encrypted, or without its words, has
   no line in the record. One that becomes so loses its line on the next pass.
 - **Staleness.** A saved line is used only while the index names that note at

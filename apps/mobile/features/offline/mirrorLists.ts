@@ -3,7 +3,7 @@ import { noteLede } from "../console/files/folderPage/lede";
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
 import { isNotePath, mirroredBodyAt, parseIndex } from "./mirror";
-import type { MirrorStore } from "./mirrorStoreCore";
+import { KEPT_LISTS_PATH, takeKeptListsDropped, type MirrorStore } from "./mirrorStoreCore";
 import type { ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
 import { withinDepth } from "./serverLists";
 
@@ -37,7 +37,7 @@ interface Held {
 
 const held = new Map<string, Held>();
 
-const KEPT_PATH = "notes.json";
+const KEPT_PATH = KEPT_LISTS_PATH;
 const KEPT_VERSION = 1;
 
 /** What a launch before this one read out of the notes. Anything unreadable is nothing kept. */
@@ -107,7 +107,8 @@ export async function mirroredListNotes(
 
   const index = parseIndex(await store.readIndex(scope, workspaceId));
   if (ended() || index === null) return null;
-  let changed = false;
+  // A body removed since the last pass removed the record with it; what is still held is written again.
+  let changed = takeKeptListsDropped(scope, workspaceId);
 
   const notes: ListNote[] = [];
   const wanted = [];
@@ -160,8 +161,11 @@ export async function mirroredListNotes(
     const json = JSON.stringify({ v: KEPT_VERSION, notes: [...memo.notes.values()] });
     try {
       await store.writeBody(epoch, scope, workspaceId, "lists", KEPT_PATH, json);
-      // A clear that ran while this was writing must not leave titles behind it.
-      if (ended()) await store.removeBody(scope, workspaceId, "lists", KEPT_PATH);
+      // A clear, or a note removed, while this was writing must not leave titles behind it.
+      // Removing it here marks it dropped again, so the next pass writes what is true by then.
+      if (ended() || takeKeptListsDropped(scope, workspaceId)) {
+        await store.removeBody(scope, workspaceId, "lists", KEPT_PATH);
+      }
     } catch {
       // Nothing saved is the next launch reading the notes again, as before.
     }
