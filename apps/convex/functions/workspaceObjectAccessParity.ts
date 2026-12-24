@@ -12,6 +12,10 @@
  * set that renders other rules at a version the object minted itself (`heldDetail` `minted:same`) gets Convex's set
  * taken again one version up first, so the push is above it (`chatHomesPush.push` `above`).
  *
+ * With `grants: true` it checks outsiders' grants instead (SUPA-93 step 2, `lib/grants/grantsParity.ts`): for every
+ * person an access set names by account or address, on every row naming them, Convex's guest view
+ * (`shares.authorizeGrantRead`) against the object's (`ws.grants.view`). The rules comparison is not run then.
+ *
  * Counts and the workspace's Convex id only, never a path, a name or a message: the workflow's log is public. A
  * workspace whose call fails is recorded with the error's name and counted; the rest are still checked.
  * Internal only; run by `.github/workflows/workspace-object-access-parity.yml`.
@@ -22,6 +26,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../_generated/server";
 import { objectDoor } from "./lib/rowWatch/objectDoor";
+import { compareGrants } from "./lib/grants/grantsParity";
 
 /** Workspaces per page when the caller names none. Each is one read and one door call. */
 const DEFAULT_LIMIT = 25;
@@ -50,6 +55,8 @@ const rowValidator = v.object({
   held: v.optional(v.string()),
   /** For a held set that differs: how it was made and by how much, counts only (`heldDetail`). */
   heldDetail: v.optional(v.string()),
+  /** With `grants: true`: the workspace's outsider grants compared (`grantsParity.ts` `grantsWord`), counts only. */
+  grants: v.optional(v.string()),
   skipped: v.optional(v.string()),
   error: v.optional(v.string()),
 });
@@ -157,9 +164,10 @@ async function checkOne(ctx: ActionCtx, workspaceId: Id<"workspaces">) {
  * workspace id of the previous page; `next` is null when the page reached the end.
  */
 export const dryRun = internalAction({
-  args: { after: v.optional(v.string()), limit: v.optional(v.number()), resync: v.optional(v.boolean()) },
+  args: { after: v.optional(v.string()), limit: v.optional(v.number()), resync: v.optional(v.boolean()), grants: v.optional(v.boolean()) },
   returns: resultValidator,
-  handler: async (ctx, { after, limit, resync }) => {
+  handler: async (ctx, { after, limit, resync, grants }) => {
+    if (grants === true && resync === true) throw new Error("the grants dry run takes no resync");
     const size = Math.min(Math.max(Math.floor(limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
     const all: Id<"workspaces">[] = await ctx.runQuery(internal.functions.workspaceObjectsRows.atHome, { home: "object" });
     const start = after === undefined ? 0 : all.indexOf(after as Id<"workspaces">) + 1;
@@ -177,12 +185,27 @@ export const dryRun = internalAction({
       chatView?: string;
       held?: string;
       heldDetail?: string;
+      grants?: string;
       skipped?: string;
       error?: string;
     }[] = [];
 
     for (const workspaceId of page) {
       result.checked += 1;
+      if (grants === true) {
+        try {
+          const access = await ctx.runQuery(internal.functions.nodesPrivacy.accessSet, { workspaceId });
+          const word = await compareGrants(ctx, workspaceId, access);
+          if (word.startsWith("differs")) result.differs += 1;
+          else if (word.startsWith("skipped")) result.skipped += 1;
+          else result.equal += 1;
+          rows.push({ workspaceId: String(workspaceId), member: "unchecked", guest: "unchecked", grants: word });
+        } catch (error) {
+          result.failed += 1;
+          rows.push({ workspaceId: String(workspaceId), member: "unchecked", guest: "unchecked", grants: "unchecked", error: errorName(error) });
+        }
+        continue;
+      }
       try {
         const { answer, sent } = await checkOne(ctx, workspaceId);
         const member = audienceWord(answer.audiences?.member);
