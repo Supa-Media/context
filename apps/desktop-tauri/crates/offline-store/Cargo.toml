@@ -1,0 +1,16 @@
+[package]
+name = "context-offline-store"
+version = "0.1.0"
+description = "The desktop app's own storage for unsent edits and the offline copy of notes"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+rusty-leveldb = { version = "4", default-features = false, features = ["fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[dev-dependencies]
+tempfile = "3"
