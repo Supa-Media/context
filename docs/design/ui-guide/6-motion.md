@@ -68,8 +68,10 @@ What,Arrives,Leaves,Component
 
 Each line goes when its change lands.
 
-- A menu, a question and the Undo line leave at once; a question arrives with the platform's fade.
+- A menu, a question and the Undo line leave at once; a question, and a menu on iOS and Android, arrive with the platform's fade.
 - A page with Close, and a page pushed on a phone, slide up from the bottom. A page on a computer changes at once.
+- On a phone the top bar changes at once while the page under it slides in.
+- A folder closing in the sidebar takes its rows away at once; opening it takes the middle speed.
 - The back swipe jumps Home when the finger lifts; nothing follows it.
 - A press, a switch, a pick, a tick, a cross-out, archiving and a status change do not move.
 - Odd speeds: Tex's hand-back (1400, and 320 with a bounce), a tapback (a spring), the run card (700 and 800), the note placeholder (700), the map's live ring (1600).
