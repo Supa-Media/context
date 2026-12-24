@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { FIRST_FIVE, HELLO, firstFiveProblems, runAllFirstFive, runFirstFive, threadLines } from "./first-five-live.mjs";
+import { FIRST_FIVE, firstFiveProblems, helloFrom, runAllFirstFive, runFirstFive, threadLines } from "./first-five-live.mjs";
 import { scenariosFor } from "./staging-about-you-live.mjs";
 
+const HELLO = helloFrom("Sam");
 const LINK = "https://preview.example/signin/abc123";
 const thread = (...rows) => rows.map(([dir, text], i) => ({ id: i + 1, dir, text }));
 
@@ -40,4 +41,10 @@ test("first-five runs every scenario and names the ones that failed", async () =
   await runAllFirstFive({}, { log: () => {} }, async (_, name) => ran.push(name) > 0);
   assert.deepEqual(ran, Object.keys(FIRST_FIVE));
   await assert.rejects(runAllFirstFive({}, { log: () => {} }, async (_, name) => name !== "again"), /1 of 5 failed \(again\)/);
+});
+
+test("side by side, no two scenarios sign up with the same name", () => {
+  const names = Object.values(FIRST_FIVE).map(({ who }) => who);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(names.every(Boolean));
 });

@@ -1,12 +1,12 @@
 /**
  * Tex's first five minutes (SUPA-334) on a pull request's preview, for the cases the about-you scenarios can't reach:
  * they text the name twice and then "yes", and wait for the old about-you. Here a new person texts "hi, I'm Sam" and
- * nothing else until Tex answers.
+ * nothing else until Tex answers. Each scenario has a name of its own, so side by side they don't race for one username.
  *
  *   - hello:    says hi and waits for the offer, then asks what Tex can do;
  *   - again:    asks for the Gmail link again, so exactly one more goes;
  *   - together: two texts sent back to back after the offer;
- *   - early:    two texts sent back to back before their notes are ready, so before the offer;
+ *   - early:    two texts sent back to back before their notes are ready, so before the offer, then asks what else Tex can do;
  *   - reminder: asks for a reminder before the offer, then asks which reminders they have.
  *
  * Run by `staging-about-you-live.mjs` when `SCENARIO` names one of these, or `first-five` for all of them at once; preview only, each from a fresh fictional
@@ -18,17 +18,17 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { StepError, repliesAfter } from "./staging-browser-use-e2e.mjs";
 import { freshPhone, linkFor, pause, simulatorChat } from "./staging-text-signup-live.mjs";
-import { admitOnPreview, previewChatTarget, targetFor, texTextLines } from "./staging-about-you-live.mjs";
+import { admitOnPreview, previewChatTarget, stepsFor, targetFor, texTextLines } from "./staging-about-you-live.mjs";
 
-export const HELLO = "hi, I'm Sam";
+export const helloFrom = (name) => `hi, I'm ${name}`;
 
 /** `early`: sent together once the account exists. `later`: groups sent after the offer, each group back to back. */
 export const FIRST_FIVE = Object.freeze({
-  hello: { early: [], later: [["What can you help me with?"]], links: 1 },
-  again: { early: [], later: [["Can you send me the Gmail link again?"]], links: 2 },
-  together: { early: [], later: [["What's a good name for a bakery newsletter?", "Also, how many grams are in a cup of flour?"]], links: 1 },
-  early: { early: ["What's a good name for a bakery newsletter?", "Also, how many grams are in a cup of flour?"], later: [], links: 1 },
-  reminder: { early: ["Remind me tomorrow at 9am to call the flour supplier."], later: [["What reminders do I have?"]], links: 1 },
+  hello: { who: "Sam", early: [], later: [["What can you help me with?"]], links: 1 },
+  again: { who: "Ada", early: [], later: [["Can you send me the Gmail link again?"]], links: 2 },
+  together: { who: "Leo", early: [], later: [["What's a good name for a bakery newsletter?", "Also, how many grams are in a cup of flour?"]], links: 1 },
+  early: { who: "Nora", early: ["What's a good name for a bakery newsletter?", "Also, how many grams are in a cup of flour?"], later: [["What else can you do for me?"]], links: 1 },
+  reminder: { who: "Ben", early: ["Remind me tomorrow at 9am to call the flour supplier."], later: [["What reminders do I have?"]], links: 1 },
 });
 
 const SIGN_IN = /\/signin\/[A-Za-z0-9_-]+/;
@@ -36,7 +36,8 @@ const APOLOGY = /didn['’]t manage an answer/i;
 const POLL_MS = 2_000;
 const QUIET_MS = 20_000;
 const SET_UP_MS = 120_000;
-const OFFER_MS = 6 * 60_000;
+/** The offer waits two minutes at most for their notes (`READY_FAST_FOR_MS` in Tex), so by now it isn't coming. */
+const OFFER_MS = 4 * 60_000;
 const ANSWER_MS = 3 * 60_000;
 
 export const linksIn = (messages) => messages.filter((m) => m.dir === "in" && SIGN_IN.test(m.text)).length;
@@ -103,10 +104,20 @@ export async function runFirstFive(env, name, { log = console.log } = {}) {
     for (const words of group) await chat.send(name, words);
   };
 
-  const groups = [[HELLO]];
-  await sendAll([HELLO]);
-  await until(() => repliesAfter(messages, HELLO).length > 0, SET_UP_MS);
-  if ((await chat.setUp(SET_UP_MS)) === null) throw new StepError(`${name}: "${HELLO}" alone did not set the number up.`);
+  const printThread = () => {
+    for (const line of threadLines(env, name, phone, messages, seen)) log(line);
+  };
+
+  const hello = helloFrom(plan.who);
+  const groups = [[hello]];
+  await sendAll([hello]);
+  await until(() => repliesAfter(messages, hello).length > 0, SET_UP_MS);
+  const account = await chat.setUp(SET_UP_MS);
+  if (account === null) {
+    await look();
+    printThread();
+    throw new StepError(`${name}: hi and a name alone did not set the number up.`);
+  }
   if (plan.early.length > 0) {
     groups.push(plan.early);
     await sendAll(plan.early);
@@ -120,7 +131,9 @@ export async function runFirstFive(env, name, { log = console.log } = {}) {
     await until(() => repliesAfter(messages, group.at(-1)).length > 0, ANSWER_MS);
     await quiet();
   }
-  for (const line of threadLines(env, name, phone, messages, seen)) log(line);
+  printThread();
+  const marks = stepsFor(chat.table("texOnboardingEvents"), account.userId).map((s) => `${s.name}:${s.outcome}`);
+  log(`${name}: Tex marked ${marks.join(", ") || "nothing"}`);
   const problems = firstFiveProblems(messages, { links: plan.links, groups });
   for (const problem of problems) log(`${name}: FAIL ${problem}`);
   if (problems.length > 0) throw new StepError(`${name}: failed.`);
