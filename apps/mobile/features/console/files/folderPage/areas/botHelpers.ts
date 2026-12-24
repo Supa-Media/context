@@ -113,15 +113,15 @@ export function sinceWords(from: number | null, now: number): string {
   return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
 }
 
-/** "11:20 am". */
+/** "11:20 AM". */
 export function clock(at: number): string {
   const date = new Date(at);
   const hours = date.getHours();
   const minutes = date.getMinutes();
-  return `${hours % 12 === 0 ? 12 : hours % 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "am" : "pm"}`;
+  return `${hours % 12 === 0 ? 12 : hours % 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
 }
 
-/** The status as the row says it: "Working · 14 min", "Waiting on an answer · 3 min", "Done 11:20 am". */
+/** The status as the row says it: "Working · 14 min", "Waiting on an answer · 3 min", "Done 11:20 AM". */
 export function statusWords(helper: Helper, now: number): string {
   if (helper.status === "working") return `Working · ${sinceWords(helper.startedAt, now)}`;
   if (helper.status === "waiting") return `Waiting on an answer · ${sinceWords(helper.startedAt, now)}`;
