@@ -63,7 +63,7 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
  * The coordinator's own folder: its session's record and the tasks it made (`coordinator.mjs`, `coordinatorLedger.mjs`).
  * In the bot's home, so it is part of the kept workspace, and outside ~/work, so no repository's files are read there.
  */
-const COORDINATOR_HOME = `${HOME}/.coordinator`;
+export const COORDINATOR_HOME = `${HOME}/.coordinator`;
 
 /**
  * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
@@ -228,6 +228,8 @@ export function runEnvOf(run, extra, worker) {
     HELPER_MEMORY_LIMIT: restartRetryOf(worker?.HELPER_MEMORY_LIMIT),
     // Whether a coordinator's threads may message each other (`threadMessages.mjs`), on unless "0" or "off".
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
+    // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
+    THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
