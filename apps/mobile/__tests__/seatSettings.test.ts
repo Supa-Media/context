@@ -98,6 +98,8 @@ test("run mode and pause are card lines, and a mode that needs setting up says w
   expect(runModeOf({ reach: "mail" })).toBe("loop");
   expect(runModeOf({ bot: "grok", reach: "webhook" })).toBe("webhook");
   expect(runModeOf({ harness: "claude-code", runs_on: "cloudflare" })).toBe("managed");
+  // On a lent computer Context still starts each run, so it reads the same (botRunsOnComputer.test.ts).
+  expect(runModeOf({ harness: "claude-code", runs_on: "computer" })).toBe("managed");
   expect(runModeChange({ reach: "mail" }, "managed")).toEqual({ problem: expect.stringContaining("Bots page") });
   expect(runModeChange({ reach: "mail" }, "webhook")).toEqual({ problem: expect.stringContaining("webhook") });
   expect(runModeChange({ harness: "claude-code" }, "managed")).toEqual({ fields: { runs_on: "cloudflare" } });

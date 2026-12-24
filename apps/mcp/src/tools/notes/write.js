@@ -12,6 +12,7 @@ import { byteSize, frontMatterBlock, frontmatterVisibility, normalizeVisibility,
 import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
+import { savedMailLines } from "./mailJoinedText.js";
 import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal, recordMockMaker } from "./mockMaker.js";
@@ -663,8 +664,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (restoredOpening
         ? "\nfront matter: the opening --- line was missing, so it was put back; the properties above it would otherwise have been lost"
         : "") +
-      (keptMail ? "\nmail: this save left out the note's mail, so it was kept at the end; mail is sent with write action mail, never rewritten" : "") +
-      (mailPutBack ? "\nmail: this save carried the note's mail changed, so the note's own mail was put back; mail is sent with write action mail, never rewritten" : "") +
+      savedMailLines(keptMail, mailPutBack, store.explicitToolContract?.next) +
       (publishedForLink
         ? " (published to this workspace so the link can open it; the answers note keeps its own visibility)"
         : "") +

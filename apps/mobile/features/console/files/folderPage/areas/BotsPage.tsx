@@ -40,8 +40,9 @@ import { botCardsIn } from "./seat";
 import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
 import { addMemoryOf, rememberAdd } from "./addBotMemory";
 import { botSetupPrompt } from "./PanelBotFields";
-import { appForHarness, draftChanges } from "./runSetup";
+import { appForHarness, draftChanges, harnessWords } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
+import { placeStatus } from "./botComputers";
 import { useBotRun } from "./useBotRun";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { healthLine } from "./runHealth";
@@ -433,7 +434,7 @@ export function BotsPage(props: BotsPageProps) {
           </GroupHeading>
           <ListGroup>
           {list.map((each) => (
-            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} place={onTex === undefined ? null : botPlaceWords(notes.find((note) => note.path === each.card.path)?.properties, each.mine)} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn && onPanel === undefined) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer") ? run : undefined} helpers={liveLine(helpersOf(each, notes))} place={onTex === undefined ? null : botPlaceWords(notes.find((note) => note.path === each.card.path)?.properties, each.mine)} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn && onPanel === undefined) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
           {addsToMine && key === "mine" && !adding ? adder : null}
           </ListGroup>
@@ -461,6 +462,10 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
   const runner = useBotRun(io, bot.slug);
   const needs = runner.status?.on === true ? healthLine(runner.status.run.health) : null;
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
+  // A bot on a lent computer says where its run is, from the gateway: waiting for a computer, or running on one. Idle,
+  // it says what every bot's row says.
+  const hosted = bot.run?.runsOn === "computer" && runner.status?.on === true && health?.state !== "paused" ? runner.status : null;
+  const runPlace = hosted === null ? null : placeStatus(hosted.place, hosted.run.state === "running");
   const mail = useBotMail(bot.slug);
   const mailLine = mailWords(mail);
   // Its health is read off its webhook, its check-ins or the bot runner. A bot on a computer or our models has none of
@@ -469,7 +474,8 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
   const now = botStatusNow(known, runner.status?.on === true ? runner.status.run.state : null);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   const unread = (mail?.unread ?? 0) > 0;
-  const kind = place ?? (botLabel(bot.card.bot) || "Bot");
+  // On a computer it is what runs there, as its panel says, never the app its card once named.
+  const kind = place ?? (bot.run?.runsOn === "computer" ? harnessWords(bot.run) : botLabel(bot.card.bot) || "Bot");
   // One line under the name, the one that matters most now: what needs its person, then the helpers it has at work
   // (`botHelpers.ts`), then its newest line with the reader, then what it is and where. With one kind of
   // bot, where it runs takes the place of the last two.
@@ -483,7 +489,7 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
     ) : place !== null ? (
       <RowFact testID={`areas-bot-place-${bot.name}`}>{place}</RowFact>
     ) : (
-      <RowFact testID={last?.last ? `areas-bot-last-${bot.name}` : undefined}>{(last === null ? null : lastLineWords(last)) ?? `${botLabel(bot.card.bot) || "Bot"} · ${where}`}</RowFact>
+      <RowFact testID={last?.last ? `areas-bot-last-${bot.name}` : undefined}>{(last === null ? null : lastLineWords(last)) ?? `${kind} · ${where}`}</RowFact>
     );
   return (
     <ListRow
@@ -499,7 +505,10 @@ function BotRow({ bot, compact, io, face, selected, helpers, place, last, onPres
         // Its health, for everyone who sees the list, its person or not (Dev, 2026-11-27), then its mail waiting or
         // when it last wrote. Its caps are in the bot's Works in tab.
         <>
-          {now === null ? null : (
+          {runPlace !== null ? (
+            // One line: on a phone the short words ("Waiting", "On Studio Mac"), since the sentence wrapped and squeezed the name; its panel says it in full.
+            <StatusWords tone={runPlace.tone} variant="treeMeta" numberOfLines={1} style={styles.end} testID={`areas-bot-run-place-${bot.name}`}>{compact && runPlace.short !== undefined ? runPlace.short : runPlace.words}</StatusWords>
+          ) : now === null ? null : (
             <StatusWords tone={now.tone} variant="treeMeta" style={styles.end} accessibilityLabel={now.word} testID={`areas-bot-${now.word === "Working" ? "working" : "health"}-${bot.name}`}>
               {now.word}
             </StatusWords>

@@ -358,6 +358,11 @@ test/machineJobs.test.mjs
 test/machineReachAsker.test.mjs
 test/machineRunSettings.test.mjs
 test/machineApp.test.mjs
+test/machineWhen.test.mjs
+test/machineBots.test.mjs
+test/botOnMachine.test.mjs
+test/botOnMachineStart.test.mjs
+test/machineNotes.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
 test/machineNoLending.test.mjs
@@ -441,6 +446,7 @@ test/sectionReads.test.mjs
 test/sectionWrites.test.mjs
 test/sectionCap.test.mjs
 test/sheetCacheBudget.test.mjs
+test/sheetRoom.test.mjs
 test/sheets.test.mjs
 test/fileKinds.test.mjs
 test/orientSheets.test.mjs

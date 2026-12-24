@@ -34,6 +34,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { act } from "react";
 import { engineLinesOf } from "@context/shared/src/texContract/engineChoice.cjs";
+import type { RunComputer } from "../features/console/files/folderPage/areas/botComputers";
 import { answeringNow, answersEdit, answersOf, backupWords, placeChoices, placeWords, waitsNow, type AnswersPatch, type OwnComputer } from "../features/console/files/folderPage/areas/botAnswers";
 import { pullLink, workFact, workItemsOf, workStatus, workSummary, type WorkAct } from "../features/console/files/folderPage/areas/botWork";
 import { botRunIOOver, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
@@ -52,7 +53,7 @@ function texIO(threads: unknown[] = THREADS, computers: OwnComputer[] | null = [
   const acts: [string, string, WorkAct][] = [];
   const io: BotRunIO = {
     ...fakeIO(status("idle", 1)),
-    computers: async () => computers,
+    computers: async () => computers as readonly RunComputer[] | null,
     work: async () => ({ items: workItemsOf({ threads })! }),
     workAct: async (bot, id, what) => (acts.push([bot, id, what]), { ok: true }),
   };

@@ -44,6 +44,8 @@ export interface ListRowProps {
   picked?: boolean;
   /** A row that opens in place: whether it is open. Draws the arrow at its end. */
   expanded?: boolean;
+  /** A name, never a title: one line with an ellipsis (UI guide section 7, Long words). Two lines when absent. */
+  oneLine?: boolean;
   /** Greyed: kept, and does nothing now. */
   idle?: boolean;
   onPress?: () => void;
@@ -59,7 +61,7 @@ export interface ListRowProps {
  * two rows starts at the words. Rows go in a `ListGroup`, which hides the first
  * one's line. A list somebody sorts by its columns is a `Table`.
  */
-export function ListRow({ title, sub, face, icon, side, fresh = false, picked = false, expanded, idle = false, onPress, label, role = "button", testID }: ListRowProps) {
+export function ListRow({ title, sub, face, icon, side, fresh = false, picked = false, expanded, oneLine = false, idle = false, onPress, label, role = "button", testID }: ListRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const touch = densityFor(useWindowDimensions().width) === "compact";
@@ -68,7 +70,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
   const start = face !== undefined ? ROW_FACE + GAP : icon !== undefined ? ROW_ICON + GAP : 0;
   const justPicked = useTurnedOn(picked);
   const name = (
-    <Text numberOfLines={2} style={[styles.name, touch && styles.nameTouch, fresh && styles.fresh, picked && styles.picked]}>
+    <Text numberOfLines={oneLine ? 1 : 2} style={[styles.name, touch && styles.nameTouch, fresh && styles.fresh, picked && styles.picked]}>
       {title}
     </Text>
   );
@@ -86,7 +88,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       ) : null}
       <View style={[styles.words, idle && styles.idle]}>
         {picked ? (
-          <SketchBox look="pick" color={colors.pickWash} seed={`list:${title}`} arrives={justPicked} style={styles.pick}>
+          <SketchBox look="pick" color={colors.pickWash} seed={`list:${title}`} arrives={justPicked} style={[styles.pick, oneLine && styles.pickFits]}>
             {name}
           </SketchBox>
         ) : (
@@ -186,6 +188,8 @@ const makeStyles = (colors: Colors) =>
     picked: { fontWeight: "600", color: colors.pickInk },
     // The swipe reaches a little past the word on each side, and the word stays in the column.
     pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
+    // A one-line name is cut to the row, and the swipe with it.
+    pickFits: { maxWidth: "100%" },
     fact: { ...FACT, color: colors.muted, fontVariant: ["tabular-nums"] },
     end: { flexShrink: 0, maxWidth: "45%", alignItems: "flex-end", gap: 1 },
     heading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.x3, marginBottom: space.x1 },
