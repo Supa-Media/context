@@ -41,6 +41,7 @@ import {
   markdownLanguage,
 } from "./livePreview";
 import { MARKERS, toggleWrap, type MarkerName } from "./markdownFormat";
+import { noteUxOn } from "./noteUx";
 import { editorCompletion } from "./linkComplete";
 import { formHost, type FormHostRef } from "./formBlock";
 import { diagramHost, type DiagramHost } from "./livePreview/diagram";
@@ -593,6 +594,23 @@ const markerKeymap = (
 }));
 
 /**
+ * ⌘⇧H, Highlight, while its flag is on (`noteUx.ts`).
+ *
+ * Off, it answers `false`, so the key does what it did before. On, it answers
+ * `true` even in a read-only note, for `markerKeymap`'s reason: the browser's
+ * own action behind this chord leaves the page (Home in Safari and Chrome on a
+ * Mac, History in Firefox).
+ */
+const highlightKeymap = {
+  key: "Mod-Shift-h",
+  run: (view: EditorView): boolean => {
+    if (!noteUxOn()) return false;
+    if (!view.state.readOnly) toggleWrap(view, MARKERS.highlight.before, MARKERS.highlight.after);
+    return true;
+  },
+};
+
+/**
  * Everything the editor is, minus where it is drawn.
  *
  * `editableCompartment` is passed in rather than made here because the host
@@ -814,6 +832,7 @@ export function editorExtensions(options: {
         caret is in a note. See that file's scope-precedence rule.
       */
       ...markerKeymap,
+      highlightKeymap,
       /*
         K1 in the sweep: with no indent/outdent binding at all, nesting a list
         meant typing spaces by hand — CM6 deliberately keeps `indentWithTab`

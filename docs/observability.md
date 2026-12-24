@@ -276,7 +276,7 @@ each switch is the way back. Both tools run for a day, then Sentry's copy ends.
 | Gateway, incident inbox | Error class and which door caught it, once a minute at most for each (`apps/mcp/src/observability/errorCapture.js`) | the same variable | never sent to Sentry |
 | Convex | What Convex's integration sends: message, stack, function, request id and the caller's token identifier | turn off the PostHog card | turn off the Sentry card |
 | Feedback | That a report was sent; the report itself is a private note | `FEEDBACK_DESTINATION=sentry` on the deployment | `FEEDBACK_DESTINATION=notes` |
-| Incident notes | nothing yet: Sentry's webhook still files them | nothing to undo | once PostHog's alerts file them, a later change |
+| Incident notes | nothing; PostHog's alert files the note | delete the alert | delete Sentry's webhook |
 
 A message is never sent from the web or a Worker: it can hold a note's words.
 Convex's integrations send it as Convex always has to Sentry, and nothing in
@@ -288,6 +288,22 @@ with the project's public token.
 `posthog-cli` and deletes them before the site is packaged, whether or not the
 upload worked. A failed upload leaves that build's stacks unreadable and never
 holds a release. Repository variable `POSTHOG_WEB_SOURCEMAPS=0` turns it off.
+
+**Alerts.** In PostHog, Error tracking → Alerting → HTTP Webhook, for issue
+created and issue reopened: the inbox Worker's address with the path
+`/posthog`, signature format *HMAC-SHA256 of the body*, the signing secret
+stored as `POSTHOG_WEBHOOK_SECRET` (at least 24 characters), and this body:
+
+```json
+{
+  "event": "{event.event}",
+  "issue_id": "{event.distinct_id}",
+  "environment": "{event.properties.app_env}",
+  "severity": "{event.properties.level}"
+}
+```
+
+Until that secret is set, `/posthog` answers 404.
 
 ## Release verification
 
@@ -325,7 +341,7 @@ For staging first:
 
 ## Quiet incident inbox and alerts
 
-A signed Sentry webhook files each newly created issue as one compact note under the configured
+A signed webhook from Sentry, or a signed alert from PostHog, files each newly created issue as one compact note under the configured
 Context incident prefix. The note contains a generic `What is happening`
 sentence, bounded Sentry identifiers, closed severity and environment values,
 and a link back to the issue. Vendor-supplied error text, raw events, stack traces,

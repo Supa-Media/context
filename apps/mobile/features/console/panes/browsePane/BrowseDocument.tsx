@@ -268,7 +268,7 @@ export function BrowseDocument({
   const mapRoute = useMapRoute();
   const trashRoute = useTrashRoute();
   const mailSlot = useMailSlot(compact, files.select, { presence, folderLists }); // The Mail page, in this slot
-  const orgSlot = useOrgSlot(compact); // `?org=1`: the Org chart page, in this slot
+  const orgSlot = useOrgSlot(compact, { ...(folderPage === undefined ? {} : { host: folderPage }), listings: folderNesting, onSelect: files.select }); // `?org=1`: the Org chart page, in this slot
   const vaultPage = useVaultPage();
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();
@@ -509,7 +509,7 @@ export function BrowseDocument({
     ) : selected.kind === "folder" && atContextRoot ? (
       phoneHome
     ) : selected.kind === "folder" ? (
-      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact} {...(folderPage === undefined ? {} : { host: folderPage })} onSelect={files.select}>
+      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact} {...(folderPage === undefined ? {} : { host: folderPage })} listings={folderNesting} onSelect={files.select}>
         <FolderView
           entry={selected}
           listing={files.listings[selected.path]}

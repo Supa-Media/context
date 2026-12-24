@@ -143,7 +143,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const asked = new Map(); // how many turns were shown each unanswered message
   const waitingSince = new Map(); // when the loop first saw each unanswered message, for the runner's log
   let left = new Set(); // work and ended threads it has looked at twice and left as they are
-  let steers = [], turns = 0, calls = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
+  let steers = [], turns = 0, calls = 0, offered = false, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
   let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
 
   const program = (command, args, options) => runProgram(command, args, { env, killMs: times.kill, onChild, ...options });
@@ -199,6 +199,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       const outcome = models.outcome(result, prepared, session);
       addUsage(usage, outcome.usage);
       calls += outcome.calls;
+      offered ||= outcome.offered === true;
       if (outcome.acted) Object.assign(session, { id: outcome.sessionId ?? id, context: outcome.context, total: outcome.total ?? null });
       return { ...outcome, resume };
     };
@@ -292,7 +293,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     idle = after.moved !== before.moved ? 0 : idle + 1;
   }
   near?.close();
-  const blind = unreached({ turns, calls, failed: fails > 0, limited: last.limited, snapshot: now });
+  const blind = unreached({ turns, calls, offered, failed: fails > 0, limited: last.limited, snapshot: now });
   // A session that says it has no tools would go on believing it.
   if (blind) { if (session.id) models.drop(session.id, prepared, env); Object.assign(session, { id: null, context: 0, total: null, recaps: [] }); saveSession(); }
   const failed = fails > 0 || blind;

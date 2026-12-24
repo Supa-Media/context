@@ -1,6 +1,6 @@
 import { rewriteNote, writeNoteProperties } from "../console/files/listBlock/writeProperty";
 import { setNoteLede } from "../console/files/folderPage/lede";
-import type { FolderListSource, ListNote } from "../console/files/listBlock/model";
+import type { FolderListSource, ListNote, ListSource } from "../console/files/listBlock/model";
 import type { OpenNote } from "../console/files/types";
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
@@ -53,6 +53,8 @@ export interface FolderListIO extends ServerListIO {
   peekNote?(path: string): Promise<{ text: string; encrypted: boolean } | null>;
   /** The front notes of `folders` (no text), read the quick way; `null` where it could not answer, and `readNotes` is asked. */
   frontNotes?(folders: readonly string[]): Promise<ListNote[] | null>;
+  /** Every `about.md` beneath `folder`, read the quick way; `null` where it could not answer, and the folder is listed. */
+  aboutNotes?(folder: string): Promise<ListSource | null>;
   /** `expectedEtag` undefined is a create, refused if the note exists. */
   writeNote(path: string, text: string, expectedEtag: string | undefined): Promise<{ path: string }>;
 }
@@ -193,6 +195,13 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       throw error;
     }
   };
+  const isAbout = (path: string) => path.endsWith("/about.md");
+  /** A whole listing cut to the about notes, for a source that cannot list those alone. */
+  const aboutsOf = (list: Listed): Listed => ({
+    notes: list.notes.filter((note) => isAbout(note.path)),
+    complete: list.complete,
+    ...(list.missing === undefined ? {} : { missing: list.missing.filter(isAbout) }),
+  });
   return {
     tabKey: `${scope}:${workspaceId}`,
     load: async (folder, subfolders, depth) => {
@@ -217,6 +226,23 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       const store = await openMirror();
       if (store === null) return null;
       return mirroredLevel(store, folder, subfolders, depth);
+    },
+    loadAbouts: async (folder) => {
+      const key = JSON.stringify(["abouts", folder]);
+      const device = async () => {
+        const store = await openMirror().catch(() => null);
+        const list = store === null ? null : await mirroredListNotes(store, scope, workspaceId, folder, true);
+        return list === null ? null : aboutsOf(list);
+      };
+      if (!online()) return device();
+      try {
+        const quick = io.aboutNotes === undefined ? null : await io.aboutNotes(folder);
+        return keepComplete(key, quick ?? aboutsOf(await tableListNotes(io, folder, true)));
+      } catch (error) {
+        const held = heldComplete(key, error) ?? (await device().catch(() => null));
+        if (held === null) throw error;
+        return held;
+      }
     },
     loadFront: async (folders) => {
       const offlineFront = async () => {
