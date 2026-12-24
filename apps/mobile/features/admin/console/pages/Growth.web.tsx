@@ -6,7 +6,7 @@
 import { usePaginatedQuery } from "convex/react";
 import { useEffect, useMemo } from "react";
 import { api } from "@context/convex/_generated/api";
-import { esc, kpi, panel, pill, seg } from "../kit";
+import { esc, kpi, panel, pill, seg, waitBox } from "../kit";
 import { S, go, setF } from "../state";
 import type { ConsolePage } from "../types";
 import { useSharedReport } from "./sharedReads.web";
@@ -84,7 +84,7 @@ function tiles(d: GrowthData | undefined): string {
 
 /** `everyone` only names inviters, who may be staff the list itself leaves out. */
 function newest(people: PersonLike[] | undefined, everyone: PersonLike[] = []): string {
-  if (!people) return `<div class="empty">Loading…</div>`;
+  if (!people) return waitBox();
   const newest = newestArrivals(people);
   if (!newest.length) return `<div class="empty">Nobody has signed up yet.</div>`;
   return `<div class="tl">${newest.map((p) => {
@@ -94,14 +94,14 @@ function newest(people: PersonLike[] | undefined, everyone: PersonLike[] = []): 
 }
 
 function funnel(census: CensusLike | undefined, aud: "all" | "wait"): string {
-  if (!census) return `<div class="empty">Loading…</div>`;
+  if (!census) return waitBox();
   return `<div class="fun">${growthFunnel(census, aud)
     .map((r) => `<div class="r"><span>${esc(r.label)}</span><span class="tr"><span class="bb" style="width:${r.width}%"></span></span><span class="t">${esc(r.count)}${r.isFloor ? "+" : ""}${r.share ? ` · ${esc(r.share)}` : ""}</span></div>`)
     .join("")}</div>`;
 }
 
 function nudge(people: PersonLike[] | undefined): string {
-  if (!people) return `<div class="empty">Loading…</div>`;
+  if (!people) return waitBox();
   return `<div class="needs">${nudges(people, Date.now())
     .map(
       (n) =>

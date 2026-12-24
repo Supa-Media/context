@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { Platform, StyleSheet, TextInput, View } from "react-native";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button, Pill, Text, TextField, space, useColors, useThemedStyles, type Colors } from "../design";
+import { BackButton } from "../design/components/BackButton";
 import { TextLink } from "../design/components/TextLink";
 import { pointerType } from "../design/tokens";
 import { useFieldFont } from "../design/fieldFont";
@@ -111,7 +112,7 @@ export function AiNoteEditor({
     <View style={styles.stack} testID="admin-ai-editor">
       <View style={[styles.head, compact && styles.headCompact]}>
         <View style={styles.titleRow}>
-          <TextLink label={`${crumb} ›`} onPress={() => onClose(savedOnce)} testID="admin-ai-editor-back" />
+          <BackButton to={crumb} onPress={() => onClose(savedOnce)} testID="admin-ai-editor-back" />
           {isNew ? (
             <TextField
               label="Name"

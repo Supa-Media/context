@@ -91,7 +91,7 @@ describe("Flags page: render", () => {
     expect(html).not.toContain("Features");
     expect(html).not.toContain('data-k="fl-flags"');
     expect(html).toContain("Tester groups");
-    expect(html.match(/class="empty">Loading…/g)?.length).toBe(2);
+    expect(html.match(/aria-label="Loading"/g)?.length).toBe(2);
   });
 
   it("draws one panel per real flag, keyed by its id, with its label and expiry in the artifact's words", () => {
@@ -106,7 +106,7 @@ describe("Flags page: render", () => {
 
   it("gives every mode button its flag's id and the artifact's mode words", () => {
     const html = flagsPage.render!(asD(fakeData()));
-    expect(html).toContain('aria-pressed="true" data-act="flagmode" data-id="mail.in-notes" data-v="people">Testers');
+    expect(html).toMatch(/aria-pressed="true" data-act="flagmode" data-id="mail.in-notes" data-v="people"><span class="pk">[\s\S]*?<span class="w">Testers<\/span>/);
     expect(html).toContain('data-act="flagmode" data-id="search.v2" data-v="everyone">Everyone');
   });
 
