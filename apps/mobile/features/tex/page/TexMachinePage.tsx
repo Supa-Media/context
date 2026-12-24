@@ -51,7 +51,7 @@ const OTHERS_OPTIONS: readonly SelectOption[] = OTHERS_PER_DAY.map((n) => ({ key
 export function MachinePage(props: ViewProps) {
   const { source, page, chat, go, machine: id } = props;
   const [again, setAgain] = useState(0);
-  // Lending to group chats has ended for them (SUPA-367): "Shared with" would list only themselves.
+  // Lending to group chats has ended for them (SUPA-367): nobody else starts jobs here, and "Shared with" would list only themselves.
   const lendingEnded = useFlagWhereConnected(NO_GROUP_LENDING_FLAG);
   const read = useTexMachines(source, chat, page.changes, again);
   const now = useNow();
@@ -262,21 +262,23 @@ export function MachinePage(props: ViewProps) {
             />
           }
         />
-        <ListRow
-          title="Jobs others can start a day"
-          sub="Across every chat it is in"
-          testID="tex-machine-others-row"
-          right={
-            <TexSelect
-              look="sel"
-              label="Jobs others can start a day"
-              options={OTHERS_OPTIONS}
-              selected={String(m.othersPerDay)}
-              onPick={(key) => set({ othersPerDay: Number(key) })}
-              testID="tex-machine-others"
-            />
-          }
-        />
+        {lendingEnded ? null : (
+          <ListRow
+            title="Jobs others can start a day"
+            sub="Across every chat it is in"
+            testID="tex-machine-others-row"
+            right={
+              <TexSelect
+                look="sel"
+                label="Jobs others can start a day"
+                options={OTHERS_OPTIONS}
+                selected={String(m.othersPerDay)}
+                onPick={(key) => set({ othersPerDay: Number(key) })}
+                testID="tex-machine-others"
+              />
+            }
+          />
+        )}
         <ListRow
           title="Pause near my plan's limit"
           sub="When Claude Code says you are close, new jobs wait or go to the cloud"

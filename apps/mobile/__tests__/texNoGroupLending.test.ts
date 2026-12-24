@@ -5,7 +5,7 @@
 /**
  * The Tex page once computers are no longer lent to group chats (`tex.no-group-lending`, SUPA-367;
  * docs/decisions/app-and-console/one-kind-of-bot.md): group settings have no Machines, and a computer's page has no
- * "Shared with". With the flag off both are drawn as before.
+ * "Shared with" and no limit on other people's jobs. With the flag off both are drawn as before.
  *
  * Sabotage: `GroupMachines` or `MachinePage` leaving out its flag check → "with the flag on" fails.
  */
@@ -68,6 +68,7 @@ describe("computers and group chats", () => {
     await render(GROUP);
     expect(drawn("tex-group-machines")).toBe(true);
     expect(await render(MACHINE)).toContain("Shared with");
+    expect(drawn("tex-machine-others-row")).toBe(true);
   });
 
   test("with the flag on, neither offers it, and the rest of each page stays", async () => {
@@ -77,6 +78,7 @@ describe("computers and group chats", () => {
     expect(drawn("tex-group-people")).toBe(true);
     const machine = await render(MACHINE);
     expect(machine).not.toContain("Shared with");
+    expect(drawn("tex-machine-others-row")).toBe(false);
     expect(drawn("tex-machine-rename")).toBe(true);
   });
 });

@@ -92,7 +92,7 @@ Behind `tex.no-group-lending`. Seyi, 2026-12-24: "same tex, except let's get rid
 - **The rows stay.** Nothing is deleted, so turning the flag off brings back what each person lent. An owner can still
   take a computer back. Emptying the table and dropping it is a later step that needs the owner's own yes.
 - **The words follow the asker's own flag**: the computers tool drops lending, the app's group settings lose Machines, and
-  a computer's page loses "Shared with". A stale answer there changes only what is said.
+  a computer's page loses "Shared with" and the limit on jobs others start. A stale answer there changes only what is said.
 
 The tests are `apps/convex/__tests__/noGroupLending.test.ts`, `apps/mcp/test/machineNoLending.test.mjs` and
 `apps/mobile/__tests__/texNoGroupLending.test.ts`.
