@@ -104,10 +104,10 @@ test("a signal is never a person's message, and never pushes mail out of a full 
   assert.equal(queue.some((item) => item.type === "signal"), false);
 });
 
-test("the switches: a coordinator run needs the card, a unified Claude Code run of its own, and no kill switch", () => {
+test("the switches: a coordinator run needs the card, a unified run on a harness that has the loop, and no kill switch", () => {
   const run = { coordinator: true, harness: "claude-code" };
   assert.equal(coordinatorOn(undefined, run, true), true);
-  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", run, false], ["1", { ...run, coordinator: "on" }, true], ["1", { ...run, harness: "codex" }, true], ["1", { ...run, fallback: true }, true]])
+  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", run, false], ["1", { ...run, coordinator: "on" }, true], ["1", { ...run, harness: "antigravity" }, true], ["1", { ...run, fallback: true }, true]])
     assert.equal(coordinatorOn(value, each, unified), false);
   assert.deepEqual([undefined, "1", "0", "off"].map(signalsOn), [true, true, false, false]);
 });

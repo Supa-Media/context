@@ -4,8 +4,8 @@
  * bot's small model one turn of at most 90 seconds and sleeps again. It ends when nothing is left to do and no thread
  * runs, so a person who writes while threads work is always answered here; no reply slot stands in for it.
  *
- * - **What a turn may use** is set by its command: Claude Code's own tools are off, and Context and the thread tools
- *   (`coordinatorTools.mjs`) are the only ones left.
+ * - **What a turn may use** is set by its command (`coordinatorModels.mjs`, Claude Code or Codex): the harness's own
+ *   tools are off, and Context and the thread tools (`coordinatorTools.mjs`) are the only ones left.
  * - **One session goes on** across wakes and runs (`session.json` in COORDINATOR_HOME, part of the kept workspace). Past
  *   `SESSION_LIMIT_TOKENS` the next wake starts a new one from the last turns' own one-line records.
  * - **Every wake starts from a fresh snapshot** (`work snapshot`): who waits for an answer, the threads, the work.
@@ -19,7 +19,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fromPerson } from "./personFirst.mjs";
 import { humanReplyModel } from "./humanReplyPlan.mjs";
-import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, noUsage, turnOutcome, wakeText } from "./coordinatorWake.mjs";
+import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
+import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, noUsage, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
 export const TIMES = Object.freeze({
@@ -39,14 +40,6 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } };
 const writeJson = (file, value) => { writeFileSync(file + ".tmp", JSON.stringify(value), { mode: 0o600 }); renameSync(file + ".tmp", file); };
 const names = (dir, pattern) => (existsSync(dir) ? readdirSync(dir).filter((name) => pattern.test(name)).sort() : []);
-
-/** The `claude -p` arguments of one turn: no built-in tool, only Context and the thread tools, everything else denied. */
-export function turnArgs({ model, prompt, mcpConfig, session }) {
-  return ["-p", ...(session.resume ? ["--resume", session.id] : ["--session-id", session.id]),
-    "--model", model, "--append-system-prompt", prompt, "--output-format", "stream-json", "--verbose", "--max-turns", "30",
-    "--tools", "", "--mcp-config", mcpConfig, "--strict-mcp-config", "--setting-sources", "",
-    "--permission-mode", "dontAsk", "--allowedTools", "mcp__context", "mcp__threads"];
-}
 
 /** Runs a program in a process group of its own, stopped at `timeoutMs` or when `until()` says so. */
 function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, until = null, poll = 250, onChild = () => {} }) {
@@ -80,36 +73,34 @@ function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, un
 }
 
 /** The kept session: its id (null for a new one), how full it is, and one line about each of the last turns. */
-export function loadSession(home) {
+export function loadSession(home, harness = "claude-code") {
   const saved = readJson(join(home, "session.json"));
+  // A bot moved to another harness can't open the old one's session; its records still carry over.
+  const same = UUID.test(saved?.id ?? "") && (saved.harness ?? "claude-code") === harness;
   return {
-    id: UUID.test(saved?.id ?? "") ? saved.id : null,
-    context: Number.isFinite(saved?.context) ? saved.context : 0,
+    harness,
+    id: same ? saved.id : null,
+    context: same && Number.isFinite(saved.context) ? saved.context : 0,
+    total: same && saved.total && typeof saved.total === "object" ? saved.total : null,
     recaps: (Array.isArray(saved?.recaps) ? saved.recaps : []).filter((r) => typeof r?.text === "string").slice(-MAX_RECAPS),
   };
 }
 
-/** Deletes a dropped session's file, so the kept workspace doesn't grow by one with every trim. */
-function dropSession(id, env) {
-  const projects = join(env.CLAUDE_CONFIG_DIR || join(env.HOME ?? "/nonexistent", ".claude"), "projects");
-  for (const project of names(projects, /./)) {
-    for (const name of [id + ".jsonl", id]) rmSync(join(projects, project, name), { recursive: true, force: true });
-  }
-}
-
-export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = "claude", emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {} } = {}) {
+export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = null, emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {} } = {}) {
   const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
   mkdirSync(home, { recursive: true });
   const prompt = readFileSync(join(dir, "prompt.txt"), "utf8");
   const model = humanReplyModel(env.HELPER_MODELS, env.MODEL);
-  const mcpConfig = join(dir, "coordinator-mcp.json");
   const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME"]
     .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
-  writeJson(mcpConfig, { mcpServers: { ...readJson(join(dir, "mcp.json"))?.mcpServers, threads: { command: "node", args: [join(lib, "coordinatorTools.mjs")], env: { ...kept, COORDINATOR_DIR: dir } } } });
+  const harness = Object.hasOwn(COORDINATOR_MODELS, env.HELPER_HARNESS ?? "") ? env.HELPER_HARNESS : "claude-code";
+  const models = COORDINATOR_MODELS[harness];
+  const servers = { ...readJson(join(dir, "mcp.json"))?.mcpServers, threads: { command: "node", args: [join(lib, "coordinatorTools.mjs")], env: { ...kept, COORDINATOR_DIR: dir } } };
+  const prepared = models.prepare({ dir, home, env, servers, prompt });
 
   const startedAt = Date.now();
   const deadline = Number(env.POOL_DEADLINE_MS) > 0 ? Number(env.POOL_DEADLINE_MS) : Infinity;
-  const session = loadSession(home);
+  const session = loadSession(home, harness);
   const saveSession = () => { try { writeJson(join(home, "session.json"), session); } catch { /* the next run starts a new one */ } };
   const usage = noUsage();
   const shown = new Set(); // inbox and signal files a turn has seen
@@ -159,16 +150,16 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   };
 
   const turn = async (text, timeoutMs) => {
-    if (session.id && session.context > SESSION_LIMIT_TOKENS) { dropSession(session.id, env); session.id = null; }
+    if (session.id && session.context > SESSION_LIMIT_TOKENS) { models.drop(session.id, prepared, env); session.id = null; }
     const attempt = async () => {
       const resume = session.id !== null;
       const id = session.id ?? randomUUID();
       const input = text(resume ? [] : session.recaps);
-      const result = await program(claude, turnArgs({ model, prompt, mcpConfig, session: { id, resume } }), { cwd: home, input, timeoutMs, env: { ...env, MODEL: model, ENABLE_TOOL_SEARCH: "false" } });
+      const result = await program(claude ?? models.program, models.args(prepared, { model, session: { id, resume } }), { cwd: home, input, timeoutMs, env: { ...env, MODEL: model, ...models.env(prepared) } });
       emit(result.stdout.endsWith("\n") || !result.stdout ? result.stdout : result.stdout + "\n");
-      const outcome = turnOutcome(result);
+      const outcome = models.outcome(result, prepared, session);
       addUsage(usage, outcome.usage);
-      if (outcome.acted) Object.assign(session, { id: outcome.sessionId ?? id, context: outcome.context });
+      if (outcome.acted) Object.assign(session, { id: outcome.sessionId ?? id, context: outcome.context, total: outcome.total ?? null });
       return { ...outcome, resume };
     };
     let outcome = await attempt();
