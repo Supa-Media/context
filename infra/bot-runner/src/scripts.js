@@ -49,7 +49,7 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     // SUPA-325: the runner sets `run.coordinator` to whether this run is a coordinator's (`coordinatorOn`).
     COORDINATOR: run.coordinator === true ? "1" : "0",
     COORDINATOR_HOME,
-    PROMPT: run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
+    PROMPT: run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit, harness: run.harness }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
     // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
     RUN_SCOPE: scope ? JSON.stringify(scope) : "",
     // A run started past the daily limit for a person's urgent message (`runner.js` `urgentExtra`): the reply slot's

@@ -10,7 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
-import { coordinate, loadSession, turnArgs } from "../src/coordinator.mjs";
+import { coordinate, loadSession } from "../src/coordinator.mjs";
+import { claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
 import { SESSION_LIMIT_TOKENS, againOf, eventText, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
 import { TOOLS, callTool, respond } from "../src/coordinatorTools.mjs";
 import { coordinatorOn } from "../src/coordinatorPlan.mjs";
@@ -291,10 +292,73 @@ test("a model at its limit ends the run as limited, but never while a thread run
   await done;
 });
 
+// ── Codex ──
+
+/** A stand-in `codex exec`: keeps each session's file with its running token total, as the real one does. */
+const CODEX_STAND_IN = `#!/usr/bin/env node
+const fs = require("node:fs"), args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), home = process.env.CODEX_HOME;
+const id = args.includes("resume") ? args.at(-2) : require("node:crypto").randomUUID();
+const day = home + "/sessions/2027/01/02", file = day + "/rollout-2027-01-02T03-04-05-" + id + ".jsonl";
+if (args.includes("resume") && !fs.existsSync(file)) { console.error("no rollout found"); process.exit(1); }
+fs.mkdirSync(day, { recursive: true });
+const before = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\\n").length : 0;
+const count = (n) => ({ input_tokens: 1000 * n, cached_input_tokens: 800 * n, cache_write_input_tokens: 0, output_tokens: 20 * n });
+fs.appendFileSync(file, JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: { total_token_usage: count(before + 1), last_token_usage: count(1) } } }) + "\\n");
+fs.appendFileSync(process.env.TURNS, JSON.stringify({ args, input, config: fs.readFileSync(home + "/config.toml", "utf8"), auth: fs.readFileSync(home + "/auth.json", "utf8") }) + "\\n");
+const say = (row) => fs.writeSync(1, JSON.stringify(row) + "\\n");
+say({ type: "thread.started", thread_id: id });
+say({ type: "item.completed", item: { type: "agent_message", text: "Told Ada it is fixed." } });
+say({ type: "turn.completed", usage: count(before + 1) });
+`;
+
+test("a Codex bot's session goes on across runs, in a home of its own, and each turn's tokens are counted once", linux, async (t) => {
+  const l = loop(t, { snapshots: [{}], claude: "" });
+  const bin = join(l.dir, "codex"), codexHome = join(l.dir, "helpers-codex"), turns = join(l.dir, "codex-turns");
+  writeFileSync(bin, CODEX_STAND_IN, { mode: 0o755 });
+  mkdirSync(codexHome);
+  writeFileSync(join(codexHome, "auth.json"), '{"placeholder":true}');
+  const run = async () => {
+    rmSync(join(l.dir, "coordinator-codex"), { recursive: true, force: true }); // swept with every run
+    return coordinate({ dir: l.dir, env: { ...l.env, HELPER_HARNESS: "codex", CODEX_HOME: codexHome, HELPER_MODELS: '{"small":"gpt-small"}', TURNS: turns }, times: FAST, claude: bin, emit: (text) => l.out.push(text) });
+  };
+  const one = await run(), two = await run();
+  assert.deepEqual([one.failed, two.failed], [false, false]);
+  for (const { usage } of [one, two]) assert.deepEqual(usage, { input_tokens: 200, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 800 });
+  const [first, second] = readFileSync(turns, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(first.args, ["exec", "--json", "--skip-git-repo-check", "--model", "gpt-small", "-"]);
+  assert.deepEqual(second.args.slice(0, 2), ["exec", "resume"]);
+  assert.equal(second.args.at(-2), loadSession(l.home, "codex").id);
+  assert.equal(first.auth, '{"placeholder":true}');
+  assert.match(first.config, /developer_instructions = "RULES"/);
+  assert.equal(existsSync(join(codexHome, "config.toml")), false, "the helpers' own home is left alone");
+  assert.equal(loadSession(l.home, "claude-code").id, null, "another harness never opens it");
+  assert.equal(loadSession(l.home, "claude-code").recaps.length, 2, "but knows what was said");
+});
+
+test("Codex's own tools are off, its sandbox read-only, and no call waits for an approval nobody can give", () => {
+  const config = codexConfig({ prompt: 'Say "hi"\nthen stop', servers: { context: { url: "https://context.invalid/mcp" }, threads: { command: "node", args: ["/x.mjs"], env: { A: "b\"c" } } } });
+  for (const line of ['sandbox_mode = "read-only"', 'approval_policy = "never"', "shell_tool = false", "unified_exec = false", "enabled = false", 'web_search = "disabled"', 'developer_instructions = "Say \\"hi\\"\\nthen stop"', 'A = "b\\"c"', 'bearer_token_env_var = "CONTEXT_TOKEN"'])
+    assert.ok(config.split("\n").includes(line), line);
+  assert.equal(config.match(/default_tools_approval_mode = "approve"/g).length, 2);
+  const command = harnesses.codex.command(60);
+  const loop = command.slice(command.indexOf('"${COORDINATOR:-0}" = 1')).split('exit "$status"')[0];
+  assert.match(loop, /coordinator\.mjs/);
+  assert.doesNotMatch(loop, /humanReply\.mjs/);
+});
+
+test("a Codex turn that fails, meets a limit or is cut off is told apart", () => {
+  const rows = (...list) => list.map((row) => JSON.stringify(row)).join("\n");
+  const started = { type: "thread.started", thread_id: "11111111-2222-4333-8444-555555555555" };
+  const limited = codexOutcome({ stdout: rows(started, { type: "turn.failed", error: { message: "You've hit your usage limit." } }), code: 1 }, null, null);
+  assert.deepEqual([limited.ok, limited.acted, limited.limited], [false, false, true]);
+  const cut = codexOutcome({ stdout: rows(started, { type: "item.started", item: { type: "mcp_tool_call" } }), code: null, cut: true }, { total_token_usage: { input_tokens: 10, output_tokens: 1 }, last_token_usage: { input_tokens: 10 } }, null);
+  assert.deepEqual([cut.ok, cut.acted, cut.limited, cut.context, cut.usage.input_tokens], [false, true, false, 10, 10]);
+});
+
 // ── What it may use, and what it is told ──
 
 test("a turn has no built-in tool: only Context and the thread tools, everything else denied", () => {
-  const args = turnArgs({ model: "m", prompt: "p", mcpConfig: "c", session: { id: "i", resume: true } });
+  const args = claudeArgs({ model: "m", prompt: "p", mcpConfig: "c", session: { id: "i", resume: true } });
   assert.equal(args[args.indexOf("--tools") + 1], "");
   assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
   assert.deepEqual(args.slice(args.indexOf("--allowedTools") + 1), ["mcp__context", "mcp__threads"]);
@@ -302,10 +366,10 @@ test("a turn has no built-in tool: only Context and the thread tools, everything
   assert.ok(!args.join(" ").includes("bypassPermissions"));
 });
 
-test("coordinator mode needs the card, a unified Claude Code run and the switch", () => {
+test("coordinator mode needs the card, a unified Claude Code or Codex run and the switch", () => {
   const run = { coordinator: true, harness: "claude-code" };
-  assert.equal(coordinatorOn(undefined, run, true), true);
-  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", { ...run, coordinator: "on" }, true], ["1", run, false], ["1", { ...run, harness: "codex" }, true], ["1", { ...run, fallback: true }, true]])
+  for (const harness of ["claude-code", "codex", undefined]) assert.equal(coordinatorOn(undefined, { ...run, harness }, true), true);
+  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", { ...run, coordinator: "on" }, true], ["1", run, false], ["1", { ...run, harness: "antigravity" }, true], ["1", { ...run, fallback: true }, true]])
     assert.equal(coordinatorOn(value, each, unified), false);
   const env = (coordinator) => orchestrationEnv(harnesses["claude-code"], { bot: "worker" }, { coordinator }, true);
   assert.equal(env(true).COORDINATOR, "1");

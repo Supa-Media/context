@@ -23,11 +23,12 @@ person wrote while a bot's helpers were still working, but its main session had 
   always read. Every other bot keeps the slot.
 - **A task it made itself outlives the run.** Work with no row in Context is saved when the run ends and is in the next
   run's first snapshot.
-- **Only a unified Claude Code run has it.** Codex and Antigravity bots, and a run on a fallback harness, run as before
-  whatever the card says.
+- **Claude Code and Codex have it** (`coordinatorModels.mjs`), the same loop with each one's own command. Seyi,
+  2026-12-23, asked for it on all bots. Codex gets a configuration of its own: its shell, helpers and web search off, a
+  read-only sandbox, and Context and thread calls approved in advance, because with nobody to ask Codex refuses them and
+  the person gets no answer. Antigravity bots, and a run on a fallback harness, run as before whatever the card says.
 
-The model a wake uses is smaller than the one the run's cost is priced at, so a coordinator's own turns are counted
-against its daily limit at more than they cost.
+A coordinator's own turns are priced at the small model they ran on, and each thread's at its own (`runCost`).
 
 Off switches: remove the card line, or set `COORDINATOR` to `0` on the runner Worker for every bot at once. Reversing
 it: `infra/bot-runner/test/coordinator.test.mjs` fails.
