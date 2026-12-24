@@ -51,7 +51,7 @@ const makeStyles = (colors: Colors) =>
     row: { flexDirection: "row", alignItems: "center", gap: 10, height: 36, paddingHorizontal: 10, borderRadius: radii.card },
     rowTouch: { height: 48 },
     hover: { backgroundColor: colors.surface2 },
-    box: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center", marginRight: space.x1 },
+    box: { width: 18, height: 18, borderRadius: radii.xs, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center", marginRight: space.x1 },
     full: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
     name: { color: colors.text, flexShrink: 1 },
     seat: { color: colors.muted, flexGrow: 1, flexShrink: 2, flexBasis: 0, minWidth: 0 },
