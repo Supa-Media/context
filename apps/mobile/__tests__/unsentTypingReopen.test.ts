@@ -103,7 +103,7 @@ beforeEach(() => {
     return answer(200, { documentId: "doc-1", update: server.snapshot(), text: server.markdown(), etag: etag(), applied: true });
   };
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => { jest.useRealTimers(); });
 
 const SURFACES = ["plain browser tab", "browser tab with app.browser-copy", "iPhone or Mac app, device copy first"];
 const on = (surface: string) => {
