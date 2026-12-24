@@ -18,7 +18,7 @@
  *  8. The bot's id taken from its mail name: "a renamed bot keeps its chats" fails.
  *  9. A store that could not be emptied not counted: "deleting a workspace empties its bots' stores" fails.
  * 10. A store out of reach answered as one with no chats: "a store that can't be read is never an empty one" fails.
- * 11. A bot's key opened by its own workspace's store: "no ordinary door" fails (`archive_note` asked the bot's object).
+ * 11. A bot's key opened by its own workspace's store: `texKeyDoors.test.mjs` fails (`read_file` asked the bot's object).
  * 12. The erase's mark dropped, or its alarm: "emptied when its card is deleted for good" fails; the mark made for every
  *     erase: the same case fails.
  * 13. `run` empties without looking for the card: "a card that is back under its own id" fails.
@@ -30,165 +30,18 @@ import "./gatewayConnected.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import worker from "../src/index.js";
 import { BotStore } from "../src/botStore.js";
-import { actorFor } from "../src/context/identity.js";
-import { sha256Hex } from "../src/controlPlane/index.js";
 import { handleBotStores } from "../src/live/botStoresRoute.js";
-import { SCOPE_READ, SCOPE_WRITE } from "../src/session.js";
+import { SCOPE_READ } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
-import { withTexRouting } from "../src/store/texRouting.js";
 import { callTexStore, gatewayTexStore, texStoreStub } from "../src/texStore/wire.js";
-import { texObjects } from "../src/texStore/objects.js";
-import { callTexAction } from "../src/tools/session.js";
-import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
-import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
-import { workspaceFacts } from "../src/workspaceStore/facts.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
-import { workspaceMembers } from "../src/workspaceStore/members.js";
-import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
-import { personRows } from "../src/workspaceStore/personRows.js";
-import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
-import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { texHost } from "../src/workspaceStore/texHost.js";
 import { arrivedSql, durableSql, oneAtATime } from "./texStoreFixture.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
-import { createWorkerCtx } from "./workerCtx.mjs";
-
-const SECRET = "gateway-secret-for-tests-only-0123456789";
-const noteId = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
-/** The bots' ids: the note ids of their cards. */
-const [LEDGER_BOT, HIDDEN_BOT, LIN_BOT] = [noteId(1), noteId(2), noteId(3)];
-
-/** The `BOT_STORE` namespace: real `BotStore` objects by name; `down` holds names that throw. */
-function botNamespace() {
-  const objects = new Map();
-  const down = new Set();
-  const asked = [];
-  return {
-    objects,
-    down,
-    asked,
-    idFromName: (name) => ({ name, toString: () => name }),
-    get: (id) => ({
-      fetch: async (request) => {
-        asked.push(id.name);
-        if (down.has(id.name)) throw new Error("object unavailable");
-        if (!objects.has(id.name)) objects.set(id.name, new BotStore({ id: { name: id.name }, storage: { sql: durableSql() } }, {}));
-        return await objects.get(id.name).fetch(request);
-      },
-    }),
-  };
-}
-
-/** Workspace objects by name; each knows its bots' cards from `cards`, as its directory reads them from the notes. */
-function workspaceNamespace() {
-  const objects = new Map();
-  return {
-    objects,
-    idFromName: (name) => ({ name, toString: () => name }),
-    get(id) {
-      if (!objects.has(id.name)) {
-        const sql = durableSql();
-        const bodies = texObjects(sql);
-        const held = { cards: [] };
-        const store = {
-          sql, objects: bodies, facts: workspaceFacts(sql, bodies), rows: workspaceRows(sql), person: personRows(sql), members: workspaceMembers(sql),
-          binding: bindingRows(sql), marks: workspaceMarks(sql), mirror: mirrorOutbox(sql), transact: (fn) => fn(), flushMirror: async () => ({ done: true }), mirrorSoon: async () => {},
-          areaRoutines: { bots: { cards: () => held.cards } },
-        };
-        objects.set(id.name, { held, store, fetch: (request) => serveWorkspaceStore(store, request) });
-      }
-      return objects.get(id.name);
-    },
-  };
-}
-
-const CARDS = [
-  { path: "bots/ada/ledger/about.md", slug: "ledger", ownerFolder: "ada", props: {}, id: LEDGER_BOT },
-  { path: "bots/ada/hidden/about.md", slug: "hidden", ownerFolder: "ada", props: {}, id: HIDDEN_BOT },
-  { path: "bots/lin/helper/about.md", slug: "helper", ownerFolder: "lin", props: {}, id: LIN_BOT },
-];
-const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [{ path: "bots/ada/hidden/about.md", visibility: "private" }] };
-const answerFor = (workspaceId) => ({
-  binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-folders.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-  searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
-});
-
-/** Ada owns the shared workspace `wsTeam` and Lin is a member of it; Mallory owns `wsOther`, whose bot is called `ledger` too. */
-async function world() {
-  const spaces = workspaceNamespace();
-  const bots = botNamespace();
-  const env = { WORKSPACE_STORE: spaces, BOT_STORE: bots, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
-  const workspace = async (id, cards, members) => {
-    const client = workspaceClient(env, id);
-    await client.setHome("object");
-    await client.setEncryption("none");
-    const { store, held } = spaces.get({ name: `workspace:${id}` });
-    store.rows.pinWorkspace(id);
-    held.cards = cards;
-    store.rows.put([{ id: `d-${id}`, path: "bots", kind: "folder", at: 1 }, ...cards.map((card) => ({ id: `f-${card.id}`, path: card.path, kind: "file", at: 2, storageKey: `notes/${card.id}.md`, noteId: card.id, etag: "e" }))]);
-    store.rows.putRules(RULES);
-    store.members.put("members", members.map(([user, role]) => ({ userId: `u-${user}`, personalWorkspaceId: `p-${user}`, role, groups: [], at: 1 })));
-    store.members.setHome("object");
-    store.rows.markBackfilled(1);
-    store.binding.put({ sealed: await sealBinding(answerFor(id), { secret: SECRET, workspaceId: id }), at: Date.now(), epoch: store.binding.get().epoch });
-    return { client, store, held };
-  };
-  const team = await workspace("wsTeam", [...CARDS], [["ada", "owner"], ["lin", "editor"]]);
-  const other = await workspace("wsOther", [{ ...CARDS[0], path: "bots/mallory/ledger/about.md", ownerFolder: "mallory", id: noteId(9) }], [["mallory", "owner"]]);
-  /** A console grant for `who` in `ws`; `full` is an owner's full-access connection. */
-  const token = async (who, ws, role, { full = true, letter = "a", clientId = "context-console" } = {}) => {
-    const personal = `p-${who}`;
-    const access = workspaceClient(env, personal).access;
-    const bearer = objectToken("access", personal, letter.repeat(43));
-    await access.pin(`u-${who}`);
-    await access.reach.put([{ workspaceId: personal, slug: who, kind: "personal", role: "owner", groups: [], at: 1 }, { workspaceId: ws, slug: ws.toLowerCase(), kind: "shared", role, groups: [], at: 1 }]);
-    await access.connections.put([{ clientId, clientName: "Context", workspaceId: ws, status: "active", at: 1, grantId: `g-${who}-${letter}`, scopes: [SCOPE_READ, SCOPE_WRITE, ...(full ? ["context:private"] : [])], tokenHash: await sha256Hex(bearer), refreshHash: await sha256Hex(`${bearer}r`), expiresAt: Date.now() + 3_600_000 }]);
-    await access.setHome(ACCESS_HOMES.OBJECT);
-    return bearer;
-  };
-  return { env, spaces, bots, team, other, token };
-}
-
-/** One bot's run, as Tex's Worker reaches the door with that run's grant. */
-function run(w, { ws = "wsTeam", who = "ada", bot = "ledger", role = "owner", flags = ["bots.on-tex"], kind = "shared", client = `context_bot_runner_${bot}`, env = w.env } = {}) {
-  const session = { workspaceId: ws, workspaceKind: kind, role, scope: "team", scopes: [SCOPE_READ, SCOPE_WRITE], actorUserId: `u-${who}`, actorClientId: client, grantedGroups: [], flags, workspaces: [{ workspaceId: `p-${who}`, slug: who, kind: "personal", role: "owner" }] };
-  const store = withTexRouting(createMemoryStore(), { workspaceId: ws, texStore: gatewayTexStore(env) });
-  Object.defineProperty(store, "objectReading", { value: { client: workspaceClient(w.env, ws), home: "object", scope: "team", names: [], workspaceId: ws, userId: `u-${who}`, workspaceKind: kind } });
-  store.actor = actorFor(session);
-  const call = async (args) => await callTexAction({ name: "tex_ledger", arguments: args }, store, session);
-  return Object.assign(call, { value: async (args) => (await call(args)).structuredContent?.value });
-}
-
-const said = (id, words) => ({ v: 1, id, at: 1_000, kind: "text", event: "text", from: { kind: "person" }, text: words });
-const NONE = { methods: null, keeps: false };
-
-/** The workspace's bucket, which backup copies are written behind to, in memory; answers how to put the real `fetch` back. */
-function memoryBucket() {
-  const real = globalThis.fetch;
-  const kept = new Map();
-  globalThis.fetch = async (input, init) => {
-    const request = input instanceof Request ? input : new Request(input, init);
-    const url = new URL(request.url);
-    if (url.hostname !== "s3.example-folders.test") return new Response("{}", { status: 503 });
-    const headers = { etag: '"e"' };
-    if (request.method === "PUT") return kept.set(url.pathname, new Uint8Array(await request.arrayBuffer())), new Response(null, { headers });
-    if (request.method === "DELETE") return kept.delete(url.pathname), new Response(null, { status: 204 });
-    if (url.searchParams.get("list-type") === "2") return new Response("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>");
-    return kept.has(url.pathname) ? new Response(request.method === "HEAD" ? null : kept.get(url.pathname), { headers }) : new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
-  };
-  return () => { globalThis.fetch = real; };
-}
-
-async function download(w, token, body, ws = "wsteam") {
-  const response = await worker.fetch(new Request(`https://mcp.context.test/@${ws}/files/bot-stores`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) }), w.env, createWorkerCtx().ctx);
-  return { status: response.status, body: await response.json() };
-}
+import { CARDS, HIDDEN_BOT, LEDGER_BOT, LIN_BOT, NONE, RULES, SECRET, botNamespace, download, noteId, run, said, world } from "./botStoreWorld.mjs";
 
 test("a bot's run keeps its chat in the bot's own object, and nothing of it in the workspace's", async () => {
   const w = await world();
@@ -294,71 +147,6 @@ test("the download: nobody but the owner takes a bot's chats that are not their 
   // Lin's removal ends it at once, on the same token.
   w.team.store.members.remove("members", ["u-lin"], 9);
   assert.notEqual((await download(w, lin, { bot: LIN_BOT, chat: "texts" })).body.kind, "botLedger");
-});
-
-test("no ordinary door reaches a bot's store by its key, for a colleague or for the workspace's owner", async (t) => {
-  const w = await world();
-  t.after(memoryBucket());
-  const plan = noteId(30);
-  w.team.store.rows.put([{ id: "f-plan", path: "bots/plan.md", kind: "file", at: 2, storageKey: `notes/${plan}.md`, noteId: plan, etag: "e" }]);
-  await w.team.store.objects.put(`notes/${plan}.md`, "# Plan\n\nThe quokka plan.\n");
-  // The bot's chat, and a note in its store under the shape a row's key would have.
-  await run(w).value({ op: "append", chat: "texts", entries: [said("t1", "the quokka secret")] });
-  await gatewayTexStore(w.env)(`bot:wsTeam:${LEDGER_BOT}`).put(`notes/${noteId(40)}.md`, "# Kept\n\nThe quokka secret.\n");
-  const readers = { lin: await w.token("lin", "wsTeam", "editor", { full: false, clientId: "context_console" }), ada: await w.token("ada", "wsTeam", "owner", { clientId: "context_console" }) };
-  const post = async (token, path, body) => {
-    const response = await worker.fetch(new Request(`https://mcp.context.test/@wsteam${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) }), w.env, createWorkerCtx().ctx);
-    return `${response.status} ${await response.text()}`;
-  };
-  const tool = async (token, name, args) => await post(token, "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
-  /** The app's own routes that take a note's path. */
-  const routes = (path, to) => [
-    ["/files/read", { path }], ["/files/read-many", { paths: [path] }], ["/files/attachment", { note: path, leaf: "chart.png" }], ["/files/comments", { workspaceId: "wsTeam", follow: { path, mode: "subscribe" } }], ["/files/comments", { workspaceId: "wsTeam", check: { path, names: ["lin"] } }],
-    ["/files/visibility", { path, visibility: "team" }], ["/files/copy", { from: path, to }], ["/files/duplicate", { path }], ["/files/write", { workspaceId: "wsTeam", path, text: "# Mine\n" }], ["/files/move", { from: path, to }], ["/files/trash", { path }],
-  ];
-  /** Every ordinary door, given one bot's id: its folder, the key of a note in it, and its ledger. */
-  const doors = (bot) => {
-    const root = `tex/bot:wsTeam:${bot}`;
-    const key = `${root}/notes/${noteId(40)}.md`;
-    const each = [key, `${root}/ledger/texts.json`, `/${key}`, `./${key}`, `bots/../${key}`];
-    return [
-      ...each.flatMap((path) => [
-        ["read_note", { path }], ["read_notes", { paths: [path, "bots/plan.md"] }], ["fetch", { id: path }], ["read_file", { path: path.replace(/[a-z]+$/, "csv") }], ["related_notes", { path }],
-        ["write_note", { path, content: "# Mine\n" }], ["write_note", { path, edits: [{ old: "Kept", new: "Mine" }] }], ["write_note", { path, mail: { text: "hi" } }], ["write", { path, content: "# Mine\n" }],
-        ["archive_note", { path }], ["move_note", { source: path, destination: "bots/taken.md" }], ["move_note", { source: "bots/plan.md", destination: path }], ["set_visibility", { path, visibility: "team" }], ["create_link", { path }],
-        ...routes(path, "bots/taken.md"),
-      ]),
-      ...[root, `${root}/`, `${root}/notes`, `${root}/notes/`, "tex/", "tex/bot:"].flatMap((path) => [
-        ["list_notes", { prefix: path }], ["fetch", { id: path }], ["search", { query: "quokka", args: { prefix: path } }], ["search_notes", { query: "quokka", prefix: path }], ["search_notes", { grep: "quokka", prefix: path }], ["search_notes", { glob: "**/*", prefix: path }],
-        ["search_notes", { glob: `${path}*` }], ["set_folder_visibility", { path, visibility: "team", dry_run: true }], ["/files/folder-notes", { folder: path }],
-      ]),
-      ["search", { query: "quokka" }], ["search_notes", { query: "quokka" }], ["search_notes", { grep: "quokka" }], ["search_notes", { glob: "**/*" }],
-      ["list_notes", {}], ["list_changes", {}], ["orient", {}], ["/files/tree", {}], ["/files/trash-list", {}], ["/files/mail", {}],
-    ];
-  };
-  const steady = (text) => text.replaceAll(LEDGER_BOT, "<bot>").replaceAll(noteId(77), "<bot>").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<at>").replace(/"?(?:took|ms|commit)"?:\s*\d+/g, "<ms>");
-  // The same doors do open on a note both may read.
-  for (const token of Object.values(readers)) {
-    for (const [name, args] of [["read_note", { path: "bots/plan.md" }], ["fetch", { id: "bots/plan.md" }], ["search_notes", { grep: "quokka" }], ["/files/read", { path: "bots/plan.md" }]]) {
-      assert.match(await (name.startsWith("/") ? post(token, name, args) : tool(token, name, args)), /quokka plan/, name);
-    }
-    assert.match(await tool(token, "list_notes", { prefix: "bots/" }), /bots\/plan\.md/);
-  }
-  w.bots.asked.length = 0;
-  for (const [who, token] of Object.entries(readers)) {
-    const absent = doors(noteId(77));
-    for (const [index, [name, args]] of doors(LEDGER_BOT).entries()) {
-      const label = `${who} ${name} ${JSON.stringify(args)}`;
-      const send = async (each) => await (name.startsWith("/") ? post(token, name, each) : tool(token, name, each));
-      const answer = await send(args);
-      assert.doesNotMatch(answer, /quokka secret/, label);
-      assert.doesNotMatch(answer, /unknown argument|takes args/, `${label}: the door was never asked`);
-      assert.deepEqual(w.bots.asked, [], `${label} asked the bot's store`);
-      assert.equal(steady(answer), steady(await send(absent[index][1])), `${label}: not the answer for a bot with no store`);
-    }
-  }
-  // Each route's ask is one it takes: about a note that is there, none is a bad request.
-  for (const [name, args] of [...routes("bots/plan.md", "bots/copy.md"), ["/files/folder-notes", { folder: "bots" }]]) assert.doesNotMatch(await post(readers.ada, name, args), /^400|invalid/, name);
 });
 
 test("the object and the gateway each hold a bot's chats back alone", async () => {

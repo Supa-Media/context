@@ -229,6 +229,7 @@ test/texMerge.test.mjs
 test/texStoreMove.test.mjs
 test/texRouting.test.mjs
 test/botStore.test.mjs
+test/texKeyDoors.test.mjs
 test/texStoreReadsContract.test.mjs
 test/texMail.test.mjs
 test/texAlarms.test.mjs
