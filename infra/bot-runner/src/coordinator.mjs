@@ -1,7 +1,7 @@
 /**
  * A coordinator run's main process (SUPA-325, the box only). The bot's card says `coordinator: on`, so its main session
  * does no task work: this loop sleeps until someone writes, a thread ends or the runner sends a signal, then gives the
- * bot's small model one turn of at most 90 seconds and sleeps again. It ends when nothing is left to do and no thread
+ * bot's own model one turn of at most 3 minutes and sleeps again. It ends when nothing is left to do and no thread
  * runs, so a person who writes while threads work is always answered here; no reply slot stands in for it.
  *
  * - **What a turn may use** is set by its command (`coordinatorModels.mjs`, Claude Code or Codex): the harness's own
@@ -24,6 +24,7 @@ import { humanReplyModel } from "./humanReplyPlan.mjs";
 import { coordinatorEnds } from "./replyEnds.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
 import { startRelay } from "./coordinatorRelay.mjs";
+import { readPeople, savePeople } from "./peopleNote.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
@@ -85,12 +86,14 @@ function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, un
 }
 
 /** The kept session: its id (null for a new one), how full it is, and one line about each of the last turns. */
-export function loadSession(home, harness = "claude-code") {
+export function loadSession(home, harness = "claude-code", model = null) {
   const saved = readJson(join(home, "session.json"));
   // A bot moved to another harness can't open the old one's session; its records still carry over.
-  const same = UUID.test(saved?.id ?? "") && (saved.harness ?? "claude-code") === harness;
+  // Nor does another model go on in it: it would take the old one's words, "I run on ..." among them, for its own.
+  const same = UUID.test(saved?.id ?? "") && (saved.harness ?? "claude-code") === harness && (model === null || saved.model === model);
   return {
     harness,
+    model: model ?? saved?.model ?? null,
     id: same ? saved.id : null,
     context: same && Number.isFinite(saved.context) ? saved.context : 0,
     total: same && saved.total && typeof saved.total === "object" ? saved.total : null,
@@ -98,11 +101,10 @@ export function loadSession(home, harness = "claude-code") {
   };
 }
 
-export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = null, emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {}, relay = null } = {}) {
+export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = null, emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {}, relay = null, readNote = readPeople } = {}) {
   const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
   mkdirSync(home, { recursive: true });
-  const prompt = readFileSync(join(dir, "prompt.txt"), "utf8");
-  const model = humanReplyModel(env.HELPER_MODELS, env.MODEL);
+  const model = humanReplyModel(env);
   const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
     .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
   const harness = Object.hasOwn(COORDINATOR_MODELS, env.HELPER_HARNESS ?? "") ? env.HELPER_HARNESS : "claude-code";
@@ -111,11 +113,14 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   // Without it each turn connects to Context itself, as before.
   const near = relay && own?.context?.url ? await relay(own.context.url).catch(() => null) : null;
   const servers = { ...own, ...(near ? { context: { ...own.context, url: near.url } } : {}), threads: { command: "node", args: [join(lib, "coordinatorTools.mjs")], env: { ...kept, COORDINATOR_DIR: dir } } };
+  const people = await readNote(near?.url ?? own?.context?.url, env.INBOX_CARD_PATH);
+  savePeople(dir, people);
+  const prompt = [readFileSync(join(dir, "prompt.txt"), "utf8"), people].filter(Boolean).join("\n\n");
   const prepared = models.prepare({ dir, home, env, servers, prompt });
 
   const startedAt = Date.now();
   const deadline = Number(env.POOL_DEADLINE_MS) > 0 ? Number(env.POOL_DEADLINE_MS) : Infinity;
-  const session = loadSession(home, harness);
+  const session = loadSession(home, harness, model);
   const saveSession = () => { try { writeJson(join(home, "session.json"), session); } catch { /* the next run starts a new one */ } };
   // What it is on now, for the runner's poll (`workSignal.js`): the turn's model, and the tool it last called. A turn's
   // output is written only once the turn is over, so it can't say.
