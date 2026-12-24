@@ -134,9 +134,14 @@ function askCache(shared, sheets) {
   };
 }
 
-/** Serves the readings for `session` on `store` and logs how it went: counts and timing, never a path or a value. */
+/**
+ * Serves the readings for `session` on `store` and logs how it went: counts and timing, never a path or a value. The
+ * line as it starts is what shows an ask that never finished: one the app gave up on, or one that ran out of memory,
+ * leaves no other (Dev, 2026-12-24: five stretches of production had no finished read at all).
+ */
 export async function handleMetrics(request, store, session) {
   const started = Date.now();
+  console.log(JSON.stringify({ event: "metric_readings_started" }));
   const outcome = await serveMetrics(request, store, session);
   console.log(JSON.stringify({ event: "metric_readings", status: outcome.response.status, ...outcome.counts, ms: Date.now() - started }));
   return outcome.response;
