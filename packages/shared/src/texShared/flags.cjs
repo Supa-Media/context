@@ -300,8 +300,13 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  // One kind of bot (SUPA-367): off for everyone, on for staff.
+  // One kind of bot (SUPA-367): off for everyone, on for staff. docs/decisions/app-and-console/one-kind-of-bot.md
+  "bots.engine-choice": { label: "Choose what answers", description: "A person or a bot picks the engine that answers (Claude Code, Codex, Antigravity or our models), on their own plan. Off: today's engine.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "bots.own-computers": { label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "bots.one-home": { label: "One home for Tex and bots", description: "Tex and the bots a person makes keep the same files in the same places. Off: each keeps today's.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "bots.on-tex": { label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "tex.no-group-lending": { label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

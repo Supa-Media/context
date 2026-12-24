@@ -784,4 +784,9 @@ test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
 test/checkInReadsOnce.test.mjs
 test/texSeatGrant.test.mjs
+test/oneKindOfBot.test.mjs
 test/botRunnerGrants.test.mjs
+test/texBotDoor.test.mjs
+test/planModelDoor.test.mjs
+test/botMoveWork.test.mjs
+test/botRunOnTex.test.mjs

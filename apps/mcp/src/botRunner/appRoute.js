@@ -25,6 +25,10 @@
  * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
  *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
  *   (SUPA-300, `environmentSignInAct.js`).
+ * - `move`, `work`, `work-act`: which system runs the bot, and its work list on Tex (SUPA-367, `texSide.js`).
+ *
+ * In a person's own personal workspace, `bot: "tex"` names their own Tex for the environment sign-in ops alone
+ * (`texBotCard.js` `personPlace`), so a person with no bot can sign an environment in.
  *
  * A bot whose card says `runs_on: computer` (docs/decisions/app-and-console/computers.md) answers `status`, `wake` and
  * `stop` from its workspace object instead of the runner (`computerAct` below): `status` adds `computer: {id, name} |
@@ -56,6 +60,8 @@ import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 import { callComputers, computersOn } from "./machineRun.js";
+import { personPlace } from "./texBotCard.js";
+import { isTexSideAsk, texSideAct, validTexSideAsk } from "./texSide.js";
 
 const { BILLINGS, CLAUDE_SIGN_IN, RAISE_STEP } = botRunner;
 
@@ -95,6 +101,7 @@ export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   // Before a harness switch's check: these carry `harness` too.
   if (isEnvironmentSignInAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validEnvironmentSignInAsk(body) ? body : null;
+  if (isTexSideAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validTexSideAsk(body) ? body : null;
   if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
@@ -237,12 +244,14 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
   if (ask.op === "chat") return chatTicket(ask, store, session, env);
+  if (isTexSideAsk(ask)) return texSideAct(ask, store, session, env, { busy: BUSY, asker: async (mine) => (person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, mine)) });
   const cloudOn = runnerOn(env);
   if (!cloudOn && !computersOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   const workspaceId = store?.actor?.workspaceId;
   // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
-  const card = await runnerCard(store, ask.bot).catch(() => undefined);
+  let card = await runnerCard(store, ask.bot).catch(() => undefined);
+  if (card === null && ask.bot === "tex" && isEnvironmentSignInAsk(ask)) card = await personPlace(store, session).catch(() => undefined);
   if (card === undefined) {
     log({ op: ask.op, workspaceId, bot: ask.bot, refused: "card_unread" });
     return refused(BUSY);

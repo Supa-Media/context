@@ -32,11 +32,15 @@
  *   (`fallbacks: [claude]` on a Claude bot) means those accounts and no other harness.
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
+ * - `system:` `tex` (Tex's graph runs this bot) or `runner` (the default, and any other word), and `only_my_computers:`.
+ *   Both are only read here; nothing acts on them yet (SUPA-367, docs/decisions/app-and-console/one-kind-of-bot.md).
+ *   The engine and computer those lines choose together are `engineLinesOf` (`texContract/engineChoice.cjs`).
  *
  * Pure and dependency-free.
  */
 
 const { CLASS_DEFAULTS, tierOf } = require("./modelClasses.cjs");
+const { engineLinesOf } = require("./texContract/engineChoice.cjs");
 
 const RUNS_ON = Object.freeze(["self-hosted", "cloudflare", "computer"]);
 const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencode", "deepseek-cli", "hermes", "grok"]);
@@ -212,7 +216,8 @@ function runSettings(props) {
   const helperLimit = helperLimitOf(p.helper_limit) ?? DEFAULT_HELPER_LIMIT;
   const warmMinutes = warmMinutesOf(p.warm_minutes) ?? 0;
   const computer = computerOf(p.computer);
-  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes, computer };
+  const { system, onlyMine: onlyMyComputers } = engineLinesOf(p, "bot");
+  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes, computer, system, onlyMyComputers };
 }
 
 /**

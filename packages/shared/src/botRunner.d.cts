@@ -1,5 +1,7 @@
 /** Types for `botRunner.cjs`; see that file for the reasons. */
 
+import type { BotSystem } from "./texContract/engineChoice.cjs";
+
 export type RunsOn = "self-hosted" | "cloudflare" | "computer";
 export type Harness = "antigravity" | "codex" | "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
 export type Billing = "subscription" | "anthropic-key" | "deepseek-key";
@@ -26,6 +28,10 @@ export interface RunSettings {
   warmMinutes: number;
   /** For `runs_on: computer`: `any`, one machine's id, or null when the card's `computer:` is no id. */
   computer: string | null;
+  /** Which system runs the bot: `runner` unless its card says `system: tex`. */
+  system: BotSystem;
+  /** The card's `only_my_computers:` line. */
+  onlyMyComputers: boolean;
 }
 
 export declare const RUNS_ON: readonly RunsOn[];
