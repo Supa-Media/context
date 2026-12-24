@@ -155,6 +155,10 @@ chat brings people to Tex.*
 - **This week and the three before, each run**: a 1:1 turn's mark is kept 30 days. Older weeks keep their last row.
 - **Left out:** staff, test and synthetic accounts, and fictional 555-01XX numbers. A guest who unlinks their number
   before the week is final reads as not having started a chat.
+- **It never costs the other sheets.** Convex allows one query 4,096 `db.get` and `db.query` calls and refuses all of it
+  past that. The count runs last and stops at 3,800, the export's own calls included. The week it stops in and those
+  after it are not answered, so they keep the row they had, and the run fails saying the count is incomplete. It does
+  not say the next run reads the rest: each run starts again from the newest chats.
 - **Owners only and optional.** The run asks for the count only while the sheet is there, so removing
   `guest-chats.csv` turns it off on both sides.
 

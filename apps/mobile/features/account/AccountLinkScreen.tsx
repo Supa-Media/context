@@ -1,13 +1,11 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../design/components/Button";
-import { Text } from "../design/components/Text";
-import { useThemedStyles } from "../design/theme";
-import { InvitePage } from "../invite/LinkPage";
-import { Title } from "../invite/Title";
+import { SettingsRow } from "../console/settings/rows/SettingsRow";
+import type { SettingsIconName } from "../console/settings/rows/settingsDrawings";
+import { FlowButton, FlowGroup, FlowPage } from "../flow/Flow";
+import { FlowEnd } from "../flow/FlowEnd";
 import { firstParam } from "../invite/invite";
 
 /**
@@ -28,7 +26,11 @@ export function NotMeScreen() {
     <LinkAction
       testID="not-me"
       title="Wasn't you?"
-      body="Someone signed in to your Context with your phone number. If it wasn't you, this signs every device out, stops sign-in by phone and stops the assistant answering that number, until you turn it back on."
+      rows={[
+        ["phone", "Someone signed in with your phone number"],
+        ["out", "This signs every device out"],
+        ["shield", "Phone sign-in stops, and the assistant stops answering that number", "Until you turn them back on"],
+      ]}
       button="This wasn't me"
       done={[
         "You're safe",
@@ -45,7 +47,10 @@ export function StopNewEmailScreen() {
     <LinkAction
       testID="stop-new-email"
       title="Stop the new email?"
-      body="Someone signed in with your phone number asked to add a new email to your Context. If it wasn't you, stop it here."
+      rows={[
+        ["phone", "Someone signed in with your phone number"],
+        ["mail", "They asked to add a new email to your Context"],
+      ]}
       button="Stop it"
       done={[
         "Stopped",
@@ -59,54 +64,53 @@ export function StopNewEmailScreen() {
 function LinkAction(props: {
   testID: string;
   title: string;
-  body: string;
+  /** What happened and what the press does, a row each. */
+  rows: readonly (readonly [SettingsIconName, string, string?])[];
   button: string;
   done: [string, string];
   act: (token: string) => Promise<boolean>;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const token = firstParam(useLocalSearchParams<{ token?: string | string[] }>().token);
-  const [state, setState] = useState<"idle" | "busy" | "done" | "dead">(token === null ? "dead" : "idle");
+  const [state, setState] = useState<LinkActionState>(token === null ? "dead" : "idle");
 
-  const [title, body] =
-    state === "done"
-      ? props.done
-      : state === "dead"
-        ? ["This link has already been used or has expired", "Sign in to Context to see who is signed in to your account."]
-        : [props.title, props.body];
-
-  return (
-    <InvitePage testID={props.testID}>
-      <Title size={34}>{title}</Title>
-      <Text variant="body" style={styles.body}>
-        {body}
-      </Text>
-      <View style={styles.actions}>
-        {state === "idle" || state === "busy" ? (
-          <Button
-            label={props.button}
-            variant="danger"
-            disabled={state === "busy"}
-            onPress={() => {
-              if (token === null) return;
-              setState("busy");
-              props.act(token).then(
-                (ok) => setState(ok ? "done" : "dead"),
-                () => setState("idle"),
-              );
-            }}
-            testID={`${props.testID}-act`}
-          />
-        ) : (
-          <Button label="Open Context" variant="accent" onPress={() => router.replace("/login")} />
-        )}
-      </View>
-    </InvitePage>
-  );
+  const press = () => {
+    if (token === null) return;
+    setState("busy");
+    props.act(token).then(
+      (ok) => setState(ok ? "done" : "dead"),
+      () => setState("idle"),
+    );
+  };
+  return <LinkActionBody {...props} state={state} onPress={press} onLeave={() => router.replace("/login")} />;
 }
 
-const makeStyles = () =>
-  StyleSheet.create({
-    body: { marginTop: 16 },
-    actions: { marginTop: 24, flexDirection: "row" },
-  });
+export type LinkActionState = "idle" | "busy" | "done" | "dead";
+
+function LinkActionBody({
+  testID,
+  title,
+  rows,
+  button,
+  done,
+  state,
+  onPress,
+  onLeave,
+}: Omit<Parameters<typeof LinkAction>[0], "act"> & { state: LinkActionState; onPress: () => void; onLeave: () => void }) {
+  if (state === "done" || state === "dead") {
+    const [said, next] = state === "done" ? done : ["This link was used or has expired", "Sign in to Context to see who is signed in to your account."];
+    return (
+      <FlowEnd icon={state === "done" ? "checkCircle" : "link"} title={said} testID={testID} action={{ label: "Open Context", onPress: onLeave }}>
+        {next}
+      </FlowEnd>
+    );
+  }
+  return (
+    <FlowPage title={title} testID={testID} foot={<FlowButton kind="primary" tone="danger" label={button} disabled={state === "busy"} onPress={onPress} testID={`${testID}-act`} />}>
+      <FlowGroup>
+        {rows.map(([icon, what, more]) => (
+          <SettingsRow key={what} icon={icon} title={what} value={more} wrap />
+        ))}
+      </FlowGroup>
+    </FlowPage>
+  );
+}

@@ -31,7 +31,8 @@ async function sendGroup(store, send, group, log) {
   }
   const applied = Array.isArray(answer?.applied) ? answer.applied : [];
   const skipped = (Array.isArray(answer?.skipped) ? answer.skipped : []).map((entry) => (typeof entry === "number" ? { seq: entry, reason: null } : entry));
-  store.mirror.drop([...applied, ...skipped.map((entry) => entry.seq)]);
+  store.mirror.taken(applied);
+  store.mirror.drop(skipped.map((entry) => entry.seq));
   store.mirror.noteSkipped(skipped.length);
   for (const entry of skipped) log("workspace_mirror_skipped", { seq: entry.seq, reason: entry.reason ?? null });
   const taken = new Set([...applied, ...skipped.map((entry) => entry.seq)]);

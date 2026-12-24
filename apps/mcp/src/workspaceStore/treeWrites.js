@@ -10,10 +10,14 @@
  * itself beyond those: the gateway resolved them.
  */
 
+import { canSee } from "../privacy/engine.js";
+import { judgingSet } from "./accessWrite.js";
 import { judgeFor } from "./serve.js";
+import { rulesAsTrashed } from "./trashList.js";
 import { TRASH_ROOT, treeOps } from "./treeOps.js";
 import { trashMovers } from "./trashMovers.js";
-import { WriteOpRefused } from "./writeRefusal.js";
+import { keepRulesOfRestored } from "./trashRules.js";
+import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 
 /** `.context/trash/<stamp>` for a trash key at `to` (`.context/trash/<stamp>/<path>`). */
 const stampFolderOf = (to) => to.split("/").slice(0, 3).join("/");
@@ -73,7 +77,9 @@ function trash(ctx, body) {
   if (!optional(body.userId, (value) => value === null || text(value))) throw new WriteOpRefused("a user id is text");
   const judge = judgeOf(ctx, body);
 
-  const result = treeOps(ctx.sql).trash({
+  // A folder with an access setting stays when its last note is trashed: the setting is what the note comes back to.
+  const set = new Set((ctx.access?.set()?.rows ?? []).filter((row) => row.kind === "folder").map((row) => row.token));
+  const result = treeOps(ctx.sql, { keepsFolder: (row) => set.has(row.note_id ?? row.id) }).trash({
     path: body.path,
     now: ctx.now,
     expectedEtag: body.expectedEtag,
@@ -94,7 +100,8 @@ function trash(ctx, body) {
 /**
  * `ws.write.restore`: moves a note or folder out of the trash to `to`. The caller must see `to`, the name it returns
  * to: a note it could not see at its old name is not its to bring back. Rows are judged at the names they will take
- * (the trash path maps onto `to`), since the trash itself is never a path a rule names.
+ * (the trash path maps onto `to`), by the rules as they stood when it was trashed (`rulesAsTrashed`, as the Trash
+ * list judges it), and again once it is back, by the rules it then has.
  */
 function restore(ctx, body) {
   if (!text(body.from)) throw new WriteOpRefused("a restore names its trash path");
@@ -107,7 +114,10 @@ function restore(ctx, body) {
   const origin = /^\.context\/trash\/[^/]+\/(.+)$/.exec(body.from);
   if (origin === null || origin[1] !== body.to) return { ...NOT_FOUND };
   const judge = judgeOf(ctx, body);
-  if (!judge.sees({ path: body.to })) return { ...NOT_FOUND };
+  if (judge.parsed === null) return { ...NOT_FOUND };
+  const as = rulesAsTrashed(judge.parsed, stampFolderOf(body.from));
+  const sees = (path) => canSee(path, judge.clearance.scope, as.rules, as.overrides, judge.clearance.names);
+  if (!sees(body.to)) return { ...NOT_FOUND };
 
   const { from, to } = body;
   const named = (path) => (under(path, from) ? `${to}${path.slice(from.length)}` : path);
@@ -115,14 +125,19 @@ function restore(ctx, body) {
     from,
     to,
     now: ctx.now,
-    judge: (path) => judge.sees({ path: named(path) }),
+    judge: (path) => sees(named(path)),
   });
   if (!result.ok) return refused(result);
-  const { moved, folders, removed, count } = result;
+  const { moved, folders, removed, count, files, rows } = result;
+  const rules = keepRulesOfRestored(ctx, { from, to, rows }, judgingSet(ctx));
+  // Thrown, so the move and its rules roll back together.
+  const now = judgeOf(ctx, body);
+  if (files.some((file) => !now.sees({ path: file.to }))) throw new WriteBatchStopped({ ...NOT_FOUND.answer });
   return {
     answer: { ok: true, count, at: moved.at },
     change: treeChange(moved, folders, removed, auditOf(body, "restore", count)),
     narrows: false,
+    ...(rules ? { rules: true } : {}),
   };
 }
 

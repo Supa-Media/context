@@ -588,7 +588,9 @@ export class MailStore {
     const problem = await this.api.close(thread).catch(() => NOT_CLOSED);
     if (problem !== null) return problem;
     const chat = this.state.mail[thread]?.thread?.chat;
-    await Promise.all([this.readThread(thread, true), ...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks()]);
+    // Only the thread itself is waited for: the lists it leaves are read behind it, so Mark done answers as soon as it is done.
+    void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks()]);
+    await this.readThread(thread, true);
     return null;
   }
 

@@ -10,14 +10,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { looseName } from "@context/shared/src/links";
-import { useFlagWhereConnected } from "../../flags/useFlag";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import type { FileBrowser } from "./browser";
-import type { LinkRect } from "./linkRect";
 import type { NoteLinkOpen } from "./noteLinks";
-import { NOTE_UX_FLAG } from "./noteUx";
 import { baseName, displayName, isMarkdown } from "./paths";
 import { planLinkedNote } from "./linkedNote";
 import { findEntry } from "./tree";
+import { useNoteUx } from "./useNoteUx";
 
 export interface LinkedNote {
   /**
@@ -25,9 +24,11 @@ export interface LinkedNote {
    * where this person can't add notes, or the flag is off: a link that finds
    * nothing then does what it always did.
    */
-  press?: (target: string, anchor?: string, at?: LinkRect) => void;
-  /** Several notes have the name: ask which, at the link that was pressed. */
-  asked: { name: string; paths: string[]; at?: LinkRect } | null;
+  press?: (target: string, anchor?: string, at?: Anchor) => void;
+  /** The Not found page's Create, for the address nothing was found at. Absent where `press` is. */
+  create?: (path: string, at?: Anchor) => void;
+  /** Several notes have the name: ask which, at what was pressed. */
+  asked: { name: string; paths: string[]; at?: Anchor } | null;
   pick: (path: string) => void;
   dismiss: () => void;
 }
@@ -83,7 +84,7 @@ export function useLinkedNote({
   /** This person may add notes from here. */
   allowed: boolean;
 }): LinkedNote {
-  const on = useFlagWhereConnected(NOTE_UX_FLAG);
+  const on = useNoteUx();
   const [asked, setAsked] = useState<LinkedNote["asked"]>(null);
   const latest = useRef<Screen>({ files, from, follow, onSearch, ask: setAsked });
   latest.current = { files, from, follow, onSearch, ask: setAsked };
@@ -113,8 +114,8 @@ export function useLinkedNote({
     else now.files.select(path);
   }, []);
 
-  const press = useCallback(
-    (target: string, anchor?: string, at?: LinkRect) => {
+  const ask = useCallback(
+    (target: string, { anchor, at, anywhere }: { anchor?: string; at?: Anchor; anywhere?: boolean }) => {
       const start = latest.current;
       const { readNotePaths, createLinkedNote } = start.files;
       if (start.from === null || readNotePaths === undefined || createLinkedNote === undefined) return;
@@ -137,6 +138,7 @@ export function useLinkedNote({
           target,
           from: now.from,
           paths,
+          anywhere,
           hasFolder: (folder) => now.files.listings[folder] !== undefined || findEntry(now.files.listings, folder)?.kind === "folder",
         });
         if (plan.kind === "open") go(plan.path, anchor);
@@ -150,9 +152,13 @@ export function useLinkedNote({
     [go],
   );
 
+  const press = useCallback((target: string, anchor?: string, at?: Anchor) => ask(target, { anchor, at }), [ask]);
+  // Rooted, so an address at the top of the workspace is not read as a bare name.
+  const create = useCallback((path: string, at?: Anchor) => ask(`/${path}`, { at, anywhere: true }), [ask]);
+
   const usable = on && allowed && files.readNotePaths !== undefined && files.createLinkedNote !== undefined;
   return {
-    ...(usable ? { press } : {}),
+    ...(usable ? { press, create } : {}),
     asked,
     pick: (path) => {
       setAsked(null);

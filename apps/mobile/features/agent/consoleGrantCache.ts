@@ -85,6 +85,15 @@ export function forgetHeldGrants(): void {
   for (const cache of [...caches]) cache.forget();
 }
 
+/** Any grant held now with a minute left on it, or null: for a send that must never mint one. */
+export function heldGrant(): ConsoleGrant | null {
+  for (const cache of caches) {
+    const grant = cache.fresh();
+    if (grant !== null) return grant;
+  }
+  return null;
+}
+
 /** One in-memory grant per workspace, shared by editor, presence and agent. */
 export class ConsoleGrantCache {
   private grants = new Map<string, ConsoleGrant>();
@@ -113,6 +122,12 @@ export class ConsoleGrantCache {
     if (this.pending.has(workspaceId) || this.grants.has(workspaceId)) return;
     this.grants.set(workspaceId, grant);
     caches.add(this);
+  }
+
+  /** One of the grants held here that is still fresh, whichever workspace it is for, or null. */
+  fresh(): ConsoleGrant | null {
+    for (const grant of this.grants.values()) if (grant.expiresAt - Date.now() > 60_000) return grant;
+    return null;
   }
 
   get(workspaceId: string, mint: () => Promise<ConsoleGrant>, refresh: GrantRefresh = false): Promise<ConsoleGrant> {

@@ -3,7 +3,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { insertTurn } from "../functions/lib/agentTurnMark";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
-import { guestOwnChatWeeks, type GuestWeek } from "../functions/lib/guestOwnChats";
+import { guestOwnChatWeeks, MAX_USAGE_ROWS, type GuestWeek } from "../functions/lib/guestOwnChats";
 import { recordGroupUsage } from "../functions/lib/textGroupUsage";
 import type { UsageExport } from "../functions/usagePeople";
 import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type TestConvex } from "./fixtures.helpers";
@@ -21,6 +21,8 @@ import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type Te
  * 6. The simulator's chats kept: "a simulator's chat is left out ..." fails.
  * 7. `exportRows` counting without being asked: "the export carries the count only when asked" fails.
  * 8. The rows' limit kept for each chat, not shared: "the rows read are limited across all the chats ..." fails.
+ * 9. No stop on the calls made: "1,000 chats of 4 guests stay inside the calls ..." fails (5,001 calls, not cut).
+ * 10. `exportRows` not passing on its own calls: "the export passes on what its other lists spent ..." fails.
  */
 
 const DAY = 86_400_000;
@@ -57,6 +59,30 @@ async function weeksAt(t: TestConvex, at = NOW): Promise<GuestWeek[]> {
   return exported.guestChats!;
 }
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
+
+/** The calls Convex allows one query (docs.convex.dev/production/state/limits): each `db.get` and each `db.query` is one. */
+const CONVEX_CALLS = 4096;
+
+/** `chats` chats seen this week, each with `each` guests of its own, none with an account. */
+const crowd = (t: TestConvex, chats: number, each: number) =>
+  t.run(async (ctx) => {
+    for (const n of range(0, chats)) {
+      const groupId = await ctx.db.insert("textGroups", { groupKey: `crowd-${n}`, lastSeenAt: NOW } as never);
+      for (const m of range(0, each)) await ctx.db.insert("textGroupUsage", { groupId, who: `phone:${phoneOf(n * each + m)}`, day: "2026-12-21", turns: 1, costMicroUsd: 100, updatedAt: NOW });
+    }
+  });
+
+/** The count, and the calls it made, counted here rather than by the code under test. */
+const counted = (t: TestConvex, before = 0) =>
+  t.run(async (ctx) => {
+    let calls = 0;
+    const db = Object.assign(Object.create(ctx.db) as object, {
+      get: (...args: unknown[]) => ((calls += 1), (ctx.db.get as (...a: unknown[]) => unknown)(...args)),
+      query: (table: "users") => ((calls += 1), ctx.db.query(table)),
+    });
+    const { weeks, cut } = await guestOwnChatWeeks({ ...ctx, db } as never, NOW, new Set(), undefined, before);
+    return { weeks, cut, calls };
+  });
 
 describe("group-chat guests who start their own chat", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -159,6 +185,52 @@ describe("group-chat guests who start their own chat", () => {
     const [whole, short] = [await read(15), await read(14)];
     expect([whole.weeks[0]!.guests, whole.cut]).toEqual([15, false]);
     expect([short.weeks[0]!.guests, short.cut]).toEqual([14, true]);
+  });
+
+  test("1,000 chats of 4 guests stay inside the calls one query may make, and the count says it was cut", async () => {
+    const t = setupTest();
+    await crowd(t, 1000, 4);
+    const { weeks, cut, calls } = await counted(t);
+    expect(calls).toBeLessThan(CONVEX_CALLS);
+    expect(cut).toBe(true);
+    // The week the calls ran out in is not answered, so a part-counted week never reads as a small one.
+    expect(weeks.map((row) => row.week)).toEqual(["2026-11-30", "2026-12-07", "2026-12-14"]);
+  }, 60_000);
+
+  test("the export passes on what its other lists spent, and says a cut guest count apart from them", async () => {
+    const t = setupTest();
+    // 3,751 calls: inside the limit alone, past it with ten accounts' onboarding read first.
+    await crowd(t, 750, 4);
+    const read = async (): Promise<UsageExport> => await t.query(internal.functions.usagePeople.exportRows, { since: NOW, guestChats: true, at: NOW });
+    const alone = await read();
+    expect([alone.guestChatsCut, alone.guestChats!.at(-1)!.guests]).toEqual([false, 3000]);
+    for (const n of range(0, 10)) await createWorkspace(t, await createUser(t, `new${n}@example.test`), `new-${n}`, { kind: "personal" });
+    const after = await read();
+    expect([after.guestChatsCut, after.cut, after.guestChats!.length]).toEqual([true, false, 3]);
+  }, 60_000);
+
+  test("the calls the rest of the export made count too, and with none left no week is answered", async () => {
+    const t = setupTest();
+    await crowd(t, 20, 4);
+    const [whole, late, none] = [await counted(t), await counted(t, 3_750), await counted(t, 4_000)];
+    expect([whole.cut, whole.weeks.at(-1)!.guests, whole.calls]).toEqual([false, 80, 101]);
+    expect([late.cut, late.weeks.length]).toEqual([true, 3]);
+    expect(3_750 + late.calls).toBeLessThan(CONVEX_CALLS);
+    expect([none.cut, none.weeks, none.calls]).toEqual([true, [], 0]);
+  });
+
+  test("the gateway is told of a cut guest count, and that no other list was cut", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    const now = Date.now();
+    const day = new Date(now).toISOString().slice(0, 10);
+    await t.run(async (ctx) => {
+      for (const n of range(0, MAX_USAGE_ROWS + 1)) await ctx.db.insert("textGroupUsage", { groupId: chat, who: `user:${n}`, day, turns: 1, costMicroUsd: 1, updatedAt: now });
+    });
+    const answer = async () => (await (await gatewayPost(t, "/gateway/usage/export", { since: now, guestChats: true })).json()) as Record<string, unknown>;
+    expect(await answer()).toMatchObject({ cut: true, guestChatsCut: true, listsCut: false });
+    await t.run(async (ctx) => await ctx.db.delete((await ctx.db.query("textGroupUsage").first())!._id));
+    expect(await answer()).toMatchObject({ cut: false, guestChatsCut: false, listsCut: false });
   });
 
   test("the export carries the count only when asked, and never a number, an account or a chat", async () => {

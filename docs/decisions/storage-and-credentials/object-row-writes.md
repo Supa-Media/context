@@ -142,6 +142,31 @@ move to the object. Tests: `apps/mcp/test/accessWrite.test.mjs`, `apps/mcp/test/
 `apps/convex/__tests__/objectAccessMirror.test.ts` ("a tier change from an object behind Convex keeps the list as
 Convex holds it").
 
+## Keeping a push in step with the object (2026-12-24)
+
+The object and the control plane each change access, and each hears of the other's changes a little later. The object
+keeps every push and then lays its own recent changes over it, in the same transaction
+(`apps/mcp/src/workspaceStore/pushBehind.js`). The rules it settled on:
+
+- **Laying over only takes access away.** A change made here is judged by its effect on who sees the row, for members
+  and for guests, not by its name: a return to `inherit` may narrow or widen. One that would show a row to anyone the
+  push does not is left out, and the control plane's setting stands.
+- **What is laid over** is every access change still queued for the control plane, and those it took since two seconds
+  before the push was read (its clock may run ahead, as a mark allows). Taken changes are kept ten minutes
+  (`ws_mirror_taken`). Only the last word on each row counts: one closed and opened again here is not closed by the first.
+- **A push is compared at the paths it was sent with**, so a row moved here is not a difference and the object goes on
+  deciding access. The rules are then rendered here, each row at its path now.
+- **Where the two renderings differ**, each path takes the narrower of the rules sent and the object's own rendering.
+  Where rules are kept without a set (a push in several calls sends its set last, and a set may be refused), only the
+  rows this object moved or closed are treated so.
+- **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
+  held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
+  control plane never holds. Five in a row at most, counted afresh once a push needed no other.
+
+What a simplification would cost: rules name rows by path, so a push kept as sent speaks of the paths of the moment it
+was read; and a change laid over by its name alone can undo a later one the control plane made. Tests:
+`apps/mcp/test/pushBehindObject.test.mjs`, and `objectAccessMirror.test.ts` for the ask.
+
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 
 `ws.write.trash` and `ws.write.restore` (`apps/mcp/src/workspaceStore/treeWrites.js`) run `treeOps` in one object
@@ -157,6 +182,19 @@ While the mirror is in flight, Convex may still push rows the move just changed.
 the fields it changed (`own_at`, `own_fields`); a push that disagrees with a claim is skipped, a push that agrees
 releases it, a row the object retired stays retired, and a snapshot never drops a row with a live claim
 (`rows.js`, tested in `workspaceRowsOwnership.test.mjs`). Dropping any of these lets a stale push undo a move.
+
+## What comes back from the trash keeps its access (2026-12-24)
+
+A trashed row keeps its access record, and rules name rows by path. So a restore judges the caller by the rules as they
+stood when the row was trashed (`rulesAsTrashed`, which the Trash list already used), and keeps the rules again once the
+row is back, in the same transaction (`apps/mcp/src/workspaceStore/trashRules.js`): rendered from the access set, or,
+where this object does not render its own, the rules held with each trash name's rule at the name it returned to. A row
+with an access record and no rule is private until the next push. The caller is judged once more by those rules before
+the restore commits.
+
+A folder with an access setting stays when its last note is trashed, though a move or trash otherwise removes a folder
+it empties: the setting is what that note comes back to. The cost is an empty folder left in the tree for its owner.
+Test: `apps/mcp/test/trashKeepsAccess.test.mjs`.
 
 ## The app trashes and restores through the object (2026-11-03)
 

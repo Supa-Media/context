@@ -167,6 +167,15 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   selectedPathRef.current = selectedPath;
 
   /*
+    The note the editor is lent to, over the selection (`useBesideNote`), and
+    the note on screen: that one while there is a loan, else the selection.
+    What a note asks for as itself (its pictures, its forms) names this one,
+    since the server checks the request against the note named.
+  */
+  const besideRef = useRef<string | null>(null);
+  const shownNotePath = useCallback(() => besideRef.current ?? selectedPathRef.current, []);
+
+  /*
     Toast identity. A counter rather than the message or the path, because two
     archives of the same note in one session would collide on either of those
     and React would reuse the first toast's element — including its timer, which
@@ -288,7 +297,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
     opening, setOpening,
     settleOpening, editor, dispatch, clipboard, setClipboard, notice, setNotice, unreadable, setUnreadable, didntOpen, setDidntOpen, notFound, setNotFound, toasts,
     setToasts,
-    busy, setBusy, loading, setLoading, editorRef, collaborationPaths, renamingRef, unsentCreates, selectedPathRef,
+    busy, setBusy, loading, setLoading, editorRef, collaborationPaths, renamingRef, unsentCreates, selectedPathRef, besideRef, shownNotePath,
     nextToastId, dismissToast, say, saveRuns, saveTimers, saveLedger: saveLedger.current, operationRun, openRun, autosaveNowRef,
     autosave,
   };

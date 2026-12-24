@@ -32,6 +32,7 @@ export function planLinkedNote({
   from,
   paths,
   hasFolder,
+  anywhere = false,
 }: {
   /** What the link names, as written and without its `#place`: `Romans 8`, `bible/romans-8`, `../romans-8`. */
   target: string;
@@ -41,6 +42,12 @@ export function planLinkedNote({
   paths: readonly string[];
   /** Whether a folder with no notes in it is known to exist. */
   hasFolder: (folder: string) => boolean;
+  /**
+   * The Not found page's Create: the name is looked for in every folder, though
+   * the target is a path, and the path only says where a new note goes. One
+   * note with the name is opened and several are asked about, nearest or not.
+   */
+  anywhere?: boolean;
 }): LinkedNotePlan {
   const written = target.trim();
   if (NOT_A_NOTE.test(written)) return refuse("That link is to a file, not a note.");
@@ -65,7 +72,7 @@ export function planLinkedNote({
   const plain = stem(name).trim();
   const wanted = looseName(plain);
   const same = paths.filter(
-    (path) => (style === "bare" || dirOf(path) === folder) && isMarkdown(path) && looseName(stem(baseName(path))) === wanted,
+    (path) => (anywhere || style === "bare" || dirOf(path) === folder) && isMarkdown(path) && looseName(stem(baseName(path))) === wanted,
   );
   const exact = joinPath(folder, `${plain}.md`);
   if (style !== "bare" && same.includes(exact)) return { kind: "open", path: exact };
