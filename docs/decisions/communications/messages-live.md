@@ -54,9 +54,8 @@ after 8 seconds and says how far back it got.
 said no before has still said no. It is read again for every ask. macOS also
 has to be given Full Disk Access. A Mac app reports which Mac, whose texts and
 what is in the way as `live`, in place of `backup`
-(`packages/desktop-bridge/src/messagesBackup.ts`). Settings › Messages does not
-read `live` yet: that change needs an approved mock first, and until it lands
-the page asks for an update and offers no switch.
+(`packages/desktop-bridge/src/messagesBackup.ts`). Settings › Messages and
+the first-run card say it in words (screens approved by Dev, 2026-12-24).
 
 **When the Mac cannot answer**, the tools say why. If there is a backup, they
 answer from it and say that it is an older copy. A person who has only ever had
