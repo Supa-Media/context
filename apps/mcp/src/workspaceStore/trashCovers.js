@@ -7,6 +7,9 @@
  * it has moved, gone or lost its setting, its old path says nothing about the note any more (another folder may stand
  * there), so the note is read by the folder's own setting where that is still the team's, and is private otherwise.
  *
+ * What has no record here (trashed before the object kept them, or by the control plane) is not known to have been the
+ * team's, so it is read as one whose folder is gone.
+ *
  * Pure over a `sql` with the Durable Object's shape, as `rows.js` is. The table is made on first use.
  */
 
@@ -59,9 +62,8 @@ export function trashCovers(sql) {
       first(sql.exec("SELECT path FROM ws_rows WHERE id = ? AND gone = 0 AND kind = 'folder' AND note_id IS NULL", cover.token));
     if (row === null) return true;
     const held = Number(cover.held);
-    const setting = baseOf(cover.token);
-    if (row.path === cover.path) return held === RECORD ? setting === null : held === RULE && !rules.some((rule) => rule.prefix === cover.path);
-    if (held === NONE || setting?.base !== "team") return true;
+    if (row.path === cover.path) return held === RECORD ? baseOf(cover.token) === null : held === RULE && !rules.some((rule) => rule.prefix === cover.path);
+    if (held === NONE || baseOf(cover.token)?.base !== "team") return true;
     // A folder in the trash itself is named by its trash path or, until the rules are rendered again, by its old one.
     const names = row.path.startsWith(`${TRASH_ROOT}/`) ? [row.path, row.path.split("/").slice(3).join("/")] : [row.path];
     const said = rules.filter((rule) => names.includes(rule.prefix));
@@ -71,14 +73,16 @@ export function trashCovers(sql) {
     put(trash, { token, path, held }) {
       sql.exec("INSERT OR REPLACE INTO ws_trash_covers (trash, token, path, held) VALUES (?, ?, ?, ?)", trash, token, path, held);
     },
-    /** Whether `path`, in the stamp folder `folder`, is private because what covered it, or something in it, no longer stands. */
+    /** Whether `path`, in the stamp folder `folder`, is private because what covered it, or something in it, no longer stands or was never recorded. */
     lost(folder, path, rules) {
       // Two things trashed in one instant share a stamp folder, so each has its own record.
-      return all(sql.exec("SELECT trash, token, path, held FROM ws_trash_covers WHERE trash >= ? AND trash < ?", `${folder}/`, `${folder}0`))
-        .some((cover) => (under(path, cover.trash) || under(cover.trash, path)) && gone(cover, rules));
+      const covers = all(sql.exec("SELECT trash, token, path, held FROM ws_trash_covers WHERE trash >= ? AND trash < ?", `${folder}/`, `${folder}0`))
+        .filter((cover) => under(path, cover.trash) || under(cover.trash, path));
+      return covers.length === 0 || covers.some((cover) => gone(cover, rules));
     },
-    /** Whether the row at `path`, in the trash, has an access record of its own. */
+    /** Whether the row at `path`, in the trash, has an access record of its own. With no access set held, the rule that names it is all there is. */
     ownSetting(path) {
+      if (first(sql.exec("SELECT 1 AS held FROM ws_meta WHERE name = 'access:set'")) === null) return true;
       const row = first(sql.exec("SELECT id, note_id, kind FROM ws_rows WHERE gone = 0 AND path = ? LIMIT 1", path));
       return row !== null && first(sql.exec("SELECT 1 AS held FROM ws_access WHERE token = ? AND kind = ?", row.note_id ?? row.id, row.kind)) !== null;
     },

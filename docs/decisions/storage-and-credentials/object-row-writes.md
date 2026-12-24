@@ -204,6 +204,10 @@ the same transaction and queued for the control plane ahead of the move. So is a
 would show to more people than before. The cost: such a note no longer follows its folder, and its owner opens it by
 hand. A restore while a push is part way (its rules here, its set still to come) works on the rules held, not on a
 rendering from the older set.
+
+What is in the trash with no such record (trashed before the object kept them, or by the control plane) is treated the
+same way unless it has a setting of its own: nothing says it was the team's. No date is kept, so a rollback changes
+nothing. The cost: an ordinary team note trashed that way is its owner's until they open it again.
 Test: `apps/mcp/test/trashKeepsAccess.test.mjs`.
 
 ## The app trashes and restores through the object (2026-11-03)

@@ -23,6 +23,8 @@
  *   a folder's later setting taken for its earlier one (`settle`) → "…one made there since that the team may open" fails.
  *   every folder gone read as private → "a teammate restores a note of a team folder" fails, all three.
  *   one record for all trashed in an instant → "a team note trashed in one instant with a held one…" fails.
+ *   what has no record followed as if its folder stood → "a note in the trash with no record of its folder is its
+ *   owner's" fails, all four.
  *   a note's own setting not looked at → "a note shared with the team in a held folder…" fails.
  */
 
@@ -312,6 +314,56 @@ for (const [what, folder, after] of [
     assert.equal(o.seen(path), "private", "and once its set is in");
   });
 }
+
+/** What was trashed before the object kept the folder it was read by, or by the control plane: no record of it. */
+const unrecorded = (o) => o.store.sql.exec("DELETE FROM ws_trash_covers");
+
+for (const [when, make, path, after] of [
+  ["its own setting gone since", () => object(), "areas/plan.md", (o) => o.push(300, { rows: [OPEN], at: Date.now() })],
+  ["its folder gone", () => withInner(), X, async (o) => {
+    await trash(o, "areas/inner");
+    await other(o);
+  }],
+  ["its folder made again since, for the team", () => withInner(), X, async (o) => {
+    await o.rename("areas/inner/y.md", "areas/y.md", 300);
+    await o.taken();
+    await o.push(Date.now(), { rows: [OPEN, HELD], at: Date.now() });
+    await o.rename("areas/y.md", X.replace("x.md", "y.md"), Date.now() + 5);
+    await o.write("ws.write.access", { path: "areas/inner", base: "team", actor: NORA }, Date.now() + 10);
+  }],
+  ["its folder the team's", () => withInner({ ...FOLDER, base: "team" }), X, async () => {}],
+]) {
+  test(`a note in the trash with no record of its folder is its owner's: ${when}`, async () => {
+    const o = await make();
+    const { to } = await trash(o, path);
+    await after(o);
+    unrecorded(o);
+    assert.equal(judgeFor(o.store.rows, { ...TEAMMATE, audience: "member" }).sees({ path: to }), false, "nor by its name in the trash");
+    await staysHeld(o, to, path);
+    assert.equal(o.seen(path, "guest"), "private");
+    await o.push(Date.now() + 1000, { rows: [OPEN] });
+    assert.equal(o.seen(path), "private", "and after a push read before it came back");
+    await o.write("ws.write.access", { path, base: "team", actor: NORA }, Date.now() + 2000);
+    assert.equal(o.seen(path), "team", "its owner may open it again");
+  });
+}
+
+test("a note in the trash with no record of its folder and a team setting of its own is still the team's", async () => {
+  const o = await object({ ...HELD, base: "team" });
+  const { to } = await trash(o, "areas/plan.md");
+  unrecorded(o);
+  assert.deepEqual(listed(o, TEAMMATE), ["areas/plan.md"]);
+  assert.equal((await restore(o, TEAMMATE, to, "areas/plan.md")).ok, true);
+  assert.equal(o.seen("areas/plan.md"), "team");
+});
+
+test("a team folder's note trashed with its folder recorded is still the team's", async () => {
+  const o = await withInner({ ...FOLDER, base: "team" });
+  const { to } = await trash(o, X);
+  assert.deepEqual(listed(o, TEAMMATE), [X]);
+  assert.equal((await restore(o, TEAMMATE, to, X)).ok, true);
+  assert.equal(o.seen(X), "team");
+});
 
 /** A later push whose rules this object does not render the same, so it keeps them as sent. */
 const sentAsIs = (o, rows, edit = elsewhere) => o.push(300, { rows, at: Date.now(), edit });
