@@ -7,7 +7,7 @@ import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
 import { actorFor } from "../src/context/identity.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { authorityAction } from "../src/projects/authorityAction.js";
-import { decisionReviews } from "../src/projects/decisionSweep.js";
+import { decisionReviews, scheduleDecisionSweep } from "../src/projects/decisionSweep.js";
 import { decisionRow } from "../src/projects/decisionPatch.js";
 import { sessionFromPayload } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";
@@ -189,6 +189,12 @@ escalate_after: 30m
   return {
     act: as(owner),
     runnerReviews: () => decisionReviews({ store: forSession(runner), session: runner, bot: "reviewer-bot" }),
+    sweep: async () => {
+      const tasks = [];
+      const store = Object.assign(Object.create(forSession(runner)), { defer: (work) => tasks.push(work) });
+      scheduleDecisionSweep({ store, session: runner, bot: "reviewer-bot" });
+      for (const work of tasks) await work();
+    },
     review: as(sessionFor("review-user", "connector", "review-grant")),
     other: as(sessionFor("other-user", "connector", "other-grant")),
     content: () => content,
@@ -413,6 +419,35 @@ test("a queued approval cannot wake after the chart changes during retry", { ski
   await assert.rejects(act({ action: "retry", id }), /stale/);
   assert.equal(calls.length, 1);
   assert.equal(writes(), 1);
+});
+
+test("a decision left behind by a new chart is refused on every sweep, and the warning says so (SB-098)", { skip: !DatabaseSync }, async (t) => {
+  const { act, sweep, calls, writes } = fixture("launch");
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id, version } = await act({ action: "open", ...gate });
+  // Approved and written to the sheet, but its owner's wake was lost, so it stays queued for the sweep.
+  await assert.rejects(act({ action: "vote", position: "lead", id, expectedVersion: version, outcome: "approve" }), /not confirmed/);
+  await act({ action: "configure", expectedVersion: 1, chart: { ...chart, rules: [] } });
+  const before = await act({ action: "chart" });
+  const warn = t.mock.method(console, "warn", () => {});
+  const later = Date.now() + 120000;
+  t.mock.method(Date, "now", () => later);
+  await sweep();
+  await sweep();
+  const warned = warn.mock.calls.map(({ arguments: [line] }) => JSON.parse(line));
+  assert.equal(warned.length, 2);
+  for (const { openedAt, ...line } of warned) {
+    assert.ok(Number.isFinite(openedAt));
+    assert.deepEqual(line, {
+      event: "authority_runner_failed", operation: "retry_decision", reason: "unavailable_or_stale",
+      decision: id.slice(0, 14), state: "approved", delivery: "queued", chart: "changed",
+    });
+  }
+  assert.doesNotMatch(JSON.stringify(warned), /orbit|launch|Review|Ops/);
+  // Reporting changes nothing: no wake, no write, the same chart.
+  assert.equal(calls.length, 1);
+  assert.equal(writes(), 1);
+  assert.equal((await act({ action: "chart" })).version, before.version);
 });
 
 test("a note edit during voting invalidates the vote before it is recorded", { skip: !DatabaseSync }, async () => {
