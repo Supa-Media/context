@@ -16,7 +16,8 @@
   addEventListener("error", (e) => m.errors.push(String(e.message || (e.target && (e.target.src || e.target.href)))), true);
   addEventListener("unhandledrejection", (e) => m.errors.push("rejection: " + String(e.reason && e.reason.message)));
   // When each script had finished running, from the start of the page.
-  addEventListener("load", (e) => {
+  // On the document: a script's load event never reaches the window.
+  document.addEventListener("load", (e) => {
     if (e.target && e.target.tagName === "SCRIPT") m.scripts.push([e.target.src.split("/").pop().split("-")[0], Math.round(performance.now())]);
   }, true);
   const tick = () => {
