@@ -22,6 +22,10 @@ use crate::window;
 /// is not written afterwards.
 static FORGOTTEN: Mutex<u64> = Mutex::new(0);
 
+/// Off in every build people get, until its rules have been tried by somebody
+/// who did not write them. `--features last-look` turns it on.
+const ON: bool = cfg!(all(target_os = "macos", feature = "last-look"));
+
 const FILE: &str = "last-look";
 /// How long quitting waits for the picture.
 const PATIENCE: Duration = Duration::from_millis(500);
@@ -54,14 +58,19 @@ pub struct Picture {
     pub jpeg: Vec<u8>,
 }
 
+/// With the notes' own copy, in the folder only this account can open.
+fn folder(data_dir: &Path) -> PathBuf {
+    data_dir.join("offline")
+}
+
 fn file(data_dir: &Path) -> PathBuf {
-    data_dir.join(FILE)
+    folder(data_dir).join(FILE)
 }
 
 /// One file, so the picture and its size are never from two launches.
 fn write(data_dir: &Path, picture: &Picture) -> io::Result<()> {
     let head = json!({ "width": picture.width, "height": picture.height, "dark": picture.dark });
-    let half = data_dir.join(format!("{FILE}.part"));
+    let half = folder(data_dir).join(format!("{FILE}.part"));
     let _ = fs::remove_file(&half);
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -112,7 +121,12 @@ fn allowed(before: &str, after: &str) -> bool {
 
 /// The picture this launch starts on, if there is one to show.
 pub fn last(shell: &Shell) -> Option<Picture> {
-    if !cfg!(target_os = "macos") || shell.flags.link.is_some() {
+    if !ON {
+        // One from a build that had it on is not left behind.
+        forget(&shell.data_dir);
+        return None;
+    }
+    if shell.flags.link.is_some() {
         return None;
     }
     read(&shell.data_dir)
@@ -158,7 +172,7 @@ async fn ask(window: &WebviewWindow, question: &str) -> String {
 
 /// Keeps what the window shows now, or deletes what was kept if it may not be.
 pub async fn keep(shell: Arc<Shell>) {
-    if !cfg!(target_os = "macos") {
+    if !ON {
         return;
     }
     let Some(window) = window::get(&shell) else {
@@ -217,7 +231,7 @@ mod tests {
     fn folder(name: &str) -> PathBuf {
         let folder =
             std::env::temp_dir().join(format!("context-look-{name}-{}", std::process::id()));
-        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(super::folder(&folder)).unwrap();
         folder
     }
 
@@ -244,7 +258,7 @@ mod tests {
         }
         forget(&folder);
         assert_eq!(read(&folder), None);
-        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(super::folder(&folder)).unwrap().count(), 0);
         fs::remove_dir_all(folder).unwrap();
     }
 

@@ -90,6 +90,9 @@ picture of what it last showed (`picture.rs`), and does not take clicks. The
 picture goes when the page says it has drawn, and after four seconds whatever it
 says.
 
+It is off in the builds people get, behind the `last-look` feature, until the
+rules below have been tried by somebody who did not write them.
+
 A picture is a copy of somebody's notes outside the store they live in, so:
 
 - **The page has to say yes, and says no by default.** `lastLook.ts` allows a
@@ -102,12 +105,20 @@ A picture is a copy of somebody's notes outside the store they live in, so:
   nobody being signed in, however that came about: the root layout says so for a
   sign-out, a switch of account and a session ended elsewhere alike. One that is
   being taken at that moment is not written. Nobody is shown the last person's.
-- One picture, in a file only this Mac account can read, like the offline notes.
+- One picture, in the offline notes' own folder, which only this Mac account can
+  open.
   Unlike them it is left out of backups, because a backup would keep it after it
   was deleted here. If it cannot be left out it is not kept. No log names it.
 
 It is shown only at the same size and in the same light or dark setting. The
 window opens at the picture's size if that fits the screen.
+
+The app cannot ask the server who is signed in before the window opens, and
+neither can the console when it draws notes from this disk. Both go by the same
+fact: the page has not said that nobody is signed in.
+
+The time to the picture is not the time to the console. They are reported apart,
+and only the second is compared with the Electron app.
 
 ### Measuring it
 

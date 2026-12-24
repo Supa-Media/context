@@ -73,7 +73,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("context-stores-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let offline = open(&folder).unwrap();
-        let picture = folder.join("last-look");
+        let picture = folder.join("offline/last-look");
         for (call, left) in [
             (json!({ "call": "roots" }), true),
             (
