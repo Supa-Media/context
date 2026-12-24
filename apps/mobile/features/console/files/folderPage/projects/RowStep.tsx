@@ -65,9 +65,14 @@ export function RowStep({ source, project, kind, status = "" }: { source: Folder
   );
 }
 
+/** How much faster than the name (1) the step's words give up their room. */
+const STEP_YIELDS = 1000;
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // The words take what the name leaves; the name is never cut for them (Mock Verifier, #529).
-    quiet: { color: colors.chromeMuted, flexShrink: 1, minWidth: 0 },
-    marked: { alignSelf: "center", flexShrink: 1, minWidth: 0 },
+    // The words take what the name leaves, and no more; the name is never cut for them (Mock Verifier, #529). The name
+    // can shrink too, for the status word between them, so these give way far faster. They once kept their full width
+    // and ran under the health words (Seyi, 2026-12-23).
+    quiet: { color: colors.chromeMuted, flexShrink: STEP_YIELDS, minWidth: 0 },
+    marked: { alignSelf: "center", flexShrink: STEP_YIELDS, minWidth: 0 },
   });

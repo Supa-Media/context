@@ -156,6 +156,37 @@ for (const width of [1440, 1100]) {
   });
 }
 
+/** A-H27: a long name took the whole cell and its status word was drawn 0 wide. */
+for (const lifecycle of ["", "&lifecycle=1"]) {
+  test(`a status word is whole and clear of the health words beside a long name${lifecycle === "" ? "" : " and a long step"}`, async ({ page }) => {
+    await openRedesign(page, lifecycle);
+    if (lifecycle !== "") {
+      // The page's own row and styles, with a long name and a long step in it.
+      const row = page.getByTestId("projects-row").filter({ has: page.getByTestId("projects-row-step") }).first();
+      await row.getByTestId("projects-row-step").evaluate((node) => {
+        node.textContent = "W2 own-workspace search boost (flag off, staff first), then live";
+        node.parentElement!.firstElementChild!.textContent = "Renew the supplier contracts for every site and every seasonal menu before the autumn review";
+      });
+    }
+    let words = 0;
+    for (const row of await page.getByTestId("projects-row").all()) {
+      const health = (await row.getByTestId("projects-trail").boundingBox())!;
+      for (const status of await row.getByTestId("projects-status").all()) {
+        words += 1;
+        expect(await status.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        const box = (await status.boundingBox())!;
+        expect(box.width).toBeGreaterThan(20);
+        expect(box.x + box.width).toBeLessThan(health.x);
+      }
+      for (const step of await row.getByTestId("projects-row-step").all()) {
+        const box = (await step.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(health.x);
+      }
+    }
+    expect(words).toBeGreaterThan(5);
+  });
+}
+
 test("Lanes draws one column per owner, bots by name, nobody's last", async ({ page }) => {
   await page.goto(`${REDESIGN}&view=lanes`);
   const columns = page.getByTestId("folder-board-column");
