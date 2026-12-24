@@ -37,8 +37,12 @@ const claude = {
   },
 };
 
-/** Codex's own tools, by the feature each is behind. `apply_patch` has none: the read-only sandbox refuses it. */
-const CODEX_OFF = ["shell_tool", "unified_exec", "code_mode_host", "view_image", "image_generation", "browser_use", "computer_use",
+/**
+ * Codex's own tools, by the feature each is behind. `apply_patch` has none: the read-only sandbox refuses it.
+ * `code_mode_host` is not here: these models call every tool, Context and the threads too, from a script it runs, and
+ * without it they have none at all.
+ */
+const CODEX_OFF = ["shell_tool", "unified_exec", "view_image", "image_generation", "browser_use", "computer_use",
   "in_app_browser", "goals", "sleep_tool", "hooks", "shell_snapshot", "tool_suggest", "skill_mcp_dependency_install", "apps", "plugins", "enable_request_compression"];
 
 /** The coordinator's `config.toml`. JSON strings and arrays of them are TOML ones too. */

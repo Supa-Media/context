@@ -29,6 +29,11 @@ person wrote while a bot's helpers were still working, but its main session had 
   the person gets no answer. A bot on its backup harness while its own rests is a coordinator there too. Antigravity bots
   run as before whatever the card says.
 
+**Codex's code mode stays on.** The GPT-6 models call every tool from a script that Codex runs in its code mode, so
+turning that off with the shell took away Context and the threads as well. The first real Codex coordinator run
+(2026-12-24, 12:22 AM ET) said it could not reach its tools, did nothing and still ended clean. Code mode gives no shell:
+its scripts can call only the tools the run has. `test/coordinator.test.mjs` fails if it is turned off again.
+
 **A box is known by the image it started from.** On 2026-12-23 two bots' first coordinator runs ended at once: their
 runs had spanned the deploy, so their old boxes were kept under the new image's name and came back without the loop's
 files. The image is now noted when a box starts (`boxImage`), and a box is not kept or reused once a deploy has changed
