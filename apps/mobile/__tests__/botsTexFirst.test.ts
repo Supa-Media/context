@@ -10,7 +10,9 @@
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
+import { FrameContext, useFrame } from "../features/app/appFrame/context";
+import { chooseAsideTab, forgetAsideChoice } from "../features/console/aside/asideChoice";
 import { botPlaceWords } from "../features/console/files/folderPage/areas/botPlace";
 import { BotsPage, type BotsPageProps } from "../features/console/files/folderPage/areas/BotsPage";
 import { forgetWentToTex } from "../features/console/files/folderPage/areas/TexFirst";
@@ -27,6 +29,7 @@ jest.mock("../features/console/aside/openPanelApp", () => {
 beforeEach(() => {
   mockOpened.length = 0;
   forgetWentToTex();
+  forgetAsideChoice();
 });
 
 const card = (slug: string, name: string, whose: string, props: Record<string, string>): ListNote => ({
@@ -40,7 +43,13 @@ const NOTES: ListNote[] = [
   card("socials", "Socials", "@lin", { reach: "mail" }),
 ];
 
-async function list(options: Partial<BotsPageProps> = {}) {
+/** The console on a computer, with its right panel open or shut. */
+function OnComputer({ open, children }: { open: boolean; children?: ReactNode }) {
+  const frame = useFrame();
+  return createElement(FrameContext.Provider, { value: { ...frame, density: "wide", state: { ...frame.state, asideOpen: open, asideFolded: false } } }, children);
+}
+
+async function list(options: Partial<BotsPageProps> = {}, panel?: "open" | "shut") {
   const props: BotsPageProps = {
     root: "areas",
     notes: NOTES,
@@ -56,7 +65,8 @@ async function list(options: Partial<BotsPageProps> = {}) {
     complete: true,
     ...options,
   };
-  return render(createElement(BotsPage, props));
+  const page = createElement(BotsPage, props);
+  return render(panel === undefined ? page : createElement(OnComputer, { open: panel === "open" }, page));
 }
 
 const words = (container: HTMLElement) => strip(container.textContent);
@@ -118,6 +128,14 @@ describe("the bots list", () => {
     expect(mockOpened).toEqual([]);
     await press(one("bots-tex", container));
     expect(mockOpened).toEqual(["tex"]);
+  });
+
+  test("Tex's row is the open one only while the right panel shows Tex", async () => {
+    const current = (container: HTMLElement) => one("bots-tex", container).getAttribute("aria-current");
+    expect(current(await list({ onTex: { tex: true } }, "open"))).toBeNull();
+    chooseAsideTab("tex");
+    expect(current(await list({ onTex: { tex: true } }, "open"))).toBe("true");
+    expect(current(await list({ onTex: { tex: true } }, "shut"))).toBeNull();
   });
 
   test("what needs its person still comes before where a bot runs", async () => {
