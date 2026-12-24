@@ -66,8 +66,25 @@ record, because an attempt that missed a line would do that line twice.
 
 Its owner is `bot:<workspaceId>:<botId>` (`texStoreWire.cjs`, `texKeys.cjs`), in the `BOT_STORE` binding. Not the shared
 workspace's object, which ran out of memory on 2026-12-24, and not a Tex store. The id is one that stays when the bot is
-renamed: keyed by name, the next bot to take a freed name would open the last one's history. Until `BOT_STORE` is bound a bot has no store, and
-a key naming a bot is refused by every workspace's store and by the store's outside door, rather than looked for in a bucket.
+renamed, the note id of its card: keyed by name, the next bot to take a freed name would open the last one's history.
+
+`BotStore` (`apps/mcp/src/botStore.js`) answers the calls of a Tex store over the same tables, with no alarms, page or
+move. What holds it, each with a test in `apps/mcp/test/botStore.test.mjs` or `oneKindOfBot.test.mjs`:
+
+- **No key opens a bot's store, in its own workspace either.** Tools take a path from any member, and `archive_note` or
+  `read_file` given a bot's key would ask the bot's object. The one way in is `store.botLedger(botId)`, for this
+  workspace's own bots and never from a group chat's own turn. The outside door the control plane uses is refused too, so
+  no note's row may be pointed at a bot's store. The test asks every ordinary door, as a colleague and as the owner, and
+  each answers as it does for a bot that has no store.
+- **A run reaches its own bot's chats and nothing else** (`tools/botLedger.js`). The bot is read from the run's grant,
+  never from the call, and the workspace's object confirms the grant's person is the bot's own (`workspaceStore/botStores.js`).
+  A bot's grant never opens its person's chat with Tex, flag on or off; `bots.on-tex` off means no store.
+- **It leaves with Download as folders,** as `.context/bots/<name>-<id>/texts.json`, through the gateway's
+  `/files/bot-stores` and no Convex function. The workspace's owner gets every bot's, one whose card is gone included;
+  anyone else gets their own bots' only. A bot's chats hold what it read as its person, so seeing its card is not enough.
+- **Deleting for good empties it.** A card in the trash keeps its bot's chats, so a restore finds the bot whole. The erase
+  that empties the trash marks the bot, and the workspace object's alarm empties the store, trying again until it has.
+  Deleting the workspace empties every bot's store, and is asked again until each one is.
 
 ## The work list
 

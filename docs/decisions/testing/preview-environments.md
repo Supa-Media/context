@@ -331,9 +331,9 @@ and the host is deliberately built with no access to workspace storage. Their co
 merges this checkout could see, 15 touched WorkspaceStore's import graph, 14 DataSync's, 15 SearchBench's and 1
 TexStore's (18 touched at least one), and each such pull request would fall back to dedicated namespaces anyway.
 
-**What was built instead.** The preview's own Worker exports one class, `PreviewAllObjects`, that holds all ten kinds
+**What was built instead.** The preview's own Worker exports one class, `PreviewAllObjects`, that holds all eleven kinds (`BotStore` joined on 2026-12-24)
 (`packages/sandbox/src/pool/objects.mjs`, the mechanism Tex's preview Worker uses for its own classes). An object's
-name carries its kind, and the object runs that kind's class unchanged. Ten namespaces become one per preview, and
+name carries its kind, and the object runs that kind's class unchanged. Eleven namespaces become one per preview, and
 nothing crosses a preview: the namespace, its environment, its alarms and its code are that Worker's. The branch's
 own object code runs inside it, so no classifier is involved, and teardown is unchanged: deleting the Worker deletes
 the namespace.
