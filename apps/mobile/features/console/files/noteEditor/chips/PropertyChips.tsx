@@ -264,7 +264,8 @@ export function PropertyChips({
           items={open.items}
           {...(open.anchor === undefined ? {} : { anchor: open.anchor })}
           title={open.title}
-          onDismiss={() => setOpen(null)}
+          // The menu dismisses itself after every choice: close only a menu, never the box that choice just opened.
+          onDismiss={() => setOpen((now) => (now?.kind === "menu" ? null : now))}
           onSelect={(id) => select(id, open.anchor)}
         />
       ) : null}

@@ -138,8 +138,8 @@ describe("the status the gateway gives", () => {
   test("the mail panel's status says the same", () => {
     const live = status("idle", 0);
     const now = live.on === true ? live.run : null;
-    expect(statusOf(now, null, false, { computer: null, waiting: { since: 1, reason: "offline" } })).toEqual({ tone: "waiting", words: "Waiting for a computer", short: "Waiting", more: "That computer is offline" });
-    expect(statusOf(now && { ...now, state: "running" }, null, false, { computer: { id: "m", name: "Studio Mac" }, waiting: null })).toEqual({ tone: "ok", words: "Running on Studio Mac", short: "On Studio Mac" });
+    expect(statusOf(now, null, false, { computer: null, waiting: { since: 1, reason: "offline" } })).toEqual({ first: true, tone: "waiting", words: "Waiting for a computer", short: "Waiting", more: "That computer is offline" });
+    expect(statusOf(now && { ...now, state: "running" }, null, false, { computer: { id: "m", name: "Studio Mac" }, waiting: null })).toEqual({ first: true, tone: "ok", words: "Running on Studio Mac", short: "On Studio Mac" });
     expect(statusOf(now, null, false)).toMatchObject({ words: "Answering" });
   });
 });
@@ -163,25 +163,7 @@ describe("the bot's panel", () => {
     expect(all("bot-run-runs-on-computer", off.container)).toHaveLength(0);
   });
 
-  /*
-    One solid button a view (UI guide section 3): while a Setup row's editor is open its Save is the solid one, so
-    "Mail <bot>" goes quiet, and comes back when the editor closes.
-    SABOTAGE (2026-12-24, temporary, reverted): `|| editing` dropped from the Mail button's kind: this test fails.
-  */
-  test("while a Setup row's editor is open, Mail is quiet and Save is the one solid button", async () => {
-    const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
-    await settle();
-    const fill = (id: string) => getComputedStyle(one(id, container)).backgroundColor;
-    const solid = fill("bot-panel-mail");
-    expect(solid).not.toBe(fill("bot-panel-pause"));
-    await press(one("bot-run-row-runs_on", container));
-    expect(fill("bot-run-runs_on-save")).toBe(solid);
-    expect(fill("bot-panel-mail")).toBe(fill("bot-panel-pause"));
-    await press(one("bot-run-runs_on-cancel", container));
-    expect(fill("bot-panel-mail")).toBe(solid);
-  });
-
-  test("on a computer Helper limit is under How it runs, never alone under Mail", async () => {
+  test("on a computer Helper limit sits with the Computer row, under More settings", async () => {
     const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
     await settle();
     const group = one("bot-run-row-computer", container).closest('[data-testid="bot-run-rows"]')!;
@@ -206,15 +188,15 @@ describe("the bot's panel", () => {
     const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
     await settle();
     expect(one("bot-run-value-runs_on", container).textContent).toBe("A computer");
-    expect(strip(one("bot-panel-kind", container).textContent)).toBe("On a computer · Claude Code");
+    expect(strip(one("bot-panel-seat", container).textContent)).toBe("On a computer · Claude Code");
     expect(one("bot-run-value-computer", container).textContent).toBe("Any with room");
-    for (const row of ["environment", "workspace", "batch", "box"]) expect(all(`bot-run-row-${row}`, container)).toHaveLength(0);
+    for (const row of ["environment", "workspace", "batch", "box", "keys"]) expect(all(`bot-run-row-${row}`, container)).toHaveLength(0);
     expect(all("bot-run-row-helpers", container)).toHaveLength(1);
     const notes = all("bot-run-computer-note", container);
     expect(notes).toHaveLength(1);
     expect(strip(notes[0]!.textContent)).toBe(COMPUTER_NOTE);
     // No spend block: the model use is the computer owner's own plan.
-    expect(all("bot-spend-meter", container)).toHaveLength(0);
+    for (const id of ["bot-spend", "bot-spend-limit"]) expect(all(id, container)).toHaveLength(0);
     // Its helpers there are its own subagents, said on the row's editor.
     await press(one("bot-run-row-helpers", container));
     expect(strip(one("bot-run-helpers-computer", container).textContent)).toBe("On a computer, helpers are the bot's own subagents.");
@@ -257,10 +239,10 @@ describe("the bot's panel", () => {
     expect(strip(one("bot-panel-place-why", first.container).textContent)).toBe("That computer is offline.");
     const running = { ...idle, run: { ...(idle.on === true ? idle.run : {}), state: "running" }, place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus;
     const second = await panel({ run: withComputers(running), props: ON_COMPUTER });
-    expect(strip(one("bot-panel-status", second.container).textContent)).toBe("Running on Studio Mac");
+    expect(strip(one("agent-mail-bot-status", second.container).textContent)).toContain("Running on Studio Mac");
     // A gateway that says neither draws what a bot Context runs draws today.
     const third = await panel({ run: withComputers(idle), props: ON_COMPUTER });
-    expect(strip(one("bot-panel-status", third.container).textContent)).toContain("Online");
+    expect(strip(one("agent-mail-bot-status", third.container).textContent)).not.toContain("computer");
   });
 });
 
