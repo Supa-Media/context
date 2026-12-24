@@ -22,7 +22,7 @@ let mockObject: { served: boolean; rows: unknown } = { served: false, rows: unde
 let mockObjectIds: unknown[] = [];
 
 const mockClient = {
-  query: (reference: never) => {
+  action: (reference: never) => {
     mockOneShots += 1;
     const answer = mockOneShotAnswers.get(getName(reference));
     return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
@@ -77,6 +77,7 @@ import { withObjectTitles, type SharedItem } from "../features/console/shared/sh
 const { FLAGS, flagProblems, todayOf } = require("../../../packages/shared/src/flags.cjs") as typeof import("../../../packages/shared/src/flags.cjs");
 
 const LIST = "functions/shares:listSharedWithMe";
+const LIST_NOW = "functions/shares:listSharedWithMeNow";
 const TITLES = "functions/sharedTitles:now";
 const WORKSPACES = "functions/workspaces:listMyWorkspaces";
 const ME = { workspaceId: "ws_me", kind: "personal", role: "owner" };
@@ -212,7 +213,7 @@ describe("Shared with me from the person's object (flag)", () => {
     mockAnswers.set(WORKSPACES, [ME]);
     mockAnswers.set(TITLES, []);
     mockAnswers.set(LIST, [share("live.md", "Live")]);
-    mockOneShotAnswers.set(LIST, [share("shot.md", "Shot")]);
+    mockOneShotAnswers.set(LIST_NOW, [share("shot.md", "Shot")]);
     mockObject = { served: true, rows };
   }
 
@@ -272,7 +273,7 @@ describe("Shared with me from the person's object (flag)", () => {
 
   test("flag on, served, and the one-shot rejects: falls back to the live rows", async () => {
     arrange();
-    mockOneShotAnswers.set(LIST, new Error("down"));
+    mockOneShotAnswers.set(LIST_NOW, new Error("down"));
     const rerender = mount();
     await settle();
     rerender();

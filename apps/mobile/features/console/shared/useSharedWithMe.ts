@@ -4,8 +4,9 @@
  *
  * The rows come from the live `shares.listSharedWithMe` query, or, behind the `shares.shared-with-me-in-objects` flag,
  * from the person's own object. When the flag is on and that object serves the `shared_to_me` topic, the object's rows
- * are the change signal: each change asks `listSharedWithMe` once, without a live subscription, so the list keeps the
- * same handler, ordering and privacy filter. The live query stays on until that first answer arrives, and comes back
+ * are the change signal: each change asks `listSharedWithMeNow` once, without a live subscription, so the list keeps the
+ * same handler, ordering and privacy filter, and a grant whose workspace object judges grants is asked of that object
+ * (SUPA-93 step 2). The live query stays on until that first answer arrives, and comes back
  * whenever the flag is off, the object stops serving, there is no personal workspace, or the one-shot ask fails.
  *
  * A query cannot ask an object, so the titles of notes that live in one come from `sharedTitles.now`, asked when the
@@ -68,13 +69,14 @@ function useListed(): Listed {
   useEffect(() => {
     if (signal === null) return;
     let current = true;
-    const query = (client.current as { query?: unknown } | undefined)?.query;
-    if (typeof query !== "function") {
+    const action = (client.current as { action?: unknown } | undefined)?.action;
+    if (typeof action !== "function") {
       setFailed(true);
       return;
     }
-    (client.current as { query: (reference: unknown, args: object) => Promise<unknown> })
-      .query(api.functions.shares.listSharedWithMe, {})
+    // The action answers what the live query does, with each grant whose object judges it asked of that object.
+    (client.current as { action: (reference: unknown, args: object) => Promise<unknown> })
+      .action(api.functions.shares.listSharedWithMeNow, {})
       .then((items) => {
         if (current) setFetched(items as SharedItem[]);
       })
