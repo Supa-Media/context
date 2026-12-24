@@ -7,10 +7,9 @@ import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { botStateOf, useBotStates } from "../data/botState";
+import { botStateOf, troubleWords, useBotStates } from "../data/botState";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
-import { troubleWords, useBotStates } from "../data/botState";
 import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
 import { Key } from "./Bits";
@@ -92,7 +91,6 @@ export function ThreadPane({
   const bots = parties.filter((each) => each.kind === "bot").map((party) => ({ party, now: botStateOf(party, clock()) ?? {} }));
   const who = namesOf(parties, held?.thread?.title ?? null);
   const closed = thread?.state === "closed";
-  useBotStates();
   const trouble = troubleWords(parties);
   const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${who}` : `Reply to ${who}`;
   /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
