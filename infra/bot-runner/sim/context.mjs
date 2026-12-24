@@ -43,11 +43,38 @@ export class Context {
       inbox: { unread: (since) => [...this.threads.values()].filter((thread) => thread.open && !thread.readAt && thread.at >= since).map((thread) => ({ bot: thread.to, at: thread.at, note: thread.note, from: thread.from, thread: thread.id })) },
       tell: told, reads: () => true,
     });
+    this.workWake = this.#workWake(told);
     const minute = () => {
-      if (world.contextUp()) this.wake.run(world.clock.now);
+      const { now } = world.clock;
+      if (world.contextUp()) {
+        this.wake.run(now);
+        if (this.workWake && (this.workWake.wake(now) ?? Infinity) <= now) void this.workWake.run(now).catch((error) => world.broken(error));
+      }
       world.clock.after(60_000, minute);
     };
     minute();
+  }
+
+  /** The 15-minute look at idle bots (`workWake.js`), or null for a checkout from before it. */
+  #workWake(tell) {
+    const { workWake, workList } = this.gateway;
+    if (!workWake) return null;
+    return workWake.workWake(this.sql, {
+      cardOf: (bot) => this.#card(bot),
+      statusOf: async (bot) => (await this.world.runnerDoor("https://runner.invalid/status", { method: "POST", body: JSON.stringify({ workspaceId: WORKSPACE, bot }) })).json(),
+      workOf: async (bot, _card, at) => {
+        const tasks = await workList.workTasks(bot, { items: this.#items(bot) });
+        const moves = tasks.filter((task) => workWake.movable(task, at));
+        const open = [...moves, ...tasks.filter((task) => !moves.includes(task) && workWake.stuck(task, at))];
+        return { work: open.map((task) => [task.id, task.version]), moves: moves.length };
+      },
+      recent: () => this.world.hosts.map((host) => host.bot.mail),
+      tell, now: () => this.world.clock.now,
+    });
+  }
+
+  #card(bot) {
+    return this.cards().find((card) => this.gateway.botFolders.cardMailName(card) === bot) ?? null;
   }
 
   find(id) {
@@ -80,13 +107,13 @@ export class Context {
     const flags = bound === null ? {} : bound === "wake" ? { urgent: true, human: true } : { hold: bound };
     // Every line sent here owes an answer, so a bot's is one its reader is awaited on (`botMail.js` `awaited`).
     const message = { bot: thread.to, area: null, note: thread.note, from: thread.from, thread: thread.id, version: new Date(thread.at).toISOString(), ...flags, ...(person ? {} : { awaited: true }) };
-    this.#tell(message);
+    void this.#tell(message);
     if (world.takeFault("duplicate", world.host(thread.to))) world.clock.after(20_000, () => this.#tell(message));
   }
 
   #tell(message) {
     const { hookClearance, deliver } = this.gateway;
-    void deliver.viaRunner(this.mailEnv, WORKSPACE, hookClearance.forRunner(message), (mail) => this.cards().find((card) => this.gateway.botFolders.cardMailName(card) === mail) ?? null, SLUG);
+    return deliver.viaRunner(this.mailEnv, WORKSPACE, hookClearance.forRunner(message), (mail) => this.#card(mail), SLUG);
   }
 
   read(id) {
