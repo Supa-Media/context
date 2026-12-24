@@ -53,6 +53,30 @@ for (const [what, from, to, note] of [
   }
 }
 
+test("a batch of moves between the calls of a push is left to the control plane, all of it", async () => {
+  const o = await between();
+  const { scope, groups, userId } = rename();
+  const moves = [["areas/plan.md", "areas/offer.md"], ["areas/inner", "areas/later"]].map(([from, to]) => ({ from, to }));
+  assert.deepEqual(await ask(o, "ws.write.moveMany", { moves, scope, groups, userId }), { ok: false, code: "DEFER", index: 0 });
+  for (const { from, to } of moves) {
+    assert.notEqual(o.store.rows.byPath(from), null, from);
+    assert.equal(o.store.rows.byPath(to), null, to);
+    assert.equal(o.seen(from), "private", from);
+  }
+});
+
+test("a rename back between the calls of a push is left to the control plane", async () => {
+  const o = await object();
+  await o.rename("areas/plan.md", "areas/offer.md", 200);
+  const there = [OPEN, { ...HELD, path: "areas/offer.md" }];
+  await o.push(300, { rows: there, at: Date.now() + 5000, alone: true });
+  assert.deepEqual(await ask(o, "ws.write.move", rename("areas/offer.md", "areas/plan.md")), { ok: false, code: "DEFER" });
+  assert.equal(o.seen("areas/offer.md"), "private");
+  await o.push(300, { rows: there, at: Date.now() + 5000 });
+  assert.equal((await ask(o, "ws.write.move", rename("areas/offer.md", "areas/plan.md"))).ok, true);
+  assert.equal(o.seen("areas/plan.md"), "private");
+});
+
 test("a change to one note between the calls of a push leaves what those rules say of the others", async () => {
   const o = await object({ ...HELD, base: "team" });
   o.store.rows.put(ROWS);
