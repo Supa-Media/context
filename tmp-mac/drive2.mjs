@@ -19,7 +19,7 @@ const shot=n=>{try{X("screencapture",["-x",`${OUT}/${n}.png`],{timeout:15000})}c
 
 const field=t=>js(`return document.querySelector('[data-testid=${t}]')?.value ?? null`);
 const rows=()=>js("return document.querySelectorAll('[data-testid^=tex-row-]').length");
-const spy=()=>js("window.__k=[];if(!window.__spy){window.__spy=1;for(const t of ['keydown','compositionstart','compositionend'])addEventListener(t,e=>__k.push(t==='keydown'?[e.key,e.keyCode,e.isComposing]:[t,e.data]),true);for(const t of ['dragenter','drop'])addEventListener(t,e=>__k.push([t,[...e.dataTransfer.types].join(),[...e.dataTransfer.files].map(f=>f.name).join()]),true)}");
+const spy=()=>js("window.__k=[];if(!window.__spy){window.__spy=1;for(const t of ['keydown','compositionstart','compositionend'])addEventListener(t,e=>__k.push(t==='keydown'?[e.key,e.keyCode,e.isComposing]:[t,e.data]),true);for(const t of ['dragenter','drop'])addEventListener(t,e=>__k.push([t,[...e.dataTransfer.types].join(),[...e.dataTransfer.files].map(f=>f.name).join()]),true);addEventListener('dragover',e=>setTimeout(()=>{window.__over=[e.defaultPrevented,e.target.className?.toString().slice(0,30)]}),true)}");
 const codes={n:45,i:34,h:4,o:31,g:5,z:6,w:13,e:14,space:49,ret:36};const press=async w=>{for(const k of w){await H(`key ${codes[k]} 0`);await S(110)}};
 const run=(...a)=>{const r=spawnSync(a[0],a.slice(1),{timeout:30000});return (r.stdout+""+r.stderr).trim().slice(0,1500)};
 const ime=process.cwd()+"/tmp-mac/ime";const FILE=OUT+"/pick-me.png";
@@ -31,21 +31,23 @@ try{
  await go("/e2e-fixture?screen=tex-chat","document.querySelector('[data-testid=tex-input]')");await cal();await spy();shot("a-chat");
  console.log("IMEs\n"+run(ime,"list"));
  for(const [name,ids,keys] of [["japanese",["com.apple.inputmethod.Kotoeri.RomajiTyping","com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"],"nihongo"],["chinese",["com.apple.inputmethod.SCIM","com.apple.inputmethod.SCIM.ITABC"],"zhongwen"]]){
-  await T(name,async()=>{console.log(run(ime,"select",...ids));await S(3000);await js("__k.length=0");const before=await rows();await click(await box("[data-testid=tex-input]"));await press([...keys]);await S(900);const mid=await field("tex-input");shot("b-"+name);await press(["space"]);await S(900);const conv=await field("tex-input");shot("c-"+name);
-   if(name==="japanese"){await press(["ret"]);await S(700)}
-   const picked=await field("tex-input"),after=await rows();await press(["ret"]);await S(900);
-   return {mid,conv,picked,sentByPick:after-before,sentByNext:await rows()-after,left:await field("tex-input"),keys:await js("return __k.slice(-14)")}});
+  await T(name,async()=>{const sent=async()=>[await rows(),await field("tex-input"),(await js("return __k.splice(0)")).map(k=>k.join("/"))];
+   let woke=false,tries=0;while(!woke&&tries++<5){console.log(run(ime,"select",...ids));await S(3000);await js("__k.length=0");await click(await box("[data-testid=tex-input]"));await press([keys[0]]);await S(700);woke=(await js("return __k.some(k=>k[1]===229)"));if(!woke){await H("key 51 0");await S(200);console.log(run(ime,"select","com.apple.keylayout.US"))}}
+   const at={tries,woke,start:await rows()};await press([...keys.slice(1)]);await S(900);at.typed=await sent();shot("b-"+name);await press(["space"]);await S(900);at.space=await sent();shot("c-"+name);
+   for(const n of ["enter1","enter2","enter3"]){await press(["ret"]);await S(900);at[n]=await sent();shot("c-"+name+"-"+n)}
+   return at});
  }
  console.log(run(ime,"select","com.apple.keylayout.US"));await S(800);
  await T("picker",async()=>{await js("window.__gc=setInterval(()=>{window.__junk=Array.from({length:200},()=>new ArrayBuffer(1<<20))},150)");await click(await box("[data-testid=tex-picture]"));await S(2500);shot("d-open");await key("g",CMD|131072);await S(1200);await H("type "+FILE);await S(900);await press(["ret"]);await S(9000);shot("e-typed");await press(["ret"]);await S(2500);await js("clearInterval(window.__gc);window.__junk=null");shot("f-picked");return js("return [...document.querySelectorAll('[data-testid=tex-thumbs] img,[data-testid^=tex-picked-file]')].length")});
  await key("esc");await S(400);
- await go("/e2e-fixture?screen=agent-mail","document.querySelector('[data-testid]')");await cal();await spy();shot("g-mail");
+ await go("/e2e-fixture?screen=agent-mail&at=files","document.querySelector('[data-testid=agent-mail-topics]')");await cal();await click({x:95,y:190});await S(1500);await spy();shot("g-mail");
  const p=await source();
  await T("mail areas",()=>js("return [...document.querySelectorAll('textarea,input,[contenteditable=true],[data-mail-drop]')].map(e=>[e.tagName,e.dataset.testid||'',Object.keys(e.dataset).join()])"));
- await T("drop on mail",async()=>{const t=await js("const e=document.querySelector('[data-mail-drop]')||document.querySelector('textarea');if(!e)return null;const b=e.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}");if(!t)return "nowhere to drop";await dropAt(t);shot("h-dropped");return js("return [__k,location.pathname+location.search,document.body.innerText.includes('pick-me')]")});
+ await T("drop on mail",async()=>{const t=await js("const e=document.querySelector('[data-testid=agent-mail-thread]');if(!e)return null;const b=e.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}");if(!t)return "nowhere to drop";await dropAt(t);shot("h-dropped");return js("return [__k,window.__over||null,location.pathname+location.search,document.body.innerText.includes('pick-me')]")});
  await go("/e2e-fixture?screen=note-page","document.querySelector('.cm-content')");await cal();await spy();
- await T("drop on a note",async()=>{await dropAt(await box(".cm-content .cm-line",4));shot("i-note");return js("return [__k,location.pathname+location.search,document.querySelector('.cm-content').innerText.length]")});
- await T("drop where nothing takes it",async()=>{await js("__k.length=0");await dropAt({x:120,y:330});await S(1500);shot("j-nowhere");return js("return [__k,location.href]")});
+ await T("drop on a note",async()=>{await dropAt(await box(".cm-content .cm-line",4));shot("i-note");return js("return [__k,window.__over||null,location.pathname+location.search,document.querySelector('.cm-content').innerText.length]")});
+ await T("drop where nothing takes it",async()=>{await js("__k.length=0");await dropAt({x:120,y:330});await S(1500);shot("j-nowhere");return js("return [__k,window.__over||null,location.href]")});
  p.kill();await T("page errors",()=>js("return __log"));
+ await T("offline start",async()=>{await go("/e2e-fixture?screen=rail-frame","document.querySelectorAll('[draggable=true]').length>5");await S(3000);const had=await js("return [!!navigator.serviceWorker.controller,await Promise.all((await caches.keys()).map(async k=>[k,(await (await caches.open(k)).keys()).length]))]");run("sh","-c","kill $(lsof -tiTCP:4873 -sTCP:LISTEN)");app.kill();await S(2000);await start();shot("k-offline");let up=false;try{up=await js("return [location.href,document.querySelectorAll('[draggable=true]').length,navigator.onLine]")}catch(e){up=e.message}return {had,up}});
 }catch(e){console.log("STOP",e.stack)}
 shot("z-end");app?.kill();console.log("--- app says\n"+out.slice(-1500));process.exit()

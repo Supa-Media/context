@@ -3,7 +3,7 @@ import AppKit
 let path = CommandLine.arguments[1]
 class V: NSView, NSDraggingSource {
   func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation { .copy }
-  func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation o: NSDragOperation) { print("ended", o.rawValue); fflush(stdout) }
+  func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation o: NSDragOperation) { going = false; print("ended", o.rawValue); fflush(stdout) }
   override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
   override func draw(_ r: NSRect) { NSColor.systemOrange.setFill(); r.fill() }
   override func mouseDown(with e: NSEvent) {}
