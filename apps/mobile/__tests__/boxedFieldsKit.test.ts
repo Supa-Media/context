@@ -5,7 +5,7 @@
 /**
  * The plain one-line boxes that each drew their own field are the kit's `TextField` (SUPA-337): one edge, one corner,
  * Button's heights, and the accent edge while typing. And a button beside a field takes the height the field is drawn
- * at, a touch tablet included, where `md` fields are 44.
+ * at, a touch tablet included, where `md` fields are 48.
  */
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "../features/design/components/Button";
-import { TextField, useFieldSize, type InputSize } from "../features/design/components/Input";
+import { INPUT_HEIGHT, TextField, useFieldSize, type InputSize } from "../features/design/components/Input";
 import { DuePanel, TagPanel } from "../features/console/files/folderPage/tasks/QuickAddParts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -69,19 +69,19 @@ function Pair({ size }: { size: InputSize }) {
     "div",
     null,
     createElement(TextField, { label: "Tell it something", size, testID: "field" }),
-    createElement(Button, { label: "Send", size: drawn, testID: "send" }),
+    createElement(Button, { label: "Send", size: drawn, style: { height: INPUT_HEIGHT[drawn] }, testID: "send" }),
   );
 }
 
 describe("a button beside a field", () => {
   // jsdom has no fine pointer, so 700 and 820 read as a tablet held in the hand.
   test.each<[number, InputSize, string]>([
-    [390, "md", "44px"],
-    [700, "md", "44px"],
-    [820, "md", "44px"],
+    [390, "md", "48px"],
+    [700, "md", "48px"],
+    [820, "md", "48px"],
     [1440, "md", "36px"],
     [820, "sm", "28px"],
-    [1440, "lg", "44px"],
+    [1440, "lg", "48px"],
   ])("at %i wide a %s field and its button are both %s", (width, size, expected) => {
     widthIs(width);
     mount(createElement(Pair, { size }));
@@ -103,6 +103,7 @@ describe("a button beside a field", () => {
 
   test("the job page's Send and Stop take the field's height", () => {
     expect(source("tex/page/TexJobPage.tsx")).toMatch(/useFieldSize\(/);
+    expect(source("tex/page/TexJobPage.tsx").match(/<Button[^>]*height: INPUT_HEIGHT\[steerSize\]/g)).toHaveLength(2);
     expect(source("tex/page/TexJobPage.tsx")).not.toMatch(/<Button[^>]*size=\{wide \?/);
   });
 });

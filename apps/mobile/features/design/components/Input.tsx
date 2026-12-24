@@ -48,10 +48,10 @@ export interface TextFieldProps extends TextInputProps {
   /**
    * The box's height, the same three as `Button` so a field and the button
    * beside it line up: `sm` 28 in a toolbar or a row, `md` 36 in a dialog or a
-   * panel, `lg` 44 for a form and a phone (the default). The corner follows
+   * panel, `lg` 48 for a form and a phone (the default). The corner follows
    * Button's: the inner 6 at 28 and 36, the container 10 at 44. A multiline
    * field takes the height as its least and grows. On a phone and a tablet
-   * held in the hand `md` is drawn at 44 (`useFieldSize`), so a field is never
+   * held in the hand `md` is drawn at 48 (`useFieldSize`), so a field is never
    * shorter than the button under it.
    */
   size?: InputSize;
@@ -74,7 +74,8 @@ export const INPUT_HEIGHT: Record<InputSize, number> = { sm: 28, md: 36, lg: 48 
 
 /**
  * The size a field asked for is drawn at: under 880 wide on a touch screen is the phone layout, where an `md` field is
- * the 44 form box. A button in the same row as a field takes its size from here, so the two stay one height.
+ * the 48 form box. A button in the same row as a field takes its size and its height (`INPUT_HEIGHT`) from here, so the
+ * two stay one height: a large button on its own is 44.
  */
 export function useFieldSize(asked: InputSize): InputSize {
   const compact = densityFor(useWindowDimensions().width) === "compact";
