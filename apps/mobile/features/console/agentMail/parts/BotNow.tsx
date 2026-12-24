@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import type { StatusTone } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useColors } from "../../../design/theme";
@@ -15,7 +16,7 @@ import { Fact, Section } from "./Section";
  * or waits for, said before either. `trouble` is what is wrong and
  * its fix, in place of the status line. `children` go under its status.
  */
-export function BotNow({ sign, known, where = null, trouble, children }: { sign: BotSign | undefined; known: string | null; where?: string | null; trouble?: ReactNode; children?: ReactNode }) {
+export function BotNow({ sign, known, where = null, tone, trouble, children }: { sign: BotSign | undefined; known: string | null; where?: string | null; /** The icon `known` draws. */ tone?: StatusTone; trouble?: ReactNode; children?: ReactNode }) {
   const colors = useColors();
   const look = useMailLook();
   const status = where ?? statusWords(sign) ?? known;
@@ -24,7 +25,7 @@ export function BotNow({ sign, known, where = null, trouble, children }: { sign:
     <>
       {status === null && !trouble && !children ? null : (
         <Section head="Now" testID="agent-mail-bot-now">
-          {trouble ? <View style={styles.line}>{trouble}</View> : status === null ? null : <Fact label="Status" value={status} testID="agent-mail-bot-status" />}
+          {trouble ? <View style={styles.line}>{trouble}</View> : status === null ? null : <Fact label="Status" value={status} tone={tone} testID="agent-mail-bot-status" />}
           {children}
         </Section>
       )}

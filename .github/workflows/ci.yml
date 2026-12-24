@@ -213,6 +213,7 @@ jobs:
           # list; check-ci-path-gates.mjs fails when it stops covering them).
           - 'apps/mcp/src/activity/**'
           - 'apps/mcp/src/asks/**'
+          - 'apps/mcp/src/botRunner/onTex.js'
           - 'apps/mcp/src/chaos/**'
           - 'apps/mcp/src/communications/**'
           - 'apps/mcp/src/context/**'
@@ -797,6 +798,7 @@ jobs:
           paths: |
             apps/mcp/src/activity/**
             apps/mcp/src/asks/**
+            apps/mcp/src/botRunner/onTex.js
             apps/mcp/src/chaos/**
             apps/mcp/src/communications/**
             apps/mcp/src/context/**

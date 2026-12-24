@@ -15,6 +15,8 @@ import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/run
 import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
 import type { Bot } from "../console/files/folderPage/areas/bots";
 import { BotLookupsScope, botLookups } from "../console/files/folderPage/areas/botHealth";
+import { BotsOnTexPreview } from "../console/files/folderPage/areas/botsOnTex";
+import { workItemsOf } from "../console/files/folderPage/areas/botWork";
 import type { HookRow } from "../console/files/folderPage/areas/PanelBotHook";
 
 /**
@@ -52,6 +54,8 @@ const RUN: Record<string, Record<string, string>> = {
   socials: { runs_on: "cloudflare", harness: "claude-code", model: "claude-haiku-5-5", billing: "anthropic-key", daily_limit: "5" },
 };
 
+const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
+
 /**
  * `?computer=waiting|running|idle`: Capabilities runs on a computer its people lend (`runs_on: computer`;
  * docs/decisions/app-and-console/computers.md), waiting for one, running on the Studio Mac, or idle. Its Computer row
@@ -66,10 +70,43 @@ const COMPUTERS: RunComputer[] = [
 const computerRun = (): Record<string, Record<string, string>> =>
   param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10" } };
 
+/**
+ * `?tex=on`: Finance is on Tex's system (SUPA-367), on Ada's Claude plan and her Mac, with a work list;
+ * `?tex=offline` closes the Mac, `?tex=empty` has nothing in progress. Invented, like the rest.
+ */
+const TEX = param("tex");
+const TEX_CARD = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "mac-1", billing: "subscription", model: "claude-sonnet-5-6" };
+function texWork(): unknown[] {
+  if (TEX === "empty") return [];
+  const at = (minutes: number) => Date.now() - minutes * 60_000;
+  return [
+    { id: "t-3", name: "Close November's books", state: "working", startedAt: at(50), lastProgressAt: at(1), steps: [{ text: "Matched 212 bank lines to the ledger", state: "done" }, { text: "Posted the November payroll entry", state: "done" }, { text: "Checking 3 card charges with no receipt", state: "doing" }] },
+    { id: "t-4", name: "Pick the tax category for the design app charge", state: "waiting", startedAt: at(30), lastProgressAt: at(18), say: "Which category is the $45 design app charge?", options: ["Software", "Design tools"], steps: [] },
+    { id: "t-2", name: "Draft the Q4 summary", state: "review", startedAt: at(90), lastProgressAt: at(35), endedAt: at(35), pr: "example-org/web#12", say: "Two pages, saved in Finance's notes as Q4 summary.", steps: [{ text: "Gathered the Q4 numbers", state: "done" }, { text: "Wrote the draft", state: "done" }] },
+    { id: "t-1", name: "Import the old receipts", state: "failed", reason: "exit", startedAt: at(200), lastProgressAt: at(180), endedAt: at(180), steps: [{ text: "Read the first folder", state: "done" }, { text: "Read the second folder", state: "todo" }] },
+  ];
+}
+function fakeWork(): Pick<BotRunIO, "computers" | "work" | "workAct"> {
+  let threads = texWork() as Record<string, unknown>[];
+  const change = (id: string, patch: Record<string, unknown>) => {
+    threads = threads.map((each) => (each.id === id ? { ...each, ...patch } : each));
+  };
+  return {
+    computers: async () => [{ id: "mac-1", name: "Ada's Mac", state: TEX === "offline" ? "offline" : "online", bots: "mine", canBots: true, mine: true }],
+    work: async (bot) => (bot === "finance" ? { items: workItemsOf({ threads })! } : null),
+    workAct: async (_bot, id, act) => {
+      const now = Date.now();
+      if (act.do === "stop") change(id, { state: "failed", reason: "killed-stopped", endedAt: now });
+      else if (act.do === "approve") change(id, { state: "done", endedAt: now });
+      else change(id, { state: "working", startedAt: now, lastProgressAt: now, endedAt: null, say: null, options: [], pr: null });
+      return { ok: true };
+    },
+  };
+}
+
 /** Each bot's own app, where it isn't Grok: Capabilities checks in from Muse, Finance is a Poke bot. */
 const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
 
-const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
 const HOUR = 3_600_000;
 
 /**
@@ -180,11 +217,12 @@ function fakeRunIO(mail: Map<string, string>): BotRunIO {
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
     ...(param("screen")==="managed-setup"?{managed:setupFixture()}:{}),
+    ...(TEX === null ? {} : fakeWork()),
     mail: {
       read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
       write: async (path, text) => { mail.set(path, text); },
     },
-    computers: async () => (param("computers") === "none" ? [] : COMPUTERS),
+    ...(TEX === null ? { computers: async () => (param("computers") === "none" ? [] : COMPUTERS) } : {}),
     wake: async () => param("unavailable") ? { error: "The runner is unavailable. Try again." } : { ok: true },
     urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
     chat: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
@@ -215,9 +253,10 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
   { path: "areas/about.md", properties: { agents: cards.map(([, name]) => name) } },
   ...cards.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(computerRun()[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
+    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(computerRun()[slug] ?? {}), ...(TEX !== null && slug === "finance" ? TEX_CARD : {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
+  ...(TEX === null ? [] : ["agent.md", "memory.md"].map((leaf) => ({ path: `bots/finance/${leaf}`, properties: {} }))),
   ...Object.keys(chatSeed()).map((path) => ({ path, properties: {} })),
   // `?helpers=ended`: none working now, the Helpers line's quiet state.
   { path: "bots/architect/helpers/check-build.md", properties: { kind: "helper", task: "Check the latest build", mail: "claude-via-architec-a3f1", status: param("helpers") === "ended" ? "done" : "working", progress: "Running the mobile tests", started: new Date(Date.now() - 180000).toISOString(), ...(param("helpers") === "ended" ? { ended: new Date(Date.now() - 60000).toISOString() } : {}) } },
@@ -324,7 +363,11 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
 
 export function BotsPageFixture() {
   const { host, lookups } = useBotsFixtureHost();
-  return <BotsFixturePage host={host} lookups={lookups} />;
+  return (
+    <BotsOnTexPreview.Provider value={TEX !== null}>
+      <BotsFixturePage host={host} lookups={lookups} />
+    </BotsOnTexPreview.Provider>
+  );
 }
 
 /** The page alone, for a window that holds the host itself so its side panel reads the same lookups. */

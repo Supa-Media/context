@@ -31,8 +31,8 @@ export function SolidButton(props: Props) {
   return <Button {...(props as ComponentProps<typeof Button>)} kind={covered ? "quiet" : "primary"} />;
 }
 
-/** The view's own action, always there: solid until something opened has its own. */
-export function StandingButton(props: Props) {
+/** The view's own action, always there: solid until something opened has its own, or `quiet` says something else is. */
+export function StandingButton({ quiet = false, ...props }: Props & { quiet?: boolean }) {
   const view = useContext(OneSolidContext);
-  return <Button {...(props as ComponentProps<typeof Button>)} kind={view !== null && view.open.length > 0 ? "quiet" : "primary"} />;
+  return <Button {...(props as ComponentProps<typeof Button>)} kind={quiet || (view !== null && view.open.length > 0) ? "quiet" : "primary"} />;
 }

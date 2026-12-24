@@ -19,10 +19,12 @@ import { areasFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import type { FolderListSource, ListNote } from "../../files/listBlock/model";
 import type { MailParty } from "../data/types";
 import type { BotView } from "../ports";
+import { texBotView, useTexBot } from "../../files/folderPage/areas/TexBotView";
 import { LiveBotMore } from "./LiveBotMore";
 import { OUTSIDE_HINT, POSITIONS, botFiles, botOf, outsideFacts, seatsOf, statusOf } from "./botFiles";
 
 const NONE: readonly ListNote[] = [];
+const NO_LINES: Record<string, unknown> = {};
 
 export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit, onOpen }: { party: MailParty | null; workspaceId: string; workspace: string | undefined; me: string | undefined; source: FolderListSource | undefined; canEdit: boolean; onOpen: (path: string) => void }): BotView | null | undefined {
   const root = areasFolderNow();
@@ -39,14 +41,17 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
   // Its own runner answers `on: false` where it is not run by Context.
   const live = runner.status?.on === true ? runner.status : null;
 
+  const card = (bot === null ? undefined : [...(cards ?? NONE), ...(own ?? NONE)].find((note) => note.path === bot.card.path)?.properties) ?? NO_LINES;
+  const tex = useTexBot(bot, card, io);
+
   if (party === null || source === undefined) return null;
   if (cards === null) return undefined;
   if (bot === null) return null;
   const notes = [...cards, ...(own ?? NONE)];
   const run = bot.run ?? runOfCard({}, bot.card.bot);
   // Context starts its runs: in its own cloud, or on a computer lent to bots (`runs_on: computer`).
-  const onComputer = run.runsOn === "computer";
-  const managed = run.runsOn === "cloudflare" || onComputer;
+  const onComputer = tex === null && run.runsOn === "computer";
+  const managed = tex === null && (run.runsOn === "cloudflare" || onComputer);
   // The runner is asked first: until it answers, a bot Context runs has no status to say.
   if (managed && io !== undefined && runner.status === undefined) return undefined;
   const mine = canEdit && bot.mine && source.setProperties !== undefined;
@@ -64,11 +69,14 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
     files: botFiles(party, bot, notes),
     helpers: helpersOf(bot, deep),
     facts: [],
-    more: createElement(LiveBotMore, { key: bot.slug, bot, root, held: notes, hooks, source, workspaceId, workspace, me, canEdit: canEdit && source.setProperties !== undefined, managed, open: onOpen }),
+    more: createElement(LiveBotMore, { key: bot.slug, bot, root, held: notes, hooks, source, workspaceId, workspace, me, canEdit: canEdit && source.setProperties !== undefined, managed: managed || tex !== null, open: onOpen }),
     page: bot.card.path.slice(0, bot.card.path.lastIndexOf("/")),
     ...(mine ? { onPause: () => write([["paused", paused ? null : "true"]]) } : {}),
   };
-  if (!managed || live === null || io === undefined) {
+  const environments = environmentsIn(environmentFolderOf(bot.card.path), notes);
+  const rows = live === null || io === undefined ? null : { slug: bot.slug, mine: bot.mine, run, environment: bot.environment ?? null, sealedKey: live.key, io, write, onSealed: runner.sealed, environments, workspace: live.run.workspace, fresh: runner, readOnly: !mine };
+  if (tex !== null) return texBotView(tex, view, { editable: mine, write, rows });
+  if (!managed || rows === null || live === null || io === undefined) {
     view.facts = outsideFacts(bot, run, row !== null);
     return managed ? view : { ...view, hint: OUTSIDE_HINT };
   }
@@ -78,9 +86,8 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
       return "error" in answer ? answer.error : null;
     };
   }
-  const environments = environmentsIn(environmentFolderOf(bot.card.path), notes);
   view.run = {
-    rows: { slug: bot.slug, mine: bot.mine, run, environment: bot.environment ?? null, sealedKey: live.key, io, write, onSealed: runner.sealed, environments, workspace: live.run.workspace, fresh: runner, readOnly: !mine },
+    rows,
     now: live.run,
     editable: mine,
     onLimit: (dollars) => write([["daily_limit", String(dollars)]]),
