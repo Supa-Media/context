@@ -163,6 +163,11 @@ Tauri replaces Electron once it is proven, in `apps/desktop-tauri`. See
 And a second copy of unsent typing. See
 [The Rust app keeps the offline copy in a file of its own](./desktop/offline-store.md).
 
+### How the Rust app starts fast
+
+It opens from files on this computer, before the server answers. See
+[How the Rust app starts fast](./desktop/launch-speed.md).
+
 ### The meeting queue in Rust, and where it differs from Electron's
 
 See [The meeting queue in Rust](./desktop/meeting-outbox.md).

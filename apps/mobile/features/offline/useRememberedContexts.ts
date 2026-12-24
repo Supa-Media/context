@@ -1,3 +1,4 @@
+import { useAuthToken } from "@convex-dev/auth/react";
 import { useEffect, useRef, useState } from "react";
 import {
   forgetContextRow,
@@ -6,11 +7,13 @@ import {
   type RememberedContext,
 } from "./cache";
 import { currentEpoch } from "./epoch";
+import { opensFromDevice } from "./opensFromDevice";
 import { useReachability } from "./reachability";
 import { openStore } from "./store";
 
 /**
- * The context list a cold start with no network is allowed to draw.
+ * The context list a cold start is allowed to draw before the server answers:
+ * with no network anywhere, and in the Rust desktop app on every launch.
  *
  * ## The gap this closes
  *
@@ -42,6 +45,15 @@ import { openStore } from "./store";
  *    which is the flicker `landingStep` exists to prevent. Reachability is only
  *    trusted in the direction it is reliable — see `reachability.web.ts` — and
  *    this is that direction: an explicit `false`.
+ *
+ *    **Except in the Rust desktop app** (`opensFromDevice`), which draws the
+ *    memory at once and lets the server's list replace it. That is the owner's
+ *    device-first rule of 2026-11-09 (`deviceFirst.ts`) for the one list that
+ *    was still waiting, and there it was the whole wait: the page, the tree and
+ *    the note were on the disk, and the first words waited for a round trip.
+ *    It also needs a sign-in still on the device. That is not only caution: a
+ *    session with no token would send every query of the console before anybody
+ *    had said who was asking, where one with a token holds them until it has.
  * 3. **Something was remembered.** Which is the security property, and it is
  *    worth being explicit about why it is enough. Sign-out calls
  *    `forgetLocalCopies`, which clears this namespace along with the note
@@ -77,6 +89,7 @@ export function useRememberedContexts(
   live: readonly RememberedContext[] | undefined,
 ): readonly RememberedContext[] | undefined {
   const reachability = useReachability();
+  const signedIn = useAuthToken() !== null;
 
   // One store for the life of the app, for the reason `useOfflineNotes` opens
   // exactly one: `openStore` probes the platform with a real write.
@@ -164,7 +177,7 @@ export function useRememberedContexts(
   }, [encoded]);
 
   if (live !== undefined) return live;
-  if (reachability !== "offline") return undefined;
-  if (recalled === null || recalled.length === 0) return undefined;
+  if (reachability !== "offline" && !(signedIn && opensFromDevice())) return undefined;
+  if (recalled === null || recalled.length === 0 || !mine()) return undefined;
   return recalled;
 }

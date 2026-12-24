@@ -4,9 +4,10 @@
 //   node measure-mac.mjs <work dir> <runs> <arm>...
 // Arms: electron, tauri (a release build with debug assertions, which is what
 // lets it take marks.js), tauri-hosted (the same with no kept copy), or a
-// WebViewProbe mode.
+// WebViewProbe mode. electron-plain and signed (the packaged app) are given
+// nothing at all, and are timed from outside by Screen.swift.
 import { execFileSync, spawn } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -77,6 +78,47 @@ async function overDebugger(port, deadline) {
   return JSON.parse(await value("window.__report()"));
 }
 
+/** The one program inside an app bundle. */
+const inside = (app) => join(work, app, "Contents/MacOS", execFileSync("defaults", ["read", join(work, app, "Contents/Info"), "CFBundleExecutable"], { encoding: "utf8" }).trim());
+
+/** Records the screen around `start`, and gives what it saw with what `start` gave. */
+async function onScreen(name, start) {
+  const folder = join(work, "pictures", name);
+  mkdirSync(folder, { recursive: true });
+  const screen = spawn(join(work, "screen"), ["12", folder], { stdio: ["ignore", "pipe", "inherit"] });
+  let said = "";
+  screen.stdout.on("data", (d) => (said += d));
+  const ended = new Promise((done) => screen.on("close", done));
+  for (let i = 0; i < 500 && !said.includes("ready"); i += 1) await sleep(20);
+  await sleep(700);
+  const started = start();
+  await ended;
+  return { started, seen: JSON.parse(said.trim().split("\n").pop()) };
+}
+
+async function launchOutside(arm, n) {
+  const before = new Set(processes().map((p) => p.pid));
+  const data = join(work, `${arm}-data`);
+  const program = arm === "signed" ? inside("Context Preview.app") : inside("Context.app");
+  const args = arm === "signed" ? ["--fake-signals", `--user-data-dir=${data}`] : [`--user-data-dir=${data}`];
+  let child, watched = "";
+  const { started, seen } = await onScreen(`${arm}-${n}`, () => {
+    const at = Date.now();
+    child = spawn(program, args, { stdio: "ignore" });
+    spawn(join(work, "windowwatch"), [String(child.pid)]).stdout.on("data", (d) => (watched += d));
+    return at;
+  });
+  // The first launch keeps the console's files behind the page.
+  if (n === 0) await sleep(15_000);
+  const mem = memory(family(child.pid, before));
+  child.kill("SIGTERM");
+  await sleep(1500);
+  if (child.exitCode === null) child.kill("SIGKILL");
+  await sleep(3000);
+  const since = (t) => (t ? Math.round(t - started) : null);
+  return { arm, n, window: since(Number(watched)), paint: since(seen.changed), words: since(seen.settled), ...mem, seen };
+}
+
 async function launch(arm, n) {
   const before = new Set(processes().map((p) => p.pid));
   const port = 9400 + n;
@@ -120,7 +162,7 @@ for (let n = 0; n < runs; n += 1) {
   for (const arm of arms) {
     if (n === 0 && arm === "electron") rmSync(join(work, "electron-profile"), { recursive: true, force: true });
     try {
-      const result = await launch(arm, n);
+      const result = await (arm === "signed" || arm === "electron-plain" ? launchOutside : launch)(arm, n);
       all.push(result);
       console.error(JSON.stringify(result));
     } catch (error) {

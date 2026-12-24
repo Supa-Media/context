@@ -163,6 +163,7 @@ function notesCopy(app: NotesCopy): Omit<RawMirrorStore, "kind"> {
     readBody: (scope, workspaceId, slot, path) => app.readBody(scope, workspaceId, slot, path),
     writeBody: (scope, workspaceId, slot, path, text) => app.writeBody(scope, workspaceId, slot, path, text),
     removeBody: (scope, workspaceId, slot, path) => app.removeBody(scope, workspaceId, slot, path),
+    readNote: (scope, workspaceId, path) => app.readNote(scope, workspaceId, path),
     roots: () => app.roots(),
     forgetWorkspace: (workspaceId) => app.forgetWorkspace(workspaceId),
     clearAll: () => app.clearAll(),
