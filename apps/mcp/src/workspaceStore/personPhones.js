@@ -50,6 +50,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS phones (address TEXT PRIMARY KEY, platform TEXT NOT NULL, sign_in TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS phones_ended (sign_in TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS phones_alerts (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, told_at INTEGER, count INTEGER NOT NULL DEFAULT 0, UNIQUE (workspace_id, note_id, thread))`,
+  `CREATE INDEX IF NOT EXISTS phones_ended_at ON phones_ended (at)`,
+  `CREATE INDEX IF NOT EXISTS phones_alerts_at ON phones_alerts (at)`,
 ];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -88,7 +90,7 @@ export function personPhones(sql, person) {
         `INSERT INTO phones (address, platform, sign_in, at) VALUES (?, ?, ?, ?) ON CONFLICT(address) DO UPDATE SET platform = excluded.platform, sign_in = excluded.sign_in, at = excluded.at`,
         held, platform, signIn, now,
       );
-      sql.exec(`DELETE FROM phones WHERE address NOT IN (SELECT address FROM phones ORDER BY at DESC, address LIMIT ?)`, MAX_PHONES);
+      sql.exec(`DELETE FROM phones WHERE address NOT IN (SELECT address FROM phones ORDER BY at DESC, address LIMIT ?)`, MAX_PHONES); // full-scan-ok: at most MAX_PHONES (10) rows
       return { saved: true };
     },
 
@@ -116,12 +118,12 @@ export function personPhones(sql, person) {
       if (typeof signIn !== "string" || !ID.test(signIn)) refuse("a sign-out names its sign-in");
       sql.exec(`DELETE FROM phones_ended WHERE at < ?`, now - ENDED_KEPT_MS);
       sql.exec(`INSERT INTO phones_ended (sign_in, at) VALUES (?, ?) ON CONFLICT(sign_in) DO UPDATE SET at = excluded.at`, signIn, now);
-      sql.exec(`DELETE FROM phones WHERE sign_in = ?`, signIn);
+      sql.exec(`DELETE FROM phones WHERE sign_in = ?`, signIn); // full-scan-ok: at most MAX_PHONES (10) rows
       return { removed: true };
     },
 
     /** The addresses an alert goes to now. */
-    addresses: (now = Date.now()) => all(sql.exec(`SELECT address FROM phones WHERE at > ? ORDER BY at DESC`, now - PHONE_KEPT_MS)).map((row) => row.address),
+    addresses: (now = Date.now()) => all(sql.exec(`SELECT address FROM phones WHERE at > ? ORDER BY at DESC`, now - PHONE_KEPT_MS)).map((row) => row.address), // full-scan-ok: at most MAX_PHONES (10) rows
     /** An address Apple says is dead, or that another person's sign-in has taken. */
     drop,
 

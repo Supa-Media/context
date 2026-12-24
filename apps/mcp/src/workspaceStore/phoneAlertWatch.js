@@ -42,6 +42,7 @@ const SCHEMA = [
   // `ref` is the mail row's id, or the comment's note, thread and time; `who` is an account, or '' for a mail line not judged yet.
   `CREATE TABLE IF NOT EXISTS ws_phone_alerts (ref TEXT NOT NULL, who TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, at INTEGER NOT NULL, due INTEGER, tries INTEGER NOT NULL DEFAULT 0, count INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (ref, who))`,
   `CREATE INDEX IF NOT EXISTS ws_phone_alerts_due ON ws_phone_alerts (due) WHERE due IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS ws_phone_alerts_at ON ws_phone_alerts (at)`,
 ];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);

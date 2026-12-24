@@ -46,6 +46,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  */
 export function phoneSender(sql, { person, env, holder, fetch: send = (...args) => fetch(...args) }) {
   sql.exec(`CREATE TABLE IF NOT EXISTS phones_sent (ticket TEXT PRIMARY KEY, address TEXT NOT NULL, at INTEGER NOT NULL)`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS phones_sent_at ON phones_sent (at)`);
   const { phones } = person;
 
   const ask = async (url, body) => {
