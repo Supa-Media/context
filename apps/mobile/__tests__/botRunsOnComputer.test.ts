@@ -195,6 +195,8 @@ describe("the bot's panel", () => {
     const notes = all("bot-run-computer-note", container);
     expect(notes).toHaveLength(1);
     expect(strip(notes[0]!.textContent)).toBe(COMPUTER_NOTE);
+    // It runs on that computer's own sign-in, so there is none here to reconnect.
+    expect(all("bot-run-reconnect", container)).toHaveLength(0);
     // No spend block: the model use is the computer owner's own plan.
     for (const id of ["bot-spend", "bot-spend-limit"]) expect(all(id, container)).toHaveLength(0);
     // Its helpers there are its own subagents, said on the row's editor.

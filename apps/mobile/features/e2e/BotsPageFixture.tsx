@@ -122,8 +122,10 @@ const STATUS = (): Record<string, RunStatus> => ({
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
   socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
-  ...(param("computer") === "waiting" ? { capabilities: { ...run("idle", 0, 0, 0, null), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000 } } } as RunStatus } : {}),
-  ...(param("computer") === "running" ? { capabilities: { ...run("running", 0, 0, 0, null), place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
+  // The gateway offers no Wake now for a bot on a computer.
+  ...(param("computer") === "idle" ? { capabilities: { ...run("idle", 0, 0, 0, null), manual: false } as RunStatus } : {}),
+  ...(param("computer") === "waiting" ? { capabilities: { ...run("idle", 0, 0, 0, null), manual: false, place: { computer: null, waiting: { since: Date.now() - 12 * 60_000 } } } as RunStatus } : {}),
+  ...(param("computer") === "running" ? { capabilities: { ...run("running", 0, 0, 0, null), manual: false, place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
 });
 
 /** The reader's environments, beside the bot cards (`?envs=none` for none): Web app with one sealed secret. */

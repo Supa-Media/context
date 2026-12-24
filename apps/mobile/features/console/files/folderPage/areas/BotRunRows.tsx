@@ -107,8 +107,9 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
     setReconnect(false);
     setOpen(open === id ? null : id);
   };
+  // On a computer it runs on that computer's own sign-in, so there is none here to reconnect.
   const billing =
-    run.harness === "claude-code" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
+    !onComputer && run.harness === "claude-code" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
       <View style={styles.linked}>
         <RowText style={styles.linkedWords}>{billingWords(run)}</RowText>
         <TextLink
