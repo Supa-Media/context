@@ -3,6 +3,8 @@
  * through `MailPorts`, so what answers (the gateway, or the made-up mail in `fake/`) is chosen by whoever mounts it.
  */
 
+import type { BotSign } from "@context/shared/src/botSign.cjs";
+
 import type { MailState } from "./held";
 
 /** One side of a chat: a bot or a person, and the position they hold. */
@@ -253,6 +255,8 @@ export interface MailApi {
 export type MailFrame =
   | { t: "mail"; chat: string; thread: string; at: string; what: "message" | "state" | "seen" | "read" }
   | { t: "asks"; counts: AskCounts }
+  /** How one bot is doing, under each id it goes by (`botState.ts`). */
+  | { t: "bot"; ids: string[]; bot: BotSign }
   /** The socket is up again after a drop: what changed meanwhile is unknown. */
   | { t: "back" }
   | { t: "not_served" };

@@ -134,3 +134,25 @@ test("a stopped run is not a crash: no failure, no backup, no counted retry; a b
     assert.equal(bot.data.get("failStreak"), stopped ? 0 : 1);
   }
 });
+
+test("a run's sign-in that fails is named as resting on the next start, and its refresh names it", async () => {
+  const bot = fake({ start: () => ({ run: { model: "test", env: { INBOX_BOT: "other", UNIFIED_INBOX: "0" }, step: "claude-code/account-1", more: true } }) });
+  bot.runner.ctx.container.exec = async () => ({ exitCode: Promise.resolve(0) });
+  bot.data.set("who", WHO);
+  bot.data.set("state", "waiting");
+  bot.data.set("queue", [{ type: "doc", unified: "1", thread: "lifecycle:build", version: "1", urgency: "urgent" }]);
+  await bot.runner.alarm();
+  assert.equal(bot.calls.find((c) => c.path === "/runner/start").body.resting, undefined);
+  assert.equal(bot.data.get("run").step, "claude-code/account-1");
+  await bot.runner.refreshCredentials(bot.data.get("run"));
+  assert.equal(bot.calls.filter((c) => c.path === "/runner/start")[1].body.step, "claude-code/account-1");
+  // The container stops before the run finished: a failure.
+  bot.container.running = false;
+  await bot.runner.alarm();
+  await bot.settle();
+  bot.setAlarm(Date.now());
+  await bot.runner.alarm();
+  const last = bot.calls.filter((c) => c.path === "/runner/start").at(-1).body;
+  assert.deepEqual([last.resting, last.step, last.fallback], [["claude-code/account-1"], undefined, undefined]);
+  await bot.settle();
+});

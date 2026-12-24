@@ -71,11 +71,18 @@ export function mailReader(store, fields, judge) {
     titled.add(card.path);
     return botShownName(cards().cards, card) || null;
   };
+  /** How the bot with this mail name is doing, for a person who may see its card (`../botStates.js`); null for others. */
+  const signOf = (name) => {
+    const card = person === null ? undefined : cards().byMail.get(name);
+    const sign = card === undefined ? null : (store.botStates?.signOf(card, { judge, handles }) ?? null);
+    if (sign !== null) titled.add(card.path);
+    return sign;
+  };
   const botName = (name) => cardName(name) ?? (name === TEX ? "Tex" : null);
   /** Whether a side is an app or a one-off helper: nobody's handle, no position, and no bot with a card. */
   const isApp = (id) => !id.startsWith("@") && seatFor(id) === null && botName(id) === null;
   /**
-   * `{id, name, seat, kind}` for an id: a bot by the name on its card, a position by its holder and title, never by an
+   * `{id, name, seat, kind, bot?}` for an id: a bot by the name on its card, a position by its holder and title, never by an
    * account id: a person this object never saw sign is named by the handle their position's note gives. `seat` is "" for a side that holds none and for a position nobody holds, which is named by its title.
    */
   const describe = (id) => {
@@ -86,7 +93,8 @@ export function mailReader(store, fields, judge) {
     const human = id.startsWith("@") || (isSeat && seat.kind === "human");
     const holder = !isSeat ? (human ? id : (botName(id) ?? id)) : human ? (personOf(seat.actor) ?? (judge.sees({ path: seat.path }) ? (seat.handle ?? null) : null)) : text(seat.actor) ? (botName(seat.actor) ?? seat.actor) : null;
     const vacant = isSeat && !text(seat.actor);
-    return { id, name: holder ?? title ?? id, seat: vacant || holder === null ? "" : (title ?? ""), kind: human ? "person" : isApp(id) ? "app" : "bot" };
+    const bot = human ? null : signOf(isSeat ? seat.actor : id);
+    return { id, name: holder ?? title ?? id, seat: vacant || holder === null ? "" : (title ?? ""), kind: human ? "person" : isApp(id) ? "app" : "bot", ...(bot === null ? {} : { bot }) };
   };
   const handlesOf = (account) => people.filter((each) => each.account === account).map((each) => each.handle);
   /** The bot a name in a comment is, by its mail name, or null. */

@@ -25,6 +25,7 @@ import { flagOn } from "../flags.js";
  * - `POST /runner/alert` `{workspaceId, bot, owner, botName, why, words}` → `{ok}` or `{skip}`: the bot's health turned
  *   bad (`infra/bot-runner/src/health.js`), and its person is mailed as the bot, once a day per problem (`alert.js`).
  *   A grant is minted and the card checked as a start's is, and it ends when the mail is sent.
+ * - `POST /runner/state`: how the bot is doing, for Agent Mail (`state.js`).
  *
  * The runner is trusted with ids it was handed by a workspace object (`deliver.js`); every one is checked again here
  * against what the grant can see, so a wrong owner or bot name starts nothing.
@@ -41,6 +42,7 @@ import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
+import { keepState, MAX_STATE_BODY_BYTES, RUNNER_STATE_PATH } from "./state.js";
 import { runnerCard } from "./cards.js";
 import { noticeToManager, noticeToPerson } from "./notices.js";
 import { unifiedInbox } from "./unified.js";
@@ -52,6 +54,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
+import { chooseSignIn } from "./signInSteps.js";
 
 const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
 const { modelClassesOf } = modelClasses;
@@ -111,11 +114,12 @@ function secretsOf(list) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
-  const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
+  const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
   if (body === null) return json({ error: "invalid_request" }, 400);
+  if (path === RUNNER_STATE_PATH) return keepState(body, env, { openWorkspace });
   const owner = body.owner.replace(/^@/, "").toLowerCase();
   const where = { owner: `@${owner}`, bot: body.bot };
   if (path === RUNNER_END_PATH) {
@@ -180,58 +184,13 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
   // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: it moves to the
   // end, after the ranked fallbacks. Otherwise the card's own harness goes first, then the fallbacks in their order.
+  // A runner that rests each sign-in by itself says `resting` instead (`signInSteps.js`).
   const order = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
   const environmentSignIns = environment !== null && environmentSignInsOn(env);
-  let settings = null;
-  let adapter = null;
-  let credential = null;
-  let refused = null;
-  let signIn = null;
-  const refuse = (reason, extra = {}) => { refused ??= { reason, extra }; };
-  // Nothing could start: the card's own harness's reason is the one its person sees.
-  if (!primaryReady) refuse(primaryAdapter.unavailable);
-  for (const each of order) {
-    const tried = harnessOf(each.harness);
-    if (each !== primary && !ready(tried)) { refuse(tried.unavailable); continue; }
-    if (tried.eligible && !tried.eligible({ body })) { refuse(tried.unavailable); continue; }
-    const authLog = (outcome, reason) => log({ event: "run_stage", worker: "gateway", harness: each.harness, stage: "authenticate", outcome, reason });
-    authLog("started", "opening_credential");
-    let opened;
-    try {
-      opened = await tried.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings: each, env, fetcher });
-    } catch (error) {
-      authLog("failed", "credential_error");
-      if (order.length === 1) throw error;
-      refuse(tried.unavailable ?? "no key", { limitUsd });
-      continue;
-    }
-    // SUPA-300: the environment's sign-in for this harness, only when the bot has none of its own. Its own one that
-    // did not open, expired or pays the wrong way is never stood in for: the run moves to the next harness instead. A
-    // vault that could not say counts as "it has one".
-    let source = "own";
-    if (!opened && environmentSignIns && tried.environmentCredential) {
-      const present = await Promise.resolve().then(() => ownPresent(store, body.bot, each.harness)).catch(() => true);
-      if (present === false) {
-        source = "environment";
-        authLog("started", "opening_environment_credential");
-        opened = await Promise.resolve()
-          .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store, environment: environment.name, bot: body.bot, settings: each, env, fetcher }))
-          .catch(() => null);
-      }
-    }
-    if (!opened || opened.billing !== each.billing) {
-      authLog("failed", opened ? "billing_mismatch" : "credential_unavailable");
-      refuse(opened ? "no key" : tried.unavailable ?? "no key", { limitUsd });
-      continue;
-    }
-    authLog("ok", source === "environment" ? "environment_credential_opened" : "credential_opened");
-    signIn = source;
-    settings = each;
-    adapter = tried;
-    credential = opened;
-    break;
-  }
-  if (adapter === null) return end(refused.reason, refused.extra);
+  const chosen = await chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null,
+    openers: { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle }, limitUsd, log });
+  if (chosen.refused) return end(chosen.refused.reason, chosen.refused.extra);
+  const { settings, adapter, credential, signIn, step, more } = chosen;
   const fellBack = settings !== primary;
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
@@ -252,7 +211,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
   const environmentAccount = signIn === "environment" && typeof credential.account === "string" ? credential.account : null;
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, ...(environmentAccount ? { environmentAccount } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
@@ -262,6 +221,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...(environmentAccount ? { environmentAccount, environmentHealthyPeers } : {}),
+      // The one sign-in this run is on, which the runner rests by itself, and whether another one is ready after it.
+      step,
+      more,
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
       // Each helper keeps a note the bot's panel shows, unless the card says `helper_notes: off`.

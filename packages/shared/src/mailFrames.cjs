@@ -9,10 +9,14 @@
  *   {t: "mail", chat, thread, at, what} one thread changed, at a time in milliseconds: `what` is "message", "state",
  *                                       "seen" or "read"
  *   {t: "asks", counts}                 how many asks wait: {you, directs, team}
+ *   {t: "bot", ids, bot}                how a bot is doing (`botSign.cjs`), under each id a chat may name it by
  *   {t: "not_served"}                   nothing live here: ask every 2 minutes instead
  *   {t: "pong"}
  *
- * A frame says which thread changed and never what it says: no text, topic, sender or note path. The page asks for the
+ * A bot's sign is made for the one reader it is sent to, as a read makes it, and is codes, times and names of models,
+ * with the bot's own few words on a thread that reader may read.
+ *
+ * Any other frame says which thread changed and never what it says: no text, topic, sender or note path. The page asks for the
  * thread through a read, where access is checked again. The frame makers below take only the fields they name, so a
  * caller handing over a whole message still sends none of it.
  *
@@ -21,6 +25,8 @@
  */
 
 "use strict";
+
+const { readBotSign } = require("./botSign.cjs");
 
 const MAIL_PROTOCOL = "context.mail";
 /** Under `/presence`, whose first segment is reserved, as the tree's socket is (`treeFrames.cjs`). */
@@ -35,6 +41,7 @@ const MAX_FRAME_CHARS = 4096;
 const MAX_ID = 300;
 
 const id = (value) => typeof value === "string" && value !== "" && value.length <= MAX_ID;
+const MAX_IDS = 12;
 const count = (value) => Number.isSafeInteger(value) && value >= 0;
 
 function parse(raw) {
@@ -67,12 +74,19 @@ function askCounts(counts) {
   return { you, directs, team, ...(count(fresh) && fresh > 0 ? { closed_new: fresh } : {}) };
 }
 
+function botChange(change) {
+  const ids = Array.isArray(change?.ids) ? change.ids.filter(id).slice(0, MAX_IDS) : [];
+  const bot = readBotSign(change?.bot);
+  return ids.length === 0 || bot === null ? null : { t: "bot", ids, bot };
+}
+
 /** An object's frame as the page reads it, or null when it is not one. */
 function decodeMailServerFrame(raw) {
   const frame = parse(raw);
   if (frame === null) return null;
   if (frame.t === "pong" || frame.t === "not_served") return { t: frame.t };
   if (frame.t === "mail") return mailChange(frame);
+  if (frame.t === "bot") return botChange(frame);
   if (frame.t === "asks") {
     const counts = askCounts(frame.counts);
     return counts === null ? null : { t: "asks", counts };
@@ -95,6 +109,18 @@ const mailAsksFrame = (counts) => {
   return checked === null ? null : JSON.stringify({ t: "asks", counts: checked });
 };
 
+/** The frame for how a bot is doing, or null for none. Threads it is on are left off the end where they do not all fit. */
+const mailBotFrame = (change) => {
+  const frame = botChange(change);
+  if (frame === null) return null;
+  let text = JSON.stringify(frame);
+  while (text.length > MAX_FRAME_CHARS && frame.bot.work?.length > 0) {
+    frame.bot.work.pop();
+    text = JSON.stringify(frame);
+  }
+  return text.length > MAX_FRAME_CHARS ? null : text;
+};
+
 module.exports = {
   MAIL_PROTOCOL,
   MAIL_SOCKET_PATH,
@@ -110,4 +136,5 @@ module.exports = {
   mailNotServedFrame,
   mailChangeFrame,
   mailAsksFrame,
+  mailBotFrame,
 };

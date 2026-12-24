@@ -6,9 +6,11 @@
  * one at a time. Escape closes the topmost thing.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ScrollView, View, type LayoutChangeEvent } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../../design/components/Text";
+import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
 import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
@@ -63,7 +65,9 @@ const MINUTE_MS = 60_000;
 export function MailApp(props: { ports: MailPorts; onBack: () => void }) {
   return (
     <FilesContext.Provider value={props.ports.files ?? null}>
-      <Mail {...props} />
+      <KeyboardRoomMade.Provider value>
+        <Mail {...props} />
+      </KeyboardRoomMade.Provider>
     </FilesContext.Provider>
   );
 }
@@ -77,6 +81,11 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const now = (ports.now ?? Date.now)();
   const [width, setWidth] = useState(ACROSS_FROM + SPLIT_FROM);
   const stacked = compact || width < ACROSS_FROM;
+  /** On a phone this page is all there is, so it clears the clock and the home bar; and everywhere, the keyboard. */
+  const system = useContext(SafeAreaInsetsContext);
+  const root = useRef<View>(null);
+  const keyboard = useKeyboardRoom(root);
+  const edges = { paddingTop: compact ? (system?.top ?? 0) : 0, paddingBottom: Math.max(compact ? (system?.bottom ?? 0) : 0, keyboard) };
   const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
   const [first] = useState(() => showingOf(ports.address?.current ?? MAIL_HOME, compact));
@@ -298,6 +307,9 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     <ColumnEdge label={label} width={fit[column]} from={from} onResize={(to) => drag(column, to)} onStep={(way) => step(column, fit[column], way)} onDone={keep} testID={`agent-mail-edge-${column}`} />
   );
 
+  // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
+  const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
+  const asksShown = asksNow === 0 && (state.asks.counts === null || state.updating || state.asks.failed || ports.offline) ? null : asksNow;
   const listColumn =
     mode !== null ? (
       <FindList mode={mode} q={words} onQ={setWords} api={ports.api} held={(q) => foundHeld(state, ports.api, q)} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={ports.Tex === null ? null : () => { closeMode(); go({ kind: "tex" }); }} onPerson={toPerson} onHit={toHit} onChat={toChat} />
@@ -311,7 +323,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         open={chat}
         asksOpen={fromAsks}
         texOpen={place?.kind === "tex"}
-        asks={state.asks.counts === null && prompts.count === 0 ? null : (state.asks.counts?.you ?? 0) + prompts.count}
+        asks={asksShown}
         tex={ports.Tex === null ? null : ports.tex}
         status={status}
         onBack={onBack}
@@ -495,13 +507,13 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
 
   if (stacked) {
     return (
-      <View onLayout={measure} style={[styles.page, (place === null && follow.finding === null) || mode !== null ? null : styles.sheet]} testID="agent-mail">
+      <View ref={root} onLayout={measure} style={[styles.page, edges, (place === null && follow.finding === null) || mode !== null ? null : styles.sheet]} testID="agent-mail">
         {mode !== null || (place === null && follow.finding === null) ? listColumn : filePane ?? details ?? middle}
       </View>
     );
   }
   return (
-    <View onLayout={measure} style={[styles.page, styles.across]} testID="agent-mail">
+    <View ref={root} onLayout={measure} style={[styles.page, edges, styles.across]} testID="agent-mail">
       <View style={[styles.list, { width: fit.list }]}>
         <View style={styles.grow}>{listColumn}</View>
         {state.updating && !ports.offline && !fit.faces ? <Text style={[styles.muted, styles.foot, { fontSize: look.sub }]} testID="agent-mail-foot">Saved copy, updating</Text> : null}

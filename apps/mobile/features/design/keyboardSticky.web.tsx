@@ -6,7 +6,8 @@
  * does: it shrinks the **layout viewport** to what is left above it, and the
  * document reflows into that. So content anchored to the bottom of a region
  * that ends at the bottom of the glass is already sitting above the keyboard,
- * and there is nothing to track and nothing to animate. `position: absolute`
+ * and there is nothing to track and nothing to animate. (iOS Safari does draw it over; a page that fills the window
+ * makes that room itself, `keyboardRoom.web.tsx`.) `position: absolute`
  * with `bottom: 0` is the whole implementation.
  *
  * This is the *declaring* half of the pair even though the interesting work is
