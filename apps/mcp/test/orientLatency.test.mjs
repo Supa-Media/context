@@ -40,3 +40,10 @@ test('without the flag the card read waits for binding', async () => {
   await pending;
   assert.ok(seen.includes('jobs'));
 });
+
+test('held binding is used only with its flag', async () => {
+  const make = (flag) => ({ ...(flag ? { orientHeldBinding: true } : {}), actor: { name: '@nora', workspaceId: 'w', grantId: 'g' + Math.random() }, treeFacts: async () => ({ served: false }), objectBots: { check: async () => ({ items: [] }) } });
+  const a = await botCheckAnswer(make(true), 'Forge', null, Date.now());
+  const b = await botCheckAnswer(make(false), 'Forge', null, Date.now());
+  assert.deepEqual(a, b);
+});
