@@ -86,9 +86,12 @@ export function indexBuilder(store, { now = Date.now } = {}) {
 
 /** Text and changed notes one slice of the grep index takes: about 20 ms of this object's one thread. */
 export const GREP_SLICE = Object.freeze({ rows: 25, bytes: 48 * 1024 });
-/** Slices one alarm runs, and the turn other calls get between two of them. */
-export const GREP_SLICES = 20;
-export const GREP_PAUSE_MS = 30;
+/**
+ * Slices one alarm runs, and the time other calls get between two of them: long, because a large workspace's object is
+ * already short of computing time and its first build can wait (about a quarter of an hour for 130 MB of notes).
+ */
+export const GREP_SLICES = 10;
+export const GREP_PAUSE_MS = 150;
 /** How long a save waits to be indexed: every save in that time is taken by the one alarm. */
 export const GREP_SAVES_MS = 60_000;
 /** Different notes saved that bring the alarm forward. A save is at most two log entries, and a grep reads 100 whole. */
