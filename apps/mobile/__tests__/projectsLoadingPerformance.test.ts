@@ -29,6 +29,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FolderPage } from "../features/console/files/folderPage/FolderPage";
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { forgetPageCache, rememberBody } from "../features/console/files/folderPage/pageCache";
+import { forgetViews, rememberView } from "../features/console/files/folderPage/viewMemory";
 import { useDerivedProjectItems } from "../features/console/files/folderPage/projects/useDerivedProjectItems";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
 import type { FolderPageHost } from "../features/console/files/folderPage/useFolderPage";
@@ -64,6 +65,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
 
   beforeEach(() => {
     forgetPageCache();
+    forgetViews();
     setProjectsRedesign(true);
     Object.defineProperty(document.documentElement, "clientWidth", { value: 390, configurable: true });
     Object.defineProperty(document.documentElement, "clientHeight", { value: 844, configurable: true });
@@ -74,12 +76,14 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
     while (roots.length > 0) roots.pop()!();
     document.body.innerHTML = "";
     forgetPageCache();
+    forgetViews();
     setProjectsRedesign(null as unknown as boolean);
     projectsLook.redesign = false;
   });
 
   function mountFolderPage(props: {
     rows: readonly FileEntry[];
+    view?: "list" | "board";
     listingLoading?: boolean;
     source: FolderListSource;
   }) {
@@ -90,6 +94,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       act(() => root.unmount());
       container.remove();
     });
+    rememberView("ws_test", "projects", props.view ?? "list");
     const host: FolderPageHost = {
       source: props.source,
       workspaceId: "ws_test",
@@ -220,8 +225,18 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       expect(read.calls()).toBe(4);
       expect(text(container)).not.toContain("0 active");
       expect(container.querySelector('[data-testid="folder-load-failed"]')?.textContent).toContain("Couldn’t load projects.");
+      const retry = container.querySelector('[data-testid="folder-load-retry"]') as HTMLElement | null;
+      expect(retry?.style.minHeight).toBe("44px");
       await flush(60_000);
       expect(read.calls()).toBe(4);
+    });
+
+    test("a Projects Board uses project wording when a read fails", async () => {
+      const read = sourceOf([fails]);
+      const container = mountFolderPage({ rows: [makeEntry("alpha")], source: read.source, view: "board" });
+      await flush(15_000);
+      expect(container.querySelector('[data-testid="folder-load-failed"]')?.textContent).toContain("Couldn’t load projects.");
+      expect(container.querySelector('[data-testid="folder-load-failed"]')?.textContent).not.toContain("this list");
     });
 
     test("an empty incomplete read keeps loading and never shows 0 active", async () => {
