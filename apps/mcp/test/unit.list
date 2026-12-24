@@ -10,6 +10,7 @@ test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
 test/workWake.test.mjs
 test/finishedAsks.test.mjs
+test/settleComment.test.mjs
 test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
@@ -19,6 +20,7 @@ test/homeRoutines.test.mjs
 test/historyFile.test.mjs
 test/conversationsView.test.mjs
 test/historyRead.test.mjs
+test/capturedPrompt.test.mjs
 test/groupSetupReach.test.mjs
 test/groupTaggerStaff.test.mjs
 test/pathAddressLinks.test.mjs
@@ -470,8 +472,11 @@ test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
 test/dataSyncUsage.test.mjs
 test/dataSyncUsageAlert.test.mjs
+test/dataSyncUsageCohorts.test.mjs
+test/dataSyncUsageGuestChats.test.mjs
 test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
+test/dataSyncUsageFirstDay.test.mjs
 test/dataSyncMail.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs
@@ -521,7 +526,9 @@ test/texRoutineDoor.test.mjs
 test/texLabCounts.test.mjs
 test/texLabLedger.test.mjs
 test/texLedger.test.mjs
+test/texSessionCheck.test.mjs
 test/texState.test.mjs
+test/texStateSession.test.mjs
 test/chatLedgerShared.test.mjs
 test/texModel.test.mjs
 test/texModelTryIt.test.mjs
@@ -749,3 +756,4 @@ test/checkInTimes.test.mjs
 test/objectReadCost.test.mjs
 test/mailSendCost.test.mjs
 test/privacyFromObject.test.mjs
+test/texSessionPlaces.test.mjs

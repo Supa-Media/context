@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Linking, StyleSheet, TextInput, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { Switch } from "../../design/components/Switch";
-import { useFieldFont } from "../../design/fieldFont";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { texPageType } from "../../design/tokens";
+import { TextField } from "../../design/components/Input";
+import { useThemedStyles } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
-import { ListBox, ListRow, SectionHead, SubPage, T, pageStyles, useNow } from "./TexPageParts";
+import { Ghost, InList, ListBox, ListRow, SectionHead, SubPage, T, useNow, useWide } from "./TexPageParts";
 import { TexSelect, type SelectOption } from "./TexSelect";
-import { Button, ButtonRow, Chevron, DotLine, Meter, Notice, Pips, RowLink, Stepper } from "./TexMachineParts";
+import { Button, ButtonRow, DotLine, Meter, Notice, Pips, RowLink, Stepper } from "./TexMachineParts";
 import {
   OTHERS_PER_DAY,
   TOOL_LABEL,
@@ -62,9 +61,8 @@ export function MachinePage(props: ViewProps) {
     const timer = setTimeout(() => setAgain((n) => n + 1), 2000);
     return () => clearTimeout(timer);
   }, [busy, again]);
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const field = useFieldFont(texPageType.field);
+  const wide = useWide();
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -78,9 +76,7 @@ export function MachinePage(props: ViewProps) {
     return (
       <SubPage title="Machine not found" lead="It may have been disconnected." testID="tex-machine-missing">
         <ListBox>
-          <View style={styles.linkRow}>
-            <RowLink label="Your machines" onPress={() => go({ view: "machines" })} testID="tex-machine-back" />
-          </View>
+          <ListRow title="Your machines" onPress={() => go({ view: "machines" })} testID="tex-machine-back" />
         </ListBox>
       </SubPage>
     );
@@ -184,45 +180,31 @@ export function MachinePage(props: ViewProps) {
   const canUse = (
     <Section head="Can use">
       <ListBox>
-        <View style={styles.row} testID="tex-machine-folders">
-          <View style={styles.grow}>
-            <T size={14} weight="500">
-              Folders
-            </T>
-            {m.folders.length > 0 ? (
-              <T size={12} mono tone="muted" line={1.5}>
-                {m.folders.join(" · ")}
-              </T>
-            ) : (
-              <T size={13} tone="muted">
-                None chosen, so Tex works in its own folder here
-              </T>
-            )}
-          </View>
-          <RowLink label={m.folders.length > 0 ? "Change" : "Choose"} onPress={openEditor} testID="tex-machine-folders-edit" />
-        </View>
+        <ListRow
+          title="Folders"
+          sub={m.folders.length > 0 ? m.folders.join(" · ") : "None chosen, so Tex works in its own folder here"}
+          right={<Ghost label={m.folders.length > 0 ? "Change" : "Choose"} onPress={openEditor} testID="tex-machine-folders-edit" />}
+          testID="tex-machine-folders"
+        />
         {editing ? (
-          <View style={styles.editor}>
-            <TextInput
+          <InList>
+            <TextField
+              label="Folders Tex may work in"
+              labelHidden
+              size={wide ? "md" : "lg"}
               value={draft}
               onChangeText={setDraft}
               multiline
               placeholder={`One folder per line, like ${folderExample(m.kind)}`}
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="Folders Tex may work in"
-              style={[pageStyles(colors).input, field, styles.editorInput]}
+              style={styles.editorInput}
+              {...(folderError === null ? {} : { error: folderError })}
               testID="tex-machine-folders-input"
             />
-            {folderError !== null ? (
-              <T size={13} tone="warn" testID="tex-machine-folders-error">
-                {folderError}
-              </T>
-            ) : null}
             <ButtonRow>
               <Button label="Save" look="outline" onPress={saveFolders} testID="tex-machine-folders-save" />
               <Button label="Cancel" look="outline" onPress={() => setEditing(false)} testID="tex-machine-folders-cancel" />
             </ButtonRow>
-          </View>
+          </InList>
         ) : null}
         {m.kind === "mac" ? (
           <ListRow
@@ -247,13 +229,11 @@ export function MachinePage(props: ViewProps) {
   const limits = (
     <Section head="Limits">
       <ListBox>
-        <View style={styles.row} testID="tex-machine-used">
-          <View style={styles.grow}>
+        <InList testID="tex-machine-used">
+          <View>
             <View style={styles.usedTop}>
-              <T size={14} weight="500">
-                Used today
-              </T>
-              <T size={13} tone={fullToday ? "warn" : "text2"} testID="tex-machine-used-value">
+              <T>Used today</T>
+              <T size={13} tone={fullToday ? "warn" : "muted"} testID="tex-machine-used-value">
                 {`${hm(m.usedMin)} of ${hm(total)}`}
               </T>
             </View>
@@ -262,7 +242,7 @@ export function MachinePage(props: ViewProps) {
               Starts again at midnight
             </T>
           </View>
-        </View>
+        </InList>
         <ListRow
           title="Daily limit"
           sub="Time Claude Code and Codex spend on Tex's jobs"
@@ -323,7 +303,6 @@ export function MachinePage(props: ViewProps) {
               sub={sharedLine(c, m)}
               onPress={() => go({ chat: c.key, view: "settings" })}
               testID={`tex-machine-chat-${c.key}`}
-              right={<Chevron />}
             />
           );
         })}
@@ -338,15 +317,16 @@ export function MachinePage(props: ViewProps) {
   };
   const nameRow = renaming ? (
     <View style={styles.editor} testID="tex-machine-name-editor">
-      <TextInput
+      <TextField
+        label="This computer's name"
+        labelHidden
+        size={wide ? "md" : "lg"}
         value={nameDraft}
         onChangeText={setNameDraft}
         maxLength={100}
         autoFocus
         onSubmitEditing={saveName}
         returnKeyType="done"
-        accessibilityLabel="This computer's name"
-        style={[pageStyles(colors).input, field]}
         testID="tex-machine-name-input"
       />
       <ButtonRow>
@@ -356,7 +336,7 @@ export function MachinePage(props: ViewProps) {
     </View>
   ) : (
     <View style={styles.renameRow}>
-      <RowLink
+      <Ghost
         label="Rename"
         onPress={() => {
           setNameDraft(m.name);
@@ -370,7 +350,7 @@ export function MachinePage(props: ViewProps) {
   return (
     <SubPage title={m.name} testID="tex-machine">
       <View style={styles.status}>
-        <DotLine tone={dotOf(m.state)} size={14} testID="tex-machine-status">
+        <DotLine tone={dotOf(m.state)} testID="tex-machine-status">
           {detailStatus(m, now)}
         </DotLine>
         {nameRow}
@@ -422,7 +402,7 @@ export function MachinePage(props: ViewProps) {
       {notReady ? null : shared}
       {confirming ? (
         <View style={styles.confirm}>
-          <T size={14} testID="tex-machine-disconnect-confirm">
+          <T testID="tex-machine-disconnect-confirm">
             {`Disconnect ${m.name}? Tex stops using it at once.`}
           </T>
           <ButtonRow>
@@ -457,15 +437,12 @@ function Section({ head, children }: { head: string; children: ReactNode }) {
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
     status: { marginTop: -10, gap: 6 },
     renameRow: { flexDirection: "row" },
-    row: { flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.line },
-    grow: { flex: 1, minWidth: 0, gap: 2 },
     usedTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 10 },
-    editor: { gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.line },
+    editor: { gap: 10 },
     editorInput: { minHeight: 88, paddingVertical: 10, textAlignVertical: "top" },
-    linkRow: { paddingVertical: 11 },
     confirm: { gap: 10, paddingTop: 4 },
   });

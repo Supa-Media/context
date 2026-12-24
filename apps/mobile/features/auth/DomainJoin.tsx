@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { useColors } from "../design/theme";
@@ -36,7 +37,7 @@ export function DomainJoin({
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.ground }]} testID="domain-join">
-      <ActivityIndicator color={colors.ink} />
+      <Busy size={24} />
     </View>
   );
 }

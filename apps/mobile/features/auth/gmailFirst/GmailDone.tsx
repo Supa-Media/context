@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Linking, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -7,6 +8,8 @@ import { Button } from "../../design/components/Button";
 import { CenteredScroll } from "../../design/components/CenteredScroll";
 import { Icon } from "../../design/components/Icon";
 import { FormError } from "../../design/components/Input";
+import { PageTitle } from "../../design/components/PageTitle";
+import { StatusIcon } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { CONSOLE_ROUTE } from "../redirect";
@@ -177,14 +180,10 @@ export function GmailDoneView({
           </Text>
           {settled ? (
             <>
-              {stillLanding ? null : (
-                <View style={styles.tick}>
-                  <Icon name="check" size={20} color={colors.ok} />
-                </View>
-              )}
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                {stillLanding ? "Almost done." : mode === "primary" ? "Connected." : "Added."}
-              </Text>
+              <View style={styles.titleLine}>
+                {stillLanding ? null : <StatusIcon tone="ok" size={24} />}
+                <PageTitle compact>{stillLanding ? "Almost done" : mode === "primary" ? "Connected" : "Added"}</PageTitle>
+              </View>
               <Text style={styles.body} role="status">
                 {body}
               </Text>
@@ -206,7 +205,7 @@ export function GmailDoneView({
                   label="Add another Gmail"
                   variant="decision"
                   disabled={adding || !canAdd}
-                  leading={adding ? <ActivityIndicator color={colors.text} size="small" /> : <Icon name="plus" size={16} />}
+                  leading={adding ? <Busy /> : <Icon name="plus" size={16} />}
                   onPress={onAddAnother}
                   testID="gmail-done-another"
                 />
@@ -229,7 +228,7 @@ export function GmailDoneView({
             </>
           ) : (
             <View style={styles.waiting}>
-              <ActivityIndicator color={colors.text2} size="small" />
+              <Busy />
               <Text variant="rowSub" role="status">
                 Finishing up with Google…
               </Text>

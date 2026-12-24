@@ -18,7 +18,7 @@ import type { ClosedRow, MailParty, PeopleMap } from "../data/types";
 import { clockAt, closedLine, dayAt, reopenedLine } from "../data/words";
 import { makeStyles as appStyles } from "./appStyles";
 import { Loading } from "../../../design/components/Loading";
-import { Bar, DidNotLoad, Head, Key, Waiting, listInset } from "./Bits";
+import { BackKey, Bar, DidNotLoad, Head, listInset, Waiting } from "./Bits";
 import { ChatFace } from "./Faces";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
@@ -38,7 +38,7 @@ export function ClosedBar({ onBack, picks, status }: { onBack: () => void; picks
   const look = useMailLook();
   return (
     <Bar style={styles.middleBar}>
-      <Key icon="chevronLeft" label="Back to Asks" onPress={onBack} testID="agent-mail-closed-back" />
+      <BackKey to="Asks" onPress={onBack} testID="agent-mail-closed-back" />
       <Text role="heading" aria-level={1} style={[styles.name, { fontSize: look.row }]}>Closed for you</Text>
       <View style={styles.grow} />
       {/* With some picked, Clear in the bar below ends it. */}
@@ -84,7 +84,7 @@ export function ClosedForYou({
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const { rows, people } = closed;
-  if (rows === null) return closed.failed ? <DidNotLoad what="This list" retry={onRetry} /> : <Loading words="Loading" place="pane" />;
+  if (rows === null) return closed.failed ? <DidNotLoad place="pane" what="This list" retry={onRetry} /> : <Loading words="Loading" place="pane" />;
   if (rows.length === 0) return <EmptyState icon="checkCircle" headline="Nothing closed" detail="When a bot closes an ask for you, it shows here with the reason, and you can reopen it." testID="agent-mail-closed-none" />;
   const inset = narrow ? space.x3 : 0;
   /** Beside a day, while rows are picked: the rest of that day. */

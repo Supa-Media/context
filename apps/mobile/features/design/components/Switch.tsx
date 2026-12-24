@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
+import { TouchSlop } from "./TouchSlop";
 
 /** The drawn track: 36 wide by 22 high. */
 export const SWITCH_WIDTH = 44;
@@ -92,6 +93,7 @@ export function Switch({
       testID={testID}
       style={[styles.hit, style]}
     >
+      <TouchSlop y={SWITCH_HIT_SLOP.top} />
       <View
         aria-hidden
         testID={testID === undefined ? undefined : `${testID}-track`}

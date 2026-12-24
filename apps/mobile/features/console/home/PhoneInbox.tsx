@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { Icon } from "../../design/components/Icon";
 import { SideScroll } from "../../design/components/SideScroll";
 import { Text } from "../../design/components/Text";
 import { EmojiGlyph } from "../emoji/EmojiGlyph";
 import { RowOpeningBar } from "../files/RowOpening";
 import { fonts, layout, pointerType, space, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { buildHome, type HomeOpened } from "./homeModel";
 import { Card, Section, type HoldPoint } from "./homeRows";
 import type { HomePin, HomeRecent } from "./homeModel";
@@ -92,7 +93,6 @@ export function PhoneInbox({
   onShownNotes?: (paths: readonly string[]) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [now] = useState(() => Date.now());
   const inbox = useMemo(() => {
     const home = buildHome({ ...source, pins: [], opened, recents: null, tag: null, now });
@@ -156,7 +156,7 @@ export function PhoneInbox({
             >
               <View style={styles.downloaded}>
                 {downloading ? (
-                  <ActivityIndicator size="small" color={colors.muted} testID="phone-notes-downloading" />
+                  <Busy testID="phone-notes-downloading" />
                 ) : null}
                 <Text style={styles.sub}>{downloaded}</Text>
               </View>

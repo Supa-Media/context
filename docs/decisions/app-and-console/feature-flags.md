@@ -96,7 +96,9 @@ step of one is `staff: true` on the flag in `flags.cjs`: the flag is on for
 staff (the verified `ADMIN_EMAILS` addresses, `userIsStaff`) when it has no
 row or its row is in `people` mode. The console's row still wins: `people`
 and `everyone` widen it as before, and a row set to `off` turns it off for
-staff too, the rollback short of a revert. The second step, after staff has
+staff too, the rollback short of a revert. Staff are on no list, so a mode
+change on such a flag is pushed to everyone, at once
+(`apps/convex/__tests__/flagObjects.test.ts`). The second step, after staff has
 run clean, is the pull request that launches it for everyone. Only
 `flagsFor` and `flagOnFor` add staff; `peopleWithFlag` does not, and serves
 `mail.in-notes`, which has no staff default. The first two flags launched

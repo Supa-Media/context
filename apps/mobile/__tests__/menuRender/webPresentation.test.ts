@@ -48,6 +48,11 @@ describe("the web build opens a menu from its button, at every width", () => {
     expect(width).toBeLessThanOrEqual(PHONE.width - 16);
   });
 
+  test("a long label is held inside its row, so it can end in an ellipsis", () => {
+    const menu = mountWeb(PHONE, "touch");
+    expect(styleOf(menu.find("menu-label-open")!.parentElement!, "max-width")).toBe("100%");
+  });
+
   test("a compact popover opens from the button's rect: below it, left-aligned to it", () => {
     const button = { x: 40, y: 60, width: 90, height: 32 };
     const menu = mountWeb(PHONE, "touch", button);

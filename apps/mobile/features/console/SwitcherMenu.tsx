@@ -629,9 +629,9 @@ const makeStyles = (colors: Colors) =>
     signInPill: {
       paddingHorizontal: space.x3,
       paddingVertical: 6,
-      borderRadius: radii.pill,
-      backgroundColor: colors.chrome,
-      boxShadow: "0 2px 8px rgba(0,0,0,.08)",
+      borderRadius: radii.control,
+      borderWidth: 1,
+      borderColor: colors.lineStrong,
     },
     signInText: { fontWeight: "600" },
     markSlot: { position: "relative" },

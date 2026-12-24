@@ -7,7 +7,7 @@
  * said to a screen reader, and under reduced motion the face is still.
  *
  * Sabotage, each confirmed to fail a case here: the timer dropped from `ThreadSign` → "it goes when its time is up";
- * `reduced` ignored in `useWorkingLook` → "a still face".
+ * `reduced` ignored in `useWorkingLook` → "a still face"; `aria-hidden` dropped from the time → "the time counts up".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -52,6 +52,17 @@ test("the bot's step beside its face, said politely with the bot's name", async 
   await show(working);
   expect(sign().textContent).toBe("Checking the crane bookings");
   expect(sign().getAttribute("aria-live")).toBe("polite");
+  expect(sign().getAttribute("aria-label")).toBe("Marlow: Checking the crane bookings");
+});
+
+test("the time counts up beside the words, and a screen reader is not told every second", async () => {
+  await show(working);
+  await pass(3_000);
+  const time = host.querySelector('[data-testid="agent-mail-worked"]')!;
+  expect(time.textContent!.trim()).toBe("3s");
+  expect(time.getAttribute("aria-hidden")).toBe("true");
+  await pass(62_000);
+  expect(host.querySelector('[data-testid="agent-mail-worked"]')!.textContent!.trim()).toBe("1m\u00a05s");
   expect(sign().getAttribute("aria-label")).toBe("Marlow: Checking the crane bookings");
 });
 

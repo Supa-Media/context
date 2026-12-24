@@ -297,7 +297,7 @@ export function RoutineEditor({
           </>
         ) : (
           <>
-            <TextLink label="Open the job ›" onPress={() => onOpen?.()} style={styles.openJob} testID="area-panel-routine-open" />
+            <TextLink label="Open the job" onPress={() => onOpen?.()} style={styles.openJob} testID="area-panel-routine-open" />
             <Pressable hitSlop={8} role="button" onPress={onDone} style={styles.link} testID="area-panel-routine-done">
               <Text variant="treeMeta" style={styles.doneWord}>Done</Text>
             </Pressable>

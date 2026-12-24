@@ -65,9 +65,9 @@ describe("the phone's way up", () => {
     );
     const back = app.find("phone-back");
     expect(back).not.toBeNull();
-    expect(back!.getAttribute("aria-label")).toBe("Back to books");
+    expect(back!.getAttribute("aria-label")).toBe("Back to Books");
     // Over a note it is a plain ‹ and the folder's name (Quiet, 2026-12-22).
-    expect(back!.textContent).toBe("books");
+    expect(back!.textContent).toBe("Books");
     app.press(back);
     expect(chosen).toEqual(["3-resources/books"]);
     expect(document.body.querySelector('[role="menu"]')).toBeNull();
@@ -82,7 +82,7 @@ describe("the phone's way up", () => {
         name: "books",
       }),
     );
-    expect(app.find("phone-back")!.getAttribute("aria-label")).toBe("Back to resources");
+    expect(app.find("phone-back")!.getAttribute("aria-label")).toBe("Back to Resources");
     app.press(app.find("phone-back"));
     expect(chosen).toEqual(["3-resources"]);
   });
@@ -113,7 +113,7 @@ describe("the phone's way up", () => {
   test("a deep note draws no folder segments, only ‹ to the nearest folder", () => {
     const app = mountConsole(dataWith({}, { path: "a/b/c/d/the-lean-startup.md", name: "the-lean-startup.md" }));
     for (const folder of ["a", "a/b", "a/b/c", "a/b/c/d"]) expect(app.find2(`Open ${folder}`)).toBeNull();
-    expect(app.find("phone-back")!.getAttribute("aria-label")).toBe("Back to d");
+    expect(app.find("phone-back")!.getAttribute("aria-label")).toBe("Back to D");
   });
 
   test("Inbox has no back button: its top-left is the workspace's mark, @name and ⌄", () => {

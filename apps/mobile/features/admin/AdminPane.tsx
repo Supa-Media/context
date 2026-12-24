@@ -50,12 +50,13 @@
  */
 
 import { useMemo, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { DeadLinkScreen } from "../app/DeadLinkScreen";
 import { ScreenScroll } from "../app/Screen";
-import { space, useColors, useThemedStyles, type Colors } from "../design";
+import { space, useThemedStyles, type Colors } from "../design";
 import { ActivitySection } from "./ActivitySection";
 import { AgentSection } from "./AgentSection";
 import { AiCostsSection } from "./AiCostsSection";
@@ -140,10 +141,9 @@ export function AdminChrome({ children, wide = false }: { children: ReactNode; w
 /** A spinner, alone. Nothing here may say what the page is. */
 function AuthPending() {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View style={styles.pending} aria-busy>
-      <ActivityIndicator color={colors.muted} />
+      <Busy size={24} />
     </View>
   );
 }

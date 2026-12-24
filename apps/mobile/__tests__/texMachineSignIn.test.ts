@@ -282,11 +282,11 @@ describe("choosing folders", () => {
     type("~/code");
     await press("tex-machine-folders-save");
     expect(sent).toEqual([]);
-    expect(byTestId("tex-machine-folders-error")?.textContent).toContain("full path");
+    expect(document.getElementById("tex-machine-folders-input-note")?.textContent).toContain("full path");
     expect(byTestId("tex-machine-folders-input")).not.toBeNull();
     type("/Users/ada/code");
     await press("tex-machine-folders-save");
     expect(sent).toEqual([{ type: "machine.set", id: "m-mbp", values: { folders: ["/Users/ada/code"] } }]);
-    expect(byTestId("tex-machine-folders-error")).toBeNull();
+    expect(document.getElementById("tex-machine-folders-input-note")).toBeNull();
   });
 });

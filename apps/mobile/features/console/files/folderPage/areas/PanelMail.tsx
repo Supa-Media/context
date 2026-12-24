@@ -120,12 +120,12 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.thread, hovered && styles.hover]}
             testID={`area-panel-thread-${thread.id}`}
           >
-            {face === null ? <Icon name="mail" size={14} /> : <OwnerFace face={face} size={16} />}
+            {face === null ? <Icon name="mail" size={16} /> : <OwnerFace face={face} size={16} />}
             <View style={styles.threadText}>
               <Text variant="tree" numberOfLines={1}>{titleOf(thread)}</Text>
               <ThreadState state={stateWords(thread, name)} lead={name(thread.from)} />
             </View>
-            <Text variant="treeMeta" style={styles.muted}>{agoLabel(thread.lastAt)}</Text>
+            <Text variant="treeMeta" numberOfLines={1} style={styles.when}>{agoLabel(thread.lastAt)}</Text>
           </Pressable>
         );
       })}
@@ -162,6 +162,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     mail: { gap: space.x1 },
     muted: { color: colors.muted },
+    when: { color: colors.muted, flexShrink: 0 },
     thread: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 34, paddingHorizontal: space.x1, marginHorizontal: -space.x1, borderRadius: radii.sm },
     hover: { backgroundColor: colors.chipFill },
     threadText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

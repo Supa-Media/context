@@ -11,23 +11,29 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackButton } from "../../../design/components/BackButton";
+import { Button } from "../../../design/components/Button";
+import { Icon } from "../../../design/components/Icon";
+import { TextField } from "../../../design/components/Input";
+import { PADDING_X, TIGHT_ROW_HEIGHT } from "../../../design/components/menuGeometry";
+import { PressRow } from "../../../design/components/PressRow";
+import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../design/components/Text";
-import { pointerType, radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { Popover, type Anchor } from "./Popover";
 import {
   distinctValues,
   filterOpsFor,
   isChoice,
   opTakesValue,
-  TYPE_GLYPH,
   type FilterOp,
   type SheetColumn,
   type SheetData,
   type SheetFilter,
 } from "./sheetModel";
-import { useFieldFont } from "../../../design/fieldFont";
+import { TypeMark } from "./TypeMark";
 import { densityFor } from "../../../app/frame";
 
 export function FilterMenu({
@@ -49,8 +55,6 @@ export function FilterMenu({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont(pointerType.ui);
-  const colors = useColors();
   const [column, setColumn] = useState<SheetColumn | null>(
     () => (editing ? (sheet.columns.find((c) => c.name === editing.column) ?? null) : null),
   );
@@ -75,136 +79,123 @@ export function FilterMenu({
   if (column === null) {
     body = (
       <>
-        <Text variant="meta" style={styles.heading}>
+        <Text variant="eyebrow" style={styles.heading}>
           Filter by
         </Text>
-        {sheet.columns.map((c) => (
-          <Pressable
+        {/* Each row opens that column's step, so it is a button and not a menu's act. */}
+        {sheet.columns.map((c, index) => (
+          <PressRow
             key={c.name}
-            accessibilityRole="button"
+            accessibilityLabel={c.name}
             onPress={() => {
               setColumn(c);
               setOp(filterOpsFor(c.type)[0]);
             }}
-            style={styles.row}
+            style={[styles.row, phone && styles.rowPhone]}
           >
-            <Text variant="mono" style={styles.glyph}>
-              {TYPE_GLYPH[c.type]}
-            </Text>
-            <Text variant="tree" style={styles.text}>
-              {c.name}
-            </Text>
-          </Pressable>
+            <TypeMark type={c.type} />
+            <View style={[styles.name, index > 0 && styles.ruled]}>
+              <Text numberOfLines={1} style={styles.text}>
+                {c.name}
+              </Text>
+            </View>
+          </PressRow>
         ))}
       </>
     );
   } else {
     const current = column;
     const ops = filterOpsFor(current.type);
-    const choose = (next: FilterOp) => setOp(next);
     const chosen = op ?? ops[0];
     body = (
       <>
         <View style={styles.step}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to columns" onPress={back} style={styles.back}>
-            <Text variant="tree" style={styles.muted}>
-              ‹
-            </Text>
-          </Pressable>
-          <Text variant="tree" style={styles.title}>
+          <BackButton to="columns" onPress={back} bare />
+          <Text numberOfLines={1} style={styles.title}>
             {current.name}
           </Text>
         </View>
-        <View style={styles.ops}>
+        <View style={styles.ops} role="radiogroup" aria-label="How to compare">
           {ops.map((o) => (
-            <Pressable
+            <SwipeChoice
               key={o}
-              accessibilityRole="button"
-              accessibilityState={{ selected: o === chosen }}
+              radio
+              label={o}
+              on={o === chosen}
               onPress={() => {
-                choose(o);
+                setOp(o);
                 // Nothing to type: a checkbox's two operators, and "is empty" or "is not empty", are the whole filter.
                 if (!opTakesValue(o)) add({ column: current.name, op: o, value: "" });
               }}
-              style={[styles.op, phone && styles.opPhone, o === chosen && { backgroundColor: colors.accentDim }]}
               testID="sheet-filter-op"
-            >
-              <Text variant="meta" style={o === chosen ? styles.accent : styles.text}>
-                {o}
-              </Text>
-            </Pressable>
+            />
           ))}
         </View>
         {!opTakesValue(chosen) && current.type !== "checkbox" ? (
-          <Text variant="meta" style={styles.note} testID="sheet-filter-note">
+          <Text variant="treeMeta" style={styles.note} testID="sheet-filter-note">
             {`Shows the rows whose ${current.name} ${chosen === "is empty" ? "is blank" : "has a value"}.`}
           </Text>
         ) : null}
         {!opTakesValue(chosen) ? null : isChoice(current.type) ? (
           <View>
-            {distinctValues(sheet, current.name).map((v) => {
+            {distinctValues(sheet, current.name).map((v, index) => {
               const on = editing !== undefined && v === value;
               return (
-                <Pressable
+                <PressRow
                   key={v}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
+                  selected={on}
+                  selectedStyle={{}}
+                  accessibilityLabel={v}
                   onPress={() => add({ column: current.name, op: chosen, value: v })}
-                  style={[styles.row, on && { backgroundColor: colors.accentDim }]}
+                  style={[styles.row, phone && styles.rowPhone, index > 0 && styles.ruled]}
                 >
-                  <Text variant="tree" style={on ? styles.accent : styles.text}>
+                  <Text numberOfLines={1} style={styles.text}>
                     {v}
                   </Text>
-                </Pressable>
+                  {on ? <Icon name="check" size={16} style={styles.end} /> : null}
+                </PressRow>
               );
             })}
           </View>
         ) : (
-          <View style={styles.typed}>
-            <TextInput
-              autoFocus
-              value={value}
-              onChangeText={setValue}
-              onSubmitEditing={() => {
-                if (value.trim() !== "") add({ column: current.name, op: chosen, value: value.trim() });
-              }}
-              placeholder={current.type === "date" ? "YYYY-MM-DD" : "Value, then Enter"}
-              placeholderTextColor={colors.chromeMuted}
-              accessibilityLabel="Filter value"
-              style={[styles.field, phone && styles.fieldPhone, fieldFont, { outlineColor: colors.accent } as object]}
-              testID="sheet-filter-value"
-            />
-          </View>
+          <TextField
+            label="Filter value"
+            labelHidden
+            size="md"
+            autoFocus
+            value={value}
+            onChangeText={setValue}
+            onSubmitEditing={() => {
+              if (value.trim() !== "") add({ column: current.name, op: chosen, value: value.trim() });
+            }}
+            placeholder={current.type === "date" ? "YYYY-MM-DD" : "Value, then Enter"}
+            containerStyle={styles.typed}
+            testID="sheet-filter-value"
+          />
         )}
         {editing === undefined && (!opTakesValue(chosen) || isChoice(current.type)) ? null : (
           <View style={styles.foot}>
             {editing === undefined ? null : (
-              <Pressable
-                accessibilityRole="button"
+              <Button
+                kind="quiet"
+                size={phone ? "lg" : "sm"}
+                label="Remove filter"
                 onPress={() => {
                   onRemove?.();
                   onClose();
                 }}
-                style={[styles.add, phone && styles.buttonPhone]}
                 testID="sheet-filter-remove"
-              >
-                <Text variant="meta" style={styles.muted}>
-                  Remove filter
-                </Text>
-              </Pressable>
+              />
             )}
             {!opTakesValue(chosen) || isChoice(current.type) ? null : (
-              <Pressable
-                accessibilityRole="button"
+              <Button
+                kind="primary"
+                size={phone ? "lg" : "sm"}
+                label={verb}
                 disabled={value.trim() === ""}
                 onPress={() => add({ column: current.name, op: chosen, value: value.trim() })}
-                style={[styles.add, styles.submit, phone && styles.buttonPhone, phone && styles.submitPhone]}
                 testID="sheet-filter-submit"
-              >
-                <Text variant="meta" style={[styles.accent, styles.strong]}>
-                  {verb}
-                </Text>
-              </Pressable>
+              />
             )}
           </View>
         )}
@@ -213,7 +204,7 @@ export function FilterMenu({
   }
 
   return (
-    <Popover anchor={anchor} width={240} maxHeight={380} onDismiss={onClose} testID="sheet-filter-menu">
+    <Popover anchor={anchor} width={phone ? 340 : 264} maxHeight={380} onDismiss={onClose} testID="sheet-filter-menu">
       <View style={styles.body}>{body}</View>
     </Popover>
   );
@@ -221,36 +212,20 @@ export function FilterMenu({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    body: { gap: 2 },
-    note: { color: colors.muted, paddingHorizontal: space.x1, paddingVertical: space.x1 },
-    opPhone: { height: 34, paddingHorizontal: space.x3 },
-    fieldPhone: { height: 44, borderRadius: radii.control },
-    buttonPhone: { height: 46, flex: 1, alignItems: "center", borderRadius: radii.control, backgroundColor: colors.surface3 },
-    submitPhone: { marginLeft: space.x2, backgroundColor: colors.accentDim },
-    heading: { color: colors.chromeMuted, paddingHorizontal: space.x2, paddingVertical: space.x1 },
-    row: { height: 30, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x2, borderRadius: radii.sm },
-    glyph: { color: colors.chromeMuted, width: 18, textAlign: "center" },
+    body: { paddingHorizontal: PADDING_X, paddingVertical: space.x2 },
+    note: { color: colors.muted, paddingBottom: space.x1 },
+    heading: { paddingBottom: space.x1 },
+    row: { height: TIGHT_ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: space.x3 },
+    rowPhone: { height: 48 },
+    name: { flex: 1, alignSelf: "stretch", justifyContent: "center" },
+    ruled: { borderTopWidth: 1, borderColor: colors.line },
     text: { color: colors.text, flexShrink: 1 },
-    muted: { color: colors.muted },
-    accent: { color: colors.accentText },
-    title: { color: colors.text, fontWeight: "600" },
-    step: { flexDirection: "row", alignItems: "center", gap: space.x1, marginBottom: space.x1 },
-    back: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
-    ops: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingVertical: space.x1 },
-    op: { height: 26, justifyContent: "center", paddingHorizontal: space.x2, borderRadius: radii.sm, backgroundColor: colors.chipFill },
-    typed: { gap: space.x1, paddingTop: space.x1 },
-    field: {
-      height: 30,
-      paddingHorizontal: space.x2,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      color: colors.text,
-      backgroundColor: colors.ground,
-      fontSize: pointerType.ui,
-    } as object,
-    add: { height: 28, justifyContent: "center", paddingHorizontal: space.x2 },
-    foot: { flexDirection: "row", alignItems: "center", paddingTop: space.x1 },
-    submit: { marginLeft: "auto" },
-    strong: { fontWeight: "600" },
+    end: { marginLeft: "auto" },
+    title: { color: colors.text, fontWeight: "600", flexShrink: 1 },
+    // The back arrow carries its own tap room, so it is pulled out to the menu's edge.
+    step: { flexDirection: "row", alignItems: "center", gap: space.x1, marginLeft: -10, marginBottom: space.x1 },
+    // The words carry 6 of their own room for the highlighter; they still start under the title's edge.
+    ops: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x2, marginLeft: -6, paddingBottom: space.x1 },
+    typed: { paddingTop: space.x1 },
+    foot: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2, paddingTop: space.x3 },
   });

@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { RowFact } from "../../design/components/ListRow";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { ListBox, ListRow, SubPage, T, useWide } from "./TexPageParts";
+import { ListBox, More, ListRow, SubPage, T, useWide } from "./TexPageParts";
 import { SETTING_LABEL, settingValue } from "./texPageLedger";
 import { HistoryFileLines } from "../history/HistoryFileLines";
 import type { ViewProps } from "./TexPageBody";
 import type { Read } from "./texPageSource";
 import type { LedgerSees } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
+import { PageTitle } from "../../design/components/PageTitle";
 import { Loading } from "../../design/components/Loading";
 
 /**
@@ -31,20 +33,20 @@ const NO_PAD = { top: 0, bottom: 0, side: 0 };
 export function HistoryPage({ source, chat, group, history }: ViewProps) {
   const wide = useWide();
   const head = (
-    <T size={wide ? 22 : 20} serif line={1.25} numberOfLines={1}>
+    <PageTitle compact={!wide} numberOfLines={1}>
       {group ? `History · ${group}` : "History"}
-    </T>
+    </PageTitle>
   );
   return (
     <View style={{ flex: 1, minHeight: 0 }} testID="tex-history">
-      <HistoryFileLines source={source} chat={chat} group={group !== null} head={head} pad={NO_PAD} phone={!wide} look="page" testID="tex-history-lines" {...(history ? { initial: history } : {})} />
+      <HistoryFileLines source={source} chat={chat} group={group !== null} head={head} pad={NO_PAD} phone={!wide} look={wide ? "page" : "phone"} testID="tex-history-lines" {...(history ? { initial: history } : {})} />
     </View>
   );
 }
 
 export function SeesPage({ source, chat, group }: ViewProps) {
   return (
-    <SubPage title={group ? `What Tex sees · ${group}` : "What Tex sees"} testID="tex-sees-page">
+    <SubPage title={group ? `What Tex sees · ${group}` : "What Tex sees"} lead="This is the chat exactly as Tex is shown it on the next text, rebuilt from the history." testID="tex-sees-page">
       <WhatTexSees source={source} chat={chat} />
     </SubPage>
   );
@@ -78,19 +80,14 @@ function WhatTexSees({ source, chat }: Pick<ViewProps, "source" | "chat">) {
   const { settings, text } = read.value;
   return (
     <View style={{ gap: 14 }} testID="tex-sees">
-      <T size={14} tone="muted">
-        This is the chat exactly as Tex is shown it on the next text, rebuilt from the history.
-      </T>
       <ListBox>
         {Object.entries(settings).map(([k, v]) => (
-          <ListRow key={k} title={SETTING_LABEL[k] ?? k} right={<T size={13} tone="text2">{settingValue(v)}</T>} testID={`tex-sees-setting-${k}`} />
+          <ListRow key={k} title={SETTING_LABEL[k] ?? k} right={<RowFact>{settingValue(v)}</RowFact>} testID={`tex-sees-setting-${k}`} />
         ))}
       </ListBox>
-      <Pressable accessibilityRole="button" onPress={() => setReread((n) => n + 1)} testID="tex-sees-reread">
-        <T size={13} tone="link">
-          Read it again
-        </T>
-      </Pressable>
+      <More onPress={() => setReread((n) => n + 1)} testID="tex-sees-reread">
+        Read it again
+      </More>
       <ScrollView horizontal style={styles.raw}>
         <T size={12} mono line={1.45} tone="text2" testID="tex-sees-text">
           {text === "" ? "(Nothing yet: Tex sees an empty chat.)" : text}

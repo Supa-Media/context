@@ -1,3 +1,4 @@
+import type { TextedSource } from "@context/shared";
 import { ConvexError, v } from "convex/values";
 import { isFictionalPhone } from "./lib/testAccounts";
 import { action, type ActionCtx } from "../_generated/server";
@@ -183,7 +184,7 @@ export const signInUser = internalMutation({
 export async function newPhoneAccount(
   ctx: MutationCtx,
   phone: string,
-  { adConversions = true, signup = {} }: { adConversions?: boolean; signup?: { via?: "tex"; invited?: boolean; invitedAs?: "guest_pass" } } = {},
+  { adConversions = true, signup = {} }: { adConversions?: boolean; signup?: { via?: "tex"; source?: TextedSource; invited?: boolean; invitedAs?: "guest_pass" } } = {},
 ): Promise<Id<"users">> {
   const now = Date.now();
   const userId = await ctx.db.insert("users", { phone, phoneVerificationTime: now, isActive: true, createdAt: now });

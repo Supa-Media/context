@@ -16,8 +16,9 @@ import { appendMail } from "@context/shared/src/mail.cjs";
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../../../design/components/CloseButton";
+import { BackButton } from "../../../../design/components/BackButton";
 import { Button } from "../../../../design/components/Button";
-import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { ViewSwitch } from "../../../../design/components/ViewSwitch";
@@ -303,10 +304,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   return (
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
       {back === undefined ? null : (
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="bot-panel-back">
-          <Icon name="chevronLeft" size={20} />
-          <Text variant="tree" style={styles.strong}>{back}</Text>
-        </Pressable>
+        <BackButton alone to={back} onPress={onClose} touch testID="bot-panel-back" />
       )}
       {loginId && editsCaps && run?.managed?<GoogleApproval key={loginId} loginId={loginId} bot={bot.slug} request={run.managed}/>:null}
       <View style={styles.head}>
@@ -327,9 +325,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           </>:null}
         </View>
         {back !== undefined ? null : (
-          <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
-            <Icon name="close" size={16} />
-          </Pressable>
+          <CloseButton onPress={onClose} testID="bot-panel-close" />
         )}
       </View>
 
@@ -530,8 +526,6 @@ const makeStyles = (colors: Colors) =>
     muted: { color: colors.muted },
     warn: { color: colors.warnText },
     problem: { color: colors.critText },
-    iconButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
-    back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, alignSelf: "flex-start" },
     body: { gap: space.x1 },
     top: { gap: space.x2 },
     tabs: { borderBottomWidth: 1, borderBottomColor: colors.line },

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { GroupHeading } from "../../../design/components/ListRow";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import type { AccessMember, AccessRow } from "../access";
@@ -69,11 +70,7 @@ export function PeopleSection({
 
   return (
     <View style={styles.section} testID="share-people">
-      <View style={styles.sectionHead}>
-        <Text role="heading" aria-level={3} style={[styles.sectionTitle, compact && styles.sectionTitleCompact]}>
-          People with access
-        </Text>
-      </View>
+      <GroupHeading>People with access</GroupHeading>
 
       {owners.map((owner) => {
         const name = owner.name ?? owner.email ?? owner.userId;

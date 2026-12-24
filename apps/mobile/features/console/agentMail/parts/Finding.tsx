@@ -14,7 +14,7 @@ export function Finding({ finding, back, onRetry }: { finding: NonNullable<Follo
   return (
     <View style={styles.empty}>
       {back === null ? null : <Bar>{back}</Bar>}
-      <View style={[styles.centre, MIDDLE]}>{finding === "looking" ? <Loading words="Opening" place="pane" testID="agent-mail-finding" /> : <DidNotLoad what="This chat" retry={onRetry} />}</View>
+      <View style={[styles.centre, MIDDLE]}>{finding === "looking" ? <Loading words="Opening" place="pane" testID="agent-mail-finding" /> : <DidNotLoad place="pane" what="This chat" retry={onRetry} />}</View>
     </View>
   );
 }

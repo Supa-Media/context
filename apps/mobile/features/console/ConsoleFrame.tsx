@@ -365,6 +365,8 @@ export function ConsoleFrame({
       : null;
   const asText = usePageAsText(phoneNote?.path);
   const paperNote = phoneNote !== null && !(PAGE_VIEW_AVAILABLE && isPagePath(phoneNote.path) && !asText) ? phoneNote : null;
+  // A phone's bar is on the page's own paper everywhere in Browse, but over a page's cover and the map.
+  const overCover = mapRoute?.open === true || (phoneNote !== null && paperNote === null);
   useEffect(() => {
     if (actionsEntry === null) setActionsOpen(false);
   }, [actionsEntry]);
@@ -562,7 +564,7 @@ export function ConsoleFrame({
         // Search is on the right rail where there is one (Dev2, 2026-11-20).
         onSearch={insideContext && aside === undefined ? () => setPaletteOpen(true) : undefined}
         syncSlot={consoleSyncSlot({ phone, browsing, data, setSyncOpen, note: paperNote })}
-        paperBar={paperNote !== null}
+        paperBar={phone && browsing && !overCover}
         /*
           The phone's top-left account slot: one component for a member and a
           visitor, opening the switcher's own rows as a bottom sheet — see
@@ -572,7 +574,7 @@ export function ConsoleFrame({
           switching, and neither could say the other's rows). On any page below
           Home it is ‹ back instead, naming where it goes (owner, 2026-10-01).
         */
-        accountSlot={consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage, onNote: paperNote !== null })}
+        accountSlot={consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage, overCover })}
         /*
           `browsing`, not `insideContext`.
 

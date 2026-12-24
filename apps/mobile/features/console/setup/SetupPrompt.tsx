@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -258,7 +259,7 @@ export function SetupPromptBody({
       <Row style={styles.actions}>
         {applying ? (
           <View style={styles.working} testID="console-setup-working">
-            <ActivityIndicator size="small" />
+            <Busy />
             <Text variant="rowSub">
               {setup.kind === "unfinished" ? "Finishing your folders…" : "Creating your folders…"}
             </Text>

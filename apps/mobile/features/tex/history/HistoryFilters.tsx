@@ -1,9 +1,8 @@
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { SideScroll } from "../../design/components/SideScroll";
 import { useThemedStyles } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
-import { texPageType } from "../../design/tokens";
-import { pageStyles, T } from "../page/TexPageParts";
+import { TextField } from "../../design/components/Input";
+import { useWide, T } from "../page/TexPageParts";
 import { TexSelect } from "../page/TexSelect";
 import { DAY_LABEL, SHOW_LABEL, SHOWS, type DayChoice } from "./historyLines";
 import type { HistoryRead } from "./useHistoryRead";
@@ -18,8 +17,7 @@ const DAY_OPTIONS = (["today", "yesterday", "all", "pick"] as const).map((key) =
  */
 export function HistoryFilters({ history, slide = false }: { history: HistoryRead; /** The kinds slide sideways when the row is wider than a phone, the day menu staying put, so the row stays one line. */ slide?: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const page = useThemedStyles(pageStyles);
-  const field = useFieldFont(texPageType.field);
+  const wide = useWide();
   const { day, setDay, picked, setPicked, shown, toggle } = history;
   const kinds = SHOWS.map((s) => (
     <Pressable
@@ -30,7 +28,7 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
       style={styles.toggle}
       testID={`tex-history-show-${s}`}
     >
-      <T size={14} weight={slide ? "500" : shown[s] ? "600" : "400"} tone={shown[s] ? "text" : "muted"} style={shown[s] ? null : styles.off}>
+      <T weight={slide ? "500" : shown[s] ? "600" : "400"} tone={shown[s] ? "text" : "muted"} style={shown[s] ? null : styles.off}>
         {SHOW_LABEL[s]}
       </T>
     </Pressable>
@@ -38,19 +36,23 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
   return (
     <>
       <View style={styles.filters}>
-        <TexSelect options={DAY_OPTIONS} selected={day} onPick={(k) => setDay(k as DayChoice)} label="Which day" look="pick" testID="tex-history-day-choice" />
+        <View style={styles.dayPick}>
+          <TexSelect options={DAY_OPTIONS} selected={day} onPick={(k) => setDay(k as DayChoice)} label="Which day" look="pick" testID="tex-history-day-choice" />
+        </View>
         {/* The kinds slide sideways on the shared SideScroll, with its edge fade, when the row is wider than the screen (UI guide, call 4 A). */}
         <SideScroll style={styles.slide} contentContainerStyle={styles.kinds} room={0} testID="tex-history-kinds">
           {kinds}
         </SideScroll>
       </View>
       {day === "pick" ? (
-        <TextInput
-          accessibilityLabel="Day, as YYYY-MM-DD"
+        <TextField
+          label="Day, as YYYY-MM-DD"
+          labelHidden
+          size={wide ? "md" : "lg"}
           value={picked}
           onChangeText={setPicked}
           placeholder="YYYY-MM-DD"
-          style={[page.input, styles.day, field]}
+          containerStyle={styles.day}
           testID="tex-history-day"
         />
       ) : null}
@@ -62,6 +64,7 @@ const makeStyles = () =>
   StyleSheet.create({
     // One line: the day menu stays put and the kinds slide beside it.
     filters: { flexDirection: "row", gap: 6, alignItems: "center", zIndex: 2 },
+    dayPick: { flexShrink: 0 },
     toggle: { paddingVertical: 10, paddingHorizontal: 6 },
     slide: { flex: 1, minWidth: 0 },
     kinds: { flexDirection: "row", gap: 6, alignItems: "center" },

@@ -91,7 +91,7 @@ export function LivePage({ page, onHead, onOpen, presence }: { page: PageLink; o
   if (elsewhere) {
     return <Elsewhere page={page} there={there} onHead={onHead} />;
   }
-  if (files === undefined || refused || files.unreadable === path) return <DidNotLoad what="This page" retry={() => setRound((n) => n + 1)} />;
+  if (files === undefined || refused || files.unreadable === path) return <DidNotLoad place="pane" what="This page" retry={() => setRound((n) => n + 1)} />;
   if (files.notFound === path) return <NotHere onHead={onHead} />;
   if (files.editor.path !== path) return <View style={styles.say}><Loading words="Loading" place="pane" /></View>;
   if (files.conflict !== null) return <ConflictResolver review={files.conflict} onKeepTheirs={files.useTheirs} onResolveWith={files.resolveWith} />;

@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
+import { Icon } from "../../design/components/Icon";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Pill } from "../../design/components/Pill";
-import { useThemedStyles, type Colors } from "../../design/theme";
-import { T } from "../page/TexPageParts";
+import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { T, Twist } from "../page/TexPageParts";
 import { jobCount, type HistoryDay, type HistoryLine } from "./historyLines";
 import { TimingPill, TurnTiming, timingFor } from "./TurnTiming";
 import { radii } from "../../design/tokens/radii";
@@ -18,7 +19,7 @@ export function HistoryDayLines({ day, job, look = "page" }: { day: HistoryDay; 
   return (
     <View testID={`tex-history-day-${day.key}`}>
       {look === "page" ? (
-        <T size={15} weight="600" style={styles.dayTitle}>
+        <T weight="600" style={styles.dayTitle}>
           {day.title}
         </T>
       ) : (
@@ -66,7 +67,10 @@ function JobLine({ line, look }: { line: HistoryLine; look: Look }) {
   const stuck = run.state === "stuck";
   const head = (
     <View style={styles.jobHead}>
-      <T size={look === "page" ? 14 : 15} weight="500">{`${open ? "▾" : "▸"} ${line.text}`}</T>
+      <View style={styles.said}>
+        <Twist open={open} />
+        <T size={look === "page" ? 14 : 15}>{line.text}</T>
+      </View>
       {run.state ? (
         <Pill tone={stuck ? "crit" : "neutral"} testID={`tex-history-job-state-${run.key}`}>
           {run.state}
@@ -82,7 +86,7 @@ function JobLine({ line, look }: { line: HistoryLine; look: Look }) {
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${line.who}: ${line.text}`} onPress={() => setOpen((was) => !was)} style={look === "phone" ? styles.stacked : styles.line} testID={`tex-history-entry-${line.id}`}>
         {look === "phone" ? (
           <View style={styles.whoTime}>
-            <T size={13} weight="600" tone={whoTone(line, look)} numberOfLines={1}>
+            <T size={13} weight="600" tone={whoTone(line)} numberOfLines={1}>
               {line.who}
             </T>
             <T size={13} tone="muted">
@@ -94,7 +98,7 @@ function JobLine({ line, look }: { line: HistoryLine; look: Look }) {
             <T size={13} tone="muted" style={look === "file" ? styles.timeFile : styles.time}>
               {line.time}
             </T>
-            <T size={13} weight="500" tone={whoTone(line, look)} style={look === "file" ? styles.whoFile : styles.whoJob} numberOfLines={1}>
+            <T size={13} tone={whoTone(line)} style={look === "file" ? styles.whoFile : styles.whoJob} numberOfLines={1}>
               {line.who}
             </T>
           </>
@@ -116,6 +120,7 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
   // The file's artboard names a turn's tool calls "Tools" where the page leaves the name blank.
   const line = look !== "page" && given.calls && !given.who ? { ...given, who: "Tools", tone: "quiet" as const } : given;
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const [openCall, setOpenCall] = useState<string | null>(null);
   const quiet = line.tone === "quiet" || line.tone === "thinking";
   const failed = step && line.entry.kind === "tool" && line.entry.ok === false && line.calls === undefined;
@@ -135,7 +140,7 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
       >
         {step ? null : look === "phone" ? (
           <View style={styles.whoTime}>
-            <T size={13} weight="600" tone={whoTone(line, look)} numberOfLines={1}>
+            <T size={13} weight="600" tone={whoTone(line)} numberOfLines={1}>
               {line.who}
             </T>
             <T size={13} tone="muted">
@@ -147,7 +152,7 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
             <T size={13} tone="muted" style={look === "file" ? styles.timeFile : styles.time}>
               {line.time}
             </T>
-            <T size={look === "file" ? 13 : 14} weight="500" tone={whoTone(line, look)} style={look === "file" ? styles.whoFile : styles.who} numberOfLines={1}>
+            <T size={look === "file" ? 13 : 14} tone={whoTone(line)} style={look === "file" ? styles.whoFile : styles.who} numberOfLines={1}>
               {line.who}
             </T>
           </>
@@ -156,18 +161,21 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
           {line.replyTo ? (
             <View style={styles.quote} testID="history-reply-quote">
               <T size={13} tone="muted" line={1.4}>
-                {`↳ ${line.replyTo}`}
+                {line.replyTo}
               </T>
             </View>
           ) : null}
-          <T size={quiet ? (look === "page" ? 13 : 14) : 15} line={1.45} tone={failed ? "crit" : quiet ? "muted" : "text"} style={line.tone === "thinking" ? styles.thinking : null}>
-            {failed ? "✕ " : ""}
-            {line.job ? `${line.job} · ` : ""}
-            {line.calls ? `${open ? "▾" : "▸"} ${line.text}` : line.text}
-          </T>
+          <View style={styles.said}>
+            {line.calls ? <Twist open={open} /> : null}
+            {failed ? <Icon name="close" size={12} color={colors.crit} style={styles.failedMark} /> : null}
+            <T size={quiet ? (look === "page" ? 13 : 14) : 15} line={1.45} tone={failed ? "crit" : quiet ? "muted" : "text"} style={[styles.saidWords, line.tone === "thinking" ? styles.thinking : null]}>
+              {line.job ? `${line.job} · ` : ""}
+              {line.text}
+            </T>
+          </View>
           {line.reactions ? (
             look === "page" ? (
-              <T size={12} tone="muted" testID={`tex-history-reactions-${line.id}`}>
+              <T size={13} tone="muted" testID={`tex-history-reactions-${line.id}`}>
                 {line.reactions}
               </T>
             ) : (
@@ -198,10 +206,10 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
   );
 }
 
-/** Tex's name: the page's blue, or the artboard's warm ink in the file. */
-function whoTone(line: HistoryLine, look: Look) {
+/** Tex's name is blue everywhere: amber means something waits. */
+function whoTone(line: HistoryLine) {
   if (line.tone !== "tex") return line.tone === "quiet" ? ("muted" as const) : ("text" as const);
-  return look === "page" ? ("accent" as const) : ("warn" as const);
+  return "accent" as const;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -212,6 +220,9 @@ const makeStyles = (colors: Colors) =>
     time: { width: 64 },
     who: { width: 56 },
     words: { flex: 1, minWidth: 0, gap: 2 },
+    failedMark: { marginTop: 4 },
+    said: { flexDirection: "row", gap: 4, alignItems: "flex-start" },
+    saidWords: { flexShrink: 1, minWidth: 0 },
     wordsStacked: { gap: 2 },
     dayRule: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 14, paddingBottom: 6 },
     rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },

@@ -14,6 +14,11 @@ minutes while they have work they can move?", Seyi said "Yes, build it".
   it is on in the last 2 hours, and a notice do not.
 - **So does a row that has waited 30 minutes**, for the bot to unblock: one try, then the rest below. Seyi, 2026-12-24,
   1:38 AM ET: "lets be sure to tell them why they were woken up, and prompt them how to unblock things".
+- **That run is given the waiting rows it was woken for** (`RUN_WOKEN`, `infra/bot-runner/src/workHints.mjs`). A run
+  whose list has nothing to act on ends before its model starts, so until 5 AM ET that night a bot whose rows all waited
+  was woken and did nothing. They count in that run only, and none is left over to start a follow-up run.
+- **A wait of a day or more needs a written reason,** the bot's own waits included: that first night, bots looked into a
+  row and set it aside until two days later.
 - **The run is told why it was woken and what to do about each kind of row.** The object sorts the open rows by what they
   wait on (`workspaceStore/wakePlan.js`): the bot itself, a decision, the person it assists, another bot or a review,
   code, a date or a real case, or only the closing. The runner writes the prompt from the kinds that are there
@@ -32,6 +37,11 @@ minutes while they have work they can move?", Seyi said "Yes, build it".
   asker's bot is not woken, as nothing is left to do, and an ask opened again stays open. It goes through the one close
   act, so a reader who may not write closes nothing, and `CONTEXT_ASK_RULES=off` stops it.
   `apps/mcp/test/finishedAsks.test.mjs` fails if it is reversed.
+- **A comment a bot settles is saved** (2026-12-24, the first hour live: Closer and Bug Basher were each woken again for
+  five comments they had already settled, which only their own run had kept). The runner's "verified" on a comment marks
+  that bot's item read in the workspace object, up to the comment it read, so it is not listed again until a newer line
+  comes. Never a person's comment, or one asked of a position: those are settled by a reply. The comment stays in the note.
+  `apps/mcp/test/settleComment.test.mjs` and `infra/bot-runner/test/workReconcile.test.mjs` fail if it is reversed.
 - **Two tries at the same rows, then a rest** of 6 hours or until a row is new or changes. A bot whose runs failed gets
   one, because the runner already retried it. This is what keeps a bot with work it can't move from running all day.
 - **Bots take turns,** one a minute at most, each every 15 minutes.

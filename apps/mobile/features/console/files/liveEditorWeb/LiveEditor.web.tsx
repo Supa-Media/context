@@ -71,6 +71,7 @@ import { bindSharedDocument, followNote } from "./sharedBinding";
 import { runEditorMenuAction } from "./contextMenu";
 import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
+import { noteUxOn } from "../noteUx";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
 import { takeWantedThread } from "../comments/wantedThread";
@@ -98,9 +99,11 @@ export function LiveEditor({
   accessibilityLabel,
   onOpenNote,
   onOpenTag,
+  onMissingNote,
   onLinkHold,
   notePath,
   notePaths,
+  notePathsWhole,
   onSubmitForm,
   onReadFormResponses,
   onVoteForm,
@@ -184,9 +187,11 @@ export function LiveEditor({
   links.current = {
     path: notePath ?? null,
     paths: notePaths,
+    whole: notePathsWhole,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
     onOpenUrl,
     onOpenTag,
+    onMissing: onMissingNote,
     onHold: onLinkHold,
   };
 
@@ -416,7 +421,7 @@ export function LiveEditor({
   // The note list often lands after the note, and no transaction carries it: draw the links again (`noteLinks.ts`).
   useEffect(() => {
     view.current?.dispatch({ effects: refreshNoteLinks.of(null) });
-  }, [notePaths]);
+  }, [notePaths, notePathsWhole, onMissingNote !== undefined]);
 
   const shownPath = useRef(notePath ?? null);
   useEffect(() => {
@@ -662,6 +667,7 @@ export function LiveEditor({
             canDictate: onDictate !== undefined,
             canList: view.current.state.facet(listHost)?.current != null,
             canComment: canComment(view.current.state),
+            canHighlight: noteUxOn(),
             spelling: menuAt.spelling ?? null,
             spellingHint: menuAt.spellingHint === true,
             spellingLearns: menuAt.spellingLearns === true,

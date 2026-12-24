@@ -20,7 +20,7 @@ import { Switch } from "../design/components/Switch";
 import { TextLink } from "../design/components/TextLink";
 import { pointerType } from "../design/tokens";
 import { EmptyNote, NoticeLine, Panel, Skeleton, useCompact, usePanelPad } from "./AdminKit";
-import { TableRow, type Column } from "./AdminTable";
+import { TableRow, type Column } from "../design/components/Table";
 import { ReferralTrace } from "./ReferralTrace";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { messageFor } from "./SecretDialogs";

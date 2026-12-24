@@ -49,6 +49,7 @@ import { FacesFixture } from "./FacesFixture";
 import { SettingsFixture } from "./SettingsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
+import { SheetFixture } from "./SheetFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
@@ -232,6 +233,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
   if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
+  // A sheet with its column menu, filters and choice cells. See its own header.
+  if (first(params.screen) === "sheet") return <SheetFixture />;
   // The shared Banner and its callers. See its own header.
   if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -62,7 +63,7 @@ export function ConnectLinkScreen() {
       <InvitePage testID="connect-link-page">
         <Card>
           <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
+            <Busy />
             <Text variant="rowSub">Opening your link…</Text>
           </View>
         </Card>
@@ -148,7 +149,7 @@ export function ConnectLinkScreen() {
           style={styles.switchAccount}
           disabled={busy}
           onPress={() => void onContinue()}
-          trailing={busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+          trailing={busy ? <Busy color={colors.ink} /> : null}
           testID="connect-link-continue"
         />
       )}

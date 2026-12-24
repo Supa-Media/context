@@ -72,7 +72,7 @@ function Pin({ row, people, open, onChat, onExpect, onUnpin }: Omit<PinsProps, "
       {(holds) => (
         <View ref={box}>
           <PinTile inside label={`${says.label}. Pinned`} words={says.name} unread={says.unread} bold={row.unread} waits={says.waits !== null} on={on} holds={holds} onPress={() => onChat(row)} onIntent={() => onExpect(row)} testID={`agent-mail-chat-${row.chat}`}>
-            <ChatFace parties={row.with} size={look.face} ground={on || holds.over ? colors.rowSelected : look.compact ? colors.noteSheet : colors.chromeSurface} />
+            <ChatFace parties={row.with} size={look.face} ground={holds.over ? colors.rowSelected : look.compact ? colors.noteSheet : colors.chromeSurface} />
           </PinTile>
         </View>
       )}

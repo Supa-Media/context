@@ -28,6 +28,8 @@ export function funnelRows(steps: readonly { step: string; count: number }[]): F
 
 /** The census parts Growth reads. */
 export type CensusLike = {
+  /** Staff and synthetic accounts are left out of the figures; the lists follow (`growthPeople`). */
+  staffLeftOut?: boolean;
   accounts: { total: { count: number; isFloor: boolean }; newInWindow: number };
   contexts: { total: { count: number; isFloor: boolean }; personal: number; shared: number };
   growthFunnel?: { step: string; count: number }[];
@@ -81,7 +83,14 @@ export type PersonLike = {
   archived?: boolean;
   /** A test user (`apps/convex/functions/lib/testAccounts.ts`): left out like an archived account. */
   test?: boolean;
+  /** Staff, test or synthetic (`apps/convex/functions/lib/staffAccounts.ts`). */
+  staff?: boolean;
 };
+
+/** Who the page's lists are about: without staff when the census left them out, so lists and figures agree. */
+export function growthPeople(people: readonly PersonLike[], census: CensusLike): PersonLike[] {
+  return people.filter((p) => !(census.staffLeftOut && p.staff));
+}
 
 /** "@handle", else the first address, else the phone (Dev2, 2026-11-14). */
 export function displayName(p: PersonLike): string {

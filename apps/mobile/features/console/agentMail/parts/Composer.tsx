@@ -8,7 +8,8 @@
  */
 
 import { useContext, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Busy } from "../../../design/components/Busy";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
@@ -210,7 +211,7 @@ export function Composer({
             style={[styles.send, { width: least, height: least }, empty && styles.sendOff]}
             testID="agent-mail-send"
           >
-            {sending ? <ActivityIndicator size="small" color={colors.primaryLabel} /> : <AccessoryGlyph name="mail" size={18} color={empty ? colors.muted : colors.primaryLabel} />}
+            {sending ? <Busy color={colors.primaryLabel} /> : <AccessoryGlyph name="mail" size={18} color={empty ? colors.muted : colors.primaryLabel} />}
           </Pressable>
         </View>
       </View>

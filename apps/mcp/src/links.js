@@ -554,11 +554,10 @@ export function expressLink(link, referrerPath, targetPath) {
     /*
       Two notes in the same folder produce a bare relative path, which would
       read as a *bare* link on the way back in and resolve by name instead of by
-      position. `./` is what keeps that round trip honest, and is also kept when
-      the person wrote one.
+      position, and one in a folder beside it (`sub/a.md`) would read as a path
+      from the root. `./` is what keeps that round trip honest.
     */
-    const needsDot = !relative.startsWith("..") && (!relative.includes("/") || written.startsWith("./"));
-    file = needsDot ? `./${relative}` : relative;
+    file = relative.startsWith("../") ? relative : `./${relative}`;
   }
 
   if (link.kind === "wiki") return `${file.replace(/\.md$/, "")}${anchor}`;
@@ -566,14 +565,16 @@ export function expressLink(link, referrerPath, targetPath) {
 }
 
 /**
- * Percent-encode the characters that would end an inline link early.
+ * Percent-encode the characters that would end an inline link early or be read back as something else.
  *
  * Not `encodeURIComponent`, which would eat the slashes that make it a path.
- * Spaces, parentheses and angle brackets are the ones that actually break the
- * grammar; everything else in a bucket path is already safe.
+ * Spaces of any kind, parentheses and angle brackets break the grammar; a `#`
+ * in a name would start an anchor, and a `%` would be decoded. `file` is a path, never
+ * text already encoded, so nothing is encoded twice.
  */
 function encodeTarget(file) {
-  return file.replace(/[ ()<>]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  // `encodeURIComponent` leaves parentheses as they are.
+  return file.replace(/[%#\s()<>]/g, (character) => (character === "(" ? "%28" : character === ")" ? "%29" : encodeURIComponent(character)));
 }
 
 /* -------------------------------- rewrite -------------------------------- */

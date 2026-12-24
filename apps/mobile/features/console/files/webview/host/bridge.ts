@@ -33,6 +33,7 @@ import { bytesFromBase64 } from "../../imageBytes";
 import { hostExtras, type ExtrasSink, type HostExtras } from "./extras";
 import { webUrl } from "../../webUrl";
 import { decodeHeldLink, type HeldLink } from "../../linkHold";
+import { decodeLinkRect, type LinkRect } from "../../linkRect";
 import { isTagBody } from "../../../../../../mcp/src/lists/inlineTags.js";
 
 export { bytesFromBase64 };
@@ -79,8 +80,10 @@ export interface HostSink extends ExtrasSink {
   onOpenUrl?: (url: string) => void;
   /** A drawn `#tag` was tapped. See the `open-tag` case. */
   onOpenTag?: (tag: string) => void;
+  /** A name with no note was tapped. See the `missing-note` message. */
+  onMissingNote?: (target: string, at?: LinkRect) => void;
   /** A link was held: its menu. See the `link-hold` case. */
-  onLinkHold?: (link: HeldLink) => void;
+  onLinkHold?: (link: HeldLink, at?: LinkRect) => void;
   /** The link key was pressed over these words. See the `link-request` case. */
   onLinkRequest?: (text: string) => void;
   /**
@@ -141,7 +144,7 @@ export interface HostSink extends ExtrasSink {
 }
 
 /** `setCommenter`, `setLists` and `listsChanged` are comments and lists: see `./extras.ts`. */
-export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" | "setLists" | "listsChanged"> {
+export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" | "setNoteUx" | "setLists" | "listsChanged"> {
   /** Authoritative text. A no-op when it is the echo of the last `change`. */
   setDoc: (text: string, revision?: string) => void;
   setRevision: (revision: string) => void;
@@ -172,7 +175,7 @@ export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" 
    * A relative link cannot be resolved without the first, and the guest has no
    * other way to learn it — a note's path is not in its bytes.
    */
-  setLinks: (path: string | null, paths?: readonly string[]) => void;
+  setLinks: (path: string | null, paths?: readonly string[], makes?: boolean, whole?: boolean) => void;
   /**
    * Run one of the accessory bar's commands against the editor.
    *
@@ -243,6 +246,9 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
   let editable = false;
   let vars: Readonly<Record<string, string>> = {};
   let showMarkdown = false;
+  let linkMakes = false;
+  let linkWhole = false;
+  const linksMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "links", path: linkPath, paths: linkPaths, ...(linkMakes ? { makes: true } : {}), ...(linkWhole ? { whole: true } : {}) });
   let inset = 0;
   let askSlot: number | null = null;
   /**
@@ -391,7 +397,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
       inset = bottom;
       post({ v: PROTOCOL_VERSION, type: "inset", bottom });
     },
-    setLinks: (path, paths) => {
+    setLinks: (path, paths, makes = false, whole = false) => {
       /*
         Capped rather than sent whole. `paths` only improves one link style — a
         bare `[[name]]` — and a bucket's whole key list across a `postMessage`
@@ -400,10 +406,12 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
         degradation that costs one style and never a wrong destination.
       */
       const capped = paths === undefined || paths.length > LINK_PATHS_CAP ? undefined : paths;
-      if (path === linkPath && sameList(capped, linkPaths) && ready) return;
+      if (path === linkPath && sameList(capped, linkPaths) && makes === linkMakes && whole === linkWhole && ready) return;
       linkPath = path;
       linkPaths = capped;
-      post({ v: PROTOCOL_VERSION, type: "links", path, paths: capped });
+      linkMakes = makes;
+      linkWhole = whole;
+      post(linksMessage());
     },
     setSuggest: (available) => {
       if (available === suggesting && ready) return;
@@ -445,7 +453,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           send(encode({ v: PROTOCOL_VERSION, type: "theme", vars }));
           send(encode({ v: PROTOCOL_VERSION, type: "symbols", shown: showMarkdown }));
           send(encode({ v: PROTOCOL_VERSION, type: "inset", bottom: inset }));
-          send(encode({ v: PROTOCOL_VERSION, type: "links", path: linkPath, paths: linkPaths }));
+          send(encode(linksMessage()));
           send(encode({ v: PROTOCOL_VERSION, type: "suggest", available: suggesting }));
           extras.resend((extra) => send(encode(extra)));
           if (askSlot !== null) {
@@ -594,6 +602,11 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           if (typeof message.tag !== "string" || message.tag.length > 200 || !isTagBody(message.tag)) return;
           sink.onOpenTag?.(message.tag);
           return;
+        // Only where the host said it would: a viewer who can't add notes never makes one from here.
+        case "missing-note":
+          if (!linkMakes || typeof message.target !== "string" || message.target.length > 1000) return;
+          sink.onMissingNote?.(message.target, decodeLinkRect(message.at));
+          return;
         /*
           Gated on `editable` like `save`: it opens a sheet whose only outcome
           is an edit, and a guest that sent one for a note this viewer may only
@@ -602,7 +615,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
         // Checked, as every payload from the guest is: the menu draws these words and may open the address.
         case "link-hold": {
           const link = decodeHeldLink(message.link);
-          if (link !== null) sink.onLinkHold?.(link);
+          if (link !== null) sink.onLinkHold?.(link, decodeLinkRect(message.at));
           return;
         }
         case "link-request":

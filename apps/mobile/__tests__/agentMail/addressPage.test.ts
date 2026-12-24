@@ -308,7 +308,7 @@ describe("a refresh, or a link", () => {
     mail.api.chat = async () => Promise.reject(new Error("no answer"));
     const url = `/mail/harbor/${noteWith(mail, "Winch parts")}`;
     const { bar } = await show(url, { mail });
-    expect(host.textContent).toContain("This chat didn’t load.");
+    expect(host.textContent).toContain("This chat didn’t load");
     expect(bar.steps).toEqual([url]);
     mail.api.chat = real;
     await press([...host.querySelectorAll<HTMLElement>("[role=link],[role=button],a,button")].find((each) => each.textContent === "Try again"));

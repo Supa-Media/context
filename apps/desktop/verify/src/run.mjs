@@ -5,15 +5,18 @@
  *   pnpm --filter @context/desktop verify --electron
  *   pnpm --filter @context/desktop verify --app path/to/Context.app --out result.json
  *
- * `--from-electron` also opens an Electron profile with this shell, which is
- * the upgrade every installed Mac will go through. `--runs N` sets how many
- * launches are timed. `--name` is what the app calls itself to the page: the
+ * `--from-electron`, on Linux with a release build, also moves a person from
+ * the Electron app to this shell. `--runs N` sets how many
+ * launches are timed, and `--beside another.app` times that one in turn with it.
+ * `--name` is what the app calls itself to the page: the
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
 import { Gateway } from "./gateway.mjs";
@@ -26,6 +29,7 @@ const option = (name, fallback = null) => (flag(name) ? argv[argv.indexOf(name) 
 const extra = argv.flatMap((each, index) => (each === "--shell-arg" ? [argv[index + 1]] : []));
 
 const shell = shellFrom({ app: option("--app"), electron: flag("--electron"), args: extra });
+const beside = option("--beside") ? shellFrom({ app: option("--beside"), electron: false, args: extra }) : null;
 const runs = Number(option("--runs", "5"));
 const script = await probeBundle();
 
@@ -67,9 +71,9 @@ async function bench() {
   }
 
   /** Launch on a page, wait for its report, stop. */
-  async function visit(scenario, { on = profile(), more, reports = [scenario], signal, limitMs, with: using = shell } = {}) {
+  async function visit(scenario, { on = profile(), more, reports = [scenario], signal, limitMs, with: using = shell, as = { profile: on } } = {}) {
     home.forget();
-    const running = launch(using, { profile: on, url: page(scenario, more) });
+    const running = launch(using, { ...as, url: page(scenario, more) });
     const seen = {};
     for (const kind of reports) {
       const answer = await Promise.race([home.report(kind, limitMs), running.ended.then(() => home.reports.find((each) => each.kind === kind) ?? null)]);
@@ -121,6 +125,20 @@ const checks = {
     const escapes = all.filter((each) => each.kind === "escaped").map((each) => each.body);
     note(judge.judgeNavigation({ escapes, stillHere: seen["still-here"] ?? null }));
   },
+  /** Runs by itself: a press goes to whichever window is on top. */
+  async press({ home, page, note }) {
+    if (process.platform !== "darwin") return;
+    const running = launch(shell, { profile: profile(), url: page("press") });
+    let landed = (await home.report("press-here")) === null ? null : false;
+    // The first press may only bring the window forward.
+    for (let tries = 0; landed === false && tries < 5; tries += 1) {
+      spawnSync("swift", [fileURLToPath(new URL("./press.swift", import.meta.url)), String(running.pid)], { timeout: 60_000 });
+      landed = (await home.report("pressing", 3_000)) !== null;
+    }
+    const answer = landed ? await home.report("pressed", 10_000) : null;
+    note(judge.judgePress({ landed: landed === true, answer: answer?.body ?? null, running: running.code === undefined }));
+    await running.stop();
+  },
   async address({ smoke, note }) {
     for (const url of ["http://example.com/", "file:///etc/passwd", "not a url"]) {
       const result = await smoke(["--smoke"], { url });
@@ -160,55 +178,85 @@ const checks = {
     say.push(`      its files are in: ${[...folders].join(", ") || "nowhere this check looked"}`);
     note([{ id: "files: kept in one folder", ok: folders.size === 1, detail: `${folders.size} found` }]);
   },
-  async offline({ home, page, smoke, note }) {
+  /**
+   * The page reports to the stranger here, because its own server is the one
+   * that goes away. Ordinary launches: a smoke run can end before the copy is made.
+   */
+  async offline({ home, stranger, page, smoke, note }) {
     const on = profile();
-    const url = page("ready");
-    const seed = await smoke(["--smoke-load"], { on, url });
+    const url = page("ready", { collector: stranger.url });
+    async function open(settleMs) {
+      stranger.forget();
+      const running = launch(shell, { profile: on, url });
+      const report = await stranger.report("ready", 30_000);
+      await new Promise((resolve) => setTimeout(resolve, settleMs));
+      const open = running.code === undefined;
+      await running.stop();
+      return { report, open };
+    }
+    const online = await open(8_000);
     await home.stop();
-    const offline = await smoke(["--smoke-load"], { on, url });
+    const offline = await open(1_000);
     const fresh = await smoke(["--smoke-load"], { url });
     await home.start();
-    note(judge.judgeOffline({ seed: seed.report, offline: offline.report, offlineCode: offline.code, fresh: fresh.report, freshCode: fresh.code }));
+    note(judge.judgeOffline({ online: online.report, offline: offline.report, running: offline.open, fresh: fresh.report, freshCode: fresh.code }));
   },
+  /**
+   * Linux only. A Mac moves nothing out of the Electron app unless Apple's
+   * certificate signed both, so there `packaging/move-from-old.sh` in the
+   * signing workflow asks this instead.
+   */
   async upgrade({ visit, note }) {
     if (!flag("--from-electron")) return;
-    const on = profile();
-    const electron = shellFrom({ electron: true, args: extra });
-    const { seen: before } = await visit("write", { on, more: { mark: "old" }, reports: ["written"], with: electron });
-    const { seen: after } = await visit("read", { on });
-    const pending = after.read?.outbox?.value?.pending;
-    const was = before.written?.outbox?.value?.pending;
-    note([{ id: "upgrade: meetings the Electron app had queued are kept", ok: was >= 1 && pending === was, detail: `${was} before, ${pending} after` }]);
+    if (process.platform !== "linux") throw new Error("--from-electron works on Linux only");
+    const root = profile();
+    const mark = `m${Date.now()}`;
+    const old = join(root, "@context/desktop");
+    const electron = shellFrom({ electron: true, args: ["--no-sandbox"] });
+    const { seen: before } = await visit("write", { on: old, more: { mark }, reports: ["written"], with: electron });
+    // Its own folder and not `--user-data-dir`, which moves nothing. `APPIMAGE` is how an installed copy knows it is one.
+    const env = { HOME: root, XDG_CONFIG_HOME: root, XDG_DATA_HOME: join(root, "data"), XDG_CACHE_HOME: join(root, "cache"), APPIMAGE: shell.command };
+    const { seen: after } = await visit("read", { as: { env, installed: true } });
+    note(judge.judgeUpgrade({ before: before.written, after: after.read, mark }));
   },
 };
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-async function measure({ home, page }) {
-  const cold = [];
-  const memory = [];
-  const on = profile();
+/** One launch of `using`: how long until its page reported, and what it then held. */
+async function timeOnce({ home, page }, using, on) {
+  const before = webkitHelpers();
+  home.forget();
+  const running = launch(using, { profile: on, url: page("ready") });
+  const ready = await home.report("ready", 60_000);
+  // Settled, not mid-start: both shells do their first work in this window.
+  if (ready !== null) await new Promise((resolve) => setTimeout(resolve, 4_000));
+  const memory = ready === null ? null : memoryOf(running.pid, before);
+  await running.stop();
+  // The other app is timed next, and should not start while this one's helpers are still ending.
+  await new Promise((resolve) => setTimeout(resolve, 4_000));
+  return ready === null ? null : { ms: ready.atMs - running.startedAtMs, memory };
+}
+
+/**
+ * The shells take turns, launch by launch. A cloud Mac's speed drifts by more
+ * than the two differ, and timing one after the other lays that on one of them.
+ */
+async function measure(tools, shells) {
+  const timed = shells.map((using) => ({ using, on: profile(), took: [] }));
   for (let index = 0; index < runs; index += 1) {
-    const before = webkitHelpers();
-    home.forget();
-    const running = launch(shell, { profile: on, url: page("ready") });
-    const ready = await home.report("ready", 60_000);
-    if (ready === null) {
-      await running.stop();
-      return { failed: "the page never reported" };
-    }
-    cold.push(ready.atMs - running.startedAtMs);
-    // Settled, not mid-start: both shells do their first work in this window.
-    await new Promise((resolve) => setTimeout(resolve, 4_000));
-    memory.push(memoryOf(running.pid, before));
-    await running.stop();
+    for (const each of timed) each.took.push(await timeOnce(tools, each.using, each.on));
   }
-  return {
-    launchToPageMs: { median: median(cold.slice(1).length > 0 ? cold.slice(1) : cold), first: cold[0], all: cold },
-    memoryMb: median(memory.map((each) => each.mb)),
-    processes: memory.at(-1).processes,
-    sizeMb: shell.source ? null : Math.round(sizeOf(shell.bundle ?? shell.command) / 1024 / 102.4) / 10,
-  };
+  return timed.map(({ using, took }) => {
+    if (took.includes(null)) return { failed: "the page never reported" };
+    const cold = took.map((each) => each.ms);
+    return {
+      launchToPageMs: { median: median(cold.slice(1).length > 0 ? cold.slice(1) : cold), first: cold[0], all: cold },
+      memoryMb: median(took.map((each) => each.memory.mb)),
+      processes: took.at(-1).memory.processes,
+      sizeMb: using.source ? null : Math.round(sizeOf(using.bundle ?? using.command) / 1024 / 102.4) / 10,
+    };
+  });
 }
 
 const only = option("--only")?.split(",");
@@ -235,21 +283,27 @@ async function runChecks(names, atOnce) {
 
 const line = (row) => `${row.ok ? "PASS" : "FAIL"}  ${row.id}${row.ok ? "" : ` (${row.detail})`}`;
 
-await runChecks(Object.keys(checks).filter((name) => !only || only.includes(name)), Number(option("--at-once", "3")));
+const asked = Object.keys(checks).filter((name) => !only || only.includes(name));
+await runChecks(asked.filter((name) => name !== "press"), Number(option("--at-once", "3")));
+await runChecks(asked.filter((name) => name === "press"), 1);
 
 // Alone, after everything else has gone: a timing taken beside other work is not a timing.
 let measured = null;
-if (runs > 0 && !only) {
+let besideMeasured = null;
+if (runs > 0 && (!only || flag("--runs"))) {
   const tools = await bench();
-  measured = await measure(tools);
+  [measured, besideMeasured = null] = await measure(tools, beside ? [shell, beside] : [shell]);
   await tools.close();
   console.log(`\nmeasured  ${JSON.stringify(measured)}`);
+  if (beside) console.log(`beside it ${JSON.stringify(besideMeasured)}`);
 }
 
 for (const path of profiles) rmSync(path, { recursive: true, force: true, maxRetries: 5 });
 
 const failed = rows.filter((each) => !each.ok).length;
-const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured };
+const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured, beside: besideMeasured };
 if (option("--out")) writeFileSync(option("--out"), `${JSON.stringify(result, null, 2)}\n`);
 console.log(`\n${shell.name}: ${rows.length - failed} passed, ${failed} failed`);
-process.exit(failed === 0 && rows.length > 0 ? 0 : 1);
+const timed = beside ? besideMeasured : measured;
+const answered = rows.length > 0 || timed?.launchToPageMs !== undefined;
+process.exit(failed === 0 && answered ? 0 : 1);

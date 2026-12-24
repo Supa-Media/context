@@ -17,13 +17,22 @@ import { ownerLabel, type OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
 import { faceFor } from "../taskFace";
 import { ownersOf } from "../taskProps";
+import type { Column } from "../../../../design/components/Table";
 import { daysAgo, daysBetween, shortAgo, STALE_DAYS } from "./projectFilters";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
 import { sheetPrsOf, withLinePrs } from "./sheetPrs";
 import { isProjectId } from "./projectIds";
 
 /** The table's columns after the name, as the mock lays them out: health, owner, updated, links. */
-export const COLUMNS = { health: 116, owner: 128, updated: 44, links: 52 } as const;
+export const COLUMNS = { health: 176, owner: 124, updated: 72, links: 56 } as const;
+/** The same columns, named over the table; pressed, each sorts inside its groups. */
+export const RANKED_COLUMNS: readonly Column[] = [
+  { label: "Name", sortKey: "name" },
+  { label: "Health", width: COLUMNS.health, sortKey: "health", hint: "From its updated date and status" },
+  { label: "Owner", width: COLUMNS.owner, sortKey: "owner" },
+  { label: "Updated", width: COLUMNS.updated, sortKey: "updated" },
+  { label: "Links", width: COLUMNS.links, align: "right" },
+];
 /** Beside a panel: the widest the health words grow, and the narrowest a name is squeezed to make room for them. */
 export const MID_HEALTH_MAX = 320;
 export const MID_NAME_MIN = 120;
@@ -39,21 +48,14 @@ export function RankedTrail({
   item,
   now,
   density,
-  repos,
-  onLinks,
   done,
   health,
   faceOf,
   owners,
-  sheet,
 }: {
   item: FolderItem;
   now: number;
   density: ListDensity;
-  repos: readonly string[] | undefined;
-  /** The pull requests sheet's index by project id (`sheetPrs.ts`): counted before the `prs:` line, as the panel lists them. */
-  sheet?: ReadonlyMap<string, readonly PrWritten[]>;
-  onLinks: (refs: PrWritten[], anchor: Anchor) => void;
   done: boolean;
   /** The row's health words and tone (`healthWordsOf`). */
   health: { tone: StatusTone; words: string };
@@ -66,14 +68,6 @@ export function RankedTrail({
   const stale = !done && item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
   const updated = item.updatedAt === null ? null : shortAgo(item.updatedAt, now);
   const narrow = density === "narrow";
-  const refs = useMemo(
-    () =>
-      withLinePrs(
-        sheet === undefined ? [] : sheetPrsOf(sheet, isProjectId(item.properties.id) ? String(item.properties.id) : null),
-        prRefsOf(item.properties, repos),
-      ),
-    [sheet, item.properties, repos],
-  );
   // Wide, every row says its health (Done too); beside a panel or on a phone only a row that needs a look does.
   const healthWords =
     density === "wide" || (!done && health.tone !== "track") ? (
@@ -88,16 +82,7 @@ export function RankedTrail({
         {health.words}
       </StatusWords>
     ) : null;
-  if (narrow) {
-    return (
-      <View style={styles.trail} testID="projects-trail">
-        <OwnerFace face={face} size={18} />
-      </View>
-    );
-  }
-  const linksCell = (
-    <View style={density === "wide" ? styles.linksCell : styles.linksCellMid}>{refs.length === 0 ? null : <PrCount refs={refs} onPress={onLinks} />}</View>
-  );
+  if (narrow) return <OwnerFace face={face} size={24} />;
   const updatedCell = (
     <View style={density === "wide" ? styles.updatedCell : styles.updatedCellMid}>
       {updated === null ? null : (
@@ -119,7 +104,6 @@ export function RankedTrail({
         {healthWords}
         <OwnerFace face={face} size={18} />
         {updatedCell}
-        {linksCell}
       </View>
     );
   }
@@ -135,7 +119,41 @@ export function RankedTrail({
         )}
       </View>
       {updatedCell}
-      {linksCell}
+      {/* The room `RankedLinks` is drawn over: a button of its own, beside the row's. */}
+      <View style={styles.linksCell} />
+    </View>
+  );
+}
+
+/**
+ * A wide row's Links, over the empty cell its trail keeps for it: a button beside the row's own, never inside it, so
+ * each is one stop for a keyboard and a screen reader. Beside an open panel there are none: the panel lists them.
+ */
+export function RankedLinks({
+  item,
+  repos,
+  sheet,
+  onLinks,
+}: {
+  item: FolderItem;
+  repos: readonly string[] | undefined;
+  /** The pull requests sheet's index by project id (`sheetPrs.ts`): counted before the `prs:` line, as the panel lists them. */
+  sheet?: ReadonlyMap<string, readonly PrWritten[]>;
+  onLinks: (refs: PrWritten[], anchor: Anchor) => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const refs = useMemo(
+    () =>
+      withLinePrs(
+        sheet === undefined ? [] : sheetPrsOf(sheet, isProjectId(item.properties.id) ? String(item.properties.id) : null),
+        prRefsOf(item.properties, repos),
+      ),
+    [sheet, item.properties, repos],
+  );
+  if (refs.length === 0) return null;
+  return (
+    <View style={styles.links} pointerEvents="box-none">
+      <PrCount refs={refs} onPress={onLinks} />
     </View>
   );
 }
@@ -155,7 +173,7 @@ function PrCount({ refs, onPress }: { refs: PrWritten[]; onPress: (refs: PrWritt
       onHoverOut={() => setHovered(false)}
       role={one === null ? "button" : "link"}
       accessibilityLabel={one === null ? `${words}: choose one to open on GitHub` : `Open pull request #${refs[0]!.number} on GitHub`}
-      hitSlop={6}
+      style={styles.link}
       testID="projects-links"
     >
       <Text variant="meta" numberOfLines={1} style={[styles.muted, hovered && styles.linkHover]}>
@@ -167,7 +185,7 @@ function PrCount({ refs, onPress }: { refs: PrWritten[]; onPress: (refs: PrWritt
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
+    trail: { flexDirection: "row", alignItems: "center", gap: space.x4, flexShrink: 0, marginLeft: "auto" as never },
     healthCell: { width: COLUMNS.health },
     healthWords: { flexShrink: 1, minWidth: 0 },
     /**
@@ -181,10 +199,12 @@ const makeStyles = (colors: Colors) =>
     ownerName: { color: colors.text2, flexShrink: 1 },
     updatedCell: { width: COLUMNS.updated },
     linksCell: { width: COLUMNS.links },
-    /** The mid row's narrower cells: "3d" and "12 PRs" at their own widths. */
-    updatedCellMid: { width: 36 },
-    linksCellMid: { width: 48 },
-    trailMid: { gap: space.x2, flexShrink: 1, minWidth: 0 },
+    links: { position: "absolute", top: 0, right: 0, bottom: 0, justifyContent: "center" },
+    link: { minHeight: 32, minWidth: 32, justifyContent: "center", alignItems: "flex-end" },
+    /** The mid row's narrower cell: "3d", its right edge the row's. */
+    updatedCellMid: { width: 36, alignItems: "flex-end" },
+    // Never narrower than the face and "3d", so a long name gives way and the two columns stay in line.
+    trailMid: { gap: space.x3, flexShrink: 1, minWidth: 18 + space.x3 + 36 },
     linkHover: { color: colors.noteLink, textDecorationLine: "underline" },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
     warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },

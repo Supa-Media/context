@@ -34,7 +34,7 @@ import { useOutgoing } from "./data/useOutgoing";
 import { isYours, namesOf, reachWords, shownName, shownSides, useBotCards } from "./data/names";
 import { makeStyles } from "./parts/appStyles";
 import { AskFoot } from "./parts/AskFoot";
-import { Key, Waiting } from "./parts/Bits";
+import { BackKey, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
 import { fitColumns, useColumns, type Column } from "./parts/columns";
@@ -385,7 +385,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       />
     );
 
-  const back = <Key icon="chevronLeft" label="Back to the list" onPress={() => go(null)} testID="agent-mail-to-list" />;
+  const back = <BackKey to="the list" onPress={() => go(null)} testID="agent-mail-to-list" />;
   const promptRows = prompts.rows(split, pressPrompt);
   const allClear = place?.kind === "asks" && promptRows === null && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
   const rowOpen = (rows: Parameters<typeof askOpen>[0]) => (asked === null ? (open?.thread ?? null) : askOpen(rows, asked));
@@ -470,7 +470,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =
     finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
-      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Back to Closed for you" : "Back to Asks"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Closed for you" : "Asks"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane
         key={open.thread}
@@ -554,7 +554,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     ) : null;
   const filePane =
     file === null ? null : (
-      <FilePane file={file} Page={ports.Page} back={stacked ? `Back to ${namesOf(parties)}` : null} onOpen={openPage((next) => setFile({ ...file, path: next.path, page: next }))} onFull={() => ports.openFull(file)} onClose={() => setFile(null)} />
+      <FilePane file={file} Page={ports.Page} back={stacked ? namesOf(parties) : null} onOpen={openPage((next) => setFile({ ...file, path: next.path, page: next }))} onFull={() => ports.openFull(file)} onClose={() => setFile(null)} />
     );
 
   const texPane = ports.Tex === null ? null : <TexPane Tex={ports.Tex} onOpen={openFromTex} back={stacked ? back : null} status={status} />;

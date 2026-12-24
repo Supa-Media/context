@@ -1,4 +1,5 @@
-import { ActivityIndicator, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../../design/components/Button";
@@ -102,7 +103,7 @@ export function GmailFirstScreen({
               variant="accent"
               disabled={busy || google.redirectUri === null}
               onPress={connect}
-              leading={busy ? <ActivityIndicator color={colors.ink} size="small" /> : <GoogleMark />}
+              leading={busy ? <Busy color={colors.ink} /> : <GoogleMark />}
               testID="gmail-first-connect"
             />
           </View>
