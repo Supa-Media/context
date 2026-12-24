@@ -1,0 +1,47 @@
+# Scratch: runs only on this branch, holds no secrets, and is never merged (SUPA-343, iPhone simulator check).
+name: Scratch iPhone simulator check
+on:
+  push:
+    branches: [closer/scratch-ios-simulator]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - working-directory: apps/mobile
+        env: { EXPO_PUBLIC_E2E_FIXTURE: "1", EXPO_PUBLIC_CONVEX_URL: "https://e2e-fixture.invalid" }
+        run: pnpm build:e2e-web:warm
+      - uses: actions/upload-artifact@v4
+        with: { name: web-build, path: apps/mobile/web-build, retention-days: 1 }
+  simulator:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: web-build, path: web-build }
+      - name: Start a simulated iPhone
+        run: |
+          ID=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const all=Object.entries(d).filter(([r])=>/iOS/.test(r)).sort(([a],[b])=>b.localeCompare(a,undefined,{numeric:true})).flatMap(([r,l])=>l.map(x=>({r,...x}))).filter(x=>/^iPhone \d+( Pro)?$/.test(x.name));console.error(all.slice(0,4).map(x=>x.r.split(".").pop()+" "+x.name).join(", "));console.log(all[0].udid)')
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$ID" || true
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+      - name: Drive its Safari
+        run: |
+          sudo safaridriver --enable
+          node apps/mobile/e2e/webkit/static-server.mjs "$PWD/web-build" 4173 > server.log 2>&1 &
+          safaridriver -p 4444 > driver.log 2>&1 &
+          sleep 4
+          node scratch-ios/check.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: "shots", retention-days: 5 }
