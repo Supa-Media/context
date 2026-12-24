@@ -13,7 +13,7 @@
  * 1. `ROUTINE_RUNS` allowing a `..` segment (the `dotted` check removed from `stateKeyAllowed`): "a near shape, a
  *    dotted segment or the wrong operation is refused" fails.
  * 2. The list's `rule.keys.test(...)` filter removed: "a list answers only keys of its folder's shapes" fails.
- * 3. `maxValueOf` answering `MAX_VALUE` for every key: "a picture or a kept file may be big; any other record may not"
+ * 3. `maxValueOf` answering `MAX_VALUE` for every key: "a picture, a kept file or a conversation may be big"
  *    fails.
  */
 
@@ -43,6 +43,7 @@ const RUNNING_PREFIX = ".context/agent/running/"; // `steer.js`
 const HEX = "a".repeat(64);
 const DOWNLOAD = `${DOWNLOADS_PREFIX}1795000000000-l-${"b".repeat(32)}.json`;
 const LOG_KEY = `${LOG_PREFIX}${HEX}/1795000000000-0001.json`;
+const CONVERSATION = `.context/agent/helpers/${HEX}.json`; // Tex `nodeRun/conversations.js` (SUPA-367)
 const session = (userId = "user_a", workspaceId = "ws_1") => ({
   scope: "private",
   scopes: ["context:read", "context:write", "context:private"],
@@ -84,6 +85,7 @@ test("each new key shape round-trips through the action", async () => {
     RECHECK_MARKER,
     VOICE_PROFILE,
     DOWNLOAD,
+    CONVERSATION,
     routineRunsKey("routines/daily/standup.md"),
     routineRunsKey("tex/routines/weekly/Plan the week.md"),
     `${REVIEW_MARK_PREFIX}texts.json`,
@@ -136,6 +138,10 @@ test("a near shape, a dotted segment or the wrong operation is refused, and the 
     ["delete", `${REVIEW_MARK_PREFIX}texts.json`],
     ["delete", `${DOWNLOADS_PREFIX}a/b.json`],
     ["delete", `${DOWNLOADS_PREFIX}..`],
+    ["get", `.context/agent/helpers/${"g".repeat(64)}.json`],
+    ["put", `.context/agent/helpers/${HEX.slice(1)}.json`],
+    ["put", `.context/agent/helpers/x/${HEX}.json`],
+    ["delete", ".context/agent/helpers/../vault/x.json"],
     ["get", ".context/vault/entry.json"],
     ["get", "notes/n1.md"],
   ];
@@ -147,6 +153,7 @@ test("a near shape, a dotted segment or the wrong operation is refused, and the 
   // What each new shape may do, and nothing more.
   assert.equal(stateKeyAllowed("delete", DOWNLOAD), true, "the sweep deletes a kept file");
   assert.equal(stateKeyAllowed("delete", `${TURNS_PREFIX}turn_abcdef12.json`), true, "the prune deletes an old turn record");
+  assert.equal(stateKeyAllowed("delete", CONVERSATION), true, "a week on, a conversation is deleted");
   assert.equal(stateKeyAllowed("get", LOG_KEY), true);
   assert.equal(stateKeyAllowed("put", LOG_KEY), true, "a chat with no ledger keeps its events in the old log");
   assert.equal(stateKeyAllowed("get", ".context/agent/history/texts.json"), true, "the backfill reads the old history record");
@@ -154,7 +161,7 @@ test("a near shape, a dotted segment or the wrong operation is refused, and the 
 
 test("a list reaches only Tex's plumbing folders, each as its call site lists it", async () => {
   const { store, calls } = countedStore();
-  const folders = ["", ".context/", ".context/agent/", `${LOG_PREFIX}${HEX}`, `${LOG_PREFIX}${HEX}/x/`, `${DOWNLOADS_PREFIX}x/`, ".context/agent/routines/", ".context/agent/reviews/", ".context/agent/conversations/", ".context/agent/history/", ".context/vault/", "notes/", `${LOG_PREFIX}../`];
+  const folders = ["", ".context/", ".context/agent/", `${LOG_PREFIX}${HEX}`, `${LOG_PREFIX}${HEX}/x/`, `${DOWNLOADS_PREFIX}x/`, ".context/agent/routines/", ".context/agent/reviews/", ".context/agent/helpers/", ".context/agent/conversations/", ".context/agent/history/", ".context/vault/", "notes/", `${LOG_PREFIX}../`];
   for (const prefix of folders) {
     assert.equal(stateFolderAllowed(prefix), false, prefix);
     assert.equal((await action(store, { op: "list", prefix })).isError, true, prefix);
@@ -215,10 +222,10 @@ test("the old log and the history record are reached by their own keys, and noth
   assert.equal((await action(raw, { op: "get", key: ".context/agent/vault/x.json" })).isError, true);
 });
 
-test("a picture or a kept file may be big; any other record may not", async () => {
+test("a picture, a kept file or a conversation may be big; any other record may not", async () => {
   const { store } = countedStore();
   const big = "x".repeat(2 * 1024 * 1024);
-  for (const key of [KEPT_PICTURE_PATH, KEPT_PHOTOS_PATH, DOWNLOAD]) assert.equal((await action(store, { op: "put", key, value: big })).isError, undefined, key);
+  for (const key of [KEPT_PICTURE_PATH, KEPT_PHOTOS_PATH, DOWNLOAD, CONVERSATION]) assert.equal((await action(store, { op: "put", key, value: big })).isError, undefined, key);
   for (const key of [RECHECK_MARKER, routineRunsKey("routines/a.md"), `${REVIEW_MARK_PREFIX}texts.json`]) assert.equal((await action(store, { op: "put", key, value: big })).isError, true, key);
   assert.equal((await action(store, { op: "put", key: DOWNLOAD, value: "x".repeat(24 * 1024 * 1024 + 1) })).isError, true, "a runaway is refused");
   assert.equal((await action(store, { op: "put", key: DOWNLOAD, value: { data: "x" } })).isError, true, "only a string is put");
