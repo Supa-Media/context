@@ -33,7 +33,11 @@ function describeFields(fields) {
     .join("; ");
 }
 
-function describeEntry({ id, meta }) {
+/** The switch on the save and edit pages that pins a key to one site; without it `fetch` is refused as `not_pinned`. */
+const AI_SWITCH = '"Let my AIs use it, never shown the key"';
+
+/** `proxied`: this connection can make requests through Context, so a secret that is not set up for them says so. */
+function describeEntry({ id, meta }, proxied) {
   const type = entryType(meta);
   const sites = (meta.sites ?? []).join(", ");
   // A card is named by its summary and filled with send action fill_card; its fields are the card's own parts.
@@ -43,7 +47,7 @@ function describeEntry({ id, meta }) {
   const fields = describeFields(meta.fields);
   const pin = proxyPin(meta);
   return [
-    `- ${meta.name || "(unnamed)"} (${type === "login" ? "login" : "secret"}${sites ? `, fills on ${sites}` : ""}${pin ? `, usable through fetch on ${pin.host}` : ""})`,
+    `- ${meta.name || "(unnamed)"} (${type === "login" ? "login" : "secret"}${sites ? `, fills on ${sites}` : ""}${pin ? `, usable through fetch on ${pin.host}` : proxied && type === "secret" ? `, not usable through fetch or send action api until the person edits it in the Vault and turns on ${AI_SWITCH}` : ""})`,
     fields ? `fields: ${fields}` : "",
     `id: ${id}`,
   ]
@@ -65,13 +69,14 @@ export async function toolVaultList(store, args) {
   );
   const here = await usableEntries(store);
   const others = elsewhere.filter((found) => found !== null && found.entries.length > 0);
+  const line = (entry) => describeEntry(entry, Boolean(store?.vaultProxy));
   const count = here.length + others.reduce((sum, found) => sum + found.entries.length, 0);
   if (count === 0) return toolText(EMPTY);
   return toolText(
     [
       `${count} saved entr${count === 1 ? "y" : "ies"} this person may use:`,
-      ...here.map(describeEntry),
-      ...others.flatMap(({ name, entries }) => [`In ${name}:`, ...entries.map(describeEntry)]),
+      ...here.map(line),
+      ...others.flatMap(({ name, entries }) => [`In ${name}:`, ...entries.map(line)]),
       "Values are never shown to you. The browser fills a login, or one field, on the sites listed; the person sees values on the page vault_view_link gives them.",
     ].join("\n"),
   );
@@ -89,11 +94,12 @@ function clip(value, max) {
   return typeof value === "string" ? value.trim().slice(0, max) : undefined;
 }
 
-function describe(minted, what) {
+function describe(minted, what, more = []) {
   return toolText(
     [
       `${what}: ${minted.url}`,
       "It opens only for this person, signed in, for 30 minutes; the page says so, so don't. Once they save, you're told and carry on by yourself.",
+      ...more,
     ].join("\n"),
   );
 }
@@ -118,7 +124,7 @@ export async function toolVaultAddLink(store, args) {
     ...(args?.perEnv === false ? { perEnv: false } : args?.perEnv === true || type === "secret" ? { perEnv: true } : {}),
   });
   if (minted === null || typeof minted.url !== "string") return toolError("That link could not be made right now. Try again in a minute; if it fails again, tell the person.");
-  return describe(minted, type === "secret" ? "Link to save the secret" : type === "card" ? "Link to save the card" : "Link to save the login");
+  return describe(minted, type === "secret" ? "Link to save the secret" : type === "card" ? "Link to save the card" : "Link to save the login", type === "secret" && store.vaultProxy ? [`If you will call an API with this key (send action api), also ask them to turn on ${AI_SWITCH} on that page: without it you can't use the key.`] : []);
 }
 
 export async function toolVaultShareLink(store, args) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newEntryId, writeEntry } from "../src/vault/entries.js";
 import { HIDDEN, echoForms, isSharedHost, proxyFetch, proxyPin, savedPin } from "../src/vault/proxy.js";
-import { toolVaultFetch, toolVaultList } from "../src/tools/vault.js";
+import { toolVaultAddLink, toolVaultFetch, toolVaultList } from "../src/tools/vault.js";
 import { mightWiden } from "../src/privacy/egress.js";
 import { AUDIT_PREFIX } from "../../../packages/shared/src/storageLayout.cjs";
 
@@ -304,6 +304,27 @@ test("vault_list says which entries can be used through fetch, and where", async
   const text = JSON.stringify(await toolVaultList(store, {}));
   assert.match(text, /usable through fetch on api\.stripe\.com/);
   assert.equal(text.includes(KEY), false);
+});
+
+test("vault_list says a secret not set up for requests can't be used in one, and what turns it on", async () => {
+  const { store } = await proxyVault({ proxy: null });
+  assert.doesNotMatch(JSON.stringify(await toolVaultList(store, {})), /usable through fetch/, "nothing is said where requests are off");
+  withProxy(store, fakeFetch().impl);
+  const text = JSON.stringify(await toolVaultList(store, {}));
+  assert.match(text, /not usable through fetch or send action api until the person edits it in the Vault and turns on .*Let my AIs use it/);
+  const pinned = await proxyVault();
+  withProxy(pinned.store, fakeFetch().impl);
+  assert.doesNotMatch(JSON.stringify(await toolVaultList(pinned.store, {})), /not usable/);
+});
+
+test("the link to save a secret says which switch an API call needs; a login's does not", async () => {
+  const { store } = await proxyVault();
+  store.vaultLinks = { request: async () => ({ url: "https://context.example/vault/link" }) };
+  const ask = async (args) => JSON.stringify(await toolVaultAddLink(store, args));
+  assert.doesNotMatch(await ask({ type: "secret" }), /Let my AIs use it/, "nothing is said where requests are off");
+  withProxy(store, fakeFetch().impl);
+  assert.match(await ask({ type: "secret" }), /send action api.*Let my AIs use it/);
+  assert.doesNotMatch(await ask({ type: "login", site: "example.com" }), /Let my AIs use it/);
 });
 
 test("a request through Context counts as sending outside the workspace, so housekeeping never makes one", () => {
