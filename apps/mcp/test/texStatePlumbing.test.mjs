@@ -23,6 +23,7 @@ import { test } from "node:test";
 
 import { callTexAction, callToolForSession } from "../src/tools/session.js";
 import { routineRunsKey } from "../../../packages/shared/src/routines.cjs";
+import { goesToObject } from "../../../packages/shared/src/texContract/texKeys.cjs";
 import { DOWNLOADS_PREFIX } from "../../../packages/shared/src/texContract/downloads.cjs";
 import { stateFolderAllowed, stateKeyAllowed } from "../src/tools/texState.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
@@ -229,6 +230,11 @@ test("a picture, a kept file or a conversation may be big; any other record may 
   for (const key of [RECHECK_MARKER, routineRunsKey("routines/a.md"), `${REVIEW_MARK_PREFIX}texts.json`]) assert.equal((await action(store, { op: "put", key, value: big })).isError, true, key);
   assert.equal((await action(store, { op: "put", key: DOWNLOAD, value: "x".repeat(24 * 1024 * 1024 + 1) })).isError, true, "a runaway is refused");
   assert.equal((await action(store, { op: "put", key: DOWNLOAD, value: { data: "x" } })).isError, true, "only a string is put");
+});
+
+test("a helper's conversation is in the workspace's bucket, which is erased whole with the account", () => {
+  // The erasure: `apps/convex/__tests__/account/managedErasure.test.ts`, "a helper's saved conversation is erased".
+  assert.equal(goesToObject(CONVERSATION), false);
 });
 
 test("another store's records are not reached, and a model's call never reaches the action", async () => {
