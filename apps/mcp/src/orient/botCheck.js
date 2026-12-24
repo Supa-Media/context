@@ -296,7 +296,7 @@ function missedLines(missed) {
 const cursorLine = (cursor) => (Number.isSafeInteger(cursor) ? `cursor: ${quoted(String(cursor))} (pass it back as cursor on your next check-in to catch up on anything you miss)` : null);
 
 /** `result` with `line` added to its last text, for the full answer a first check-in gets. */
-function withLine(result, line) {
+export function withLine(result, line) {
   if (line === null || !Array.isArray(result?.content)) return result;
   const last = result.content.length - 1;
   if (last < 0 || result.content[last]?.type !== "text") return result;
@@ -338,12 +338,13 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const lookOnce = store.orientCheckOnce === true ? { once: true } : {};
   const early = inOneTrip && work ? earlyReviews(store) : null;
   const oneTrip = inOneTrip
-    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...(work ? { work } : {}) }))
+    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...(store.orientCardAnswerOff === true ? { cardAnswerOff: true } : {}), ...(work ? { work } : {}) }))
     : null;
   const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf && !inOneTrip ? boundBotsForCheck : boundOf;
   const bound = typeof oneTrip?.bot === "string" ? oneTrip.bot : checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
+  if (bound?.refused) return toolError(bound.refused);
   const boundMail = typeof bound === "string" ? bound : null;
   if (work && boundMail === null) return toolError("Only the bound bot can request its work list.");
   if (checkable && boundMail === null) {
@@ -457,13 +458,13 @@ export async function recordCheckIn(store, rawBot, boundOf = boundBotsOf) {
 /**
  * `recordCheckIn`, also saying when the bot last checked in before this one (`previousAt`, ms, or null for never or
  * unknown), so its full orient can say what changed in the org since then (`orgGuide.js`), and the `handovers` it was told
- * of, as lines that orient must show (`withHandovers`).
+ * of, as lines that orient must show (`withHandovers`). `refused` is the line for a bot whose card did not settle it.
  */
 export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
   const none = { recorded: false, previousAt: null, handovers: [] };
   if (typeof store?.objectBots?.check !== "function") return none;
   const boundMail = await boundAs(store, rawBot, boundOf);
-  if (typeof boundMail !== "string") return none;
+  if (typeof boundMail !== "string") return typeof boundMail?.refused === "string" ? { ...none, refused: boundMail.refused } : none;
   try {
     const answer = await store.objectBots.check(boundMail);
     const previousAt = typeof answer?.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
