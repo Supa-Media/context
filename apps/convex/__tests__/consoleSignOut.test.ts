@@ -138,6 +138,21 @@ describe("phones that get alerts (SUPA-376)", () => {
     expect(addresses()).toEqual([phone("there")]);
   });
 
+  test("a gateway from before phones still ends the token at once, and the phone goes when the new one is out", async () => {
+    // Production deploys Convex first, so for some minutes the object doesn't know the call.
+    const { t, alice, here, tokenHere, sessionOf, access, addresses } = await phones();
+    const { connections } = access as unknown as TakeAwayObject["access"];
+    const before = () => ({ access: { connections, phones: { signedOut: async () => ({ error: "unknown_op" }) } } }) as unknown as TakeAwayObject;
+    await signedInAs(t, alice, here).action(api.auth.signOut, {});
+    const [job] = await jobs(t);
+    expect(await t.action(async (ctx) => await runTakeAway(ctx, job!._id, before))).toBe("failed");
+    expect(await sessionOf(tokenHere)).toBeNull();
+    expect(addresses()).toHaveLength(2);
+    await drain(t);
+    expect(addresses()).toEqual([phone("there")]);
+    expect(await jobs(t)).toEqual([]);
+  });
+
   test("signing out everywhere ends every phone's", async () => {
     const { t, alice, here, addresses } = await phones();
     await signedInAs(t, alice, here).mutation(api.functions.emailProof.signOutEverywhere, {});

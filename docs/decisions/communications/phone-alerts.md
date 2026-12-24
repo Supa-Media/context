@@ -31,8 +31,8 @@ person.
   replaced by the thread. No banner shows for the mail thread on screen. With a person's flag off, the row is the one
   before.
 
-The gateway must be deployed before Convex: a sign-out asks the object for a call an older gateway does not know, and is
-tried again until it does.
+Production deploys Convex before the gateway, so for some minutes a sign-out asks the object for a call it does not know.
+Its tokens end at once all the same; forgetting the phone is tried again until the new gateway is out.
 
 `apps/mcp/test/phoneAlerts.test.mjs`, `phonesRoute.test.mjs`, `apps/convex/__tests__/consoleSignOut.test.ts` and, for the
 phone, `apps/mobile/__tests__/phoneAlerts.test.ts` and `alertsRow.test.ts` hold it.
