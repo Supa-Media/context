@@ -89,13 +89,19 @@ export function placeWords(place: Place | null, computers: readonly OwnComputer[
 export const answersWords = (answers: Answers, mine = true) => (answers.with === null ? "Not chosen" : answers.with === "tex" ? TEX_MODELS : mine ? OWN_PLAN : THEIR_PLAN);
 export const onComputer = (answers: Answers) => answers.with === "own" && answers.place !== null && answers.place !== CLOUD;
 
+/** Context cloud runs only Claude's app so far; the words where another plan is chosen, or null where there is nothing to say. */
+export const notInCloudYet = (plan: Plan | null): string | null => (plan === null || plan === "claude-code" ? null : `${PLAN_WORDS[plan]} isn't available on ${CLOUD_WORDS} yet.`);
+
 /** What happens when it can't answer where it was asked to, under the rows; null while nothing is chosen. */
 export function backupWords(answers: Answers, bot: string, computers: readonly OwnComputer[] | null | undefined): string | null {
   if (answers.with !== "own" || answers.plan === null || answers.place === null || answers.problems.length > 0) return null;
+  const missing = notInCloudYet(answers.plan);
+  if (answers.place === CLOUD && missing !== null) return `${missing} ${bot} uses ${TEX_MODELS} until it is.`;
   if (answers.place === CLOUD) return `If ${CLOUD_WORDS} can't answer, ${bot} uses ${TEX_MODELS}.`;
   const named = ownComputers(computers).find((each) => each.id === answers.place)?.name;
   const down = answers.place === ANY_COMPUTER ? "If all your computers are offline" : `If ${named ?? "that computer"} is offline`;
   if (answers.onlyMine) return `${down}, ${bot} waits and tells you. Context still stores your chats and checks replies in the cloud.`;
+  if (missing !== null) return `${down}, ${bot} uses ${TEX_MODELS}. ${missing}`;
   return `${down}, ${bot} uses ${CLOUD_WORDS} with your ${PLAN_WORDS[answers.plan]} sign-in, then ${TEX_MODELS}.`;
 }
 

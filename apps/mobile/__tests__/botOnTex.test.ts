@@ -155,6 +155,21 @@ describe("Setup writes lines both sides can read", () => {
     expect(backupWords(answersOf(TEX_CARD), "Finance", [MAC])).toBe("If Nora's Mac is offline, Finance uses Context cloud with your Claude sign-in, then Tex's models.");
   });
 
+  test("Codex and Antigravity on Context cloud: said while choosing and after, and never promised as the backup", async () => {
+    const onMac = { ...TEX_CARD, harness: "codex" };
+    expect(backupWords(answersOf(onMac), "Finance", [MAC])).toBe("If Nora's Mac is offline, Finance uses Tex's models. Codex isn't available on Context cloud yet.");
+    expect(backupWords(answersOf({ system: "tex", harness: "antigravity", runs_on: "cloudflare" }), "Finance", [MAC])).toBe("Antigravity isn't available on Context cloud yet. Finance uses Tex's models until it is.");
+    expect(backupWords(answersOf({ ...onMac, only_my_computers: "on" }), "Finance", [MAC])).toContain("Context still stores your chats and checks replies in the cloud.");
+    const { container } = await panel({ run: texIO().io, props: onMac });
+    await press(one("bot-answers-place", container));
+    expect(all("bot-answers-not-in-cloud", container)).toHaveLength(0);
+    await press(one("bot-answers-place-cloud", container).querySelector("button, [role=button], [tabindex]")!);
+    expect(strip(one("bot-answers-not-in-cloud", container).textContent)).toBe("Codex isn't available on Context cloud yet.");
+    const claude = (await panel({ run: texIO().io, props: { ...CARD, system: "tex", runs_on: "cloudflare" } })).container;
+    await press(one("bot-answers-plan", claude));
+    expect(all("bot-answers-not-in-cloud", claude)).toHaveLength(0);
+  });
+
   test("somebody else's bot is read and never changed, and their computer is not looked up in the reader's list", async () => {
     const { container, writes } = await panel({ run: texIO().io, props: { ...TEX_CARD, belongs_to: "@wren" } });
     expect(strip(one("bot-answers-place", container).textContent)).toBe("ComputerOne of their computers");

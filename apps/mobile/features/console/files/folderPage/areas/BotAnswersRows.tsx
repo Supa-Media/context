@@ -13,7 +13,7 @@ import { Text } from "../../../../design/components/Text";
 import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { PropertyChanges } from "../useFolderPage";
-import { OWN_PLAN, PLANS, PLAN_WORDS, TEX_MODELS, answersEdit, answersOf, answersWords, backupWords, onComputer, ownComputers, placeChoices, placeWords, problemWords, type AnswersPatch, type OwnComputer } from "./botAnswers";
+import { CLOUD, OWN_PLAN, PLANS, PLAN_WORDS, TEX_MODELS, answersEdit, answersOf, answersWords, backupWords, onComputer, ownComputers, placeChoices, notInCloudYet, placeWords, problemWords, type AnswersPatch, type OwnComputer, type Plan } from "./botAnswers";
 import { EditFoot, Note, Ways } from "./RunParts";
 
 type RowId = "with" | "plan" | "place";
@@ -98,6 +98,11 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
   };
 
   const own = answers.with === "own";
+  /** Said while choosing, before it is saved: this plan on Context cloud. */
+  const cloudNote = (plan: Plan | null | undefined, place: string | null) => {
+    const words = place === CLOUD ? notInCloudYet(plan ?? null) : null;
+    return words === null ? null : <Note testID="bot-answers-not-in-cloud">{words}</Note>;
+  };
   const next = readOnly ? null : backupWords(answers, bot, computers);
   const broken = readOnly ? null : problemWords(answers.problems);
   return (
@@ -115,7 +120,7 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
         () => ({ with: draft === "tex" ? "tex" : "own" }),
       )}
       {own
-        ? row("plan", "Plan", answers.plan === null ? "Not chosen" : PLAN_WORDS[answers.plan], answers.plan ?? "", <Ways label="Plan" options={PLANS.map((each) => ({ id: each as string, label: PLAN_WORDS[each] }))} value={draft} onPick={setDraft} testID="bot-answers-plan" />, () => ({ plan: PLANS.find((each) => each === draft)! }))
+        ? row("plan", "Plan", answers.plan === null ? "Not chosen" : PLAN_WORDS[answers.plan], answers.plan ?? "", <><Ways label="Plan" options={PLANS.map((each) => ({ id: each as string, label: PLAN_WORDS[each] }))} value={draft} onPick={setDraft} testID="bot-answers-plan" />{cloudNote(PLANS.find((each) => each === draft), answers.place)}</>, () => ({ plan: PLANS.find((each) => each === draft)! }))
         : null}
       {own
         ? row(
@@ -125,6 +130,7 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
             answers.place ?? "",
             <>
               <Ways label="Computer" options={placeChoices(answers.place, computers)} value={draft} onPick={setDraft} testID="bot-answers-place" />
+              {cloudNote(answers.plan, draft)}
               {computers !== null && computers !== undefined && ownComputers(computers).length === 0 ? <Note>You have no computer connected yet.</Note> : null}
             </>,
             () => ({ place: draft }),
