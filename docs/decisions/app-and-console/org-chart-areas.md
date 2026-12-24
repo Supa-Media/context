@@ -25,6 +25,11 @@ Areas page are unchanged.
 - **An area under a folder marked `area: false` is still shown.** The Areas
   chart stops at such a folder; here its position would seem responsible for
   less than it is. The marked folder itself is never drawn.
+- **Every area is read, however deep.** The chart reads all the `about.md` notes
+  beneath the Areas folder in one ask (`abouts` in the gateway's
+  `folderNotesRoute.js`, `orgPage/useAreaNotes.ts`), not a folder page's read,
+  which stops two levels down: with that one, 20 of 47 areas were missing with
+  nothing saying so. If the read fails, the chart says the areas are not there.
 - **Metrics are asked for together**, 40 names a call
   (`askEveryReading` in `areas/gatewayReadings.ts`), never one call a box. Past
   40 names used to be dropped, and a bigger workspace has more than that.
@@ -34,5 +39,5 @@ Areas page are unchanged.
 
 **What a reversal costs.** Guessing from `owner:` shows a person responsible
 for work nobody gave them, and hiding the unheld areas hides exactly the gaps
-the chart is for. `orgPage.test.ts` fails on both, and
-`areasGatewayReadings.test.ts` fails if names past 40 are dropped.
+the chart is for. `orgPage.test.ts` fails on both, and on an area
+five folders down going missing; `areasGatewayReadings.test.ts` fails if names past 40 are dropped.

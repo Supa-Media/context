@@ -1,18 +1,16 @@
 /**
  * The areas on the org chart, with their metrics: the Areas page's own reads (`AreasView.tsx`), so the two pages share
- * them. The Areas folder's front matter is one read, the metrics are worked out by the gateway (`askEveryReading`), and no read
+ * them. The areas' notes are one read (`useAreaNotes.ts`), the metrics are worked out by the gateway (`askEveryReading`), and no read
  * is made per box. Only an area whose metric is no workspace metric's name has its own `metrics.csv` read.
  */
 import { useCallback, useMemo } from "react";
 import type { Listings } from "../files/data/useDataWorkspace";
-import { useFolderReads } from "../files/data/useData";
 import { areaReading, workspaceMetricFor } from "../files/folderPage/areas/areaMetric";
 import { headlineOf, type Headline } from "../files/folderPage/areas/headline";
 import { seatOf, type AreaNode, type Metric, type Seat } from "../files/folderPage/areas/seat";
 import { useReadings } from "../files/folderPage/areas/useReadings";
 import { trackedMetrics, useWorkspaceMetrics } from "../files/folderPage/areas/useWorkspaceMetrics";
 import type { FolderPageHost } from "../files/folderPage/useFolderPage";
-import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import type { ListNote } from "../files/listBlock/model";
 import type { Position } from "../settings/organization/projectAuthority";
 import { areasByPosition, areasIn, type AreasByPosition } from "./orgAreas";
@@ -29,11 +27,9 @@ function flat(root: string, areas: readonly Seat[]): AreaNode {
   return { seat: { ...seatOf(root, root, NO_NOTES), metrics: [] }, areas: areas.map((seat) => ({ seat, areas: [], files: [] })), files: [] };
 }
 
-/** Null until the areas have been read, or where the page has no folder to read them from. */
-export function useOrgAreas(positions: readonly Position[], host: FolderPageHost | undefined, listings: Listings | undefined): OrgAreas | null {
-  const root = areasFolderNow();
+/** Null where there are no areas to draw: `notes` could not be read. */
+export function useOrgAreas(positions: readonly Position[], root: string, notes: readonly ListNote[] | null, host: FolderPageHost | undefined, listings: Listings | undefined): OrgAreas | null {
   const source = host?.source;
-  const notes = useFolderReads(source, useMemo(() => [root], [root])).get(root) ?? null;
   const placed = useMemo(() => areasByPosition(positions, root, notes ?? NO_NOTES), [positions, root, notes]);
   const drawn = useMemo(() => areasIn(placed), [placed]);
   const tracked = useMemo(() => trackedMetrics(flat(root, drawn)), [root, drawn]);

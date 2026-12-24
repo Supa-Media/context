@@ -24,7 +24,8 @@ import { areasByPosition } from "../features/console/orgPage/orgAreas";
 import type { Seat } from "../features/console/files/folderPage/areas/seat";
 import { headlineOf } from "../features/console/files/folderPage/areas/headline";
 import { forgetFolds } from "../features/console/files/folderPage/areas/foldMemory";
-import type { ListNote } from "../features/console/files/listBlock/model";
+import type { ListNote, ListSource } from "../features/console/files/listBlock/model";
+import type { FolderPageHost } from "../features/console/files/folderPage/useFolderPage";
 import { OrgPage } from "../features/console/orgPage/OrgPage";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
@@ -270,5 +271,23 @@ describe("the page", () => {
     expect(page({ kind: "ready", positions: ORG, version: 1 }, undefined, phone).find("org-seat-pos-6")).not.toBeNull();
     // The phone's folds are its own: the wide chart keeps its default.
     expect(page({ kind: "ready", positions: ORG, version: 1 }).find("org-seat-pos-6")).not.toBeNull();
+  });
+
+  test("the live page draws an area however deep it sits, waits for the areas, and says when they cannot be read", async () => {
+    const deep: ListNote = { path: "areas/a/b/c/d/about.md", properties: { position: "devops-lead", metrics: "Reply speed" }, heading: null, lede: null };
+    const positions = HELD.map((each) => (each.id === "pos-3" ? { ...each, areas: ["a/b/c/d"] } : each));
+    let answer: (list: ListSource | null) => void = () => {};
+    const load = jest.fn(async () => null);
+    const host = (loadAbouts: () => Promise<ListSource | null>) => ({ source: { load, loadAbouts }, workspaceId: "w1" }) as unknown as FolderPageHost;
+    const p = page({ kind: "ready", positions, version: 1 }, undefined, { host: host(() => new Promise((resolve) => (answer = resolve))) });
+    expect(p.find("org-chart")).toBeNull();
+    await act(async () => answer({ notes: [deep], complete: true }));
+    expect(p.find("org-column-pos-3")!.contains(p.find("org-area-areas/a/b/c/d"))).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+
+    const failed = page({ kind: "ready", positions, version: 1 }, undefined, { host: host(async () => Promise.reject(new Error("busy"))) });
+    await act(async () => {});
+    expect(failed.find("org-areas-failed")).not.toBeNull();
+    expect(failed.find("org-seat-pos-3")).not.toBeNull();
   });
 });

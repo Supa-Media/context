@@ -9,9 +9,12 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { space } from "../../design/tokens";
 import type { Listings } from "../files/data/useDataWorkspace";
 import type { FolderPageHost } from "../files/folderPage/useFolderPage";
+import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
+import type { ListNote } from "../files/listBlock/model";
 import type { Position } from "../settings/organization/projectAuthority";
 import { OrgChartTree } from "./OrgChartTree";
 import { seatCounts } from "./orgTree";
+import { useAreaNotes } from "./useAreaNotes";
 import { useOrgAreas, type OrgAreas } from "./useOrgAreas";
 import { useOrgChart, type OrgChartState } from "./useOrgChart";
 
@@ -62,7 +65,11 @@ export function OrgPage({
 }) {
   const styles = useThemedStyles(makeStyles);
   const read = useOrgChart(workspaceId, given === undefined ? slug : undefined);
-  const state = given ?? read.state;
+  const chart = given ?? read.state;
+  // Read beside the positions, not after them, and the chart waits for both, so no box grows once it is drawn.
+  const root = areasFolderNow();
+  const notes = useAreaNotes(areas === undefined && view === undefined ? host?.source : undefined, root);
+  const state: OrgChartState = chart.kind === "ready" && notes.kind === "loading" ? { kind: "loading" } : chart;
   const [selected, setSelected] = useState<string | null>(null);
   const press = (position: Position) => {
     setSelected(position.id);
@@ -71,7 +78,7 @@ export function OrgPage({
   const close = onClose === undefined ? null : (
     <CloseButton onPress={onClose} label="Close the org chart" touch={compact} testID="org-close" />
   );
-  const counts = state.kind === "ready" ? seatCounts(state.positions) : null;
+  const counts = chart.kind === "ready" ? seatCounts(chart.positions) : null;
   return (
     <View style={[styles.page, compact && styles.pagePhone]} testID="org-page">
       <View style={styles.head}>
@@ -96,7 +103,17 @@ export function OrgPage({
             onRetry={read.reload}
             chart={(positions) => {
               const drawn = { positions, compact, selected, onSeat: press, workspaceId, ...(onArea === undefined ? {} : { onArea }) };
-              return areas !== undefined ? <OrgChartTree {...drawn} areas={areas} /> : <LiveChart {...drawn} host={host} listings={listings} />;
+              if (areas !== undefined) return <OrgChartTree {...drawn} areas={areas} />;
+              return (
+                <>
+                  {notes.kind === "failed" ? (
+                    <Text variant="paneSub" style={[styles.failure, styles.areasFailed]} testID="org-areas-failed">
+                      The areas could not be read just now, so this chart shows positions alone.
+                    </Text>
+                  ) : null}
+                  <LiveChart {...drawn} root={root} notes={notes.kind === "ready" ? notes.notes : null} host={host} listings={listings} />
+                </>
+              );
             }}
           />
         )}
@@ -106,8 +123,8 @@ export function OrgPage({
 }
 
 /** The chart with its areas and metrics read as it opens. */
-function LiveChart({ host, listings, ...chart }: ComponentProps<typeof OrgChartTree> & { host: FolderPageHost | undefined; listings: Listings | undefined }) {
-  return <OrgChartTree {...chart} areas={useOrgAreas(chart.positions, host, listings)} />;
+function LiveChart({ root, notes, host, listings, ...chart }: ComponentProps<typeof OrgChartTree> & { root: string; notes: readonly ListNote[] | null; host: FolderPageHost | undefined; listings: Listings | undefined }) {
+  return <OrgChartTree {...chart} areas={useOrgAreas(chart.positions, root, notes, host, listings)} />;
 }
 
 function Body({ state, onRetry, chart }: { state: OrgChartState; onRetry: () => void; chart: (positions: readonly Position[]) => ReactNode }) {
@@ -162,5 +179,6 @@ const makeStyles = (colors: Colors) =>
     scroll: { flex: 1, minHeight: 0 },
     body: { flexGrow: 1, paddingBottom: space.x8 },
     failed: { gap: space.x3, alignItems: "flex-start" },
+    areasFailed: { marginBottom: space.x4 },
     failure: { color: colors.critText },
   });
