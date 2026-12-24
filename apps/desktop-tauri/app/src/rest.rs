@@ -122,22 +122,32 @@ fn place(shown: &WebviewWindow) -> Option<Place> {
     })
 }
 
-/// WebKit ends the page's process when its view closes, and a view something
-/// still holds would keep both.
+/// Ends the page's process, then closes its view.
+///
+/// Closing alone is not enough: ten seconds later the process was still there
+/// with 92 MB. By then the page has been hidden for a minute, and what it
+/// stores is held by other processes.
 #[cfg(target_os = "macos")]
 fn close_page(shown: &WebviewWindow) {
-    use objc2::runtime::AnyObject;
+    use objc2::runtime::{AnyObject, Sel};
     use objc2::{msg_send, sel};
 
     let _ = shown.with_webview(|webview| {
-        // SAFETY: on the main thread with the window's live WKWebView. The
-        // private selector takes and answers nothing, and is asked for first.
+        let view = webview.inner().cast::<AnyObject>();
+        // SAFETY: as below. Told that its page ended, Tauri would load it again.
         unsafe {
-            let view: &AnyObject = &*webview.inner().cast();
-            let close = sel!(_close);
-            let can: bool = msg_send![view, respondsToSelector: close];
-            if can {
-                let _: () = msg_send![view, _close];
+            let nobody: *const AnyObject = std::ptr::null();
+            let _: () = msg_send![view, setNavigationDelegate: nobody];
+        }
+        let steps: [Sel; 2] = [sel!(_killWebContentProcessAndResetState), sel!(_close)];
+        for step in steps {
+            // SAFETY: on the main thread with the window's live WKWebView. Both
+            // private selectors take and answer nothing, and are asked for first.
+            unsafe {
+                let can: bool = msg_send![view, respondsToSelector: step];
+                if can {
+                    let _: *mut AnyObject = msg_send![view, performSelector: step];
+                }
             }
         }
     });
