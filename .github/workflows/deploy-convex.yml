@@ -54,8 +54,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # CI ran `convex typecheck` on this commit, and a release needs that run
+      # green (scripts/production-release.mjs). The CLI stops its own typecheck
+      # after about 95 seconds and the check takes 82 to 91, so repeating it
+      # here failed good deploys (runs 51418087400 and 51491325920).
       - name: Deploy to Convex
-        run: npx convex deploy
+        run: npx convex deploy --typecheck=disable
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
 
