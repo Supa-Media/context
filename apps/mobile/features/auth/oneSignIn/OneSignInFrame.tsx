@@ -64,7 +64,8 @@ export const BLOCK_HEIGHT = 48;
 
 export const makeOneSignInStyles = (colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
+    // The page colour the rest of the app has (Dev, 2026-12-24): the note sheet, never the bare `ground`.
+    ground: { flex: 1, backgroundColor: colors.noteSheet },
     body: { flexGrow: 1, justifyContent: "center" },
     column: {
       width: "100%",

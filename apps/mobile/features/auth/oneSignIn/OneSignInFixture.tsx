@@ -25,7 +25,7 @@ export function OneSignInFixture({ step }: { step: string | undefined }) {
       </OneSignInFrame>
     );
   }
-  return <OneSignInScreen google />;
+  return <OneSignInScreen google={step !== "nogoogle"} />;
 }
 
 function CodeStep({ wrong }: { wrong: boolean }) {
@@ -45,7 +45,7 @@ function CodeStep({ wrong }: { wrong: boolean }) {
           .
         </Text>
         <View style={[styles.first, styles.codeRow]}>
-          <CodeBoxes value={code} editable invalid={wrong && code === ""} onChange={setCode} testID="login-code" />
+          <CodeBoxes onSheet value={code} editable invalid={wrong && code === ""} onChange={setCode} testID="login-code" />
         </View>
         {wrong && code === "" ? (
           <Text variant="error" role="alert" style={styles.error}>
