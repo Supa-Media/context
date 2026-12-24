@@ -24,6 +24,10 @@ export interface WorkThread {
   pr: string | null;
   /** Failed only: a fixed word. */
   reason: string | null;
+  /** The question it waits with, or what a finished one made. Absent when it says nothing. */
+  say?: string;
+  /** Waiting only: the answers it offers, each sent back as it is. Absent when it offers none. */
+  options?: string[];
   steps: { text: string; state: StepState }[];
 }
 
@@ -32,6 +36,9 @@ export declare const STEP_STATES: readonly StepState[];
 export declare const MAX_STEPS: number;
 export declare const MAX_STEP_TEXT: number;
 export declare const MAX_THREAD_NAME: number;
+export declare const MAX_SAY: number;
+export declare const MAX_OPTIONS: number;
+export declare const MAX_OPTION: number;
 export declare const THREAD_ID: RegExp;
 export declare function threadOf(value: unknown): WorkThread | null;
 export declare function workListOf(value: unknown): { threads: WorkThread[] };

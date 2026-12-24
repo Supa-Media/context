@@ -150,7 +150,7 @@ const TURNS = Object.fromEntries(
   ]),
 );
 
-function FakeTex() {
+export function FakeTex() {
   return <TexChatView view={useFakeTexChat(false)} />;
 }
 

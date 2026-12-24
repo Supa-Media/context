@@ -314,6 +314,7 @@ test/shareTokensInObjects.test.mjs
 test/accessWrite.test.mjs
 test/noteVisibilityOp.test.mjs
 test/tierWrite.test.mjs
+test/tierSeen.test.mjs
 test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
@@ -793,3 +794,7 @@ test/treeChanges.test.mjs
 test/botRunnerGrants.test.mjs
 test/texBots.test.mjs
 test/texBots.workerd.test.mjs
+test/texBotDoor.test.mjs
+test/planModelDoor.test.mjs
+test/botMoveWork.test.mjs
+test/botRunOnTex.test.mjs
