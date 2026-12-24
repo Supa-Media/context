@@ -12,11 +12,13 @@ and an ask with that marker is answered with only what changed since, or with "t
 
 **What records a change.** Each row reports itself where it is written (`rows.js` `originate`, `put`, `remove`): an
 ordinary save sends no notice, so the notice alone would miss it. The object's own moves are recorded from the notice,
-before any other watcher, with whether a file or a folder moved.
+before any other watcher, with whether a file or a folder moved. A push's notice records nothing: its rows have
+reported themselves, and the paths it names are the ones that were sent.
 
 **When it is a whole list instead.** A restart; new rules, noticed or not; a whole copy of the rows; a folder that moved
 or was trashed; another scope, names or audience than the marker's; a list trimmed past the marker; more than 1,000
-visible changes; a recording that failed; and any name the gateway's own check refuses. The app also takes a whole
+visible changes; a recording that failed; a storage transaction that rolled back after something was recorded in it; and
+any name the gateway's own check refuses. The app also takes a whole
 list every hour.
 
 **What may not leak.**
@@ -28,7 +30,9 @@ list every hour.
 - The marker is a random code. A counted one told a reader how many hidden files had been saved.
 - When only hidden files changed, the answer is empty and the marker the same, as when nothing changed. The limit on one
   answer counts what the reader may see, for the same reason.
-- A folder is named only as it appears or empties, never because something in it was saved.
+- A folder is named only as it appears or empties, never because something in it was saved or renamed.
+- Only what the object took is recorded. An older push can name a private note's old path once its rule has left it, and
+  a push that fails takes its rules back with it: either would name a note its reader may not see.
 
 **What a simplification would cost.** Feeding the list from `onTreeChange` alone loses every ordinary save. Using each
 row's saved time instead of a list never says that an old name is gone. Handing out a new marker each time, or naming a

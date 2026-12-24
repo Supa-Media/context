@@ -7,7 +7,8 @@
  * paths and places, never what a row says: each answer looks the paths up as they are now and judges them then.
  *
  * - **Paths**, each at the place of its last change. Rows report themselves (`rows.js` `originate`, `put`, `remove`),
- *   and a notice (`noticed`) adds the changes the object's own tree ops made.
+ *   and a notice (`noticed`) adds the changes the object's own tree ops made. A push's notice adds nothing: it names
+ *   paths as they were sent, and an old push sends a name the object has since moved a private note from.
  * - **Folders that appeared or emptied.** A folder is drawn while any file is under it, hidden ones included
  *   (`treePage`), so only its first file and its last one say anything. A save in a folder is never noted against it:
  *   naming the folder would tell a reader that something they may not see had changed there.
@@ -15,7 +16,8 @@
  *   hidden files had been saved. Everything a marker stands for stays here.
  *
  * Anything that changes more than a list of paths can say starts the list again (`restart`): new rules, a whole copy,
- * a folder that moved or was trashed, a change nobody described, a failure while recording. The reader's rules are
+ * a folder that moved or was trashed, a change nobody described, a failure while recording, a transaction that rolled
+ * back what had been recorded. The reader's rules are
  * compared on every ask as well, so rules rewritten without a notice do the same. That is what keeps a path hidden
  * once its private rule has left it: no path recorded under other rules is ever judged by these.
  */
@@ -89,9 +91,13 @@ export function treeChanges(rows, { mint = () => `${MARKER_PREFIX}${crypto.rando
     if (folders.length > MAX_PATHS) droppedTo = Math.max(droppedTo, folders.shift().at);
   }
 
-  /** Note each folder above `path` that holds nothing but what just came: nothing was under it before. */
-  function appeared(path, came) {
+  /**
+   * Note each folder above `path` that holds nothing but what just came: nothing was under it before. One that also
+   * held a file of `left` was there already, and so was every folder above it: a rename inside it says nothing.
+   */
+  function appeared(path, came, left) {
     for (const folder of foldersAbove(path)) {
+      if (left.some((from) => from.startsWith(`${folder}/`))) return;
       const under = rows.filesUnder(`${folder}/`, null, came.size + 1, FILE_SHAPES.PATHS);
       if (under.some((row) => !came.has(row.path))) return;
       if (under.length > 0) folderIs(folder, true);
@@ -117,7 +123,7 @@ export function treeChanges(rows, { mint = () => `${MARKER_PREFIX}${crypto.rando
       // Files that came together into one folder ask the same question of it.
       if (parent === undefined || noted.has(parent)) continue;
       noted.add(parent);
-      appeared(path, came);
+      appeared(path, came, left);
     }
   }
 
@@ -179,19 +185,31 @@ export function treeChanges(rows, { mint = () => `${MARKER_PREFIX}${crypto.rando
     /**
      * The object's `onTreeChange`, before any other watcher. `moves` are the files the object's own op moved or made
      * (`serveWrites.js` `movesOfChange`): `null` where it cannot say. A notice with no `moves` is a push's, whose rows
-     * have reported themselves; a path it names that none did is taken as changed.
+     * have reported themselves. A path it names that none did is one the object did not take (an older row, a name it
+     * has moved on from) or a folder's own: recording it told a reader a private note's old name.
      */
     noticed(change) {
       recording(() => {
         if (change?.rules === true) return restart("rules");
         if (!Array.isArray(change?.paths)) return restart("whole");
-        if (change.moves === undefined) {
-          for (const path of change.paths) if (!paths.has(path)) touch(path);
-          return;
-        }
+        if (change.moves === undefined) return;
         if (change.moves === null || change.moves.some((move) => move.kind !== "file")) return restart("folder");
         moved(change.moves.flatMap((move) => (move.from ? [move.from] : [])), new Set(change.moves.flatMap((move) => (move.to ? [move.to] : []))));
       });
+    },
+
+    /**
+     * One storage transaction (`transact(work)`). Rolled back after anything was recorded, the list starts again: what
+     * it recorded never happened, and its rules, which said who may see it, went with it.
+     */
+    during(transact, work) {
+      const from = place;
+      try {
+        return transact(work);
+      } catch (error) {
+        if (place !== from) restart("undone");
+        throw error;
+      }
     },
 
     /** A marker for the place the list is at, for the first page of a whole list; `null` for a reader given none. */

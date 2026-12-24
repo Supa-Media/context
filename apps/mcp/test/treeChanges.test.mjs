@@ -16,16 +16,21 @@
 //   `put` not reporting a folder's rename       → [a pushed folder rename gives a whole list, even once the folder is empty]
 //   folders named for a save beneath them       → [after any run of changes, each reader's copy is what a fresh whole list says]
 //   a marker not moved on after hidden changes  → [a marker told of nothing moves on, so hidden changes never pile up into a whole list]
+//   a push's notice recorded as paths           → [a late push never names what a private note was called]
+//   `during` not starting the list again       → [a push that fails leaves no name behind]
+//   `appeared` blind to what left              → [a hidden rename says nothing, its folder included]
 //   changes missing `folderVisibleAtScope`      → [nothing a reader may not see is named, counted or hinted at]
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { READS_AS_GUEST } from "../src/privacy/engine.js";
+import { renderAccess } from "../src/privacy/rowAccess.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { MAX_ANSWER_PATHS, MAX_MARKERS, MAX_PATHS, MARKER, treeChanges } from "../src/workspaceStore/treeChanges.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { movesOfChange } from "../src/workspaceStore/serveWrites.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { withChatSeal } from "./helpers/chatSeal.mjs";
 
 const WS = "ws_fake";
 const FOLDERS = [
@@ -485,7 +490,6 @@ test("after any run of changes, each reader's copy is what a fresh whole list sa
         const row = w.store.rows.byPath(pick(files()).path);
         await w.ask("ws.rows.put", { rows: [{ ...row, path: `${pick(dirs)}/r${(serial += 1)}.md`, at: w.tick(), objectAt: Date.now() * 2 }] });
       },
-      move: async () => await w.ask("ws.write.move", { from: pick(files()).path, to: `${pick(dirs)}/m${(serial += 1)}.md`, scope: "private" }),
       folder: async () => files().some((row) => row.path.startsWith("projects/new/")) && w.store.rows.byPath("projects/new") !== null && (await w.trash("projects/new")),
       rules: async () => {
         version += 1;
@@ -494,7 +498,7 @@ test("after any run of changes, each reader's copy is what a fresh whole list sa
       },
     };
     // Rules and folders whole lists follow are rarer than files changing, as they are in a real workspace.
-    const kinds = ["save", "save", "push", "push", "create", "trash", "trash", "restore", "remove", "remove", "rename", "move"];
+    const kinds = ["save", "save", "push", "push", "create", "trash", "trash", "restore", "remove", "remove", "rename"];
     for (let step = 0; step < 60; step += 1) {
       const kind = step % 20 === 19 ? pick(["folder", "rules"]) : pick(kinds);
       await steps[kind]();
@@ -511,4 +515,111 @@ test("after any run of changes, each reader's copy is what a fresh whole list sa
     }
     await w.settle();
   }
+});
+
+/** Pushed as the control plane pushes: rows, removals and rules in one `ws.apply`. */
+const apply = (w, fields) => w.ask("ws.apply", { rows: [], removed: [], at: w.tick(), ...fields });
+
+test("a late push never names what a private note was called", async () => {
+  // The object moved the note itself, its rule with it, so no rule names the old path any more.
+  for (const [why, late] of [["older, so the row is skipped", -1000], ["newer, so the object's own path is kept", 1000]]) {
+    const w = await world();
+    const row = w.rowOf["projects/held.md"];
+    const moved = w.store.rows.originate({ id: row.id, fields: { path: "projects/offer.md" } }, w.tick());
+    assert.notEqual(moved, null);
+    const rules = rulesAt(2, { notes: [{ path: "projects/offer.md", visibility: "private" }] });
+    for (const audience of ["member", "guest"]) await w.ask("ws.rules.put", { rules, audience });
+    const app = await w.app(TEAM);
+    const quiet = JSON.stringify(await app.ask());
+    await w.ask("ws.rows.put", { rows: [{ ...row, at: Number(w.store.rows.byPath("projects/offer.md").at) + late }] });
+    assert.notEqual(w.store.rows.byPath("projects/offer.md"), null, why);
+    assert.equal(JSON.stringify(await app.ask()), quiet, why);
+    await apply(w, { rows: [{ ...row, at: Number(w.store.rows.byPath("projects/offer.md").at) + late }] });
+    assert.equal(JSON.stringify(await app.ask()), quiet, `${why}, in one transaction`);
+    await app.matches(why);
+  }
+});
+
+test("a push that fails leaves no name behind", async () => {
+  const w = await world();
+  const app = await w.app(TEAM);
+  const notes = [...NOTES, { path: "projects/hush.md", visibility: "private" }];
+  const row = { id: "r-hush", noteId: idOf(77), path: "projects/hush.md", kind: "file", storageKey: "notes/x.md", etag: "e", size: 4, uploaded: 1000, at: w.tick() };
+  const answer = await apply(w, { rows: [row], rules: { member: rulesAt(2, { notes }), guest: { folders: "malformed" } } });
+  assert.equal(answer.kept, undefined, JSON.stringify(answer));
+  assert.equal(w.store.rows.byPath("projects/hush.md"), null, "the push was not rolled back");
+  const asked = await app.ask();
+  assert.equal(asked.full, "undone");
+  assert.ok(!JSON.stringify(asked).includes("hush"));
+  await app.matches("after a push that failed");
+  // One that rolls back before it recorded anything costs nobody a whole list.
+  assert.throws(() => w.store.transact(() => { throw new Error("refused"); }), /refused/);
+  assert.equal((await app.ask()).changes, true);
+});
+
+test("a pushed folder's own row is never a file that is gone", async () => {
+  const w = await world();
+  const app = await w.app(TEAM);
+  await w.ask("ws.rows.put", { rows: [{ id: "d-empty", path: "projects/empty", kind: "folder", at: w.tick() }, { id: w.folderId("projects"), path: "projects", kind: "folder", at: w.tick() }] });
+  const answer = await app.ask();
+  assert.deepEqual([answer.entries, answer.gone, answer.folders, answer.goneFolders], [[], [], [], []]);
+  await app.matches("after an empty folder");
+});
+
+test("a hidden rename says nothing, its folder included", async () => {
+  const w = await world();
+  // The only file of a folder the reader is shown, private under each of its names.
+  const hidden = ["projects/q/x.md", "projects/q/y.md", "projects/q/in/y.md"].map((path) => ({ path, visibility: "private" }));
+  w.store.rows.putRules(rulesAt(2, { notes: [...NOTES, ...hidden] }), "member");
+  const row = await w.push("projects/q/x.md");
+  const app = await w.app(TEAM);
+  assert.ok(app.folders.has("projects/q"));
+  const quiet = JSON.stringify(await app.ask());
+  const pushed = (path) => w.ask("ws.rows.put", { rows: [{ ...row, path, at: w.tick() }] });
+  await pushed("projects/q/y.md");
+  assert.equal(JSON.stringify(await app.ask()), quiet, "renamed in its folder");
+  // Into a new folder beneath: that one appeared, as a whole list shows, and the one above it did not.
+  await pushed("projects/q/in/y.md");
+  const answer = await app.ask();
+  assert.deepEqual([answer.folders.map((folder) => folder.path), answer.goneFolders, answer.entries, answer.gone], [["projects/q/in"], [], [], []]);
+  await app.matches("after hidden renames");
+});
+
+test("a move made in the object is followed by every reader", async () => {
+  const w = await world();
+  const set = [
+    { token: "t-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "t-secret", kind: "folder", path: "projects/secret", base: "private", grantees: [] },
+    { token: w.rowOf["projects/held.md"].noteId, kind: "file", path: "projects/held.md", base: "private", grantees: [] },
+  ];
+  const by = (key) => (a, b) => (a[key] < b[key] ? -1 : 1);
+  const rendered = (audience) => {
+    const { rules, overrides } = renderAccess(withChatSeal(set.map(({ token, ...row }) => ({ ...row, noteId: token }))), audience);
+    return {
+      etag: "m.2", accessVersion: 2,
+      folders: rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })).sort(by("prefix")),
+      notes: [...overrides].map(([path, visibility]) => ({ path, visibility })).sort(by("path")),
+    };
+  };
+  const pushed = await apply(w, { rules: { member: rendered("member"), guest: rendered("guest") }, access: { version: 2, rows: set, pending: [], accounts: false, sealsChats: false, moving: 0 } });
+  assert.equal(pushed.access?.kept, true, JSON.stringify(pushed));
+  const apps = {};
+  for (const [name, reader] of Object.entries(READERS)) apps[name] = await w.app(reader);
+  const moves = [
+    ["projects/a.md", "projects/renamed.md"],
+    ["projects/held.md", "projects/deep/held.md"],
+    ["projects/renamed.md", "projects/secret/renamed.md"],
+    ["projects/deep", "projects/shallow"],
+    ["projects/secret/plan.md", "projects/shallow/plan.md"],
+  ];
+  for (const [from, to] of moves) {
+    const answer = await w.ask("ws.write.move", { from, to, scope: "private" });
+    assert.equal(answer.ok, true, `${from}: ${JSON.stringify(answer)}`);
+    for (const [name, app] of Object.entries(apps)) {
+      const told = await app.ask();
+      await app.matches(`${name}, after ${from} moved`);
+      if (name === "TEAM") assert.ok(!JSON.stringify(told).includes("held.md"), "a private note was named");
+    }
+  }
+  await w.settle();
 });
