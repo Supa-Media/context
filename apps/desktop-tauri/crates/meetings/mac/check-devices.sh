@@ -52,9 +52,10 @@ for start in range(0, 48000 * 60, 4800):
     values = (int(9000 * math.sin(math.tau * 1000 * n / 48000)) for n in range(start, start + 4800))
     out.writeframes(b"".join(struct.pack("<hh", v, v) for v in values))
 P
-afplay "$work/tone.wav" &
+# Again and again, so the tone outlasts every case below.
+(while true; do afplay "$work/tone.wav"; done) &
 player=$!
-trap 'kill $player 2>/dev/null || true' EXIT
+trap 'kill $player 2>/dev/null || true; killall afplay 2>/dev/null || true' EXIT
 sleep 1
 
 try() { # name, seconds, options
