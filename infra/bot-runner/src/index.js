@@ -6,6 +6,7 @@
  * - `POST /status` `{workspaceId, bot}` → today's spend, the run's state and its `health` (`health.js`).
  * - `POST /live` `{workspaceId, bot}` → bounded live mid-run logs, recent events, helper stats and processes (`live.js`).
  * - `POST /reset` `{workspaceId, bot}` → `{ok, dropped}`: the bot's kept workspace is dropped; its next run starts fresh.
+ * - `POST /stop` `{workspaceId, bot}` → `{ok, stopped, state}`: the run going now is stopped; its container is destroyed.
  * - `POST /raise` `{workspaceId, bot, usd}` → `{raisedUsd}`.
  * - `POST /login/start` `{workspaceId, bot}` → `{loginId, url}` or `{error}`.
  * - `POST /login/finish` `{workspaceId, bot, loginId, code}` → `{token}` or `{error}`.
@@ -91,6 +92,7 @@ export default {
       if (path === "/status") return json(await objectOf(env, name).status());
       if (path === "/live") return json(await objectOf(env, name).live());
       if (path === "/reset") return json(await objectOf(env, name).reset());
+      if (path === "/stop") return json(await objectOf(env, name).stop());
       if (path === "/raise") return json(await objectOf(env, name).raise(ask));
       if (path === "/login/start") return json(await objectOf(env, `login:${name}`).loginStart());
       if (path === "/login/finish") return json(await objectOf(env, `login:${name}`).loginFinish(ask));

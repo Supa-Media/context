@@ -7,6 +7,8 @@
  * - `{op: "wake", bot}`: dispatch immediately for an unbound owner connection when status advertises manual.
  * - `{op: "raise", bot}`: today's limit goes up by one step, until midnight ET.
  * - `{op: "reset", bot}`: drops the bot's kept workspace (`~/work` and its session history); its next run starts fresh.
+ * - `{op: "stop", bot}`: stops the run going now and destroys its container, so a wedged run ends now; queued mail
+ *   starts the next run. The kept workspace stays.
  * - Codex: add harness codex on both login ops. The user enters the device code on OpenAI. Finish with loginId only.
  * - `{op: "login-start", bot}`: starts `claude setup-token`; answers the sign-in link to hand the person.
  * - `{op: "login-finish", bot, loginId, code}`: the code Claude showed the person; the token is sealed in the vault.
@@ -40,7 +42,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -69,6 +71,7 @@ function answerOf(op, body) {
     return { ...body, next: "Give the person url. They sign in to Claude there and copy the code it shows; pass that code back with login-finish and this loginId." };
   }
   if (op === "reset") return { ...body, next: "The bot's next run starts fresh: its kept workspace is gone." };
+  if (op === "stop") return { ...body, next: body.stopped ? "The run was stopped. Mail still queued starts the bot's next run; check with bot_run { op: \"live\", bot }." : "No run was going, so nothing was stopped." };
   if (op === "login-finish") return { ...body, next: "The Claude sign-in is saved for this bot. Nobody saw the token." };
   if (op === "secrets") return { ...body, next: 'Values are never shown. To add one, call bot_run { op: "secret-link", bot, environment } and give the person the link.' };
   return body;

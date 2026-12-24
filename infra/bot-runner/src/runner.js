@@ -283,6 +283,24 @@ export class BotRunner extends DurableObject {
     if (waiting) await this.storage.setAlarm(Date.now() + retryMs(failStreak));
   }
 
+  /**
+   * The run going now is stopped: its container is destroyed, and the next poll (set for now) ends the run the way a
+   * container that stopped early ends, keeping the queue so waiting mail starts the next run. Unlike reset, the kept
+   * workspace stays. A bot with no run going is left as it is.
+   */
+  async stop() {
+    const state = await this.read("state", "idle");
+    if (state !== "running" && state !== "finishing") {
+      log({ event: "run_stop", stopped: false, state });
+      return { ok: true, stopped: false, state };
+    }
+    const running = this.ctx.container.running;
+    if (running) await within(this.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
+    await this.storage.setAlarm(Date.now());
+    log({ event: "run_stop", stopped: true, state, containerRunning: running });
+    return { ok: true, stopped: true, state };
+  }
+
   /** The bot's kept workspace is dropped: its next run starts from a fresh container. */
   async reset() {
     const answer = await dropWorkspace(this.storage);

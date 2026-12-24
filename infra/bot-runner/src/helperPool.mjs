@@ -17,6 +17,21 @@ export const STDERR_TAIL = 500;
 export const MEMORY_SAMPLE_MS = 5000;
 /** How many failed helpers a run keeps diagnostics for (helper-stats.json is read by every poll). */
 export const MAX_FAILURES = 8;
+/**
+ * A helper that writes nothing to stdout or stderr for this long, in seconds, while still alive is hung: it is killed
+ * and recorded as killed-idle, so one dead helper cannot hold the pool, and the bot's container, until the run's
+ * deadline (Workhorse, 2026-12-23: one off-convex helper sat silent for 99 minutes after the orchestrator ended its
+ * turn). HELPER_IDLE_TIMEOUT_SECONDS sets it; 0 turns it off. A helper inside one long silent command (a build, a
+ * test run) counts as idle too, so keep it well above the longest single command a helper runs.
+ */
+export const HELPER_IDLE_TIMEOUT_SECONDS = 900;
+
+/** The idle timeout in milliseconds from the environment: the default when unset or malformed, 0 when turned off. */
+export function helperIdleTimeoutMs(env = process.env) {
+  const raw = String(env.HELPER_IDLE_TIMEOUT_SECONDS ?? "").trim();
+  if (!/^[0-9]{1,6}$/.test(raw)) return HELPER_IDLE_TIMEOUT_SECONDS * 1000;
+  return Number(raw) * 1000;
+}
 
 // The same shapes `packages/shared/src/botTranscript.cjs` scrubs; this file runs alone in the container.
 const SECRET_PATTERNS = [
@@ -71,7 +86,7 @@ export function helperOutcome({ code = null, signal = null, killed = null, sawRe
     reason,
     exit: Number.isInteger(code) ? code : null,
     signal: typeof signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(signal) ? signal : null,
-    killed: killed === "deadline" || killed === "shutdown" ? killed : null,
+    killed: killed === "deadline" || killed === "shutdown" || killed === "idle" ? killed : null,
     reported: sawResult,
     reportChars: text.length,
     subtype: typeof subtype === "string" && /^[a-z0-9_]{1,40}$/.test(subtype) ? subtype : null,
@@ -131,7 +146,7 @@ function stop(child) {
   }
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail, extraEnv = {}) {
+async function execute(command, input, children, usage, stats, save, model, detail, extraEnv = {}, idleMs = 0) {
   const began = Date.now();
   const [program, args] = helperSpawnOf(command, detail.group);
   const child = spawn(program, args, {
@@ -154,8 +169,10 @@ async function execute(command, input, children, usage, stats, save, model, deta
   });
   // Only a bounded tail is kept in memory; it is scrubbed before it is written anywhere.
   let stderr = "";
+  let lastProgress = Date.now();
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk) => {
+    lastProgress = Date.now();
     stderr = (stderr + chunk).slice(-8 * STDERR_TAIL);
   });
   child.stderr.on("error", () => {});
@@ -169,6 +186,15 @@ async function execute(command, input, children, usage, stats, save, model, deta
   });
   child.stdin.on("error", () => {});
   child.stdin.end(input);
+  child.stdout.on("data", () => { lastProgress = Date.now(); });
+  // A hung helper is killed on its own, never the pool: see HELPER_IDLE_TIMEOUT_SECONDS.
+  const idleWatch = idleMs > 0 ? setInterval(() => {
+    if (Date.now() - lastProgress < idleMs || child.killedBy) return;
+    child.killedBy = "idle";
+    child.idleSeconds = Math.round((Date.now() - lastProgress) / 1000);
+    stop(child);
+  }, Math.max(50, Math.min(5000, Math.floor(idleMs / 4)))) : null;
+  idleWatch?.unref?.();
   const tools = new Map();
   let report,
     lastText,
@@ -177,6 +203,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
     subtype = null;
   try {
     for await (const line of createInterface({ input: child.stdout })) {
+      lastProgress = Date.now();
       let event;
       try {
         event = JSON.parse(line);
@@ -226,11 +253,14 @@ async function execute(command, input, children, usage, stats, save, model, deta
     // A failed helper still hands back what it last said; a clean one must have said it in its result.
     if ((typeof report !== "string" || !report.trim()) && typeof lastText === "string" && !(code === 0 && sawResult && !isError))
       report = lastText;
-    return helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError });
+    const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError });
+    if (child.killedBy === "idle" && outcome.status === "failed") outcome.idleSeconds = child.idleSeconds;
+    return outcome;
   } finally {
     detail.minutes = Math.max(0, Math.round((Date.now() - began) / 60000));
     stop(child);
     children.delete(child);
+    if (idleWatch) clearInterval(idleWatch);
   }
 }
 
@@ -276,6 +306,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   // kept, so the orchestrator records it before its own stop instead of both being SIGKILLed (Workhorse, 2026-12-19).
   const deadline = Number(process.env.POOL_DEADLINE_MS);
   const late = () => Number.isSafeInteger(deadline) && deadline > 0 && Date.now() >= deadline;
+  const idleMs = helperIdleTimeoutMs();
   try {
     while (!stopping()) {
       if (late()) {
@@ -319,7 +350,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
         const job = noted.then((note) => execute(command, input + (note?.path
           ? "\nYour progress note is " + JSON.stringify(note.path) + ". At each milestone update its Progress checklist (- [x] for done, - [ ] for pending) and progress: line with a short, non-secret status. Preserve existing mail.\n"
-          : ""), children, usage, stats, save, model, detail, messageEnv(dir, note)))
+          : ""), children, usage, stats, save, model, detail, messageEnv(dir, note), idleMs))
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
             detail.status = result.status;

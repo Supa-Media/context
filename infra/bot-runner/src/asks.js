@@ -21,6 +21,7 @@ const KEYS = {
   "/status": ["workspaceId", "bot"],
   "/live": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],
+  "/stop": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],
   "/login/start": ["workspaceId", "bot"],
   "/login/finish": ["workspaceId", "bot", "loginId", "code"],

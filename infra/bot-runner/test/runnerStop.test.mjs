@@ -1,0 +1,101 @@
+/**
+ * bot_run stop: the runner's Durable Object stop, driven with a fake storage, container and gateway
+ * (`cloudflare:workers` stubbed below). Fake values throughout.
+ */
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+const STUB = "export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }";
+const HOOKS = `export async function resolve(specifier, context, next) {
+  if (specifier === "cloudflare:workers") return { url: "data:text/javascript," + encodeURIComponent(${JSON.stringify(STUB)}), shortCircuit: true };
+  return next(specifier, context);
+}`;
+register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
+const { BotRunner } = await import("../src/runner.js");
+const WHO = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" };
+function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {}) {
+  const data = new Map();
+  let alarm = null;
+  const waits = [];
+  const calls = [];
+  const storage = {
+    get: async (key) => structuredClone(data.get(key)),
+    put: async (key, value) => {
+      if (typeof key === "object") for (const [k, v] of Object.entries(key)) data.set(k, structuredClone(v));
+      else data.set(key, structuredClone(value));
+    },
+    delete: async (key) => data.delete(key),
+    getAlarm: async () => alarm,
+    setAlarm: async (at) => {
+      alarm = at;
+    },
+  };
+  const container = {
+    running: false,
+    start(options) {
+      this.startOptions = options;
+      if (!containerStarts) throw new Error("no capacity");
+      this.running = true;
+    },
+    setInactivityTimeout: async () => undefined,
+    exec: async () => {
+      throw new Error("no exec in a test");
+    },
+    destroy: async function () {
+      this.running = false;
+    },
+  };
+  const ctx = { storage, container, waitUntil: (promise) => waits.push(promise), blockConcurrencyWhile: (work) => work() };
+  const env = {
+    GATEWAY: {
+      fetch: async (request) => {
+        const path = new URL(request.url).pathname;
+        const body = await request.json();
+        calls.push({ path, body });
+        const answer = path === "/runner/start" ? start(body) : { ok: true };
+        return new Response(JSON.stringify(answer));
+      },
+    },
+  };
+  const runner = new BotRunner(ctx, env);
+  return {
+    runner,
+    container,
+    data,
+    calls,
+    alerts: () => calls.filter((each) => each.path === "/runner/alert"),
+    alarm: () => alarm,
+    setAlarm: (at) => (alarm = at),
+    settle: async () => {
+      while (waits.length > 0) await waits.shift();
+    },
+  };
+}
+test("stop destroys the container of the run going now, keeps the queue and workspace, and polls at once", async () => {
+  const bot = fake();
+  bot.data.set("state", "running");
+  bot.data.set("run", { startedAt: Date.now(), model: "m" });
+  bot.data.set("queue", [{ type: "mail", note: "a/mail/ada.md" }]);
+  bot.data.set("workspace", { snapshot: { id: "snap" }, image: "img", at: 1 });
+  bot.container.running = true;
+  let destroyed = 0;
+  const destroy = bot.container.destroy;
+  bot.container.destroy = async function () { destroyed++; return destroy.call(this); };
+  const before = Date.now();
+  assert.deepEqual(await bot.runner.stop(), { ok: true, stopped: true, state: "running" });
+  assert.equal(destroyed, 1);
+  assert.equal(bot.container.running, false);
+  assert.ok(bot.alarm() >= before && bot.alarm() <= Date.now(), "the next poll runs now");
+  assert.equal(bot.data.get("queue").length, 1, "queued mail is kept for the next run");
+  assert.deepEqual(bot.data.get("workspace"), { snapshot: { id: "snap" }, image: "img", at: 1 }, "unlike reset, the kept workspace stays");
+});
+
+test("stop with no run going changes nothing", async () => {
+  const bot = fake();
+  bot.data.set("state", "waiting");
+  bot.data.set("queue", [{ type: "mail", note: "a/mail/ada.md" }]);
+  bot.setAlarm(123);
+  assert.deepEqual(await bot.runner.stop(), { ok: true, stopped: false, state: "waiting" });
+  assert.equal(bot.alarm(), 123);
+  assert.equal(bot.data.get("queue").length, 1);
+});

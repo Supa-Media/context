@@ -416,3 +416,8 @@ test("boxFor: off is always standard-1; on picks the smallest box that holds the
   assert.equal(boxFor(99, true, "0"), "standard-4");
   assert.equal(boxFor(NaN, true, "0"), "standard-1");
 });
+
+test("asks: /stop takes a workspace and a bot, nothing else", () => {
+  assert.deepEqual(askOf("/stop", JSON.stringify({ workspaceId: "ws_1", bot: "workhorse" })), { workspaceId: "ws_1", bot: "workhorse" });
+  assert.equal(askOf("/stop", JSON.stringify({ workspaceId: "ws_1", bot: "workhorse", force: true })), null);
+});
