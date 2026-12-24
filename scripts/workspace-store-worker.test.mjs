@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CLASS_NAME, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName } from "./workspace-store-worker.mjs";
+import { CLASS_NAME, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
 import { boundElsewhere } from "./wait-durable-object-home.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -184,4 +184,35 @@ test("the email Worker's binding names the store Worker in the asked environment
 
   assert.equal(emailJsonc(production, "production", "context-mcp", "context-workspace-store"), production, "running it twice changes nothing");
   assert.throws(() => emailJsonc(jsonc, "preview", gatewayName("preview"), "x"), /expected one WORKSPACE_STORE/);
+});
+
+test("a gateway class that is not live yet is left out before the gateway deploys, and back in after", () => {
+  const gateway = fakeGateway();
+  gateway.durable_objects.bindings.push({ name: "BOT_STORE", class_name: "BotStore" });
+  const config = storeConfig(gateway);
+  const live = [{ script: "context-mcp-staging", class: "TexStore" }, { script: "context-agent-staging", class: "TexChat" }];
+  const names = (made) => made.config.durable_objects.bindings.map((binding) => binding.name);
+
+  const before = withoutNewClasses(config, live, "context-mcp-staging");
+  assert.deepEqual(before.leftOut, ["BotStore"]);
+  assert.deepEqual(names(before), ["TEX_STORE", "WORKSPACE_STORE", "TEX_CHAT"]);
+  // A different tag, so the deploy after the gateway puts the binding in.
+  assert.notEqual(deployTag({ files: [], config: before.config, secrets: {} }), deployTag({ files: [], config, secrets: {} }));
+
+  const after = withoutNewClasses(config, [...live, { script: "context-mcp-staging", class: "BotStore" }], "context-mcp-staging");
+  assert.deepEqual(after, { config, leftOut: [] });
+
+  // A class another Worker should hold is never dropped quietly; production's class does not count for staging.
+  assert.deepEqual(withoutNewClasses(config, [live[0], { script: "context-mcp", class: "BotStore" }], "context-mcp-staging").leftOut, ["BotStore"]);
+  assert.ok(names(withoutNewClasses(config, [live[0]], "context-mcp-staging")).includes("TEX_CHAT"));
+});
+
+test("both deploys leave new classes out before the gateway and add them after it", () => {
+  for (const [file, env, gatewayStep] of [["deploy-mcp.yml", "production", "- name: Deploy gateway\n"], ["deploy-staging.yml", "staging", "- name: Deploy staging Worker\n"]]) {
+    const workflow = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
+    const before = workflow.indexOf(`workspace-store-worker.mjs deploy ${env} --before-gateway GATEWAY_SECRET`);
+    const gateway = workflow.indexOf(gatewayStep);
+    const after = workflow.indexOf(`workspace-store-worker.mjs deploy ${env} GATEWAY_SECRET`);
+    assert.ok(before !== -1 && before < gateway && gateway < after, file);
+  }
 });
