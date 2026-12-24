@@ -14,7 +14,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("@context/shared/src/flags.cjs", async (importOriginal) => {
   const real = await importOriginal<typeof import("@context/shared/src/flags.cjs")>();
-  const FLAGS = { "tex.sample": { label: "Sample", description: "A flag for this test.", added: "2026-11-01", expires: "2099-01-01" } };
+  const FLAGS = {
+    "tex.sample": { label: "Sample", description: "A flag for this test.", added: "2026-11-01", expires: "2099-01-01" },
+    "tex.staff": { label: "Staff", description: "On for staff in code.", added: "2026-11-01", expires: "2099-01-01", staff: true },
+  };
   return { ...real, FLAGS, isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
 });
 
@@ -164,6 +167,33 @@ describe("flags in person objects", () => {
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: "off" });
     await runPushes(t);
     expect([world.flagsOf(ada.workspaceId), world.flagsOf(bo.workspaceId)]).toEqual([[], []]);
+  });
+
+  /** Staff on no list, whose object already holds the flag the code gives them. */
+  async function staffHolding() {
+    const t = setupTest();
+    const admin = await switchedPerson(t, STAFF, "grace");
+    const world = objects(t);
+    await t.action(internal.functions.flagObjects.reconcile, {});
+    expect(world.flagsOf(admin.workspaceId)).toEqual(["tex.staff"]);
+    const set = async (mode: "off" | "people") => {
+      await withSession(t, admin.userId).mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.staff", mode });
+      await runPushes(t);
+      return world.flagsOf(admin.workspaceId);
+    };
+    return { set };
+  }
+
+  test("a flag on for staff in code, with no row, is taken from staff at once when it is set to off", async () => {
+    const { set } = await staffHolding();
+    expect(await set("off")).toEqual([]);
+  });
+
+  test("a flag on for staff in code follows its row between people and off at once, for staff on no list", async () => {
+    const { set } = await staffHolding();
+    expect(await set("people")).toEqual(["tex.staff"]);
+    expect(await set("off")).toEqual([]);
+    expect(await set("people")).toEqual(["tex.staff"]);
   });
 
   test("the hourly reconcile writes only where the set moved", async () => {
