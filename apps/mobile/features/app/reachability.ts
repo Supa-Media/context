@@ -936,6 +936,17 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
       "already marks as a dev surface not linked from the app itself.",
     marker: "one redesigned onboarding step, rendered with mock props",
   },
+  {
+    route: "/preview/kit",
+    file: "app/preview/kit.tsx",
+    reachable: false,
+    reason:
+      "The component sheet: every shared component in the theme kit laid " +
+      "out by family on fake data, so the design can be reviewed and " +
+      "commented on piece by piece (SUPA-337). A dev surface like " +
+      "`/preview/onboarding`: nothing in the app links here.",
+    marker: "the component sheet",
+  },
 ];
 
 /**
