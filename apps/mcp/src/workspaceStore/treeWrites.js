@@ -10,10 +10,14 @@
  * itself beyond those: the gateway resolved them.
  */
 
+import { canSee } from "../privacy/engine.js";
 import { judgeFor } from "./serve.js";
+import { coverAbove, trashCovers } from "./trashCovers.js";
+import { rulesOfTrashed } from "./trashList.js";
 import { TRASH_ROOT, treeOps } from "./treeOps.js";
 import { trashMovers } from "./trashMovers.js";
-import { WriteOpRefused } from "./writeRefusal.js";
+import { currentSet, keepRulesOfRestored, pinRestored } from "./trashRules.js";
+import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 
 /** `.context/trash/<stamp>` for a trash key at `to` (`.context/trash/<stamp>/<path>`). */
 const stampFolderOf = (to) => to.split("/").slice(0, 3).join("/");
@@ -73,7 +77,10 @@ function trash(ctx, body) {
   if (!optional(body.userId, (value) => value === null || text(value))) throw new WriteOpRefused("a user id is text");
   const judge = judgeOf(ctx, body);
 
-  const result = treeOps(ctx.sql).trash({
+  // A folder with an access setting stays when its last note is trashed: the setting is what the note comes back to.
+  const tokens = new Set((ctx.access?.set()?.rows ?? []).filter((row) => row.kind === "folder").map((row) => row.token));
+  const cover = coverAbove(ctx, body.path, tokens);
+  const result = treeOps(ctx.sql, { keepsFolder: (row) => tokens.has(row.note_id ?? row.id) }).trash({
     path: body.path,
     now: ctx.now,
     expectedEtag: body.expectedEtag,
@@ -84,6 +91,8 @@ function trash(ctx, body) {
   const { moved, folders, removed, count, to } = result;
   // Who moved it, kept in the same transaction as the move (`trashMovers.js`): the Trash list says whose it is.
   trashMovers(ctx.sql).put(stampFolderOf(to), { trash: to, userId: typeof body.userId === "string" ? body.userId : null });
+  // And the folder it was read by, which a restore holds it to (`trashCovers.js`).
+  if (cover !== null && ctx.access) trashCovers(ctx.sql).put(to, cover);
   return {
     answer: { ok: true, to, count, at: moved.at },
     change: treeChange(moved, folders, removed, auditOf(body, "trash", count)),
@@ -94,7 +103,9 @@ function trash(ctx, body) {
 /**
  * `ws.write.restore`: moves a note or folder out of the trash to `to`. The caller must see `to`, the name it returns
  * to: a note it could not see at its old name is not its to bring back. Rows are judged at the names they will take
- * (the trash path maps onto `to`), since the trash itself is never a path a rule names.
+ * (the trash path maps onto `to`), by the rules as they stood when it was trashed (`rulesOfTrashed`, as the Trash
+ * list judges it), and again once it is back, by the rules it then has. What would be read by more people than those
+ * rules say is made private on its own row, as a move that narrows is.
  */
 function restore(ctx, body) {
   if (!text(body.from)) throw new WriteOpRefused("a restore names its trash path");
@@ -107,7 +118,12 @@ function restore(ctx, body) {
   const origin = /^\.context\/trash\/[^/]+\/(.+)$/.exec(body.from);
   if (origin === null || origin[1] !== body.to) return { ...NOT_FOUND };
   const judge = judgeOf(ctx, body);
-  if (!judge.sees({ path: body.to })) return { ...NOT_FOUND };
+  if (judge.parsed === null) return { ...NOT_FOUND };
+  const stamp = stampFolderOf(body.from);
+  const trashed = { trash: body.from, path: body.to, kind: ctx.rows.byPath(body.from)?.kind ?? "file" };
+  const { as, lost } = rulesOfTrashed(ctx.sql, judge.parsed, stamp, trashed);
+  const sees = (path) => canSee(path, judge.clearance.scope, as.rules, as.overrides, judge.clearance.names);
+  if (!sees(body.to)) return { ...NOT_FOUND };
 
   const { from, to } = body;
   const named = (path) => (under(path, from) ? `${to}${path.slice(from.length)}` : path);
@@ -115,14 +131,24 @@ function restore(ctx, body) {
     from,
     to,
     now: ctx.now,
-    judge: (path) => judge.sees({ path: named(path) }),
+    judge: (path) => sees(named(path)),
   });
   if (!result.ok) return refused(result);
-  const { moved, folders, removed, count } = result;
+  const { moved, folders, removed, count, files, rows } = result;
+  const set = currentSet(ctx);
+  const kept = keepRulesOfRestored(ctx, { from, to, rows }, set);
+  const pinned = pinRestored(ctx, { path: to, as, lost }, set);
+  if (ctx.rows.byPath(stamp) === null) trashCovers(ctx.sql).drop(stamp);
+  // Thrown, so the move and its rules roll back together.
+  const now = judgeOf(ctx, body);
+  if (files.some((file) => !now.sees({ path: file.to }))) throw new WriteBatchStopped({ ...NOT_FOUND.answer });
+  const change = treeChange(moved, folders, removed, auditOf(body, "restore", count));
   return {
     answer: { ok: true, count, at: moved.at },
-    change: treeChange(moved, folders, removed, auditOf(body, "restore", count)),
+    // The setting goes to the mirror first, so nothing there reads the row without it.
+    changes: pinned === null ? [change] : [pinned, change],
     narrows: false,
+    ...(kept || pinned !== null ? { rules: true } : {}),
   };
 }
 
@@ -148,7 +174,10 @@ function erase(ctx, body) {
   if (!result.ok) return refused(result);
   const { removed, files, more } = result;
   // A stamp folder erased for good takes its mover record with it. It goes with the last page, the folder with it.
-  if (!more && isStampFolder(body.path)) trashMovers(ctx.sql).drop(body.path);
+  if (!more && isStampFolder(body.path)) {
+    trashMovers(ctx.sql).drop(body.path);
+    trashCovers(ctx.sql).drop(body.path);
+  }
   return {
     answer: { ok: true, count: removed.length, more, files: files.map(({ noteId, storageKey }) => ({ noteId, storageKey })) },
     change: {
