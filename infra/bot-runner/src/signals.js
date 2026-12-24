@@ -19,7 +19,7 @@
 
 import { BOT_USER, HOME, PATH, RUN_DIR } from "./container.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
-import { charge, coversSignal, enqueue, ledgerFor, usageCost } from "./ledger.js";
+import { charge, coversSignal, enqueue, ledgerFor, runCost } from "./ledger.js";
 import { within } from "./within.js";
 
 export const SIGNALS = Object.freeze(["finished", "failed", "question", "quiet", "budget", "checks_red", "pr_merged", "exited"]);
@@ -60,7 +60,7 @@ const parse = (text) => {
 /** What `readCommand` printed, checked (the box is untrusted): threads, or null when there is no readable file. */
 export function parseRead(text) {
   const raw = parse(text);
-  const usage = raw?.usage && typeof raw.usage === "object" ? raw.usage : null;
+  const usage = { usage: raw?.stats?.usage, usageByModel: raw?.stats?.usageByModel };
   if (!Array.isArray(raw?.threads)) return { threads: null, usage };
   const threads = [];
   const ids = new Set();
@@ -76,7 +76,7 @@ export function parseRead(text) {
 export function readCommand(dir = RUN_DIR) {
   const script = `const fs=require("fs");const read=f=>{try{return JSON.parse(fs.readFileSync(process.argv[1]+"/"+f,"utf8"))}catch{return null}};` +
     `const t=read("threads.json")?.threads;` +
-    `console.log(JSON.stringify({threads:Array.isArray(t)?t.map(({id,state,pr,startedAt,lastProgressAt,endedAt})=>({id,state,pr,startedAt,lastProgressAt,endedAt})):null,usage:read("helper-stats.json")?.usage??null}))`;
+    `console.log(JSON.stringify({threads:Array.isArray(t)?t.map(({id,state,pr,startedAt,lastProgressAt,endedAt})=>({id,state,pr,startedAt,lastProgressAt,endedAt})):null,stats:(({usage,usageByModel})=>({usage,usageByModel}))(read("helper-stats.json")??{})}))`;
   return ["node", "-e", script, dir];
 }
 
@@ -207,7 +207,7 @@ async function pullsFor(runner, threads, seen) {
 async function overLimit(runner, run, usage) {
   if (!Number.isFinite(run.limitUsd)) return false;
   const ledger = ledgerFor(await runner.read("ledger"));
-  return charge(ledger, usageCost(run.model, usage)).spentUsd >= run.limitUsd + ledger.raisedUsd;
+  return charge(ledger, runCost(run, usage)).spentUsd >= run.limitUsd + ledger.raisedUsd;
 }
 
 /** On every poll of a coordinator run: what changed goes into the box's inbox as one burst. Returns the signals sent. */

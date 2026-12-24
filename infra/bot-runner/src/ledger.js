@@ -10,7 +10,7 @@ import { codexFailureWords } from "../../../packages/shared/src/botRunErrors.cjs
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { workspaceOf } from "./workspace.js";
 
-const { costOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
+const { costOf, modelOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
 
 /**
  * Items wait this long so a burst of mail becomes one run, unless the bot's card sets `batch_minutes` (1 to 30). A
@@ -159,6 +159,20 @@ export function usageCost(model, usage) {
   const tokensOut = n(u.output_tokens);
   const weightedIn = n(u.input_tokens) + 1.25 * n(u.cache_creation_input_tokens) + 0.1 * n(u.cache_read_input_tokens);
   return { tokensIn, tokensOut, costUsd: costOf(model, weightedIn, tokensOut) };
+}
+
+/**
+ * What a run cost. A coordinator run (SUPA-325) spans models: its own turns on the small one, each thread on its own. So
+ * its tokens are priced per model (`usageByModel`); any with no model we know, and every other run, at the run's.
+ */
+export function runCost(run, { usage, usageByModel } = {}) {
+  if (!run.coordinator || !usageByModel || typeof usageByModel !== "object") return usageCost(run.model, usage);
+  const total = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
+  for (const [model, each] of Object.entries(usageByModel)) {
+    const cost = usageCost(modelOf(model) ? model : run.model, each);
+    for (const key of Object.keys(total)) total[key] += cost[key];
+  }
+  return { ...total, costUsd: round(total.costUsd) };
 }
 
 /** What the panel shows, its health and kept workspace included: never a key, never a line of mail. */

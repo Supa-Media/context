@@ -314,3 +314,57 @@ test("a start: the card's coordinator takes its whole queue unscoped, and the ki
   assert.equal(off.asks.length, 1);
   assert.ok(off.scope);
 });
+
+test("a coordinator run's tokens are priced at each model's own rate; any other run's at its one model", async (t) => {
+  const { runCost, usageCost } = await import("../src/ledger.js");
+  const { resultCommand } = await import("../src/scripts.js");
+  const million = { input_tokens: 0, output_tokens: 1_000_000 };
+  const run = { coordinator: true, model: "claude-opus-5-6" };
+  const bot = live(t);
+  const result = async (row, stats) => {
+    writeFileSync(join(bot.dir, "out.jsonl"), JSON.stringify({ type: "result", usage: million, ...row }));
+    writeFileSync(join(bot.dir, "helper-stats.json"), JSON.stringify(stats));
+    return JSON.parse(String((await (await bot.container.exec(resultCommand())).output()).stdout));
+  };
+  const priced = await result({ model: "claude-haiku-5-5" }, { usage: million, usageByModel: { "claude-sonnet-5-6": million } });
+  assert.equal(runCost(run, priced).costUsd, 10.5);
+  assert.equal(runCost(run, priced).tokensOut, 2_000_000);
+  assert.equal(runCost({ model: run.model }, priced).costUsd, 40, "not a coordinator: as before");
+  // The same model in both adds up, and what no model claims is never free.
+  assert.equal(runCost(run, await result({ model: "claude-haiku-5-5" }, { usageByModel: { "claude-haiku-5-5": million } })).costUsd, 1);
+  assert.equal(runCost(run, await result({}, { usage: million })).costUsd, 40);
+  assert.equal(runCost(run, await result({ model: "made-up" }, {})).costUsd, 20);
+  assert.deepEqual(runCost(run, {}), usageCost(run.model, undefined));
+});
+
+test("an ask for an idle coordinator starts its run now, never past a pause, a retry or the switch", async (t) => {
+  const { askOf } = await import("../src/asks.js");
+  const item = { type: "mail", note: "a.md", from: "atlas", unified: "1" };
+  const body = (extra) => JSON.stringify({ ...WHO, item, urgent: false, ...extra });
+  assert.equal(askOf("/deliver", body({ soon: true })).soon, true);
+  assert.equal("soon" in askOf("/deliver", body({})), false);
+  assert.equal(askOf("/deliver", body({ soon: "yes" })), null);
+  const starts = async ({ soon = true, state = "idle", failStreak = 0, env = {} }) => {
+    const bot = live(t, { env });
+    bot.container.running = false;
+    bot.data.set("state", state);
+    bot.data.set("failStreak", failStreak);
+    await bot.runner.deliver({ ...WHO, item, urgent: false, ...(soon ? { soon } : {}) });
+    assert.equal(bot.data.get("queue")[0].urgency, undefined);
+    return bot.alarm() <= Date.now();
+  };
+  assert.equal(await starts({}), true);
+  assert.equal(await starts({ soon: false }), false);
+  assert.equal(await starts({ state: "paused" }), false);
+  assert.equal(await starts({ failStreak: 2 }), false);
+  assert.equal(await starts({ env: { COORDINATOR: "0" } }), false);
+});
+
+test("an ask that lands as a coordinator's run ends starts the next run now", async (t) => {
+  const bot = live(t);
+  bot.data.set("queue", [{ type: "mail", note: "a.md", from: "atlas", unified: "1", soon: "1" }]);
+  bot.data.set("queuedAt", Date.now());
+  writeFileSync(join(bot.dir, "exit"), "0");
+  await bot.poll();
+  assert.ok(bot.alarm() <= Date.now());
+});

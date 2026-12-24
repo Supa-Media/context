@@ -23,7 +23,7 @@ import { HEARTBEAT_MS, heartbeatOf, liveOf, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
-  charge, coversSignal, urgentAsk, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, statusOf, usageCost,
+  charge, coversSignal, urgentAsk, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, runCost, statusOf,
 } from "./ledger.js";
 import { agyAction } from "./agy-box.js";
 import { finishClaudeLogin, startClaudeLogin } from "./claudeLogin.js";
@@ -49,7 +49,7 @@ import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWor
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
-import { coordinatorOn } from "./coordinatorPlan.mjs";
+import { coordinatorOn, coordinatorSwitch } from "./coordinatorPlan.mjs";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
@@ -91,10 +91,13 @@ export class BotRunner extends DurableObject {
     return done;
   }
 
-  async deliver({ workspaceId, bot, owner, botName, item, urgent, batchMinutes }) {
+  async deliver({ workspaceId, bot, owner, botName, item, urgent, soon, batchMinutes }) {
     return this.#handoff(async () => {
       const batchMs = batchMsOf(batchMinutes);
-      const signal = urgent && item.unified ? { ...item, urgency: "urgent" } : item;
+      // An ask or an awaited answer for a coordinator (SUPA-325) starts its run now, ranked as any mail; a bot whose
+      // runs are failing keeps its retry time.
+      const prompt = soon === true && coordinatorSwitch(this.env.COORDINATOR) && !(await this.read("failStreak", 0));
+      const signal = urgent && item.unified ? { ...item, urgency: "urgent" } : prompt ? { ...item, soon: "1" } : item;
       const state = await this.read("state", "idle");
       if (signal.unified && signal.version && coversSignal(await this.read("receipts", []), signal)) {
         await this.heal();
@@ -110,7 +113,7 @@ export class BotRunner extends DurableObject {
         ...(state === "idle" ? { state: "waiting" } : {}),
       });
       const current = await this.storage.getAlarm();
-      const next = nextAlarm({ now, urgent: urgent === true, human: signal.human === "1", current, state: state === "idle" ? "waiting" : state, batchMs });
+      const next = nextAlarm({ now, urgent: urgent === true || prompt, human: signal.human === "1", current, state: state === "idle" ? "waiting" : state, batchMs });
       if (next !== null && next !== current) await this.storage.setAlarm(next);
       await this.heal();
       this.ctx.waitUntil(this.checkHealth().catch(() => null));
@@ -556,7 +559,7 @@ export class BotRunner extends DurableObject {
       report("keepWorkspace", "skipped", reason);
     }
     if (diagnostics.helpers) log({ event: "helper_pool", harness: run.harness, ...diagnostics.helpers });
-    const spend = usageCost(run.model, result.usage);
+    const spend = runCost(run, result);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
     await this.endRun(await this.read("who"), { run, kept, result });
@@ -611,7 +614,7 @@ export class BotRunner extends DurableObject {
         const due = queuedAt + await this.read("batchMs", BATCH_MS);
         const retry = retries > 1 || (retries === 1 && !urgent && (unreadable || exit !== 0 || result.is_error));
         const failOverPeer = run.environmentHealthyPeers === true && (result?.limited === true || result?.codexFailure === "rate");
-        await this.storage.setAlarm(failOverPeer ? now : result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent || signals.length > 0) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
+        await this.storage.setAlarm(failOverPeer ? now : result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent || signals.length > 0 || waiting.some((item) => item.soon === "1")) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
       }
     });
     log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
