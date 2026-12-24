@@ -16,7 +16,8 @@ import { Card, Text, leading, space, useThemedStyles, type Colors } from "../des
 import { pointerType } from "../design/tokens";
 import { PersonFace } from "../console/faces/PersonFace";
 import { EmptyNote, Skeleton, useCompact } from "./AdminKit";
-import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { MeterBar, SubHead } from "./AiCostsParts";
 import {
   featureName,
