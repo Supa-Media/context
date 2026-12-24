@@ -21,7 +21,7 @@ const totals: GrowthTotals = {
   cut: false,
 };
 const account = (id: string, joined: string, more: Partial<Account> = {}): Account => ({ id, name: id, handle: null, emails: [], phone: null, textingPhones: ["+15555550100"], joinedAt: on(joined), from: "direct", leftOut: false, ...more });
-const people = (accounts: Account[], active: Record<string, number> = {}): People => ({ accounts, active: { from: "2026-11-25", truncated: false, people: Object.entries(active).map(([userId, lastAt]) => ({ userId, lastAt })) } });
+const people = (accounts: Account[], active: Record<string, number> = {}): People => ({ accounts, active: { wholeFrom: "2026-11-25", people: Object.entries(active).map(([userId, lastAt]) => ({ userId, lastAt })) } });
 const view = (more: Partial<GrowthView> = {}): GrowthView => ({
   totals: { is: "here", value: totals },
   steps: { is: "here", value: [{ step: "signed-up", count: 81 }, { step: "texted-tex", count: 64 }, { step: "connected-a-client", count: 7 }, { step: "in-a-shared-workspace", count: 15 }] },
@@ -123,7 +123,25 @@ describe("who to follow up with", () => {
   });
 
   it("an account older than what is kept is never said to have done nothing", () => {
-    expect(why(account("a", "2026-10-01"))).toBe("Not seen in the last 30 days");
+    expect(why(account("a", "2026-10-01"))).toBe("No activity in the last 30 days");
+    // The first day everything is kept from, and the day before it.
+    expect(why(account("a", "2026-11-25"))).toBe("Signed up, then never texted Tex or wrote a note");
+    expect(why(account("a", "2026-11-24"))).toBe("No activity in the last 30 days");
+    // Silent for 30 days comes before the missing phone.
+    expect(why(account("a", "2026-10-01", { textingPhones: [] }))).toBe("No activity in the last 30 days");
+  });
+
+  it("a read that stopped at its limit takes the first two reasons from whoever it cut short, and nobody else", () => {
+    const cut = (joined: string, lastAt?: number) => {
+      const list = people([account("a", joined)], lastAt === undefined ? {} : { a: lastAt });
+      return followUps({ ...list, active: { ...list.active!, wholeFrom: "2026-12-12" } }, NOW)[0]?.why;
+    };
+    expect(cut("2026-12-11")).toBe("No activity in the last 30 days");
+    expect(cut("2026-12-12")).toBe("Signed up, then never texted Tex or wrote a note");
+    expect(cut("2026-12-12", on("2026-12-13"))).toBe("Active on the first day, not seen since");
+    // Seen the day after signing up, but the sign-up day itself can't be read: neither claim is made.
+    expect(cut("2026-12-11", on("2026-12-12"))).toBeUndefined();
+    expect(cut("2026-12-11", on("2026-12-13"))).toBe("Used it for longer, then stopped 11 days ago");
   });
 
   it("is newest first, without our team, and long lists come in groups", () => {

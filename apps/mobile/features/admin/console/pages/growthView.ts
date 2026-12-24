@@ -31,7 +31,7 @@ export type Account = {
 };
 export type LastActive = { userId: string; lastAt: number };
 /** Null: who was active could not be read, so nobody can be called quiet. */
-export type People = { accounts: Account[]; active: { people: LastActive[]; from: string; truncated: boolean } | null };
+export type People = { accounts: Account[]; active: { people: LastActive[]; wholeFrom: string } | null };
 
 export type GrowthView = {
   totals: Read<GrowthTotals>;
@@ -151,6 +151,15 @@ function stops(steps: StepCount[]): string {
     .join("")}</div>`;
 }
 
+/** The reasons, in the order they are tried. */
+export const WHY = {
+  never: "Signed up, then never texted Tex or wrote a note",
+  firstDay: "Active on the first day, not seen since",
+  stopped: "Used it for longer, then stopped",
+  silent: "No activity in the last 30 days",
+  noPhone: "No phone linked, so can't text Tex",
+} as const;
+
 export type FollowUp = { account: Account; why: string };
 
 /**
@@ -163,15 +172,16 @@ export function followUps({ accounts, active }: People, now: number): FollowUp[]
     const firstDayEnds = (Math.floor(a.joinedAt / DAY) + 2) * DAY;
     const seen = last.get(a.id);
     if (active !== null && now >= firstDayEnds) {
-      // Activity is kept 30 days: for an older account, silence in it is all that is known.
-      if (seen === undefined && active.truncated) return "Not seen lately";
-      if (seen === undefined) return dayOf(a.joinedAt) >= active.from ? "Signed up, then never texted Tex or wrote a note" : "Not seen in the last 30 days";
-      if (seen < now - AWAY_MS) {
+      // The first two need the sign-up day and every day since: not an account older than what is kept (30 days), nor
+      // one from before a read stopped at its limit.
+      const whole = dayOf(a.joinedAt) >= active.wholeFrom;
+      if (seen === undefined) return whole ? WHY.never : WHY.silent;
+      if (seen < now - AWAY_MS && (whole || seen >= firstDayEnds)) {
         const days = Math.floor((now - seen) / DAY);
-        return seen < firstDayEnds ? "Active on the first day, not seen since" : `Used it for longer, then stopped ${days} days ago`;
+        return seen < firstDayEnds ? WHY.firstDay : `${WHY.stopped} ${days} days ago`;
       }
     }
-    return a.textingPhones.length === 0 ? "No phone linked, so can't text Tex" : null;
+    return a.textingPhones.length === 0 ? WHY.noPhone : null;
   };
   return accounts
     .filter((a) => !a.leftOut)

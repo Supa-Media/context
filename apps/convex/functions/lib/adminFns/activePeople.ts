@@ -90,6 +90,8 @@ export const activePeopleValidator = v.object({
     }),
   ),
   truncated: v.boolean(),
+  /** The first day everything since was read: before it, somebody missing from the list may have been active. */
+  wholeFrom: v.string(),
 });
 export type ActivePeople = Infer<typeof activePeopleValidator>;
 
@@ -102,7 +104,7 @@ export const activeArgsValidator = v.object({
 export type ActivityByUser = {
   byUser: Map<string, { days: Set<string>; lastAt: number }>;
   truncated: boolean;
-  /** The first UTC day whose texts were all read: `from`, or later when the scan stopped early. */
+  /** The first UTC day everything since was read: `from`, or later when a read stopped at its limit. */
   wholeFrom: string;
 };
 
@@ -125,11 +127,13 @@ export async function activityByUser(ctx: QueryCtx, { from, to }: { from: string
     // Newest first: past the cap it is the oldest that are left out, never the ones that say who is here now.
     .order("desc")
     .take(ACTIVE_TURN_SCAN + 1);
-  let wholeFrom = from;
+  // Which saves a full page left out isn't known, so no day is whole then.
+  let wholeFrom = truncated ? dayKey(Date.parse(`${to}T00:00:00Z`) + DAY_MS) : from;
   if (turns.length > ACTIVE_TURN_SCAN) {
     truncated = true;
     // The oldest day read may be part read, so the first whole one is the day after it.
-    wholeFrom = dayKey(turns[ACTIVE_TURN_SCAN - 1]!.at + DAY_MS);
+    const next = dayKey(turns[ACTIVE_TURN_SCAN - 1]!.at + DAY_MS);
+    if (next > wholeFrom) wholeFrom = next;
   }
   for (const turn of turns.slice(0, ACTIVE_TURN_SCAN)) {
     // The usage export's rule (`usagePeople.exportRows`): a person's own text, a 1:1 turn (or one from before turns
@@ -152,7 +156,7 @@ export async function activityByUser(ctx: QueryCtx, { from, to }: { from: string
 /** Everyone active between `from` and today, one row each. */
 export async function activePeopleHandler(ctx: QueryCtx, now: number, window: number, writers: Writer[]): Promise<ActivePeople> {
   const { from, to, days } = activeRange(window, now);
-  const { byUser, truncated } = await activityByUser(ctx, { from, to }, writers);
+  const { byUser, truncated, wholeFrom } = await activityByUser(ctx, { from, to }, writers);
   const test = await testUserIds(ctx);
   const staff = await staffUserIds(ctx);
   const people: ActivePeople["people"] = [];
@@ -167,5 +171,5 @@ export async function activePeopleHandler(ctx: QueryCtx, now: number, window: nu
       b.lastAt - a.lastAt ||
       (a.handle ?? "￿").localeCompare(b.handle ?? "￿"),
   );
-  return { from, to, days, people, truncated };
+  return { from, to, days, people, truncated, wholeFrom };
 }

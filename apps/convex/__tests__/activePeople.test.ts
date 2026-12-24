@@ -70,6 +70,7 @@ describe("active people", () => {
     expect(rows.people).toEqual([]);
     expect(rows.active?.people).toEqual([{ userId: ada.user, handle: "ada", lastAt: now - 1000, activeDays: 3, staff: false }]);
     expect(rows.active?.truncated).toBe(false);
+    expect(rows.active?.wholeFrom).toBe(rows.active?.from);
   });
 
   test("staff are marked, test accounts left out, as the usage sheet does", async () => {
@@ -116,6 +117,8 @@ describe("active people", () => {
     });
     const rows = await active(t, now, 7);
     expect(rows.active?.truncated).toBe(true);
+    // The oldest day read is part read, so the days are whole from the one after it.
+    expect(rows.active?.wholeFrom).toBe(dayKey(now - DAY));
     expect(rows.active?.people.find((p) => p.handle === "bo")?.lastAt).toBe(now - 1000);
   });
 

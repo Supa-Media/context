@@ -27,7 +27,7 @@ jest.mock("convex/react", () => {
     if (name.endsWith("censusReport")) return { growthFunnel: [{ step: "signed-up", count: 81, isFloor: false }] };
     if (name.endsWith("accountsPage")) return { page: [], isDone: true, continueCursor: "" };
     if (args.totals) return new Promise(() => undefined);
-    return { active: { people: [], from: "2026-11-25", truncated: false }, notesError: null };
+    return { active: { people: [], wholeFrom: "2026-11-25" }, notesError: null };
   };
   const client = { query: answer, action: answer };
   return {
