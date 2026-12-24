@@ -109,7 +109,6 @@ export function ExplorerFoot({
           <Icon
             name={agentsOpen === null ? "chevronUp" : "chevronDown"}
             size={11}
-            color={colors.chromeMuted}
           />
         </PressRow>
       ) : null}
@@ -147,7 +146,6 @@ export function ExplorerFoot({
           <Icon
             name={activityOpen === null ? "chevronUp" : "chevronDown"}
             size={11}
-            color={colors.chromeMuted}
           />
         </PressRow>
       ) : (

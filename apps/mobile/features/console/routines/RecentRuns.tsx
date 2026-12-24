@@ -4,7 +4,7 @@ import { densityFor, type Density } from "../../app/frame";
 import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { layout, radii, space } from "../../design/tokens";
 import { useRoutineHost } from "./RoutineHost";
 import { runWhen, runWords, type RoutineRow, type RoutineRun } from "./model";
@@ -48,7 +48,6 @@ export function RecentRunsAside() {
 /** The folded section, drawn only where `runsPlacement` puts it. */
 export function RecentRunsSection({ where, gutter }: { where: "top" | "below"; gutter: number }) {
   const host = useRoutineHost();
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const placement = usePlacement();
   const [open, setOpen] = useState(false);
@@ -63,7 +62,7 @@ export function RecentRunsSection({ where, gutter }: { where: "top" | "below"; g
         radius={radii.sm}
         style={[styles.sectionHead, where === "below" && styles.sectionHeadTouch]}
       >
-        <Icon name={open ? "chevronDown" : "chevronRight"} size={13} color={colors.muted} />
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={13} />
         <Text variant="treeMeta">{host.runs === null ? "Recent runs" : `Recent runs (${count})`}</Text>
       </PressRow>
       {open ? (

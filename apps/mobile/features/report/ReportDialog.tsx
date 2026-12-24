@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Dialog, DialogActions } from "../design/components/Dialog";
+import { CheckBox } from "../design/components/CheckBox";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
-import { TextField } from "../design/components/Input";
-import { pointerType as t, radii } from "../design/tokens";
+import { ChoiceGroup, TextField } from "../design/components/Input";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { newClientReportId } from "../feedback/model";
 import {
@@ -102,23 +102,13 @@ export function ReportDialogView({
       <ScrollView keyboardShouldPersistTaps="handled">
         {editing ? (
           <View style={styles.form}>
-            <Text variant="eyebrow">What's wrong?</Text>
-            <View style={styles.list} role="radiogroup">
-              {REPORT_REASONS.map((key, index) => (
-                <Pressable
-                  key={key}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: reason === key }}
-                  accessibilityLabel={REPORT_REASON_LABELS[key]}
-                  onPress={() => setReason(key)}
-                  style={[styles.item, index === 0 ? styles.itemFirst : null]}
-                  testID={`report-reason-${key}`}
-                >
-                  <View style={[styles.radio, reason === key ? styles.radioOn : null]} />
-                  <Text variant="rowTitle">{REPORT_REASON_LABELS[key]}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <ChoiceGroup
+              label="What's wrong?"
+              options={REPORT_REASONS.map((value) => ({ value, label: REPORT_REASON_LABELS[value] }))}
+              value={reason}
+              onChange={setReason}
+              testID="report-reason"
+            />
             <TextField
               label="Anything we should know?"
               optional
@@ -141,9 +131,7 @@ export function ReportDialogView({
                 style={styles.blockRow}
                 testID="report-also-block"
               >
-                <View style={[styles.box, alsoBlock ? styles.boxOn : null]}>
-                  {alsoBlock ? <Text style={styles.tick}>✓</Text> : null}
-                </View>
+                <CheckBox on={alsoBlock} />
                 <View style={styles.grow}>
                   <Text variant="rowTitle">{`Also block ${personLabel(person)}`}</Text>
                   <Text variant="rowSub">
@@ -191,33 +179,8 @@ export function ReportDialogView({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     form: { gap: 10 },
-    list: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.lg, overflow: "hidden" },
-    item: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingVertical: 9,
-      paddingHorizontal: 10,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: colors.line,
-    },
-    itemFirst: { borderTopWidth: 0 },
-    radio: { width: 16, height: 16, borderRadius: radii.sm, borderWidth: 1.5, borderColor: colors.muted },
-    radioOn: { borderWidth: 5, borderColor: colors.accent },
     details: { minHeight: 72, maxHeight: 160 },
     blockRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: 4 },
-    box: {
-      width: 16,
-      height: 16,
-      marginTop: 2,
-      borderRadius: 4,
-      borderWidth: 1.5,
-      borderColor: colors.muted,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-    tick: { fontSize: t.label, lineHeight: 13, color: colors.ink, fontWeight: "700" },
     grow: { flex: 1, minWidth: 0, gap: 1 },
     problem: { color: colors.critText },
     consent: { color: colors.muted },

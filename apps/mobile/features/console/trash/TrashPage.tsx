@@ -7,7 +7,7 @@ import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
-import { type Colors, useColors, useThemedStyles } from "../../design/theme";
+import { type Colors, useThemedStyles } from "../../design/theme";
 import { space } from "../../design/tokens";
 import { toFileError } from "../files/browser";
 import { useObjectMoves } from "../files/useObjectMoves";
@@ -53,7 +53,6 @@ export function TrashPage({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { listing, refused } = useTrashListing(workspaceId);
   const restoreAction = useAction(api.functions.files.restoreTrashEntry);
   const objectMoves = useObjectMoves();
@@ -109,7 +108,7 @@ export function TrashPage({
           </Text>
         </View>
         <Pressable role="button" accessibilityLabel={trashCopy.close} onPress={onClose} style={styles.close} testID="trash-close">
-          <Icon name="close" size={16} color={colors.chromeMuted} />
+          <Icon name="close" size={16} />
         </Pressable>
       </View>
 
@@ -121,7 +120,7 @@ export function TrashPage({
 
       {restored.map((item) => (
         <View key={`back:${item.trash}`} style={styles.row} testID="trash-restored">
-          <Icon name="check" size={14} color={colors.accent} />
+          <Icon name="check" size={14} />
           <View style={styles.rowText}>
             <Text variant="rowTitle" numberOfLines={1}>{trashName(item)}</Text>
             <Text variant="meta" style={styles.muted} numberOfLines={1}>
@@ -185,7 +184,6 @@ function TrashRow({
   onOpen?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const soon = erasedSoon(item.eraseAt, now);
   const meta = compact
     ? [item.kind === "folder" ? trashCopy.notes(item.notes) : null, item.byYou ? "You" : (item.byName ?? "Someone"), fromLabel(item.path)]
@@ -205,7 +203,7 @@ function TrashRow({
   );
   return (
     <View style={styles.row} testID="trash-row">
-      <Icon name={item.kind === "folder" ? "folder" : "file"} size={14} color={colors.chromeMuted} />
+      <Icon name={item.kind === "folder" ? "folder" : "file"} size={14} />
       {onOpen !== undefined ? (
         <Pressable role="link" accessibilityLabel={`Open ${trashName(item)}`} onPress={onOpen} style={styles.rowPress}>
           {name}
@@ -222,7 +220,7 @@ function TrashRow({
           variant="dialog"
           disabled={disabled}
           onPress={onRestore}
-          leading={<Icon name="undo" size={12} color={colors.text} />}
+          leading={<Icon name="undo" size={12} />}
           testID="trash-restore"
         />
       )}

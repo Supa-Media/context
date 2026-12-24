@@ -56,7 +56,7 @@ export function PressRow({
   delayLongPress?: number;
   selected?: boolean;
   accessibilityLabel: string;
-  role?: "button" | "tab" | "link";
+  role?: "button" | "tab" | "link" | "checkbox";
   /**
    * `StyleProp`, not a bare `ViewStyle`, so a caller can layer an accent over
    * the sizing style a mode picked. The three below stay bare objects: they are
@@ -95,7 +95,7 @@ export function PressRow({
    */
   ariaHasPopup?: "menu";
   /**
-   * `menuitemradio`, spelled the way this component spells everything else.
+   * `menuitemradio` (or `checkbox`, where `role` says so), spelled the way this component spells everything else.
    *
    * The action menu's visibility items are three mutually exclusive states, and
    * the sheet is the *only* presentation of them on a phone — so leaving the
@@ -109,7 +109,7 @@ export function PressRow({
    *
    * The role travels with it because the pair is only valid together: ARIA has
    * no `aria-checked` on a plain button, and `role` here is deliberately a
-   * three-value union rather than the whole ARIA vocabulary.
+   * four-value union rather than the whole ARIA vocabulary.
    */
   ariaChecked?: boolean;
   /**
@@ -150,12 +150,22 @@ export function PressRow({
       aria-expanded={ariaExpanded}
       {...(ariaChecked === undefined
         ? {}
-        : ({ role: "menuitemradio", "aria-checked": ariaChecked } as unknown as {
+        : ({ role: role === "checkbox" ? role : "menuitemradio", "aria-checked": ariaChecked } as unknown as {
             role: undefined;
           }))}
       {...(ariaHasPopup === undefined
         ? {}
         : ({ "aria-haspopup": ariaHasPopup } as unknown as { "aria-haspopup": string }))}
+      // A box to tick takes Space; react-native-web presses only a button with it.
+      {...(role !== "checkbox"
+        ? {}
+        : ({
+            onKeyDownCapture: (event: { key: string; repeat?: boolean; preventDefault: () => void; currentTarget: { click(): void } }) => {
+              if (event.key !== " " || disabled) return;
+              event.preventDefault();
+              if (event.repeat !== true) event.currentTarget.click();
+            },
+          } as object))}
       hitSlop={hitSlop}
       onPress={onPress}
       onLongPress={onLongPress}

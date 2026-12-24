@@ -181,7 +181,7 @@ export function Overlay({
           style={styles.close}
           testID={testID ? `${testID}-back` : undefined}
         >
-          <Icon name="chevronLeft" size={16} color={colors.noteLink} />
+          <Icon name="chevronLeft" size={16} />
         </Pressable>
       ) : (
         /* The way back is the pointer bar's: a chevron and the parent's name, no box (the board, 2026-12-22). */
@@ -333,7 +333,6 @@ function WayBack({
   phone?: boolean;
   testID?: string;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   return (
@@ -346,7 +345,7 @@ function WayBack({
       style={[styles.out, phone ? styles.phoneOut : null, NO_OUTLINE]}
       testID={testID}
     >
-      <Icon name="chevronLeft" size={phone ? 16 : 15} color={colors.muted} />
+      <Icon name="chevronLeft" size={phone ? 16 : 15} />
       <Text variant="rail" style={[styles.outLabel, phone ? styles.phoneOutLabel : null]} numberOfLines={1}>
         {label}
       </Text>
@@ -440,7 +439,7 @@ const makeStyles = (colors: Colors) =>
     },
     largeTitle: {
       fontFamily: fonts.body,
-      fontSize: touchType.page,
+      fontSize: touchType.title,
       fontWeight: "700",
       letterSpacing: -0.4,
       color: colors.text,

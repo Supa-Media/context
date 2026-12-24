@@ -83,7 +83,7 @@ test("names, members and the note's text", () => {
   assert.equal(isGroupNote("inbox/mail/groups/budget-plan.md"), true);
   assert.equal(isGroupNote("inbox/mail/groups/a/b.md"), false);
   assert.deepEqual(groupMembers(["Quill", "muse", "quill"]), ["muse", "quill"]);
-  assert.equal(groupMembers(["muse", "@lee"]), null, "a person is no member");
+  assert.deepEqual(groupMembers(["muse", "@Lee"]), ["@lee", "muse"], "a person is a member by their handle (Seyi, 2026-12-24)");
   assert.equal(groupMembers(["muse", "role:cto"]), null, "a role is no member");
   assert.match(groupId(), /^g-[0-9a-f]{8}$/);
   assert.equal(groupId("t_seed"), groupId("t_seed"), "a migrated thread's group id is stable");
@@ -121,7 +121,7 @@ test("a group is named first, has three bots or more, and takes no stranger", as
   assert.equal(unnamed.isError, true);
   assert.match(said(unnamed), /name the group before its first line/);
   const pair = await send(store, { path: "inbox/mail/groups", mail: { group: "Two of us", members: ["muse"], text: "hi", used: 0 } });
-  assert.match(said(pair), /two bots in all is a pair/);
+  assert.match(said(pair), /two in all is a pair/);
   const nobody = await send(store, { path: "inbox/mail/groups", mail: { group: "Ghosts", members: ["muse", "nobody-here"], text: "hi", used: 0 } });
   assert.match(said(nobody), /nobody-here is no bot/);
   const made = await send(store, { path: "inbox/mail/groups", mail: { group: "Budget plan", members: ["muse", "quill"], topic: "Hi", text: "hi", used: 0 } });
@@ -175,6 +175,14 @@ function withMail(text, entry) {
   for (const change of changes) out = out.slice(0, change.from) + change.insert + out.slice(change.to);
   return out;
 }
+
+test("a person's line wakes every bot in the group, and nothing is sent to a person", { skip: noSqlite }, () => {
+  const { told, save } = watchWorld(durableSql());
+  const at = new Date().toISOString();
+  const text = groupNoteText({ id: "g-00000002", name: "Regatta", members: ["@ada", "@bo", "muse", "quill"] });
+  save("g2", "inbox/mail/groups/regatta.md", withMail(text, { from: "@ada", to: "everyone", text: "[topic: Boats] Who has one?", at }));
+  assert.deepEqual(told.map((m) => m.bot).sort(), ["muse", "quill"]);
+});
 
 test("a group's line reaches its other members, and an ask to one is owed by it", { skip: noSqlite }, () => {
   const sql = durableSql();

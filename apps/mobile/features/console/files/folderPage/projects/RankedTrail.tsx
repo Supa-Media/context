@@ -76,7 +76,7 @@ export function RankedTrail({
   );
   // Wide, every row says its health (Done too); beside a panel or on a phone only a row that needs a look does.
   const healthWords =
-    density === "wide" || (!done && health.tone !== "ok") ? (
+    density === "wide" || (!done && health.tone !== "track") ? (
       <StatusWords
         tone={health.tone}
         variant="pill"

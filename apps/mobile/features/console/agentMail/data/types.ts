@@ -36,6 +36,8 @@ export interface ChatRow {
   with: MailParty[];
   /** The note's own title, for a chat kept on one; null or absent for one between two sides. */
   title?: string | null;
+  /** A group chat, and whether the reader is in it; absent for any other chat, and for a group whose members no read has said. */
+  group?: { in: boolean };
   section: ChatSection;
   /** The path of its newest mail's note, which its address is written with; null where there is no mail yet. */
   note?: string | null;
@@ -105,12 +107,14 @@ export interface MessageRow {
   /** When the bot it was sent to read it, or null for not yet; absent where nothing is known of that. */
   read_at?: string | null;
   /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
-  unsent?: { id: string; problem: string | null };
+  /** `group`: it was to start a group, which can be changed before it is sent again. */
+  unsent?: { id: string; problem: string | null; group?: true };
 }
 /** Who a chat is with, where it is named outside the list of chats: as that list's own row has it. */
 export interface ChatSides {
   /** The title of the note a group's chat is kept on; null for a chat named by who is in it. */
   title?: string | null;
+  group?: { in: boolean };
   /** Absent for an ask that is not mail, and in a copy saved before the reads sent it. */
   with?: MailParty[];
 }
@@ -246,6 +250,8 @@ export interface MailApi {
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
   reply(mail: { thread: string; text: string }): Promise<Sent>;
+  /** Rename a group, or change who is in it; answers the problem in words, or null when it is done. */
+  group(chat: string, change: GroupChange): Promise<string | null>;
   close(thread: string): Promise<string | null>;
   /** What others closed for the reader. */
   closed(next?: string | null): Promise<ClosedPage>;
@@ -255,6 +261,13 @@ export interface MailApi {
   closeAsks(asks: readonly string[], reason: string): Promise<AsksDone>;
   /** Answer one where it was asked. */
   answerAsk(ask: string, text: string): Promise<AsksDone>;
+}
+
+/** A group chat changed: its name, or members by their ids. */
+export interface GroupChange {
+  name?: string;
+  add?: string[];
+  remove?: string[];
 }
 
 /** What the live socket sends. A frame says which thread changed and never what was written. */

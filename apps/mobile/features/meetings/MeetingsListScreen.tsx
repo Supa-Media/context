@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { useOptionalLocalSearchParams } from "../app/useOptionalLocalSearchParams";
 import { layout, radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { PageTitle } from "../design/components/PageTitle";
@@ -265,7 +265,6 @@ export function MeetingsListScreen({
  * two screens forever.
  */
 function BackButton() {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   return (
@@ -277,7 +276,7 @@ function BackButton() {
         style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
         testID="meetings-back"
       >
-        <Icon name="chevronLeft" size={20} color={colors.text2} />
+        <Icon name="chevronLeft" size={20} />
       </Pressable>
     </View>
   );

@@ -88,7 +88,7 @@ export function ExplorerToolbar({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const glyph = (name: IconName) => <Icon name={name} size={14} color={colors.chromeMuted} />;
+  const glyph = (name: IconName) => <Icon name={name} size={14} />;
   // A Shopify install approved on Shopify and picked for this workspace (`/data/shopify/callback`): its data folder
   // opens (made the first time, as Data source… makes it) once the top level has listed, and the Data page there
   // offers to connect the store (`useDataMaking.tsx`).

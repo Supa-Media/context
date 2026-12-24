@@ -234,7 +234,7 @@ export function FolderRow({
             {picked ? <Icon name="check" size={12} color={colors.surface} /> : null}
           </View>
         ) : card ? (
-          <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.muted} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
+          <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.accent} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
         ) : row.kind === "folder" && onToggle !== undefined ? (
           /*
             The arrow opens the folder in place, as the tree's does (the owner,
@@ -250,11 +250,11 @@ export function FolderRow({
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.toggle, hovered && styles.toggleHover]}
             testID="folder-row-chevron"
           >
-            <Icon name={expanded ? "chevronDown" : "chevronRight"} size={15} color={colors.muted} />
+            <Icon name={expanded ? "chevronDown" : "chevronRight"} size={15} />
           </Pressable>
         ) : row.kind === "folder" ? (
           <View testID="folder-row-chevron">
-            <Icon name="chevronRight" size={15} color={colors.muted} />
+            <Icon name="chevronRight" size={15} />
           </View>
         ) : null}
       </View>
@@ -276,7 +276,7 @@ export function FolderRow({
           {glyph !== undefined ? (
             glyph
           ) : row.kind === "folder" || isNote(row) ? (
-            <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.muted} emojiStyle={styles.cardEmojiPointer} />
+            <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.accent} emojiStyle={styles.cardEmojiPointer} />
           ) : null}
         </View>
       )}
@@ -298,7 +298,7 @@ export function FolderRow({
         <View style={styles.homeText}>
           <View style={styles.homeTop}>
             {home.pinned ? (
-              <Icon name="pin" size={13} color={colors.muted} />
+              <Icon name="pin" size={13} />
             ) : null}
             <Text style={[styles.homeName, done && styles.rowNameDone]} numberOfLines={1}>
               {label}
@@ -385,7 +385,7 @@ export function FolderRow({
         note row opens in place and a folder row goes somewhere.
       */}
       {card && (home === null || row.kind === "folder") ? (
-        <Icon name="chevronRight" size={home === null ? 14 : 16} color={colors.chromeMuted} />
+        <Icon name="chevronRight" size={home === null ? 14 : 16} />
       ) : null}
     </PressRow>
     {opening ? <RowOpeningBar /> : null}
