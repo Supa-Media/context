@@ -59,6 +59,11 @@ test("a program is named without its arguments", () => {
     [["node", "--token", "abc.js", "s.js"], "node"],
     [["node", "--require", "./hook.cjs", "s.js"], "node"],
     [["node", "--enable-source-maps", "s.js"], "s.js"],
+    // These carry the code or the task themselves, so the next word is an argument.
+    [["node", "--eval=1", `/k/${SECRET}`], "node"],
+    [["node", "--print=1", `/k/${SECRET}`], "node"],
+    [["node", "--run=build", `/k/${SECRET}`], "node"],
+    [["node", "--no-warnings", "--eval=1", `/k/${SECRET}`], "node"],
     [[`npm run build --token ${SECRET}`], "npm"],
     [["/tmp/sk-ant-abcdefgh12345678"], null],
     [[], null],
@@ -131,6 +136,19 @@ test("a helper's browser, which sets its own score, is matched, and claimed for 
   noteVictims(stats, watch, children);
   assert.equal(memoryLine({ oomKills: 2, oomKilled: ["chrome-headless", "chrome-headless"], oomVictims: stats.oomVictims }),
     "Memory: 2 out-of-memory kills. Killed: chrome-headless (likely chrome-headless-shell, started by claude, in helper 3), chrome-headless (no match).");
+});
+
+test("a browser whose helper was never seen is not said to be outside one", (t) => {
+  const { b, children } = busy(t);
+  b.add(140, 1, 140, 300, "chrome-headless", ["/opt/chrome-headless-shell", "--type=renderer"]);
+  const watch = b.watch();
+  watch.sample(children);
+  b.end(140);
+  b.log.push(line("chrome-headless", 320, 300));
+  b.kills(1);
+  const [victim] = watch.sample(children);
+  assert.equal(victim.program, "chrome-headless-shell");
+  assert.ok(!("inHelper" in victim));
 });
 
 test("a kill between the reading and the count is still named", (t) => {

@@ -33,7 +33,7 @@ export function programOf(argv) {
   const script = argv[at] ?? "";
   // The word after a flag may be that flag's value, a key included, so it is the script only when every flag before it
   // carries its own value ("--flag=value") or is known to take none.
-  const sure = at > 0 && argv.slice(1, at).every((flag) => /^--[a-z-]+=/.test(flag) || VALUELESS.has(flag));
+  const sure = at > 0 && argv.slice(1, at).every((flag) => /^--(?!(?:eval|print|run)=)[a-z-]+=/.test(flag) || VALUELESS.has(flag));
   if (!sure || /\s/.test(script) || !(script.startsWith("/") || /\.[cm]?[jt]s$/.test(script))) return "node";
   const pack = /.*\/node_modules\/((?:@[^/]+\/)?[^/@.][^/]*)\//.exec(script)?.[1];
   return clean((pack ? pack + "/" : "") + base(script).replace(pack ? /\.[cm]?js$/ : /$^/, "")) ?? "node";
@@ -92,7 +92,7 @@ export function oomWatch({ proc = "/proc", cgroup = "/sys/fs/cgroup", kernelLog 
           const match = gone.filter((each) => each.name === name && each.own * 4 >= kib && each.own <= kib * 4 && (helper === undefined || (each.helper !== undefined) === helper))
             .sort((a, b) => Math.abs(a.own - kib) - Math.abs(b.own - kib))[0];
           if (match) gone.splice(gone.indexOf(match), 1);
-          const inHelper = match ? match.helper !== undefined : helper;
+          const inHelper = match?.helper !== undefined ? true : helper;
           victims.push({ name, ...(inHelper === undefined ? {} : { inHelper }), ...(match?.program ? { program: match.program } : {}), ...(match?.parent ? { parent: match.parent } : {}),
             ...(match && Number.isSafeInteger(match.helper) ? { helper: match.helper } : {}) });
         }
