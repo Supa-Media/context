@@ -114,7 +114,6 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       post({ v: PROTOCOL_VERSION, type: "note-ux", on });
     },
     setThread: (next) => {
-      if (next === null && thread === null) return;
       thread = next;
       post({ v: PROTOCOL_VERSION, type: "thread", thread });
     },
@@ -148,7 +147,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
         case "thread-at":
           // Open now, so a page that starts over doesn't open it again.
           thread = null;
-          if (Number.isFinite(message.top)) sink.onThreadAt?.(message.top);
+          if (typeof message.top === "number" && Number.isFinite(message.top)) sink.onThreadAt?.(message.top);
           return true;
         case "list-load": {
           const { token } = message;

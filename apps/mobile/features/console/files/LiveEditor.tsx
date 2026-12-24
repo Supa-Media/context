@@ -548,7 +548,7 @@ export function LiveEditor({
   }, [bridge, onSuggest]);
 
   useExtras(bridge, commenter, commentModerator === true, folderLists, onOpenNote !== undefined, accessibilityLabel);
-  useWantedThread(bridge, notePath, value);
+  useWantedThread(bridge, notePath);
 
   /**
    * KEEPING THE CARET OFF THE KEYBOARD, and it is answered differently at the

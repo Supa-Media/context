@@ -47,6 +47,10 @@ afterEach(() => {
 
 /** Past the guest's microtask and CodeMirror's measuring frame. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+const touch = () => {
+  const at = [{ clientX: 0, clientY: 0 }];
+  wired!.view.contentDOM.dispatchEvent(Object.assign(new Event("touchstart", { bubbles: true }), { touches: at, targetTouches: at }));
+};
 const active = () => wired!.view.state.field(commentUi).active;
 
 describe("the guest opens at a comment", () => {
@@ -110,7 +114,7 @@ describe("the guest opens at a comment", () => {
     wired.host.setThread("k7f2");
     await settle();
     expect(await grow()).toBeGreaterThan(0);
-    wired.view.contentDOM.dispatchEvent(Object.assign(new Event("touchstart", { bubbles: true }), { touches: [{ clientX: 0, clientY: 0 }], targetTouches: [{ clientX: 0, clientY: 0 }] }));
+    touch();
     expect(await grow()).toBe(0);
 
     wired.host.setThread("k7f2");
@@ -119,30 +123,60 @@ describe("the guest opens at a comment", () => {
     jest.spyOn(Date, "now").mockReturnValue(later);
     expect(await grow()).toBe(0);
   });
+
+  test("a reader who touched the saved copy keeps their place when the comment arrives", async () => {
+    const onThreadAt = jest.fn();
+    wired = connect({ doc: "# Pricing\n\nIt is free for now.\n", editable: true }, { onThreadAt });
+    wired.host.setThread("k7f2");
+    touch();
+    wired.host.setDoc(COMMENTED);
+    await settle();
+    expect(active()).toBe("k7f2");
+    expect(onThreadAt).not.toHaveBeenCalled();
+
+    // Asked for again, after the touch: now it moves.
+    wired.host.setThread("k7f2");
+    await settle();
+    expect(onThreadAt).toHaveBeenCalled();
+  });
+
+  test("a copy opened while the first note settles isn't scrolled", async () => {
+    const onThreadAt = jest.fn();
+    wired = connect({ doc: COMMENTED, editable: true }, { onThreadAt });
+    wired.host.setThread("k7f2");
+    await settle();
+    expect(onThreadAt).toHaveBeenCalled();
+    onThreadAt.mockClear();
+    wired.host.setThread(null);
+    wired.host.setDoc(`A copy\n${COMMENTED}`);
+    await settle();
+    expect(onThreadAt).not.toHaveBeenCalled();
+  });
 });
 
 describe("the host asks for it", () => {
-  const Asks = ({ bridge, path, value }: { bridge: { setThread: (thread: string | null) => void }; path: string; value: string }) => {
-    useWantedThread(bridge, path, value);
+  const Asks = ({ bridge, path }: { bridge: { setThread: (thread: string | null) => void }; path: string }) => {
+    useWantedThread(bridge, path);
     return null;
   };
 
-  test("once the note named by the link holds the comment, and drops it when another note opens", () => {
+  test("when the note named by the link opens, once, and says so when another note opens", () => {
     const setThread = jest.fn();
     const bridge = { setThread };
     const root = createRoot(document.createElement("div"));
-    const show = (path: string, value: string) => act(() => root.render(createElement(Asks, { bridge, path, value })));
+    const show = (path: string) => act(() => root.render(createElement(Asks, { bridge, path })));
     act(() => wantThreadIn("pricing.md", "k7f2"));
-    show("other.md", COMMENTED);
-    show("pricing.md", "");
+    show("other.md");
     expect(setThread).not.toHaveBeenCalledWith("k7f2");
-    show("pricing.md", COMMENTED);
+    show("pricing.md");
     expect(setThread).toHaveBeenLastCalledWith("k7f2");
     setThread.mockClear();
-    show("pricing.md", `${COMMENTED}more`);
+    show("pricing.md");
     expect(setThread).not.toHaveBeenCalled();
-    show("other.md", COMMENTED);
+    show("other.md");
     expect(setThread.mock.calls).toEqual([[null]]);
+    show("pricing.md");
+    expect(setThread).not.toHaveBeenCalledWith("k7f2");
     act(() => root.unmount());
   });
 

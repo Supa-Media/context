@@ -26,12 +26,13 @@ export function scrollToThread(editor: View | null, threadTop: number, windowHei
   });
 }
 
-export function useWantedThread(bridge: Pick<HostExtras, "setThread">, notePath: string | null | undefined, value: string): void {
+export function useWantedThread(bridge: Pick<HostExtras, "setThread">, notePath: string | null | undefined): void {
   const asks = useThreadAsks();
-  // An ask the guest hasn't answered is for the note that was open.
+  // An ask, and the scrolling after it, are for the note that was open. Always said: a copy of a note keeps its threads' ids.
   useEffect(() => () => bridge.setThread(null), [bridge, notePath]);
   useEffect(() => {
-    const thread = takeWantedThread(notePath, (id) => value.includes(`<!--c:${id}-->`));
+    // Handed over before the text holds it: the guest waits, and it alone knows if the reader has started reading.
+    const thread = takeWantedThread(notePath, () => true);
     if (thread !== null) bridge.setThread(thread);
-  }, [bridge, notePath, value, asks]);
+  }, [bridge, notePath, asks]);
 }
