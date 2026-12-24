@@ -398,7 +398,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onTex={() => go({ kind: "tex" })}
         onChat={(row) => openChat(row.chat, row.with)}
         onExpect={(row) => store.expect({ chat: row.chat })}
-        onPin={(row, on) => store.pin(row, on)}
+        onPin={(row, on, section) => store.pin(row, on, section)}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}

@@ -1,6 +1,6 @@
 /**
- * `manage mail_pins` (SUPA-292): `{ op: "list" }`, `{ op: "pin" | "unpin", chat }`, the chats a person pinned to the top of
- * Agent Mail, for whatever they connect. The workspace object keeps and judges them (`workspaceStore/mailRows/pins.js`);
+ * `manage mail_pins` (SUPA-292): `{ op: "list" }`, `{ op: "pin" | "unpin", chat, section? }`, the chats a person pinned to the top of
+ * Agent Mail or put in a section they named, for whatever they connect. The workspace object keeps and judges them (`workspaceStore/mailRows/pins.js`);
  * each note an answer drew on is judged again here by the rules this session reads, as `asks.js` does. Whose pins they
  * are is the session's account, never an argument.
  *
@@ -17,14 +17,14 @@ import { toolError, toolText } from "./results.js";
 
 const BUSY = "The workspace could not answer just now. List the pins before trying again.";
 const SAY = {
-  invalid: "list takes nothing else; pin and unpin take chat; mark_unread and mark_read take note and thread.",
+  invalid: "list takes nothing else; pin and unpin take chat, and pin a section of up to 40 letters; mark_unread and mark_read take note and thread.",
   no_thread: "No thread like that in a mail note they can open: pass the note's path and the thread's id, like t_8f2a.",
   not_found: 'No chat like that here: pass a position ("pos-4"), a person\'s @handle, a bot\'s mail name, or a mail note\'s path.',
-  full: "They have 50 pinned already: unpin one first.",
+  full: "They have 100 pinned and in sections already: unpin one first.",
 };
 
 /** A pinned chat as an agent reads it: what to pass back, its name, and whether it waits on them. */
-const said = (row) => ({ chat: row.chat, name: row.title ?? row.with.map((side) => side.name).join(", "), ...(row.with.length === 1 && row.with[0].seat ? { position: row.with[0].seat } : {}), note: row.note, waiting_on_you: row.waiting_on_you > 0, unread: row.unread_count });
+const said = (row) => ({ chat: row.chat, ...(row.filed === undefined ? {} : { section: row.filed }), name: row.title ?? row.with.map((side) => side.name).join(", "), ...(row.with.length === 1 && row.with[0].seat ? { position: row.with[0].seat } : {}), note: row.note, waiting_on_you: row.waiting_on_you > 0, unread: row.unread_count });
 
 export async function toolMailPins(store, scope, rules, overrides, args) {
   if (!mailRowsOn(store?.env)) return toolError("Agent Mail's pins are off in this workspace.");
@@ -32,9 +32,9 @@ export async function toolMailPins(store, scope, rules, overrides, args) {
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't pin chats here.");
   if (args.op === "mark_unread" || args.op === "mark_read") return await mark(store, reader, [scope, rules, overrides], args);
-  if (args.note !== undefined || args.thread !== undefined) return toolError(SAY.invalid);
+  if ((args.section !== undefined && args.op !== "pin") || args.note !== undefined || args.thread !== undefined) return toolError(SAY.invalid);
   const { handles } = readerOf(store.actor, reader.workspaceId);
-  const answer = await reader.client.mailRows.pin({ op: args.op, ...(args.chat === undefined ? {} : { chat: args.chat }), handles, ...reader.judged }).catch(() => null);
+  const answer = await reader.client.mailRows.pin({ op: args.op, ...(args.chat === undefined ? {} : { chat: args.chat }), ...(args.section === undefined ? {} : { section: args.section }), handles, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return toolError(BUSY);
   if (answer.ok !== true) return toolError(SAY[answer.error] ?? BUSY);
   for (const path of Object.values(answer.notes ?? {})) if (typeof path !== "string" || !canSee(path, scope, rules, overrides, store.objectReading?.names)) return toolError(BUSY);
@@ -42,8 +42,8 @@ export async function toolMailPins(store, scope, rules, overrides, args) {
 }
 
 /** One thread marked unread, or read, for the person: the object says whether they may see it. */
-async function mark(store, reader, [scope, rules, overrides], { op, note, thread, chat }) {
-  if (chat !== undefined || typeof note !== "string" || typeof thread !== "string") return toolError(SAY.invalid);
+async function mark(store, reader, [scope, rules, overrides], { op, note, thread, chat, section }) {
+  if (chat !== undefined || section !== undefined || typeof note !== "string" || typeof thread !== "string") return toolError(SAY.invalid);
   if (!THREAD_ID.test(thread) || !canSee(note, scope, rules, overrides, store.objectReading?.names)) return toolError(SAY.no_thread);
   const found = await reader.client.rows.lookup({ paths: [note], ...reader.judged }).catch(() => null);
   if (found === null || reader.settledBehind(found)) return toolError(BUSY);

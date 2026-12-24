@@ -14,7 +14,7 @@ import { learnBot } from "../console/agentMail/data/botState";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
 import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../console/agentMail/fake/groups";
 import { ME, PEOPLE } from "../console/agentMail/fake/people";
-import { peopleMail } from "../console/agentMail/fake/pinned";
+import { FILED, peopleMail } from "../console/agentMail/fake/pinned";
 import { clearBots, setBots } from "../console/faces/botIdentity";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import { TexChatView } from "../tex/chat/TexChatTab";
@@ -31,11 +31,12 @@ import { fakeTurn, useFakeTexChat } from "./TexChatFixture";
  * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
  * `tex-` and `5`, `90` or `done` is Tex's chat that many seconds into a turn, or once it is answered.
  * `busy` is the whole app window over mail in the
- * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs.
+ * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs. `sections` is it with two sections of the reader's own.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
   if (at === "busy") return <InWindow mail={busyMail} cards={BUSY_CARDS} />;
   if (at === "groups") return <InWindow mail={groupsMail} cards={[]} />;
+  if (at === "sections") return <InWindow mail={() => peopleMail(1, FILED)} cards={[]} />;
   const pins = /^pins(\d+)$/.exec(at ?? "");
   return pins === null ? <OnePage at={at} /> : <InWindow mail={() => peopleMail(Number(pins[1]))} cards={[]} />;
 }

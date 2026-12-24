@@ -158,6 +158,7 @@ export class Wire {
       title: word(each.title),
       ...groupOf(each),
       section,
+      ...(word(each.filed) === null ? {} : { filed: word(each.filed)! }),
       note: none ? null : word(each.note),
       last_at: last_at ?? "",
       waiting_on_you: each.waiting === "you",

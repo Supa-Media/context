@@ -10,7 +10,8 @@
  *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
  *   { seen: thread, unread: true }           marked unread again, until they read it
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
- *   { pin: { chat, on } }                  a chat pinned for this person, or unpinned (`mailRows/pins.js`) → { ok: true }
+ *   { pin: { chat, on, section? } }        a chat pinned for this person, or put in a section of theirs, or taken out of
+ *     either (`mailRows/pins.js`) → { ok: true }
  *   { later: { asks, until } }             asks of theirs put off until then, in milliseconds, or brought back with null
  *     (`mailRows/later.js`) → { ok: true }
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
@@ -261,15 +262,15 @@ async function seen(store, { seen: thread, at, unread }) {
 
 /** A pin is the person's own, as a read mark is, so whoever may read mail may keep one. */
 async function pinChat(store, value) {
-  const { chat, on } = fieldsOf(value, ["chat", "on"]);
-  if (typeof chat !== "string" || typeof on !== "boolean") return stop(SAY.unreadable);
+  const { chat, on, section } = fieldsOf(value, ["chat", "on", "section"]);
+  if (typeof chat !== "string" || typeof on !== "boolean" || (section !== undefined && (!on || typeof section !== "string"))) return stop(SAY.unreadable);
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.pin !== "function") return stop(SAY.busy, 503);
   const { handles } = readerOf(store.actor, reader.workspaceId);
-  const answer = await reader.client.mailRows.pin({ op: on ? "pin" : "unpin", chat, handles, ...reader.judged }).catch(() => null);
+  const answer = await reader.client.mailRows.pin({ op: on ? "pin" : "unpin", chat, ...(section === undefined ? {} : { section }), handles, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
   if (answer.ok === true) return { ok: true };
-  return answer.error === "full" ? stop(SAY.pinsFull, 409) : stop(SAY.missing, 404);
+  return answer.error === "full" ? stop(SAY.pinsFull, 409) : answer.error === "invalid" ? stop(SAY.section) : stop(SAY.missing, 404);
 }
 
 /** Putting an ask off is the person's own, as a pin is, and tells nobody. */

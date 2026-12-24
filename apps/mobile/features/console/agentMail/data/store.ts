@@ -13,7 +13,7 @@ import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead"
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { learnBot } from "./botState";
 import { sameSides } from "./names";
-import { NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
+import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
 import { join, keepOrder, MAY_HAVE_SENT, NOT_SENT, orderChats } from "./words";
 import { markedAs, NOT_UNREAD, oneLess, oneMore } from "./unread";
 
@@ -358,12 +358,12 @@ export class MailStore {
     this.saidPins = said;
     this.set({ pins: pinsWith(said, this.pressed) });
   }
-  /** Pinned, or unpinned, as it is pressed; put back, with why, where the server would not. */
-  async pin(row: ChatRow, on: boolean): Promise<string | null> {
-    const press = on ? row : null;
+  /** Pinned, put in a section, or taken out of either, as it is pressed; put back, with why, where the server would not. */
+  async pin(row: ChatRow, on: boolean, section?: string): Promise<string | null> {
+    const press = on ? { ...row, filed: section } : null;
     this.pressed.set(row.chat, press);
     this.setPins(this.saidPins);
-    const told = this.telling.then(() => this.api.pin(row.chat, on)).catch(() => (on ? NOT_PINNED : NOT_UNPINNED));
+    const told = this.telling.then(() => this.api.pin(row.chat, on, section)).catch(() => (section !== undefined ? NOT_MOVED : on ? NOT_PINNED : NOT_UNPINNED));
     this.telling = told;
     const problem = await told;
     // Pressed again since: that press says how it ends.

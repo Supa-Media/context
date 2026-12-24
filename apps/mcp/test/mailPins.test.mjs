@@ -84,3 +84,20 @@ test("a group chat has no pins, and an answer from a note its session may not re
   assert.equal(hidden.isError, true);
   assert.ok(!JSON.stringify(hidden).includes("Secret"));
 });
+
+test("a chat goes in a section on the page and from an assistant, by one name, and a name that can't be one is refused", async () => {
+  const w = await actWorld();
+  const chat = "pos-1--pos-2";
+  assert.deepEqual(await w.act("nora", { pin: { chat, on: true, section: "Design crew" } }), { status: 200, ok: true });
+  assert.deepEqual((await tool(w, "noraAi", { op: "list" })).map((row) => row.section), ["Design crew"]);
+  assert.deepEqual((await tool(w, "noraAi", { op: "pin", chat, section: "Money" })).map((row) => row.section), ["Money"]);
+  const filed = async () => (await w.page("nora", { ask: "chats", view: "inbox" })).pinned.map((row) => row.filed);
+  assert.deepEqual(await filed(), ["Money"]);
+  const long = await w.act("nora", { pin: { chat, on: true, section: "x".repeat(41) } });
+  assert.deepEqual([long.status, long.problem], [400, "A section's name is one line of up to 40 letters."]);
+  for (const pin of [{ chat, on: false, section: "Money" }, { chat, on: true, section: 4 }]) assert.equal((await w.act("nora", { pin })).status, 400);
+  assert.match(await tool(w, "noraAi", { op: "unpin", chat, section: "Money" }), /pin a section/);
+  assert.deepEqual(await filed(), ["Money"]);
+  assert.deepEqual(await w.act("nora", { pin: { chat, on: false } }), { status: 200, ok: true });
+  assert.deepEqual(await filed(), []);
+});

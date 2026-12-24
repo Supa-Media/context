@@ -34,7 +34,7 @@ import { readTimes } from "./botReads.js";
 import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
-import { pin, unpin } from "./pins.js";
+import { pin, sectionName, unpin } from "./pins.js";
 import { keptUnread } from "./seen.js";
 import { seatOf } from "../positionMail.js";
 import { spoken } from "./words.js";
@@ -340,14 +340,16 @@ function chatMeant(ctx, said) {
 }
 
 /**
- * `ws.mailrows.pin { op, chat? }`: a person's pinned chats (`pins.js`), listed, or changed and then listed:
+ * `ws.mailrows.pin { op, chat?, section? }`: a person's pinned chats and sections (`pins.js`), listed, or changed and then listed:
  * `{ served, ok: true, pinned, people, me, notes }`, or `{ served, ok: false, error }`, "invalid", "not_found" or "full".
  * Whose they are is the account the gateway judged the call by: a bot on a person's connection changes that person's.
  */
 export function serveMailPins(store, fields, judge, { now = Date.now() } = {}) {
   if (!store?.mailRows || !store.sql) return { served: false };
-  const { op, chat, userId, audience, handles } = fields;
+  const { op, chat, section, userId, audience, handles } = fields;
   const no = (error) => ({ served: true, ok: false, error });
+  const filed = section === undefined ? null : sectionName(section);
+  if (section !== undefined && (op !== "pin" || filed === null)) return no("invalid");
   if (audience !== "member" || (judge?.clearance ?? null) === null || !["list", "pin", "unpin"].includes(op)) return no("invalid");
   if (op === "list" ? chat !== undefined : !text(chat)) return no("invalid");
   const ctx = contextOf(store, { userId, handles }, judge, now);
@@ -358,7 +360,7 @@ export function serveMailPins(store, fields, judge, { now = Date.now() } = {}) {
     const meant = chatMeant(ctx, chat);
     if (op === "pin") {
       if (meant === null) return no("not_found");
-      const done = pin(ctx, meant);
+      const done = pin(ctx, meant, filed);
       if (done === "full") return no("full");
       moved = done === "pinned";
       // One they can no longer open can still be taken off, by the key it was pinned by.

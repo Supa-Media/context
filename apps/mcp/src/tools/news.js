@@ -50,6 +50,10 @@ export const TOOL_NEWS = Object.freeze([
   },
   {
     date: "2026-12-24",
+    text: 'manage action mail_pins puts a chat in a section the person names: args { op: "pin", chat, section: "Design crew" }. { op: "unpin", chat } takes it out, and list says each chat\'s section.',
+  },
+  {
+    date: "2026-12-24",
     text: 'manage action mail_pins also marks mail unread for the person: args { op: "mark_unread", note, thread } puts one thread back to unread for them until they read it, and { op: "mark_read", note, thread } ends it.',
   },
   {
@@ -806,7 +810,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "3a114394";
+export const TOOL_SHAPE = "b2a2a6cd";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

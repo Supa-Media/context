@@ -37,7 +37,7 @@ const page = <T>(rows: readonly T[], next: string | null | undefined, size: numb
   return { rows: rows.slice(from, from + size), next: from + size < rows.length ? String(from + size) : null };
 };
 
-export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, bosses = BOSSES, peers = PEERS, pins = [], titles = {}, closed: closedRows = FAKE_CLOSED, groups: grouped = {} }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; bosses?: readonly string[]; peers?: readonly string[]; pins?: readonly string[]; titles?: Readonly<Record<string, string>>; closed?: readonly ClosedRow[]; groups?: Readonly<Record<string, FakeGroup>> } = {}): FakeMail {
+export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, bosses = BOSSES, peers = PEERS, pins = [], filed = {}, titles = {}, closed: closedRows = FAKE_CLOSED, groups: grouped = {} }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; bosses?: readonly string[]; peers?: readonly string[]; pins?: readonly string[]; /** The chats in a section, by its name. */ filed?: Readonly<Record<string, readonly string[]>>; titles?: Readonly<Record<string, string>>; closed?: readonly ClosedRow[]; groups?: Readonly<Record<string, FakeGroup>> } = {}): FakeMail {
   const threads = given.map((each) => ({ ...each, messages: [...each.messages] }));
   const shut = closedRows.map((each) => ({ ...each }));
   let closedSeen = at(9, 0);
@@ -46,7 +46,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   const sidesOf = (chat: string) => groups[chat]?.members ?? keySides(chat);
   const titleOf = (chat: string) => groups[chat]?.name ?? titles[chat] ?? null;
   const groupOf = (chat: string) => (groups[chat] === undefined ? {} : { group: { in: groups[chat].members.includes(ME) } });
-  let pinned = [...pins];
+  let pinned: { chat: string; filed?: string }[] = [...pins.map((chat) => ({ chat })), ...Object.entries(filed).flatMap(([name, chats]) => chats.map((chat) => ({ chat, filed: name })))];
   const ears = new Set<(frame: MailFrame) => void>();
   const asked: string[] = [];
   const people: PeopleMap = {
@@ -162,7 +162,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     // The bosses and peers there is no mail with yet, as the server adds them.
     const quiet = [...bosses, ...peers].filter((id) => people[id] !== undefined && !rows.some((row) => row.with.length === 1 && row.with[0]!.id === id)).map((id): ChatRow => ({ chat: newChatWith(id), with: [people[id]!], title: null, section: sectionOf(id), note: null, last_at: "", waiting_on_you: false, overdue: false, waiting_on: null, unread: false }));
     const all = [...rows, ...quiet, ...rowsIn("team")];
-    return { chats: [...cut.rows, ...quiet], pinned: pinned.flatMap((chat) => all.find((row) => row.chat === chat) ?? []), next: cut.next, people };
+    return { chats: [...cut.rows, ...quiet], pinned: pinned.flatMap((pin) => all.filter((row) => row.chat === pin.chat).map((row) => ({ ...row, ...pin }))), next: cut.next, people };
   };
   const asksNow = (): AsksPage => {
     const all = asks();
@@ -230,9 +230,9 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         if (held) held.unread = true;
         return null;
       }),
-    pin: (chat, on) =>
-      answer(`${on ? "pin" : "unpin"}:${chat}`, () => {
-        pinned = [...pinned.filter((each) => each !== chat), ...(on ? [chat] : [])];
+    pin: (chat, on, section) =>
+      answer(`${on ? "pin" : "unpin"}:${chat}${section === undefined ? "" : `:${section}`}`, () => {
+        pinned = [...pinned.filter((each) => each.chat !== chat), ...(on ? [{ chat, ...(section === undefined ? {} : { filed: section }) }] : [])];
         return null;
       }),
     start: ({ chat: asked, topic, text }) =>

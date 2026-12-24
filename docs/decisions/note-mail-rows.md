@@ -113,10 +113,15 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   "others".
 - **Pinned chats are kept per person in the workspace's object** (Dev, 2026-12-23; `mailRows/pins.js`, `ws_mail_pins`),
   not on the device and not in Convex, so they are the same everywhere that person signs in. Any chat they can see can
-  be pinned, 50 at most, in the order they pinned. A pin is only a chat's key: it grants nothing, each read judges the
+  be pinned, in the order they pinned. A pin is only a chat's key: it grants nothing, each read judges the
   chat again, and one hidden from them is left out but kept. Keys the org chart has since renamed are read as today's.
   The page pins with the act `pin`, an assistant with `manage mail_pins`; a change is told only to that person's own
   devices. Turning the rows off keeps them, as it does the read marks.
+- **A section is a pin with a name** (Dev, 2026-12-24, the drawing "Sections"): the same row with `section` set, so a chat
+  is pinned, or in one section, or neither, and a section is there only while a chat is in it. Nothing has to be made,
+  emptied or deleted. A name is one line of 40 letters at most, and the same name in other letters is the same section.
+  Pins and sections together hold 100 chats. The list answers them all under `pinned`, a section's with its name as
+  `filed`, so an app that doesn't know sections shows those chats as pinned.
 - **Two judges, and the second refuses instead of trimming.** The object judges each note before it counts. The
   gateway judges every note the answer drew on again; if they disagree, which only a rule changing that moment can
   cause, the whole answer is refused as busy. Dropping rows there would leave counts and a cursor that hint at them.

@@ -165,10 +165,13 @@ export function rowOfChat(ctx, chat) {
   return quietRow(ctx, chat, reader.yours.get(other.id)?.section ?? "others");
 }
 
-/** The reader's pinned chats as rows, in the order they were pinned; `rows` are those already made. */
+/** The reader's pinned chats as rows, in the order they were pinned, one in a section with its name as `filed`; `rows` are those already made. */
 export function pinnedRows(ctx, rows = []) {
   const made = new Map(rows.map((row) => [row.chat, row]));
-  return pinnedChats(ctx).flatMap((chat) => made.get(chat) ?? rowOfChat(ctx, chat) ?? []);
+  return pinnedChats(ctx).flatMap(([chat, filed]) => {
+    const row = made.get(chat) ?? rowOfChat(ctx, chat);
+    return row === null ? [] : filed === null ? row : { ...row, filed };
+  });
 }
 
 /** The reader's people none of these rows is with, each as a row of its own. */

@@ -87,9 +87,9 @@ const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ws_mail_seen (
      who TEXT NOT NULL, thread TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (who, thread)
    ) WITHOUT ROWID`,
-  // The chats each person pinned, in the order they did (`pins.js`).
+  // The chats each person pinned or put in a section of their own (`section`, null for a pin), in the order they did (`pins.js`).
   `CREATE TABLE IF NOT EXISTS ws_mail_pins (
-     who TEXT NOT NULL, chat TEXT NOT NULL, place INTEGER NOT NULL, PRIMARY KEY (who, chat)
+     who TEXT NOT NULL, chat TEXT NOT NULL, place INTEGER NOT NULL, section TEXT, PRIMARY KEY (who, chat)
    ) WITHOUT ROWID`,
   // The asks each person put off, and when each comes back (`later.js`).
   `CREATE TABLE IF NOT EXISTS ws_mail_later (
@@ -121,9 +121,11 @@ const made = new WeakSet();
 export function ensureMailRows(sql) {
   if (made.has(sql)) return;
   for (const statement of STATEMENTS) sql.exec(statement);
-  const columns = sql.exec("SELECT name FROM pragma_table_info('ws_mail_notes')").toArray().map((column) => column.name);
+  const columnsOf = (table) => sql.exec(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((column) => column.name);
+  const columns = columnsOf("ws_mail_notes");
   if (!columns.includes("gone")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN gone TEXT");
   if (!columns.includes("grouped")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN grouped TEXT");
+  if (!columnsOf("ws_mail_pins").includes("section")) sql.exec("ALTER TABLE ws_mail_pins ADD COLUMN section TEXT");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_gone ON ws_mail_notes (note_id) WHERE gone IS NULL");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_grouped ON ws_mail_notes (note_id) WHERE grouped IS NOT NULL");
   made.add(sql);

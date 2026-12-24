@@ -1,6 +1,6 @@
-/** The first column: Tex and Needs you, the pinned chats, then the chats of Inbox or Team. */
+/** The first column: Tex and Needs you, the pinned chats, the reader's sections, then the rest of the chats of Inbox or Team. */
 
-import { memo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PickedName } from "../../../design/components/PickedName";
@@ -16,7 +16,7 @@ import type { Listed } from "../data/store";
 import type { ChatRow, MailView, PeopleMap } from "../data/types";
 import { isYours, peopleKnown, sharedNames, useBotCards, yourPeople } from "../data/names";
 import { rowTime } from "../data/words";
-import { unpinned } from "../data/pins";
+import { sectionsOf, unpinned } from "../data/pins";
 import { rowSays } from "../data/rowSays";
 import { useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
@@ -26,7 +26,8 @@ import { ChatActs, NOT_HELD, type Holds } from "./ChatActs";
 import { ChatFace, TexFace } from "./Faces";
 import { AsksRing, asksWords, FACE, FaceKeys, FacePins, FaceTile, StripKey, Tile, TileRow, texWords } from "./FaceStrip";
 import { useMailLook } from "./look";
-import { FacePinned } from "./Pins";
+import { NameSection } from "./NameSection";
+import { FacePinned, placeWords } from "./Pins";
 
 /** Whether a list has been scrolled to within a screen of its end. */
 export const nearEnd = ({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent): boolean =>
@@ -70,7 +71,7 @@ export function MailList({
   view: MailView;
   onView: (view: MailView) => void;
   list: Listed<ChatRow>;
-  /** The chats the reader pinned, over either view. */
+  /** The chats the reader pinned or put in a section, over either view. */
   pins: readonly ChatRow[];
   people: PeopleMap;
   /** The chat on screen, or null. */
@@ -90,8 +91,8 @@ export function MailList({
   onChat: (row: ChatRow) => void;
   /** A pointer rests on this row, or a finger is on it: it is probably next. */
   onExpect?: (row: ChatRow) => void;
-  /** Pinned or unpinned; answers why not, where the server would not. */
-  onPin: (row: ChatRow, on: boolean) => Promise<string | null>;
+  /** Pinned, put in a section, or taken out of either; answers why not, where the server would not. */
+  onPin: (row: ChatRow, on: boolean, section?: string) => Promise<string | null>;
   onMore: () => void;
   onRetry: () => void;
   onHold: (held: boolean) => void;
@@ -109,15 +110,23 @@ export function MailList({
   const known = peopleKnown();
   const drawn = useRows();
   const [said, setSaid] = useState<string | null>(null);
-  const setPin = (each: ChatRow, on: boolean, byKey: boolean) => {
+  const { pinned, sections } = useMemo(() => sectionsOf(pins), [pins]);
+  // The same list until a section comes or goes, so a chat that moves draws no other row again.
+  const held = sections.map(({ name }) => name).join("\n");
+  const names = useMemo(() => (held === "" ? [] : held.split("\n")), [held]);
+  const [naming, setNaming] = useState<{ row: ChatRow; byKey: boolean } | null>(null);
+  const place = (each: ChatRow, on: boolean, byKey: boolean, section?: string) => {
     setSaid(null);
-    void onPin(each, on).then(setSaid);
+    void onPin(each, on, section).then(setSaid);
     if (byKey) focusChat(each.chat);
   };
-  const pin = useSteady((each: ChatRow, byKey: boolean) => setPin(each, true, byKey));
-  const unpin = useSteady((each: ChatRow, byKey: boolean) => setPin(each, false, byKey));
+  const pin = useSteady((each: ChatRow, byKey: boolean) => place(each, !pinned.some((row) => row.chat === each.chat), byKey));
+  const move = useSteady((each: ChatRow, to: string | null, byKey: boolean) => place(each, to !== null, byKey, to ?? undefined));
+  const name = useSteady((each: ChatRow, byKey: boolean) => setNaming({ row: each, byKey }));
   const row = (each: ChatRow, at: number, seat = shared.has(each.chat)) =>
-    at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} />;
+    at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} names={names} onMove={move} onNew={name} />;
+  /** One the reader put where it is, in either view. */
+  const placed = (each: ChatRow) => <ChatLine key={each.chat} placed row={each} people={people} known={known} seat now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} names={names} onMove={move} onNew={name} />;
   const yours = yourPeople(rows);
   const others = rows.filter((each) => !isYours(each));
   return (
@@ -184,11 +193,17 @@ export function MailList({
         testID="agent-mail-rows"
       >
         {faces ? (
-          <FacePinned pins={pins} people={people} open={open} onChat={press} onUnpin={unpin} />
-        ) : pins.length === 0 ? null : (
+          <FacePinned pins={pins} people={people} open={open} onChat={press} onPin={pin} />
+        ) : (
           <>
-            <Head words="Pinned" first quiet inset={space.x2} />
-            {pins.map((each) => <ChatLine key={each.chat} pinned row={each} people={people} known={known} seat now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={unpin} />)}
+            {pinned.length === 0 ? null : <Head words="Pinned" first quiet inset={space.x2} />}
+            {pinned.map(placed)}
+            {sections.map((each, at) => (
+              <Fragment key={each.name}>
+                <Head words={each.name} first={at === 0 && pinned.length === 0} quiet inset={space.x2} />
+                {each.rows.map(placed)}
+              </Fragment>
+            ))}
           </>
         )}
         {faces && pins.length > 0 && rows.length > 0 ? <View style={styles.stripLine} /> : null}
@@ -218,6 +233,20 @@ export function MailList({
         )}
       </ScrollView>
       {said === null ? null : <UndoLine message={said} touch={look.compact} style={styles.said} testID="agent-mail-pin-said" />}
+      {naming === null ? null : (
+        <NameSection
+          chat={rowSays(naming.row, people, false).name}
+          names={names}
+          onName={(to) => {
+            setNaming(null);
+            place(naming.row, true, naming.byKey, to);
+          }}
+          onCancel={() => {
+            setNaming(null);
+            if (naming.byKey) focusChat(naming.row.chat);
+          }}
+        />
+      )}
       {faces ? <FaceKeys onFind={onFind} onNew={onNew} /> : null}
       {look.compact ? (
         <View style={styles.keys}>
@@ -250,6 +279,8 @@ function BottomKey({ icon, label, onPress, color }: { icon: "search" | "compose"
   );
 }
 
+const NO_NAMES: readonly string[] = [];
+
 interface ChatLineProps {
   faces?: boolean;
   row: ChatRow;
@@ -262,17 +293,21 @@ interface ChatLineProps {
   on: boolean;
   onChat: (row: ChatRow) => void;
   onExpect?: (row: ChatRow) => void;
-  /** It is under Pinned, and `onPin` takes it out. */
-  pinned?: boolean;
+  /** It is under Pinned or a section, where the reader put it. */
+  placed?: boolean;
   /** Absent where a chat is only found, not kept. */
   onPin?: (row: ChatRow, byKey: boolean) => void;
+  /** The reader's sections, and into or out of one. */
+  names?: readonly string[];
+  onMove?: (row: ChatRow, to: string | null, byKey: boolean) => void;
+  onNew?: (row: ChatRow, byKey: boolean) => void;
 }
 
 /**
  * One chat: a face and a name, marked when it waits and heavier when it holds something unread. Drawn again only when
  * what it is given changes: pressing one chat draws that row and the one left, not the list.
  */
-export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onChat, onExpect, onPin, pinned = false, faces = false }: ChatLineProps) {
+export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onChat, onExpect, onPin, names = NO_NAMES, onMove, onNew, placed = false, faces = false }: ChatLineProps) {
   useBotCards();
   const onPress = () => onChat(row);
   const styles = useThemedStyles(makeStyles);
@@ -280,7 +315,9 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
   const look = useMailLook();
   useBotStates();
   const { name, shown, seat: title, trouble, waits, mark, unread, label: says } = rowSays(row, people, seat);
-  const label = pinned ? `${says}. Pinned` : says;
+  const label = placed ? `${says}. ${placeWords(row)}` : says;
+  const pinned = placed && row.filed === undefined;
+  const sections = onMove === undefined || onNew === undefined ? undefined : { names, mine: placed ? row.filed : undefined, onMove: (to: string | null, byKey: boolean) => onMove(row, to, byKey), onNew: (byKey: boolean) => onNew(row, byKey) };
   /** It waits on the reader: a reply arrow says so, in place of the clock. */
   const mine = mark === "yours";
   const fresh = row.unread || unread !== null;
@@ -288,7 +325,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
   const box = useRef<View>(null);
   useHoverTitle(box, trouble === null ? null : `${name}. ${trouble}`);
   const acting = (dots: typeof DOTS | null, draw: (holds: Holds) => ReactNode) =>
-    onPin === undefined ? draw(NOT_HELD) : <ChatActs chat={row.chat} name={name} pinned={pinned} onPin={(byKey) => onPin(row, byKey)} dots={dots}>{draw}</ChatActs>;
+    onPin === undefined ? draw(NOT_HELD) : <ChatActs chat={row.chat} name={name} pinned={pinned} onPin={(byKey) => onPin(row, byKey)} sections={sections} dots={dots}>{draw}</ChatActs>;
   const ground = (lit: boolean) => (lit ? colors.rowSelected : look.compact ? colors.noteSheet : colors.chromeSurface);
   if (faces) {
     return acting(null, () => (

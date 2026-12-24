@@ -39,6 +39,8 @@ export interface ChatRow {
   /** A group chat, and whether the reader is in it; absent for any other chat, and for a group whose members no read has said. */
   group?: { in: boolean };
   section: ChatSection;
+  /** The section the reader put it in ("Design crew"); absent for any other chat. */
+  filed?: string;
   /** The path of its newest mail's note, which its address is written with; null where there is no mail yet. */
   note?: string | null;
   /** "" for one of the reader's people there is no mail with yet. */
@@ -56,7 +58,7 @@ export interface ChatRow {
 }
 export interface ChatsPage extends Paged {
   chats: ChatRow[];
-  /** On the Inbox's first page: the chats the reader pinned, in order, from either view. */
+  /** On the Inbox's first page: the chats the reader pinned or put in a section (`filed`), in order, from either view. */
   pinned?: ChatRow[];
   /** This person has never opened Agent Mail, on any device. */
   first?: boolean;
@@ -253,8 +255,8 @@ export interface MailApi {
   later(asks: readonly string[], until: number | null): Promise<string | null>;
   /** Mark a thread unread for this reader until they open it. Answers why it was not, or null. */
   unread(thread: string): Promise<string | null>;
-  /** Pin a chat to the top for this reader, or unpin it. Answers why it did not, or null. */
-  pin(chat: string, on: boolean): Promise<string | null>;
+  /** Pin a chat to the top for this reader, or put it in a section of theirs, or take it out of either. Answers why it did not, or null. */
+  pin(chat: string, on: boolean, section?: string): Promise<string | null>;
   /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */
   askedAt?(): string | null;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */

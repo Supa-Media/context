@@ -32,11 +32,11 @@ import { MailApp } from "../../features/console/agentMail/MailApp";
 import { learnBot } from "../../features/console/agentMail/data/botState";
 import { rowSays } from "../../features/console/agentMail/data/rowSays";
 import type { ChatRow } from "../../features/console/agentMail/data/types";
-import { NOT_PINNED } from "../../features/console/agentMail/data/pins";
+import { NOT_MOVED, NOT_PINNED } from "../../features/console/agentMail/data/pins";
 import { fakeBots, learnFakeBots } from "../../features/console/agentMail/fake/bots";
 import type { FakeMail } from "../../features/console/agentMail/fake/api";
 import { chatOf, ME } from "../../features/console/agentMail/fake/people";
-import { peopleMail } from "../../features/console/agentMail/fake/pinned";
+import { FILED, peopleMail } from "../../features/console/agentMail/fake/pinned";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
@@ -212,4 +212,64 @@ test("a face is marked for the reader's turn, or for a wait that ran late or mai
   expect(says({ waiting_on_you: true })).toBe("yours");
   expect(says({ overdue: true, waiting_on: "bram" })).toBe("late");
   expect(says({ waiting_on_you: true, refused: true })).toBe("late");
+});
+
+/** The headings over the list, in order. */
+const heads = () => [...find("agent-mail-rows")!.querySelectorAll('[role="heading"]')].map((each) => each.textContent);
+const mouse = () => Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }) });
+const intoMenu = async (who: string) => {
+  await press(`agent-mail-more-${chatOf(who, ME)}`);
+  await press("agent-mail-section");
+};
+
+test("the reader's sections are under Pinned and over their people, each chat listed once, in both views", async () => {
+  await show(1, 1400, peopleMail(1, FILED));
+  expect(heads()).toEqual(["Pinned", "Design crew", "Engineering", "Your people", "Others"]);
+  expect(words()).toMatch(/Design crew.*New mast budget.*Isla.*Engineering.*Bram.*Your people/);
+  expect(all(row("isla"))).toHaveLength(1);
+  expect(find(row("isla"))!.getAttribute("aria-label")).toMatch(/\. In Design crew$/);
+  await press("agent-mail-view-team");
+  expect(heads().slice(0, 3)).toEqual(["Pinned", "Design crew", "Engineering"]);
+});
+
+test("Move to section: into one there is, into a new one, and out, with the emptied section gone", async () => {
+  mouse();
+  const mail = await show(1, 1400, peopleMail(1, FILED));
+  await intoMenu("bram");
+  expect(find("menu-item-in:Engineering")!.getAttribute("aria-checked")).toBe("true");
+  await press("menu-item-in:Design crew");
+  expect(mail.asked).toContain(`pin:${chatOf("bram", ME)}:Design crew`);
+  expect(heads()).toEqual(["Pinned", "Design crew", "Your people", "Others"]);
+  expect(document.activeElement).toBe(find(row("bram")));
+  await intoMenu("odette");
+  await press("agent-mail-section-new");
+  const box = find("agent-mail-section-name") as HTMLInputElement;
+  expect(find("agent-mail-section-make")!.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, " Money ");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await press("agent-mail-section-make");
+  expect(find("agent-mail-section-name")).toBeNull();
+  expect(heads()).toEqual(["Pinned", "Design crew", "Money", "Your people", "Others"]);
+  await intoMenu("odette");
+  await press("agent-mail-section-none");
+  expect(heads()).toEqual(["Pinned", "Design crew", "Your people", "Others"]);
+  expect(mail.asked).toContain(`unpin:${chatOf("odette", ME)}`);
+});
+
+test("P on a chat in a section pins it, and a move the server would not keep is put back and said", async () => {
+  mouse();
+  const mail = peopleMail(0, FILED);
+  await show(0, 1400, mail);
+  await key(find(row("isla"))!, "p");
+  expect(heads().slice(0, 2)).toEqual(["Pinned", "Design crew"]);
+  expect(find(row("isla"))!.getAttribute("aria-label")).toMatch(/\. Pinned$/);
+  mail.api.pin = async () => {
+    throw new Error("no");
+  };
+  await intoMenu("isla");
+  await press("menu-item-in:Engineering");
+  expect(find(row("isla"))!.getAttribute("aria-label")).toMatch(/\. Pinned$/);
+  expect(find("agent-mail-pin-said")!.textContent).toBe(NOT_MOVED);
 });
