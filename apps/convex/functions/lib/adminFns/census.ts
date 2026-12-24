@@ -31,7 +31,7 @@ import { managedBucketName } from "../managedStorage";
 import { activeEntitlements, type PlanStatus } from "../premium";
 import { clampReportDays, dayKey, dayRange } from "../usage";
 import { countedTotalValidator } from "./usage";
-import { admittedWaitlist, letInAtFor, waitlistSummary } from "./censusWaitlist";
+import { admittedWaitlist, letInAtFor, waitlistSummary, withoutAccounts } from "./censusWaitlist";
 import {
   accountsInShared,
   growthFunnelOf,
@@ -42,6 +42,7 @@ import {
   type GrowthFacts,
 } from "./censusGrowth";
 import { archivedUserIds } from "./people";
+import { staffUserIds } from "../staffAccounts";
 import { testUserIds, workspacesMadeBy } from "../testAccounts";
 import { normalizeEmail } from "@context/shared";
 
@@ -126,7 +127,7 @@ function without<T>(page: Page<T>, drop: (row: T) => boolean): Page<T> {
  * per-query — the standing rule in this file's header, which this function is
  * the largest single temptation to break.
  */
-export async function censusReportHandler(ctx: QueryCtx, args: { days?: number }) {
+export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; leaveOutStaff?: boolean }) {
   const days = clampReportDays(args.days);
   const window = dayRange(dayKey(Date.now()), days);
   const prior = priorWindow(window);
@@ -136,20 +137,22 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number }
   // should drop the oldest rows, not the ones being asked about.
   // Archived accounts (People tab), test users (`lib/testAccounts.ts`) and
   // the workspaces they made are left out of every figure here, so test
-  // accounts stop cluttering the console.
-  const hidden = new Set([...(await archivedUserIds(ctx)), ...(await testUserIds(ctx))]);
-  const accountsPage = without(
-    pageOf(await ctx.db.query("users").order("desc").take(take)),
-    (row) => hidden.has(row._id),
-  );
-  const contextsPage = without(
-    pageOf(await ctx.db.query("workspaces").order("desc").take(take)),
-    (row) => hidden.has(row.createdBy),
-  );
-  const hiddenContexts = await workspacesMadeBy(ctx, hidden);
+  // accounts stop cluttering the console. With `leaveOutStaff` (the Growth
+  // page), so are staff and synthetic accounts. The client and source lists,
+  // which Growth does not show, still count everyone.
+  const setAside = new Set([...(await archivedUserIds(ctx)), ...(await testUserIds(ctx))]);
+  const staff = args.leaveOutStaff === true ? await staffUserIds(ctx) : new Set<Id<"users">>();
+  const hidden = new Set([...setAside, ...staff]);
+  const everyAccount = pageOf(await ctx.db.query("users").order("desc").take(take));
+  const accountsPage = without(everyAccount, (row) => hidden.has(row._id));
+  const everyContext = pageOf(await ctx.db.query("workspaces").order("desc").take(take));
+  const contextsPage = without(everyContext, (row) => hidden.has(row.createdBy));
+  const setAsideContexts = await workspacesMadeBy(ctx, setAside);
+  const hiddenContexts = new Set([...setAsideContexts, ...(await workspacesMadeBy(ctx, staff))]);
   const membersPage = without(
     pageOf(await ctx.db.query("workspaceMembers").take(take)),
-    (row) => hidden.has(row.userId) || hiddenContexts.has(row.workspaceId),
+    // A customer in a workspace our team made is still a member of one.
+    (row) => hidden.has(row.userId) || setAsideContexts.has(row.workspaceId),
   );
   const bindingsPage = without(
     pageOf(await ctx.db.query("storageBindings").take(take)),
@@ -166,7 +169,10 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number }
   const pluginsPage = pageOf(
     await ctx.db.query("obsidianPluginGrants").take(take),
   );
-  const admitted = await admittedWaitlist(ctx);
+  const admitted = withoutAccounts(
+    await admittedWaitlist(ctx),
+    everyAccount.rows.filter((row) => staff.has(row._id)),
+  );
   const texting = await textingUsers(ctx);
 
   const truncated = [
@@ -369,7 +375,14 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number }
   const facts: AccountFacts[] = [];
   const growthFacts: GrowthFacts[] = [];
   const waitlistGrowth: GrowthFacts[] = [];
-  const sharedAccounts = accountsInShared(membersPage.rows, sharedIds);
+  const sharedAccounts = accountsInShared(
+    membersPage.rows,
+    new Set(
+      everyContext.rows
+        .filter((row) => row.kind === "shared" && !setAside.has(row.createdBy))
+        .map((row) => keyOf(row._id)),
+    ),
+  );
   const waitlistFacts: AccountFacts[] = [];
   const accountEmails = new Set<string>();
   const roster: {
@@ -447,6 +460,7 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number }
     days,
     window,
     truncated,
+    staffLeftOut: args.leaveOutStaff === true,
     accounts: {
       total: totalOf(accountsPage),
       added: addedPerDay(accountCreated, window),

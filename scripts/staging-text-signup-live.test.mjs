@@ -91,3 +91,14 @@ test("one failed first text fails the run, and the others still report", async (
   assert.doesNotMatch(lines.join("\n"), /private words/);
   await runSources(env, { log: () => {} }, async () => {});
 });
+
+// Sabotage (2026-12-24, reverted): `nameReadBy` without its link check fails this test, as it did live (#1582).
+test("a name counts as read when the account is made in the first turn, or a username is on offer", async () => {
+  const { nameReadBy } = await import("./staging-text-signup-live.mjs");
+  const phone = "+12125550101";
+  const link = JSON.stringify({ phone, userId: "u1" });
+  assert.equal(nameReadBy(link, "", phone), true);
+  assert.equal(nameReadBy("", JSON.stringify({ phone, step: "handle", name: "Sam" }), phone), true);
+  assert.equal(nameReadBy("", JSON.stringify({ phone, step: "name" }), phone), false);
+  assert.equal(nameReadBy("", JSON.stringify({ phone: "+12125550102", step: "handle", name: "Sam" }), phone), false);
+});

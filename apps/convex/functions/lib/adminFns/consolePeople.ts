@@ -24,6 +24,7 @@ import { attachedEmailsOf } from "../signInEmails";
 import { dayWindow, featureLabel, newBudget, usageBetween, usd } from "./aiCostsRead";
 import { accountSpendOf, workspaceSpendOf } from "./aiCostsReport";
 import { archivedUserIds, personOf } from "./people";
+import { staffUserIds } from "../staffAccounts";
 import { testUserIds } from "../testAccounts";
 
 /**
@@ -69,6 +70,8 @@ export const accountRowValidator = v.object({
   archived: v.boolean(),
   /** Marked as a test user (`lib/testAccounts.ts`): the People list leaves it out unless asked. */
   test: v.boolean(),
+  /** Staff, test or synthetic (`lib/staffAccounts.ts`): Growth leaves these out of its lists. */
+  staff: v.boolean(),
   from: fromValidator,
   /** The inviter's handle, when `from` is `friend`. */
   invitedBy: v.union(v.string(), v.null()),
@@ -203,6 +206,7 @@ export async function accountsPageHandler(
   // One read of the archive list per page, shared by every row on it.
   const hidden = await archivedUserIds(ctx);
   const test = await testUserIds(ctx);
+  const staff = await staffUserIds(ctx);
   const result = await ctx.db.query("users").order("desc").paginate(capped(paginationOpts, PAGE_MAX.accounts));
   const page: AccountRow[] = [];
   for (const user of result.page) {
@@ -218,6 +222,7 @@ export async function accountsPageHandler(
       joinedAt: person.joinedAt,
       archived: person.archived,
       test: test.has(user._id),
+      staff: staff.has(user._id),
       from: came.from,
       invitedBy: came.invitedBy,
       workspaces: person.workspaces.map((workspace) => ({

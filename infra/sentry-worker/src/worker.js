@@ -19,9 +19,11 @@ const LEVELS = new Set(["debug", "info", "warning", "error", "fatal"]);
 export default {
   async fetch(request, env, ctx) {
     try {
-      return await route(request, env);
+      const response = await route(request, env);
+      logOutcome(request, response);
+      return response;
     } catch (error) {
-      console.error("sentry_inbox_failed", error instanceof Error ? error.name : "unknown");
+      console.error("sentry_inbox_failed", error instanceof InboxFailure ? error.message : error instanceof Error ? error.name : "unknown");
       // Report a fixed description only: exception messages, stacks and request
       // details may contain private Context data. Leave the existing response
       // and Sentry webhook in place during the migration's dual run.
@@ -30,6 +32,22 @@ export default {
     }
   },
 };
+
+/** A delivery Context would not take. Its message is one of our own fixed words, so it may be logged. */
+class InboxFailure extends Error {}
+
+/** One line for each delivery to a webhook: which door and how it was answered, never what it carried. */
+function logOutcome(request, response) {
+  const door = new URL(request.url).pathname;
+  if (request.method !== "POST" || (door !== "/sentry" && door !== "/posthog")) return;
+  const outcome = OUTCOMES.get(response) ?? "refused";
+  console.log(JSON.stringify({ event: "incident_inbox", door: door.slice(1), status: response.status, outcome }));
+}
+const OUTCOMES = new WeakMap();
+function answered(outcome, response) {
+  OUTCOMES.set(response, outcome);
+  return response;
+}
 
 async function captureFailure(env, source) {
   if (env.POSTHOG_ERRORS_ENABLED === "false" || !/^phc_[A-Za-z0-9]+$/.test(env.POSTHOG_PROJECT_TOKEN || "")) return;
@@ -138,7 +156,7 @@ async function route(request, env) {
     return json({ error: "bad_request" }, 400);
   }
   const incident = source.read(payload, request, env);
-  if (!incident) return json({ accepted: true, ignored: true }, 202);
+  if (!incident) return answered("ignored", json({ accepted: true, ignored: true }, 202));
 
   const path = incidentPath(env.SENTRY_INCIDENT_PREFIX, incident.shortId);
   const content = source.render(incident);
@@ -165,15 +183,17 @@ async function route(request, env) {
       },
     }),
   });
-  if (!response.ok) return json({ error: "unavailable" }, 503);
+  // Thrown, not returned: a 503 answered in silence loses the note and tells nobody (SUPA-256).
+  if (!response.ok) throw new InboxFailure(`context_http_${response.status}`);
   let result;
   try {
     result = await response.json();
   } catch {
-    return json({ error: "unavailable" }, 503);
+    throw new InboxFailure("context_answer_unreadable");
   }
-  if (result?.error || result?.result?.isError) return json({ error: "unavailable" }, 503);
-  return json({ accepted: true }, 202);
+  if (result?.error) throw new InboxFailure("context_rpc_error");
+  if (result?.result?.isError) throw new InboxFailure("context_write_refused");
+  return answered("filed", json({ accepted: true }, 202));
 }
 
 async function readBodyUpTo(request, maximum) {

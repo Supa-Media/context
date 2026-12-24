@@ -146,6 +146,24 @@ describe("console Growth page", () => {
     expect(html.match(/<div class="empty">Loading…<\/div>/g)).toHaveLength(3);
   });
 
+  it("leaves staff out of the lists and says so, only when the census left them out", () => {
+    const people = [ana, { ...maya, staff: true }];
+    const on = render({ census: { ...census, staffLeftOut: true }, usage, people });
+    expect(on).toContain("Staff and test accounts are left out.");
+    expect(on).not.toContain('data-id="u3"');
+    // Maya is still named as the one who invited Ana.
+    expect(on).toContain("invited by Maya");
+    const off = render({ census: { ...census, staffLeftOut: false }, usage, people });
+    expect(off).not.toContain("are left out");
+    expect(off).toContain('data-id="u3"');
+  });
+
+  it("holds the lists until the census says whether staff are left out", () => {
+    const html = render({ census: undefined, usage, people: [{ ...maya, staff: true }] });
+    expect(html).not.toContain('data-id="u3"');
+    expect(html.match(/<div class="empty">Loading…<\/div>/g)).toHaveLength(3);
+  });
+
   it("is not windowed and owns the aud filter", () => {
     expect(growthPage.windowed).toBe(false);
     expect(growthPage.filters).toEqual({ aud: "all" });
