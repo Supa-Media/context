@@ -91,7 +91,11 @@ fn a_real_old_app_is_waited_for_and_then_brought_over() {
     let running = start(&electron, home.path());
     let (dir, encrypted) = (running.dir.clone(), running.encrypted);
     let old = OldApp::find_in(home.path()).expect("the old app left a folder");
-    assert_eq!(old.dir(), dir);
+    // A Mac's temporary folder is behind a link, and Electron answers the real path.
+    assert_eq!(
+        old.dir().canonicalize().unwrap(),
+        dir.canonicalize().unwrap()
+    );
     let sink = Sink::default();
     let go = || {
         import(
