@@ -357,6 +357,8 @@ pre{padding:12px 14px;background:#F4F0EA;overflow:auto}
 p,li{margin:.4em 0}
 footer{margin-top:32px;border-top:1px solid #E4DED4}
 footer a{display:inline-block;padding:12px 0;font-size:.85rem}
+/* Phone layout: a 44px tap area per link, and list rows far enough apart that two never overlap. */
+@media (max-width:879px){main a{position:relative;padding:12px 0}li:has(a){margin:20px 0}}
 </style>
 </head>
 <body>

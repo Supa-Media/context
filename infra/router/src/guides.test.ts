@@ -95,6 +95,11 @@ describe("guide pages", () => {
     }
   });
 
+  it("links get a phone-sized tap area under 880 wide only", () => {
+    const rule = "@media (max-width:879px){main a{position:relative;padding:12px 0}li:has(a){margin:20px 0}}";
+    for (const p of GUIDE_PAGES) expect(renderGuidePageHtml(p)).toContain(rule);
+  });
+
   it("the markdown link sits below the article", () => {
     for (const p of GUIDE_PAGES) {
       const html = renderGuidePageHtml(p);
