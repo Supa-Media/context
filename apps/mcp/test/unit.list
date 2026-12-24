@@ -288,6 +288,7 @@ test/objectFacts.test.mjs
 test/objectForwarding.test.mjs
 test/objectManifest.test.mjs
 test/objectTree.test.mjs
+test/levelRows.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
