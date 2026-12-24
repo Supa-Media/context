@@ -729,6 +729,7 @@ export const TO_HOST_TYPES: ReadonlySet<ToHost["type"]> = new Set([
   "open-tag",
   "link-request",
   "link-hold",
+  "missing-note",
   "form-submit",
   "form-responses",
   "form-vote",
