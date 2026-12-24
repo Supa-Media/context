@@ -149,3 +149,10 @@ test('production pushes SIGN_IN_DEVICES, observe unless the GitHub variable says
   assert.ok(sync);
   assert.match(sync, /\bSIGN_IN_DEVICES\b/);
 });
+
+test('production turns the one sign-in on without Google unless the GitHub variable says otherwise (Dev, 2026-12-24)', () => {
+  const production = readFileSync(new URL('../.github/workflows/deploy-convex.yml', import.meta.url), 'utf8');
+  assert.match(production, /^\s+CONTEXT_ONE_SIGNIN: \$\{\{ vars\.CONTEXT_ONE_SIGNIN \|\| secrets\.CONTEXT_ONE_SIGNIN \|\| 'no-google' \}\}$/m);
+  const sync = production.split('node scripts/convex-env-sync.mjs')[1]?.split('\n\n')[0];
+  assert.match(sync, /\bCONTEXT_ONE_SIGNIN\b/);
+});

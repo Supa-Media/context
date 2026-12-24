@@ -439,6 +439,9 @@ async function boundAs(store, rawBot, boundOf) {
   const bot = mailJoinName(asked);
   if (bot === "") return null;
   try {
+    // Read only the caller's own visible card while its binding is fetched. Defer failures until needed.
+    const ownPending = store.orientParallelBinding === true && !/^bots\//i.test(asked)
+      ? ownCardMail(store, asked).then(value => ({ value }), error => ({ error })) : null;
     const bound = await boundOf(store);
     const reader = (mail,props) => props?.direct_mail_since && props.runs_on==="cloudflare" &&
       store.actor?.clientId!=="context_bot_runner_"+mail ? {exclusive:true}:mail;
@@ -455,7 +458,9 @@ async function boundAs(store, rawBot, boundOf) {
     // `poke` before its card signed `poke-seyi` is not Sayo's Poke, whose mail `poke` now is (Poke, 2026-11-29:
     // Seyi's Poke kept listing Growth threads). Only the speaker's own card paths are read, never the whole tree, so a
     // check-in stays cheap.
-    const own = await ownCardMail(store, asked);
+    const ownResult = ownPending === null ? { value: await ownCardMail(store, asked) } : await ownPending;
+    if ("error" in ownResult) throw ownResult.error;
+    const own = ownResult.value;
     if (own !== null) {
       if (isBound(own.mail)) return reader(own.mail,own.props);
       return { stale: { bound: matching.map((each) => mailJoinName(each.bot)), card: own.card, mail: own.mail } };

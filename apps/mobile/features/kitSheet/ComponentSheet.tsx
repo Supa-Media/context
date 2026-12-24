@@ -397,7 +397,7 @@ function CardSection() {
       </State>
       <State label="empty">
         <Card>
-          <EmptyState headline="No projects yet" detail="A project groups the notes for one piece of work." action={{ label: "New project", onPress: noop }} />
+          <EmptyState icon="folder" headline="No projects yet" detail="A project groups the notes for one piece of work." action={{ label: "New project", onPress: noop }} />
         </Card>
       </State>
     </Family>
@@ -544,7 +544,7 @@ function StatusSection() {
         </Banner>
       </State>
       <State label="empty page">
-        <EmptyState headline="Nothing in the trash" detail="Deleted notes stay here for 30 days." />
+        <EmptyState icon="trash" headline="Nothing in the trash" detail="Deleted notes stay here for 30 days." />
       </State>
     </Family>
   );

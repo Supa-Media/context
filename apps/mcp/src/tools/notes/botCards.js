@@ -11,6 +11,7 @@
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { factJobs, factProps } from "../../tree/facts.js";
+import { folderEntries, objectLists } from "../../tree/level.js";
 import fileKinds from "../../../../../packages/shared/src/fileKinds.cjs";
 
 const { isNotePath } = fileKinds;
@@ -42,8 +43,20 @@ export async function areasRootOf(store) {
 async function listedCardPaths(store, areas) {
   // Cards live in the bots folder and, older ones, in the areas folder's own `bots/` and `people/`: a narrow listing
   // reads those alone (`treeEntriesUnder`: a mail send, and orient under `mcp.orient-narrow-listing`), never the tree.
-  const entries = typeof store.treeEntriesUnder === "function" ? await store.treeEntriesUnder([botsHome(areas), legacyBotsFolder(areas), `${areas}/${PEOPLE_FOLDER}`]) : await store.treeEntries();
   const people = `${areas}/${PEOPLE_FOLDER}/`;
+  let entries;
+  if (store.cardLevels === true && objectLists(store)) {
+    // A caller that lists for the cards alone (`cardLevels`: a bot run, a runner call, a mail send; orient's own
+    // listing of these folders is read once for all it shows and stays as it is). Where the workspace's object
+    // lists, each folder is asked only as deep as a card can be (`tree/level.js`
+    // `folderEntries`): `bots/<owner>/<bot>/about.md` is three levels down, the older `bots/<bot>/about.md` two, a
+    // person's card one. The bots folder whole is every note every bot ever wrote (@supa, 2026-12-24: 3,700 keys
+    // judged to find a few dozen cards, on every bot run, mail send and runner call).
+    const levels = [[botsHome(areas), 3], [legacyBotsFolder(areas), 2], [people.slice(0, -1), 1]];
+    entries = (await Promise.all(levels.map(([folder, depth]) => folderEntries(store, folder, { depth })))).flat();
+  } else {
+    entries = typeof store.treeEntriesUnder === "function" ? await store.treeEntriesUnder([botsHome(areas), legacyBotsFolder(areas), people.slice(0, -1)]) : await store.treeEntries();
+  }
   return entries
     .map(({ key }) => key)
     .filter((key) => typeof key === "string" && (isBotCardPath(key, areas) || (key.startsWith(people) && !key.slice(people.length).includes("/") && isNotePath(key))));

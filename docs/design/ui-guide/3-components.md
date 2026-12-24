@@ -46,7 +46,7 @@ Menu,"18 local menus; MenuSheet from the bottom on a phone",One Menu that opens 
 Card,"42 of 106 on the shared one",Unchanged
 Banner,"3 local",One shared banner (a look call when built)
 Sideways scroller,none,"Call 4 A, picked: scroll with an edge fade"
-Loading,"A spinner and ""Loading"" hand-drawn per screen, pinned to one side of an empty pane","One shared Loading (section 7): quiet for the first second, then a quiet spinner and what is happening; centred in a waiting pane, at the foot of a list for more; words alone under reduced motion"
+Loading,"A spinner and ""Loading"" hand-drawn per screen, pinned to one side of an empty pane","One shared Loading (section 7): quiet for the first second, then the # writing itself: alone at 52 in the middle of a waiting pane (a screen reader hears what is happening), at 20 beside the words at the foot of a list; a still # with the words under reduced motion"
 ```
 
 ## Rules for every component

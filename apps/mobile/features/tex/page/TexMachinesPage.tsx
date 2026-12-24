@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
 import { ListBox, SectionHead, SubPage, T, useWide } from "./TexPageParts";
@@ -6,6 +6,7 @@ import { Button, ButtonRow, Chevron, DotLine, GlyphSquare, Pips, RowLink } from 
 import { at12, dotOf, poolFoot, rowLine, rowRight } from "./texMachineFormat";
 import type { Machine, MachinesPage as MachinesData } from "./texMachineTypes";
 import { useTexMachines } from "./useTexPage";
+import { Loading } from "../../design/components/Loading";
 
 type Go = ViewProps["go"];
 
@@ -22,9 +23,7 @@ export function MachinesPage(props: ViewProps) {
   const read = useTexMachines(props.source, props.chat, props.page.changes);
   if (read === null) {
     return (
-      <View style={styles.wait}>
-        <ActivityIndicator size="small" />
-      </View>
+      <Loading words="Loading your computers" place="pane" />
     );
   }
   if (read.kind !== "ok") {
@@ -158,7 +157,6 @@ function CloudRow({ page, wide }: { page: MachinesData; wide: boolean }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    wait: { paddingVertical: 60, alignItems: "center" },
     section: { gap: 4 },
     row: {
       flexDirection: "row",

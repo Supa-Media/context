@@ -23,7 +23,28 @@ import { run } from "../platform/exec.ts";
 import { createMachineRunner, type MachineRunner } from "./machineRunner.ts";
 import type { MachineRunStatus } from "@context/desktop-bridge";
 
+/**
+ * The login shell's PATH, or null: off macOS, or when the shell did not answer.
+ *
+ * Its own function so a launch can start it first and read the answer where it
+ * is needed, instead of every later step waiting behind a shell that sources
+ * somebody's whole profile. A constant script, no interpolation. Never rejects.
+ */
+export function readLoginPath(): Promise<string | null> {
+  if (process.platform !== "darwin") return Promise.resolve(null);
+  let shell = "/bin/zsh";
+  try {
+    const own = userInfo().shell;
+    if (own && own.startsWith("/")) shell = own;
+  } catch {
+    // No passwd entry: the macOS default shell.
+  }
+  return run(shell, ["-lc", 'printf "%s" "$PATH"'], { timeoutMs: 5_000 }).catch(() => null);
+}
+
 export async function createAppMachineRunner(deps: {
+  /** {@link readLoginPath}, already under way. */
+  loginPath: Promise<string | null>;
   consoleToken: () => Promise<string | null>;
   endpoint: () => string | null;
   onChange: (status: MachineRunStatus) => void;
@@ -45,19 +66,12 @@ export async function createAppMachineRunner(deps: {
   }
 
   // The runner finds `claude` and `codex` on PATH, and launchd gave this app none of the person's.
-  // Read the login shell's once (a constant script, no interpolation), and add the CLIs' usual homes.
+  // The login shell's, read once at launch (`readLoginPath`), with the CLIs' usual homes added.
+  // Not awaited here: this runs before the window opens. The runner waits for it before it starts (`ready`).
   let loginPath: string | null = null;
-  if (process.platform === "darwin") {
-    let shell = "/bin/zsh";
-    try {
-      const own = userInfo().shell;
-      if (own && own.startsWith("/")) shell = own;
-    } catch {
-      // No passwd entry: the macOS default shell.
-    }
-    loginPath = await run(shell, ["-lc", 'printf "%s" "$PATH"'], { timeoutMs: 5_000 }).catch(() => null);
-  }
-  const env = { ...process.env, PATH: runnerPath(loginPath, homedir(), process.env.PATH) };
+  const ready = deps.loginPath.then((path) => {
+    loginPath = path;
+  });
 
   const power = new Set<() => void>();
   powerMonitor.on("on-ac", () => power.forEach((fn) => fn()));
@@ -71,8 +85,14 @@ export async function createAppMachineRunner(deps: {
     grantStore: encryptedFileStore(app.getPath("userData"), safeStorage, "machine.enc"),
     computerName: () => computerName,
     exec: (command, args) => run(command, args, { timeoutMs: 20_000 }),
+    ready,
     // No shell, and stderr kept off: it can carry a CLI's own output, which is not ours to log.
-    spawn: (command, args) => spawn(command, [...args], { stdio: ["ignore", "pipe", "ignore"], shell: false, env }),
+    spawn: (command, args) =>
+      spawn(command, [...args], {
+        stdio: ["ignore", "pipe", "ignore"],
+        shell: false,
+        env: { ...process.env, PATH: runnerPath(loginPath, homedir(), process.env.PATH) },
+      }),
     fetch: (...args) => fetch(...args),
     power: {
       onBattery: () => powerMonitor.isOnBatteryPower(),

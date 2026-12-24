@@ -234,8 +234,6 @@ const makeStyles = (colors: Colors) =>
     icon: { alignItems: "center" },
     line: { flexDirection: "row", alignItems: "baseline", gap: 6 },
     hover: { backgroundColor: colors.rowSelected },
-    beside: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
-    seat: { flex: 1, flexShrink: 100 },
     words: { flex: 1, minWidth: 0 },
     ink: { color: colors.text },
     muted: { color: colors.muted },

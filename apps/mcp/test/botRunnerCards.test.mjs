@@ -66,3 +66,31 @@ for (const ask of ["listing", "props"]) {
     assert.equal(trace.facts, true);
   });
 }
+
+// @supa, 2026-12-24: the bots folder was listed whole, every note every bot wrote, to find the cards.
+// Sabotage: drop `cardLevels` in `cards.js` → the asked depths are missing; ask the bots folder two levels deep →
+// an owner's bot (`bots/<owner>/<bot>/About.md`, any case) is no longer found.
+test("where the workspace's object lists, the runner asks each folder only as deep as a card can be", async () => {
+  const capital = "bots/nora/loud/About.md";
+  const keys = [path, capital, "bots/nora/new-folder/mail/2026/thread.md", "bots/nora/new-folder/routines/daily/about.md", "areas/people/nora.md", "areas/product/mail/thread.md"];
+  const asked = [];
+  const store = {
+    ...storeFor(),
+    treeChildren: async () => null,
+    // An object that narrows as asked (`workspaceStore/manifest.js` `withinDepth`).
+    treeManifest: async ({ folder, depth }) => {
+      asked.push([folder, depth]);
+      const kept = keys.filter((key) => key.startsWith(`${folder}/`)).filter((key) => {
+        const parts = key.slice(folder.length + 1).split("/");
+        return parts.length <= depth || (parts.length === depth + 1 && parts.at(-1) === "about.md");
+      });
+      return { served: true, entries: kept.map((each) => ({ path: each })), cursor: null };
+    },
+    treeFacts: async ({ ask, paths }) => ask === "jobs"
+      ? { served: true, jobs: { areas: "areas" }, roots: [] }
+      : { served: true, props: paths.filter((p) => p === path || p === capital).map((p) => ({ path: p, props: JSON.stringify({ properties: { bot: p === path ? "Ledger" : "Loud", mail_name: p === path ? "ledger" : "loud", belongs_to: "@nora" } }) })) },
+  };
+  assert.equal((await runnerCard(store, "ledger")).path, path);
+  assert.deepEqual(asked.sort(), [["areas/bots", 2], ["areas/people", 1], ["bots", 3]]);
+  assert.equal((await runnerCard(store, "loud")).path, capital);
+});

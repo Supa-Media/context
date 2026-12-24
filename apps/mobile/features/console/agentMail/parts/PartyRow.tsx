@@ -40,8 +40,10 @@ export function PartyWords({ party, name, end = null }: { party: MailParty; name
   return (
     <>
       <MailFace party={party} size={look.face} />
-      <Text numberOfLines={1} style={[styles.name, { fontSize: look.row }]}>{name ?? shownName(party)}</Text>
-      <Text numberOfLines={1} style={[styles.seat, { fontSize: look.sub }]}>{seatLine(party)}</Text>
+      <View style={styles.words}>
+        <Text numberOfLines={1} style={[styles.name, { fontSize: look.row, lineHeight: 20 }]}>{name ?? shownName(party)}</Text>
+        {seatLine(party) === "" ? null : <Text numberOfLines={1} style={[styles.seat, { fontSize: look.seat, lineHeight: 20 }]}>{seatLine(party)}</Text>}
+      </View>
       {end}
     </>
   );
@@ -56,5 +58,6 @@ const makeStyles = (colors: Colors) =>
     box: { width: 18, height: 18, borderRadius: radii.xs, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center", marginRight: space.x1 },
     full: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
     name: { color: colors.text, flexShrink: 1 },
-    seat: { color: colors.muted, flexGrow: 1, flexShrink: 2, flexBasis: 0, minWidth: 0 },
+    words: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x2 },
+    seat: { color: colors.muted, flex: 1, flexShrink: 100 },
   });

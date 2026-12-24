@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { coordinate, loadSession } from "../src/coordinator.mjs";
 import { claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
-import { SESSION_LIMIT_TOKENS, againOf, eventText, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
+import { SESSION_LIMIT_TOKENS, againOf, eventText, leftOf, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
 import { TOOLS, callTool, respond } from "../src/coordinatorTools.mjs";
 import { coordinatorOn } from "../src/coordinatorPlan.mjs";
 import { harnesses } from "../src/harnesses.js";
@@ -59,7 +59,8 @@ async function box(t, tasks, turnSource) {
 const fs = require("node:fs"), { execFileSync } = require("node:child_process"), { spawn } = require("node:child_process");
 const args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), base = ${JSON.stringify(base)};
 const emit = (row) => console.log(JSON.stringify(row));
-const context = (ask) => fetch(${JSON.stringify(url)}, { method: "POST", body: JSON.stringify({ params: { arguments: ask } }) });
+const used = (name) => emit({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
+const context = (ask) => (used("mcp__context__write"), fetch(${JSON.stringify(url)}, { method: "POST", body: JSON.stringify({ params: { arguments: ask } }) }));
 const usage = { input_tokens: 10, output_tokens: 1 };
 (async () => {
   if (!args.includes("--tools")) {
@@ -73,6 +74,7 @@ const usage = { input_tokens: 10, output_tokens: 1 };
   const lines = require("node:readline").createInterface({ input: server.stdout })[Symbol.asyncIterator]();
   let n = 0;
   const tool = async (name, args) => {
+    used("mcp__threads__" + name);
     server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "tools/call", params: { name, arguments: args } }) + "\\n");
     const { result } = JSON.parse((await lines.next()).value);
     fs.appendFileSync(base + "/tools", name + ": " + result.content[0].text + "\\n");
@@ -193,7 +195,7 @@ function loop(t, { snapshots, claude }) {
   writeFileSync(join(base, "snapshots"), JSON.stringify(full));
   writeFileSync(join(dir, "work"), `#!/usr/bin/env node
 const fs = require("node:fs");
-if (process.argv[2] !== "snapshot") process.exit(0);
+if (process.argv[2] !== "snapshot") { fs.appendFileSync(${JSON.stringify(join(base, "asked"))}, process.argv[2] + "\\n"); process.exit(0); }
 const all = JSON.parse(fs.readFileSync(${JSON.stringify(join(base, "snapshots"))}, "utf8"));
 console.log(JSON.stringify(all[0]));
 if (all.length > 1) fs.writeFileSync(${JSON.stringify(join(base, "snapshots"))}, JSON.stringify(all.slice(1)));
@@ -211,8 +213,8 @@ ${claude}
   const out = [];
   const env = { PATH: process.env.PATH, HOME: home, COORDINATOR_HOME: join(home, ".coordinator"), MODEL: "claude-opus-5-6", HELPER_MODELS: '{"small":"claude-haiku-5-5"}' };
   const now = (s) => writeFileSync(join(base, "snapshots"), JSON.stringify([{ ...full[0], ...s }]));
-  return { dir, home: env.COORDINATOR_HOME, out, env, now, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
-    run: (extra = {}) => coordinate({ dir, env: { ...env, ...extra }, times: FAST, claude: bin, emit: (text) => out.push(text) }) };
+  return { dir, home: env.COORDINATOR_HOME, asked: () => (existsSync(join(base, "asked")) ? readFileSync(join(base, "asked"), "utf8").trim().split("\n") : []), out, env, now, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
+    run: (extra = {}, more = {}) => coordinate({ ...more, dir, env: { ...env, ...extra }, times: FAST, claude: bin, emit: (text) => out.push(text) }) };
 }
 const working = { id: "t-1", name: "Build", state: "working", ended: false, keys: ["x:1"] };
 
@@ -422,6 +424,47 @@ test("it wakes itself again only for an unanswered person or work that moves", (
   assert.equal(ask({ work: [{}], free: 0 }), null);
   assert.equal(ask({ work: [{}], late: true }), null);
   assert.equal(ask({ threads: [{ ended: true }] }, { before: { moved: "b" }, idle: 1 }), null, "a turn that moved nothing twice rests");
+  assert.equal(ask({ work: [{ key: "a:1" }] }, { left: new Set(["a:1"]) }), null, "a row it already left");
+  assert.equal(ask({ work: [{ key: "a:1" }, { key: "b:1" }] }, { left: new Set(["a:1"]) }), "work", "a new row beside it");
+});
+
+// 2026-12-24: one mail a bot had marked as on it cost two more model turns after every turn that did something.
+test("a row the coordinator looked at twice and left doesn't wake it again until it changes", () => {
+  const state = (moved, work, over = {}) => ({ people: [], threads: [], work: work.map((key) => ({ key })), free: 1, late: false, moved, ...over });
+  const next = (left, before, snapshot, idle) => leftOf({ left, before: { ...snapshot, moved: before }, snapshot, idle });
+  assert.deepEqual([...next(new Set(), "a", state("b", ["r:1"]), 0)], [], "its turn did something");
+  assert.deepEqual([...next(new Set(), "b", state("b", ["r:1"]), 0)], [], "one more try");
+  const left = next(new Set(), "b", state("b", ["r:1"], { threads: [{ id: "t-1", ended: true }] }), 1);
+  assert.deepEqual([...left], ["t-1", "r:1"]);
+  assert.deepEqual([...next(left, "b", state("c", ["r:1"], { free: 0 }), 0)], ["r:1"], "a settled thread is forgotten, a full box forgets nothing");
+  assert.deepEqual([...next(left, "b", state("c", ["r:2"]), 0)], [], "a newer version is new work");
+  assert.deepEqual([...next(new Set(), "b", state("b", ["r:1"], { free: 0 }), 1)], [], "a row it had no slot for was not left");
+  assert.deepEqual([...leftOf({ left: new Set(), before: state("b", ["r:1"]), snapshot: state("b", ["r:1", "n:1"]), idle: 1 })], ["r:1"], "a row that came during the turn was not looked at");
+});
+
+test("work left alone is looked at twice, then no longer wakes it", linux, async (t) => {
+  const b = await box(t, [mail("a", "bot-x"), mail("b", "bot-y")], `
+    const first = !fs.existsSync(base + "/first");
+    fs.writeFileSync(base + "/first", "");
+    if (first) await tool("start_thread", { name: "Look", brief: "Look at it.", size: "small", keys: ["a:1"] });
+    if (input.includes("Ended: settle it now")) { await context({ answer: "a" }); await tool("finish_thread", { thread: "t-1", evidence: "the reply is there" }); }`);
+  b.shell(runCommand());
+  await until(() => b.wakes().length === 3, "the two looks after the first turn");
+  await sleep(600);
+  assert.equal(b.wakes().length, 3);
+  writeFileSync(join(b.base, "thread-done"), "");
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+  assert.equal(b.wakes().length, 4, "settling the thread is one turn, with the other row still left");
+});
+
+test("finishing a thread says which of its rows are still open, once", async (t) => {
+  const dir = scratch(t, "coordinator-finish-");
+  const finish = async (work) => callTool("finish_thread", { thread: "t-1", evidence: "replied in the thread" }, { dir, work: async ([action]) => {
+    if (action === "snapshot") return { ok: true, out: JSON.stringify({ people: [], work, threads: [{ id: "t-1", ended: true, state: "done", keys: ["a:1", "b:1"] }] }), error: "" };
+    return { ok: action === "retry", out: "", error: "Stale claim" };
+  } });
+  assert.deepEqual(await finish([{ key: "z:1" }]), { ok: true, text: "Settled t-1." });
+  assert.match((await finish([{ key: "a:2" }, { key: "z:1" }])).text, /^Settled t-1\. Still open[^:]*: a:2\. .*settle_work it now/);
 });
 
 test("a turn's tokens are counted whether or not it was cut off", () => {
@@ -465,4 +508,29 @@ test("a run that never reached its tools ends as a failure and forgets its sessi
   assert.equal((await loop(t, { snapshots: [{ work }], claude: 'say("Left it for later.");' }).run()).failed, false);
   const call = (status) => JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", status, error: status === "failed" ? { message: "no" } : null } });
   assert.deepEqual(["completed", "failed"].map((status) => codexOutcome({ stdout: call(status) }, null, null).calls), [1, 0]);
+});
+
+test("the work list is read again only after a turn that may have changed it", async (t) => {
+  const used = (name) => `emit({ type: "assistant", message: { content: [{ type: "tool_use", name: "${name}" }] } });`;
+  const read = loop(t, { snapshots: [{}], claude: `${used("mcp__context__fetch")} ${used("mcp__threads__start_thread")} say("read a note");` });
+  await read.run();
+  assert.deepEqual(read.asked(), []);
+  const wrote = loop(t, { snapshots: [{}], claude: `${used("mcp__context__write")} say("answered");` });
+  await wrote.run();
+  assert.deepEqual(wrote.asked(), ["refresh"]);
+  assert.equal(codexOutcome({ stdout: JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", server: "context", tool: "write", status: "completed" } }) }, null, null).changed, true);
+  assert.equal(codexOutcome({ stdout: JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", server: "context", tool: "fetch", status: "completed" } }) }, null, null).changed, false);
+});
+
+test("a turn connects to Context through the loop's own address, or straight when there is none", async (t) => {
+  const urlOf = async (relay) => {
+    const l = loop(t, { snapshots: [{}], claude: 'fs.writeFileSync(dir + "/seen", fs.readFileSync(args[args.indexOf("--mcp-config") + 1])); say("ok");' });
+    await l.run({}, { relay });
+    return JSON.parse(readFileSync(join(l.dir, "seen"), "utf8")).mcpServers.context;
+  };
+  let closed = 0;
+  const headers = { Authorization: "Bearer ${CONTEXT_TOKEN}" };
+  assert.deepEqual(await urlOf(async (target) => ({ url: target + "/near", close: () => { closed += 1; } })), { type: "http", url: "http://127.0.0.1:1/mcp/near", headers });
+  assert.equal(closed, 1);
+  assert.deepEqual(await urlOf(async () => { throw new Error("no port"); }), { type: "http", url: "http://127.0.0.1:1/mcp", headers });
 });

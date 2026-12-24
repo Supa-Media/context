@@ -11,7 +11,7 @@ import { Key } from "./Bits";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 
-export function PagePane({ page, Page, onBack, back = "Back to the thread", onFull, onClose }: { page: PageLink; Page: PageBody; /** Null where nothing is under it. */ onBack: (() => void) | null; back?: string; onFull: () => void; onClose: (() => void) | null }) {
+export function PagePane({ page, Page, onBack, back = "Back to the thread", onOpen, onFull, onClose }: { page: PageLink; Page: PageBody; /** Null where nothing is under it. */ onBack: (() => void) | null; back?: string; onOpen: (page: PageLink) => void; onFull: () => void; onClose: (() => void) | null }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [head, setHead] = useState<PageHead>({});
@@ -30,7 +30,7 @@ export function PagePane({ page, Page, onBack, back = "Back to the thread", onFu
       </View>
       {hint ? <Text role="alert" style={[styles.hint, { fontSize: look.sub }]}>Select the words to comment on first.</Text> : null}
       <View style={styles.body}>
-        <Page key={page.path} page={page} onHead={setHead} />
+        <Page key={`${page.workspace ?? ""}/${page.path}`} page={page} onHead={setHead} onOpen={onOpen} />
       </View>
     </View>
   );

@@ -449,3 +449,34 @@ test("approval policy preview neither reads hidden notes nor substitutes a defau
   assert.match(bad, /release.*unavailable/);
   assert.doesNotMatch(bad, /1 bot approval|default candidate|^- spend.*approval/m);
 });
+
+// @supa, 2026-12-24: the overview listed the areas folder whole, a thousand keys, for the areas' own notes.
+// Sabotage: drop `isVisibleTextFile` from `seatEntries` → the secret area is named at team scope; ask for the
+// abouts alone → the asked shape fails.
+test("where the workspace's object lists, the seats ask it for the area notes and cards alone, and say the same", async () => {
+  const asked = [];
+  const narrowed = () => ({
+    ...store(),
+    treeEntries: async () => {
+      throw new Error("the whole tree is not read");
+    },
+    treeChildren: async () => null,
+    treeEntriesUnder: async () => {
+      throw new Error("the folder is not listed whole");
+    },
+    // An object that narrows as asked; the secret area's note is handed too, as a tree that judged nothing would.
+    treeManifest: async ({ folder, depth, only }) => {
+      asked.push({ folder, ...(depth === undefined ? {} : { depth }), ...(only === undefined ? {} : { only }) });
+      const under = ENTRIES.map(({ key }) => key).filter((key) => key.startsWith(`${folder}/`));
+      const kept = under.filter((key) => (only === "abouts" && key.endsWith("/about.md")) || key.slice(folder.length + 1).split("/").length <= depth);
+      return { served: true, entries: kept.map((path) => ({ path })), cursor: null };
+    },
+  });
+  for (const scope of ["team", "private"]) {
+    assert.equal(await areaSeatsSection(narrowed(), scope, RULES, OVERRIDES), await areaSeatsSection(store(), scope, RULES, OVERRIDES), scope);
+  }
+  assert.deepEqual(asked.slice(0, 2), [{ folder: "areas", depth: 2, only: "abouts" }, { folder: "areas", depth: 2, only: "abouts" }]);
+  assert.doesNotMatch(await areaSeatsSection(narrowed(), "team", RULES, OVERRIDES), /areas\/secret/);
+  const down = { ...narrowed(), treeManifest: async () => ({ served: false }) };
+  assert.equal(await areaSeatsSection(down, "team", RULES, OVERRIDES), "");
+});
