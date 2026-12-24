@@ -25,8 +25,8 @@ export interface PreparedLaunch {
   store: DesktopStore;
   tokens: TokenStore;
   connection: GatewayConnection;
-  /** The `claude` found at startup, or `null`. Final once this resolves. */
-  claudeBinary: string | null;
+  /** The `claude` found at startup, or `null`: still being looked for, or already found. Never rejects. */
+  claudeBinary: Promise<string | null>;
   /** The login shell's PATH for the machine runner, still being read or already read. Never rejects. */
   loginPath: Promise<string | null>;
 }
@@ -37,12 +37,12 @@ export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
 
     Each sources the person's whole profile, which on a Mac with a version
     manager or two in `.zshrc` is the slowest thing a launch does. They used to
-    run one after the other, each with the rest of the launch waiting behind
-    it. Started here they run beside each other and beside the reads below, so
-    a launch waits for the slower of the two rather than for both. Each is
-    read where it always was; neither can reject.
+    run one after the other, each with the window waiting behind it. Now they
+    are only started here, and handed on unanswered: nothing the window needs
+    is in either. Whoever does need one waits for it there (the console's
+    agent panel for `claude`, the machine runner for PATH). Neither can reject.
   */
-  const claudeProbe = findClaude();
+  const claudeBinary = findClaude();
   const loginPath = readLoginPath();
 
   const store = new DesktopStore(app.getPath("userData"));
@@ -89,24 +89,6 @@ export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
   await connection.load();
 
   /*
-    Is there a `claude` on this machine to ask?
-
-    Probed once at startup and remembered, rather than on every question: the
-    answer decides which road the console's agent panel offers and it is asked
-    the moment the panel mounts. Someone who installs the CLI while the app is
-    running restarts it, which is the same deal every other thing this app
-    detects at launch gets.
-
-    `command -v` through the login shell rather than reading `process.env.PATH`:
-    a GUI app on macOS is launched by `launchd` and inherits a PATH that has
-    never seen the customer's `.zshrc`, so `claude` installed by npm or
-    Homebrew is invisible to it. The shell is `-lc` for that reason and the
-    argument is a constant — there is no interpolation here and nothing
-    attacker-controlled reaches it.
-  */
-  const claudeBinary = await claudeProbe;
-
-  /*
     Anything a previous run left behind, before this one starts making more.
 
     A local turn writes the context's bearer grant to a 0600 file so the CLI
@@ -123,7 +105,24 @@ export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
   return { store, tokens, connection, claudeBinary, loginPath };
 }
 
-/** `claude` on the login shell's PATH, or null. See the note where it is read. Never rejects. */
+/**
+ * Is there a `claude` on this machine to ask?
+ *
+ * Probed once at startup and remembered, rather than on every question: the
+ * answer decides which road the console's agent panel offers and it is asked
+ * the moment the panel mounts. Someone who installs the CLI while the app is
+ * running restarts it, which is the same deal every other thing this app
+ * detects at launch gets.
+ *
+ * `command -v` through the login shell rather than reading `process.env.PATH`:
+ * a GUI app on macOS is launched by `launchd` and inherits a PATH that has
+ * never seen the customer's `.zshrc`, so `claude` installed by npm or
+ * Homebrew is invisible to it. The shell is `-lc` for that reason and the
+ * argument is a constant — there is no interpolation here and nothing
+ * attacker-controlled reaches it.
+ *
+ * Never rejects.
+ */
 async function findClaude(): Promise<string | null> {
   if (FAKE) return null;
   try {

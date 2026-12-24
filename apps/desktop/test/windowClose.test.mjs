@@ -1,18 +1,17 @@
 /**
  * Closing the console window puts it away rather than throwing it away, and
- * the launch does not wait for one login shell behind the other.
+ * the launch does not wait for a login shell.
  *
  * The decision is a pure function and is checked as one. The wiring is
  * Electron's and is read as text, the way `trayOnly.test.mjs` reads
  * `main/index.ts`: what must hold is that the window asks `closeAnswer`, that
  * the updater says the app is going before it quits (Electron closes windows
  * before `before-quit` on an install, so a window that hides would otherwise
- * hold the update back for ever), and that both shells are started before
- * anything is awaited.
+ * hold the update back for ever), and that the launch waits for neither shell.
  *
  * Sabotage: answering "hide" while quitting fails the first check; dropping
- * `willInstall` from `services.ts` fails the wiring check; awaiting the
- * settings before starting the shells fails the last one.
+ * `willInstall` from `services.ts` fails the wiring check; awaiting
+ * `deps.loginPath` in `machine.ts` again fails the last one.
  */
 
 import { readFileSync } from "node:fs";
@@ -37,13 +36,12 @@ export async function runWindowCloseChecks(check) {
   check("the updater is wired to say the app is going", /willInstall: \(\) => markQuitting\(\),/.test(read("services.ts")));
 
   const startup = read("startup.ts");
-  const body = startup.slice(startup.indexOf("export async function prepareLaunch"));
-  const firstAwait = body.indexOf("await ");
+  const body = startup.slice(startup.indexOf("export async function prepareLaunch"), startup.indexOf("async function findClaude"));
   check(
-    "both login shells are under way before the launch waits for anything",
-    body.indexOf("findClaude()") !== -1 &&
-      body.indexOf("readLoginPath()") !== -1 &&
-      body.indexOf("findClaude()") < firstAwait &&
-      body.indexOf("readLoginPath()") < firstAwait,
+    "the launch starts both login shells and waits for neither",
+    /const claudeBinary = findClaude\(\);/.test(body) &&
+      /const loginPath = readLoginPath\(\);/.test(body) &&
+      !/await (claudeBinary|loginPath|findClaude|readLoginPath)/.test(body) &&
+      !/await (deps|prepared)\.(loginPath|claudeBinary)/.test(read("machine.ts") + read("services.ts")),
   );
 }
