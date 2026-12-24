@@ -165,6 +165,13 @@ const FLAGS = Object.freeze({
     expires: "2026-12-31",
     defaultOn: true,
   },
+  "console.growth-page": {
+    label: "New Growth page",
+    description: "The staff console's Growth page answers whether we are growing, where people come from, whether they stay and where they stop, with one list of people to follow up with. On for everyone who can open the console; set its console row to off for the page before it.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: true,
+  },
   "design.kit-loading": {
     label: "One shared loading state",
     description: "A screen that waits draws the kit's Loading: quiet for the first second, then a spinner and what is happening, centred in a waiting pane. On for everyone; set its console row to off to show the words at once, at the side, as before.",

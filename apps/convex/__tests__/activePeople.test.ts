@@ -68,7 +68,7 @@ describe("active people", () => {
     ];
     const rows = await active(t, now, 7, writers);
     expect(rows.people).toEqual([]);
-    expect(rows.active?.people).toEqual([{ handle: "ada", lastAt: now - 1000, activeDays: 3, staff: false }]);
+    expect(rows.active?.people).toEqual([{ userId: ada.user, handle: "ada", lastAt: now - 1000, activeDays: 3, staff: false }]);
     expect(rows.active?.truncated).toBe(false);
   });
 
