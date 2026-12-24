@@ -17,10 +17,8 @@
  *
  * ## When the form is drawn rather than shown as source
  *
- * **`state.readOnly`, and nothing else.** That is the eye in the note's
- * trailing group, and it is also every note a `member` opens, since the editor
- * is already read-only for a role that cannot write. A note that is read-only only
- * until its shared document arrives counts as edited (`livePreview/typingSoon.ts`).
+ * **When the note is not drawn for typing, and nothing else** (`livePreview/typingSoon.ts`). That is the eye in the note's
+ * trailing group, and every note a `member` opens: the editor is read-only for a role that cannot write.
  *
  * The rule falls out of `livePreview.ts`'s central one — you cannot edit syntax
  * you cannot see — rather than being an exception to it. Everywhere else that
@@ -227,7 +225,6 @@ function fenceTag(
  * that can disagree with the first. One fence in, one block out, no counting.
  */
 export function formFences(state: EditorState, frontEnd = 0): FormFence[] {
-  // Its source from the start for somebody about to type here, or the form is swapped for it a second in.
   if (drawnForTyping(state)) return [];
   const fences: FormFence[] = [];
   syntaxTree(state).iterate({
