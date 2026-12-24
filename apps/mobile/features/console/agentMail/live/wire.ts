@@ -5,7 +5,7 @@
  */
 
 import { commentFromQuery } from "../../files/comments/wantedThread";
-import type { AskResult, AskRow, AsksDone, AsksPage, ChatAt, ChatRow, ChatSides, ChatsPage, ClosedPage, ClosedRow, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
+import type { AskResult, AskRow, AsksDone, AsksPage, ChatAt, ChatRow, ChatSection, ChatSides, ChatsPage, ClosedPage, ClosedRow, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
 const raw = (value: unknown): Raw | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null);
@@ -42,6 +42,7 @@ export class NotMail extends Error {
   }
 }
 
+const SECTIONS: readonly ChatSection[] = ["bosses", "peers", "directs", "others"];
 const STATES: readonly ThreadState[] = ["open", "waiting", "answered", "closed"];
 const KINDS: readonly MessageKind[] = ["ask", "reply", "note", "close", "topic"];
 
@@ -112,30 +113,33 @@ export class Wire {
   chats(value: unknown): ChatsPage {
     const { answer, page } = this.begin(value);
     if (!Array.isArray(answer.chats)) throw new NotMail("no chats");
-    const chats = list(answer.chats, (each): ChatRow | null => {
-      const chat = word(each.chat);
-      const last_at = timeOf(each.last_at);
-      const sides = list(each.with, this.party).filter((party) => party.id !== this.me);
-      if (chat === null || sides.length === 0) return null;
-      // A direct report there is no mail with yet: the row opens an empty chat, ready for the first message.
-      const none = each.last_at === null && each.section === "directs" && sides.length === 1;
-      if (last_at === null && !none) return null;
-      if (!none) this.withs.set(chat, sides);
-      return {
-        chat: none ? newChatWith(sides[0]!.id) : chat,
-        with: sides,
-        title: word(each.title),
-        section: each.section === "directs" ? "directs" : "others",
-        note: none ? null : word(each.note),
-        last_at: last_at ?? "",
-        waiting_on_you: each.waiting === "you",
-        overdue: each.overdue === true,
-        waiting_on: this.id(each.waiting_on),
-        unread: each.unread === true,
-        ...(each.unread === true && count(each.unread_count) > 0 ? { unread_count: count(each.unread_count) } : {}),
-      };
-    });
-    return { ...page, chats, first: answer.first === true };
+    const chats = list(answer.chats, (each) => this.chatRow(each));
+    const pinned = Array.isArray(answer.pinned) ? { pinned: list(answer.pinned, (each) => this.chatRow(each, true)) } : {};
+    return { ...page, chats, ...pinned, first: answer.first === true };
+  }
+  private chatRow(each: Raw, pinned = false): ChatRow | null {
+    const chat = word(each.chat);
+    const last_at = timeOf(each.last_at);
+    const sides = list(each.with, this.party).filter((party) => party.id !== this.me);
+    if (chat === null || sides.length === 0) return null;
+    const section = SECTIONS.find((one) => one === each.section) ?? "others";
+    // One of the reader's people there is no mail with yet: the row opens an empty chat, ready for the first message.
+    const none = each.last_at === null && (section !== "others" || pinned) && sides.length === 1;
+    if (last_at === null && !none) return null;
+    if (!none) this.withs.set(chat, sides);
+    return {
+      chat: none ? newChatWith(sides[0]!.id) : chat,
+      with: sides,
+      title: word(each.title),
+      section,
+      note: none ? null : word(each.note),
+      last_at: last_at ?? "",
+      waiting_on_you: each.waiting === "you",
+      overdue: each.overdue === true,
+      waiting_on: this.id(each.waiting_on),
+      unread: each.unread === true,
+      ...(each.unread === true && count(each.unread_count) > 0 ? { unread_count: count(each.unread_count) } : {}),
+    };
   }
 
   private thread = (each: Raw): ThreadRow | null => {
