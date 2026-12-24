@@ -14,10 +14,16 @@
  *   judges a read by them yet.
  */
 
+import { catchUpPush } from "./pushBehind.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 
-/** Keep a push's access set and record how its rendering compares with the push's rules. Inside the transaction. */
-export function applyAccess(store, set, rulesByAudience, now = Date.now()) {
+/**
+ * Keep a push's access set, record how its rendering compares with the push's rules, and lay over both what this object
+ * did that the push had not seen (`pushBehind.js`). `readAt`: when the control plane read it. `rulesKept`: whether the
+ * rules sent with it were kept, which they may be where the set is not. `asks` in the answer: a fresh push was asked
+ * for, so a flush is owed. Inside the transaction.
+ */
+function applyAccess(store, set, rulesByAudience, { now = Date.now(), readAt = 0, rulesKept = false, workspaceId = null } = {}) {
   if (!store.access) return { kept: false, refused: "this object keeps no access rows" };
   // Never refuses the push it rides on: the rows and rules it carries are what reads are judged by today, and a set
   // this object will not keep is a finding for the parity report, not a reason to leave the workspace behind.
@@ -28,12 +34,36 @@ export function applyAccess(store, set, rulesByAudience, now = Date.now()) {
     if (!(error instanceof WorkspaceRowRefused)) throw error;
     const refused = { kept: false, refused: error.message };
     store.access.recordParity(refused, now);
-    return refused;
+    kept = refused;
   }
-  if (!kept.kept) return kept;
-  const parity = store.access.check(set, rulesByAudience ?? {}, now);
+  if (!kept.kept) {
+    if (rulesKept) catchUpPush(store, null, readAt, now);
+    return kept;
+  }
+  // Compared at the paths it was sent with: where a row stands here now is this object's doing, not a difference.
+  const parity = store.access.check(set, rulesByAudience ?? {}, now, { asSent: true });
   store.access.recordParity(parity, now);
-  return { ...kept, parity };
+  const wanted = catchUpPush(store, parity, readAt, now);
+  if (!wanted) store.mirror?.pushSettled?.();
+  const asks = wanted && workspaceId !== null && store.mirror?.askPush?.(workspaceId, set.version, now) === true;
+  return { ...kept, parity, ...(asks ? { asks } : {}) };
+}
+
+/**
+ * What a push's call (`ws.apply`) says of access, or null: the set its rules were rendered from, kept and checked
+ * against the rules now held (this call's, or its first call's), or, where it carries rules and no set (a push in
+ * several calls sends its set with the last), those rules caught up alone. `rules` is what keeping its rules answered.
+ * Inside the transaction.
+ */
+export function accessOfPush(store, fields, rules) {
+  const readAt = Number(fields.at) || 0;
+  const rulesKept = Object.values(rules).some((rule) => rule.kept);
+  if (fields.access === undefined) {
+    if (rulesKept && store.access) catchUpPush(store, null, readAt, Date.now());
+    return null;
+  }
+  const held = { member: store.rows.rules("member"), guest: store.rows.rules("guest") };
+  return applyAccess(store, fields.access, held, { readAt, rulesKept, workspaceId: typeof fields.workspaceId === "string" ? fields.workspaceId : null });
 }
 
 /** One of the calls above, or null for any other op. */

@@ -26,6 +26,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Token usage at the MCP boundary](./observability/token-usage.md) (2026-10-08)
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
+- [The app logs how long everything takes](./observability/app-timings.md) (2026-12-24)
 - [Durable Object row reads are guarded by their query plans, not a 15-minute alert](./observability/row-read-scans.md) (2026-12-19)
 - [A failed MCP call is a short code to its caller and a logged route](./observability/tool-failures.md#a-failed-mcp-call-is-a-short-code-to-its-caller-and-a-logged-route) (2026-11-20)
 - [AI costs are read from Cloudflare's count, by step and by who paid](./observability/console-ai-costs.md) (2026-11-14)
@@ -249,6 +250,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every change ends with its outcome, as data](./gateway-protocol/change-outcomes.md)
 - [Orient again with `since`, and only what changed comes back](./gateway-protocol/orient-since.md)
 - [Each workspace draws orient's map in its own object](./gateway-protocol/orient-map-in-object.md)
+- [A bot's check-in is one trip to its workspace object](./gateway-protocol/check-in-one-trip.md)
 - [A note is read inside its workspace object in one call](./gateway-protocol/note-read-in-object.md)
 - [The gateway runs beside its workspace objects](./gateway-protocol/gateway-placement.md)
 - [An edit's row lookup carries the note's Markdown](./gateway-protocol/edit-lookup-body.md)
@@ -259,6 +261,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [What an AI client reads is kept, in the customer's bucket](./gateway-protocol/stored-reads.md)
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
+- [A bot's check-in looks each thing up once](./gateway-protocol/check-in-reads-once.md)
 
 ## [Markdown forms](./forms.md)
 
@@ -359,6 +362,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
 - [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
+- [A bot answers another bot in 30 minutes](./ask-rules.md#a-bot-answers-another-bot-in-30-minutes-seyi-2026-12-24) (2026-12-24)
 
 ## [Bucket-backed websites](./websites.md)
 
@@ -458,6 +462,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot can run on Cloudflare, and its keys are opened only for one run](./app-and-console/bot-runner.md) (2026-12-11)
 - [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Bots share their environment's model sign-ins](./app-and-console/bot-runner.md#bots-share-their-environments-model-sign-ins-supa-300-2026-12-23) (2026-12-23)
+- [A run whose sign-in could not be renewed tries again soon](./app-and-console/bot-sign-in-retry.md) (2026-12-24)
 - [A bot has as many backups as there are accounts](./app-and-console/bot-backup-accounts.md) (2026-12-23)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
@@ -470,6 +475,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The Growth page leaves staff out too](./app-and-console/test-users.md#the-growth-page-leaves-staff-out-too-2026-12-24-supa-347) (2026-12-24)
 - [A seat's settings are notes and the chart, changed in one side panel](./app-and-console/seat-settings.md#a-seats-settings-are-notes-and-the-chart-changed-in-one-side-panel-dev2-2026-12-16) (2026-12-16)
 - [Above the right rail's rule, full-page apps; below it, side-panel apps](./app-and-console/rail-pages-and-panels.md#above-the-rails-rule-full-page-apps-below-it-side-panel-apps-2026-11-26) (2026-11-26)
+- [Names, states and roles are set without changing a drawn pixel](./app-and-console/screen-reader-names.md#names-states-and-roles-are-set-without-changing-a-drawn-pixel-2026-12-24) (2026-12-24)
 - [The vault is a tab on the right rail, and a phone's account sheet button, not a page of Settings](./app-and-console/vault-on-the-rail.md#the-vault-is-a-tab-on-the-right-rail-and-a-phones-account-sheet-button-not-a-page-of-settings-2026-11-23) (2026-11-23)
 - [Approvals are cards in the Tex chat, and there is no Approvals tab](./app-and-console/approvals-in-tex-chat.md#approvals-are-cards-in-the-tex-chat-and-there-is-no-approvals-tab-2026-11-19) (2026-11-19)
 - [Agent Mail is at `/mail/<workspace>/<note path>`](./app-and-console/mail-address.md) (2026-12-22)

@@ -127,10 +127,10 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     table: { marginBottom: 26 },
     name: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: "100%" },
-    nameText: { fontSize: pointerType.ui, lineHeight: 21, color: colors.text, flexShrink: 1 },
+    nameText: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text, flexShrink: 1 },
     nameOn: { fontWeight: "600", color: colors.pickInk },
     pick: { flexShrink: 1, marginLeft: -5, paddingHorizontal: 5 },
-    used: { fontSize: pointerType.meta, lineHeight: 18, color: colors.muted },
+    used: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     problem: { fontSize: pointerType.meta, lineHeight: 16, color: colors.critText },
     phoneList: { marginBottom: 10 },
     phoneRow: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 4 },

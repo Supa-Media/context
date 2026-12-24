@@ -5,7 +5,6 @@
  * row changed in the move; the reasons below are the ones it was written with.
  */
 
-import { TABLE_ROW } from "../../design/components/Table";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -193,6 +192,8 @@ export function FolderRow({
       style={isDropTarget ? [styles.rowDrop, card && styles.rowDropCard] : undefined}
     >
     <PressRow
+      // It opens a page, and it holds buttons (the arrow, the status, the owner), which a button may not.
+      role={picked === undefined ? "link" : "button"}
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
       style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
@@ -248,11 +249,12 @@ export function FolderRow({
           /*
             The arrow opens the folder in place, as the tree's does (the owner,
             2026-10-14: "the arrow isn't even clickable, which is stupid"); the
-            rest of the row still opens its page. Not a role: the row is the
-            button, and a <button> cannot hold another.
+            rest of the row still opens its page. A button of its own, which it
+            can be because the row is a link: a <button> cannot hold another.
           */
           <Pressable
             onPress={onToggle}
+            role="button"
             accessibilityLabel={expanded ? `Close ${label}` : `Open ${label} here`}
             aria-expanded={expanded}
             hitSlop={{ top: 8, bottom: 8, left: 6, right: 2 }}
@@ -491,7 +493,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** A projects List row on a pointer: the Areas list's 40-high row (`AreasList.areaRow`), 8 between its marks. */
   rowRoomy: { height: 40, gap: 8 },
   // A ranked project row: a table's row (`Table`), one line, its hairline under it.
-  rowDense: { height: TABLE_ROW, paddingRight: 0 },
+  rowDense: { height: 36, paddingRight: 0 },
   /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
   /**
@@ -554,7 +556,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** The Areas list's name: 13 semibold. */
   rowNameRoomy: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600" },
   /** A ranked project's name: a table's first column. */
-  rowNameDense: { fontWeight: "400", lineHeight: 21 },
+  rowNameDense: { fontWeight: "400", lineHeight: 18 },
   rowNameHere: { fontWeight: "600", color: colors.pickInk },
   rowPick: { flexShrink: 1, minWidth: 0, marginLeft: -5, paddingHorizontal: 5 },
   /** A finished task, in the List: still there, quieter. */
@@ -562,7 +564,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // A name with words after it: the pair takes the row's room, the name shrinks first.
   // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
   rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
-  rowNameBeside: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
+  rowNameBeside: { flexGrow: 0, flexShrink: 1, minWidth: 0, maxWidth: "100%" },
 
   /**
    * The exception mark: a 7pt disc, not a word.

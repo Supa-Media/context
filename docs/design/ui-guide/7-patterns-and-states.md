@@ -56,6 +56,6 @@ Many items,"Lists past about 50 rows group or page; nothing renders thousands at
 
 ## See it, with call 7 as picked
 
-Switch the state. Empty is one drawing at 40 in the accent blue (`EmptyState`'s `icon`, or the #), a short title in Libron, one muted line when it helps, and one button only when there is a next step.
+Switch the state. Empty is one drawing at 40 in the accent blue (`EmptyState`'s `icon`, or the #), a short title in Libron, one muted line when it helps, and one button only when there is a next step. A page a link opens with nothing left to do (saved, expired, connected) is the same drawing in the middle of its own page (`FlowEnd`), and one that asks for something is a settings page with a way through it (`FlowPage`).
 
 **Call 7, picked (Sayo, Dec 8):** the # mark and as few words as possible. Errors, offline and no access still say what happened and how to fix it, because there the words are the help.

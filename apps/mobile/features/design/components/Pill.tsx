@@ -91,7 +91,7 @@ export function Pill({
     `dashed` stay in the props so callers compile; `dashed` (not measured)
     reads as quiet grey words.
   */
-  const status: StatusTone = dashed ? "quiet" : STATUS_FOR[tone];
+  const status: StatusTone = dashed ? "quiet" : statusForTone(tone);
   if (onPress === undefined) {
     return (
       <StatusWords
@@ -114,7 +114,7 @@ export function Pill({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
-      {...(expanded === undefined ? (selected ? { accessibilityState: { selected: true } } : {}) : { accessibilityState: { expanded }, "aria-expanded": expanded })}
+      {...(expanded === undefined ? (selected ? { accessibilityState: { selected: true }, "aria-pressed": true } : {}) : { accessibilityState: { expanded }, "aria-expanded": expanded })}
       style={({ pressed }) => [styles.press, pressed && styles.pressed, style]}
       testID={testID}
     >
@@ -143,6 +143,9 @@ const STATUS_FOR: Record<PillTone, StatusTone> = {
   neutral: "quiet",
   accent: "yours",
 };
+
+/** The status an old tone draws as, for a line that shows the icon apart from its words. */
+export const statusForTone = (tone: PillTone): StatusTone => STATUS_FOR[tone];
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   press: { alignSelf: "flex-start", flexShrink: 0, maxWidth: "100%" },

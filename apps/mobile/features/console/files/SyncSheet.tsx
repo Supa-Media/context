@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, PressRow } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
+import { statusForTone } from "../../design/components/Pill";
+import { StatusIcon } from "../../design/components/StatusWords";
 import { FocusRing } from "../../design/components/FocusRing";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
@@ -76,7 +77,7 @@ export function SyncPill({
       hoverStyle={styles.pillHover}
       testID="sync-pill"
     >
-      <Dot tone={pill.tone} />
+      <StatusIcon tone={statusForTone(pill.tone)} />
       <Text
         variant="pill"
         numberOfLines={1}
@@ -132,10 +133,11 @@ export function SyncSheet({
   }, [sections.length, downloads.length, onDismiss]);
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onDismiss}>
-      <Pressable style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
+    <Modal aria-label="Sync" transparent animationType="slide" visible onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
         {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessibilityLabel="Sync"
@@ -187,7 +189,7 @@ function Section({
   return (
     <View style={styles.section} testID={`sync-section-${section.id}`}>
       <View style={styles.sectionHead}>
-        <Dot tone={section.tone === "quiet" ? "neutral" : section.tone} />
+        <StatusIcon tone={section.tone === "quiet" ? "quiet" : statusForTone(section.tone)} />
         <Text
           variant="rowTitle"
           style={

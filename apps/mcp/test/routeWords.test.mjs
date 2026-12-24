@@ -22,6 +22,7 @@ import { APP_ROUTES } from "../src/http/appRoutes.js";
 import { TEX_COMPUTER_PATHS } from "../src/http/texComputer.js";
 import { TEX_PAGE_PATHS } from "../src/http/texPage/serve.js";
 import { APP_SEARCH_PATH } from "../src/http/appSearch.js";
+import { APP_TIMINGS_PATH } from "../src/observability/appTimings.js";
 import { TEX_PAGE_SOCKET_PATH } from "../src/http/texPage/live.js";
 import { ACCESS_SOCKET_PATH, TREE_SOCKET_PATH } from "../src/live/presenceRoute.js";
 import { LIVE_TICKET_PATH } from "../src/live/ticket.js";
@@ -61,6 +62,7 @@ const ROUTE_SETS = {
   TEX_COMPUTER_PATHS,
   TEX_PAGE_PATHS,
   APP_SEARCH_PATH: [APP_SEARCH_PATH],
+  APP_TIMINGS_PATH: [APP_TIMINGS_PATH],
   TEX_PAGE_SOCKET_PATH: [TEX_PAGE_SOCKET_PATH],
   LIVE_SOCKETS: [TREE_SOCKET_PATH, ACCESS_SOCKET_PATH, LIVE_TICKET_PATH],
   FILE_OP_PATHS,

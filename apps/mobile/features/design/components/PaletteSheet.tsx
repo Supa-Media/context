@@ -44,7 +44,7 @@ export function PaletteSheet({
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onDismiss}>
+    <Modal aria-label="Search" transparent animationType="slide" visible onRequestClose={onDismiss}>
       <KeyboardAvoidingView
         /*
           The field is at the bottom now, so the keyboard would cover it: `padding`

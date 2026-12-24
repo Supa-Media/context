@@ -15,7 +15,8 @@ import { SketchMark } from "./sketch/SketchMark";
  * UI guide 4-layout-and-panels.
  *
  * It swipes on left to right when it arrives on something new (UI guide 2 and
- * 6: "a highlight swipes on", 280 ms on the motion curve). A mark that was
+ * 6: "a highlight swipes on"), and it takes its time: `highlightMs`, the one
+ * slow speed in the app (Dev, 2026-12-24). The mark it replaces goes at once. A mark that was
  * already there is simply there: a row scrolled out and back, or redrawn with
  * the same seed, does not play it again. Reduced motion draws it at once.
  */
@@ -48,7 +49,7 @@ export function HereMark({
   useEffect(() => {
     // `useReducedMotion` starts true until it knows; the swipe waits for a false.
     if (!fresh || !measured || reduced) return;
-    const run = Animated.timing(progress, { toValue: 1, duration: motion.drawMs, easing: Easing.bezier(0.2, 0, 0, 1), useNativeDriver: false });
+    const run = Animated.timing(progress, { toValue: 1, duration: motion.highlightMs, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: false });
     run.start();
     return () => run.stop();
   }, [fresh, measured, reduced, progress]);

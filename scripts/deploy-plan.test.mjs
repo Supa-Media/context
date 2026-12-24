@@ -141,6 +141,7 @@ test("production selects the same way, per reusable workflow", () => {
 
 test("a production component's own workflow redeploys it", () => {
   assert.deepEqual(promote(".github/workflows/deploy-mcp.yml"), ["bot_runner", "gateway"]);
+  assert.deepEqual(promote(".github/workflows/upload-server-source-map.yml"), ["gateway", "sentry"]);
   assert.deepEqual(promote(".github/workflows/build-mobile-ota.yml"), ["ota"]);
   assert.deepEqual(promote(".github/workflows/deploy-production-ota.yml"), ["ota"]);
   assert.deepEqual(promote(".github/workflows/build-web.yml"), ["router", "web"]);

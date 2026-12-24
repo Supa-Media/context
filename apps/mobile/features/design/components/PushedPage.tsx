@@ -26,7 +26,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { useColors } from "../theme";
 import { useReducedMotion } from "../useReducedMotion";
 
-export function PushedPage({ children, onBack, testID }: { children: ReactNode; onBack: () => void; testID?: string }) {
+export function PushedPage({ name, children, onBack, testID }: { /** What a screen reader calls the page. */ name: string; children: ReactNode; onBack: () => void; testID?: string }) {
   const colors = useColors();
   // The notch and home bar, which a `Modal` (its own root view) pays itself; none where no provider is mounted.
   const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0 };
@@ -34,7 +34,7 @@ export function PushedPage({ children, onBack, testID }: { children: ReactNode; 
   const viewport = useVisualViewport();
   useBrowserBack(onBack);
   return (
-    <Modal visible animationType={reduced ? "none" : "slide"} onRequestClose={onBack} testID={testID}>
+    <Modal aria-label={name} visible animationType={reduced ? "none" : "slide"} onRequestClose={onBack} testID={testID}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         enabled={Platform.OS !== "web"}

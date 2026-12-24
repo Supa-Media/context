@@ -20,11 +20,11 @@ on:
         type: string
         required: true
       scenario:
-        description: "Which new person: all, typed, voice, skip, decline, gmail, session (the whole first session), or the first five minutes from a plain hi: first-five for all five at once, or one (scripts/first-five-live.mjs); all leaves these out."
+        description: "Which new person: all, typed, voice, skip, decline, gmail, session (the whole first session), or the first five minutes from a plain hi: first-five for all of them at once, or one (scripts/first-five-live.mjs); all leaves these out."
         required: false
         default: "all"
         type: choice
-        options: [all, typed, voice, skip, decline, gmail, session, first-five, hello, again, together, early, reminder]
+        options: [all, typed, voice, skip, decline, gmail, session, first-five, hello, again, together, early, reminder, gmail-now, skip-now, decline-now]
       print_tex_texts:
         description: "Print Tex's texts, links masked (fictional numbers only; off keeps the run word-free)."
         required: false

@@ -36,7 +36,7 @@ import { sourceFolderOf } from "./run.js";
 import { writeSignupTotal } from "./signupTotal.js";
 import { ownerReader } from "./runApp.js";
 import { COHORT_SHEET, cohortRows } from "./usageCohorts.js";
-import { GUEST_CHAT_SHEET, guestChatRows } from "./usageGuestChats.js";
+import { GUEST_CHAT_SHEET, cutSaid, guestChatRows } from "./usageGuestChats.js";
 import { TOOL_SHEETS, toolCallRows, toolDayRows, toolsSinceOf } from "./usageToolCalls.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
 
@@ -670,7 +670,7 @@ async function runUsageOnce(deps) {
     }
   }
   if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
-  if (exported.cut === true) return failed("Some rows were written, but there were more than one read holds; the next run reads the rest.");
+  if (exported.cut === true) return failed(cutSaid(exported));
   // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
   const said = [];
   for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
