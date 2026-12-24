@@ -6,6 +6,7 @@
 //  1. `READ_OPS.has(op)` check dropped from `retryPlan` → "a read is asked again on a fresh stub" fails.
 //  2. `carriesEtag` made to return true → "a write with no etag is sent once" fails.
 //  3. `attempt >= MAX_ATTEMPTS` dropped → "the asks are bounded" never settles / fails.
+//  4. `ws.open` dropped from `READ_OPS` → "opening a workspace is asked again after a restart" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -70,6 +71,17 @@ test("the gateway's workspace client rides through a restart on a read", async (
   const client = workspaceClient({ WORKSPACE_STORE: namespace }, "ws");
   assert.deepEqual(await client.state(), { home: "object", rows: 3 });
   assert.equal(seen.calls.length, 2);
+});
+
+test("opening a workspace is asked again after a restart, and an overloaded object is not", async () => {
+  const { namespace, seen } = flakyNamespace({ answer: () => Response.json({ home: "object", member: true }) });
+  const client = workspaceClient({ WORKSPACE_STORE: namespace }, "ws");
+  assert.deepEqual(await client.open("user_a"), { home: "object", member: true });
+  assert.deepEqual(seen.calls.map((call) => call.op), ["ws.open", "ws.open"]);
+  assert.equal(seen.calls[1].body, seen.calls[0].body);
+  const busy = flakyNamespace({ fail: () => Object.assign(new Error("Durable Object is overloaded. Requests queued for too long."), { overloaded: true, retryable: true }) });
+  await assert.rejects(workspaceClient({ WORKSPACE_STORE: busy.namespace }, "ws").open("user_a"), /overloaded/);
+  assert.equal(busy.seen.calls.length, 1);
 });
 
 test("a body read (texBucket get) is asked again", async () => {
