@@ -32,6 +32,9 @@ context-settings = { path = "crates/settings" }
 context-migrate = { path = "crates/migrate" }
 context-update = { path = "crates/update" }
 context-meetings = { path = "crates/meetings" }
+context-machine-host = { path = "crates/machine-host" }
+context-mirror = { path = "crates/mirror" }
+context-offline-store = { path = "crates/offline-store" }
 context-outbox = { path = "crates/outbox" }
 
 [profile.release]
