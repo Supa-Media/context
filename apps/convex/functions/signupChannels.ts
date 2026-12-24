@@ -16,13 +16,18 @@
  * page's. A row written before the page's touch arrived (an invitation known
  * at creation) is given the token once, inside the same window.
  *
+ * An account set up by texting Tex may have no touch at all. Where its first
+ * text said where the person found Tex (`TEXTED_SOURCES`, SUPA-326), that
+ * source is the `ref`, unless the waitlist row's touch has one. It never
+ * picks the channel, which stays `tex`.
+ *
  * Nothing is written for an account older than that window, so the accounts
  * made before this shipped stay `unknown`: no channel is invented or
  * backfilled. The classifier is `signupChannelOf` in `@context/shared`.
  */
 
 import { v } from "convex/values";
-import { normalizeEmail, refTokenOf, signupChannelOf, type FirstTouch, type InvitedAs, type SignupFacts } from "@context/shared";
+import { normalizeEmail, refTokenOf, signupChannelOf, TEXTED_SOURCES, type FirstTouch, type InvitedAs, type SignupFacts, type TextedSource } from "@context/shared";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -31,6 +36,8 @@ import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { getAuthUserId } from "./lib/signedIn";
 import { hasLiveInvite } from "./lib/referrals";
 import { firstTouchValidator } from "./lib/waitlistCampaign";
+
+export const textedSourceValidator = v.union(...TEXTED_SOURCES.map((source) => v.literal(source)));
 
 /** How long after an account is made its page may still say where it came from. */
 export const FROM_APP_WINDOW_MS = 60 * 60 * 1000;
@@ -87,7 +94,7 @@ async function waitlistTouch(ctx: MutationCtx, user: { email?: string; phone?: s
 export async function recordSignupChannel(
   ctx: MutationCtx,
   userId: Id<"users">,
-  { touch, via, invited, invitedAs }: { touch?: FirstTouch; via?: SignupFacts["via"]; invited?: boolean; invitedAs?: InvitedAs } = {},
+  { touch, via, source, invited, invitedAs }: { touch?: FirstTouch; via?: SignupFacts["via"]; source?: TextedSource; invited?: boolean; invitedAs?: InvitedAs } = {},
 ): Promise<void> {
   const held = await ctx.db
     .query("signupChannels")
@@ -97,7 +104,7 @@ export async function recordSignupChannel(
   const user = await ctx.db.get(userId);
   if (user === null) return;
   const first = (await waitlistTouch(ctx, user)) ?? touch;
-  const ref = refTokenOf(first?.ref);
+  const ref = refTokenOf(first?.ref) ?? source;
   if (held !== null) {
     // The channel is written once; only a token it was written without is added, once.
     if (ref !== undefined) await ctx.db.patch(held._id, { ref });
@@ -141,11 +148,12 @@ const invitedAsValidator = v.optional(v.union(v.literal("invitation"), v.literal
 
 /** The channel the server can give an account the moment it is made. Scheduled, so nothing in it fails a sign-in. */
 export const atCreation = internalMutation({
-  args: { userId: v.id("users"), via: viaValidator, invited: v.optional(v.boolean()), invitedAs: invitedAsValidator },
+  args: { userId: v.id("users"), via: viaValidator, source: v.optional(textedSourceValidator), invited: v.optional(v.boolean()), invitedAs: invitedAsValidator },
   returns: v.null(),
-  handler: async (ctx, { userId, via, invited, invitedAs }) => {
+  handler: async (ctx, { userId, via, source, invited, invitedAs }) => {
     await recordSignupChannel(ctx, userId, {
       ...(via === undefined ? {} : { via }),
+      ...(source === undefined ? {} : { source }),
       ...(invited === undefined ? {} : { invited }),
       ...(invitedAs === undefined ? {} : { invitedAs }),
     });
@@ -157,7 +165,7 @@ export const atCreation = internalMutation({
 export async function scheduleSignupChannel(
   ctx: MutationCtx,
   userId: Id<"users">,
-  facts: { via?: "tex" | "agent"; invited?: boolean; invitedAs?: InvitedAs } = {},
+  facts: { via?: "tex" | "agent"; source?: TextedSource; invited?: boolean; invitedAs?: InvitedAs } = {},
 ): Promise<void> {
   await ctx.scheduler.runAfter(0, internal.functions.signupChannels.atCreation, { userId, ...facts });
 }

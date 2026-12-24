@@ -20,7 +20,7 @@ export type LinkHoldAction = "open" | "edit" | "copy" | "remove";
 /** Which rows a held link's menu offers: editing only where the note can be changed. */
 export function linkHoldActions(link: HeldLink, editable: boolean): LinkHoldAction[] {
   return [
-    "open",
+    ...(link.missing === undefined ? (["open"] as const) : []),
     ...(editable ? (["edit"] as const) : []),
     ...(link.url === undefined ? [] : (["copy"] as const)),
     ...(editable && link.removable ? (["remove"] as const) : []),
