@@ -1,0 +1,188 @@
+// One kind of bot's shared shapes (SUPA-367, docs/decisions/app-and-console/one-kind-of-bot.md): what a card's lines
+// choose, who owns a turn, a bot's own store, and that none of it changes what runs today.
+import "./gatewayConnected.mjs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import engineChoice from "../../../packages/shared/src/texContract/engineChoice.cjs";
+import flags from "../../../packages/shared/src/texShared/flags.cjs";
+import texKeys from "../../../packages/shared/src/texContract/texKeys.cjs";
+import turnOwner from "../../../packages/shared/src/texContract/turnOwner.cjs";
+import wire from "../../../packages/shared/src/texContract/texStoreWire.cjs";
+import workList from "../../../packages/shared/src/texContract/workList.cjs";
+import { applySteps, MAX_STEPS, MAX_STEP_TEXT } from "../../../infra/bot-runner/src/threadSteps.mjs";
+import { noteProperties } from "../src/lists/properties.js";
+import { isPlumbing } from "../src/privacy/engine.js";
+import { TexStoreUnavailable, withTexRouting } from "../src/store/texRouting.js";
+import { handleTexStoreDoor } from "../src/texStore/door.js";
+
+const { DEFAULT_ENGINE_CHOICE, engineLinesOf, isEngineChoice } = engineChoice;
+const card = (...lines) => noteProperties(["---", ...lines, "---", "# Worker"].join("\n"));
+const read = (...lines) => engineLinesOf(card(...lines), "bot");
+
+test("the flags are on for staff only, and nobody gets one by default", () => {
+  const mine = ["bots.engine-choice", "bots.own-computers", "bots.one-home", "bots.on-tex", "bots.work-list", "tex.no-group-lending"];
+  // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
+  for (const id of mine.filter(flags.isFlagId)) {
+    assert.equal(flags.FLAGS[id].staff, true, id);
+    assert.equal(flags.FLAGS[id].defaultOn, undefined, id);
+    assert.equal(flags.FLAGS[id].longLived, undefined, id);
+  }
+});
+
+test("a card's lines choose an engine, a place and a computer", () => {
+  const chosen = (engine, place, computer = null, onlyMine = false) => ({ engine, place, computer, onlyMine, source: "bot" });
+  assert.deepEqual(read("system: tex", "harness: claude-code", "runs_on: cloudflare"), { system: "tex", onlyMine: false, choice: chosen("claude-code", "box"), problems: [] });
+  assert.deepEqual(read("harness: codex", "runs_on: computer").choice, chosen("codex", "computer", "any"));
+  assert.deepEqual(read("harness: antigravity", "runs_on: computer", "computer: Mac_1", "only_my_computers: on").choice, chosen("antigravity", "computer", "Mac_1", true));
+  assert.deepEqual(read("harness: pi").choice, chosen("pi", "worker"));
+  assert.deepEqual(engineLinesOf({ harness: "pi" }, "person").choice, { ...DEFAULT_ENGINE_CHOICE, source: "person" });
+  assert.equal(isEngineChoice(DEFAULT_ENGINE_CHOICE), true);
+});
+
+test("missing or bad lines choose nothing, which is today's path", () => {
+  for (const props of [null, undefined, "x", {}, card("harness: codex"), card("harness: codex", "runs_on: self-hosted")]) {
+    assert.deepEqual(engineLinesOf(props, "bot"), { system: "runner", onlyMine: false, choice: null, problems: [] });
+  }
+  const bad = (problems, ...lines) => {
+    const { choice, problems: found } = read(...lines);
+    assert.deepEqual([choice, found], [null, problems], lines.join(", "));
+  };
+  bad(["harness"], "harness: opencode", "runs_on: cloudflare");
+  bad(["harness"], "harness: [codex, pi]", "runs_on: cloudflare");
+  bad(["runs_on"], "harness: codex", "runs_on: laptop");
+  bad(["runs_on"], "harness: pi", "runs_on: computer");
+  // A typo names no computer; it is never read as any computer.
+  bad(["computer"], "harness: codex", "runs_on: computer", "computer: my mac!");
+  bad(["only_my_computers"], "harness: codex", "runs_on: cloudflare", "only_my_computers: on");
+  bad(["only_my_computers"], "harness: pi", "only_my_computers: on");
+  assert.equal(engineLinesOf({ harness: "pi" }, "somebody").choice, null);
+  for (const said of ["system: Tex2", "system: texx", "system: [tex]", "system:"]) assert.equal(read(said).system, "runner", said);
+});
+
+test("only my computers is still known when the other lines can't be read", () => {
+  assert.deepEqual([read("harness: codx", "runs_on: computer", "only_my_computers: on")].map((r) => [r.onlyMine, r.choice]), [[true, null]]);
+  assert.deepEqual([read("harness: codex", "runs_on: computer", "only_my_computers: maybe")].map((r) => [r.onlyMine, r.choice]), [[true, null]]);
+  for (const off of ["only_my_computers: off", "only_my_computers:", "other: x"]) assert.equal(read(off).onlyMine, false, off);
+});
+
+test("a choice that could send our key or a cloud backup where it may not go is no choice", () => {
+  const good = { engine: "codex", place: "computer", computer: "any", onlyMine: true, source: "person" };
+  assert.equal(isEngineChoice(good), true);
+  for (const change of [{ engine: "pi" }, { engine: "gpt" }, { place: "worker" }, { place: "box" }, { place: "box", computer: null }, { computer: null }, { computer: "../x" }, { onlyMine: "on" }, { source: "group" }]) {
+    assert.equal(isEngineChoice({ ...good, ...change }), false, JSON.stringify(change));
+  }
+});
+
+test("the new lines change nothing a card does today", () => {
+  const NEW = { system: "tex", computer: "Mac_1", only_my_computers: "on" };
+  const cards = [
+    {},
+    { runs_on: "cloudflare" },
+    { runs_on: "cloudflare", harness: "codex", model: "gpt-5.4", billing: "subscription", fallbacks: "[claude]" },
+    { runs_on: "self-hosted", harness: "hermes" },
+    { runs_on: "computer", harness: "claude-code" },
+    { runs_on: "cloudflare", harness: "pi" },
+  ];
+  for (const props of cards) {
+    const { system, onlyMyComputers, ...today } = botRunner.runSettings(props);
+    assert.deepEqual([system, onlyMyComputers], ["runner", false]);
+    const { system: moved, onlyMyComputers: mine, ...after } = botRunner.runSettings({ ...props, ...NEW });
+    assert.deepEqual([moved, mine], ["tex", true]);
+    assert.deepEqual(after, today);
+    assert.equal(botRunner.runsOnCloudflare({ ...props, ...NEW }), botRunner.runsOnCloudflare(props));
+    assert.deepEqual(botRunner.fallbacksOf({ ...props, ...NEW }).map((each) => [each.harness, each.model]), botRunner.fallbacksOf(props).map((each) => [each.harness, each.model]));
+  }
+  // What these words meant before SUPA-367, still: no computer runs on this path, and pi never starts Claude in its place.
+  assert.equal(botRunner.runSettings({ runs_on: "computer" }).runsOn, "self-hosted");
+  assert.equal(botRunner.runsOnCloudflare({ runs_on: "cloudflare", harness: "pi" }), false);
+});
+
+test("only the lease holder may act, and a record that can't be read holds nothing", () => {
+  const { didKey, holdsLease, turnOwnerOf } = turnOwner;
+  const turn = "evt:1";
+  const did = [{ key: didKey(turn, 1), kind: "tool", name: "write", repeatable: true }, { key: didKey(turn, 2), kind: "send", name: "email", repeatable: false }];
+  const record = { turn, attempt: 2, step: "box", leaseUntil: 100, did };
+  assert.deepEqual(turnOwnerOf(JSON.parse(JSON.stringify({ ...record, extra: 1 }))), record);
+  assert.equal(holdsLease(record, turn, 2, 99), true);
+  assert.equal(holdsLease(record, turn, 1, 99), false, "the run it was taken from");
+  assert.equal(holdsLease(record, turn, 2, 100), false, "run out");
+  assert.equal(holdsLease(record, "evt:2", 2, 99), false, "another turn");
+  const first = did[0];
+  const broken = [null, [], { ...record, attempt: 0 }, { ...record, step: "laptop" }, { ...record, leaseUntil: "100" }, { ...record, did: undefined }];
+  for (const one of [{ ...first, key: "evt:2:1" }, { ...first, key: "evt:1:0" }, { ...first, kind: "read" }, { ...first, repeatable: undefined }]) broken.push({ ...record, did: [one] });
+  broken.push({ ...record, did: [first, first] });
+  for (const each of broken) {
+    assert.equal(turnOwnerOf(each), null, JSON.stringify(each));
+    assert.equal(holdsLease(each, turn, 2, 99), false);
+  }
+  assert.throws(() => didKey(turn, 0));
+  assert.throws(() => didKey("", 1));
+});
+
+const NOTE = "0199a000-0000-7000-8000-00000000000a";
+const BOT_KEY = `tex/bot:w1:b1/notes/${NOTE}.md`;
+
+test("a bot's store is an object of its own, never a person's, a chat's or a workspace's", async () => {
+  assert.equal(wire.ownerName({ bot: "w1:b1" }), "bot:w1:b1");
+  assert.deepEqual(wire.botOf("bot:w1:b1"), { workspaceId: "w1", botId: "b1" });
+  for (const other of ["person:w1", "chat:w1", "bot:w1", "bot:w1:b1:c1", "bot::b1", "xbot:w1:b1", null]) assert.equal(wire.botOf(other), null, String(other));
+  // Two parts or nothing: a loose id could name another bot's store.
+  for (const bot of ["", "w1", "w1:", ":b1", "w1:b1:c1", "w1:b/1", 7]) assert.throws(() => wire.ownerName({ bot }), String(bot));
+  assert.throws(() => wire.ownerName({ bot: "w1:b1", person: "w1" }));
+  assert.throws(() => wire.ownerName({ bot: "w1:b1", chat: "c1" }));
+  assert.throws(() => wire.placedName("person:w1:b1"));
+  assert.throws(() => wire.mergedName("bot:w1:b1"));
+  assert.equal(wire.personWorkspaceOf("bot:w1:b1"), null);
+
+  const seen = [];
+  const namespace = (label) => ({ idFromName: (name) => name, get: (id) => ({ fetch: async (request) => (seen.push([label, id, request.headers.get("x-tex-owner")]), new Response(null)) }) });
+  const byName = (ns, name) => ns.get(ns.idFromName(name));
+  const others = { TEX_STORE: namespace("tex"), WORKSPACE_STORE: namespace("workspace") };
+  assert.equal(wire.texStoreStubWith(byName, others, { bot: "w1:b1" }), null, "with no store of its own a bot has none, and is not put in another");
+  await wire.texStoreStubWith(byName, { ...others, BOT_STORE: namespace("bot") }, { bot: "w1:b1" }).fetch(new Request("https://tex-store.internal/get"));
+  assert.deepEqual(seen, [["bot", "enam:bot:w1:b1", "bot:w1:b1"]]);
+});
+
+test("a bot's key is hidden plumbing, and no workspace's store opens it, its own included", async () => {
+  assert.deepEqual(texKeys.splitTexKey(BOT_KEY), { owner: "bot:w1:b1", key: `notes/${NOTE}.md` });
+  assert.equal(texKeys.texKeyFor("bot:w1:b1", `notes/${NOTE}.md`), BOT_KEY);
+  assert.equal(isPlumbing(BOT_KEY), true);
+  assert.equal(texKeys.goesToObject(BOT_KEY), true);
+  assert.equal(texKeys.goesToObject("tex/bot:w1:b1/notes/", { prefix: true }), true);
+  for (const key of [`tex/bot:w1/notes/${NOTE}.md`, `tex/bot:w1:b1:c/notes/${NOTE}.md`, `tex/person:w1:b1/notes/${NOTE}.md`]) assert.equal(texKeys.isTexKey(key), false, key);
+
+  const reached = [];
+  const bucket = Object.fromEntries(["get", "head", "put", "delete", "list"].map((name) => [name, async () => (reached.push(name), null)]));
+  const opened = [];
+  for (const workspaceId of ["w1", "w2"]) {
+    const store = withTexRouting(bucket, { workspaceId, homeChat: async () => true, texStore: (owner) => (opened.push(owner), bucket) });
+    for (const name of ["get", "head", "put", "delete"]) await assert.rejects(store[name](BOT_KEY, "x"), TexStoreUnavailable, `${workspaceId} ${name}`);
+    await assert.rejects(store.list({ prefix: "tex/bot:w1:b1/" }), TexStoreUnavailable, `${workspaceId} list`);
+  }
+  assert.deepEqual([reached, opened], [[], []]);
+});
+
+test("the store's outside door refuses a bot's owner, whatever the ticket says", async () => {
+  const headers = { authorization: "Bearer s3cret-for-this-test", "x-tex-ticket": "t", "x-tex-owner": "bot:w1:b1", "x-tex-call": "get" };
+  let asked = 0;
+  const controlPlane = { openTexStoreTicket: async () => (asked++, { workspaceId: "w1", owners: ["bot:w1:b1"] }) };
+  const ask = (owner) => handleTexStoreDoor(new Request("https://gateway.test/internal/tex-store", { method: "POST", headers: { ...headers, "x-tex-owner": owner } }), { GATEWAY_SECRET: "s3cret-for-this-test" }, { controlPlane });
+  assert.equal((await ask("bot:w1:b1")).status, 400);
+  assert.equal(asked, 0);
+  // The same call for a person gets as far as the ticket, so the refusal above is the owner's.
+  assert.equal((await ask("person:w1")).status, 403);
+  assert.equal(asked, 1);
+});
+
+test("the work list keeps the ids, states and limits of the runner's threads", () => {
+  assert.deepEqual([workList.MAX_STEPS, workList.MAX_STEP_TEXT], [MAX_STEPS, MAX_STEP_TEXT]);
+  const { steps } = applySteps({ steps: [], state: "working" }, ["set", "Read the brief", "Write the fix"]);
+  const row = { id: "t-3", name: "Card lookup", task: "projects/card/about.md", state: "review", model: "claude-opus-5-6", startedAt: 5, lastProgressAt: 9, endedAt: 9, pr: "ada/repo#12", steps };
+  assert.deepEqual(workList.threadOf(row), { ...row, engine: "", place: "", computer: null, session: "", reason: null });
+  const list = workList.workListOf({ threads: [row, { ...row, state: "done" }, { ...row, id: "3" }, { ...row, id: "t-4", state: "lost" }, null, { id: "t-5", state: "working", steps: Array(20).fill({ text: "a\nb", state: "todo" }) }] });
+  assert.deepEqual(list.threads.map((each) => [each.id, each.state, each.steps.length]), [["t-3", "review", 2], ["t-5", "working", MAX_STEPS]]);
+  assert.equal(list.threads[1].steps[0].text, "a b");
+  assert.deepEqual(workList.workListOf(null), { threads: [] });
+});
