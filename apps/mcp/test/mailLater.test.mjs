@@ -1,5 +1,5 @@
-// Asks a person puts off and gets back (`src/workspaceStore/mailRows/later.js`, `{ later }` in `src/live/mailActRoute.js`,
-// `manage asks` op later in `src/tools/asks.js`), through the gateway's own session and a real workspace object.
+// Asks a person puts off and gets back (`src/workspaceStore/mailRows/later.js`, `{ later }` in
+// `src/live/mailActRoute.js`), through the gateway's own session and a real workspace object.
 // Made-up mail only.
 //
 // Sabotage, each applied, run, seen to fail the named case, and reverted:
