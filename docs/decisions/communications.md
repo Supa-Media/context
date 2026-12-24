@@ -131,6 +131,11 @@ In [Mail, calendar, chat, contacts and iMessage are read from their source, not 
 ### The Mac backs up Messages into the person's bucket, as records, never as notes
 
 In [The Mac backs up Messages into the person's bucket, as records, never as notes](./communications/messages-backup.md) (owner, 2026-10-26).
+
+### A text goes out from their Mac, as them, on their yes to that text
+
+In [A text goes out from their Mac, as them, on their yes to that text](./communications/messages-send.md) (Dev, 2026-12-24).
+
 ### The Gmail connection: control plane, sync algorithm, and what phase 1 actually wires up
 
 Moved to [The Gmail connection: control plane, sync algorithm, and what phase 1 actually wires up](./communications/gmail-and-sync-loop.md#the-gmail-connection-control-plane-sync-algorithm-and-what-phase-1-actually-wires-up).
