@@ -8,7 +8,7 @@ export type LeavingLayer = "popup" | "line" | "veil";
 
 export function leaveBehind(
   _node: unknown,
-  _how: { layer?: LeavingLayer; to?: string; part?: { find: (within: HTMLElement) => Element | null; to: string } } = {},
+  _how: { layer?: LeavingLayer; to?: string; part?: { find: (within: HTMLElement) => Element | null; to?: string; fades?: boolean } } = {},
 ): void {}
 
 export function arriveAlone(_layer: "popup" | "line", _keepDimming = false): number | null {
