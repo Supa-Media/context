@@ -563,7 +563,6 @@ test/texModelReadOnly.test.mjs
 test/texMcpCreated.test.mjs
 test/texDoorPreview.test.mjs
 test/grantView.test.mjs
-test/grantReadRoute.test.mjs
 test/benchOidc.test.mjs
 test/benchRoute.test.mjs
 test/searchTryout.test.mjs
@@ -661,6 +660,9 @@ test/siteMap.test.mjs
 test/grepConcurrency.test.mjs
 test/grepFolderScope.test.mjs
 test/grepGlob.test.mjs
+test/grepIndex.test.mjs
+test/grepIndexAccess.test.mjs
+test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
 test/grepWaitAccess.test.mjs

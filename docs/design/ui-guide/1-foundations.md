@@ -10,16 +10,16 @@ Paper and ink, in two designed palettes: Paper in light and Graphite in dark, no
 
 ```csv
 Hue,Token,Light,Dark,Means,Never
-Tex blue,accent / accentText / hint*,#2A45CF,"#3550E0 (marks, links); main button cream #EDE8E0","Yours, here, do this: the main button, focus, the selected thing, the logo. Links use the brighter link blue #3B5BDB (dark #657CE6), with no underline until hover or focus (Sayo, Dec 8)","A status. Decoration. The pale #8A9BF2 as a fill (Sayo, Dec 8)"
+Tex blue,accent / accentText / hint*,#2A45CF,"#3550E0 (marks, links); main button cream #EDE8E0","Yours, here, do this: the main button, focus, the selected thing, the logo. Links use the brighter link blue #3B5BDB (dark #657CE6), with no underline until hover or focus (Sayo, Dec 8)","Decoration. A status, except the on-track ring (Dev, 2026-12-24). The pale #8A9BF2 as a fill (Sayo, Dec 8)"
 Sage,ok / okText,#3E7A4E,#82C98E,"Done well: the drawn check before the words (section 2)",Brand or emphasis; a pill or dot
 Amber,warn / warnText,#96600A,#DFAC52,"Waiting: the clock before a status (Dev, 2026-12-24)",An error; a pill or dot
-Rust,crit / critText,#B23A2B,#F08C7C,"Blocked or failed: the red highlighter behind a status; an error box edge and its words; the final delete button",Emphasis; a pill or dot
+Rust,crit / critText,#B23A2B,#F08C7C,"Blocked or failed: the icon before a status (Dev, 2026-12-24); an error box edge and its words; the final delete button",Emphasis; a pill or dot
 Iris,shared* / markTeam,#6A46B8,#B9A3F2,"Someone else's workspace, or a team note",Anything else
 Neutrals,"ground, surface, surface2, surface3, line, lineStrong, text, text2, muted","#FFFDF9 … #1A1714","#100F0E … #EDE8E0","Everything else, including private (the default wears no hue)",
 ```
 
 - Text is `text`, secondary words `text2`, metadata `muted`. Dividers are `line`; a control's edge is `lineStrong`.
-- A selected row is `rowSelected`; a hover is `chipFill`. A tone appears on a status only as its pencil mark (section 2), never as a pill, badge, tag or dot (Sayo, Dec 8); a wash plus its border fills a banner; a solid tone fill is only the final delete button.
+- A selected row is `rowSelected`; a hover is `chipFill`. A tone appears on a status only as its icon (section 2), never as a pill, badge, tag or dot (Sayo, Dec 8); a wash plus its border fills a banner; a solid tone fill is only the final delete button.
 - Side palettes (`landingColors`, `phoneColors`, `texDashboardColors`) are folded into these roles. The published website and the landing page keep their own voice; nothing in the app borrows it.
 
 ## Type
