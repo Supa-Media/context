@@ -21,6 +21,8 @@ import { OneSignInFrame, OrDivider, makeOneSignInStyles } from "./OneSignInFrame
 import { useAfterSignIn } from "./useAfterSignIn";
 
 export const GOOGLE_UNAVAILABLE = "Google sign-in isn't available right now. Use your phone or email.";
+/** This field has no country picker, so a number it cannot read is fixed by typing the country code. */
+export const NOT_A_NUMBER = "That number doesn't look right. For a number outside the US, start with + and the country code.";
 export const NOT_A_CONTACT = "Enter a phone number or an email address.";
 
 /**
@@ -41,7 +43,7 @@ export function OneSignInScreen({ google }: { google: boolean }) {
   const sharedNote = isSharedNoteNext(next);
   const after = useAfterSignIn(next);
 
-  const email = useEmailSignIn({ source: "login", onSignedIn: after.markSignedIn });
+  const email = useEmailSignIn({ source: "login", onSignedIn: after.markSignedIn, clearsWrongCode: true });
   const [typed, setTyped] = useState("");
   const [using, setUsing] = useState<"email" | "phone" | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -145,6 +147,12 @@ export function OneSignInScreen({ google }: { google: boolean }) {
         <Text role="heading" aria-level={1} style={styles.title}>
           Enter your password
         </Text>
+        <Text variant="rowSub" style={styles.sub}>
+          <Text variant="rowSub" style={styles.strong}>
+            {email.email.trim()}
+          </Text>{" "}
+          signs in with the password you were given.
+        </Text>
         <View style={styles.first}>
           <TextField
             label="Password"
@@ -154,7 +162,9 @@ export function OneSignInScreen({ google }: { google: boolean }) {
             secureTextEntry
             autoComplete="current-password"
             editable={!busy}
-            onSubmitEditing={() => void email.verifyPassword()}
+            onSubmitEditing={() => {
+              if (!busy) void email.verifyPassword();
+            }}
             testID="login-password"
           />
         </View>
@@ -182,7 +192,7 @@ export function OneSignInScreen({ google }: { google: boolean }) {
     );
   }
 
-  const error = fieldError ?? (using === "email" ? email.error : using === "phone" ? phone.error : null);
+  const error = fieldError ?? (using === "email" ? email.error : using === "phone" ? (phone.startStatus === "invalid_phone" && phone.error ? NOT_A_NUMBER : phone.error) : null);
   return (
     <OneSignInFrame testID="login-page" legal>
       <View testID="one-sign-in-welcome">

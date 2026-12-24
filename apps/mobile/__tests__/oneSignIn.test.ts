@@ -59,6 +59,8 @@ import { createRoot } from "react-dom/client";
 import { LoginGate } from "../features/auth/oneSignIn/LoginGate";
 import { GoogleSignInScreen } from "../features/auth/oneSignIn/GoogleSignInScreen";
 import { NOT_A_CONTACT } from "../features/auth/oneSignIn/OneSignInScreen";
+import { CHECKING, CodeStep } from "../features/auth/oneSignIn/CodeStep";
+import { CODE_FAILED } from "../features/auth/useEmailSignIn";
 import { NAME_EMPTY } from "../features/auth/oneSignIn/NameStep";
 import { makeOneSignInStyles } from "../features/auth/oneSignIn/OneSignInFrame";
 import { darkColors, lightColors } from "../features/design/tokens/colors";
@@ -274,6 +276,51 @@ describe("what today's page says is kept (Dev, 2026-12-24)", () => {
     await other.press("login-submit");
     expect(other.byId("one-sign-in-code")).not.toBeNull();
     expect(other.byId("login-use-password")).toBeNull();
+  });
+});
+
+describe("a code that is refused, or slow (design review, 2026-12-24)", () => {
+  test("a wrong mailed code reddens and empties the boxes, so the next six digits are tried", async () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    const view = mount(LoginGate);
+    await view.type("login-contact", "nora@example.com");
+    await view.press("login-submit");
+    await view.type("login-code", "000000");
+    const boxes = () => view.byId("login-code") as HTMLInputElement;
+    expect(boxes().getAttribute("aria-invalid")).toBe("true");
+    expect(boxes().value).toBe("");
+    expect(view.text()).toContain(CODE_FAILED);
+    await view.type("login-code", "123456");
+    expect(mockSignIns.filter((s) => "code" in s.args).map((s) => s.args.code)).toEqual(["000000", "123456"]);
+  });
+
+  test("a code that takes over a second says it is being checked; a failed resend reddens nothing", async () => {
+    const flow = { code: "", setCode: () => {}, error: null as string | null, resent: false, verify: async () => {} };
+    const props = { to: "nora@example.com", where: "email" as const, flow, busy: false, onResend: () => {}, onChange: () => {} };
+    let current: Record<string, unknown> = props;
+    const view = mount(() => createElement(CodeStep, current as never));
+    const show = (next: Record<string, unknown>) => {
+      current = next;
+      view.rerender();
+    };
+    await view.type("login-code", "123456");
+    // Only the timers: React's own queue stays real, or `act` never drains.
+    jest.useFakeTimers({ doNotFake: ["queueMicrotask", "setImmediate", "nextTick", "performance"] });
+    try {
+      show({ ...props, busy: true });
+      expect(view.byId("one-sign-in-checking")).toBeNull();
+      act(() => {
+        jest.advanceTimersByTime(1100);
+      });
+      expect(view.text()).toContain(CHECKING);
+      show(props);
+      expect(view.byId("one-sign-in-checking")).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+    await view.press("login-resend");
+    show({ ...props, flow: { ...flow, error: "Too many codes" } });
+    expect(view.byId("login-code")!.getAttribute("aria-invalid")).not.toBe("true");
   });
 });
 
