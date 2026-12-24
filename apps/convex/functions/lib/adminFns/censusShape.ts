@@ -80,7 +80,7 @@ export const censusReportValidator = v.object({
   /** Everyone, against four thresholds counted independently (`lib/adminFns/censusGrowth.ts`). */
   growthFunnel: v.array(growthRowValidator),
   /** Who may text Tex: `canText` has a texting link; `phoneButOff` has a sign-in phone and none. */
-  texAccess: v.object({ canText: v.number(), phoneButOff: v.number() }),
+  texAccess: v.object({ canText: v.number(), phoneButOff: v.number(), isFloor: v.boolean() }),
   roster: v.array(
     v.object({
       joinedAt: v.number(),
@@ -88,6 +88,7 @@ export const censusReportValidator = v.object({
       contexts: v.number(),
       owned: v.number(),
       connectedStorage: v.number(),
+      /** AI apps they connected, by the funnel's rule. */
       clients: v.number(),
       plan: v.string(),
       lastSeenAt: v.union(v.number(), v.null()),

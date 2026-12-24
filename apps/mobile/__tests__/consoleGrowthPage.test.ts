@@ -127,8 +127,21 @@ describe("console Growth page", () => {
   it("prints a step whose read filled as at least that many, and no other step", () => {
     const steps = census.growthFunnel!.map((s) => ({ ...s, isFloor: s.step === "connected-a-client" }));
     const html = render({ census: { ...census, growthFunnel: steps }, usage, people: [ana] });
-    expect(html).toContain('<span class="t">40+ · 33%</span>');
+    expect(html).toContain('<span class="t">40+ · 33%+</span>');
     expect(html.match(/\d\+ · /g)).toHaveLength(1);
+  });
+
+  it("gives no share when the first step is itself at least that many", () => {
+    const steps = census.growthFunnel!.map((s) => ({ ...s, isFloor: true }));
+    const html = render({ census: { ...census, growthFunnel: steps }, usage, people: [ana] });
+    expect(html).toContain('<span class="t">120+ · 100%</span>');
+    expect(html).toContain('<span class="t">40+</span>');
+  });
+
+  it("marks Can text Tex when the phones read filled, and drops the count that read can't give", () => {
+    const html = render({ census: { ...census, texAccess: { canText: 25, phoneButOff: 3, isFloor: true } }, usage, people: [ana] });
+    expect(html).toContain('<div class="l">Can text Tex</div><div class="v">25+</div>');
+    expect(html).not.toContain("with a phone but switched off");
   });
 
   it("escapes a name that holds markup", () => {

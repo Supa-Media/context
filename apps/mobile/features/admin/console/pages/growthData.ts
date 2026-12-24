@@ -18,14 +18,20 @@ export const FUNNEL_LABELS: Readonly<Record<string, string>> = {
 /** `isFloor`: the read behind the step filled, so there are at least this many. */
 export type FunnelStep = { step: string; count: number; isFloor?: boolean };
 
-export type FunnelRow = { label: string; count: number; isFloor: boolean; pct: number; width: number };
+export type FunnelRow = { label: string; count: number; isFloor: boolean; pct: number; width: number; share: string };
 
-/** Each step's bar is a share of the first step, as the mock draws it. */
+/**
+ * Each step's bar is a share of the first step, as the mock draws it. `share` is what it prints: a floored step's is a
+ * floor too ("33%+"), and nothing when the first step is one, because then the share isn't known.
+ */
 export function funnelRows(steps: readonly FunnelStep[]): FunnelRow[] {
   const first = steps[0]?.count ?? 0;
-  return steps.map(({ step, count, isFloor = false }) => {
-    const share = first > 0 ? count / first : 0;
-    return { label: FUNNEL_LABELS[step] ?? step, count, isFloor, pct: Math.round(share * 100), width: share * 100 };
+  const firstIsFloor = steps[0]?.isFloor === true;
+  return steps.map(({ step, count, isFloor = false }, i) => {
+    const part = first > 0 ? count / first : 0;
+    const pct = Math.round(part * 100);
+    const share = i === 0 ? `${pct}%` : firstIsFloor ? "" : `${pct}%${isFloor ? "+" : ""}`;
+    return { label: FUNNEL_LABELS[step] ?? step, count, isFloor, pct, width: part * 100, share };
   });
 }
 
@@ -37,7 +43,7 @@ export type CensusLike = {
   contexts: { total: { count: number; isFloor: boolean }; personal: number; shared: number };
   growthFunnel?: FunnelStep[];
   waitlist: { growthFunnel?: FunnelStep[] };
-  texAccess?: { canText: number; phoneButOff: number };
+  texAccess?: { canText: number; phoneButOff: number; isFloor?: boolean };
 };
 
 export type UsageLike = { activeContexts: { points: { day: string; count: number }[]; distinctInWindow: number } };
@@ -55,8 +61,8 @@ export function growthTiles(census: CensusLike, usage: UsageLike | null | undefi
     {
       key: "tex",
       label: "Can text Tex",
-      value: census.texAccess ? String(census.texAccess.canText) : "—",
-      detail: census.texAccess ? `${census.texAccess.phoneButOff} with a phone but switched off` : "",
+      value: census.texAccess ? total({ count: census.texAccess.canText, isFloor: census.texAccess.isFloor === true }) : "—",
+      detail: census.texAccess && census.texAccess.isFloor !== true ? `${census.texAccess.phoneButOff} with a phone but switched off` : "",
     },
   ];
 }

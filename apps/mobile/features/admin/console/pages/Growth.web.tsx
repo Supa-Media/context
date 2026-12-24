@@ -96,7 +96,7 @@ function newest(people: PersonLike[] | undefined, everyone: PersonLike[] = []): 
 function funnel(census: CensusLike | undefined, aud: "all" | "wait"): string {
   if (!census) return `<div class="empty">Loading…</div>`;
   return `<div class="fun">${growthFunnel(census, aud)
-    .map((r) => `<div class="r"><span>${esc(r.label)}</span><span class="tr"><span class="bb" style="width:${r.width}%"></span></span><span class="t">${esc(r.count)}${r.isFloor ? "+" : ""} · ${esc(r.pct)}%</span></div>`)
+    .map((r) => `<div class="r"><span>${esc(r.label)}</span><span class="tr"><span class="bb" style="width:${r.width}%"></span></span><span class="t">${esc(r.count)}${r.isFloor ? "+" : ""}${r.share ? ` · ${esc(r.share)}` : ""}</span></div>`)
     .join("")}</div>`;
 }
 

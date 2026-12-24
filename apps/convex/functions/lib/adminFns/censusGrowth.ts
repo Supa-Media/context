@@ -11,7 +11,7 @@
  * - `textsTex`: the account has at least one phone linked for texting
  *   (`phoneLinks`, the same rows `people.ts` reads as `textingPhones`).
  * - `hasActiveClient`: it has an active grant of an AI app, never one of
- *   Context's own `context_*` clients (`lib/outsideGrants.ts`).
+ *   Context's own clients or our desktop app (`lib/outsideGrants.ts`).
  * - `inSharedWorkspace`: it is a member of a workspace whose kind is `shared`.
  * - `signsInWithPhone`: it has a verified sign-in phone (`rosterPhone`'s rule).
  *
@@ -92,8 +92,10 @@ export function waitlistGrowthFunnelOf(letIn: number, accounts: readonly GrowthF
  * sign-in phone and no texting link: the people who have a number Tex could
  * answer, and are not linked for it.
  */
-export function texAccessOf(accounts: readonly GrowthFacts[]): { canText: number; phoneButOff: number } {
+export function texAccessOf(accounts: readonly GrowthFacts[], floors: GrowthFloors): { canText: number; phoneButOff: number; isFloor: boolean } {
   return {
+    // With links or accounts left unread, `canText` is a floor and `phoneButOff` could be off either way.
+    isFloor: floors.accounts || floors.texting,
     canText: accounts.filter((a) => a.textsTex).length,
     phoneButOff: accounts.filter((a) => a.signsInWithPhone && !a.textsTex).length,
   };

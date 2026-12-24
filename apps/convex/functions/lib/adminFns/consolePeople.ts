@@ -19,7 +19,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { handleForUser } from "../identities";
-import { isOutsideClient } from "../outsideGrants";
+import { clientLookup, isOutsideClient } from "../outsideGrants";
 import { invitesOff, invitesTo, type InviteStatus } from "../referrals";
 import { attachedEmailsOf } from "../signInEmails";
 import { dayWindow, featureLabel, newBudget, usageBetween, usd } from "./aiCostsRead";
@@ -130,7 +130,7 @@ export const peopleUsageValidator = v.object({
       /** The newest use of any of this person's grants, active or revoked; rounded down to the minute. */
       lastSeenAt: v.union(v.number(), v.null()),
       /** Active grants only, newest use first. */
-      /** `own`: one of Context's own clients (the app, Tex), not an AI app the person connected. */
+      /** `own`: one of Context's own clients (the app, the desktop app, Tex), not an AI app the person connected. */
       clients: v.array(v.object({ name: v.string(), lastUsedAt: v.union(v.number(), v.null()), own: v.boolean() })),
     }),
   ),
@@ -359,26 +359,19 @@ export async function peopleUsageHandler(ctx: QueryCtx): Promise<PeopleUsage> {
     if (grant.status === "active") person.active.push(grant);
     people.set(grant.userId, person);
   }
-  // A client's name is looked up once however many people hold it.
-  const names = new Map<string, string>();
+  // A client is looked up once however many people hold it. Past the cap it goes by its id, and `truncated` says so.
+  const registered = clientLookup(ctx);
   const clients: PeopleUsage["clients"] = [];
   for (const [userId, person] of people) {
     const active = [...person.active].sort((a, b) => (b.lastUsedAt ?? -1) - (a.lastUsedAt ?? -1));
     const named: PeopleUsage["clients"][number]["clients"] = [];
     for (const grant of active) {
-      let name = names.get(grant.clientId);
-      if (name === undefined) {
-        const client = await ctx.db
-          .query("oauthClients")
-          .withIndex("by_clientId", (q) => q.eq("clientId", grant.clientId))
-          .first();
-        name = client?.clientName ?? grant.clientId;
-        names.set(grant.clientId, name);
-      }
-      named.push({ name, lastUsedAt: grant.lastUsedAt === undefined ? null : minuteOf(grant.lastUsedAt), own: !isOutsideClient(grant.clientId) });
+      const client = await registered.get(grant.clientId);
+      named.push({ name: client?.clientName ?? grant.clientId, lastUsedAt: grant.lastUsedAt === undefined ? null : minuteOf(grant.lastUsedAt), own: !isOutsideClient(grant.clientId, client) });
     }
     clients.push({ userId, lastSeenAt: person.lastSeenAt, clients: named });
   }
+  if (registered.capped()) truncated = true;
 
   return {
     invitesOff: await invitesOff(ctx.db),

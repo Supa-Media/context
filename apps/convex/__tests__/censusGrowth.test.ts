@@ -141,7 +141,7 @@ describe("the census's growth slice", () => {
     });
 
     const report = await as.query(api.functions.admin.censusReport, {});
-    expect(report.texAccess).toEqual({ canText: 2, phoneButOff: 1 });
+    expect(report.texAccess).toEqual({ canText: 2, phoneButOff: 1, isFloor: false });
     expect(report.growthFunnel.find((row) => row.step === "texted-tex")?.count).toBe(2);
   });
 

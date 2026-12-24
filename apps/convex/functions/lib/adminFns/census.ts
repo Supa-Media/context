@@ -294,7 +294,12 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
     lastUsedAt: number | null;
   }
   const byClient = new Map<string, ClientTally>();
-  const accountsWithClient = new Set(outsideGrants.rows.map((row) => keyOf(row.userId)));
+  /** Each account's AI apps, by client id; an account with none has no entry. */
+  const outsideClients = new Map<string, Set<string>>();
+  for (const { userId, clientId } of outsideGrants.rows) {
+    const held = outsideClients.get(keyOf(userId)) ?? new Set<string>();
+    outsideClients.set(keyOf(userId), held.add(clientId));
+  }
   const lastSeenByAccount = new Map<string, number>();
 
   for (const grant of grantsPage.rows) {
@@ -412,14 +417,12 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
       connectedContexts.has(id),
     ).length;
     const isPaying = ownedKeys.some((id) => payingContexts.has(id));
-    const clientGrants = [...byClient.values()].filter((tally) =>
-      tally.accounts.has(key),
-    ).length;
+    const clientCount = outsideClients.get(key)?.size ?? 0;
 
     const accountFacts: AccountFacts = {
       hasContext: (membershipsByAccount.get(key) ?? 0) > 0,
       hasConnectedStorage: connectedStorage > 0,
-      hasActiveClient: accountsWithClient.has(key),
+      hasActiveClient: clientCount > 0,
       isPaying,
     };
     facts.push(accountFacts);
@@ -428,7 +431,7 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
     if (letInAt !== null) waitlistFacts.push(accountFacts);
     const growth: GrowthFacts = {
       textsTex: texting.keys.has(key),
-      hasActiveClient: accountsWithClient.has(key),
+      hasActiveClient: clientCount > 0,
       inSharedWorkspace: sharedAccounts.has(key),
       signsInWithPhone: account.phone !== undefined && account.phoneVerificationTime !== undefined,
     };
@@ -442,7 +445,7 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
         contexts: membershipsByAccount.get(key) ?? 0,
         owned: owned.length,
         connectedStorage,
-        clients: clientGrants,
+        clients: clientCount,
         plan: strongestPlan(
           ownedKeys.map((id) => planByContext.get(id) ?? "none"),
         ),
@@ -543,7 +546,7 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
     },
     funnel: funnelOf(facts),
     growthFunnel: growthFunnelOf(growthFacts, floors),
-    texAccess: texAccessOf(growthFacts),
+    texAccess: texAccessOf(growthFacts, floors),
     roster,
     waitlist: {
       ...waitlist,
