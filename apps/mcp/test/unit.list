@@ -470,6 +470,7 @@ test/areaRoutines.test.mjs
 test/positionRoutines.test.mjs
 test/botFolders.test.mjs
 test/botPresence.test.mjs
+test/botStates.test.mjs
 test/botsRoot.test.mjs
 test/movedFolderWrite.test.mjs
 test/areaRoutinesRoute.test.mjs

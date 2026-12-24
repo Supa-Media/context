@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { BotSign } from "@context/shared/src/botSign.cjs";
-import { botsIn, botStateOf, learnBot, signAt, troubleOf, troubleWords } from "../../features/console/agentMail/data/botState";
+import { botsIn, botStateOf, learnBot, signAt, statusWords, triesAgain, troubleOf, troubleWords } from "../../features/console/agentMail/data/botState";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import type { MailParty } from "../../features/console/agentMail/data/types";
 import { frameOf } from "../../features/console/agentMail/live/liveSocket";
@@ -72,6 +72,12 @@ describe("the words", () => {
     expect(says({ kind: "sign-in" })).toBe("Offline, it has no sign-in");
     expect(says({ kind: "stuck", since: NOW - HOUR })).toBe("Offline, mail has waited since 12:10 PM");
     expect(says({ kind: "checks", since: NOW - 26 * HOUR })).toBe("Offline, last checked in Yesterday, 11:10 AM");
+  });
+
+  test("its details say what it is doing, and only a bot Context runs is called free", () => {
+    expect([sign(), sign({ running: true }), sign({ word: "stopped" }), sign({ here: false }), undefined].map((each) => statusWords(each, NOW))).toEqual(["Free", "Working", "Stopped", null, null]);
+    expect(triesAgain(sign(), NOW)).toBeNull();
+    expect(triesAgain(sign({ first: "Opus 5.6", retryAt: NOW + HOUR }), NOW)).toBe("Tries Opus 5.6 again after 2:10 PM");
   });
 
   test("a chat with several sides says nothing: whose problem it is would be a guess", () => {

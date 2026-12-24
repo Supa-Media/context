@@ -5,7 +5,6 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Button } from "../../../design/components/Button";
 import { PressRow } from "../../../design/components/PressRow";
-import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, space, touchType } from "../../../design/tokens";
@@ -18,8 +17,10 @@ import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
 import { Loading } from "../../../design/components/Loading";
 import { Bar, Key, listInset } from "./Bits";
+import { BotNow } from "./BotNow";
 import { MailFace } from "./Faces";
 import { useMailLook } from "./look";
+import { Fact, Section } from "./Section";
 
 /** A file open from the panel: whose, which, and where it is. */
 export interface OpenFile {
@@ -77,7 +78,7 @@ export function Details({
               <Text role="heading" aria-level={2} style={styles.name}>{shownName(one)}</Text>
               {seatLine(one) === "" ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{seatLine(one)}</Text>}
             </View>
-            {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? null : <Bot bot={bot} file={file} onFile={onFile} />}
+            {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? (one.kind === "bot" ? <BotNow party={one} known={null} /> : null) : <Bot party={one} bot={bot} file={file} onFile={onFile} />}
           </>
         )}
         {onBotPage === null && onNote === null ? null : (
@@ -100,18 +101,7 @@ function Open({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function Section({ head, children }: { head: string; children: React.ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  const look = useMailLook();
-  return (
-    <View style={styles.section}>
-      <Text role="heading" aria-level={3} style={[styles.head, { fontSize: look.meta }]}>{head}</Text>
-      {children}
-    </View>
-  );
-}
-
-function Bot({ bot, file, onFile }: { bot: BotView; file: string | null; onFile: (file: OpenFile) => void }) {
+function Bot({ party, bot, file, onFile }: { party: MailParty; bot: BotView; file: string | null; onFile: (file: OpenFile) => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [more, setMore] = useState(false);
@@ -131,19 +121,15 @@ function Bot({ bot, file, onFile }: { bot: BotView; file: string | null; onFile:
   const words = { fontSize: look.compact ? look.row : look.sub };
   return (
     <>
-      <View style={styles.status}>
-        {bot.status === null ? null : (
-          <View style={styles.statusLine} testID="agent-mail-bot-status">
-            <StatusWords tone={bot.status.tone} textStyle={{ fontSize: look.sub }}>{bot.status.words}</StatusWords>
-            {bot.status.more === undefined ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{`, ${bot.status.more}`}</Text>}
+      <BotNow party={party} known={bot.status === null ? null : [bot.status.words, bot.status.more].filter(Boolean).join(", ")}>
+        {bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
+          <View style={styles.acts}>
+            {bot.onWake === undefined || bot.paused ? null : <Button kind="quiet" size={size} label={busy === "wake" || woken ? "Waking up" : "Wake now"} disabled={busy !== null || woken} onPress={() => void act("wake", bot.onWake!)} testID="agent-mail-wake" />}
+            {bot.onPause === undefined ? null : <Button kind="quiet" size={size} label={bot.paused ? "Resume" : "Pause"} disabled={busy !== null} onPress={() => void act("pause", bot.onPause!)} testID="agent-mail-pause" />}
           </View>
         )}
-        <View style={styles.acts}>
-          {bot.onWake === undefined || bot.paused ? null : <Button kind="quiet" size={size} label={busy === "wake" || woken ? "Waking up" : "Wake now"} disabled={busy !== null || woken} onPress={() => void act("wake", bot.onWake!)} testID="agent-mail-wake" />}
-          {bot.onPause === undefined ? null : <Button kind="quiet" size={size} label={bot.paused ? "Resume" : "Pause"} disabled={busy !== null} onPress={() => void act("pause", bot.onPause!)} testID="agent-mail-pause" />}
-        </View>
         {problem === null ? null : <Text role="alert" style={[styles.problem, { fontSize: look.sub }]}>{problem}</Text>}
-      </View>
+      </BotNow>
       {bot.files.map((group) => (
         <Section key={group.what} head={`${group.of}, ${group.what}`}>
           {group.rows.map((row) =>
@@ -163,7 +149,7 @@ function Bot({ bot, file, onFile }: { bot: BotView; file: string | null; onFile:
       ))}
       {run === undefined ? null : (
         <>
-          <Section head="Runs on">
+          <Section head="Settings">
             <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "model"]} /></View>
           </Section>
           <Section head="Limits">
@@ -184,12 +170,7 @@ function Bot({ bot, file, onFile }: { bot: BotView; file: string | null; onFile:
       )}
       {bot.facts.length === 0 ? null : (
         <Section head="Settings">
-          {bot.facts.map((fact) => (
-            <View key={fact.label} style={[styles.row, look.compact && styles.rowTouch]}>
-              <Text style={[styles.muted, words]}>{fact.label}</Text>
-              <Text style={[styles.ink, styles.value, words]}>{fact.value}</Text>
-            </View>
-          ))}
+          {bot.facts.map((fact) => <Fact key={fact.label} label={fact.label} value={fact.value} />)}
         </Section>
       )}
       {bot.hint === undefined ? null : <Text style={[styles.muted, styles.hint]}>{bot.hint}</Text>}
@@ -208,12 +189,9 @@ const makeStyles = (colors: Colors) =>
     body: { paddingBottom: space.x4 },
     who: { alignItems: "center", paddingTop: space.x2, paddingHorizontal: space.x4, paddingBottom: space.x4 },
     name: { marginTop: space.x3, fontSize: pointerType.h3, lineHeight: 28, fontWeight: "600", color: colors.text },
-    status: { alignItems: "center", gap: space.x4, paddingHorizontal: space.x5, paddingBottom: space.x6 },
-    statusLine: { flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap" },
-    acts: { flexDirection: "row", gap: space.x2 },
-    problem: { color: colors.warnText, textAlign: "center" },
+    acts: { flexDirection: "row", gap: space.x2, paddingHorizontal: space.x5, paddingTop: space.x2 },
+    problem: { color: colors.warnText, paddingHorizontal: space.x5, paddingTop: space.x2 },
     section: { paddingBottom: space.x5 },
-    head: { color: colors.muted, fontWeight: "600", lineHeight: 18, paddingHorizontal: space.x5, paddingBottom: space.x1 },
     pad: { paddingHorizontal: space.x5 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 36, paddingVertical: 6, paddingHorizontal: space.x5 },
     rowTouch: { minHeight: 48 },
