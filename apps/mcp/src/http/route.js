@@ -487,7 +487,7 @@ export async function route(request, env, ctx) {
         return answer;
       }
       if (attachmentRoute) return handleAttachment(request, store, session);
-      if (metricsRoute) return handleMetrics(request, store, session);
+      if (metricsRoute) return handleMetrics(request, store, session, ctx);
       if (seatRoute) {
         // The seat is the session's own person's (`personSeat.js` reads who from the actor).
         store.actor = actorFor(session);

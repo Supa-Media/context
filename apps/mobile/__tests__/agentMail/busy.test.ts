@@ -99,21 +99,21 @@ describe("the page", () => {
   });
   test("no id is drawn anywhere", async () => {
     await press(`agent-mail-chat-${CROWD}`);
-    await press("agent-mail-closed");
+    await press("agent-mail-topics-tab-done");
     await press("agent-mail-who");
     const ids = Object.keys(BUSY_PEOPLE).filter((id) => id.includes("-"));
     for (const id of ids) expect(text("agent-mail")).not.toContain(id);
     await press("agent-mail-view-team");
     for (const id of ids) expect(text("agent-mail")).not.toContain(id);
   });
-  test("a chat with nothing open says so, over its closed threads folded and unread", async () => {
+  test("a chat with nothing open says so, its done topics counted on their tab and not read until it is opened", async () => {
     await press(`agent-mail-chat-${CROWD}`);
     expect(text("agent-mail-none-open")).toBe("Nothing open");
-    expect(text("agent-mail-closed")).toBe(`${CLOSED} closed`);
-    expect(find("agent-mail-closed")!.getAttribute("aria-expanded")).toBe("false");
+    expect(text("agent-mail-topics-tab-done")).toBe(`Done ${CLOSED}`);
+    expect(find("agent-mail-topics-tab-done")!.getAttribute("aria-selected")).toBe("false");
     expect(host.querySelectorAll('[data-testid^="agent-mail-topic-"]').length).toBe(0);
     expect(asked.some((each) => each.endsWith(":closed"))).toBe(false);
-    await press("agent-mail-closed");
+    await press("agent-mail-topics-tab-done");
     expect(host.querySelectorAll('[data-testid^="agent-mail-topic-"]').length).toBe(50);
     // Unread or not, a closed one is not drawn as new.
     expect([...host.querySelectorAll('[data-testid^="agent-mail-topic-"]')].some((each) => each.getAttribute("aria-label")!.includes("New mail"))).toBe(false);
@@ -170,6 +170,8 @@ describe("the page", () => {
   });
   test("the box names the chat as the list does", async () => {
     await press(`agent-mail-chat-${CROWD}`);
+    // On a computer the box for a new topic waits for New topic.
+    await press("agent-mail-new-topic");
     expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Message Buoy, Deckhand +7");
     expect(text("agent-mail-topics")).toContain("All 9 get what you send.");
     expect(text("agent-mail-topics")).not.toContain("reading along");

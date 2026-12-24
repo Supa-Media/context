@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { useConsoleNav } from "../../ConsoleNavContext";
 import type { FileBrowser } from "../../files/browser";
 import { atName } from "../../format";
@@ -30,7 +30,7 @@ export function NotFoundPage({
   compact: boolean;
   nav: ReturnType<typeof useConsoleNav>;
   onNavigate?: BrowsePaneProps["onNavigate"];
-  onCreate?: () => void;
+  onCreate?: ComponentProps<typeof NotFoundNote>["onCreate"];
   notices?: ReactNode;
 }) {
   return (

@@ -26,6 +26,19 @@ export function rowTime(at: string, now: number): string {
   return day === "Today" ? clockOf(date) : day;
 }
 
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The heading a done topic sits under: this week, earlier this month, or the month it was last written in. */
+export function doneGroup(at: string, now: number): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "Earlier";
+  const today = new Date(now);
+  if (now - date.getTime() < 7 * 24 * 60 * 60 * 1000) return "This week";
+  const month = MONTH_NAMES[date.getMonth()]!;
+  if (date.getFullYear() !== today.getFullYear()) return `${month} ${date.getFullYear()}`;
+  return date.getMonth() === today.getMonth() ? `Earlier in ${month}` : month;
+}
+
 /** Over a message: the clock today, else the day and the clock. */
 export function messageTime(at: string, now: number): string {
   const date = new Date(at);
