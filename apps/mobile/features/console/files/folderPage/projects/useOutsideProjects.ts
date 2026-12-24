@@ -3,24 +3,20 @@
  * opens, and again when the device hears of a change, at most every `AGAIN_AFTER`. Empty while unread, where the
  * server will not say, and on any page that is not the Projects folder itself.
  *
- * A note's `lifecycle` is the project index's answer when it was read (SUPA-310). A change can make it old, so it is
- * dropped from every note the moment one is heard, and from an answer that was on its way then: the rows read the sheet
- * itself until the next read brings a new one. An edit is never followed by the lifecycle from before it.
+ * The answer also carries what the project index says of each project's lifecycle (`indexedLifecycles.ts`, SUPA-310). A
+ * change forgets it at once. Where a row draws from it, the list is then read again at once, one call in place of one per
+ * row; where no row does, the wait of `AGAIN_AFTER` holds as before.
  */
 
 import { useEffect, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
+import { cachedBody, rememberedElsewhere } from "../pageCache";
+import { forgetIndexed, ownSheetOf, readingIndexed, rememberIndexed } from "./indexedLifecycles";
 
 /** The least time between two reads. */
 export const AGAIN_AFTER = 30_000;
 
 const NONE: readonly ListNote[] = [];
-
-/** `notes` with no lifecycle; the same list where none carried one, so nothing is drawn again for it. */
-function withoutLifecycles(notes: readonly ListNote[]): readonly ListNote[] {
-  if (notes.every((note) => note.lifecycle === undefined)) return notes;
-  return notes.map(({ lifecycle: _old, ...note }) => note);
-}
 
 export function useOutsideProjects(source: FolderListSource | undefined, on: boolean): readonly ListNote[] {
   return useOutsideProjectsState(source, on).notes;
@@ -45,23 +41,38 @@ export function useOutsideProjectsState(
     let live = true;
     let last = 0;
     let changes = 0;
-    const read = () => {
+    let going = false;
+    // Some row draws from the index: a project it told whose sheet the page does not hold.
+    let used = false;
+    const once = async (): Promise<void> => {
       last = Date.now();
       const at = changes;
-      void load()
-        .then((found) => {
-          if (live && found !== null) setNotes(at === changes ? found : withoutLifecycles(found));
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          if (live) setAnswered({ load });
-        });
+      const found = await load().catch(() => null);
+      if (!live) return;
+      if (found !== null) {
+        used = source !== undefined && found.some((note) => note.lifecycle !== undefined && cachedBody(source, ownSheetOf(note.path)) === undefined);
+        // Something changed while it was on its way: its projects are drawn, its lifecycles are asked for again.
+        if (at === changes && source !== undefined) {
+          rememberIndexed(source, found);
+          rememberedElsewhere();
+        }
+        setNotes(found);
+      }
+      setAnswered({ load });
+      if (at !== changes && used) await once();
+    };
+    const read = () => {
+      going = true;
+      const all = once().finally(() => {
+        going = false;
+      });
+      if (source !== undefined) readingIndexed(source, all);
     };
     read();
     const unsubscribe = source?.subscribe?.(() => {
       changes += 1;
-      setNotes(withoutLifecycles);
-      if (Date.now() - last >= AGAIN_AFTER) read();
+      forgetIndexed(source);
+      if (!going && (used || Date.now() - last >= AGAIN_AFTER)) read();
     });
     return () => {
       live = false;

@@ -6,7 +6,7 @@
  */
 
 import { useMemo } from "react";
-import type { FolderListSource, IndexedLifecycle } from "../../listBlock/model";
+import type { FolderListSource } from "../../listBlock/model";
 import { StepTrack } from "./StepTrack";
 import { lifecycleCandidates, parseLifecycle, type LifecycleStep } from "./lifecycle";
 import { cardTrack } from "./cardStatus";
@@ -18,15 +18,10 @@ export interface CardLifecycle {
   readonly own: boolean;
 }
 
-/** The card's lifecycle, read through the page's source or drawn from the project index's answer (`indexed`); null while it loads, or with no lifecycle anywhere above it. */
-export function useCardLifecycle(
-  source: FolderListSource | undefined,
-  project: string,
-  kind: "folder" | "note",
-  indexed?: IndexedLifecycle,
-): CardLifecycle | null {
+/** The card's lifecycle, read through the page's source; null while it loads, or with no lifecycle anywhere above it. */
+export function useCardLifecycle(source: FolderListSource | undefined, project: string, kind: "folder" | "note"): CardLifecycle | null {
   const candidates = useMemo(() => lifecycleCandidates(project, kind), [project, kind]);
-  const nearest = useNearestLifecycle(source, candidates, indexed);
+  const nearest = useNearestLifecycle(source, candidates, true);
   const text = nearest !== null && nearest.body.kind === "text" ? nearest.body.text : null;
   const steps = useMemo(() => (text === null ? null : parseLifecycle(text)), [text]);
   if (nearest === null || steps === null) return null;

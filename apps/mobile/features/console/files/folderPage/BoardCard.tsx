@@ -95,7 +95,7 @@ export function BoardCard({
   // The redesign draws no bar, percent or fraction on a card: the step track says how far along it is.
   const progress = redesign ? null : (item.progress ?? (percent === null ? null : { done: percent, total: 100 }));
   // The step track reads the project's own lifecycle (redesign only).
-  const lifecycle = useCardLifecycle(redesign ? lifecycleSource : undefined, item.path, item.kind === "folder" ? "folder" : "note", item.lifecycle);
+  const lifecycle = useCardLifecycle(redesign ? lifecycleSource : undefined, item.path, item.kind === "folder" ? "folder" : "note");
   const selected = actions.selected === item.path;
   // A card outside the loop the page shows is not drawn at all (the Board's columns stay, empty).
   if (hideUnless !== undefined && !hideUnless(lifecycle)) return null;

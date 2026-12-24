@@ -15,7 +15,7 @@ import { projectsLook } from "../projectsLook";
 import { Text } from "../../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMemo } from "react";
-import type { FolderListSource, IndexedLifecycle } from "../../listBlock/model";
+import type { FolderListSource } from "../../listBlock/model";
 import { currentSteps, lifecycleCandidates, parseLifecycle, projectPause, trackLabel } from "./lifecycle";
 import { useNearestLifecycle } from "./useNearestLifecycle";
 
@@ -35,23 +35,10 @@ export function rowStepOf(text: string | null, status = ""): { kind: "blocked" |
   return { kind, words: labels.map((label) => label.words).join(" + ") };
 }
 
-export function RowStep({
-  source,
-  project,
-  kind,
-  status = "",
-  indexed,
-}: {
-  source: FolderListSource;
-  project: string;
-  kind: "folder" | "note";
-  status?: string;
-  /** The project index's answer for it, drawn while the page holds no sheet. */
-  indexed?: IndexedLifecycle;
-}) {
+export function RowStep({ source, project, kind, status = "" }: { source: FolderListSource; project: string; kind: "folder" | "note"; status?: string }) {
   const styles = useThemedStyles(makeStyles);
   const candidates = useMemo(() => lifecycleCandidates(project, kind), [project, kind]);
-  const nearest = useNearestLifecycle(source, candidates, indexed);
+  const nearest = useNearestLifecycle(source, candidates, true);
   // Only the project's own copy: a folder's steps above it mean it has not started.
   const own = nearest !== null && nearest.path === candidates[0] && nearest.body.kind === "text" ? nearest.body.text : null;
   const step = useMemo(() => rowStepOf(own, status), [own, status]);

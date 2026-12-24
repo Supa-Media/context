@@ -137,7 +137,7 @@ function isoDay(ms: number): string {
 
 /** The project's status under its title in the panel: the same words as its card and row (`cardStatus`), with its pencil mark. */
 export function ProjectHealthLine({ item, now, done = false, source }: { item: FolderItem; now: number; done?: boolean; source?: FolderListSource }) {
-  const lifecycle = useCardLifecycle(source, item.path, item.kind === "folder" ? "folder" : "note", item.lifecycle);
+  const lifecycle = useCardLifecycle(source, item.path, item.kind === "folder" ? "folder" : "note");
   const health = healthWordsOf(item, now, done, source, lifecycle);
   return (
     <StatusWords tone={health.tone} variant="meta" testID="task-panel-health">

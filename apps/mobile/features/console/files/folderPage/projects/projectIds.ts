@@ -11,10 +11,6 @@
  *   (`FolderListSource.loadProjects`, the gateway's `/files/projects`), its folder when it is a front note.
  * - **Archived** projects stay off the active List: moving one to the archive is what takes it off.
  *
- * **Its lifecycle.** The gateway's answer covers every project, those of the Projects folder too, and names each one's
- * lifecycle where its index can tell it (SUPA-310). Every row carries it (`FolderItem.lifecycle`), so a row whose sheet
- * the page does not hold yet draws from it instead of reading the sheet (`useNearestLifecycle`).
- *
  * Pure.
  */
 
@@ -70,15 +66,7 @@ export function projectListItems(
     seen.add(path);
     entries.push({ kind: front ? "folder" : "file", path, name: baseName(path) });
   }
+  if (entries.length === 0) return own;
   // Drawn as the gateway read them: the front note alone speaks for its folder.
-  const elsewhere = entries.length === 0 ? [] : folderItems("", entries, outside).items.filter(isProjectItem);
-  const lifecycles = new Map(
-    outside.flatMap((note) =>
-      note.lifecycle === undefined ? [] : [[FRONT_NOTES.includes(baseName(note.path)) ? parentPath(note.path) : note.path, note.lifecycle] as const],
-    ),
-  );
-  return [...own, ...elsewhere].map((item) => {
-    const lifecycle = lifecycles.get(item.path);
-    return lifecycle === undefined ? item : { ...item, lifecycle };
-  });
+  return [...own, ...folderItems("", entries, outside).items.filter(isProjectItem)];
 }
