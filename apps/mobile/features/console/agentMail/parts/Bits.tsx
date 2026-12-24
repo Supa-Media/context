@@ -74,7 +74,7 @@ export function Head({ words, first = false, inset = 0, end = null, quiet = fals
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const head = (
-    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: quiet ? look.seat : look.row, paddingHorizontal: inset }, quiet && styles.muted, first && bits.firstHead]}>
+    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: quiet ? look.seat : look.row, paddingHorizontal: inset }, quiet && [styles.muted, bits.quietHead], first && bits.firstHead]}>
       {words}
     </Text>
   );
@@ -113,6 +113,7 @@ const bits = StyleSheet.create({
   shrink: { flexShrink: 1 },
   more: { flexShrink: 0, marginLeft: 5 },
   bold: { fontWeight: "600" },
+  quietHead: { marginTop: space.x4 },
   firstHead: { marginTop: 0 },
   // Laid over the heading's own line, so its coming and going moves no row.
   headEnd: { position: "absolute", bottom: space.x1, height: 18, justifyContent: "center" },
