@@ -7,7 +7,9 @@
  *   - again:    asks for the Gmail link again, so exactly one more goes;
  *   - together: two texts sent back to back after the offer;
  *   - early:    two texts sent back to back before their notes are ready, so before the offer, then asks what else Tex can do;
- *   - reminder: asks for a reminder before the offer, then asks which reminders they have.
+ *   - reminder: asks for a reminder before the offer, then asks which reminders they have;
+ *   - gmail-now, skip-now, decline-now: the about-you check's gmail, skip and decline texts, sent as soon as the offer is
+ *               made, where that check waits six minutes for the old about-you first.
  *
  * Run by `staging-about-you-live.mjs` when `SCENARIO` names one of these, or `first-five` for all of them at once; preview only, each from a fresh fictional
  * 555-01XX number. Code checks the number of sign-in links, that each group of texts got an answer, and that the
@@ -18,9 +20,12 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { StepError, repliesAfter } from "./staging-browser-use-e2e.mjs";
 import { freshPhone, linkFor, pause, simulatorChat } from "./staging-text-signup-live.mjs";
-import { admitOnPreview, previewChatTarget, stepsFor, targetFor, texTextLines } from "./staging-about-you-live.mjs";
+import { SCENARIOS, admitOnPreview, previewChatTarget, stepsFor, targetFor, texTextLines } from "./staging-about-you-live.mjs";
 
 export const helloFrom = (name) => `hi, I'm ${name}`;
+
+/** An about-you scenario's texts, one at a time. Read when it runs: the two modules import each other. */
+const sameTextsAs = (name) => () => SCENARIOS[name].map((words) => [words]);
 
 /** `early`: sent together once the account exists. `later`: groups sent after the offer, each group back to back. */
 export const FIRST_FIVE = Object.freeze({
@@ -29,6 +34,9 @@ export const FIRST_FIVE = Object.freeze({
   together: { who: "Leo", early: [], later: [["What's a good name for a bakery newsletter?", "Also, how many grams are in a cup of flour?"]], links: 1 },
   early: { who: "Nora", early: ["What's a good name for a bakery newsletter?", "Also, how many grams are in a cup of flour?"], later: [["What else can you do for me?"]], links: 1 },
   reminder: { who: "Ben", early: ["Remind me tomorrow at 9am to call the flour supplier."], later: [["What reminders do I have?"]], links: 1 },
+  "gmail-now": { who: "Mia", early: [], later: sameTextsAs("gmail"), links: 1 },
+  "skip-now": { who: "Owen", early: [], later: sameTextsAs("skip"), links: 1 },
+  "decline-now": { who: "Tess", early: [], later: sameTextsAs("decline"), links: 1 },
 });
 
 const SIGN_IN = /\/signin\/[A-Za-z0-9_-]+/;
@@ -125,7 +133,7 @@ export async function runFirstFive(env, name, { log = console.log } = {}) {
   const offered = await until(() => linksIn(messages) > 0, OFFER_MS);
   log(`${name}: ${offered ? `the first Gmail link came ${Math.round((Date.now() - began) / 1000)} s after hi` : "no Gmail link came"}`);
   await quiet();
-  for (const group of plan.later) {
+  for (const group of typeof plan.later === "function" ? plan.later() : plan.later) {
     groups.push(group);
     await sendAll(group);
     await until(() => repliesAfter(messages, group.at(-1)).length > 0, ANSWER_MS);

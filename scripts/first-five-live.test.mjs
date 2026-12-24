@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { FIRST_FIVE, firstFiveProblems, helloFrom, runAllFirstFive, runFirstFive, threadLines } from "./first-five-live.mjs";
-import { scenariosFor } from "./staging-about-you-live.mjs";
+import { SCENARIOS, scenariosFor } from "./staging-about-you-live.mjs";
 
 const HELLO = helloFrom("Sam");
 const LINK = "https://preview.example/signin/abc123";
@@ -40,11 +40,17 @@ test("first-five runs every scenario and names the ones that failed", async () =
   const ran = [];
   await runAllFirstFive({}, { log: () => {} }, async (_, name) => ran.push(name) > 0);
   assert.deepEqual(ran, Object.keys(FIRST_FIVE));
-  await assert.rejects(runAllFirstFive({}, { log: () => {} }, async (_, name) => name !== "again"), /1 of 5 failed \(again\)/);
+  await assert.rejects(runAllFirstFive({}, { log: () => {} }, async (_, name) => name !== "again"), /1 of 8 failed \(again\)/);
 });
 
 test("side by side, no two scenarios sign up with the same name", () => {
   const names = Object.values(FIRST_FIVE).map(({ who }) => who);
   assert.equal(new Set(names).size, names.length);
   assert.ok(names.every(Boolean));
+});
+
+test("the -now scenarios send the about-you check's own texts, one at a time", () => {
+  assert.deepEqual(FIRST_FIVE["gmail-now"].later(), SCENARIOS.gmail.map((words) => [words]));
+  assert.deepEqual(FIRST_FIVE["skip-now"].later(), SCENARIOS.skip.map((words) => [words]));
+  assert.deepEqual(FIRST_FIVE["decline-now"].later(), SCENARIOS.decline.map((words) => [words]));
 });
