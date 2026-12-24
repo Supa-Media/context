@@ -114,6 +114,20 @@ impl Page {
         held.authorize.take().is_some()
     }
 
+    pub fn approval_is_open(&self) -> bool {
+        self.held.lock().unwrap().authorize.is_some()
+    }
+
+    /// The window's page was let go. The next one starts from nothing, at the
+    /// same zoom.
+    pub fn gone(&self) {
+        let mut held = self.held.lock().unwrap();
+        *held = Held {
+            zoom_level: held.zoom_level,
+            ..Held::default()
+        };
+    }
+
     /// `None` is Actual Size. Answers the new zoom factor.
     pub fn zoom(&self, step: Option<f64>) -> f64 {
         let mut held = self.held.lock().unwrap();

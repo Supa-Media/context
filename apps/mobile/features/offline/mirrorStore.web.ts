@@ -157,7 +157,9 @@ export async function openMirrorDatabase(
 
 /** The bridge's methods as the port has them. Spelled out, because `...app` would hand over the unsent store as well. */
 function notesCopy(app: NotesCopy): Omit<RawMirrorStore, "kind"> {
+  const { applyIndex } = app;
   return {
+    ...(typeof applyIndex === "function" ? { applyIndex } : {}),
     readIndex: (scope, workspaceId) => app.readIndex(scope, workspaceId),
     writeIndex: (scope, workspaceId, json) => app.writeIndex(scope, workspaceId, json),
     readBody: (scope, workspaceId, slot, path) => app.readBody(scope, workspaceId, slot, path),

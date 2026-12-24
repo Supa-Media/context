@@ -32,6 +32,13 @@ fn every_method_the_page_can_call_is_answered_and_nothing_else_is() {
         .as_str()
         .unwrap()
         .contains("a.md"));
+    let more = json!({ "path": "b.md", "etag": "e2", "body": false });
+    let change = json!({ "put": [more], "remove": ["a.md"], "meta": null });
+    assert_eq!(with("applyIndex", change), Ok(json!(true)));
+    let left = with("readIndex", json!({})).unwrap();
+    assert!(left.as_str().unwrap().contains("b.md") && !left.as_str().unwrap().contains("a.md"));
+    let back = json!({ "put": [row], "remove": ["b.md"], "meta": "{\"v\":1}" });
+    assert_eq!(with("applyIndex", back), Ok(json!(true)));
     let note = with("readNote", json!({})).unwrap();
     assert_eq!((&note["text"], &note["entry"]), (&json!("words"), &row));
     assert_eq!(

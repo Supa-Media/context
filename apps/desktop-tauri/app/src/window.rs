@@ -16,6 +16,7 @@ use url::Url;
 use crate::launch;
 use crate::offline;
 use crate::picture;
+use crate::rest::{self, Place};
 use crate::shell::Shell;
 
 pub const LABEL: &str = "console";
@@ -28,17 +29,27 @@ const REFRESH_EVERY: Duration = Duration::from_secs(30 * 60);
 
 /// Where the window starts: the console's address, or a blank page when there
 /// is a kept copy to show there.
-fn first_load(shell: &Shell) -> (Url, Option<String>) {
+fn first_load(shell: &Shell, address: &Url) -> (Url, Option<String>) {
     match shell
         .mirror
         .as_ref()
         .and_then(|kept| kept.launch_document())
     {
         Some(html) => {
+            // To time WebKit's own cache of the console's code against the copy
+            // here. Never in a release.
+            #[cfg(debug_assertions)]
+            let html = if std::env::var_os("CONTEXT_DESKTOP_CODE_FROM_WEB").is_some() {
+                let ours = format!("{}/_expo/", origin::MIRROR_ORIGIN);
+                let web = format!("{}/_expo/", shell.live.origin().ascii_serialization());
+                html.replace(&ours, &web)
+            } else {
+                html
+            };
             shell.page.starts_blank();
             (launch::blank(), Some(html))
         }
-        None => (shell.live.clone(), None),
+        None => (address.clone(), None),
     }
 }
 
@@ -97,27 +108,52 @@ fn console_pattern(live: &Url) -> String {
 
 pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
     allow_console(shell)?;
+    build(shell, None, true)?;
+    #[cfg(target_os = "macos")]
+    warm_spelling(shell);
+    keep_newest(shell);
+    Ok(())
+}
+
+/// The window and its page: at launch, and again after the page was let go.
+fn build(
+    shell: &Arc<Shell>,
+    back: Option<Place>,
+    seen: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let picture = picture::last(shell);
     // At the size it had, or the last screen would not be the last screen.
     let (width, height) = picture
         .as_ref()
         .map(|last| (last.width, last.height))
         .filter(|size| fits_screen(shell, *size))
+        .or(back
+            .as_ref()
+            .map(|back| (back.size.width, back.size.height)))
         .unwrap_or(sizes::DEFAULT_SIZE);
     let (min_width, min_height) = sizes::minimum_size(1.0);
     let (red, green, blue) = sizes::BACKGROUND;
 
-    let (address, kept) = first_load(shell);
+    let start = back
+        .as_ref()
+        .and_then(|back| back.address.clone())
+        .filter(|address| origin::origin_of(address) == origin::origin_of(&shell.live))
+        .unwrap_or_else(|| shell.live.clone());
+    let (address, kept) = first_load(shell, &start);
     let mut builder = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::External(address))
         .title("Context")
         .inner_size(width, height)
         .min_inner_size(min_width, min_height)
         .background_color(tauri::window::Color(red, green, blue, 255))
         // A smoke run on somebody's Mac should not take their keyboard.
-        .focused(shell.flags.smoke.is_none())
+        .focused(seen && shell.flags.smoke.is_none())
+        .visible(seen)
         // Otherwise Tauri takes every drag before the page sees it, and dragging a
         // file onto a note or a note onto a folder does nothing.
         .disable_drag_drop_handler();
+    if let Some(back) = &back {
+        builder = builder.position(back.position.x, back.position.y);
+    }
     for script in init_scripts(shell) {
         builder = builder.initialization_script(script);
     }
@@ -182,8 +218,8 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
         picture::cover(&window, picture);
     }
     if let Some(html) = kept {
-        if !launch::show(&window, html, &shell.live) {
-            window.navigate(shell.live.clone())?;
+        if !launch::show(&window, html, &start) {
+            window.navigate(start)?;
         }
     }
 
@@ -193,6 +229,8 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
             api.prevent_close();
             hide(&closing);
         }
+        // What is on the screen now is about to change.
+        WindowEvent::Focused(true) => picture::forget(&closing.data_dir),
         // Somebody turned to something else. That is also how closing looks.
         WindowEvent::Focused(false) if closing.page.console_is_up() => {
             tauri::async_runtime::spawn(picture::keep(closing.clone()));
@@ -200,11 +238,13 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
         _ => {}
     });
     watch_first_load(shell);
-    keep_newest(shell);
     #[cfg(debug_assertions)]
-    report_page(&window);
-    #[cfg(target_os = "macos")]
-    warm_spelling(shell);
+    {
+        report_page(&window);
+        rest::close_by_itself(&window);
+        #[cfg(target_os = "macos")]
+        rest::collect_by_itself(&window);
+    }
     Ok(())
 }
 
@@ -249,10 +289,65 @@ pub fn get(shell: &Shell) -> Option<WebviewWindow> {
 }
 
 pub fn show(shell: &Shell) {
+    shell.rest.wanted();
     if let Some(window) = get(shell) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    } else {
+        bring_back(shell, None);
+    }
+}
+
+/// The page was let go while the window was closed. `target` is where to open
+/// it, or the page it was on.
+fn bring_back(shell: &Shell, target: Option<Url>) {
+    let Some(shell) = Shell::of(&shell.app) else {
+        return;
+    };
+    let app = shell.app.clone();
+    // Windows are made on the main thread only, and one at a time.
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = get(&shell) {
+            if let Some(target) = target {
+                let _ = window.navigate(target);
+            }
+            return;
+        }
+        // Not let go but not made yet: the launch is about to.
+        let Some(mut back) = shell.rest.take() else {
+            return;
+        };
+        // A page of the console opens from this disk. Any other, a sign-in's,
+        // is gone to once there is a window.
+        let ours = |url: &Url| origin::origin_of(url) == origin::origin_of(&shell.live);
+        let (target, other) = match target {
+            Some(url) if !ours(&url) => (None, Some(url)),
+            target => (target, None),
+        };
+        back.address = target.or(back.address);
+        if let Err(why) = build(&shell, Some(back), true) {
+            eprintln!("[desktop] the window did not come back: {why}");
+            return;
+        }
+        if let Some(window) = get(&shell) {
+            let _ = window.set_zoom(shell.page.zoom(Some(0.0)));
+            if let Some(other) = other {
+                let _ = window.navigate(other);
+            }
+        }
+    });
+}
+
+/// The page again, with its window still closed (`rest.rs`). Pressing Open while
+/// it is there shows it as it is.
+pub fn build_unseen(shell: &Arc<Shell>) {
+    let Some(back) = shell.rest.take().filter(|_| get(shell).is_none()) else {
+        return;
+    };
+    if let Err(why) = build(shell, Some(back.clone()), false) {
+        eprintln!("[desktop] the page was not built again: {why}");
+        shell.rest.put(back);
     }
 }
 
@@ -261,6 +356,7 @@ fn hide(shell: &Arc<Shell>) {
     let Some(window) = get(shell) else { return };
     if !window.is_fullscreen().unwrap_or(false) {
         let _ = window.hide();
+        rest::later(shell);
         return;
     }
     // Hiding a full screen window leaves an empty black space behind.
@@ -274,6 +370,7 @@ fn hide(shell: &Arc<Shell>) {
                 // The animation goes on a little after the flag changes.
                 tokio::time::sleep(Duration::from_millis(400)).await;
                 let _ = window.hide();
+                rest::later(&shell);
                 return;
             }
         }
@@ -283,6 +380,8 @@ fn hide(shell: &Arc<Shell>) {
 pub fn navigate(shell: &Shell, target: Url) {
     if let Some(window) = get(shell) {
         let _ = window.navigate(target);
+    } else {
+        bring_back(shell, Some(target));
     }
 }
 
@@ -425,7 +524,6 @@ fn keep_newest(shell: &Arc<Shell>) {
     };
     let shell = shell.clone();
     tauri::async_runtime::spawn(async move {
-        let Ok(fetch) = HttpFetch::new() else { return };
         // After the page has what it needs, so the two do not share the network.
         for _ in 0..20 {
             tokio::time::sleep(Duration::from_secs(1)).await;
@@ -433,6 +531,14 @@ fn keep_newest(shell: &Arc<Shell>) {
                 break;
             }
         }
+        // To run a page nobody has published yet. Never in a release.
+        #[cfg(debug_assertions)]
+        if let Some(folder) = std::env::var_os("CONTEXT_DESKTOP_CODE_FROM") {
+            kept.refresh(&crate::folder::FolderFetch(folder.into()))
+                .await;
+            return;
+        }
+        let Ok(fetch) = HttpFetch::new() else { return };
         loop {
             kept.refresh(&fetch).await;
             tokio::time::sleep(REFRESH_EVERY).await;
@@ -453,7 +559,7 @@ fn warm_spelling(shell: &Arc<Shell>) {
     });
 }
 
-async fn reachable(live: &Url) -> bool {
+pub async fn reachable(live: &Url) -> bool {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
         .redirect(reqwest::redirect::Policy::none())

@@ -31,6 +31,18 @@ export interface UnsentStore {
 export interface NotesCopy {
   readIndex(scope: Scope, workspaceId: string): Promise<string | null>;
   writeIndex(scope: Scope, workspaceId: string, json: string): Promise<void>;
+  /**
+   * Changes some rows of a list without sending the rest. `meta` is the list
+   * without its rows, as JSON. `false` when there is no list and no `meta` to
+   * start one. Optional: a shell from before it is sent the whole list.
+   */
+  applyIndex?(
+    scope: Scope,
+    workspaceId: string,
+    put: readonly unknown[],
+    remove: readonly string[],
+    meta: string | null,
+  ): Promise<boolean>;
   readBody(scope: Scope, workspaceId: string, slot: Slot, path: string): Promise<string | null>;
   writeBody(scope: Scope, workspaceId: string, slot: Slot, path: string, text: string): Promise<void>;
   /**
@@ -54,7 +66,7 @@ export interface LastLook {
 
 export type OfflineStoreBridge = UnsentStore & NotesCopy & LastLook;
 
-/** Every method but `forgetPicture`. A shell answers them all or offers none. */
+/** Every method but the optional ones. A shell answers them all or offers none. */
 const METHODS = [
   "unsentRows",
   "setUnsent",

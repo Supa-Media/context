@@ -73,6 +73,25 @@ export interface MirrorStore {
   readIndex(scope: CacheScope, workspaceId: string): Promise<string | null>;
   /** `false` when the session this write belongs to has ended. */
   writeIndex(epoch: number, scope: CacheScope, workspaceId: string, json: string): Promise<boolean>;
+  /**
+   * Change some rows of an index without sending the rest. `meta`, when given,
+   * is the index without its entries, and starts one where there is none.
+   * Only the desktop app's store in Rust has it. `false` as for `writeIndex`.
+   */
+  applyIndex?(
+    epoch: number,
+    scope: CacheScope,
+    workspaceId: string,
+    put: readonly unknown[],
+    remove: readonly string[],
+    meta: string | null,
+  ): Promise<boolean>;
+  /**
+   * Moves whenever this index was written or cleared, so a parsed copy knows
+   * it is out of date (`mirrorHeld.ts`). Only for a store one page has to
+   * itself: another tab's write would not move it.
+   */
+  revision?(scope: CacheScope, workspaceId: string): number;
   readBody(
     scope: CacheScope,
     workspaceId: string,
@@ -115,6 +134,14 @@ export type RawMirrorStore = {
   readonly kind: MirrorStore["kind"];
   readIndex: MirrorStore["readIndex"];
   writeIndex(scope: CacheScope, workspaceId: string, json: string): Promise<void>;
+  /** Only for a store no other page writes. */
+  applyIndex?(
+    scope: CacheScope,
+    workspaceId: string,
+    put: readonly unknown[],
+    remove: readonly string[],
+    meta: string | null,
+  ): Promise<boolean>;
   readBody: MirrorStore["readBody"];
   writeBody(
     scope: CacheScope,
@@ -146,20 +173,49 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
     tail = next.catch(() => {});
     return next;
   };
-  const gated = (epoch: number, work: () => Promise<void>): Promise<boolean> =>
+  const gated = (epoch: number, work: () => Promise<void | boolean>): Promise<boolean> =>
     run(async () => {
       if (epoch !== currentEpoch()) return false;
-      await work();
-      return true;
+      return (await work()) !== false;
     });
+
+  // One count for every clear and one an index for its writes: both only grow.
+  let clears = 0;
+  const writes = new Map<string, number>();
+  const wrote = (scope: CacheScope, workspaceId: string) => {
+    const key = `${scope}${SEP}${workspaceId}`;
+    writes.set(key, (writes.get(key) ?? 0) + 1);
+  };
+  // Counted before and after, so nothing read while it runs is taken for what it left.
+  const clearing = (work: () => Promise<void>): Promise<void> => {
+    clears += 1;
+    return run(work).finally(() => {
+      clears += 1;
+    });
+  };
+  const { applyIndex } = raw;
 
   return {
     kind: raw.kind,
+    ...(applyIndex === undefined
+      ? {}
+      : {
+          revision: (scope: CacheScope, workspaceId: string) =>
+            clears + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0),
+          applyIndex: (epoch, scope, workspaceId, put, remove, meta) =>
+            gated(epoch, () => {
+              wrote(scope, workspaceId);
+              return applyIndex(scope, workspaceId, put, remove, meta);
+            }),
+        }),
     ...(raw.readNote === undefined ? {} : { readNote: raw.readNote.bind(raw) }),
     readIndex: (scope, workspaceId) =>
       run(() => raw.readIndex(scope, workspaceId)).catch(() => null),
     writeIndex: (epoch, scope, workspaceId, json) =>
-      gated(epoch, () => raw.writeIndex(scope, workspaceId, json)),
+      gated(epoch, () => {
+        wrote(scope, workspaceId);
+        return raw.writeIndex(scope, workspaceId, json);
+      }),
     readBody: (scope, workspaceId, slot, path) =>
       run(() => raw.readBody(scope, workspaceId, slot, path)).catch(() => null),
     writeBody: (epoch, scope, workspaceId, slot, path, text) =>
@@ -180,8 +236,8 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
         if (slot === "current") await raw.removeBody(scope, workspaceId, "lists", KEPT_LISTS_PATH);
       }),
     roots: () => run(() => raw.roots()),
-    forgetWorkspace: (workspaceId) => run(() => raw.forgetWorkspace(workspaceId)),
-    clearAll: () => run(() => raw.clearAll()),
+    forgetWorkspace: (workspaceId) => clearing(() => raw.forgetWorkspace(workspaceId)),
+    clearAll: () => clearing(() => raw.clearAll()),
   };
 }
 

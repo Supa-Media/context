@@ -20,6 +20,7 @@ use crate::flags::Flags;
 use crate::moving::Moved;
 use crate::page::Page;
 use crate::platform::Platform;
+use crate::rest::Rest;
 use crate::services::{self, Plumbing};
 use crate::updates::{UpdateService, Updates};
 use crate::{menu, notices, picture, smoke, tray, window};
@@ -46,6 +47,7 @@ pub struct Shell {
     /// What the Electron app left for this window.
     pub moved: Moved,
     pub tray: Mutex<Option<tray::Drawn>>,
+    pub rest: Rest,
     host: OnceLock<Host>,
     stopping: AtomicBool,
 }
@@ -98,6 +100,7 @@ impl Shell {
             updates: Arc::new(Updates::new(app, &flags)),
             moved,
             tray: Mutex::default(),
+            rest: Rest::default(),
             host: OnceLock::new(),
             stopping: AtomicBool::new(false),
             flags,

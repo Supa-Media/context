@@ -25,6 +25,8 @@ pub fn now_ms() -> i64 {
 }
 
 pub fn set_upcoming(shell: &Arc<Shell>, upcoming: Upcoming) {
+    #[cfg(debug_assertions)]
+    eprintln!("[desktop] the day: {} meetings", upcoming.meetings.len());
     shell.calendar.lock().unwrap().upcoming = upcoming;
     look(shell);
 }

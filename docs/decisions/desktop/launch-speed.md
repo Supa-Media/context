@@ -90,23 +90,30 @@ picture of what it last showed (`picture.rs`), and does not take clicks. The
 picture goes when the page says it has drawn, and after four seconds whatever it
 says.
 
-It is off in the builds people get, behind the `last-look` feature, until the
-rules below have been tried by somebody who did not write them.
+It is off in the builds people get, behind the `last-look` feature, until Dev
+says yes to it and the rules below have been tried by somebody who did not write
+them.
 
 A picture is a copy of somebody's notes outside the store they live in, so:
 
 - **The page has to say yes, and says no by default.** `lastLook.ts` allows a
-  saved note or a folder with nothing over it. An encrypted note, unsaved typing,
-  mail, chats, the vault and anything in the right panel are never pictured, nor
+  saved note with nothing over it and no words in a text box. A folder's page is
+  a no: it can hold a note open at its side, an area's mail and text boxes no
+  save covers. An encrypted note, unsaved typing,
+  mail (notes in a `mail` folder included), chats, the vault and anything in the right panel are never pictured, nor
   is a kind of page nobody has added. `lastLook.test.ts` has a row for each.
 - The app asks on both sides of the snapshot and keeps it only if the page gave
   the same answer twice, so a screen that changed in between is not kept.
-- The first no deletes the picture. So does forgetting a workspace, and so does
+- It exists only while somebody is away from the window. Coming back deletes it,
+  and a launch deletes it as it reads it, so a crash cannot leave an old one to
+  be shown. A write that was cut short is deleted with it.
+- The first no deletes the picture, in the background too. So does forgetting a workspace, and so does
   nobody being signed in, however that came about: the root layout says so for a
   sign-out, a switch of account and a session ended elsewhere alike. One that is
   being taken at that moment is not written. Nobody is shown the last person's.
 - One picture, in the offline notes' own folder, which only this Mac account can
-  open.
+  open. If the offline store does not open, the page has no way to delete a
+  picture, so none is kept.
   Unlike them it is left out of backups, because a backup would keep it after it
   was deleted here. If it cannot be left out it is not kept. No log names it.
 
@@ -119,6 +126,78 @@ fact: the page has not said that nobody is signed in.
 
 The time to the picture is not the time to the console. They are reported apart,
 and only the second is compared with the Electron app.
+
+### One letter doubled the main script
+
+WebKit keeps a script at one byte a letter, unless it holds a single letter past
+Latin-1, and then at two. The main script is 4.5 MB of plain ASCII, and had one
+curly apostrophe, in a `String.raw` template the build cannot rewrite. It is
+written as an escape now, which a regular expression reads the same way.
+`asciiRawStrings.test.ts` fails if another arrives.
+
+### What the numbers say
+
+Ten launches each on cloud test Macs, signed out, the apps taking turns, medians
+of the nine after the first (2026-12-24). The signed preview against the released
+Electron app, v0.2.4:
+
+| | Window, Electron | Window, Rust | Finished page, Electron | Finished page, Rust |
+|---|---|---|---|---|
+| Apple silicon, run 1 | 1.8 s | 0.8 s | 2.7 s | 3.8 s |
+| Apple silicon, run 2 | 1.3 s | 0.5 s | 1.9 s | 3.0 s |
+| Apple silicon, run 3 | 1.8 s | 1.0 s | 2.3 s | 3.7 s |
+| Apple silicon, run 4 | 1.7 s | 0.9 s | 2.2 s | 3.4 s |
+| Intel, one run | 2.4 s | 0.5 s | 3.3 s | 3.1 s |
+
+The window is about twice as fast on Apple silicon and over four times on Intel.
+The finished page is 1.1 to 1.4 s slower on Apple silicon and about level on
+Intel. The head start and the local fonts, tried in runs 1 and 2 beside a build
+without them, show no clear gain either way. Memory is about level: 209 to 213 MB
+against 214 to 230 MB on Apple silicon, 201 against 196 MB on Intel.
+
+On the Apple silicon runners WebKit's page process does the same steps with the
+same priority far more slowly in many launches: even a one-line page starts about
+0.1 s after the window in some and about 1 s in others. Processor and memory
+speed taken just before each launch do not track it, and the Intel runner showed
+no such split. A real Apple silicon Mac does not show the delay either, so the
+finished-page numbers from those runners say little about a person's Mac.
+
+One real Mac (M2 Pro, macOS 26.4.1, 2026-12-24), signed out, ten launches each
+after the first, the apps taking turns, medians:
+
+| | Electron | Rust |
+|---|---|---|
+| Window | 1.35 s | 0.51 s |
+| Finished page | 1.86 s (1.45 to 1.99) | 1.63 s (1.34 to 1.85) |
+| Memory | 240 MB | 252 MB |
+
+Rust finished first in nine rounds of ten and used more memory in all ten. It is
+one run on one Mac in ordinary use, with no notes loaded.
+
+The same Mac an hour later, signed in with notes loaded, ten launches each after
+the first:
+
+| | Electron | Rust |
+|---|---|---|
+| Window | 1.21 s | 0.47 s |
+| All but 2% of the page in place | 1.41 s | 0.90 s |
+| Page filled in (8 rounds, worked out afterwards) | 2.8 s | 2.5 s |
+| Memory | 506 MB (448 to 639) | 595 MB (451 to 988) |
+
+The memory row was read while both apps were still downloading notes, so it says
+little. [memory](./memory.md) has the figures with every note downloaded, and
+what the page was filling itself with.
+`apps/desktop-tauri/bench/RealMac.swift` is the program that did it.
+
+Nor does it matter where the console's code comes from. The app's files, the
+console's service worker, WebKit's own disk cache and the plain hosted page gave
+3.0, 3.2, 3.2 and 2.9 s, with ranges that overlap, on a very fast network. The
+kept copy earns its place on a slow network and with none.
+
+What is left is the console's own code running. WebKit starts its page process
+from nothing at each launch and reads the console's scripts again; nothing in
+these runs suggests it keeps a compiled copy. Loading less script at launch is
+the next real gain, and it would help the website as well.
 
 ### Measuring it
 

@@ -186,7 +186,7 @@ impl Upcoming {
 impl Meeting {
     fn until_start(&self, now: i64) -> Option<i64> {
         let ms = self.starts_at_ms - now;
-        (ms > 0).then(|| (ms + 59_999) / 60_000)
+        (ms > 0).then_some((ms + 59_999) / 60_000)
     }
 
     pub fn menu_bar_title(&self, now: i64) -> String {

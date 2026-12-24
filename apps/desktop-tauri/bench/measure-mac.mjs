@@ -3,8 +3,10 @@
 // for: window, first paint, first words, and the memory it settles at.
 //   node measure-mac.mjs <work dir> <runs> <arm>...
 // Arms: electron, tauri (a release build with debug assertions, which is what
-// lets it take marks.js), tauri-hosted (the same with no kept copy), or a
-// WebViewProbe mode. electron-plain and signed (the packaged app) are given
+// lets it take marks.js), tauri-hosted (the same with no kept copy), tauri-web
+// (the kept document, its scripts from https://context.lc through the console's
+// service worker), tauri-cache (the same with no service worker, so WebKit's own
+// disk cache answers), or a WebViewProbe mode. electron-plain and signed (the packaged app) are given
 // nothing at all, and are timed from outside by Screen.swift. So are the three
 // that are this branch's program inside the signed app's bundle: branch,
 // branch-plain (WebKit's process started when it always was) and branch-look
@@ -13,6 +15,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { machineNow } from "./machine.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [work, runsText, ...arms] = process.argv.slice(2);
@@ -145,8 +148,13 @@ async function launch(arm, n) {
   const data = join(work, `${arm}-data`);
   if (arm === "tauri-hosted") rmSync(join(data, "mirror"), { recursive: true, force: true });
   const env = { ...process.env, CONTEXT_DESKTOP_UI_URL: "https://context.lc/console", CONTEXT_DESKTOP_INIT_SCRIPT: join(here, "marks.js") };
+  if (arm === "tauri-web" || arm === "tauri-cache") env.CONTEXT_DESKTOP_CODE_FROM_WEB = "1";
+  if (arm === "tauri-cache") {
+    env.CONTEXT_DESKTOP_INIT_SCRIPT = join(work, "marks-no-worker.js");
+    writeFileSync(env.CONTEXT_DESKTOP_INIT_SCRIPT, `ServiceWorkerContainer.prototype.register = () => new Promise(() => {});\n${marks}`);
+  }
   const command = arm.startsWith("tauri")
-    ? [join(work, "context-desktop"), ["--fake-signals", `--user-data-dir=${data}`]]
+    ? [inside("Branch.app"), ["--fake-signals", `--user-data-dir=${data}`]]
     : arm === "electron"
     ? [join(work, "Context.app/Contents/MacOS/Context"), [`--remote-debugging-port=${port}`, `--user-data-dir=${join(work, "electron-profile")}`]]
     : [join(work, "probe"), [arm, join(work, "console"), join(here, "marks.js"), "4", "--hold"]];
@@ -182,7 +190,10 @@ for (let n = 0; n < runs; n += 1) {
   for (const arm of arms) {
     if (n === 0 && arm === "electron") rmSync(join(work, "electron-profile"), { recursive: true, force: true });
     try {
+      const machine = machineNow();
+      await sleep(1000);
       const result = await (/^(signed|electron-plain|branch.*)$/.test(arm) ? launchOutside : launch)(arm, n);
+      result.machine = machine;
       all.push(result);
       console.error(JSON.stringify(result));
     } catch (error) {
