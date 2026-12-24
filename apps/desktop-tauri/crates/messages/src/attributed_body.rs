@@ -1,109 +1,142 @@
 //! Plain text out of `message.attributedBody`.
 //!
-//! A message with rich content (an edit, an inline reply) can have no `text`,
-//! only an archived `NSAttributedString`: Apple's old `streamtyped` form or a
-//! binary property list. Both put the class name `NSString` a few bytes before
-//! a length and the string's UTF-8 bytes, so this looks for that rather than
-//! parsing either format. What it cannot read is `None`, never a guess: an
-//! empty text is a smaller loss than a page that fails.
+//! Since macOS 13 most messages have no `text`, only an archived
+//! `NSAttributedString` in Apple's old `streamtyped` form. In it a string is its
+//! class name, `NSString`, a few bytes of class table, the type tag `+`, a
+//! length and the UTF-8 bytes. The first string is the message; later ones name
+//! its attributes. Anything that does not read exactly so is `None`, never a
+//! guess.
 //!
-//! The scan keeps going past a length that does not fit, because real padding
-//! can look like a short one. This is the Electron app's rule, unchanged.
+//! The Electron app looked for a length anywhere after the name, and took the
+//! tag itself for a one-letter text: every such message read as `+`.
+//! `real_archives_are_read` below asks macOS for the bytes.
 
-use crate::text::js_trim;
+const CLASS: &[u8] = b"NSString";
+/// Ends the class table: a new C string of type `+`, an array of bytes with its length.
+const TAG: &[u8] = &[0x84, 0x01, b'+'];
+/// How far past the name the tag may be.
+const TABLE: usize = 16;
 
-const MARKER: &[u8] = b"NSString";
-/// How far past the marker a length may sit.
-const SCAN_WINDOW: usize = 24;
-const MAX_LENGTH: usize = 20_000;
-
-pub fn plain_text(blob: &[u8]) -> Option<String> {
-    // The last one: earlier ones name the archiver's own class table.
-    let marker = blob
-        .windows(MARKER.len())
-        .rposition(|window| window == MARKER)?;
-    let from = marker + MARKER.len();
-    let text = (from..blob.len().min(from + SCAN_WINDOW)).find_map(|at| read_at(blob, at))?;
-    let trimmed = js_trim(text);
-    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+pub fn plain_text(blob: &[u8]) -> Option<&str> {
+    let name = find(blob, CLASS)?;
+    let rest = &blob[name + CLASS.len()..];
+    let tag = find(&rest[..rest.len().min(TABLE)], TAG)?;
+    let rest = &rest[tag + TAG.len()..];
+    // One byte, or a marker and a little-endian integer of two or four.
+    let (length, from): (u32, usize) = match *rest.first()? {
+        0x81 => (
+            u16::from_le_bytes(rest.get(1..3)?.try_into().ok()?).into(),
+            3,
+        ),
+        0x82 => (u32::from_le_bytes(rest.get(1..5)?.try_into().ok()?), 5),
+        short @ 0..=0x7f => (short.into(), 1),
+        _ => return None,
+    };
+    let end = from.checked_add(usize::try_from(length).ok()?)?;
+    std::str::from_utf8(rest.get(from..end)?).ok()
 }
 
-/// `0x81` and a little-endian `u16` length, or a one-byte length up to 0x80.
-fn read_at(blob: &[u8], at: usize) -> Option<&str> {
-    let first = blob[at];
-    if first == 0x81 {
-        let length = u16::from_le_bytes([*blob.get(at + 1)?, *blob.get(at + 2)?]);
-        return plausible(blob.get(at + 3..at + 3 + usize::from(length))?);
-    }
-    if (1..=0x80).contains(&first) {
-        return plausible(blob.get(at + 1..at + 1 + usize::from(first))?);
-    }
-    None
+fn find(within: &[u8], what: &[u8]) -> Option<usize> {
+    within.windows(what.len()).position(|window| window == what)
 }
 
-/// Words, not archiver structure: valid UTF-8 with no control characters.
-fn plausible(bytes: &[u8]) -> Option<&str> {
-    if bytes.is_empty() || bytes.len() > MAX_LENGTH {
-        return None;
+/// `text` as macOS archives it, for tests.
+#[cfg(test)]
+pub fn archived(text: &str) -> Vec<u8> {
+    let mut out = b"\x04\x0bstreamtyped\x81\xe8\x03\x84\x01@\x84\x84\x84\x12NSAttributedString\x00\x84\x84\x08NSObject\x00\x85\x92\x84\x84\x84\x08NSString\x01\x94\x84\x01+".to_vec();
+    match text.len() {
+        short @ 0..=0x7f => out.push(short as u8),
+        long => match u16::try_from(long) {
+            Ok(long) => {
+                out.push(0x81);
+                out.extend(long.to_le_bytes());
+            }
+            Err(_) => {
+                out.push(0x82);
+                out.extend((long as u32).to_le_bytes());
+            }
+        },
     }
-    // JavaScript's decoder drops a leading byte-order mark; the trim above does the same.
-    std::str::from_utf8(bytes)
-        .ok()
-        .filter(|text| !text.chars().any(char::is_control))
+    out.extend(text.as_bytes());
+    out.extend(b"\x86\x84\x02iI\x01\x05\x92\x84\x84\x84\x0cNSDictionary\x00\x94\x84\x01i\x01\x92\x84\x96\x96\x1d__kIMMessagePartAttributeName\x86");
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn blob(text: &str, padding: usize) -> Vec<u8> {
-        let mut out = b"some archiver header NSString".to_vec();
-        out.extend(vec![0; padding]);
-        out.push(text.len() as u8);
-        out.extend(text.as_bytes());
-        out
-    }
-
-    fn long_blob(text: &str) -> Vec<u8> {
-        let mut out = b"junk NSString \x81".to_vec();
-        out.extend((text.len() as u16).to_le_bytes());
-        out.extend(text.as_bytes());
-        out
-    }
+    const TEXTS: [&str; 5] = [
+        "Hello",
+        "two\nlines",
+        "caf\u{e9} \u{2615} \u{1f44b}",
+        "+",
+        "a NSString in the words",
+    ];
 
     #[test]
-    fn reads_both_lengths_with_any_padding() {
-        assert_eq!(
-            plain_text(&blob("Hello there", 3)).as_deref(),
-            Some("Hello there")
-        );
-        assert_eq!(
-            plain_text(&blob("café ☕ déjà vu", 8)).as_deref(),
-            Some("café ☕ déjà vu")
-        );
+    fn every_length_is_read_whole() {
         let long = "a longer message body ".repeat(40);
-        assert_eq!(plain_text(&long_blob(&long)).as_deref(), Some(long.trim()));
-    }
-
-    #[test]
-    fn the_last_marker_wins() {
-        let both = [blob("the class table", 3), blob("the real words", 3)].concat();
-        assert_eq!(plain_text(&both).as_deref(), Some("the real words"));
+        let longest = "x".repeat(70_000);
+        for text in TEXTS.into_iter().chain(["", &long, &longest]) {
+            assert_eq!(plain_text(&archived(text)), Some(text));
+        }
     }
 
     #[test]
     fn what_it_cannot_read_is_nothing() {
-        for bad in [
-            b"".to_vec(),
-            b"nothing to see here".to_vec(),
-            [b"NSString".to_vec(), vec![0xff; 40]].concat(),
-            b"NSString\x03a\x00b".to_vec(),
-            b"NSString\x00\x00\x00\xc8short".to_vec(),
-            b"NSString\x00\x00\x00\x05\xff\xfe\xfd\xfc\xfb".to_vec(),
-            b"NSString\x81".to_vec(),
-            blob("   ", 3),
-        ] {
-            assert_eq!(plain_text(&bad), None, "{bad:?}");
+        let whole = archived("Hello there");
+        let words = find(&whole, b"Hello").unwrap();
+        for cut in 0..words + 11 {
+            assert_eq!(plain_text(&whole[..cut]), None, "cut at {cut}");
         }
+        let mut not_text = whole.clone();
+        not_text[words] = 0xff;
+        let mut endless = whole.clone();
+        endless.splice(words - 1..words, [0x82, 0xff, 0xff, 0xff, 0xff]);
+        for bad in [not_text, endless, b"NSString\x05Hello".to_vec()] {
+            assert_eq!(plain_text(&bad), None);
+        }
+    }
+
+    /// The archiver itself, on a Mac: what the bytes above were written from.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn real_archives_are_read() {
+        let long = "a longer message body ".repeat(40);
+        for text in TEXTS.into_iter().chain([long.as_str()]) {
+            let script = format!(
+                "ObjC.import('Foundation'); \
+                 const s = $.NSMutableAttributedString.alloc.initWithString({}); \
+                 s.addAttributeValueRange('__kIMMessagePartAttributeName', $.NSNumber.numberWithInt(0), $.NSMakeRange(0, s.length)); \
+                 const d = $.NSArchiver.archivedDataWithRootObject(s); \
+                 ObjC.unwrap(d.base64EncodedStringWithOptions(0))",
+                serde_json::to_string(text).unwrap()
+            );
+            let made = std::process::Command::new("osascript")
+                .args(["-l", "JavaScript", "-e", &script])
+                .output()
+                .unwrap();
+            assert!(
+                made.status.success(),
+                "{}",
+                String::from_utf8_lossy(&made.stderr)
+            );
+            let blob = base64(String::from_utf8(made.stdout).unwrap().trim());
+            assert_eq!(plain_text(&blob), Some(text));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn base64(text: &str) -> Vec<u8> {
+        const DIGITS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = Vec::new();
+        for four in text.trim_end_matches('=').as_bytes().chunks(4) {
+            let bits = four.iter().fold(0, |bits, digit| {
+                bits << 6 | DIGITS.iter().position(|d| d == digit).unwrap() as u32
+            }) << (6 * (4 - four.len()));
+            out.extend(&bits.to_be_bytes()[1..four.len()]);
+        }
+        out
     }
 }

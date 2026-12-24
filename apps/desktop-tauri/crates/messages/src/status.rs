@@ -1,69 +1,12 @@
-//! What the console is told: counts, two times, the masked account and the
-//! Mac's own name. Never a handle, a word of a text, or a path.
-//!
-//! These are `ImessageStatus` and `MessagesBackupView` of
-//! `packages/desktop-bridge/src/messagesBackup.ts`, field for field.
-
-use serde::Serialize;
-
-use crate::gateway::Problem;
-use crate::library::Permission;
-use crate::text::{js_prefix, js_trim};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Phase {
-    Off,
-    NeedsPermission,
-    NoMessages,
-    NotConnected,
-    Copying,
-    UpToDate,
-    Stopped,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Status {
-    pub enabled: bool,
-    pub permission: Permission,
-    /// When a pass last sent something, Unix milliseconds.
-    pub last_synced_at: Option<i64>,
-    /// Always null: the backup says why in `backup.problem`.
-    pub last_error: Option<String>,
-    pub backup: Backup,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Backup {
-    pub phase: Phase,
-    /// Rows of `chat.db` reached, and how many there are. Tapbacks count too.
-    pub copied_rows: i64,
-    pub total_rows: i64,
-    /// The earliest text copied so far, Unix milliseconds.
-    pub reached_back: Option<i64>,
-    /// Only when `phase` is `Stopped`.
-    pub problem: Option<Problem>,
-    pub account: Option<String>,
-    pub machine: Option<String>,
-    pub files: Files,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct Files {
-    pub pictures: bool,
-    pub videos: bool,
-    /// Sent so far.
-    pub bytes: i64,
-}
+//! What the app shows its person about their own Messages: a masked account and
+//! the Mac's name. Never a whole number or a path.
 
 /// `P:+15550104410` is shown as `+1 ••• 4410`, `E:ada@example.com` as `a••@example.com`.
 pub fn mask_account(login: &str) -> Option<String> {
     let kind = login
         .get(..2)
         .filter(|kind| kind.eq_ignore_ascii_case("P:") || kind.eq_ignore_ascii_case("E:"));
-    let value = js_trim(&login[kind.map_or(0, str::len)..]);
+    let value = login[kind.map_or(0, str::len)..].trim();
     if let Some((user, rest)) = value.split_once('@') {
         let domain = rest.split('@').next().filter(|domain| !domain.is_empty())?;
         return Some(format!("{}••@{domain}", user.chars().next()?));
@@ -92,7 +35,7 @@ pub fn machine_label(host: &str) -> Option<String> {
         .filter(|word| !word.is_empty())
         .collect();
     let name = words.join(" ");
-    (!name.is_empty()).then(|| js_prefix(&name, 60).to_owned())
+    (!name.is_empty()).then(|| name.chars().take(60).collect())
 }
 
 #[cfg(test)]

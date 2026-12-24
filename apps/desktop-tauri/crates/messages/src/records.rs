@@ -1,40 +1,31 @@
-//! Rows of `chat.db` in, backup records out. Pure.
+//! Rows of `chat.db` as the assistant is told of them. Their shapes are the
+//! ones the Messages backup keeps (`packages/communications/src/backup.js`), so
+//! `apps/mcp/src/tools/texts.js` writes an answer from either the same way.
 //!
-//! A tapback is a record of its own, naming its target. An unsent message is a
-//! record with no words and no files, so the copy forgets what its sender took
-//! back; nothing else deleted on the Mac touches the backup. No record ever
-//! holds a path on this Mac.
-//!
-//! The field order is the JavaScript app's: the digests in the cursor are of
-//! this JSON, so a change here sends every chat and name again.
+//! An unsent message has no words and no files. No record holds a path on this
+//! Mac.
 
+use rusqlite::{Row, Statement};
 use serde::Serialize;
-use std::collections::{BTreeSet, HashMap};
 
 use crate::apple_time::apple_iso;
 use crate::attributed_body;
-use crate::contract::{BACKUP_VERSION, MAX_SAFE_INTEGER};
-use crate::rows::{AttachmentRow, ChatRow, MemberRow, MessageRow};
-use crate::text::{digest_id, js_cmp, js_trim};
+use crate::library::{integer, text, ChatDb, Unreadable};
+use crate::queries;
 
-#[derive(Clone, Debug, Serialize)]
-pub struct Record {
-    v: u8,
-    #[serde(flatten)]
-    body: Body,
-}
+/// The longest text sent whole, in characters. The assistant is shown fewer.
+const MOST_WORDS: usize = 2_000;
+const MOST_FILES: usize = 40;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
-enum Body {
+pub enum Record {
     Message(Message),
     Reaction(Reaction),
-    Chat(Chat),
-    Person { handle: String, name: String },
 }
 
 #[derive(Clone, Debug, Serialize)]
-struct Message {
+pub struct Message {
     id: String,
     chat: String,
     at: String,
@@ -55,10 +46,7 @@ struct Message {
 
 #[derive(Clone, Debug, Serialize)]
 struct SentFile {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<String>,
+    name: String,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     mime_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -66,7 +54,7 @@ struct SentFile {
 }
 
 #[derive(Clone, Debug, Serialize)]
-struct Reaction {
+pub struct Reaction {
     id: String,
     chat: String,
     at: String,
@@ -80,51 +68,53 @@ struct Reaction {
 }
 
 #[derive(Clone, Debug, Serialize)]
-struct Chat {
-    id: String,
+pub struct Chat {
+    #[serde(skip)]
+    pub row_id: i64,
+    pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<String>,
-    members: Vec<String>,
-    service: &'static str,
+    pub name: Option<String>,
+    pub members: Vec<String>,
+    pub service: &'static str,
 }
 
 fn is_false(value: &bool) -> bool {
     !value
 }
 
-impl Record {
-    fn new(body: Body) -> Self {
+impl Chat {
+    pub fn new(
+        row_id: i64,
+        guid: Option<String>,
+        name: Option<String>,
+        carrier: Option<String>,
+    ) -> Self {
         Self {
-            v: BACKUP_VERSION,
-            body,
-        }
-    }
-
-    pub fn person(handle: String, name: String) -> Self {
-        Self::new(Body::Person { handle, name })
-    }
-
-    /// Who is in this conversation; nobody for any other record.
-    pub fn members(&self) -> &[String] {
-        match &self.body {
-            Body::Chat(chat) => &chat.members,
-            _ => &[],
+            row_id,
+            id: guid.unwrap_or_default(),
+            name: name.as_deref().and_then(filled),
+            members: Vec::new(),
+            service: service(carrier.as_deref()),
         }
     }
 }
 
-fn filled(value: Option<String>) -> Option<String> {
-    value.filter(|text| !text.is_empty())
+impl Record {
+    pub fn from(&self) -> Option<&str> {
+        match self {
+            Self::Message(Message { from, .. }) | Self::Reaction(Reaction { from, .. }) => {
+                from.as_deref()
+            }
+        }
+    }
 }
 
-fn trimmed(value: Option<&str>) -> Option<String> {
-    value
-        .map(js_trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
+fn filled(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
 }
 
-fn service(value: Option<&str>) -> &'static str {
+pub fn service(value: Option<&str>) -> &'static str {
     match value {
         Some("iMessage") => "iMessage",
         Some("SMS") => "SMS",
@@ -133,28 +123,19 @@ fn service(value: Option<&str>) -> &'static str {
     }
 }
 
-/// The id a file goes by in the backup; none for a file Apple gave no id.
-pub fn file_id(attachment_guid: Option<&str>) -> Option<String> {
-    attachment_guid
-        .filter(|guid| !guid.is_empty())
-        .map(digest_id)
-}
-
-fn sent_file(row: &AttachmentRow) -> SentFile {
-    // The name it was sent with, else the last part of where it is kept. Never the rest of that.
-    let stored = || {
-        row.filename
-            .as_deref()
-            .and_then(|path| trimmed(path.rsplit('/').next()))
-    };
-    SentFile {
-        id: file_id(row.guid.as_deref()),
-        name: trimmed(row.transfer_name.as_deref()).or_else(stored),
-        mime_type: filled(row.mime_type.clone()),
-        bytes: row
-            .total_bytes
-            .filter(|bytes| (0..=MAX_SAFE_INTEGER).contains(bytes)),
+/// The words of a message: the plain column, or the archive when that is empty.
+/// Each picture in it is a placeholder character, which is not a word.
+pub fn words(row: &Row, plain: usize, archived: usize) -> rusqlite::Result<String> {
+    let clean = |words: &str| words.replace('\u{fffc}', "").trim().to_owned();
+    let words = text(row, plain)?.map(|words| clean(&words));
+    if let Some(words) = words.filter(|words| !words.is_empty()) {
+        return Ok(words);
     }
+    let blob = row.get_ref(archived)?.as_blob_or_null().ok().flatten();
+    Ok(blob
+        .and_then(attributed_body::plain_text)
+        .map(clean)
+        .unwrap_or_default())
 }
 
 /// `p:0/GUID`, `bp:GUID` or a bare guid: the message a tapback is on.
@@ -180,119 +161,104 @@ fn reaction_name(kind: i64) -> &'static str {
     }
 }
 
-/// The records of one window, in the order of its rows.
-pub fn messages(rows: Vec<MessageRow>, attachments: &[AttachmentRow]) -> Vec<Record> {
-    let mut files: HashMap<&str, Vec<&AttachmentRow>> = HashMap::new();
-    for file in attachments {
-        if let Some(message) = file.message.as_deref() {
-            files.entry(message).or_default().push(file);
-        }
-    }
-    rows.into_iter()
-        .filter_map(|row| record(row, &files))
-        .map(Record::new)
-        .collect()
+/// Reads single messages, by row.
+pub struct Reader<'db> {
+    message: Statement<'db>,
+    files: Statement<'db>,
 }
 
-fn record(row: MessageRow, files: &HashMap<&str, Vec<&AttachmentRow>>) -> Option<Body> {
-    let at = apple_iso(row.sent_ns?)?;
-    let id = filled(row.guid)?;
-    let chat = filled(row.chat)?;
-    let me = row.from_me;
-    let from = if me { None } else { filled(row.sender) };
+impl<'db> Reader<'db> {
+    pub fn new(open: &'db ChatDb) -> Result<Self, Unreadable> {
+        Ok(Self {
+            message: open.db.prepare(&queries::message(open.columns))?,
+            files: open.db.prepare(queries::FILES)?,
+        })
+    }
 
-    if (2000..4000).contains(&row.associated_type) {
-        let target = tapback_target(&filled(row.associated_guid)?).to_owned();
-        let removed = row.associated_type >= 3000;
-        let reaction = reaction_name(row.associated_type);
-        return Some(Body::Reaction(Reaction {
+    /// `None` for a row that is not something somebody said or did: a group renamed, someone added.
+    pub fn read(&mut self, row_id: i64, chat: &str) -> Result<Option<Record>, Unreadable> {
+        let files: Vec<SentFile> = self
+            .files
+            .query_map([row_id], sent_file)?
+            .take(MOST_FILES)
+            .collect::<Result<_, _>>()?;
+        let mut rows = self.message.query([row_id])?;
+        let Some(row) = rows.next()? else {
+            return Ok(None);
+        };
+        Ok(record(row, chat, files)?)
+    }
+}
+
+fn sent_file(row: &Row) -> rusqlite::Result<SentFile> {
+    // The name it was sent with, else the last part of where it is kept. Never the rest of that.
+    let kept = text(row, 1)?.and_then(|path| filled(path.rsplit('/').next()?));
+    Ok(SentFile {
+        name: text(row, 0)?
+            .as_deref()
+            .and_then(filled)
+            .or(kept)
+            .unwrap_or_else(|| "a file".to_owned()),
+        mime_type: text(row, 2)?.as_deref().and_then(filled),
+        bytes: integer(row, 3)?.filter(|bytes| *bytes >= 0),
+    })
+}
+
+fn record(row: &Row, chat: &str, files: Vec<SentFile>) -> rusqlite::Result<Option<Record>> {
+    let field = |at| Ok::<_, rusqlite::Error>(text(row, at)?.as_deref().and_then(filled));
+    let (Some(id), Some(at)) = (field(0)?, integer(row, 1)?.and_then(apple_iso)) else {
+        return Ok(None);
+    };
+    let chat = chat.to_owned();
+    let me = integer(row, 4)? == Some(1);
+    let from = if me { None } else { field(7)? };
+
+    let kind = integer(row, 5)?.unwrap_or(0);
+    if (2000..4000).contains(&kind) {
+        let Some(on) = field(6)? else {
+            return Ok(None);
+        };
+        return Ok(Some(Record::Reaction(Reaction {
             id,
             chat,
             at,
             me,
             from,
-            target,
-            reaction,
-            removed,
-        }));
+            target: tapback_target(&on).to_owned(),
+            reaction: reaction_name(kind),
+            removed: kind >= 3000,
+        })));
     }
 
-    let unsent = row.retracted_ns.is_some();
-    let edited = row.edited_ns.and_then(apple_iso);
+    let edited = integer(row, 8)?.and_then(apple_iso);
+    let unsent = integer(row, 9)?.is_some();
     let (text, files) = if unsent {
         (String::new(), Vec::new())
     } else {
-        let archived = || {
-            row.attributed_body
-                .as_deref()
-                .and_then(attributed_body::plain_text)
-        };
-        let text = trimmed(row.text.as_deref())
-            .or_else(archived)
-            .unwrap_or_default();
-        let files = files
-            .get(id.as_str())
-            .into_iter()
-            .flatten()
-            .map(|file| sent_file(file))
-            .collect();
-        (text, files)
+        (cut(words(row, 2, 3)?), files)
     };
-    // Nothing in it and nothing changed about it: a group renamed, someone added.
-    if text.is_empty() && files.is_empty() && !unsent && edited.is_none() {
-        return None;
+    if text.is_empty() && files.is_empty() && !unsent {
+        return Ok(None);
     }
-    Some(Body::Message(Message {
+    Ok(Some(Record::Message(Message {
         id,
         chat,
         at,
         me,
         from,
         text,
-        service: service(row.service.as_deref()),
+        service: service(field(11)?.as_deref()),
         edited,
         unsent,
-        reply_to: filled(row.reply_to),
+        reply_to: field(10)?,
         files,
-    }))
+    })))
 }
 
-/// One record for each conversation, with who is in it.
-pub fn chats(rows: Vec<ChatRow>, members: &[MemberRow]) -> Vec<Record> {
-    let mut by_chat: HashMap<&str, BTreeSet<&str>> = HashMap::new();
-    for row in members {
-        if let (Some(chat), Some(address)) = (row.chat.as_deref(), row.address.as_deref()) {
-            if !chat.is_empty() && !address.is_empty() {
-                by_chat.entry(chat).or_default().insert(address);
-            }
-        }
+fn cut(mut text: String) -> String {
+    if let Some((at, _)) = text.char_indices().nth(MOST_WORDS) {
+        text.truncate(at);
+        text.push('…');
     }
-    let mut chats: Vec<Chat> = rows
-        .into_iter()
-        .filter_map(|row| {
-            let id = filled(row.guid)?;
-            let mut members: Vec<String> = by_chat
-                .get(id.as_str())
-                .into_iter()
-                .flatten()
-                .map(|&member| member.to_owned())
-                .collect();
-            members.sort_by(|a, b| js_cmp(a, b));
-            Some(Chat {
-                id,
-                name: trimmed(row.display_name.as_deref()),
-                members,
-                service: service(row.service.as_deref()),
-            })
-        })
-        .collect();
-    chats.sort_by(|a, b| js_cmp(&a.id, &b.id));
-    chats
-        .into_iter()
-        .map(|chat| Record::new(Body::Chat(chat)))
-        .collect()
+    text
 }
-
-#[cfg(test)]
-#[path = "records_tests.rs"]
-mod tests;
