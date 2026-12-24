@@ -11,8 +11,8 @@ the same pull request.
 
 ## Who has it
 
-Behind `bots.own-computers`, on for staff and nobody else (Seyi, 2026-12-24: "behind on flags though", and "straight
-to prod, behind a flag for staff only"). Off, the rail has no Computers panel, a bot's card and Add a bot offer no
+Behind `bots.own-computers`, off for everyone, staff too (Seyi, 2026-12-24: "Merge off now, QA before on"). It goes on
+for staff once QA passes the folder a colleague's bot is held in and the screens score 85 or more. Off, the rail has no Computers panel, a bot's card and Add a bot offer no
 computer, and the gateway starts no bot on one (`notOn`), so a card written by hand gets nowhere either.
 
 ## What a person sees

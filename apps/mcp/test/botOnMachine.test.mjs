@@ -21,6 +21,7 @@ import { MACHINE_HEADER, machineSockets } from "../src/workspaceStore/machineSoc
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import botPresence from "../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import featureFlags from "../../../packages/shared/src/texShared/flags.cjs";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
@@ -404,13 +405,19 @@ test("with one grant a bot, the computer run's end leaves a live cloud run's gra
 });
 
 test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
-  const w = world({ flags: [] });
+  // What a staff person holds with nothing set in the console: this feature is off for them too until QA passes it.
+  const staff = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.staff === true || flag.defaultOn === true).map(([id]) => id);
+  assert.ok(staff.includes("bots.grant-per-run"));
+  for (const flags of [[], staff]) await startsNothing(world({ flags }));
+});
+
+async function startsNothing(w) {
   const server = await w.connect(await w.add("mch_nora", "user_nora"));
   await w.deliver();
   assert.equal(w.assigns(server).length, 0);
   assert.equal(w.row().reason, "notOn");
   assert.equal(w.calls.ended.length, w.calls.minted.length);
-});
+}
 
 test("a run the computer refuses ends its grant, writes no transcript and waits; stop cancels the run on the machine", async () => {
   const { w, server, assign } = await running();
