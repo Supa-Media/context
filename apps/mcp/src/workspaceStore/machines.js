@@ -426,6 +426,7 @@ export function workspaceMachines(sql, deps = {}) {
 
     /** Disconnected machines whose note is still in the workspace, `[{ id, path }]`: each is put away at the next change. */
     goneNotes() {
+      // full-scan-ok: one row for each computer the workspace ever paired, capped at 200.
       return all(sql.exec("SELECT id, row FROM ws_machines WHERE gone = 1 ORDER BY at DESC LIMIT 200")).flatMap((held) => {
         const note = noteOf(JSON.parse(held.row).note);
         return note ? [{ id: held.id, path: note.path }] : [];

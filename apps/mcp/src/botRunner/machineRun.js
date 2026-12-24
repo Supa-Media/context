@@ -38,6 +38,7 @@ export const BOT_COMPUTER_OP = "ws.bot.computer";
 const SCHEMA = [
   // One row per bot with an item waiting or a run going. Kinds, a note's path and times: never mail text, never a grant.
   `CREATE TABLE IF NOT EXISTS ws_bot_computer (bot TEXT PRIMARY KEY, owner TEXT NOT NULL, owner_id TEXT, kind TEXT NOT NULL, note TEXT, urgent INTEGER NOT NULL DEFAULT 0, items INTEGER NOT NULL DEFAULT 1, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, due_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', state_at INTEGER NOT NULL DEFAULT 0, again INTEGER NOT NULL DEFAULT 0, run TEXT, machine TEXT, reason TEXT, reason_at INTEGER, try_at INTEGER NOT NULL DEFAULT 0, hold INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS ws_bot_computer_run ON ws_bot_computer (run)`,
   // How each bot's last run on a computer ended, for its status.
   `CREATE TABLE IF NOT EXISTS ws_bot_computer_last (bot TEXT PRIMARY KEY, at INTEGER NOT NULL, outcome TEXT NOT NULL, machine TEXT, machine_name TEXT)`,
 ];
@@ -101,6 +102,7 @@ export function botComputers(sql, deps) {
   const busy = new Set();
 
   const rowOf = (bot) => all(sql.exec("SELECT * FROM ws_bot_computer WHERE bot = ?", bot))[0] ?? null;
+  // full-scan-ok: one row for each bot waiting on or running on a computer.
   const rows = () => all(sql.exec("SELECT * FROM ws_bot_computer ORDER BY first_at"));
   const setState = (bot, state, extra = {}) => {
     const fields = { state, state_at: now(), ...extra };
