@@ -1,0 +1,32 @@
+# A new message alerts the person's phone (2026-12-24)
+
+SUPA-376. Asked for by the owner, 2026-12-24: "let's start alerting on any new message that comes to the human". Built
+behind two switches, both off: `CONTEXT_PHONE_ALERTS` for the gateway and the flag `mobile.message-alerts` for each
+person.
+
+- **Phones are kept in the person's object, by sign-in** (`apps/mcp/src/workspaceStore/personPhones.js`), not in Convex,
+  where nothing new goes outside sign-in ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)). Whose a
+  phone is comes from the token the app calls with, never from the request.
+- **Signing out always tells the person's object.** It used to tell it only when the session still had a live token, and
+  those last an hour, so a phone left idle and then signed out would have gone on getting alerts. The connection row now
+  names its sign-in (`signIn`), left out of the copy's digest and of every listing. A signed-out sign-in is remembered
+  for two days, so a save on its way cannot bring the phone back.
+- **A phone handed to somebody else** keeps its address, and the first person may never have signed out. One small index
+  object per address says whose it is now, and it is asked before each alert.
+- **Who a message is for is decided once, right before it is sent** (`phoneAlertWatch.js`): ten seconds after it lands,
+  against the members, rules and read marks of that moment. There is no earlier answer to go stale. Where the object
+  can't decide, nobody is told. Comments alert only for a mention, or an answer in a thread the person wrote in.
+- **An alert carries a name, a fixed line and a random id** (`phoneSend.js`). Expo and Apple pass it on, so it never holds
+  a message's words, a note's path or a workspace's name. A tap asks the gateway where the id goes
+  (`POST /files/phones`), and the workspace's object judges the reader again. Another person's alert, a closed note and a
+  missing one get the same empty answer.
+- **One alert per thread.** The next message replaces it, silently, until the thread is read.
+- **Encrypted notes alert nobody.** Their mail can't be read here, so nothing knows who it is for.
+- **The sender is written here**, one call to Expo's push service, as the Supa framework's `sendPushNotification` makes
+  it. The gateway takes no dependencies, and the framework's own helpers for saving phones are Convex's.
+- **Dead phones** are dropped from Expo's answer to a send, or from its receipt, read at the person's next alert.
+
+The gateway must be deployed before Convex: a sign-out asks the object for a call an older gateway does not know, and is
+tried again until it does.
+
+`apps/mcp/test/phoneAlerts.test.mjs`, `phonesRoute.test.mjs` and `apps/convex/__tests__/consoleSignOut.test.ts` hold it.

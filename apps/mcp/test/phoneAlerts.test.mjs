@@ -4,9 +4,10 @@
  *
  * ## Sabotage record
  *
- * Each was applied, run, seen to fail the named case, and reverted: see the names marked [S].
+ * Each was applied, run, seen to fail the named case, and reverted.
  *   phoneAlertWatch.js  drop `opens(path) !== true`          → "someone who can't open the note"
- *                       drop `members.member(id) !== null`   → "someone who left"
+ *                       `members.member(id) !== null` is backed twice (the rules read a non-member as a guest, and `tell`
+ *                       asks again), so dropping it alone fails nothing; "someone who left" holds the three together
  *                       drop the `mailSeen` filter           → "already read"
  *                       drop `found.delete` and `isMe`       → "their own message"
  *                       drop the parties check               → "a note many write in"
