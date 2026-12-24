@@ -38,6 +38,7 @@ import { isServerRefusal } from "../browser/errors";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { FileEntry } from "../types";
 import type { PanelBody } from "./panel/usePanelBody";
+import { forgetPageCopies } from "../../../offline/pageCopies";
 import { forgetAllIndexed, forgetIndexedSource, restoreIndexed } from "./projects/indexedLifecycles";
 import { forgetTabKey, forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
 import { baseOf } from "./sourceBase";
@@ -389,6 +390,31 @@ export function forgetSourcePages(source: FolderListSource): void {
   changed();
 }
 
+/** The browser's copies of every page of `source`'s workspace (`<clearance>:<workspaceId>`) go, at every clearance. */
+function forgetCopiesOf(source: FolderListSource): void {
+  const at = source.tabKey?.indexOf(":") ?? -1;
+  if (source.tabKey === undefined || at < 1) return;
+  const workspaceId = source.tabKey.slice(at + 1);
+  void forgetPageCopies((each) => each === workspaceId).catch(() => {});
+}
+
+/**
+ * `run`, and where the server refuses the reader, every page kept for the workspace goes, here and in the browser.
+ * Here in the read itself, so it holds whoever asked and whether or not they still wait: a page left before its
+ * refusal landed kept its copy, and the next open drew the refused words (check of #1463, 2026-12-24).
+ */
+async function orForget<T>(source: FolderListSource, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isServerRefusal(error)) {
+      forgetSourcePages(source);
+      forgetCopiesOf(source);
+    }
+    throw error;
+  }
+}
+
 /** The body clock now: a body kept after this moment has a `bodyKeptAt` above it. */
 export function bodyClock(): number {
   return bodyTick;
@@ -468,7 +494,7 @@ export const PAGE_DEPTH = 2;
  * loaded without its subfolders.
  */
 export function readFolder(source: FolderListSource, folder: string, fresh = false): Promise<FolderRead> {
-  return once(source, `folder\u0000${folder}`, async () => {
+  return once(source, `folder\u0000${folder}`, () => orForget(source, async () => {
     const started = generation;
     const folders = ancestorsOf(folder);
     const above: Promise<readonly (readonly ListNote[])[]> =
@@ -495,7 +521,7 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
       if (holdsFolder(read, folder)) dropUnansweredSheets(source, folder);
     }
     return read;
-  }, fresh);
+  }), fresh);
 }
 
 /**
@@ -582,7 +608,7 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
   const loadFront = source.loadFront;
   const wanted = [...new Set(folders.filter((folder) => folder !== ""))];
   if (loadFront === undefined || wanted.length === 0) return Promise.resolve();
-  return once(source, `front\u0000${wanted.join("\u0000")}`, async () => {
+  return once(source, `front\u0000${wanted.join("\u0000")}`, () => orForget(source, async () => {
     const started = generation;
     const notes = await loadFront(wanted);
     if (started !== generation) return;
@@ -608,7 +634,7 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
         return readAbout(source, about, fresh);
       }),
     );
-  }, fresh);
+  }), fresh);
 }
 
 /** The about note a page draws its words from (`aboutNoteName`), or null where the folder has none. */
@@ -641,6 +667,9 @@ export function readAbout(source: FolderListSource, path: string, fresh = false)
       })
       .catch((error: unknown): PanelBody => {
         unread = !isServerRefusal(error);
+        // Words held until now and refused: a saved page holds them too. A note that was never there clears nothing.
+        const held = cachedBody(source, path)?.kind;
+        if (!unread && (held === "text" || held === "locked")) forgetCopiesOf(source);
         return (unread ? (stands = unanswered()) : undefined) ?? { kind: "missing" };
       });
     if (started === generation && stands === undefined) {

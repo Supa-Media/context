@@ -369,6 +369,19 @@ async function clearEverything(): Promise<ForgetResult> {
 }
 
 /**
+ * This tab found itself signed out: another tab ended the session, or the server did. The tab that signed out cleared
+ * the copies first and told the server after, so a page opened here in between may have been read and saved since.
+ * What pages were drawn from goes, here and in the browser, and saves still waiting are dropped.
+ *
+ * Only pages, which the server gives back. Never `forgetLocalCopies`: that takes edits nobody has sent yet, and a tab
+ * can look signed out for a moment while its token is renewed.
+ */
+export async function forgetOpenedPages(): Promise<void> {
+  forgetPageCache();
+  await forgetPageCopies().catch(() => warnStoreUnusable("signed out elsewhere"));
+}
+
+/**
  * Forget one context.
  *
  * For a context that was **left** — the one caller there is. What is cached

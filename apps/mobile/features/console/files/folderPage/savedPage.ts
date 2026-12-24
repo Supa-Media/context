@@ -4,23 +4,23 @@
  * it is **labeled when it can't refresh**. `pageCache.ts` marks what came from a copy, `useFolderPage.ts` clears the
  * mark with a server read, and `useSavedPage` here turns the mark into a page with nothing on it that writes.
  *
- * Only a page somebody opened is kept, never one read ahead. A refusal drops every page of the workspace.
+ * Only a page somebody opened is kept, never one read ahead. A refusal drops every page of the workspace
+ * (`pageCache.ts` `orForget`).
  */
 
 import { useEffect, useState } from "react";
-import { forgetPageCopies, getPageCopy, putPageCopy, type PageCopyKey } from "../../../offline/pageCopies";
+import { getPageCopy, pageCopySession, putPageCopy, type PageCopyKey } from "../../../offline/pageCopies";
 import type { FolderListSource } from "../listBlock/model";
 import { projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import type { BotsNotes } from "./areas/useBotsFolder";
 import {
   cachedFolder,
-  forgetSourcePages,
   pageCacheGeneration,
   pageParts,
   restoreParts,
   type PageParts,
 } from "./pageCache";
-import { readOnlySource } from "./sourceBase";
+import { baseOf, readOnlySource } from "./sourceBase";
 import type { FolderNotes, FolderPageHost } from "./useFolderPage";
 
 /** How long after a page's last part lands it is kept, so its words and sheets are in the copy too. */
@@ -35,10 +35,28 @@ function keyOf(source: FolderListSource, folder: string): PageCopyKey | null {
   return { scope: source.tabKey.slice(0, at), workspaceId: source.tabKey.slice(at + 1), folder };
 }
 
+const sessions = new WeakMap<FolderListSource, ReturnType<typeof pageCopySession>>();
+
+/**
+ * The browser session `source` reads in, noted the first time a page of it is opened rather than when one is saved: a
+ * tab that has not heard of a sign-out in another would otherwise save under the session after it.
+ */
+function sessionOf(source: FolderListSource): ReturnType<typeof pageCopySession> {
+  const base = baseOf(source);
+  let session = sessions.get(base);
+  if (session === undefined) {
+    session = pageCopySession();
+    sessions.set(base, session);
+  }
+  return session;
+}
+
 /** Draw `folder` from its saved copy, unless something newer is already here. */
 export async function drawSavedPage(source: FolderListSource, folder: string): Promise<void> {
   const key = keyOf(source, folder);
-  if (key === null || cachedFolder(source, folder) !== undefined) return;
+  if (key === null) return;
+  void sessionOf(source);
+  if (cachedFolder(source, folder) !== undefined) return;
   const generation = pageCacheGeneration();
   const parts = await getPageCopy<PageParts>(key);
   if (parts === null || generation !== pageCacheGeneration() || !isParts(parts)) return;
@@ -55,6 +73,7 @@ const keeping = new Map<string, ReturnType<typeof setTimeout>>();
 export function keepOpenedPage(source: FolderListSource, folder: string): void {
   const key = keyOf(source, folder);
   if (key === null) return;
+  const session = sessionOf(source);
   const generation = pageCacheGeneration();
   // Per generation: one still waiting from before a clear, which will keep nothing, never holds up a new one.
   const name = JSON.stringify([key, generation]);
@@ -67,16 +86,9 @@ export function keepOpenedPage(source: FolderListSource, folder: string): void {
       const parts = pageParts(source, folder);
       if (parts === null) return;
       const { outside, ...rest } = parts;
-      void putPageCopy(key, folder === projectsFolderNow() && outside !== undefined ? parts : rest);
+      void putPageCopy(key, folder === projectsFolderNow() && outside !== undefined ? parts : rest, session);
     }, KEEP_AFTER_MS),
   );
-}
-
-/** The server refused this reader: every page kept for the workspace goes, here and in the browser. */
-export function forgetRefusedPages(source: FolderListSource): void {
-  forgetSourcePages(source);
-  const workspaceId = keyOf(source, "any")?.workspaceId;
-  if (workspaceId !== undefined) void forgetPageCopies((each) => each === workspaceId).catch(() => {});
 }
 
 const readOnlyHosts = new WeakMap<FolderPageHost, FolderPageHost>();

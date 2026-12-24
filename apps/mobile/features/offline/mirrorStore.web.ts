@@ -112,6 +112,27 @@ export function idbKeyValue(db: IDBDatabase): KeyValueStore {
   };
 }
 
+/**
+ * Write a key only while another holds what is expected, in one transaction: read-write transactions over a store run
+ * one at a time across every tab, so nothing another tab writes lands between the check and the write.
+ */
+export function idbSetWhile(db: IDBDatabase) {
+  return async (key: string, value: string, guard: string, expected: string | null): Promise<boolean> => {
+    const transaction = db.transaction(OBJECT_STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(OBJECT_STORE);
+    let wrote = false;
+    const held = store.get(guard);
+    held.onsuccess = () => {
+      if ((typeof held.result === "string" ? held.result : null) !== expected) return;
+      store.put(value, key);
+      wrote = true;
+    };
+    await done;
+    return wrote;
+  };
+}
+
 /** Open the database, or `null` for every way a browser can refuse. */
 export async function openMirrorDatabase(
   factory: IDBFactory | undefined,

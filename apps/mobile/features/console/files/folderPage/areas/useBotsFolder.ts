@@ -11,7 +11,7 @@ import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { isServerRefusal } from "../../browser/errors";
 import { useBrowserCopy } from "../../../../offline/browserCopy";
 import { cachedFolder, folderIsSaved, readFolder, subscribePageCache } from "../pageCache";
-import { drawSavedPage, forgetRefusedPages, keepOpenedPage } from "../savedPage";
+import { drawSavedPage, keepOpenedPage } from "../savedPage";
 import { botsFolder, botsFolderOfBot } from "./seat";
 
 /**
@@ -56,8 +56,7 @@ export function useBotsFolderNotes(source: FolderListSource | undefined, root: s
         if (current) setRead({ source, root, notes: found.notes });
       })
       .catch((error: unknown) => {
-        if (isServerRefusal(error)) forgetRefusedPages(source);
-        else if (keptCopy()) {
+        if (!isServerRefusal(error) && keptCopy()) {
           if (current) setStale(true);
           return;
         }

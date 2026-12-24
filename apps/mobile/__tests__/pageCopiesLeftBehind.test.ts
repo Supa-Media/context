@@ -1,0 +1,196 @@
+/**
+ * Copies of opened pages that outlived what should have cleared them (independent check of #1463, 2026-12-24):
+ *
+ * - a refusal that lands after the reader left the page, or on a read no page is waiting for;
+ * - a save made in another tab after a sign-out in this one.
+ *
+ * Two tabs are two copies of the app's modules over one store, as in a browser: nothing in memory is shared.
+ */
+
+import { beforeEach, describe, expect, jest, test, afterEach } from "@jest/globals";
+import type { PageCopyStore } from "../features/offline/pageCopyStore";
+import type { FolderListSource, ListSource } from "../features/console/files/listBlock/model";
+import { pageStore } from "./pageCopies/pageStore";
+
+let mockStore: PageCopyStore | null = null;
+jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async () => mockStore }));
+
+const FOLDER = "projects/pulse-launch";
+const ABOUT = `${FOLDER}/about.md`;
+const WHOLE: ListSource = { notes: [{ path: ABOUT, properties: {}, updatedAt: 1 }], complete: true };
+
+function tab() {
+  let made: {
+    cache: typeof import("../features/console/files/folderPage/pageCache");
+    saved: typeof import("../features/console/files/folderPage/savedPage");
+    copies: typeof import("../features/offline/pageCopies");
+    epoch: typeof import("../features/offline/epoch");
+    forget: typeof import("../features/offline/forget");
+    /** A server's refusal, of the class this tab's own modules know. */
+    refusal: (code?: string) => Error;
+  };
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  jest.isolateModules(() => {
+    const { ConvexError } = require("convex/values") as typeof import("convex/values");
+    made = {
+      cache: require("../features/console/files/folderPage/pageCache"),
+      saved: require("../features/console/files/folderPage/savedPage"),
+      copies: require("../features/offline/pageCopies"),
+      epoch: require("../features/offline/epoch"),
+      forget: require("../features/offline/forget"),
+      refusal: (code = "FORBIDDEN") => new ConvexError({ code, message: "Access denied" }),
+    };
+  });
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return made!;
+}
+
+type Reads = Partial<Pick<FolderListSource, "load" | "loadFront" | "readBody">>;
+const sourceOf = (reads: Reads = {}, workspace = "ws_a"): FolderListSource => ({
+  tabKey: `private:${workspace}`,
+  load: async () => WHOLE,
+  ...reads,
+});
+
+const pages = async () => (await mockStore!.keys()).filter((name) => name.startsWith("page.v1:")).map((name) => JSON.parse(name.slice(8))[2] as string);
+const later = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+
+/** Open a folder in `at`, as the page does, and leave its save waiting. */
+async function openIn(at: ReturnType<typeof tab>, source: FolderListSource, folder = FOLDER) {
+  await at.saved.drawSavedPage(source, folder);
+  await at.cache.readFolder(source, folder);
+  at.saved.keepOpenedPage(source, folder);
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockStore = pageStore();
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe("a refusal nobody is on the page for", () => {
+  const kept = async () => {
+    const at = tab();
+    await openIn(at, sourceOf());
+    await openIn(at, sourceOf({}, "ws_other"), "projects/other");
+    await later(5000);
+    expect((await pages()).sort()).toEqual(["projects/other", FOLDER].sort());
+    at.cache.forgetPageCache();
+    return at;
+  };
+
+  test("a folder read ahead and refused takes the workspace's copies, and only that workspace's", async () => {
+    const at = await kept();
+    let refuse = () => {};
+    const source = sourceOf({ load: () => new Promise((_, reject) => (refuse = () => reject(at.refusal()))) });
+    // As a phone does while the page on screen waits: the read starts, the copy is drawn, then the answer lands.
+    at.cache.preloadFolderPage(source, FOLDER);
+    await at.saved.drawSavedPage(source, FOLDER);
+    expect(at.cache.cachedFolder(source, FOLDER)).toBeDefined();
+    refuse();
+    await later(0);
+    expect(at.cache.cachedFolder(source, FOLDER)).toBeUndefined();
+    expect(await pages()).toEqual(["projects/other"]);
+  });
+
+  test("so do refused front notes, even where the listing never answers", async () => {
+    const at = await kept();
+    const source = sourceOf({ load: () => new Promise(() => {}), loadFront: async () => Promise.reject(at.refusal()) });
+    await at.saved.drawSavedPage(source, FOLDER);
+    at.cache.preloadFronts(source, [FOLDER]);
+    await later(0);
+    expect(await pages()).toEqual(["projects/other"]);
+  });
+
+  test("and words the copy still held: refused, they are not drawn again", async () => {
+    const at = tab();
+    const source = sourceOf({ readBody: async () => ({ text: "Bring the launch forward.", encrypted: false }) });
+    await at.cache.readAbout(source, ABOUT);
+    await openIn(at, source);
+    await later(5000);
+    expect(await mockStore!.get((await mockStore!.keys()).find((name) => name.startsWith("page.v1:"))!)).toContain("Bring the launch");
+    at.cache.forgetPageCache();
+    const next = sourceOf({ readBody: async () => Promise.reject(at.refusal()) });
+    await at.saved.drawSavedPage(next, FOLDER);
+    expect((await at.cache.readAbout(next, ABOUT, true)).kind).toBe("missing");
+    await later(0);
+    expect(await pages()).toEqual([]);
+  });
+
+  test("a note that was never there clears nothing, and nor does a read that failed", async () => {
+    const at = await kept();
+    const source = sourceOf({
+      load: async () => Promise.reject(new Error("offline")),
+      readBody: async () => Promise.reject(at.refusal("NOT_FOUND")),
+    });
+    await at.cache.readAbout(source, `${FOLDER}/lifecycle.csv`);
+    await at.cache.readFolder(source, FOLDER).catch(() => {});
+    await later(0);
+    expect((await pages()).length).toBe(2);
+  });
+});
+
+describe("signing out with a second tab open", () => {
+  test("a page the second tab opened just before is not saved after it", async () => {
+    const [first, second] = [tab(), tab()];
+    await openIn(first, sourceOf());
+    await later(5000);
+    await openIn(second, sourceOf(), "projects");
+    await later(500);
+    expect((await first.forget.forgetLocalCopies()).verdict).not.toBe("left-behind");
+    expect(await pages()).toEqual([]);
+    await later(10_000);
+    expect(await pages()).toEqual([]);
+  });
+
+  test("nor is one it goes on to open before it learns of the sign-out", async () => {
+    const [first, second] = [tab(), tab()];
+    const source = sourceOf();
+    await openIn(second, source, "projects");
+    await first.forget.forgetLocalCopies();
+    await openIn(second, source, "areas");
+    await later(10_000);
+    expect(await pages()).toEqual([]);
+  });
+
+  test("a save already being written when the sign-out clears is not left", async () => {
+    const [first, second] = [tab(), tab()];
+    await openIn(second, sourceOf());
+    // The save's own write is held until the clear is over.
+    const inner = mockStore!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    mockStore = { ...inner, set: async (key, value) => (key.startsWith("page.v1:") ? held.then(() => inner.set(key, value)) : inner.set(key, value)), setWhile: async (...args) => held.then(() => inner.setWhile(...args)) };
+    await later(3000);
+    await first.forget.forgetLocalCopies();
+    release();
+    await later(1000);
+    expect(await pages()).toEqual([]);
+  });
+
+  test("the next session keeps its pages, in either tab", async () => {
+    const [first, second] = [tab(), tab()];
+    await openIn(second, sourceOf());
+    await first.forget.forgetLocalCopies();
+    await openIn(first, sourceOf(), "projects");
+    await openIn(second, sourceOf(), "areas");
+    await later(5000);
+    expect((await pages()).sort()).toEqual(["areas", "projects"]);
+  });
+
+  test("a tab that finds itself signed out drops what it holds and what it saved meanwhile", async () => {
+    const [first, second] = [tab(), tab()];
+    await first.forget.forgetLocalCopies();
+    // Opened after the clear, while the sign-out was still on its way to the server.
+    const source = sourceOf();
+    await openIn(second, source);
+    await later(5000);
+    await openIn(second, source, "projects");
+    await second.forget.forgetOpenedPages();
+    expect(second.cache.cachedFolder(source, FOLDER)).toBeUndefined();
+    await later(5000);
+    expect(await pages()).toEqual([]);
+  });
+});

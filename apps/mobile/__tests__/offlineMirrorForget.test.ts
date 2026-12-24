@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { KeyValueStore } from "../features/offline/memory";
+import type { PageCopyStore } from "../features/offline/pageCopyStore";
+import { pageStore } from "./pageCopies/pageStore";
 import type { MirrorStore } from "../features/offline/mirrorStoreCore";
 
 /**
@@ -18,7 +20,7 @@ let mockMirror: MirrorStore | null;
 
 jest.mock("../features/offline/store", () => ({ openStore: () => mockOpened }));
 jest.mock("../features/offline/mirrorStore", () => ({ openMirrorStore: async () => mockMirror }));
-let mockPages: KeyValueStore | null = null;
+let mockPages: PageCopyStore | null = null;
 jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async () => mockPages }));
 // The device search's in-memory copy of the bodies is its own module; each
 // ending must reach it too, and a spy is the only way to see a `Map` cleared.
@@ -76,9 +78,9 @@ describe("the pages a browser opened go with every ending", () => {
   };
 
   beforeEach(async () => {
-    mockPages = durable();
-    const { putPageCopy } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
-    for (const id of ["w1", "w2"]) await putPageCopy(key(id), { read: { notes: [], complete: true }, bodies: [] });
+    mockPages = pageStore();
+    const { pageCopySession, putPageCopy } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    for (const id of ["w1", "w2"]) await putPageCopy(key(id), { read: { notes: [], complete: true }, bodies: [] }, pageCopySession());
   });
 
   afterEach(() => void (mockPages = null));
@@ -94,7 +96,10 @@ describe("the pages a browser opened go with every ending", () => {
   test("sign-out clears every page, and one that will not clear is reported", async () => {
     expect((await forgetLocalCopies()).verdict).toBe("cleared");
     expect(await kept()).toEqual([]);
-    mockPages = { ...durable(), keys: async () => ['page.v1:["w1","private","projects/a"]'] };
+    // Another tab could still save where the session's end could not be written, so that is not reported as cleared.
+    mockPages = { ...pageStore(), set: async () => Promise.reject(new Error("quota")) };
+    expect((await forgetLocalCopies()).verdict).toBe("unmeasured");
+    mockPages = { ...pageStore(), keys: async () => ['page.v1:["w1","private","projects/a"]'] };
     expect((await forgetLocalCopies()).verdict).toBe("left-behind");
   });
 });

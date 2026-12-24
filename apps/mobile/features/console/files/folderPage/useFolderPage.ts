@@ -43,7 +43,7 @@ import {
   subscribePageCache,
   type FolderRead,
 } from "./pageCache";
-import { drawSavedPage, forgetRefusedPages, keepOpenedPage } from "./savedPage";
+import { drawSavedPage, keepOpenedPage } from "./savedPage";
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
@@ -294,10 +294,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
           });
         })
         .catch((error: unknown) => {
+          // What was kept is already gone, whether or not this page is still open (`pageCache.ts` `orForget`).
           if (!current) return;
           if (isServerRefusal(error)) {
             shown = undefined;
-            forgetRefusedPages(source);
             setLoaded({ folder: scope, source, read: { notes: [], complete: false } });
             return giveUp();
           }

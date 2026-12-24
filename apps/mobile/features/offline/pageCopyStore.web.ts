@@ -1,5 +1,5 @@
-import type { KeyValueStore } from "./memory";
-import { idbKeyValue, mirrorSupported, openMirrorDatabase } from "./mirrorStore.web";
+import type { PageCopyStore } from "./pageCopyStore";
+import { idbKeyValue, idbSetWhile, mirrorSupported, openMirrorDatabase } from "./mirrorStore.web";
 
 /**
  * The browser's store for opened folder pages (`pageCopies.ts`): an IndexedDB database of its own.
@@ -9,9 +9,9 @@ import { idbKeyValue, mirrorSupported, openMirrorDatabase } from "./mirrorStore.
  */
 const DB_NAME = "context-page-copies";
 
-let opened: Promise<KeyValueStore | null> | null = null;
+let opened: Promise<PageCopyStore | null> | null = null;
 
-export function openPageCopyStore(): Promise<KeyValueStore | null> {
+export function openPageCopyStore(): Promise<PageCopyStore | null> {
   opened ??= (async () => {
     if (mirrorSupported()) return null;
     let factory: IDBFactory | undefined;
@@ -22,7 +22,7 @@ export function openPageCopyStore(): Promise<KeyValueStore | null> {
       factory = undefined;
     }
     const db = await openMirrorDatabase(factory, undefined, DB_NAME);
-    return db === null ? null : idbKeyValue(db);
+    return db === null ? null : { ...idbKeyValue(db), setWhile: idbSetWhile(db) };
   })();
   return opened;
 }

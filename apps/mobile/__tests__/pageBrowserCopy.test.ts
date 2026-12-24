@@ -13,12 +13,13 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
-import type { KeyValueStore } from "../features/offline/memory";
+import type { PageCopyStore } from "../features/offline/pageCopyStore";
+import { pageStore } from "./pageCopies/pageStore";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let mockOn = true;
-let mockStore: KeyValueStore | null = null;
+let mockStore: PageCopyStore | null = null;
 jest.mock("../features/offline/browserCopy", () => ({ useBrowserCopy: () => mockOn }));
 jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async () => mockStore }));
 
@@ -32,12 +33,16 @@ import { drawSavedPage, KEEP_AFTER_MS, readOnlyHost } from "../features/console/
 import type { FolderListSource, ListNote, ListSource } from "../features/console/files/listBlock/model";
 import type { FolderListing } from "../features/console/files/types";
 import { endSession } from "../features/offline/epoch";
-import { memoryStore } from "../features/offline/memory";
-import { forgetPageCopies, getPageCopy, MAX_PAGE_BYTES, MAX_PAGES, putPageCopy } from "../features/offline/pageCopies";
+import { forgetPageCopies, getPageCopy, MAX_PAGE_BYTES, MAX_PAGES, pageCopySession, putPageCopy as put } from "../features/offline/pageCopies";
 import { BODIES, CAFE, entry, host, LISTING, NOTES, unmountAll, windowOf, type Write } from "./projectPage/fixtures";
 
 const KEY = { workspaceId: "ws_test", scope: "private", folder: CAFE };
 const refusal = () => new ConvexError({ code: "FORBIDDEN", message: "Access denied" });
+
+/** A save by a page opened in the session there is now. */
+const putPageCopy = (key: Parameters<typeof put>[0], page: unknown, now?: number, open?: Parameters<typeof put>[4]) => put(key, page, pageCopySession(), now, open);
+/** What is kept, without the session's mark. */
+const kept = async () => (await mockStore!.keys()).filter((name) => name.startsWith("page.v1:"));
 
 type Answer = ListSource | null | Error;
 
@@ -118,7 +123,7 @@ async function openedBefore(): Promise<void> {
 beforeEach(() => {
   jest.useFakeTimers();
   mockOn = true;
-  mockStore = { ...memoryStore(), durable: true };
+  mockStore = pageStore();
   forgetPageCache();
   windowOf(1280);
 });
@@ -216,6 +221,22 @@ describe("a page opened before", () => {
     expect(await getPageCopy(KEY)).toBeNull();
   });
 
+  test("a refusal that lands after the reader has left the page still takes the copies out of the browser", async () => {
+    await openedBefore();
+    await putPageCopy({ ...KEY, folder: "projects" }, { read: WHOLE, bodies: [] });
+    const server = served();
+    const view = await open(server.page, "loading");
+    expect(view.container.textContent).toContain("Café opening");
+    view.close();
+    await server.answer(refusal());
+    await tick(0);
+    expect(await getPageCopy(KEY)).toBeNull();
+    expect(await getPageCopy({ ...KEY, folder: "projects" })).toBeNull();
+    // Opened again, with the server silent: none of the refused words.
+    const again = await open(served().page, "loading");
+    expect(again.container.textContent).not.toContain("Café opening");
+  });
+
   test("a plain folder's rows come from the copy while its listing loads, with nothing to act on them", async () => {
     const folder = "resources/menus";
     const rows: FolderListing = { ...LISTING, path: folder, entries: [entry("file", `${folder}/spring.md`)] };
@@ -247,10 +268,10 @@ describe("a page opened before", () => {
     const view = await open(server.page, "loading");
     expect(cachedFolder(server.source, CAFE)).toBeUndefined();
     expect(view.container.textContent).not.toContain("Café opening");
-    mockStore = { ...memoryStore(), durable: true };
+    mockStore = pageStore();
     await server.answer(WHOLE);
     await tick(KEEP_AFTER_MS * 2);
-    expect(await mockStore.keys()).toEqual([]);
+    expect(await kept()).toEqual([]);
   });
 });
 
@@ -298,7 +319,7 @@ describe("the pages a browser keeps", () => {
 
   test("are bounded by count, size and age", async () => {
     for (let i = 0; i < MAX_PAGES + 3; i += 1) await putPageCopy({ ...KEY, folder: `f${i}` }, page, 1000 + i);
-    expect((await mockStore!.keys()).length).toBe(MAX_PAGES);
+    expect((await kept()).length).toBe(MAX_PAGES);
     expect(await getPageCopy({ ...KEY, folder: "f0" }, 2000)).toBeNull();
     expect(await getPageCopy({ ...KEY, folder: "f9" }, 2000)).toEqual(page);
     expect(await getPageCopy({ ...KEY, folder: "f9" }, 1000 + 31 * 24 * 3600 * 1000)).toBeNull();
@@ -308,13 +329,13 @@ describe("the pages a browser keeps", () => {
 
   test("a page read before a sign-out is not filed after it", async () => {
     let release = () => {};
-    const slow = () => new Promise<KeyValueStore | null>((resolve) => (release = () => resolve(mockStore)));
+    const slow = () => new Promise<PageCopyStore | null>((resolve) => (release = () => resolve(mockStore)));
     const writing = putPageCopy(KEY, page, 1, slow);
     await Promise.resolve();
     endSession();
     release();
     await writing;
-    expect(await mockStore!.keys()).toEqual([]);
+    expect(await kept()).toEqual([]);
   });
 
   test("forgetting one workspace leaves another's, and drops a read of it already on its way", async () => {
@@ -325,8 +346,8 @@ describe("the pages a browser keeps", () => {
     expect(await forgetPageCopies((each) => each === "ws_test")).toBe(0);
     expect(await reading).toBeNull();
     expect(await other).toEqual(page);
-    expect((await mockStore!.keys()).length).toBe(1);
+    expect((await kept()).length).toBe(1);
     expect(await forgetPageCopies()).toBe(0);
-    expect(await mockStore!.keys()).toEqual([]);
+    expect(await kept()).toEqual([]);
   });
 });
