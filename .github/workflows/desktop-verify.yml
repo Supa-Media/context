@@ -126,16 +126,16 @@ jobs:
           # Exact versions once a lockfile is committed; the app was first opened for review without one.
           if [ -f Cargo.lock ]; then locked=--locked; else locked=; fi
           cargo build --release $locked --bin context-desktop
-      # For the upgrade check: a profile the Electron app really wrote.
+      # For the upgrade check, on Linux: a profile the Electron app really wrote.
       - run: pnpm --filter @context/desktop build
       - name: Verify
         working-directory: apps/desktop
         run: |
           set -euo pipefail
-          run=(node verify/src/run.mjs --app ../desktop-tauri/target/release/context-desktop --from-electron --out "$RUNNER_TEMP/tauri.json")
+          run=(node verify/src/run.mjs --app ../desktop-tauri/target/release/context-desktop --out "$RUNNER_TEMP/tauri.json")
           if [ "$RUNNER_OS" = Linux ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            xvfb-run -a dbus-run-session "${run[@]}"
+            xvfb-run -a dbus-run-session "${run[@]}" --from-electron
           else
             "${run[@]}"
           fi
