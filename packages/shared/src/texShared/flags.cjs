@@ -64,8 +64,10 @@ const FLAGS = Object.freeze({
   "mcp.orient-one-trip-check": { label: "Bot check-in in one trip", description: "A bot's check-in asks the workspace object once: it finds the binding, looks for unread lifecycle sheets and answers, where there were three trips. Off: the three trips.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mobile.message-alerts": { label: "Phone alerts for new messages", description: "A new message to a person shows on their iPhone, with who wrote it and never what it says. Off by default; the gateway also needs CONTEXT_PHONE_ALERTS on.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
-  "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
-  "runner.session-diagnostics": { label: "Runner session diagnostics", description: "Show helper and failed tool summaries in session notes.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
+  // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+  "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
+  // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+  "runner.session-diagnostics": { label: "Runner session diagnostics", description: "Show helper and failed tool summaries in session notes.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
   "mail.in-notes": {
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",
@@ -123,6 +125,8 @@ const FLAGS = Object.freeze({
     description: "When the gateway opens a workspace on its object and already holds the reader's access rules from that object, Convex no longer renders the same rules from its own copy. Only for a workspace whose every member has the flag, or everyone.",
     added: "2026-12-23",
     expires: "2026-12-30",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     staff: true,
   },
   "shares.grants-from-object": {
@@ -151,6 +155,8 @@ const FLAGS = Object.freeze({
     description: "In a Tex group chat, each workspace the chat reaches carries every person's own standing, so Tex opens a note only when everyone in the chat can open it and changes it only when the asker can also edit it. Off: the chat keeps the older team-tier rule.",
     added: "2026-12-22",
     expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "console.growth-no-staff": {
@@ -172,6 +178,8 @@ const FLAGS = Object.freeze({
     description: "The Mail button opens the new Agent Mail page (Asks, Inbox and Team, with threads that load a page at a time) instead of the older mail page. On for everyone; set its console row to off to go back to the older page.",
     added: "2026-12-22",
     expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "pages.context-style": {
@@ -200,6 +208,8 @@ const FLAGS = Object.freeze({
     description: "When a bot passes its mailbox and the workspace object cannot count its new mail, the line at the end of every answer counts it from the mail note's Markdown instead of reading the note's whole editing history.",
     added: "2026-12-21",
     expires: "2026-12-28",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "mcp.review-sheet-once": {
@@ -207,6 +217,8 @@ const FLAGS = Object.freeze({
     description: "A bot runner's work check-in reads each project's lifecycle sheet once for the whole review pass, instead of twice per authority rule, each read replaying the note's editing history.",
     added: "2026-12-22",
     expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "mcp.review-candidates-only": {
@@ -214,6 +226,8 @@ const FLAGS = Object.freeze({
     description: "A bot runner's work check-in reads the lifecycle sheets of only the projects with a review open for it, instead of every project the organization chart has a rule for.",
     added: "2026-12-22",
     expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "mcp.authority-markdown-reads": {
@@ -221,6 +235,8 @@ const FLAGS = Object.freeze({
     description: "The org chart and review pass that orient and a bot's check-in read in the background read position notes, area about.md notes and lifecycle sheets as stored Markdown, without replaying each note's editing history.",
     added: "2026-12-22",
     expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "mcp.fetch-one-hop": {
@@ -228,6 +244,8 @@ const FLAGS = Object.freeze({
     description: "A fetch of one note asks the workspace to read it in the same call that opens the workspace for the request, instead of opening first and reading after.",
     added: "2026-12-23",
     expires: "2026-12-30",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "mcp.check-sweep-behind": {
@@ -235,6 +253,8 @@ const FLAGS = Object.freeze({
     description: "A bot check-in waits at most 300 ms for stale lifecycle sheets to be handed over; the reads still on their way finish after the answer is sent, so the next check-in lists their steps, instead of every check-in waiting up to 3 seconds.",
     added: "2026-12-23",
     expires: "2026-12-30",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "mcp.orient-batched-reads": {
@@ -242,6 +262,8 @@ const FLAGS = Object.freeze({
     description: "Within one orient call, bot cards and assistant cards are read once instead of once per area owner, area owners' seats are looked up a few at a time, and a bot check-in hands over stale lifecycle sheets with one lookup and parallel reads instead of one sheet at a time.",
     added: "2026-12-23",
     expires: "2026-12-30",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "mcp.orient-narrow-listing": {
@@ -249,6 +271,8 @@ const FLAGS = Object.freeze({
     description: "Orient's area seats and a bot's check-in list only the areas, bots and policies folders, instead of every note in the workspace.",
     added: "2026-12-22",
     expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "mcp.waiting-prefetch": {
@@ -256,6 +280,8 @@ const FLAGS = Object.freeze({
     description: "A bot's read-only call (fetch, search) asks how much mail waits for it while the call runs, instead of after the answer is in.",
     added: "2026-12-21",
     expires: "2026-12-28",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "notes.editor-ux": {
@@ -275,6 +301,8 @@ const FLAGS = Object.freeze({
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
     added: "2026-12-21",
     expires: "2026-12-28",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: true,
   },
   "app.browser-copy": {
@@ -282,6 +310,8 @@ const FLAGS = Object.freeze({
     description: "A note this browser opened before shows at once, read-only and marked as a copy, while the current version is fetched; the copy is dropped when access is refused and at sign-out (SUPA-272 option C).",
     added: "2026-12-22",
     expires: "2026-12-29",
+    // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
+    longLived: true,
     defaultOn: false,
     staff: true,
   },

@@ -483,6 +483,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
               const sent = await start(place.chat, draft.subject, draft.words);
               if (!sent.ok) return sent.problem;
               setDraft(startKey, NO_DRAFT);
+              // Sent: the box goes away until New topic asks for it again.
+              setWriting(null);
               // The first message to someone makes their chat, under its own key.
               if (sent.chat !== place.chat) setPlace({ ...place, chat: sent.chat });
               showThread({ thread: sent.thread, chat: sent.chat, parties: place.parties });

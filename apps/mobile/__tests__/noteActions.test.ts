@@ -47,6 +47,14 @@ describe("the note actions sheet", () => {
     expect(archive.separatorBefore).toBe(true);
   });
 
+  test("a phone's menu opens on New note, then Search, which a reader who cannot edit gets too", () => {
+    const phone = { entry: note(), canShare: false, visitor: false, newNote: true, search: true };
+    expect(ids(noteActionItems({ ...phone, canEdit: true })).slice(0, 2)).toEqual(["newNote", "search"]);
+    expect(ids(noteActionItems({ ...phone, canEdit: false }))[0]).toBe("search");
+    // A wide window has the rail's magnifier, and no row.
+    expect(ids(noteActionItems({ entry: note(), canEdit: true, canShare: true, visitor: false }))).not.toContain("search");
+  });
+
   test("a visitor gets rename, move and Copy link — nothing else", () => {
     const items = noteActionItems({ entry: note(), canEdit: true, canShare: false, visitor: true });
     expect(ids(items)).toEqual(["rename", "moveTo", "copyLink"]);

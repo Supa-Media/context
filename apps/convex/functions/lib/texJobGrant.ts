@@ -107,12 +107,13 @@ export async function grantTexJobHandler(
 
 /**
  * End a job's grant once it has reported: the run `hashedAccessToken` names, or every live one without it. `texted`: a
- * check-in's text reached them, so what it raised about their mailboxes counts as told. Unknown people and workspaces
- * change nothing.
+ * check-in's text reached them, so what it raised about their mailboxes counts as told. `kind: "attention"`: the run
+ * was no look and raised nothing, so the notices, which may be a look's beside it, are left alone. Unknown people and
+ * workspaces change nothing.
  */
 export async function endTexJobHandler(
   ctx: MutationCtx,
-  args: { userId: Id<"users">; job: TexJob; hashedAccessToken?: string; texted?: boolean },
+  args: { userId: Id<"users">; job: TexJob; hashedAccessToken?: string; texted?: boolean; kind?: "attention" },
 ): Promise<"ended" | "unknown"> {
   if ((await ctx.db.get(args.userId)) === null) return "unknown";
   const workspaceId = await personalWorkspaceOf(ctx, args.userId);
@@ -125,7 +126,7 @@ export async function endTexJobHandler(
     ...(args.hashedAccessToken === undefined ? {} : { hashedAccessToken: args.hashedAccessToken }),
     now,
   });
-  if (args.job === "heartbeat") await settleMailNotices(ctx, args.userId, args.texted === true, now);
+  if (args.job === "heartbeat" && args.kind !== "attention") await settleMailNotices(ctx, args.userId, args.texted === true, now);
   return "ended";
 }
 

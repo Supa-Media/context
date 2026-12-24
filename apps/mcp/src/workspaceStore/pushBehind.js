@@ -16,10 +16,12 @@
 
 import { narrowerVisibility, SEALED } from "../privacy/engine.js";
 import { renderAccess } from "../privacy/rowAccess.js";
-import { keepRules, rulesEtag } from "./accessWrite.js";
+import { bareGrantee, keepRules, rulesEtag } from "./accessWrite.js";
 
 const RULE_AUDIENCES = ["member", "guest"];
 const keyOf = (grantee) => `${grantee.kind}:${grantee.id}`;
+/** Who a grant names as its writer: a person's grant only, as `accessWrite.js` `withGranters` keeps it. */
+const writerOf = (grantee, by) => (grantee.kind === "user" || grantee.kind === "email" ? (by ?? null) : null);
 const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const equalFor = (parity) => RULE_AUDIENCES.every((audience) => parity.audiences?.[audience]?.equal === true);
 const narrower = (a, b) => (a === SEALED || b === SEALED ? SEALED : narrowerVisibility(a, b));
@@ -54,7 +56,7 @@ function closingSet(held, access) {
       }
       return "private";
     });
-  const out = { rows, pending: held.pending, skipped: false, changed: false };
+  const out = { rows, pending: held.pending, granters: held.granters, skipped: false, changed: false };
   const rowAt = (token, kind, path) => rows.get(`${kind}:${token}`) ?? { token, kind, path, base: null, grantees: [] };
   /** `row` with `base` and `grantees`, or the nearest to it that shows it to nobody `row` does not. */
   const close = (row, { base = row.base, grantees = row.grantees }) => {
@@ -77,7 +79,7 @@ function closingSet(held, access) {
 
 /**
  * The object's last word on each row in `changes`, oldest first: `rows` (`kind:token` to `{token, kind, path, base?,
- * list}`, `list` each person changed to the role given or null), `dropped` people, and `waiting` bases by path. An
+ * list}`, `list` each person changed to `{role, by}`, `by` who gave it, or null), `dropped` people, and `waiting` bases by path. An
  * earlier word it has since taken back says nothing.
  */
 function lastWords(changes, pending, rowOf) {
@@ -95,7 +97,7 @@ function lastWords(changes, pending, rowOf) {
       if (record.baseChanged) word.base = record.base;
       if (!record.listChanged) continue;
       for (const grantee of record.removed) word.list.set(keyOf(grantee), null);
-      for (const grantee of record.added) word.list.set(keyOf(grantee), grantee.role);
+      for (const grantee of record.added) word.list.set(keyOf(grantee), { role: grantee.role, by: writerOf(grantee, record.actorUserId) });
     } else if (op === "accessPending") {
       waiting.set(record.path, { path: record.path, kind: record.kind, base: record.base, at: record.version });
     } else if (op === "adopt") {
@@ -120,12 +122,21 @@ function lastWords(changes, pending, rowOf) {
 function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
   for (const word of rows.values()) {
     const row = rowAt(word.token, word.kind, word.path);
-    const held = new Map(row.grantees.map((grantee) => [keyOf(grantee), grantee.role]));
-    for (const [person, role] of word.list) if (role !== null && held.get(person) !== role && held.get(person) !== "edit") state.skipped = true;
+    const held = new Map(row.grantees.map((grantee) => [keyOf(grantee), grantee]));
+    for (const [person, given] of word.list) {
+      if (given === null) continue;
+      const grant = held.get(person);
+      if (grant === undefined || (grant.role !== given.role && grant.role !== "edit")) state.skipped = true;
+      // The same role given again by somebody else is another grant: whose it is decides who it opens the row to.
+      else if (state.granters && writerOf(grant, grant.grantedBy) !== given.by) state.skipped = true;
+    }
     const grantees = row.grantees.flatMap((grantee) => {
-      const role = word.list.get(keyOf(grantee));
-      if (role === null) return [];
-      return [role === "view" && grantee.role === "edit" ? { ...grantee, role } : grantee];
+      const given = word.list.get(keyOf(grantee));
+      if (given === null) return [];
+      const kept = given?.role === "view" && grantee.role === "edit" ? { ...grantee, role: "view" } : grantee;
+      // Kept, and named as given by whoever gave it last here; the fresh push has the control plane's own answer.
+      if (given === undefined || !state.granters || writerOf(kept, kept.grantedBy) === given.by) return [kept];
+      return [given.by === null ? bareGrantee(kept) : { ...kept, grantedBy: given.by }];
     });
     // A wait the note took with it closes the path no longer; the note's own row does.
     if (word.waited !== undefined && word.base === "private") {

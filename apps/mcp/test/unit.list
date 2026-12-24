@@ -315,6 +315,7 @@ test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
+test/trashKeepsAccess.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
@@ -763,6 +764,7 @@ test/mailWaitingOn.test.mjs
 test/checkInTimes.test.mjs
 test/objectReadCost.test.mjs
 test/mailSendCost.test.mjs
+test/rowNames.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs

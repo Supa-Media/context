@@ -19,6 +19,7 @@ import { StaffOnly } from "../StaffOnly.web";
 import { StaffFactorGate } from "../StaffFactorGate";
 import { ensureFontsLoaded } from "../../design/fonts.web";
 import { CONSOLE_CSS } from "./consoleCss";
+import { oneWait } from "./marks";
 import { esc, fitCharts, ic, lgOpen, pickedIf, seg, shut } from "./kit";
 import { ROW, SECTIONS, hashForOldPath, windowedNow } from "./pages/registry";
 import { useNeeds } from "./pages/needs.web";
@@ -286,6 +287,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
     const el = root.current;
     if (!el) return;
     fitCharts(el);
+    oneMark(el);
     if (caret.current != null) {
       const q = el.querySelector<HTMLInputElement>("#q");
       if (q) {
@@ -419,6 +421,9 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
   );
 }
 
+/** One # on the page, or in the side panel where that covers it. */
+const oneMark = (root: HTMLElement) => oneWait(root, phone() ? root.querySelector<HTMLElement>("#props") : null, S.p);
+
 type ShellCtx = { root: HTMLElement; needs: Need[] };
 
 /** The shell's own acts (the artifact's `A.side`, `go`, `need`, `sel`, `close`, `cancel`, `addppl`, `addcancel`, `pn`, `lg`, `win`, `theme`, `undo`). */
@@ -473,6 +478,7 @@ const SHELL: Record<string, (e: HTMLElement, c: ShellCtx) => void> = {
     e.closest(".pn")?.classList.toggle("shut");
     e.setAttribute("aria-expanded", String(!shut.has(k)));
     fitCharts(c.root);
+    oneMark(c.root);
   },
   lg(e) {
     const k = e.dataset.k!;

@@ -132,29 +132,33 @@ describe("on a desktop", () => {
     await settle();
     expect(starting("agent-mail-topic-")).toHaveLength(open - 2);
     await press("agent-mail-topics-tab-done");
-    expect(topic("Winch parts")!.textContent).toContain("Closed by you");
+    expect(topic("Winch parts")!.textContent).toContain("Marked done by you");
     // What is done has no box and no key: a reply is what opens it again.
     expect(find(`agent-mail-pick-${id("Winch parts")}`)).toBeNull();
   });
-  test("a new thread needs a subject: Send says so, and what was written stays", async () => {
+  test("a new thread takes a subject or is named by its first line, and what was written stays", async () => {
     const { mail } = await show(1400);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
     // On a computer the box for a new topic waits for New topic.
     await press("agent-mail-new-topic");
     expect(find("agent-mail-send")!.getAttribute("aria-disabled")).toBe("true");
+    expect(find("agent-mail-subject")!.getAttribute("placeholder")).toBe("Subject (optional)");
     await type("agent-mail-words", "Are we ready?");
-    await press("agent-mail-send");
-    expect(find("agent-mail-say")!.textContent).toBe("Add a subject to send this.");
-    expect(document.activeElement).toBe(find("agent-mail-subject"));
-    expect(mail.asked).not.toContain("start");
     // Another chat and back: the draft is still there.
     await press("agent-mail-asks");
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
     expect(value("agent-mail-words")).toBe("Are we ready?");
+    // No subject was given (the owner made it optional on Dec 24), so the first line names the topic.
+    await press("agent-mail-send");
+    expect(mail.threads.at(-1)).toMatchObject({ topic: "Are we ready?" });
+    expect(find("agent-mail-log")!.textContent).toContain("Sent just now to Marlow");
+    // One that is given is kept.
+    await press("agent-mail-to-topics");
+    await press("agent-mail-new-topic");
     await type("agent-mail-subject", "Saturday");
+    await type("agent-mail-words", "Bring the long rope.");
     await press("agent-mail-send");
     expect(mail.threads.at(-1)).toMatchObject({ topic: "Saturday" });
-    expect(find("agent-mail-log")!.textContent).toContain("Sent just now to Marlow");
   });
   test("Enter sends an answer and Shift+Enter does not; a send that fails keeps the words", async () => {
     const { mail } = await show(1400);
@@ -204,14 +208,14 @@ describe("on a desktop", () => {
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
     expect(topic("Spare anchors")).toBeUndefined();
     await press("agent-mail-topics-tab-done");
-    expect(topic("Spare anchors")!.textContent).toContain("Closed by you");
-    expect(topic("Rope order")!.textContent).toContain("Closed after a quiet day");
+    expect(topic("Spare anchors")!.textContent).toContain("Marked done by you");
+    expect(topic("Rope order")!.textContent).toContain("Done after a quiet day");
     expect(topic("Winch parts")).toBeUndefined();
     await press("agent-mail-topics-tab-open");
     await press(topic("Winch parts"));
     expect(find("agent-mail-close")!.textContent).toBe("Mark done");
     await press("agent-mail-close");
-    expect(find("agent-mail-log")!.textContent).toContain("Closed by you");
+    expect(find("agent-mail-log")!.textContent).toContain("Marked done by you");
     expect(find("agent-mail-close")).toBeNull();
     expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Reply to reopen");
   });
