@@ -275,7 +275,11 @@ async fn codex_reads_a_turn_from_stdin_and_a_message_after_its_step() {
 #[tokio::test]
 async fn a_silent_command_that_works_is_not_taken_for_a_stuck_one() {
     for (busy, command) in [
-        (true, r#"timeout "$secs" bash -c 'while :; do :; done'"#),
+        // Bash alone: a Mac has no `timeout`.
+        (
+            true,
+            r#"end=$((SECONDS + secs)); while [ "$SECONDS" -lt "$end" ]; do :; done"#,
+        ),
         (false, r#"sleep "$secs""#),
     ] {
         let r = rig();
