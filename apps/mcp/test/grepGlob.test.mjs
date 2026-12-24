@@ -222,6 +222,8 @@ test("orient teaches grep and glob: in how to work, in the older names, and in t
   const { HOW_TO_WORK, inToolNames } = await import("../src/orient/howToWork.js");
   const { toolsManual } = await import("../src/orient/manual.js");
   assert.match(HOW_TO_WORK, /search with args \{ grep: true \}/);
+  // SUPA-203: searches that list the whole workspace ran its object out of memory.
+  assert.match(HOW_TO_WORK, /Keep every exact-text search to its folder, with prefix:/);
   assert.match(HOW_TO_WORK, /search with args \{ glob: true \}/);
   const older = inToolNames(HOW_TO_WORK, { v2: false });
   assert.match(older, /search_notes with grep: "<text>"/);

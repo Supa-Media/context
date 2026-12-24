@@ -240,6 +240,40 @@ warns below 100 free, and the Preview workflow checks before a new preview's
 first Worker deploys, failing at once with what to do rather than leaving a
 half-deployed preview. A preview whose Workers already exist always redeploys.
 
+**A preview's gateway binds none of Tex's objects (2026-12-24, SUPA-225).** It
+used to bind `TexChat` and `TexJob` in the preview's Tex Worker by class name,
+and no code in the gateway read either. A binding like that keeps its class, and
+so a namespace, alive in the other Worker. The bindings are gone from
+`[env.preview]`, and the trusted render drops them from a branch that still
+carries them (`packages/sandbox/src/config.mjs`, `stripTexObjects`), so Tex can
+run all its classes on a preview in one namespace instead of eight. A gateway
+that needs one of those objects asks Tex's Worker over `TEXTING`. Binding them
+again breaks the first deploy of every preview whose Tex shares its namespace
+(Cloudflare refuses a class that is not there);
+`packages/sandbox/src/config.test.mjs` fails. Staging's and production's
+bindings are unchanged.
+
+**One new preview at a time adds namespaces (2026-12-24).** A count holds
+nothing: that morning two new previews each read the same 41 free within a
+minute, both deployed, and the account reached 503 of 500, with the 20 kept for
+production and staging gone. So a run that will add namespaces takes one place,
+the `preview-namespace-place` concurrency group on the deploy job, before it
+counts, and keeps it until the job ends. GitHub gives the place back when the
+job finishes, fails, is cancelled or loses its runner, so there is no lock of
+ours to leave stuck. `queue: max` keeps up to 100 runs waiting in order; the
+default keeps one and cancels the rest. `scripts/preview-room.mjs` decides who
+takes it: a new, recreated or half-made preview, one adding Tex, one leaving the
+shared host, and any it cannot answer for. A push to a finished preview does not
+wait. If a run would add namespaces without the place, `namespaces.mjs check`
+stops it. A cancelled, failed or pending run also stops the Tex deploy it
+started, which would otherwise go on adding namespaces after the next run had
+counted. While GitHub's rate limit is spent that stop cannot get through either,
+so Tex may still add up to 8 after the place is given back; the 20 kept free
+cover that.
+The group covers this repository's previews only, and production and staging
+never name it. Taking the lock out, or moving the count out of the deploy job,
+brings the bug back; `scripts/preview-room.test.mjs` fails.
+
 A deletion is not done until it is checked (decided 2026-11-20, after the
 first sweeps left every managed bucket behind as "not empty" and never
 revoked a token). `deletePreview` deletes, in order, the Workers (their Durable
@@ -259,6 +293,73 @@ own set of Durable Object classes, and the account allows about 500 of them. At
 about 45 previews the account is close to that limit, so a preview that would
 take the count past the ceiling is a problem for cleanup to surface, not for
 the deploy to work around.
+
+**The shared host is not republished (decided 2026-12-24).** A preview shares
+the namespaces in `context-preview-pool` only while its gateway code matches the
+host's published commit, and main moves away from that commit within minutes. In
+the 24 hours to 11:14 AM ET that day, 112 of 261 merges changed a file the check
+compares, about 10 minutes apart at the median, and five landed
+within 30 minutes of that day's publish. Comparing only what the host itself
+bundles would still leave 58 of 261. So nobody republishes the host, by hand or
+on a schedule. It stays in place as published from `596dd844`; deleting it or
+changing its settings needs the CTO's yes first.
+
+Room comes from letting one new preview at a time add namespaces (context#1660,
+merged 2026-12-24) and from deleting idle previews, keeping at
+least 20 namespaces free. Each deletion needs the owner's yes and three checks:
+its project is finished or closed; nobody is using it and it holds no only copy
+of evidence we need; and the target is that pull request's own preview, never
+production, staging or the shared host.
+
+Sharing comes back only after the host's own code is much smaller, so that it
+rarely changes. Until then a preview that shares, which a branch cut from
+`596dd844` still can, does not count as QA evidence. The purge of a closed
+preview's records, which runs on the host's daily alarm, was not tested.
+
+## One namespace for a preview gateway's own classes (2026-12-24)
+
+Seyi, 2026-12-24: a normal preview should use no Durable Object namespaces of its own; the account's 500 were full
+(471 in use, 391 of them by 34 previews). The shared host already took six gateway classes. Four stayed, one
+namespace each on every preview: WorkspaceStore, TexStore, DataSync and SearchBench. Those four went into one
+class first (`v1`), and all ten the same day (`v2`), so a new preview uses nothing of the shared host's.
+
+**Why the host cannot take the four.** Each runs on its own preview's environment: the control plane address and the
+keys derived for that pull request, Workers AI, the texting binding, sockets that hibernate, and alarms, which wake
+an object with no request and so no caller to say whose environment to use. A host's environment is fixed when the
+host deploys. Giving it each preview's keys would mean keeping them in an object, which non-negotiable 1 forbids,
+and the host is deliberately built with no access to workspace storage. Their code also changes often: of the 56
+merges this checkout could see, 15 touched WorkspaceStore's import graph, 14 DataSync's, 15 SearchBench's and 1
+TexStore's (18 touched at least one), and each such pull request would fall back to dedicated namespaces anyway.
+
+**What was built instead.** The preview's own Worker exports one class, `PreviewAllObjects`, that holds all eleven kinds (`BotStore` joined on 2026-12-24)
+(`packages/sandbox/src/pool/objects.mjs`, the mechanism Tex's preview Worker uses for its own classes). An object's
+name carries its kind, and the object runs that kind's class unchanged. Eleven namespaces become one per preview, and
+nothing crosses a preview: the namespace, its environment, its alarms and its code are that Worker's. The branch's
+own object code runs inside it, so no classifier is involved, and teardown is unchanged: deleting the Worker deletes
+the namespace.
+
+**Rules that hold it.**
+
+- Only the trusted deploy turns it on, by rewriting the rendered config (`sharedObjectsConfig`). A branch's config
+  that names `PreviewAllObjects`, `PreviewObjects` or `PREVIEW_OBJECTS` is refused at render.
+- A preview keeps the layout it was made with (a class each, `v1` or `v2`): moving would strand its notes in the old
+  namespaces. One on a shared class is never deployed without it. `v1` goes when no open preview is on it.
+- The credit rest's one object keeps its bare name, `ai-gateway-credit-rest:v1`, with no kind before it. Tex's
+  preview Worker binds the class too and asks by that name, so it needs no stand-in, only the class's name, which its
+  deploy reads off the gateway (Supa-Media/tex, `scripts/preview-credit-class.mjs`).
+- A stand-in over each binding gives ids by name only and prefixes its own kind, so a caller cannot name another
+  kind's object. An object woken with no kind in its name runs nothing and is dropped from memory.
+- Production and staging never load the preview entry, and their bindings in the same file are not touched.
+
+**What it does not do.** A preview without Tex makes two namespaces: the gateway's and its emulators'. The emulators
+are packages that need Node's modules (`nodejs_compat`), which the real gateway runs without. Turning that on for
+previews would hide a Node import that fails in production, so they keep a Worker and a namespace of their own. Zero
+needs the classes to run without their preview's environment, which is the blocker above. It rests on the runtime handing an object its name
+when an alarm or a hibernated socket wakes it; workerd does (`scripts/preview-objects-workerd.mjs`), and the first
+hosted preview must be checked before this is relied on.
+
+**What fails if it is reversed:** `packages/sandbox/src/pool-objects.test.mjs`, the shared-object tests in
+`pool-config.test.mjs` and `scripts/preview-do-route.test.mjs`, and `scripts/preview-objects-workerd.mjs`.
 
 ## What a simplification would cost
 

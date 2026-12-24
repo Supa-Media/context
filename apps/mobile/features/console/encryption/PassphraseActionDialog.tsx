@@ -71,6 +71,7 @@ export function PassphraseActionDialog({
 
       <View style={styles.body}>
         <TextField
+          size="md"
           label="Current passphrase"
           labelHidden
           style={styles.input}
@@ -87,6 +88,7 @@ export function PassphraseActionDialog({
         {mode === "change" ? (
           <>
             <TextField
+              size="md"
               label="New passphrase"
               labelHidden
               style={styles.input}
@@ -101,6 +103,7 @@ export function PassphraseActionDialog({
               accessibilityLabel="New passphrase"
             />
             <TextField
+              size="md"
               label="New passphrase again"
               labelHidden
               style={styles.input}

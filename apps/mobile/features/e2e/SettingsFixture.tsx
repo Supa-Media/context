@@ -23,17 +23,18 @@ import { useDemoConsoleData } from "../console/useDemoConsoleData";
 /**
  * `/e2e-fixture?screen=settings&at=<section>`: any page of Settings as a
  * signed-in owner sees it, so the whole of it can be checked against its
- * design in a browser. `state=shared` opens a shared workspace. Everything is
- * invented, nothing is sent, and a change goes nowhere.
+ * design in a browser. `state=shared` opens a shared workspace; `state=removals`
+ * shows apps and Macs whose removal is on its way or failing, where every new
+ * press fails. Everything is invented, nothing is sent, and a change goes nowhere.
  */
 export function SettingsFixture({ at, state }: { at?: string; state?: string }) {
   const demo = useDemoConsoleData();
   const [section, setSection] = useState<SettingsSectionKey>((at as SettingsSectionKey | undefined) ?? "workspace");
   const [home, setHome] = useState(at === undefined);
   const shared = state === "shared";
-  const data = useMemo(() => asOwner(demo, shared), [demo, shared]);
+  const data = useMemo(() => withRemovals(asOwner(demo, shared), state === "removals"), [demo, shared, state]);
   return (
-    <Signed>
+    <Signed client={state === "removals" ? REMOVALS_CLIENT : CLIENT}>
       <TexSourceOverride.Provider value={TEX}>
         <CustomEmojiContext.Provider value={EMOJI}>
           <WebsiteViewOverride.Provider value={{ state: { state: "enabled", handlePath: "/@ada", canManage: true } as never, actions: { enable: nothing, disable: nothing }, failed: false } as never}>
@@ -132,6 +133,16 @@ function asOwner(demo: ConsoleData, shared: boolean): ConsoleData {
   return base;
 }
 
+const refuse = async () => {
+  throw new Error("offline");
+};
+/** The demo's apps with Remove working, the first two already on their way out. */
+function withRemovals(data: ConsoleData, on: boolean): ConsoleData {
+  if (!on) return data;
+  const stands = ["failing", "removing"] as const;
+  return { ...data, clients: data.clients.map((client, index) => ({ ...client, revoke: refuse, ...(index < stands.length ? { removal: stands[index] } : {}) })) };
+}
+
 const NOW = Date.now();
 const DAY = 24 * 60 * 60 * 1000;
 /** What the control plane answers here, by function name. Anything else is still loading. */
@@ -189,12 +200,27 @@ const CLIENT = {
   clearAuth: () => {},
 } as unknown as ConvexReactClient;
 
+const MACS = [
+  { grantId: "m1", name: "Context on Studio-Mac", approvedAt: NOW - 3 * DAY, tier: "private" },
+  { grantId: "m2", name: "Context on Old-Laptop", approvedAt: NOW - 90 * DAY, tier: "team", removal: "failing" },
+  { grantId: "m3", name: "Context on Travel-Mac", approvedAt: NOW - 30 * DAY, tier: "team", removal: "removing" },
+];
+const isMacs = (ref: FunctionReference<"query">) => getFunctionName(ref) === "functions/authorizations:listMyMachines";
+const REMOVALS_CLIENT = {
+  ...CLIENT,
+  watchQuery: (ref: FunctionReference<"query">) => {
+    const watch = (CLIENT as unknown as { watchQuery: (asked: typeof ref) => object }).watchQuery(ref);
+    return isMacs(ref) ? { ...watch, localQueryResult: () => MACS } : watch;
+  },
+  mutation: refuse,
+} as unknown as ConvexReactClient;
+
 const SIGNED_IN = { isLoading: false, isAuthenticated: true, fetchAccessToken: async () => null };
 const useSignedIn = () => SIGNED_IN;
 
-function Signed({ children }: { children: ReactNode }) {
+function Signed({ client, children }: { client: ConvexReactClient; children: ReactNode }) {
   return (
-    <ConvexProviderWithAuth client={CLIENT} useAuth={useSignedIn}>
+    <ConvexProviderWithAuth client={client} useAuth={useSignedIn}>
       {children}
     </ConvexProviderWithAuth>
   );

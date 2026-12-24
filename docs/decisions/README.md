@@ -26,6 +26,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Token usage at the MCP boundary](./observability/token-usage.md) (2026-10-08)
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
+- [The app logs how long everything takes](./observability/app-timings.md) (2026-12-24)
 - [Durable Object row reads are guarded by their query plans, not a 15-minute alert](./observability/row-read-scans.md) (2026-12-19)
 - [A failed MCP call is a short code to its caller and a logged route](./observability/tool-failures.md#a-failed-mcp-call-is-a-short-code-to-its-caller-and-a-logged-route) (2026-11-20)
 - [AI costs are read from Cloudflare's count, by step and by who paid](./observability/console-ai-costs.md) (2026-11-14)
@@ -50,6 +51,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A question about one level reads one level](./storage-and-credentials/one-level-listings.md) (2026-12-24)
+- [An open app is sent the files that changed, not the whole list](./storage-and-credentials/tree-changes.md) (2026-12-24)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
 - [A workspace object's background jobs run from one list of due times](./storage-and-credentials/one-alarm-scheduler.md) (2026-12-16)
 - [The forwarding ledger is read from the workspace object](./storage-and-credentials/forwarding-in-objects.md) (2026-11-06)
@@ -249,6 +251,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every change ends with its outcome, as data](./gateway-protocol/change-outcomes.md)
 - [Orient again with `since`, and only what changed comes back](./gateway-protocol/orient-since.md)
 - [Each workspace draws orient's map in its own object](./gateway-protocol/orient-map-in-object.md)
+- [A bot's check-in is one trip to its workspace object](./gateway-protocol/check-in-one-trip.md)
 - [A note is read inside its workspace object in one call](./gateway-protocol/note-read-in-object.md)
 - [The gateway runs beside its workspace objects](./gateway-protocol/gateway-placement.md)
 - [An edit's row lookup carries the note's Markdown](./gateway-protocol/edit-lookup-body.md)
@@ -259,6 +262,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [What an AI client reads is kept, in the customer's bucket](./gateway-protocol/stored-reads.md)
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
+- [A bot's check-in looks each thing up once](./gateway-protocol/check-in-reads-once.md)
 
 ## [Markdown forms](./forms.md)
 
@@ -359,6 +363,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
 - [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
+- [A bot answers another bot in 30 minutes](./ask-rules.md#a-bot-answers-another-bot-in-30-minutes-seyi-2026-12-24) (2026-12-24)
 
 ## [Bucket-backed websites](./websites.md)
 
@@ -458,11 +463,16 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot can run on Cloudflare, and its keys are opened only for one run](./app-and-console/bot-runner.md) (2026-12-11)
 - [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Bots share their environment's model sign-ins](./app-and-console/bot-runner.md#bots-share-their-environments-model-sign-ins-supa-300-2026-12-23) (2026-12-23)
+- [A run whose sign-in could not be renewed tries again soon](./app-and-console/bot-sign-in-retry.md) (2026-12-24)
 - [A bot has as many backups as there are accounts](./app-and-console/bot-backup-accounts.md) (2026-12-23)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
+- [One kind of bot](./app-and-console/one-kind-of-bot.md) (2026-12-24)
+- [Each run of a bot has its own grant](./app-and-console/bot-run-grants.md) (2026-12-24)
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
+- [A bot run on a lent computer](./app-and-console/computer-runs.md) (2026-12-24)
+- [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
 - [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)
@@ -470,11 +480,13 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The Growth page leaves staff out too](./app-and-console/test-users.md#the-growth-page-leaves-staff-out-too-2026-12-24-supa-347) (2026-12-24)
 - [A seat's settings are notes and the chart, changed in one side panel](./app-and-console/seat-settings.md#a-seats-settings-are-notes-and-the-chart-changed-in-one-side-panel-dev2-2026-12-16) (2026-12-16)
 - [Above the right rail's rule, full-page apps; below it, side-panel apps](./app-and-console/rail-pages-and-panels.md#above-the-rails-rule-full-page-apps-below-it-side-panel-apps-2026-11-26) (2026-11-26)
+- [Names, states and roles are set without changing a drawn pixel](./app-and-console/screen-reader-names.md#names-states-and-roles-are-set-without-changing-a-drawn-pixel-2026-12-24) (2026-12-24)
 - [The vault is a tab on the right rail, and a phone's account sheet button, not a page of Settings](./app-and-console/vault-on-the-rail.md#the-vault-is-a-tab-on-the-right-rail-and-a-phones-account-sheet-button-not-a-page-of-settings-2026-11-23) (2026-11-23)
 - [Approvals are cards in the Tex chat, and there is no Approvals tab](./app-and-console/approvals-in-tex-chat.md#approvals-are-cards-in-the-tex-chat-and-there-is-no-approvals-tab-2026-11-19) (2026-11-19)
 - [Agent Mail is at `/mail/<workspace>/<note path>`](./app-and-console/mail-address.md) (2026-12-22)
 - [Agent Mail asks only about the workspace it shows](./app-and-console/approvals-in-tex-chat.md#agent-mail-asks-only-about-the-workspace-it-shows-supa-292-2026-12-23) (2026-12-23)
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
+- [A bot has one panel, wherever it opens](./app-and-console/one-bot-panel.md) (2026-12-24)
 - [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
@@ -514,6 +526,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Archive keeps the workspace's shape](./app-and-console/folder-jobs.md#archive-keeps-the-workspaces-shape) (2026-10-18); [Built-in folders have no number in front](./app-and-console/folder-jobs.md#built-in-folders-have-no-number-in-front) (2026-10-21)
 - [Context fills a note's date created and date modified itself](./app-and-console/date-properties.md) (2026-11-10)
 - [Every project has a stable id, `<WORKSPACE>-<n>`](./app-and-console/project-ids.md) (2026-12-07)
+- [The planning step closes itself once the project note has the facts](./app-and-console/planning-closes-itself.md) (2026-12-24)
 - [Each folder has a Sort setting, shared by everyone in the workspace](./app-and-console/folder-sort.md) (2026-11-04)
 - [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28); [A bot's mail keeps its history: asked, read, answered, closed](./app-and-console/bot-mail-history.md) (2026-12-01); [Every bug report becomes a named ask to its area's holder](./app-and-console/bug-report-routing.md) (2026-12-04); [An agent's work shows its bot, never its app](./app-and-console/agent-identity.md) (2026-12-04); [The workspace board, and a project that stalls says so](./app-and-console/mail-board-and-stalls.md) (2026-12-05); [Agent Mail shows a press within 0.2 seconds, 95 times in 100](./app-and-console/agent-mail-speed.md) (2026-12-23); [The org chart shows each position's areas and their metrics](./app-and-console/org-chart-areas.md) (2026-12-24)
 - [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28); [A bot's mail keeps its history: asked, read, answered, closed](./app-and-console/bot-mail-history.md) (2026-12-01); [Every bug report becomes a named ask to its area's holder](./app-and-console/bug-report-routing.md) (2026-12-04); [An agent's work shows its bot, never its app](./app-and-console/agent-identity.md) (2026-12-04); [A bot's card says how it runs, and three missed checks is offline](./app-and-console/bot-presence.md) (2026-12-05); [Mail goes to a role, and open asks hand over when their bot is gone](./app-and-console/mail-roles-handover.md) (2026-12-05)
@@ -618,6 +631,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Several rows are one operation, and a pick is what the keyboard acts on
 - No UI ships without a design audit first
 - Every unasked message goes through one path, one at a time, answered per account
+- [The phone as three tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)
@@ -626,6 +640,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Moves between workspaces are read from the control plane, and an agent's move now leaves a row there](./app-and-console/live-map-history.md#moves-between-workspaces-are-read-from-the-control-plane-and-an-agents-move-now-leaves-a-row-there-2026-10-07)
 - [A replay is served from a history index in the context's own database](./app-and-console/live-map-history.md#a-replay-is-served-from-a-history-index-in-the-contexts-own-database-2026-10-09)
 - [A live mock runs on a workers.dev sandbox, handed its page by postMessage](./app-and-console/live-mocks.md)
+- [The page names what it may frame](./app-and-console/live-mocks.md#the-page-names-what-it-may-frame-2026-12-24)
+- [A received note's mocks are drawn still](./app-and-console/live-mocks.md#a-received-notes-mocks-are-drawn-still-2026-12-24)
 - [Mocks look like the app, at device sizes, and full screen covers the window](./app-and-console/live-mocks.md#mocks-look-like-the-app-at-device-sizes-and-full-screen-covers-the-window-2026-12-04)
 
 ## [Meetings](./meetings.md)
@@ -874,6 +890,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
 - Auto-merge turns itself on when a pull request is ready
+- The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 
 ## [Routines](./routines.md)

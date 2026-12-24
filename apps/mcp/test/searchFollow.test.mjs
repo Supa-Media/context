@@ -14,8 +14,8 @@
  *     end-to-end check fails exactly as production did: the moved note is
  *     absent at its new path ("2 matching notes", the old path among them)
  *   `folderMoveStatements` renaming only the `notes` table         → 4 fail
- *   `underPattern` not escaping `_`                                → "a folder
- *     named with an underscore moves only its own notes" fails
+ *   `LIKE` back in place of the range (2026-12-24)                → the long-path
+ *     and emoji checks fail
  *   the tier re-check after a folder rename removed                → "a note
  *     moved into a narrower folder…" and "…change tier with no reads…" fail
  *   same-name note moves sent back to remove-and-project           → the two
@@ -38,13 +38,15 @@ import {
   createControlPlaneStub,
   createD1Backend,
   createD1Client,
+  createSearchBudget,
   createS3Backend,
   createWorkerCtx,
   noteStore,
+  projectPass,
   s3Binding,
   worker,
 } from "./searchProjection/fixtures.mjs";
-import { followChange, underPattern } from "../src/search/d1/follow.js";
+import { followChange } from "../src/search/d1/follow.js";
 import { projectNote, upsertStatements } from "../src/search/d1/project.js";
 import { searchChangeOf } from "../src/activity/record.js";
 import { fillSearchDatabase } from "./searchProjection/fill.mjs";
@@ -126,7 +128,6 @@ test(
     });
     await followChange(noteStore({}), client, { moved: [["1-projects/a_b", "1-projects/c"]], visibilityOf });
     assert.deepEqual(pathsIn(d1, "notes"), ["1-projects/aXb/y.md", "1-projects/c/x.md"]);
-    assert.equal(underPattern("a_b%c\\d"), "a\\_b\\%c\\\\d/%");
   }),
 );
 
@@ -351,6 +352,65 @@ test(
 
 const TOKEN = `cat_follow_owner_${"0".repeat(17)}`;
 const WS = "ws_follow";
+
+// Over 50 bytes, D1's limit on a LIKE pattern: the folder move failed in production and left every row behind.
+const LONG = "1-projects/made-up-area/a-very-long-made-up-project-folder";
+
+test(
+  "a folder with a long path is renamed, moved into and cleared",
+  withD1(async (d1, client) => {
+    // Siblings either side of the range: `-` sorts just under `/`, and `0` just over it.
+    await seedRows(client, {
+      [`${LONG}/x.md`]: "# X\n\nquokka\n",
+      [`${LONG}-sibling.md`]: "# S\n\nquokka\n",
+      [`${LONG}0/y.md`]: "# Y\n\nquokka\n",
+    });
+    const store = noteStore({});
+
+    await followChange(store, client, { moved: [[LONG, "1-projects/short"]], visibilityOf });
+    assert.deepEqual(pathsIn(d1, "notes"), [`${LONG}-sibling.md`, `${LONG}0/y.md`, "1-projects/short/x.md"]);
+
+    await followChange(store, client, { moved: [["1-projects/short", LONG]], visibilityOf });
+    assert.deepEqual(pathsIn(d1, "notes_team_fts"), [`${LONG}-sibling.md`, `${LONG}/x.md`, `${LONG}0/y.md`]);
+
+    await followChange(store, client, { retiered: [LONG], visibilityOf: () => "private" });
+    assert.deepEqual(pathsIn(d1, "notes_private_fts"), [`${LONG}/x.md`]);
+
+    await followChange(store, client, { gone: [LONG], visibilityOf });
+    assert.deepEqual(pathsIn(d1, "notes"), [`${LONG}-sibling.md`, `${LONG}0/y.md`]);
+  }),
+);
+
+test(
+  "a folder named with an emoji keeps its notes inside the new folder",
+  withD1(async (d1, client) => {
+    await seedRows(client, { "1-projects/🎉 party/x.md": "# X\n\nquokka\n" });
+    await followChange(noteStore({}), client, { moved: [["1-projects/🎉 party", "1-projects/new"]], visibilityOf });
+    assert.deepEqual(pathsIn(d1, "notes"), ["1-projects/new/x.md"]);
+  }),
+);
+
+// A tier change that was never followed (the long-path LIKE failure above) leaves the version as it was, so a sweep
+// comparing versions alone would never repair it.
+test(
+  "the sweep moves a row left in the wrong tier, though its version has not changed",
+  withD1(async (d1, client) => {
+    const path = "2-areas/synthetic.md";
+    const content = "# S\n\nquokka\n";
+    await seedRows(client, { [path]: content });
+    const sweep = () =>
+      projectPass(noteStore({ [path]: content }), client, {
+        census: new Map([[path, `old-${path}`]]),
+        visibilityOf: () => "team",
+        budget: createSearchBudget(100),
+      });
+
+    assert.equal((await sweep()).projected, 1);
+    assert.deepEqual(pathsIn(d1, "notes_team_fts"), [path]);
+    assert.deepEqual(pathsIn(d1, "notes_private_fts"), []);
+    assert.equal((await sweep()).projected, 0);
+  }),
+);
 
 test("through the worker: a moved note and a moved folder are searchable at their new paths at once", async () => {
   assert.ok(DatabaseSync, "node:sqlite is available");

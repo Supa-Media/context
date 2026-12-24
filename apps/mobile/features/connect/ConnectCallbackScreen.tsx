@@ -1,17 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
-import { Busy } from "../design/components/Busy";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { StageBackdrop } from "../design/components/StageBackdrop";
-import { Text } from "../design/components/Text";
-import { clamp, fonts, leading, pointerType as t } from "../design/tokens";
-import { useThemedStyles, type Colors } from "../design/theme";
 import { CONSOLE_ROUTE } from "../auth/redirect";
+import { FlowEnd, FlowWait } from "../flow/FlowEnd";
 import { firstParam } from "../invite/invite";
 import {
   EXPIRED_LINK_MESSAGE,
@@ -21,7 +13,6 @@ import {
   parseConnectCallback,
   providerParam,
   takeCompletionSecret,
-  type CallbackMessage,
   type CallbackOutcome,
 } from "./connectFlow";
 
@@ -34,9 +25,6 @@ const SIGN_IN_FIRST = "Sign in to Context in this browser, then open the link fr
  * the code is exchanged once, by the browser that asked for it.
  */
 export function ConnectCallbackScreen() {
-  const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
   const params = useLocalSearchParams<{
     provider?: string | string[];
     code?: string | string[];
@@ -112,79 +100,21 @@ export function ConnectCallbackScreen() {
     if (connection === "failed") setOutcome({ kind: "failed", message: failureMessage(null) });
   }, [outcome, connection]);
 
-  if (outcome === null) {
-    return (
-      <View style={styles.ground}>
-        <StageBackdrop />
-        <CenteredScroll testID="connect-callback-page">
-          <View style={styles.wrap}>
-            <Text variant="mark" style={styles.mark}>
-              Context
-              <Text variant="mark" style={styles.markSuffix}>
-                .lc
-              </Text>
-            </Text>
-            <Card style={styles.card}>
-              <View style={styles.loadingRow}>
-                <Busy />
-                <Text variant="rowSub" role="status" style={styles.loadingBody}>
-                  Finishing the connection…
-                </Text>
-              </View>
-            </Card>
-          </View>
-        </CenteredScroll>
-      </View>
-    );
-  }
-
-  const message: CallbackMessage = callbackMessage(outcome);
-  return (
-    <View style={styles.ground}>
-      <StageBackdrop />
-      <CenteredScroll testID="connect-callback-page">
-        <View style={styles.wrap}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-          <Text
-            role="heading"
-            aria-level={1}
-            style={[styles.title, { fontSize: titleSize, lineHeight: leading(titleSize, 1.08) }]}
-          >
-            {message.headline}
-          </Text>
-          <Text variant="heroSub" role={outcome.kind === "connected" ? "status" : undefined} style={styles.sub}>
-            {message.body}
-          </Text>
-          <View style={styles.actions}>
-            <Button label="Back to console" variant="decision" onPress={() => router.replace(CONSOLE_ROUTE)} />
-          </View>
-        </View>
-      </CenteredScroll>
-    </View>
-  );
+  return <ConnectCallbackBody outcome={outcome} onLeave={() => router.replace(CONSOLE_ROUTE)} />;
 }
 
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-    wrap: {
-      width: "100%",
-      maxWidth: 560,
-      marginHorizontal: "auto",
-      paddingHorizontal: 28,
-      paddingVertical: 48,
-    },
-    mark: { alignSelf: "flex-start", marginBottom: 30 },
-    markSuffix: { color: colors.muted },
-    title: { fontFamily: fonts.display, fontWeight: "500", color: colors.text, letterSpacing: 0 },
-    sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    card: { width: "100%" },
-    loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-    loadingBody: { flex: 1, minWidth: 0 },
-    actions: { marginTop: 24, flexDirection: "row", alignItems: "center", gap: 16, flexWrap: "wrap" },
-  });
+/** `null` while the answer is on its way. */
+export function ConnectCallbackBody({ outcome, onLeave }: { outcome: CallbackOutcome | null; onLeave: () => void }) {
+  if (outcome === null) return <FlowWait words="Finishing the connection…" testID="connect-callback-page" />;
+  const message = callbackMessage(outcome);
+  return (
+    <FlowEnd
+      icon={outcome.kind === "connected" ? "checkCircle" : outcome.kind === "finishing" ? undefined : "info"}
+      title={message.headline}
+      testID="connect-callback-page"
+      action={{ label: "Open Context", onPress: onLeave }}
+    >
+      {message.body}
+    </FlowEnd>
+  );
+}

@@ -16,6 +16,7 @@ import { Loading } from "../../../design/components/Loading";
 import { BackKey, Bar, DidNotLoad, Head, listInset } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
 import { useMailLook } from "./look";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { ChatLine, nearEnd } from "./MailList";
 import { PartyRow } from "./PartyRow";
 
@@ -67,6 +68,7 @@ export function FindList({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
+  const shell = usePhoneShell() !== null;
   const fieldFont = useFieldFont(areasType.value);
   const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(() => (mode === "new" ? everyone.held(api) : null));
   const [failed, setFailed] = useState(false);
@@ -117,7 +119,7 @@ export function FindList({
   const hits = mode === "find" ? (shown?.hits ?? []) : [];
   const tex = onTex !== null && "tex".includes(words.toLowerCase());
   return (
-    <View style={[styles.column, look.compact && styles.columnTouch]} testID={`agent-mail-${mode}`}>
+    <View style={[styles.column, look.compact && styles.columnTouch, shell && styles.columnShell]} testID={`agent-mail-${mode}`}>
       <Bar>
         <BackKey to="the chats" onPress={onClose} testID="agent-mail-find-close" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>
@@ -218,6 +220,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
     columnTouch: { backgroundColor: colors.noteSheet },
+    // In the phone's three tabs every page that is not a note is on the ground.
+    columnShell: { backgroundColor: colors.ground },
     grow: { flex: 1 },
     shrink: { flexShrink: 1 },
     whole: { flexShrink: 0 },

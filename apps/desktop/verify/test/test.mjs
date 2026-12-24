@@ -99,6 +99,12 @@ const permissions = () => ({ microphone: refused("NotAllowedError"), camera: ref
 sabotage("an open microphone", permissions, judge.judgePermissions, (p) => (p.microphone = ok("granted")), "microphone");
 sabotage("a permission prompt left on screen", permissions, judge.judgePermissions, (p) => (p.camera = refused("no answer")), "camera");
 
+const press = () => ({ landed: true, running: true, answer: refused("Permission denied") });
+sabotage("a screen picker left open", press, judge.judgePress, (p) => (p.answer = refused("no answer")), "after a real press");
+sabotage("a page that never answered the press", press, judge.judgePress, (p) => (p.answer = null), "after a real press");
+sabotage("an app that a press ended", press, judge.judgePress, (p) => (p.running = false), "stays open");
+sabotage("a press that landed nowhere", press, judge.judgePress, (p) => (p.landed = false), "reached the page");
+
 const navigation = () => ({ escapes: [], stillHere: { href: "x" } });
 sabotage("a followed redirect", navigation, judge.judgeNavigation, (n) => n.escapes.push({ via: "redirect", attack: { hasDesktop: true } }), "a redirect cannot");
 sabotage("a bridge that follows", navigation, judge.judgeNavigation, (n) => n.escapes.push({ via: "link", attack: { hasDesktop: true } }), "after escaping");

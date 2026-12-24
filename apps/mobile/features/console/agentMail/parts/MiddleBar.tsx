@@ -15,6 +15,8 @@ import { Bar, Named } from "./Bits";
 import { BotLine } from "./BotLine";
 import { ChatFace } from "./Faces";
 import { useMailLook } from "./look";
+import { PhoneChatHead } from "./PhoneChatHead";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
 interface BarProps {
   /** The way back to the list, where the page is one column. */
@@ -33,6 +35,7 @@ export function ChatBar({ back, status, parties, title, count = null, info, onIn
   const trouble = troubleWords(parties);
   const words = useRef<View>(null);
   useHoverTitle(words, trouble);
+  if (usePhoneShell() !== null && compact) return <PhoneChatHead back={back} name={title ?? namesOf(parties)} line={seat} trouble={trouble ?? ""} onInfo={onInfo} status={status} />;
   return (
     <Bar style={styles.middleBar}>
       {back}
@@ -56,7 +59,7 @@ export function AsksBar({ back, status, children }: BarProps & { children: React
   return (
     <Bar style={styles.middleBar}>
       {back}
-      <Text role="heading" aria-level={1} style={[styles.name, styles.asks, { fontSize: look.row }]}>Asks</Text>
+      <Text role="heading" aria-level={1} style={[styles.name, styles.asks, { fontSize: look.row }]}>Needs you</Text>
       <View style={styles.grow} />
       {children}
       {status}

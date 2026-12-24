@@ -1,17 +1,20 @@
 import { useMapFolderCount } from "../map/live/mapCounts";
-import { memo, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { memo, useMemo, useRef } from "react";
+import { StyleSheet, View, type ViewStyle } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { HereMark } from "../../design/components/HereMark";
-import { Reveal } from "../../design/components/Reveal";
+import { Reveal, useSharedReducedMotion } from "../../design/components/Reveal";
+import { useTurnedOn } from "../../design/useEased";
 import { useArrivals } from "../../design/useArrivals";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
+import { motion } from "../../design/tokens/motion";
 import { useHoverTitle } from "../../design/useHoverTitle";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { DragModifier } from "./dnd";
 import type { SyncMark } from "./pendingMarks";
 import type { PickGesture } from "./selection";
+import { type DropAt } from "./rowInteractionContract";
 import { useRowInteractions } from "./rowInteractions";
 import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
 import { TreeFolderGlyph } from "./TreeFolderGlyph";
@@ -21,6 +24,7 @@ import { AgentMark, withAgentMark } from "../agents/AgentMark";
 import type { AgentMarkKind } from "../agents/agentActivity";
 import type { TreeRow } from "./tree";
 import type { DropZone } from "./treeDrop";
+import { roomFor } from "./treeRoom";
 import { visibilityLabel } from "./types";
 import { isSheetPath } from "../../../../mcp/src/sheets/csv.js";
 import { isTextFilePath } from "@context/shared/src/fileKinds.cjs";
@@ -103,6 +107,8 @@ export function FileTree({
   onPick,
   drag,
   dropTarget = null,
+  carried = NOTHING,
+  gap = null,
   pendingStateFor,
   markedPaths,
   agentMarks,
@@ -144,6 +150,10 @@ export function FileTree({
    * order, `treeDrop.ts`), or a wash on a folder it would go into.
    */
   dropTarget?: { path: string; zone: DropZone } | null;
+  /** The rows being dragged: the others make room for them where they would land (`treeRoom.ts`). */
+  carried?: readonly string[];
+  /** Where the gap for them is, which stays open while the pointer crosses the rows round it. */
+  gap?: { path: string; zone: DropZone } | null;
   /**
    * Whether a note's latest edit has reached the bucket — see `pendingMarks`.
    * Absent on a console with no offline layer, which marks nothing.
@@ -182,6 +192,8 @@ export function FileTree({
     onDrop: drag?.onDrop,
     onDragEnd: drag?.onDragEnd,
   });
+  const room = useMemo(() => roomFor(rows, carried, gap), [rows, carried, gap]);
+  const reduced = useSharedReducedMotion();
   return (
     <>
       {rows.map((row) =>
@@ -213,6 +225,9 @@ export function FileTree({
         canDrag={drag !== undefined && drag.canDrag(row)}
         canDrop={drag !== undefined && drag.canDrop(row)}
         drop={dropTarget !== null && dropTarget.path === row.path ? dropTarget.zone : null}
+        // `null` with nothing in the air, so a row put down is where it landed at once and does not slide there again.
+        room={carried.length === 0 ? null : room.held.has(row.key) ? (room.moved.size > 0 ? "gone" : "held") : (room.moved.get(row.key) ?? 0)}
+        still={reduced}
         sync={row.kind === "file" ? (pendingStateFor?.(row.path) ?? null) : null}
         marked={markedPaths?.has(row.path) ?? false}
         agent={agentMarks?.get(row.path) ?? null}
@@ -230,9 +245,9 @@ export function FileTree({
 export interface TreeDragHandlers {
   onDragStart: (path: string) => void;
   /** `at`: how far down the row the pointer is, `0` to `1` (`rowInteractionContract`). */
-  onDragOver: (path: string, modifiers: readonly DragModifier[], at?: number) => void;
+  onDragOver: (path: string, modifiers: readonly DragModifier[], at?: DropAt) => void;
   onDragLeave: (path: string) => void;
-  onDrop: (path: string, modifiers: readonly DragModifier[], at?: number) => void;
+  onDrop: (path: string, modifiers: readonly DragModifier[], at?: DropAt) => void;
   onDragEnd: () => void;
   /** Whether this row may be picked up, and whether a drop may land on it. */
   canDrag: (row: TreeRow) => boolean;
@@ -264,6 +279,8 @@ function FileRow({
   canDrag,
   canDrop,
   drop,
+  room,
+  still,
   sync,
   marked,
   agent,
@@ -292,6 +309,10 @@ function FileRow({
   canDrop: boolean;
   /** Where a drop on this row would land, or `null` when none is over it. */
   drop: DropZone | null;
+  /** While something is dragged: how many rows this one has made way by, or that it is the one in the air. */
+  room: number | "held" | "gone" | null;
+  /** The viewer asked for no motion: rows make room at once. */
+  still: boolean;
   /** This note's edit is not in the bucket yet. `null` for one that is. */
   sync: SyncMark | null;
   /** Something under this row changed since this person last caught up. */
@@ -299,6 +320,7 @@ function FileRow({
   /** An agent read or wrote this row (or something under it) just now. */
   agent: AgentMarkKind | null;
 }) {
+  const justOpened = useTurnedOn(row.selected === true);
   const styles = useThemedStyles(makeStyles);
   const sheetRow = row.kind === "file" && isSheetPath(row.path);
   const name = sheetRow ? row.label.replace(/\.csv$/i, "") : row.label;
@@ -323,11 +345,13 @@ function FileRow({
 
   return (
     <View
-      style={[styles.row, drop === "into" && styles.rowDrop]}
+      style={styles.row}
       ref={interactions.ref as never}
     >
       {/* A folder dropped here goes above or below this row: `TreeDropLine`. */}
       {drop === "above" || drop === "below" ? <TreeDropLine side={drop} left={indentFor(row.depth) + 16} /> : null}
+      {/* Only what is in the row moves, and the pointer meets it where it is seen (`IN_ROW`). */}
+      <View {...{ dataSet: { inRow: "" } }} style={[styles.inRow, drop === "into" && styles.rowDrop, room === null ? null : [still ? null : ROOM_MADE, roomStyle(room)]]}>
       <PressRow
         accessibilityLabel={withAgentMark(
           marked
@@ -336,6 +360,7 @@ function FileRow({
           agent,
         )}
         selected={row.selected}
+        ariaCurrent={row.selected}
         onPress={() => (row.kind === "folder" ? onToggle(row.path) : onSelect(row.path))}
         onIntent={row.kind === "file" && onIntent !== undefined ? () => onIntent(row.path) : undefined}
         radius={radii.sm}
@@ -380,7 +405,7 @@ function FileRow({
           highlights, only actual files do").
         */}
         {row.selected && row.kind !== "folder" ? (
-          <HereMark seed={row.path} group="tree" testID="tree-here">
+          <HereMark seed={row.path} group="tree" picked={justOpened} testID="tree-here">
             <Text variant="tree" numberOfLines={1} style={[styles.label, styles.nodeSelectedLabel]}>
               {name}
             </Text>
@@ -426,6 +451,7 @@ function FileRow({
       </PressRow>
 
       <VisibilityMarker row={row} />
+      </View>
     </View>
   );
 }
@@ -441,6 +467,23 @@ function isNoteRow(row: TreeRow): boolean {
 /** The mock's indent: 8pt of leading padding, 18pt more per level, so a child's glyph sits under its folder's name. */
 function indentFor(depth: number): number {
   return 8 + 18 * depth;
+}
+
+const NOTHING: readonly string[] = [];
+
+const ROW_HEIGHT = 28;
+const ROW_GAP = 1;
+/** The rows make room at the middle speed. The browser's, since only a pointer drags a row. */
+const ROOM_MADE = {
+  transitionProperty: "transform, opacity",
+  transitionDuration: `${motion.layoutMs}ms`,
+  transitionTimingFunction: motion.ease,
+} as unknown as ViewStyle;
+function roomStyle(room: number | "held" | "gone"): ViewStyle {
+  if (room === "held") return { opacity: 0.4 };
+  if (room === "gone") return { opacity: 0, pointerEvents: "none" };
+  // Over the rows whose places it is in.
+  return { transform: [{ translateY: room * (ROW_HEIGHT + ROW_GAP) }], zIndex: room === 0 ? 0 : 1 };
 }
 
 function noopPath(_path: string): void {}
@@ -505,7 +548,7 @@ function VisibilityMarker({ row }: { row: TreeRow }) {
   );
 
   return (
-    <View ref={ref} style={styles.marker} accessibilityLabel={describeVisibility(row)}>
+    <View ref={ref} role="img" style={styles.marker} accessibilityLabel={describeVisibility(row)}>
       {body}
     </View>
   );
@@ -553,11 +596,13 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    height: 28,
-    marginBottom: 1,
+    height: ROW_HEIGHT,
+    marginBottom: ROW_GAP,
     borderRadius: radii.sm,
     position: "relative",
   },
+
+  inRow: { flex: 1, alignSelf: "stretch", minWidth: 0, flexDirection: "row", alignItems: "center", borderRadius: radii.sm },
 
   /**
    * The folder a drop would go into: a wash on the whole row.

@@ -337,34 +337,28 @@ jobs:
 
       # The app version that goes into Info.plist, latest-mac.yml and the tag.
       #
-      # Artifact-only manual dispatches keep the committed
-      # `apps/desktop/package.json` version. Any manual dispatch with `publish: true`
-      # patches only this runner's checkout to `<major>.<minor>.<run_number>`.
-      # That gives every release a semver-increasing version without
-      # committing release-number churn back to `main`, and it keeps the Build
-      # step and the Publish step reading one value from the same package file.
+      # Every build, published or only to try, is `<major>.<minor>.<run_number>`,
+      # patched into this runner's checkout only, so no release number is
+      # committed back to `main` and the Build and Publish steps read one value.
+      # A build to try is signed, so its updater is armed: at the committed
+      # version it was older than the last release, and replaced itself with it.
       - name: Resolve the app version
         id: version
         working-directory: apps/desktop
-        env:
-          PUBLISH_REQUESTED: ${{ steps.decide.outputs.publish }}
         run: |
           set -euo pipefail
           node <<'NODE'
           const { readFileSync, writeFileSync, appendFileSync } = require("node:fs");
           const pkg = JSON.parse(readFileSync("package.json", "utf8"));
           const base = String(pkg.version);
-          let version = base;
-          if (process.env.PUBLISH_REQUESTED === "true") {
-            const [major, minor] = base.split(".");
-            const run = process.env.GITHUB_RUN_NUMBER;
-            if (!/^\d+$/.test(major) || !/^\d+$/.test(minor) || !/^\d+$/.test(run ?? "")) {
-              throw new Error(`cannot derive desktop auto-release version from ${base} and run ${run}`);
-            }
-            version = `${major}.${minor}.${run}`;
-            pkg.version = version;
-            writeFileSync("package.json", `${JSON.stringify(pkg, null, 2)}\n`);
+          const [major, minor] = base.split(".");
+          const run = process.env.GITHUB_RUN_NUMBER;
+          if (!/^\d+$/.test(major) || !/^\d+$/.test(minor) || !/^\d+$/.test(run ?? "")) {
+            throw new Error(`cannot derive desktop build version from ${base} and run ${run}`);
           }
+          const version = `${major}.${minor}.${run}`;
+          pkg.version = version;
+          writeFileSync("package.json", `${JSON.stringify(pkg, null, 2)}\n`);
           appendFileSync(process.env.GITHUB_OUTPUT, `value=${version}\n`);
           console.log(`Desktop app version for this build: ${version}`);
           NODE

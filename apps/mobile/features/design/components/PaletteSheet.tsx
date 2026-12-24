@@ -2,10 +2,13 @@ import { CloseButton } from "./CloseButton";
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { radii, space } from "../tokens";
-import { useThemedStyles, type Colors } from "../theme";
+import { layout, radii, space, touchType } from "../tokens";
+import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon } from "./Icon";
 import { PageTitle } from "./PageTitle";
+import { PressRow } from "./PressRow";
+import { Text } from "./Text";
+import { TextLink } from "./TextLink";
 
 /**
  * What a phone's search adds above the notes it finds: the "Look in" chips and
@@ -34,17 +37,21 @@ export interface PaletteLookIn {
 export function PaletteSheet({
   field,
   onDismiss,
+  top = false,
   children,
 }: {
   field: ReactNode;
   onDismiss: () => void;
+  /** The field over the results with Cancel beside it, and no title: the phone's three tabs, whose bar has no field. */
+  top?: boolean;
   /** Scope chips, headings, notices and the list, top to bottom. */
   children: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onDismiss}>
+    <Modal aria-label="Search" transparent animationType="slide" visible onRequestClose={onDismiss}>
       <KeyboardAvoidingView
         /*
           The field is at the bottom now, so the keyboard would cover it: `padding`
@@ -55,19 +62,42 @@ export function PaletteSheet({
         style={[styles.sheet, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
         testID="palette-sheet"
       >
-        <PageTitle compact style={styles.title}>
-          Search
-        </PageTitle>
-        <View style={styles.body}>{children}</View>
-        <View style={styles.bar}>
-          <View style={styles.field}>
-            <Icon name="search" size={18} />
-            {field}
+        {top ? (
+          <View style={styles.topBar}>
+            <View style={styles.topField}>
+              <Icon name="search" size={16} color={colors.muted} />
+              {field}
+            </View>
+            <TextLink label="Cancel" onPress={onDismiss} style={styles.cancel} testID="palette-cancel" />
           </View>
-          <CloseButton onPress={onDismiss} label="Close search" touch testID="palette-cancel" />
-        </View>
+        ) : (
+          <PageTitle compact style={styles.title}>
+            Search
+          </PageTitle>
+        )}
+        <View style={styles.body}>{children}</View>
+        {top ? null : (
+          <View style={styles.bar}>
+            <View style={styles.field}>
+              <Icon name="search" size={18} />
+              {field}
+            </View>
+            <CloseButton onPress={onDismiss} label="Close search" touch testID="palette-cancel" />
+          </View>
+        )}
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** The last row of a phone's search: a new note called what was typed. */
+export function CreateRow({ name, onPress }: { name: string; onPress: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <PressRow accessibilityLabel={`Create ${name}`} onPress={onPress} style={styles.create} testID="palette-create">
+      <Icon name="plus" size={20} />
+      <Text numberOfLines={1} style={styles.createWords}>{`Create “${name}”`}</Text>
+    </PressRow>
   );
 }
 
@@ -82,6 +112,11 @@ const makeStyles = (colors: Colors) =>
       paddingTop: space.x4,
       paddingBottom: space.x2,
     },
+    topBar: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, paddingVertical: space.x2 },
+    topField: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x1, height: layout.minTouchTarget, paddingLeft: space.x3, borderRadius: radii.control, backgroundColor: colors.chipFill },
+    cancel: { fontSize: touchType.ui, lineHeight: layout.minTouchTarget },
+    create: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: layout.phoneRow, paddingHorizontal: space.x4 },
+    createWords: { flex: 1, fontSize: touchType.ui, color: colors.text },
     body: { flex: 1 },
     bar: {
       flexDirection: "row",

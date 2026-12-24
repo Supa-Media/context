@@ -7,8 +7,9 @@
 //! `rules.json`; `local.json`, which only the owner edits on the machine, can
 //! narrow them further and nothing the gateway sends widens it.
 
+use crate::idle::{self, Presence};
 use crate::limits::Ledger;
-use crate::protocol::{Assign, RefusalCode, Rules, Tool};
+use crate::protocol::{Assign, RefusalCode, Rules, Tool, When};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 
@@ -36,6 +37,9 @@ pub struct LocalLimits {
     /// Shell programs an `edits` run may start (git, pnpm, cargo, ...).
     /// Absent means the built-in list.
     pub allowed_commands: Option<Vec<String>>,
+    /// When bots and other people's work may start here: `never`, `away` or
+    /// `always`. The stricter of this and Context's setting holds.
+    pub when: Option<When>,
 }
 
 /// Programs an `edits` run may start without asking, when `local.json` names
@@ -98,6 +102,10 @@ pub fn effective(rules: &Rules, local: &LocalLimits, most: u32) -> Rules {
     }
     l.others_day_ms = l.others_day_ms.min(l.day_ms);
     l.longest_run_ms = l.longest_run_ms.clamp(60_000, LONGEST_RUN_CEILING_MS);
+    // never < away < always: the owner's local word can only move it down.
+    if let Some(local_when) = local.when {
+        r.when = Some(rules.when().min(local_when));
+    }
     r
 }
 
@@ -133,6 +141,9 @@ pub struct Snapshot<'a> {
     /// The work folder, made and allowed (`ready_work_dir`), or None when it
     /// could not be made or `local.json` narrows it out.
     pub work: Option<&'a Path>,
+    /// Whether anyone is at the computer and whether it is on battery, read
+    /// when the assignment arrived (`idle.rs`). Only `when: away` looks at it.
+    pub presence: Presence,
 }
 
 /// A refusal, with when it stops holding where the runner knows.
@@ -144,6 +155,13 @@ pub struct Refused {
 
 fn no(code: RefusalCode) -> Refused {
     Refused { code, until: None }
+}
+
+/// Work the `when` rule holds back: everything but the owner's own ask to Tex.
+/// A bot's run is held even when the bot is the owner's own, because nobody
+/// asked for it just now.
+pub fn governed_by_when(a: &Assign) -> bool {
+    a.is_bot() || !a.from_owner
 }
 
 /// Every reason a run must not start here, checked in order; the first wins.
@@ -158,7 +176,23 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
     {
         return Err(no(BadMessage));
     }
+    // `when` (docs/decisions/app-and-console/computers.md). `never` stops
+    // everything. `away` holds back what the owner did not ask for themselves,
+    // a bot's run and anyone else's job, while the computer is in use or on
+    // battery; the owner's own ask to Tex is never held by it. Only new work is
+    // checked here: nothing stops a run that has started.
+    match rules.when() {
+        When::Never => return Err(no(Rule)),
+        When::Away if governed_by_when(a) && !idle::standing(&s.presence).away() => {
+            return Err(no(InUse));
+        }
+        _ => {}
+    }
     if !rules.tools.contains(&a.tool) {
+        return Err(no(Tool));
+    }
+    // Somebody else's bot is held to a folder of its own (`confine.rs`), which only Claude Code can be.
+    if crate::confine::needed(a) && a.tool != crate::protocol::Tool::Claude {
         return Err(no(Tool));
     }
     let ready = match a.tool {
@@ -167,6 +201,11 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
     };
     if !ready {
         return Err(no(NotReady));
+    }
+    // A bot runs in the runner's own work folder and nowhere else: lending a
+    // computer to a bot never lends the owner's own folders with it.
+    if a.is_bot() && a.folder != WORK_FOLDER {
+        return Err(no(Folder));
     }
     let root = if a.folder == WORK_FOLDER {
         s.work
@@ -177,7 +216,8 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
         let folders: Vec<PathBuf> = rules.folders.iter().map(PathBuf::from).collect();
         allowed_root(&folders, Path::new(&a.folder)).ok_or(no(Folder))?
     };
-    if a.computer_use && (!a.from_owner || !rules.computer_use) {
+    // Computer use is the owner's own ask only, and never a bot's run.
+    if a.computer_use && (a.is_bot() || !a.from_owner || !rules.computer_use) {
         return Err(no(Rule));
     }
     let l = &rules.limits;

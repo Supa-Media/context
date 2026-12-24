@@ -11,6 +11,7 @@ const ICON_OF: Readonly<Record<string, IconName>> = {
   open: "arrowRight",
   openInNewTab: "openTab",
   newNote: "compose",
+  search: "search",
   newDrawing: "pencil",
   newFolder: "folderPlus",
   note: "compose",

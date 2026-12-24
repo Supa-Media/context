@@ -26,13 +26,12 @@
  * `radii`'s pointer/phone split, which this file already argued for and which
  * was previously expressed as three lonely radius values.
  *
- * ## The four sizes of the interface (Dev, 2026-12-24, SUPA-337)
+ * ## The interface is 13 on a computer (Dev, 2026-12-24)
  *
- * Everything outside a note is one of four: 28 for a page's title and 20 for a
- * dialog's or a card's (both Libron), 15 on a pointer and 16 on a phone for
- * anything read or pressed, 13 for the quiet line under a name. So `label` and
- * `meta` are one size now, and so are `ui` and `lede`; the names stay because
- * they say what a line is for.
+ * The approved kit (SUPA-337) raised `ui` to 15, and `label` and `meta` to 13,
+ * for one morning. Dev asked for the default sizes back the same day: "if
+ * people want bigger text like that it should be in accessibility settings".
+ * So a larger interface is a setting somebody turns on, never the default.
  *
  * Note that `title` gets **smaller** on a phone, not larger: the measure it has
  * to fit into is roughly 342pt rather than 640, and a title that wraps to three
@@ -40,16 +39,16 @@
  */
 export const pointerType = {
   /** Uppercase section labels, tracked +0.08em, weight 600. */
-  label: 13,
+  label: 11,
   /** Counts, timestamps, paths, anything a row says about itself. */
-  meta: 13,
+  meta: 12,
   /** The default: tree rows, tabs, buttons, menu items, fields. */
-  ui: 15,
+  ui: 13,
   /** Settings prose, dialog bodies, empty states. */
   lede: 15,
   /** The note. Set against `layout.readingMeasureEm`. */
   body: 16,
-  h3: 20,
+  h3: 19,
   h2: 23,
   /** A note title. */
   title: 28,

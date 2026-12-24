@@ -23,6 +23,7 @@ import { v } from "convex/values";
 import type { Doc } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { CENSUS_CEILING, funnelOf, pageOf, totalOf, type AccountFacts, type CountedTotal } from "../census";
+import { growthRowValidator } from "./censusGrowth";
 import { countedTotalValidator } from "./usage";
 
 /** How many let-in-but-not-signed-up people the console names. */
@@ -36,7 +37,7 @@ export const censusWaitlistValidator = v.object({
   /** The account funnel over waitlist accounts only, `let-in` first. */
   funnel: v.array(v.object({ step: v.string(), count: v.number() })),
   /** The growth funnel over waitlist accounts: `let-in`, then the four account steps. */
-  growthFunnel: v.array(v.object({ step: v.string(), count: v.number() })),
+  growthFunnel: v.array(growthRowValidator),
   /** Newest let in first, at most `NOT_SIGNED_UP_LIMIT`. */
   notSignedUp: v.array(v.object({ email: v.string(), letInAt: v.number() })),
   notSignedUpTotal: v.number(),

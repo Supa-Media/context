@@ -68,9 +68,9 @@ export function CellDisplay({
   if (type === "checkbox") {
     const checked = text.trim() === "true";
     return (
+      // The drawing only: the cell is the control, and its name says whether it is ticked (`SheetGrid`).
       <View
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked }}
+        aria-hidden
         testID="sheet-checkbox"
         style={[styles.box, checked && { backgroundColor: colors.accent, borderColor: colors.accent }]}
       >

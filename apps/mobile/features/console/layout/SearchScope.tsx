@@ -33,7 +33,7 @@ export function SearchScopeChips({
   const colors = useColors();
   return (
     <View style={styles.row} testID="search-scope">
-      <View accessibilityState={{ selected: true }} testID="search-scope-folder">
+      <View accessibilityState={{ selected: true }} {...({ "aria-current": true } as object)} testID="search-scope-folder">
         <SketchBox look="pick" color={colors.pickWash} seed={`scope:${folder}`} style={styles.chip}>
           <Text style={[styles.text, styles.textOn]} numberOfLines={1}>{`In ${scopeLabel(folder)}`}</Text>
         </SketchBox>

@@ -1,3 +1,4 @@
+import { OBJECTS_MARKER, OBJECTS_VERSIONS } from "./objects.mjs";
 import { PR_PATTERN, SUBDOMAIN_PATTERN, deployOnlyConfigProblems, parseJsonc, renderedProblems } from "../config.mjs";
 
 const RESOURCES = [
@@ -98,6 +99,85 @@ export function provisionLocal(text, pr) {
   blocks[vars] = blocks[vars].replace("[env.preview.vars]\n", '[env.preview.vars]\nPOOL_CONVERTED = "v1"\n');
   const classes = JSON.stringify(RESOURCES.map(([, name]) => name));
   blocks.splice(preview, 0, `[[migrations]]\ntag = "pool-to-local-v1"\nnew_sqlite_classes = ${classes}\n\n`);
+  return blocks.join("");
+}
+
+/** Every class the gateway's own Worker makes, with the migration that made it, in the order of those migrations. */
+const OWN_CLASSES = [
+  ["PRESENCE_ROOM", "PresenceRoom", "v1-presence"],
+  ["TEX_STORE", "TexStore", "v2-tex-store"],
+  ["WORKSPACE_STORE", "WorkspaceStore", "v3-workspace-store"],
+  ["LIVE_TICKET", "LiveTicket", "v4-live-ticket"],
+  ["SEARCH_QUALITY_KEY", "SearchQualityKey", "v6-search-quality-key"],
+  ["CREDIT_REST", "CreditRest", "v9-credit-rest"],
+  ["DATA_SYNC", "DataSync", "v12-data-sync"],
+  ["GMAIL_PUSH_MAILBOX", "GmailPushMailbox", "v13-gmail-push"],
+  ["SEARCH_TEST_SET", "SearchTestSet", "v15-search-test-set"],
+  ["SEARCH_BENCH", "SearchBench", "v16-search-bench"],
+  ["BOT_STORE", "BotStore", "v18-bot-store"],
+];
+const RESERVED = new RegExp(`\\b(?:${[OBJECTS_MARKER, ...Object.entries(OBJECTS_VERSIONS).flatMap(([version, { className }]) => [className, `preview-objects-${version}`])].join("|")})\\b`);
+
+/**
+ * Bind a preview gateway's own classes (`v2` all eleven, `v1` four of them) to the one class its bundle exports, in a
+ * namespace of that preview's Worker alone. For a fresh preview, or one already deployed this way: a preview whose
+ * classes exist keeps its config, since no migration moves an object from one namespace to another. Runs last, on
+ * the config the pool transforms left (`v2` never follows one), and puts its one migration where the first of the
+ * classes stood, so a later tag (the pool's `pool-to-local-v1`, or a class main adds) still comes after it.
+ */
+export function sharedObjectsConfig(text, pr, version) {
+  if (!Object.hasOwn(OBJECTS_VERSIONS, version)) throw new Error("unknown shared object layout");
+  const { className: sharedClass, kinds } = OBJECTS_VERSIONS[version];
+  const number = String(pr);
+  if (!PR_PATTERN.test(number)) throw new Error("invalid preview PR number");
+  const blocks = text.replace(/\r\n/g, "\n").split(/(?=^\[)/m);
+  const table = (block) => block.split("\n").filter((line) => line.trim() && !line.trimStart().startsWith("#"));
+  const tables = blocks.map(table);
+  const preview = tables.filter(([header]) => header === "[env.preview]");
+  if (preview.length !== 1 || !preview[0].includes(`name = "context-mcp-pr${number}"`)) {
+    throw new Error("the gateway name must match the preview PR");
+  }
+  if (tables.some((lines) => lines.some((line) => RESERVED.test(line)))) throw new Error("the preview already names the shared object class");
+  if (version === "v2" && tables.some((lines) => lines.some((line) => /\b(?:PREVIEW_POOL|POOL_CONVERTED)\b/.test(line)))) {
+    throw new Error("a preview on the shared host keeps its layout");
+  }
+
+  const comments = (block) => block.split("\n").filter((line) => !line.trim() || line.trimStart().startsWith("#")).join("\n");
+  let placed = false;
+  for (const [binding, className, tag] of OWN_CLASSES) {
+    if (!Object.hasOwn(kinds, binding)) continue;
+    const expectedBinding = ["[[env.preview.durable_objects.bindings]]", `name = "${binding}"`, `class_name = "${className}"`];
+    const expectedMigration = ["[[migrations]]", `tag = "${tag}"`, `new_sqlite_classes = ["${className}"]`];
+    const named = (lines) => lines.some((line) => line.includes(`"${className}"`) || line === expectedBinding[1] || line === expectedMigration[1]);
+    let bindings = 0;
+    let migrations = 0;
+    tables.forEach((lines, index) => {
+      const header = lines[0] ?? "";
+      const previewTable = header.startsWith("[env.preview") || header.startsWith("[[env.preview");
+      const migration = header.includes("migrations");
+      if ((!previewTable && !migration) || !named(lines)) return;
+      if (lines.join("\n") === expectedBinding.join("\n")) {
+        blocks[index] = blocks[index].replace(expectedBinding[2], `class_name = "${sharedClass}"`);
+        bindings += 1;
+      } else if (lines.join("\n") === expectedMigration.join("\n")) {
+        const kept = comments(blocks[index]);
+        blocks[index] = placed ? kept : `[[migrations]]\ntag = "preview-objects-${version}"\nnew_sqlite_classes = ["${sharedClass}"]\n${kept}`;
+        placed = true;
+        migrations += 1;
+      } else {
+        throw new Error("unexpected binding or migration shape for a shared object class");
+      }
+    });
+    // Neither: a branch cut before main added the class. One without the other is a shape this does not know.
+    if (bindings === 0 && migrations === 0) continue;
+    if (bindings !== 1 || migrations !== 1) throw new Error("expected one binding and one migration per shared object class");
+  }
+  if (!placed) throw new Error("the gateway has none of the shared object classes");
+
+  const marker = "[env.preview.vars]\n";
+  const vars = blocks.map((block, index) => (block.startsWith(marker) ? index : -1)).filter((index) => index !== -1);
+  if (vars.length !== 1) throw new Error("expected exactly one preview variables section");
+  blocks[vars[0]] = blocks[vars[0]].replace(marker, `${marker}${OBJECTS_MARKER} = "${version}"\n`);
   return blocks.join("");
 }
 

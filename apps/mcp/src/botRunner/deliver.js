@@ -8,15 +8,22 @@
  * of mail. A bot that is running gets the item at once: its orchestrator hands it to a helper. Otherwise the runner
  * batches items for the card's `batch_minutes` (15 when it has none; a person's line or an interrupt skips the wait)
  * and starts one run for them; the run reads the mail itself through Context. A batch that finds no mail starts nothing.
+ *
+ * A bot whose card says `system: tex` is offered to Tex first (`texFirst`, SUPA-367): no box, no batch.
+ *
+ * A bot whose card says `runs_on: computer` goes to neither: its item is kept by the workspace object and run on a
+ * computer its people lend (`machineRun.js`; docs/decisions/app-and-console/computers.md).
  */
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { cardOnTex } from "./onTex.js";
 import { unifiedInbox } from "./unified.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
+import { computersOn, viaComputer } from "./machineRun.js";
 
 const { cardName, cardOwner } = botFolders;
-const { runSettings, runsOnCloudflare } = botRunner;
+const { runSettings, runsOnCloudflare, runsOnComputer } = botRunner;
 
 const word = (value, max = 300) => (typeof value === "string" ? value.slice(0, max) : undefined);
 
@@ -40,16 +47,23 @@ export function urgentOf(message) {
 
 /**
  * `null` when this bot is not run here (the caller tells it as before), else the runner's answer shaped as the
- * control plane's: `{ok, status}`. `cardOfMail` is the workspace's bot directory lookup.
+ * control plane's: `{ok, status}`. `cardOfMail` is the workspace's bot directory lookup. `computers` is the workspace
+ * object's queue for bots on lent computers (`machineRun.js` `botComputers`), absent where there is none.
  */
-export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
-  if (env?.CONTEXT_BOT_RUNNER !== "on" || !runnerBound(env) || typeof message?.bot !== "string") return null;
+export function viaRunner(env, workspaceId, message, cardOfMail, slug = null, computers = null) {
+  if (typeof message?.bot !== "string") return null;
+  const cloud = env?.CONTEXT_BOT_RUNNER === "on" && runnerBound(env);
+  const lent = computers !== null && computersOn(env);
+  if (!cloud && !lent) return null;
   let card = null;
   try {
     card = cardOfMail(message.bot);
   } catch {
     card = null;
   }
+  // A computer's bot is never a Cloudflare bot: it goes to the object's own queue, or is told as before where there is none.
+  if (card !== null && runsOnComputer(card.props)) return lent ? viaComputer(computers, message, card) : null;
+  if (!cloud) return null;
   if (card?.props?.harness === "antigravity" && card.props.runs_on === "cloudflare" && (card.props.paused==="true" || !runsOnCloudflare(card.props)))
     return Promise.resolve({ok:false,status:0});
   if (card === null || !runsOnCloudflare(card.props)) return null;
@@ -82,4 +96,48 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
     ...(soon ? { soon } : {}),
     batchMinutes: held || message.type === "work" ? 1 : runSettings(card.props).batchMinutes,
   }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
+}
+
+/** The most of a line Tex is handed; the whole of it is in the bot's own mail. */
+const MAX_LINE = 4000;
+/** Opening the bot's person's session, their card and Tex's answer, together. */
+const GATE_TIMEOUT_MS = 60_000;
+const NOT_TAKEN = Object.freeze({ ok: false, status: 0 });
+const TAKEN = Object.freeze({ ok: true, status: 200 });
+
+/** The message as Tex takes it: the runner's item, whether it is urgent, and the line when `message` still has it. */
+export function messageOf(message) {
+  const text = typeof message?.text === "string" && message.text.trim() !== "" ? { text: message.text.slice(0, MAX_LINE) } : {};
+  return { ...itemOf(message), urgent: urgentOf(message) || message?.urgent === true, ...text };
+}
+
+/**
+ * The workspace object's one bot call with Tex's bots taken out first: `today(message)` for every other bot, and for a
+ * Tex bot whose person has the flag off. `clear` leaves a message only the words its bot may read (`hookClearance.js`).
+ * Answers what `today` does: null, or a promise of `{ok, status}`. A call that did not come back is not taken, never
+ * today's path: Tex may have it, and two systems must not answer one message.
+ */
+export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {} }, today) {
+  // `again` names a run Tex lost (`workspaceStore/texGiven.js`), which this message makes up for: Tex's side alone reads it.
+  return (given) => {
+    const { again, ...rest } = given;
+    const message = again === undefined ? given : rest;
+    let card = null;
+    try {
+      card = typeof message?.bot === "string" ? cardOfMail(message.bot) : null;
+    } catch {
+      card = null;
+    }
+    const id = workspaceId();
+    const owner = card === null ? "" : cardOwner(card);
+    if (id === null || owner === "" || !cardOnTex(card) || typeof gate?.fetch !== "function") return today(message);
+    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: { ...messageOf(clear(message)), urgent: messageOf(message).urgent }, ...(again === undefined ? {} : { again }) });
+    const answer = Promise.resolve()
+      .then(() => gate.fetch("https://tex-bots/message", { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(GATE_TIMEOUT_MS) }))
+      .then((response) => response.json())
+      .catch(() => null)
+      .then((said) => (said?.answer === "today" ? (today(message) ?? null) : said?.answer === "taken" ? TAKEN : NOT_TAKEN));
+    sent(message, answer);
+    return answer;
+  };
 }

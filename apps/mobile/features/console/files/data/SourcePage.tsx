@@ -315,6 +315,7 @@ function ContextCounts({ source, sheets, compact, openAbout }: { source: DataSou
         <>
           <SectionHead title="Latest rows in notes-by-status.csv" compact={compact} />
           <MiniTable
+            compact={compact}
             columns={[
               { name: "date", numeric: false },
               { name: "folder", numeric: false },

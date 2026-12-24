@@ -23,9 +23,16 @@ sections 1, 2, 3 and 6; this is why they are what they are, and what holds them.
 - **A dialog is the same card on a phone as on a computer**, in the middle of
   the page with two equal buttons. The sheet from the bottom is retired; the
   `sheet` prop only says "this is a phone".
-- **Form and dialog fields are 48 tall**; 28 and 36 are for a toolbar row
-  beside a button of that height. Focus is one accent line, with no second
+- **Form fields are 48 tall**; 36 is for a dialog, and 28 and 36 for a toolbar
+  row beside a button of that height. Focus is one accent line, with no second
   outline.
+- **The default sizes stay the default** (Dev, 2026-12-24, later the same day).
+  The kit first shipped with words at 15 and 13, rows at 64 and 52, menu rows at
+  44 and bigger switches, boxes and buttons. Dev asked for the old sizes back:
+  "if people want bigger text like that it should be in accessibility
+  settings". So it is 13, 12 and 11 on a computer, rows are 52 tall in a
+  list, 44 in a table and 32 in a menu, and the look above is unchanged. A larger interface is
+  a setting somebody turns on, planned in @supa `projects/context-accessibility`.
 - **Every page title is 28.** The phone's 34 role is removed from the scale.
 
 - **There is one Back and one Close** (`BackButton`, `CloseButton`). Back is top
