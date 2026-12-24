@@ -27,7 +27,7 @@ import { unifiedInbox } from "./botRunner/unified.js";
 import { orgCoreOn } from "./projects/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { viaRunner } from "./botRunner/deliver.js";
+import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
@@ -360,7 +360,22 @@ export class WorkspaceStore {
     };
     // What a webhook call may carry beyond names and paths, only where the bot reads the note (`hookClearance.js`).
     const reads = (bot, path) => botReads(store, bot, path);
-    const tellBot = (message) => {
+    // A bot whose card says `system: tex` is offered to Tex first, and everything else goes on as below (`deliver.js`).
+    const orTex = (today) =>
+      texFirst(
+        {
+          gate: this.state.exports?.TexBotGate,
+          workspaceId: () => rows.workspaceId(),
+          cardOfMail: runnerCards,
+          clear: (message) => clearForHook(message, reads),
+          sent: (_message, answer) => {
+            store.botWake?.told();
+            this.state.waitUntil?.(answer);
+          },
+        },
+        today,
+      );
+    const tellBot = orTex((message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
       const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
@@ -382,18 +397,19 @@ export class WorkspaceStore {
         });
       this.state.waitUntil?.(sent);
       return sent;
-    };
+    });
+    store.tellTexAgain = tellBot;
     routines = areaRoutinesWatch(sql, {
       rows,
       objects,
       facts: store.facts,
       tell: tellBot,
       managed: unified,
-      signal: (message) => {
+      signal: orTex((message) => {
         const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace());
         if (sent) this.state.waitUntil?.(sent);
         return sent;
-      },
+      }),
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
@@ -423,7 +439,7 @@ export class WorkspaceStore {
       routines,
       // Resolves the webhook's `{ok, status, hook?}`, or null when the control plane can't be reached: an ask's state
       // reads it (`askStates.js`), so a non-2xx is retried with backoff instead of counted delivered.
-      tell: (message) => {
+      tell: orTex((message) => {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
@@ -441,7 +457,7 @@ export class WorkspaceStore {
           });
         this.state.waitUntil?.(sent);
         return sent;
-      },
+      }),
     });
     store.botMail = botMail;
     // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).
