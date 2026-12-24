@@ -15,20 +15,18 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { CenteredScroll } from "../../../design/components/CenteredScroll";
-import { Text } from "../../../design/components/Text";
-import { TextLink } from "../../../design/components/TextLink";
-import { fonts, leading, pointerType as t } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { browseHref, noteHref } from "../../nav";
 import { dataSyncUrl } from "./dataSync";
+import { FlowButton, FlowGroup, FlowPage } from "../../../flow/Flow";
+import { FlowEnd, FlowWait } from "../../../flow/FlowEnd";
+import { atName } from "../../format";
+import { RowButton, SettingsRow } from "../../settings/rows/SettingsRow";
 import {
   forgetShopify,
   recalledShopifyConnect,
@@ -45,7 +43,7 @@ import {
 
 export const SHOPIFY_CALLBACK_ROUTE = "/data/shopify/callback";
 
-type Phase =
+export type ShopifyPhase =
   | { kind: "working"; line: string }
   | { kind: "pending"; store: string }
   | { kind: "problem"; line: string }
@@ -53,14 +51,12 @@ type Phase =
   | { kind: "cancelled" };
 
 export function ShopifyCallbackScreen({ search }: { search?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const router = useRouter();
   const auth = useConvexAuth();
   const mint = useConsoleGrant();
   const workspaces = useQuery(api.functions.workspaces.listMyWorkspaces, auth.isAuthenticated ? {} : "skip");
   const first = useMemo(() => shopifyCallbackStep(search ?? (typeof window === "undefined" ? "" : window.location.search)), [search]);
-  const [phase, setPhase] = useState<Phase>(first.kind === "ask" ? { kind: "working", line: "Checking Shopify's answer…" } : first.kind === "pending" ? { kind: "pending", store: first.store } : { kind: "cancelled" });
+  const [phase, setPhase] = useState<ShopifyPhase>(first.kind === "ask" ? { kind: "working", line: "Checking Shopify's answer…" } : first.kind === "pending" ? { kind: "pending", store: first.store } : { kind: "cancelled" });
   const [connect, setConnect] = useState<ShopifyConnectRecord | null>(null);
   const asked = useRef(false);
   const finished = useRef(false);
@@ -113,60 +109,92 @@ export function ShopifyCallbackScreen({ search }: { search?: string }) {
     router.replace(browseHref(slug) as never);
   };
 
-  const targets = shopifyTargets(workspaces);
-  const title =
-    phase.kind === "pending" ? "Connect your Shopify store" : phase.kind === "working" ? "Connecting Shopify" : phase.kind === "cancelled" ? "Shopify was not connected" : phase.kind === "orphan" ? "Go back to Context" : "Shopify couldn't be connected";
-  const line =
-    phase.kind === "working"
-      ? phase.line
-      : phase.kind === "problem"
-        ? phase.line
-        : phase.kind === "orphan"
-          ? "This tab doesn't know which workspace started this. Open the Data page and connect Shopify again."
-          : phase.kind === "cancelled"
-            ? "Nothing was approved for Context."
-            : !auth.isAuthenticated
-              ? `Shopify approved Context for ${phase.store}. Sign in to Context, or sign up, to pick the workspace it goes into.`
-              : workspaces === undefined
-                ? `Shopify approved Context for ${phase.store}. Finding your workspaces…`
-                : targets.length === 0
-                  ? `Shopify approved Context for ${phase.store}. Only a shared workspace's owner can connect a store, and you own none yet: make one, then come back to this page.`
-                  : `Shopify approved Context for ${phase.store}. Pick the workspace it goes into; its Data page connects it, read-only.`;
   return (
-    <View style={styles.ground}>
-      <CenteredScroll testID="shopify-callback-page">
-        <View style={styles.wrap}>
-          <Text role="heading" aria-level={1} style={styles.title}>
-            {title}
-          </Text>
-          <Text variant="heroSub" role="status" style={styles.sub}>
-            {line}
-          </Text>
-          {phase.kind === "pending" && !auth.isLoading && !auth.isAuthenticated ? (
-            <TextLink label="Sign in or sign up" style={styles.action} onPress={() => router.push(`/login?next=${encodeURIComponent(SHOPIFY_CALLBACK_ROUTE)}` as never)} testID="shopify-callback-sign-in" />
-          ) : null}
-          {phase.kind === "pending" && auth.isAuthenticated && workspaces !== undefined && targets.length === 0 ? (
-            <TextLink label="Make a shared workspace" style={styles.action} onPress={() => router.push("/workspace/new" as never)} testID="shopify-callback-new-workspace" />
-          ) : null}
-          {phase.kind === "pending" && auth.isAuthenticated
-            ? targets.map((one) => (
-                <Pressable key={one.workspaceId} accessibilityRole="button" onPress={() => pick(one.workspaceId, one.slug)} testID={`shopify-callback-pick-${one.slug}`}>
-                  <Text style={[styles.pick, { color: colors.text }]}>{one.displayName}</Text>
-                </Pressable>
-              ))
-            : null}
-        </View>
-      </CenteredScroll>
-    </View>
+    <ShopifyCallbackBody
+      phase={phase}
+      signedIn={auth.isLoading ? null : auth.isAuthenticated}
+      targets={workspaces === undefined ? null : shopifyTargets(workspaces)}
+      onSignIn={() => router.push(`/login?next=${encodeURIComponent(SHOPIFY_CALLBACK_ROUTE)}` as never)}
+      onNewWorkspace={() => router.push("/workspace/new" as never)}
+      onPick={pick}
+    />
   );
 }
 
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
-    wrap: { width: "100%", maxWidth: 520, marginHorizontal: "auto", paddingHorizontal: 28, paddingVertical: 56 },
-    title: { fontFamily: fonts.display, fontWeight: "500", color: colors.text, fontSize: t.title, lineHeight: leading(t.title, 1.1) },
-    sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    action: { marginTop: 18, fontSize: t.body, lineHeight: leading(t.body, 1.4) },
-    pick: { marginTop: 18, fontSize: t.body, lineHeight: leading(t.body, 1.4), color: colors.noteLink },
-  });
+/** `signedIn` and `targets` are null until they are known. */
+export function ShopifyCallbackBody({
+  phase,
+  signedIn,
+  targets,
+  onSignIn,
+  onNewWorkspace,
+  onPick,
+}: {
+  phase: ShopifyPhase;
+  signedIn: boolean | null;
+  targets: readonly { workspaceId: string; slug: string; displayName: string }[] | null;
+  onSignIn: () => void;
+  onNewWorkspace: () => void;
+  onPick: (workspaceId: string, slug: string) => void;
+}) {
+  const testID = "shopify-callback-page";
+  if (phase.kind === "working") return <FlowWait words={phase.line} testID={testID} />;
+  if (phase.kind !== "pending") {
+    return (
+      <FlowEnd
+        icon="info"
+        title={phase.kind === "cancelled" ? "Shopify was not connected" : phase.kind === "orphan" ? "Go back to Context" : "Shopify couldn't be connected"}
+        testID={testID}
+      >
+        {phase.kind === "cancelled"
+          ? "Nothing was approved for Context."
+          : phase.kind === "orphan"
+            ? "This tab doesn't know which workspace started this. Open the Data page and connect Shopify again."
+            : phase.line}
+      </FlowEnd>
+    );
+  }
+  if (signedIn === null || (signedIn && targets === null)) return <FlowWait words="Finding your workspaces…" testID={testID} />;
+  return (
+    <FlowPage
+      title="Connect your Shopify store"
+      testID={testID}
+      foot={
+        !signedIn ? (
+          <FlowButton kind="primary" label="Sign in" accessibilityLabel="Sign in or sign up" onPress={onSignIn} testID="shopify-callback-sign-in" />
+        ) : targets?.length === 0 ? (
+          <FlowButton kind="primary" label="New workspace" accessibilityLabel="Make a shared workspace" onPress={onNewWorkspace} testID="shopify-callback-new-workspace" />
+        ) : undefined
+      }
+    >
+      <FlowGroup>
+        <SettingsRow icon="shield" title={phase.store} value="Shopify approved Context to read it" wrap />
+        {!signedIn ? (
+          <SettingsRow icon="person" title="Sign in to pick its workspace" value="Or sign up, if you're new here" wrap />
+        ) : targets?.length === 0 ? (
+          <SettingsRow icon="people" title="Make a shared workspace first" value="Only a shared workspace's owner can connect a store. Come back to this page after" wrap />
+        ) : null}
+      </FlowGroup>
+      {signedIn && targets !== null && targets.length > 0 ? (
+        <FlowGroup title="Which workspace does it go into?">
+          {targets.map((one) => (
+            <SettingsRow
+              key={one.workspaceId}
+              icon="home"
+              title={one.displayName}
+              value={atName(one.slug)}
+              control={
+                <RowButton
+                  label="Choose"
+                  accessibilityLabel={`Choose ${one.displayName}`}
+                  onPress={() => onPick(one.workspaceId, one.slug)}
+                  testID={`shopify-callback-pick-${one.slug}`}
+                />
+              }
+            />
+          ))}
+        </FlowGroup>
+      ) : null}
+    </FlowPage>
+  );
+}

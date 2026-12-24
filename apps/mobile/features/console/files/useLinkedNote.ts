@@ -10,14 +10,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { looseName } from "@context/shared/src/links";
-import { useFlagWhereConnected } from "../../flags/useFlag";
 import type { Anchor } from "../../design/components/popoverPlacement";
 import type { FileBrowser } from "./browser";
 import type { NoteLinkOpen } from "./noteLinks";
-import { NOTE_UX_FLAG } from "./noteUx";
 import { baseName, displayName, isMarkdown } from "./paths";
 import { planLinkedNote } from "./linkedNote";
 import { findEntry } from "./tree";
+import { useNoteUx } from "./useNoteUx";
 
 export interface LinkedNote {
   /**
@@ -85,7 +84,7 @@ export function useLinkedNote({
   /** This person may add notes from here. */
   allowed: boolean;
 }): LinkedNote {
-  const on = useFlagWhereConnected(NOTE_UX_FLAG);
+  const on = useNoteUx();
   const [asked, setAsked] = useState<LinkedNote["asked"]>(null);
   const latest = useRef<Screen>({ files, from, follow, onSearch, ask: setAsked });
   latest.current = { files, from, follow, onSearch, ask: setAsked };

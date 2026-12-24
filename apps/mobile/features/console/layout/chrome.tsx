@@ -1,7 +1,6 @@
 import { atName } from "../format";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
 import { Pill } from "../../design/components/Pill";
 import { StatusBar } from "../../design/components/StatusBar";
 import { layout, radii, space } from "../../design/tokens";
@@ -60,7 +59,7 @@ export function StorageChip({
   if (data.loading || data.storage !== null) return null;
 
   const pill = (
-    <Pill tone="warn" leading={<Dot tone="warn" />}>
+    <Pill tone="warn">
       no bucket connected
     </Pill>
   );
@@ -99,7 +98,7 @@ export function NoteLimitChip({
   const limit = data.noteLimit;
   if (limit === undefined || limit === null) return null;
   const pill = (
-    <Pill tone={limit.full ? "warn" : "neutral"} leading={limit.full ? <Dot tone="warn" /> : undefined}>
+    <Pill tone={limit.full ? "warn" : "neutral"}>
       {noteLimitLabel(limit)}
     </Pill>
   );
