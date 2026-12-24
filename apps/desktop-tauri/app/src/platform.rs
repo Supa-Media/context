@@ -13,29 +13,13 @@ use crate::{calendar, dialogs};
 const FULL_DISK_ACCESS: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
 
-#[cfg(target_os = "macos")]
-const SPELLING_PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
-
 pub struct Platform(pub Arc<Shell>);
 
 #[async_trait]
 impl PlatformService for Platform {
     #[cfg(target_os = "macos")]
     async fn check_spelling(&self, word: &str) -> SpellingCheck {
-        let (send, answer) = tokio::sync::oneshot::channel();
-        let word = word.to_owned();
-        let asked = self.0.app.run_on_main_thread(move || {
-            let _ = send.send(spelling::check(&word));
-        });
-        if asked.is_err() {
-            return SpellingCheck::default();
-        }
-        // The first word starts the system's spelling service, which takes a
-        // moment. A longer wait than this is a menu with no suggestions.
-        match tokio::time::timeout(SPELLING_PATIENCE, answer).await {
-            Ok(Ok(check)) => check,
-            _ => SpellingCheck::default(),
-        }
+        spelling::check(&self.0.app, word).await
     }
 
     /// WebKitGTK underlines words itself and has no list to give.
@@ -59,14 +43,105 @@ impl PlatformService for Platform {
     }
 }
 
+/// Starts the Mac's spelling service, so the first word asked about is not the
+/// one that waits for it. For after the console is up.
+#[cfg(target_os = "macos")]
+pub async fn warm_spelling(app: &tauri::AppHandle) {
+    spelling::ready(app).await;
+}
+
 #[cfg(target_os = "macos")]
 mod spelling {
+    use std::ptr::NonNull;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use block2::RcBlock;
     use context_desktop_bridge::types::SpellingCheck;
     use objc2_app_kit::NSSpellChecker;
-    use objc2_foundation::{NSRange, NSString};
+    use objc2_foundation::{
+        NSArray, NSInteger, NSOrthography, NSRange, NSString, NSTextCheckingResult,
+        NSTextCheckingType,
+    };
+    use tauri::AppHandle;
+    use tokio::sync::oneshot;
+    use tokio::time::{sleep, timeout};
+
+    /// How long a word waits for the service. Longer is a menu nobody waits for.
+    const PATIENCE: Duration = Duration::from_secs(5);
+    const ASK_AGAIN: Duration = Duration::from_millis(250);
+    /// Wrong in every language, so a service that finds no fault with it is one
+    /// that is not running yet.
+    const KNOWN_WRONG: &str = "recieve";
+
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+
+    /// "No mistake" is also what a service that has not started says, so a word
+    /// is asked about only once the service has found a mistake.
+    pub async fn check(app: &AppHandle, word: &str) -> SpellingCheck {
+        if !ready(app).await {
+            return SpellingCheck::default();
+        }
+        let (send, answer) = oneshot::channel();
+        let word = word.to_owned();
+        let _ = app.run_on_main_thread(move || {
+            let _ = send.send(ask(&word));
+        });
+        match timeout(PATIENCE, answer).await {
+            Ok(Ok(check)) => check,
+            _ => SpellingCheck::default(),
+        }
+    }
+
+    pub async fn ready(app: &AppHandle) -> bool {
+        let answered = timeout(PATIENCE, async {
+            while !RUNNING.load(Ordering::Relaxed) && !finds_the_mistake(app).await {
+                sleep(ASK_AGAIN).await;
+            }
+            RUNNING.store(true, Ordering::Relaxed);
+        });
+        answered.await.is_ok()
+    }
+
+    /// Asked without holding the main thread, because starting the service can
+    /// take seconds.
+    async fn finds_the_mistake(app: &AppHandle) -> bool {
+        let (send, answer) = oneshot::channel();
+        let send = Mutex::new(Some(send));
+        let _ = app.run_on_main_thread(move || {
+            let text = NSString::from_str(KNOWN_WRONG);
+            let done = RcBlock::new(
+                move |_: NSInteger,
+                      found: NonNull<NSArray<NSTextCheckingResult>>,
+                      _: NonNull<NSOrthography>,
+                      _: NSInteger| {
+                    // SAFETY: the array is alive for as long as this call.
+                    let found = unsafe { found.as_ref() }.count() > 0;
+                    if let Some(send) = send.lock().ok().and_then(|mut held| held.take()) {
+                        let _ = send.send(found);
+                    }
+                },
+            );
+            // SAFETY: no options, and the handler touches only what is `Send`,
+            // so it may be called on any queue.
+            unsafe {
+                NSSpellChecker::sharedSpellChecker()
+                    .requestCheckingOfString_range_types_options_inSpellDocumentWithTag_completionHandler(
+                        &text,
+                        NSRange::new(0, text.length()),
+                        NSTextCheckingType::Spelling.0,
+                        None,
+                        0,
+                        Some(&done),
+                    );
+            }
+        });
+        answer.await.unwrap_or(false)
+    }
 
     /// On the main thread, which is where the checker lives.
-    pub fn check(word: &str) -> SpellingCheck {
+    fn ask(word: &str) -> SpellingCheck {
         let checker = NSSpellChecker::sharedSpellChecker();
         let text = NSString::from_str(word);
         let wrong = checker.checkSpellingOfString_startingAt(&text, 0);

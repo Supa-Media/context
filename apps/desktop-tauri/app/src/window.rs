@@ -157,6 +157,8 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     watch_first_load(shell);
+    #[cfg(target_os = "macos")]
+    warm_spelling(shell);
     Ok(())
 }
 
@@ -310,6 +312,19 @@ fn watch_first_load(shell: &Arc<Shell>) {
                 navigate(&shell, offline::failure_url());
             }
             return;
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn warm_spelling(shell: &Arc<Shell>) {
+    let shell = shell.clone();
+    tauri::async_runtime::spawn(async move {
+        for _ in 0..120 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if shell.page.console_is_up() {
+                return crate::platform::warm_spelling(&shell.app).await;
+            }
         }
     });
 }
