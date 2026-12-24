@@ -31,8 +31,8 @@ export const REPAIR_NOTES = 1_000;
 const ENTRIES_PER_PASS = 10;
 /** Entries one cron tick looks at. */
 const DUE_PAGE = 200;
-/** Entries one read of the queued paths takes. */
-const QUEUED_PAGE = 50;
+/** Paths one `inbound` entry is told are still queued (an array's limit is 8,192). Past them it is told none, and leaves every relative link alone. */
+export const QUEUED_PATHS = 8_000;
 
 const pair = v.object({ from: v.string(), to: v.string() });
 
@@ -41,6 +41,22 @@ async function queueOf(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise
     .query("linkRepairs")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
     .take(REPAIR_ATTEMPTS + ENTRIES_PER_PASS);
+}
+
+/** Both ends of every move the workspace has queued, or `undefined` when there are more than `QUEUED_PATHS`. */
+async function queuedPaths(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<string[] | undefined> {
+  const paths = new Set<string>();
+  for await (const { pairs, folder } of ctx.db.query("linkRepairs").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))) {
+    for (const { from, to } of pairs) paths.add(from).add(to);
+    if (folder !== undefined) {
+      paths.add(folder.from);
+      const root = await ctx.db.get(folder.rootId);
+      const at = root === null ? null : await (await nodePaths(ctx.db, workspaceId)).pathOf(root);
+      if (at !== null) paths.add(at);
+    }
+    if (paths.size > QUEUED_PATHS) return undefined;
+  }
+  return [...paths];
 }
 
 const leased = (entry: Doc<"linkRepairs">, now: number) => entry.leaseAt !== undefined && now - entry.leaseAt < REPAIR_LEASE_MS;
@@ -61,13 +77,13 @@ export const enqueue = internalMutation({
  */
 export const claim = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)) })),
+  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())) })),
   handler: async (ctx, { workspaceId, now }) => {
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
-    for (const queued of queue) {
+    for (const waiting of queue) {
       // A folder moved on built paths names its row, not its files: its next page becomes the entry taken now.
-      const entry = queued.folder === undefined ? queued : await expandFolder(ctx, queued, now);
+      const entry = waiting.folder === undefined ? waiting : await expandFolder(ctx, waiting, now);
       if (entry === null) continue;
       if (entry.attempts >= REPAIR_ATTEMPTS) {
         console.warn(JSON.stringify({ event: "linkRepairs.dropped", workspaceId, files: entry.pairs.length, error: entry.error ?? null }));
@@ -75,36 +91,16 @@ export const claim = internalMutation({
         continue;
       }
       await ctx.db.patch(entry._id, { leaseAt: now, attempts: entry.attempts + 1 });
+      const queued = entry.inbound === undefined ? undefined : await queuedPaths(ctx, workspaceId);
       return {
         id: entry._id,
         pairs: entry.pairs,
         ...(entry.only === undefined ? {} : { only: entry.only }),
         ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
+        ...(queued === undefined ? {} : { queued }),
       };
     }
     return null;
-  },
-});
-
-/** Every path the workspace's queued moves name, old and new, a page of entries at a time. */
-export const queuedPaths = internalQuery({
-  args: { workspaceId: v.id("workspaces"), cursor: v.union(v.string(), v.null()) },
-  returns: v.object({ paths: v.array(v.string()), next: v.union(v.string(), v.null()) }),
-  handler: async (ctx, { workspaceId, cursor }) => {
-    const page = await ctx.db
-      .query("linkRepairs")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-      .paginate({ cursor, numItems: QUEUED_PAGE });
-    const paths: string[] = [];
-    for (const { pairs, folder } of page.page) {
-      for (const { from, to } of pairs) paths.push(from, to);
-      if (folder === undefined) continue;
-      paths.push(folder.from);
-      const root = await ctx.db.get(folder.rootId);
-      const at = root === null ? null : await (await nodePaths(ctx.db, workspaceId)).pathOf(root);
-      if (at !== null) paths.push(at);
-    }
-    return { paths, next: page.isDone ? null : page.continueCursor };
   },
 });
 
@@ -150,6 +146,7 @@ export const repairWorkspace = internalAction({
             pairs: entry.pairs,
             ...(entry.only === undefined ? {} : { only: entry.only }),
             ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
+            ...(entry.queued === undefined ? {} : { queued: entry.queued }),
           },
         })) as { kind: string; notes?: number; links?: number; capped?: boolean; failed?: string[] };
         if (result.kind !== "linksRepaired" || result.capped === true) {

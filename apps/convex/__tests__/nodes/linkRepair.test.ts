@@ -14,7 +14,8 @@
  *  - drop `isPlumbing(from)` from `queueFolderLinks`: a restored folder queues its links;
  *  - drop `inbound` from `claim`'s answer, from `repairWorkspace`'s operation or from the barrier's call: a moved
  *    note's `./about.md` names the other folder's;
- *  - answer nothing from `queuedPaths`, or only its first page: a note moved back before the pass has its links changed;
+ *  - drop `queued` on its way from `claim` to `repairLinks`, or stop `queuedPaths` early: a note moved back before the
+ *    pass has its links changed, or a still note's link stops following;
  *  - drop `withAreaLine` from `fileOps/references.ts`: a project keeps naming its area's old folder.
  */
 
@@ -25,7 +26,7 @@ import { readDocument, replaceText } from "@context/collaboration";
 import { pathObjectsOf, seedTreeRows } from "../fixtures.helpers";
 import { queueFileLinks, queueFolderLinks } from "../../functions/lib/nodes/folderLinks";
 import { repairLinks } from "../../functions/lib/nodes/linkRepair";
-import { REPAIR_ATTEMPTS, REPAIR_LEASE_MS, REPAIR_PAIRS } from "../../functions/linkRepairs";
+import { QUEUED_PATHS, REPAIR_ATTEMPTS, REPAIR_LEASE_MS, REPAIR_PAIRS } from "../../functions/linkRepairs";
 import { OWNER, fixture, start, type Fixture } from "./moveFixture.helpers";
 import { keyedFixture } from "./keyedFixture.helpers";
 import { migrate, pinnedWorld } from "../pinnedReaders.helpers";
@@ -154,7 +155,7 @@ describe("the links to files an AI client moved, more moves landing before the p
     for (;;) {
       const entry = await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: 1 });
       if (entry === null) return passes;
-      const done = await repairLinks(f.ctx, f.ws, f.store, OWNER, entry.pairs, entry.only, entry.inbound);
+      const done = await repairLinks(f.ctx, f.ws, f.store, OWNER, entry.pairs, entry.only, entry.inbound, entry.queued);
       expect(done).toMatchObject({ capped: false, failed: [] });
       await f.t.mutation(internal.functions.linkRepairs.finish, { id: entry.id });
       passes += 1;
@@ -222,20 +223,20 @@ describe("the links to files an AI client moved, more moves landing before the p
     expect(await text(f, `${A}/y.md`)).toBe("[x](./x.md)\n");
   });
 
-  test("the queue names both ends of every move waiting, a big folder's too, a page at a time", async () => {
+  test("an entry is told both ends of every move waiting, a big folder's too, and of none past the limit", async () => {
     const f = await fixture();
     const root = (await f.t.run(async (ctx) => (await ctx.db.query("nodes").collect()).find((row) => row.workspaceId === f.ws && row.kind === "folder")))!;
+    const claim = async (now: number) => (await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now }))!;
     await f.t.run(async (ctx) => {
       for (let n = 0; n < 60; n += 1) await queueFileLinks(ctx, f.ws, [{ from: `a/${n}.md`, to: `b/${n}.md` }], 1, true);
       await queueFolderLinks(ctx, f.ws, root._id, "old/place", 1);
     });
-    const first = await f.t.query(internal.functions.linkRepairs.queuedPaths, { workspaceId: f.ws, cursor: null });
-    expect(first.next).not.toBeNull();
-    const rest = await f.t.query(internal.functions.linkRepairs.queuedPaths, { workspaceId: f.ws, cursor: first.next });
-    expect(rest.next).toBeNull();
-    const paths = [...first.paths, ...rest.paths];
+    const { queued: paths } = await claim(1);
     expect(paths).toHaveLength(122);
     expect(paths).toEqual(expect.arrayContaining(["a/59.md", "b/59.md", "old/place"]));
+    await f.t.run(async (ctx) => await queueFileLinks(ctx, f.ws, [...Array(QUEUED_PATHS / 2).keys()].map((n) => ({ from: `c/${n}.md`, to: `d/${n}.md` })), 1, true));
+    expect(await claim(2 + REPAIR_LEASE_MS)).toMatchObject({ inbound: true });
+    expect((await claim(3 + 2 * REPAIR_LEASE_MS)).queued).toBeUndefined();
   });
 
   test("a note whose own move waits far down the queue counts as moved", async () => {
@@ -245,17 +246,19 @@ describe("the links to files an AI client moved, more moves landing before the p
     const waiting = [...Array(60).keys()].map((n) => ({ from: `a/${n}.md`, to: `b/${n}.md` }));
     const first = { from: `${A}/x.md`, to: `${B}/x.md` };
     for (const move of [first, ...waiting, { from: `${B}/y.md`, to: `${A}/y.md` }]) await f.t.run(async (ctx) => await queueFileLinks(ctx, f.ws, [move], 1, true));
-    await repairLinks(f.ctx, f.ws, f.store, OWNER, [first], undefined, true);
+    const entry = (await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: 1 }))!;
+    expect(entry.pairs).toEqual([first]);
+    await repairLinks(f.ctx, f.ws, f.store, OWNER, entry.pairs, entry.only, entry.inbound, entry.queued);
     expect(await text(f, `${A}/y.md`)).toBe("[x](./x.md)\n");
   });
 
-  test("the real pass, through the file operation, leaves a moved note's own links as written", async () => {
+  test("the real pass, through the file operation, leaves a moved note's own links as written and follows a still one's", async () => {
     const w = await pinnedWorld();
     await migrate(w);
     const operate = async (operation: Record<string, unknown>) =>
       (await w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.pinned, scope: "private", operation: operation as never })) as { kind: string; text?: string };
     const own = "[about](./about.md)\n";
-    for (const [path, body] of [[`${A}/about.md`, "A\n"], [`${B}/about.md`, "B\n"], [`${B}/x.md`, own]]) {
+    for (const [path, body] of [[`${A}/about.md`, "A\n"], [`${B}/about.md`, "B\n"], [`${B}/x.md`, own], [`${A}/still.md`, "[x](./x.md)\n"]]) {
       expect((await operate({ kind: "write", path, text: body })).kind).not.toBe("error");
     }
     const after = async (inbound: boolean) => {
@@ -265,6 +268,7 @@ describe("the links to files an AI client moved, more moves landing before the p
       return (await operate({ kind: "read", path: `${B}/x.md` })).text;
     };
     expect(await after(true)).toBe(own);
+    expect((await operate({ kind: "read", path: `${A}/still.md` })).text).toBe("[x](3-resources/x.md)\n");
     // The app's own move reads them from the old place, as before.
     expect(await after(false)).toBe("[about](../1-projects/launch/about.md)\n");
   }, 60_000);

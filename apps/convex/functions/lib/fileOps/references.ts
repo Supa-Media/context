@@ -96,9 +96,9 @@ export async function rewriteReferences(
     only?: readonly string[];
     /**
      * Rewrite the links to what moved and nothing else: a moved note's own relative links are left as written
-     * (`movedNotes`). Answers the paths of the moves still queued, asked after the notes are listed; `null` for too many.
+     * (`movedNotes`). `queued` is both ends of the moves still waiting; `null` for too many to say.
      */
-    inbound?: () => Promise<readonly string[] | null>;
+    inbound?: { queued: readonly string[] | null };
   },
 ): Promise<ReferenceRewrite> {
   if (options.renames.size === 0) return { notes: 0, links: 0, capped: false, failed: [] };
@@ -135,7 +135,7 @@ export async function rewriteReferences(
   // was most of a rename's time. Writes stay one at a time, in order.
   const texts = readAhead(store, keys, REFERENCE_READ_AHEAD);
   const reachable = reachableRenames(options.renames, options.state);
-  const hasMoved = options.inbound === undefined ? null : await movedNotes(store, options.renames, options.inbound);
+  const hasMoved = options.inbound === undefined ? null : await movedNotes(store, options.renames, options.inbound.queued);
   for (const key of keys) {
     // One note that cannot be read is that note's failure: thrown, it would send the whole move through again,
     // over notes already rewritten.
@@ -273,12 +273,14 @@ function reachableRenames(renames: ReadonlyMap<string, string>, state: PrivacySt
 async function movedNotes(
   store: FileStore,
   renames: ReadonlyMap<string, string>,
-  queued: () => Promise<readonly string[] | null>,
+  queued: readonly string[] | null,
 ): Promise<(key: string) => boolean> {
-  const waiting = await queued();
-  if (waiting === null) return () => true;
-  const places = new Set([...renames.keys(), ...renames.values(), ...waiting]);
-  for (const { to } of (await readForwarding(store)).entries as { to: string | null }[]) if (to !== null) places.add(to);
+  if (queued === null) return () => true;
+  const places = new Set([...renames.keys(), ...renames.values(), ...queued]);
+  for (const { from, to } of (await readForwarding(store)).entries as { from: string; to: string | null }[]) {
+    places.add(from);
+    if (to !== null) places.add(to);
+  }
   return (key) => {
     // The note itself, or any folder it is in.
     for (let path = key; path !== ""; path = path.slice(0, Math.max(0, path.lastIndexOf("/")))) if (places.has(path)) return true;

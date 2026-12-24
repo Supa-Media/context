@@ -8,7 +8,7 @@
  *  - at the end, a link in any note whose first text would open its note still opens it, with no forwarding: nothing
  *    that would have worked untouched is broken.
  *
- * Sabotage, each failing here or in `linkRepair.test.ts`: drop the entry's own paths, the queue's or the ledger's from `movedNotes`; keep a followed relative link relative; drop a
+ * Sabotage, each failing here or in `linkRepair.test.ts`: drop the queue's paths or either end of the ledger's from `movedNotes`; keep a followed relative link relative; drop a
  * file at an old name from the notes an `inbound` pass visits, in `visibleNoteKeys` or `linkCandidates`; write
  * `sub/a.md` for `./sub/a.md` (the app's moves).
  */
@@ -108,7 +108,7 @@ async function run(seed: number) {
     if (entry === undefined) return;
     const before = await Promise.all(at.map((_, note) => linksIn(note)));
     const renames = new Map(entry.pairs.map((pair) => [pair.from, pair.to]));
-    const done = await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames, inbound: async () => queue.flatMap(({ pairs }) => pairs.flatMap(({ from, to }) => [from, to])) });
+    const done = await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames, inbound: { queued: queue.flatMap(({ pairs }) => pairs.flatMap(({ from, to }) => [from, to])) } });
     expect(done).toMatchObject({ capped: false, failed: [] });
     if (lateLedger) await recordForwarding(store, [entry.forward]);
     for (const note of at.keys()) {
@@ -199,7 +199,7 @@ test("a note back at its old name since its folder moved is still read, so its l
   store.seed("3-resources/sub/about.md", "About\n");
   attachLinkFacts(store);
   const renames = new Map(["s.md", "about.md"].map((name) => [`2-areas/sub/${name}`, `3-resources/sub/${name}`]));
-  await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames, inbound: async () => [] });
+  await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames, inbound: { queued: [] } });
   expect(await (await store.get("2-areas/sub/s.md"))!.text()).toBe("[about](3-resources/sub/about.md)\n");
 });
 
@@ -212,7 +212,7 @@ describe("a relative link", () => {
   async function passes(store: MemoryStore & FileStore, moves: Pair[][]) {
     for (const [at, pairs] of moves.entries()) {
       const queued = moves.slice(at).flat().flatMap(({ from, to }) => [from, to]);
-      await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames: new Map(pairs.map(({ from, to }) => [from, to])), inbound: async () => queued });
+      await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames: new Map(pairs.map(({ from, to }) => [from, to])), inbound: { queued } });
     }
   }
   const folder = (from: string, to: string): Pair[] => ["s.md", "about.md"].map((name) => ({ from: `${from}/${name}`, to: `${to}/${name}` }));
@@ -235,6 +235,15 @@ describe("a relative link", () => {
     const one = (name: string, from: string, to: string) => [{ from: `${from}/${name}.md`, to: `${to}/${name}.md` }];
     await passes(store, [one("x", F, G), one("y", F, G), one("x", G, F), one("y", G, F)]);
     expect(await text(store, `${F}/x.md`)).toBe("[y](./y.md)\n");
+    expect(await text(store, `${F}/y.md`)).toBe("[x](./x.md)\n");
+  });
+
+  test("in a note that came back since the entry was taken keeps its text: forwarding still names the place it left", async () => {
+    const store = memoryStore() as MemoryStore & FileStore;
+    store.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
+    store.seed(`${F}/y.md`, "[x](./x.md)\n");
+    await recordForwarding(store, [{ from: `${F}/y.md`, to: `${G}/y.md`, kind: "note" }]);
+    await passes(store, [[{ from: `${F}/x.md`, to: `${G}/x.md` }]]);
     expect(await text(store, `${F}/y.md`)).toBe("[x](./x.md)\n");
   });
 
@@ -261,12 +270,12 @@ describe("a relative link", () => {
     expect(await text(store, `${F}/x.md`)).toBe("[y](./y.md)\n");
   });
 
-  test("is left as written while there are more queued moves than a pass reads", async () => {
+  test("is left as written while there are more queued moves than a pass is told of", async () => {
     const store = memoryStore() as MemoryStore & FileStore;
     store.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
     store.seed(`${F}/x.md`, "[y](./y.md) [y](2-areas/f/y.md)\n");
     store.seed(`${G}/y.md`, "y\n");
-    await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames: new Map([[`${F}/y.md`, `${G}/y.md`]]), inbound: async () => null });
+    await rewriteReferences(store, { clearance: OWNER, state: await loadPrivacyState(store), renames: new Map([[`${F}/y.md`, `${G}/y.md`]]), inbound: { queued: null } });
     expect(await text(store, `${F}/x.md`)).toBe("[y](./y.md) [y](2-areas/g/y.md)\n");
   });
 });

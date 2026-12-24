@@ -134,8 +134,8 @@ position and report.
   rule that read a moved note's relative links named a wrong note for some order
   of moves (four reviews of #1539). So an `inbound` pass has one rule,
   `movedNotes` in `fileOps/references.ts`: in a note that has moved, by this
-  entry, by the forwarding ledger or by a move still queued, a relative link
-  keeps its text. That is what these moves did before. In a note that never
+  entry, by the forwarding ledger or by a move still queued (`claim` hands
+  the pass both ends of each), a relative link keeps its text. That is what these moves did before. In a note that never
   moved a relative link follows, and is written as a path from the root: kept
   relative, it would break when the note holding it moved next, as linked notes
   moved one by one do. Paths from the root and bare names always follow. The
