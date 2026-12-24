@@ -19,6 +19,12 @@ import { startPostHog } from "../features/observability/runtime.web";
 
 const SENT_FIELDS = ["event", "properties", "timestamp", "uuid"];
 const MARKER = /fictional/i;
+/** What the SDK itself puts in `$set_once`, beside `properties`: the address the session began on. */
+const SDK_PERSON_FIELDS = {
+  $current_url: expect.stringMatching(MARKER),
+  $pathname: expect.stringMatching(MARKER),
+  $referrer: expect.stringMatching(MARKER),
+};
 const ADDRESSES = {
   "a note": "/note/@fictional-handle/fictional-folder/fictional-title.md",
   "a console note": "/console/@fictional-handle?note=fictional-folder/fictional-title.md",
@@ -62,6 +68,8 @@ function expectOnlyNeededFields(wire: CaptureResult[], name: string) {
     expect(event.uuid).toEqual(expect.any(String));
     expect(event.timestamp).toBeDefined();
     expect(event.properties.token).toBe(apiKey);
+    expect(event).not.toHaveProperty(["$set_once", "$current_url"]);
+    expect(event).not.toHaveProperty(["$set_once", "$pathname"]);
   }
   expect(JSON.stringify(wire)).not.toMatch(MARKER);
 }
@@ -96,7 +104,7 @@ describe.each(Object.entries(ADDRESSES))("a signed-in person opens %s", (_what, 
     capture(page.client);
     const wire = page.leave();
     expect(page.built[0]?.event).toBe(name);
-    expect(JSON.stringify(page.built[0]?.$set_once)).toMatch(MARKER);
+    expect(page.built[0]?.$set_once).toMatchObject(SDK_PERSON_FIELDS);
     expectOnlyNeededFields(wire, name);
   });
 
@@ -106,7 +114,7 @@ describe.each(Object.entries(ADDRESSES))("a signed-in person opens %s", (_what, 
     page.client.capture("$pageview", { $screen_name: "/console" });
     page.client.identify("fixture-user");
     const wire = page.leave();
-    expect(JSON.stringify(page.built.find((event) => event.event === "$identify")?.$set_once)).toMatch(MARKER);
+    expect(page.built.find((event) => event.event === "$identify")?.$set_once).toMatchObject(SDK_PERSON_FIELDS);
     expectOnlyNeededFields(wire, "$identify");
   });
 });
