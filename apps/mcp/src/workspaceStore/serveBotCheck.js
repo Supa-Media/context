@@ -60,7 +60,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
   let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
-  if (fields.work === true) holders(store, name, items);
+  if (fields.work === true) markHolders(store, name, items);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees) ?? [];
   const cursor = cursors.cursor(name);
@@ -111,7 +111,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */
-function holders(store, name, items) {
+export function markHolders(store, name, items) {
   const holder = store.projectStalls?.holder;
   if (typeof holder !== "function") return;
   for (const item of items) {

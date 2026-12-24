@@ -34,6 +34,7 @@ export async function loadCode(root) {
     "botRunner/deliver.js", "botRunner/gate.js", "orient/workList.js", "workspaceStore/mailUrgency.js", "workspaceStore/botWake.js",
     "workspaceStore/hookClearance.js", "tools/notes/mail.js", "store/privacyAuthority.js", "privacy/engine.js",
   ].map((file) => from(`${gateway}/${file}`)).concat(from("packages/shared/src/botFolders.cjs")));
+  const workWake = has(`${gateway}/workspaceStore/workWake.js`) ? await from(`${gateway}/workspaceStore/workWake.js`) : null;
   const botRunner = await from("packages/shared/src/botRunner.cjs");
   const [{ withServedTree }, { createMemoryStore }] = await Promise.all([from("apps/mcp/test/servedTree.mjs"), from("apps/mcp/test/gmailSync/fixtures.mjs")]);
   const commands = new Map([
@@ -49,7 +50,7 @@ export async function loadCode(root) {
     poolWritesThreads, coordinator, coordinatorTools, threadMessages, helperMessages,
     worker, harnesses, ledger, work, helperPool, humanReply, plan, commands, streamUsage: stream.streamUsage,
     boxes: botRunner.default.BOXES,
-    gateway: { deliver, gate, workList, mailUrgency, botWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
+    gateway: { deliver, gate, workList, mailUrgency, botWake, workWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
   };
 }
 
@@ -72,6 +73,8 @@ class Host {
     this.box = null;
     this.runs = 0;
     this.limitedUntil = 0;
+    /** How many more main sessions read their list and end with all of it left. */
+    this.leaves = 0;
     this.brokenStarts = 0;
     this.#wake();
   }
@@ -271,10 +274,10 @@ export class World {
   async runnerDoor(url, init) {
     await this.clock.sleep(200);
     const answer = await this.code.worker.default.fetch(new Request(url, init), {
-      BOT_RUNNER_DO: { idFromName: (name) => name, get: (name) => ({ deliver: (ask) => {
+      BOT_RUNNER_DO: { idFromName: (name) => name, get: (name) => {
         const host = this.host(name.slice(WORKSPACE.length + 1));
-        return runIn(host.scope, () => host.object.deliver(ask));
-      } }) },
+        return { deliver: (ask) => runIn(host.scope, () => host.object.deliver(ask)), status: () => runIn(host.scope, () => host.object.status()) };
+      } },
     }, { waitUntil() {} });
     return answer;
   }

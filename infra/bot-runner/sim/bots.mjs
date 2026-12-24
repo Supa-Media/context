@@ -122,6 +122,13 @@ export function stagehands(world) {
     const tries = new Map();
     await model.turn(8, 15);
     let rows = await box.work("overview");
+    if (box.host.leaves > 0) {
+      box.host.leaves -= 1;
+      if (isList(rows)) for (const row of rows) context.read(row.thread);
+      await model.turn(4, 8);
+      model.end("Nothing to do now.");
+      return 0;
+    }
     while (model.turns < MAX_TURNS) {
       if (!isList(rows)) rows = [];
       if (model.limited()) {

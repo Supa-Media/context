@@ -63,6 +63,12 @@ test("a renamed bot still answers", async () => {
   assert.equal((await named("renamed")).parts.people, 1);
 });
 
+test("a bot idle with work left is started again within the hour; one that leaves it every time is not tried all day", async () => {
+  assert.equal((await named("left-work")).facts.tasksFinished, 3);
+  const stuck = await named("stuck-work");
+  assert.ok(stuck.facts.runs > 6 && stuck.facts.runs <= 16, `${stuck.facts.runs} runs in 8 hours`);
+});
+
 test("the other known failures play to the end with something to score", async () => {
   for (const name of Object.keys(SCENARIOS).filter((each) => !["after-main", "renamed"].includes(each))) {
     const score = await named(name);

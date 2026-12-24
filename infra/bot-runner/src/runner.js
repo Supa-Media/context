@@ -100,6 +100,8 @@ export class BotRunner extends DurableObject {
       const prompt = soon === true && coordinatorSwitch(this.env.COORDINATOR) && !(await this.read("failStreak", 0));
       const signal = urgent && item.unified ? { ...item, urgency: "urgent" } : prompt ? { ...item, soon: "1" } : item;
       const state = await this.read("state", "idle");
+      // A timed wake for work it already has (`workspaceStore/workWake.js`) is only for a bot doing nothing.
+      if (signal.type === "work" && (state !== "idle" || (await this.read("queue", [])).length > 0)) return { ok: true };
       if (signal.unified && signal.version && coversSignal(await this.read("receipts", []), signal)) {
         await this.heal();
         return { ok: true };
