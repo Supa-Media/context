@@ -165,6 +165,18 @@ describe("its numbers are the app's", () => {
     expect(css).toContain(".nr-phone .nr-grid tr{display:block;padding:10px 0;");
   });
 
+  test("a phone card's column label is in the flow above its value, so a long heading never overlaps or spills", () => {
+    const editor = liveEditorCss(lightColors);
+    const from = editor.indexOf("td[data-lp-row]:not([data-lp-column=\"0\"])::before");
+    const label = editor.slice(from, editor.indexOf("The handles", from));
+    expect(label).toContain("content: attr(data-lp-label);");
+    expect(label).toContain("display: block;");
+    expect(label).not.toMatch(/position:\s*absolute|width:\s*88px|line-height:\s*26px/);
+    const css = page.css();
+    expect(css).toContain(".nr-phone .nr-grid td[data-label]::before{content:attr(data-label);display:block;overflow-wrap:anywhere;");
+    expect(css).not.toContain("flex:none;width:88px");
+  });
+
   test("the rail's icons, in number", () => {
     const { el } = draw({}, { on: DESK });
     const apps = RAIL_PANEL_APPS.filter((app) => ["meetings", "tex", "vault"].includes(app)).length + RAIL_PAGE_APPS.length;
