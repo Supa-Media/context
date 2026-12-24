@@ -46,6 +46,7 @@ import { editorCompletion } from "./linkComplete";
 import { formHost, type FormHostRef } from "./formBlock";
 import { diagramHost, type DiagramHost } from "./livePreview/diagram";
 import { mockHost, type MockHost } from "./mockFrame/host";
+import { stillHost } from "./mockFrame/still";
 import { markdownShown } from "./livePreview/symbols";
 import { imageBlock, type ImageHostRef } from "./imageBlock";
 import { noteLinks, type NoteLinkRef } from "./noteLinks";
@@ -685,6 +686,8 @@ export function editorExtensions(options: {
   diagrams?: DiagramHost;
   /** Where ```` ```html-preview ```` fences and `![[name.html]]` run live: the sandbox, the note, its reader. Absent: a still preview (`mockFrame/host.ts`). */
   mocks?: MockHost;
+  /** The separate address `html-block` fences are drawn on, scripts off. Absent: they stay code (`mockFrame/still.ts`). */
+  stillOrigin?: string;
   /** Show Markdown (Settings › Writing) as the note opens; off when absent. See `livePreview/symbols.ts`. */
   showMarkdown?: boolean;
 }): Extension[] {
@@ -747,6 +750,7 @@ export function editorExtensions(options: {
     ...(forms === undefined ? [] : [formHost.of(forms)]),
     ...(diagrams === undefined ? [] : [diagramHost.of(diagrams)]),
     ...(options.mocks === undefined ? [] : [mockHost.of(options.mocks)]),
+    ...(options.stillOrigin === undefined ? [] : [stillHost.of(options.stillOrigin)]),
     /*
       Images: the host a row reads its bytes from, plus the paste and drop
       handlers that put one in the bucket. One extension so a surface cannot

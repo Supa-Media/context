@@ -15,7 +15,8 @@ export interface HtmlFence {
 
 export declare const INLINE_MOCK_MAX_BYTES: number;
 export declare const MOCK_TAG: string;
-export declare function htmlFences(text: string): HtmlFence[];
+export declare const HTML_BLOCK_TAG: string;
+export declare function htmlFences(text: string, tag?: string): HtmlFence[];
 export declare function oversizedInlineMocks(text: string): HtmlFence[];
 export declare function inlineMockRefusal(text: string): string | null;
 export declare function htmlEmbeds(text: string): { name: string; line: number }[];

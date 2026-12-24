@@ -46,6 +46,7 @@ import { withExpoAssetCache } from "./expoCache";
 import { assetsWithStyleNonce } from "./styleNonce";
 import { withNoteReaderShell } from "./noteReader";
 import { cspReportResponse, isCspReportPath } from "./cspReport";
+import { previewStillResponse } from "./previewStill";
 import { isPluginSandboxPath, pluginSandboxResponse } from "./pluginSandbox";
 import { coverOf, noteTitle, SHARE_TITLE_TIMEOUT_MS } from "./previewTitles";
 import { COVER_VERSION } from "./preview/meta";
@@ -62,6 +63,9 @@ export default {
     if (!isPlatformHost(url.hostname)) {
       return await siteResponse(request, url, env, ctx, respond);
     }
+    // A preview's own scripts-off HTML frame, with the whole of its own policy.
+    const still = previewStillResponse(request, url);
+    if (still !== null) return withNoindex(await still, url.hostname);
     // Staging, previews and workers.dev say noindex on everything (`icons.ts`).
     return withNoindex(
       withSecurityHeaders(await platformResponse(request, url, env, ctx), url.pathname, env.CONVEX_ORIGIN),

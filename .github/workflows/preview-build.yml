@@ -140,6 +140,7 @@ jobs:
           EXPO_PUBLIC_MCP_URL="https://ctxph-mcp.invalid/mcp" \
           EXPO_PUBLIC_SITE_ORIGIN="https://ctxph-router.invalid" \
           EXPO_PUBLIC_APP_ORIGIN="https://ctxph-router.invalid" \
+          EXPO_PUBLIC_HTML_BLOCK_ORIGIN="https://ctxph-router.invalid" \
           EXPO_PUBLIC_APP_BUILD="$GITHUB_SHA" \
           EXPO_PUBLIC_CLEAN_URLS="$CLEAN_URLS_MODE" \
           EXPO_PUBLIC_CODE_SPLIT="$CODE_SPLIT_MODE" \

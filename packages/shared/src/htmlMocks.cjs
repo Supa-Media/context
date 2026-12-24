@@ -27,6 +27,13 @@ const INLINE_MOCK_MAX_BYTES = 50 * 1024;
 /** The one tag that makes a fence a live mock. A plain `html` fence is somebody quoting markup, and stays code. */
 const MOCK_TAG = "html-preview";
 
+/**
+ * The tag of an author's HTML drawn with its scripts off (SUPA-286, decision 3;
+ * `docs/decisions/app-and-console/html-blocks.md`). Not a mock: it takes no
+ * pins and never runs. Same size limit.
+ */
+const HTML_BLOCK_TAG = "html-block";
+
 const OPEN = /^( {0,3})(`{3,}|~{3,})[ \t]*([^\s`]*)([^`\n]*)$/;
 
 function utf8Bytes(text) {
@@ -50,8 +57,9 @@ function utf8Bytes(text) {
  * unclosed one), `line` 1-based. `index` counts closed mocks only, from 1.
  *
  * @param {string} text
+ * @param {string} [tag] `HTML_BLOCK_TAG` for the scripts-off blocks instead.
  */
-function htmlFences(text) {
+function htmlFences(text, tag = MOCK_TAG) {
   const fences = [];
   if (typeof text !== "string" || !/(`{3,}|~{3,})[ \t]*html/i.test(text)) return fences;
   const lines = text.split("\n");
@@ -72,7 +80,7 @@ function htmlFences(text) {
     }
     const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(bare);
     if (close !== null && close[1][0] === open.marker[0] && close[1].length >= open.marker.length) {
-      if (open.tag === MOCK_TAG) {
+      if (open.tag === tag) {
         const bodyTo = Math.max(open.bodyFrom, start - 1);
         const body = text.slice(open.bodyFrom, bodyTo);
         mockIndex += 1;
@@ -81,7 +89,7 @@ function htmlFences(text) {
       open = null;
     }
   }
-  if (open !== null && open.tag === MOCK_TAG) {
+  if (open !== null && open.tag === tag) {
     const body = text.slice(Math.min(open.bodyFrom, text.length));
     fences.push({ index: 0, from: open.from, to: text.length, bodyFrom: Math.min(open.bodyFrom, text.length), bodyTo: text.length, body, bytes: utf8Bytes(body), closed: false, line: open.line });
   }
@@ -100,10 +108,15 @@ function oversizedInlineMocks(text) {
  * @param {string} text
  */
 function inlineMockRefusal(text) {
-  const big = oversizedInlineMocks(text);
-  if (big.length === 0) return null;
-  const first = big[0];
   const kb = (bytes) => `${Math.ceil(bytes / 1024)} KB`;
+  const big = oversizedInlineMocks(text);
+  if (big.length === 0) {
+    const block = htmlFences(text, HTML_BLOCK_TAG).find((fence) => fence.closed && fence.bytes > INLINE_MOCK_MAX_BYTES);
+    if (block === undefined) return null;
+    // Never "move it to a .html file": an embedded file runs its scripts, and this block must not.
+    return `nothing was saved: the html-block at line ${block.line} is ${kb(block.bytes)}, and one holds at most ${kb(INLINE_MOCK_MAX_BYTES)}. Make it smaller, or split it into two blocks.`;
+  }
+  const first = big[0];
   return (
     `nothing was saved: the html-preview block at line ${first.line} is ${kb(first.bytes)}, and an inline mock holds at most ${kb(INLINE_MOCK_MAX_BYTES)}. ` +
     "Move this to a separate .html file and embed it with ![[name.html]]: write the block's HTML to name.html beside this note, " +
@@ -213,6 +226,7 @@ function describeHtml(html, max = 280) {
 }
 
 module.exports = {
+  HTML_BLOCK_TAG,
   INLINE_MOCK_MAX_BYTES,
   MOCK_TAG,
   describeHtml,
