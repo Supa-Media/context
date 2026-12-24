@@ -41,7 +41,18 @@ python3 -m http.server 8123 --bind 127.0.0.1 --directory "$work/feed" > "$work/r
 server=$!
 "$installed/Contents/MacOS/Context" > "$work/said" 2>&1 &
 electron=$!
-trap 'kill $server $electron 2> /dev/null || true; echo "The Electron app said:"; grep -F "[update]" "$work/said" || true; cut -d\" -f2 "$work/requests"' EXIT
+# Squirrel leaves the swap to a helper that outlives the app, with its own log.
+shipit="$HOME/Library/Caches/lc.context.desktop.ShipIt"
+report() {
+  kill "$server" "$electron" 2> /dev/null || true
+  echo "The Electron app said:"
+  grep -F "[update]" "$work/said" || true
+  cut -d'"' -f2 "$work/requests"
+  echo "The helper said:"
+  cat "$shipit"/ShipIt_std*.log 2> /dev/null | redact || true
+  ls -la "$shipit" /Applications/Context.app /Applications/Context.app/Contents 2>&1 || true
+}
+trap report EXIT
 
 # It first looks a minute after it opens.
 for _ in $(seq 150); do
@@ -51,7 +62,7 @@ done
 grep -q "ready to install" "$work/said" || { echo "::error::The Electron app did not take the update."; exit 1; }
 sleep 10 # Squirrel fetches its own copy after that line
 kill -TERM "$electron"
-for _ in $(seq 60); do
+for _ in $(seq 180); do
   [ ! -x "$installed/Contents/MacOS/context-desktop" ] || break
   sleep 1
 done
