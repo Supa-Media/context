@@ -25,7 +25,7 @@ const PHRASES = [
   ["fetch apps:", "list_connected_apps"],
 ];
 
-/** Then single names, matched whole: `google_chat` is not the end of `read_google_chat`. */
+/** Then single names, matched whole: `google_chat` is not the end of `read_google_chat`, nor `docs/write_note.md` a tool. */
 const RENAMED = {
   write_note: "create_note or update_note",
   vault_list: "list_saved_credentials",
@@ -33,7 +33,7 @@ const RENAMED = {
 };
 
 const swapPhrases = (text, phrases) => phrases.reduce((out, [from, to]) => out.replaceAll(from, to), text);
-const swapName = (text, from, to) => text.replace(new RegExp(`(?<!\\w)${from}(?!\\w)`, "g"), () => to);
+const swapName = (text, from, to) => text.replace(new RegExp(`(?<![\\w/.@-])${from}(?![\\w/-]|\\.\\w)`, "g"), () => to);
 
 /** A description, or a refusal's sentence, in this endpoint's names. */
 export function inChatgptNames(text) {

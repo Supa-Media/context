@@ -126,6 +126,7 @@ for (const [name, target] of [["edit_calendar_event", "calendar_event"], ["send_
   assert.equal(asChatgpt(name, toolError(`Once they have, call ${target} again with exactly the same arguments.`)), `Once they have, call ${name} again with exactly the same arguments.`);
 }
 assert.equal(asChatgpt("update_note", toolError("conflict: write_note again.\n\nOur vault_list notes")), "conflict: create_note or update_note again.\n\nOur vault_list notes");
+assert.equal(asChatgpt("read_note", toolError("no note at docs/write_note.md")), "no note at docs/write_note.md");
 assert.equal(asChatgpt("read_note", { content: [{ type: "text", text: "# Our vault_list notes" }] }), "# Our vault_list notes");
 const orientation = await call("orient");
 assert.deepEqual(staleNames(text(orientation)), [], "orient");
