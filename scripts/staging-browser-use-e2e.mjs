@@ -139,7 +139,7 @@ export function parseThread(body) {
     if (m === null || typeof m !== "object" || typeof m.id !== "number" || (m.dir !== "in" && m.dir !== "out") || typeof m.text !== "string") {
       throw new Error("the simulator thread has a malformed message");
     }
-    return { id: m.id, dir: m.dir, text: m.text };
+    return { id: m.id, dir: m.dir, text: m.text, ...(typeof m.at === "number" ? { at: m.at } : {}) };
   });
   return { messages, typing: body.typing === true };
 }
