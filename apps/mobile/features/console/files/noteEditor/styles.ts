@@ -213,6 +213,8 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingTop: space.x4,
     paddingBottom: space.x2,
   },
+  /** A pointer layout's side padding is the note's own gutter, added where it is drawn, because the column is centred and moves. */
+  statusRowPointer: { paddingBottom: space.x2 },
   status: { flexGrow: 1, flexShrink: 1 },
 
   conflict: {
