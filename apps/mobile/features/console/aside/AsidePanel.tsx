@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { pendingCount } from "../../approvals/copy";
 import type { ApprovalsView } from "../../approvals/useApprovals";
 import { space } from "../../design/tokens";
@@ -13,6 +13,7 @@ import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
 import type { SeenBody } from "../../tex/chat/appChatSeen";
 import { useMapSide } from "./mapSide";
 import { usePageSide } from "./pageSide";
+import { SideBody } from "./SideBody";
 import { AsideStrip } from "./AsideStrip";
 import { changedSinceSeen, leaveArea, rememberBeforeArea, useAsideChoice } from "./asideChoice";
 import { useFrame } from "../../app/AppFrame";
@@ -269,9 +270,7 @@ export function AsidePanel({
             {map.note}
           </View>
         ) : showing === "area" && area !== null ? (
-          <ScrollView style={styles.body} contentContainerStyle={styles.areaContent} testID="aside-area">
-            {area}
-          </ScrollView>
+          <SideBody>{area}</SideBody>
         ) : showing === "vault" && vault !== null ? (
           <View style={styles.body} testID="aside-vault">
             <VaultTab workspaceId={vault.workspaceId} />
@@ -321,6 +320,5 @@ const makeStyles = (_colors: Colors) =>
     folded: { flex: 1, alignItems: "flex-end" },
     panel: { flex: 1, minWidth: 0, paddingTop: space.x2 },
     body: { flex: 1, minHeight: 0 },
-    areaContent: { paddingHorizontal: space.x4, paddingTop: space.x2, paddingBottom: space.x6 },
     hidden: { display: "none" },
   });

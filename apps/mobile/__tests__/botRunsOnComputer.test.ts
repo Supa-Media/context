@@ -250,7 +250,7 @@ describe("the bot's panel", () => {
     expect(strip(one("bot-panel-status", second.container).textContent)).toBe("Running on Studio Mac");
     // A gateway that says neither draws what a bot Context runs draws today.
     const third = await panel({ run: withComputers(idle), props: ON_COMPUTER });
-    expect(strip(one("bot-panel-status", third.container).textContent)).toContain("Answering");
+    expect(strip(one("bot-panel-status", third.container).textContent)).toContain("Online");
   });
 });
 
