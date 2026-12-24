@@ -6,7 +6,7 @@ import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { TexApprovalCard } from "../../../tex/chat/TexApprovalCard";
 import type { Prompt, PromptsPort } from "../data/prompts";
-import { Key } from "./Bits";
+import { BackKey, CloseKey } from "./Bits";
 import { useMailLook } from "./look";
 
 /** `prompt` is the one waiting, or null once it is not: answered here, answered elsewhere, or run out. */
@@ -19,9 +19,9 @@ export function PromptPane({ prompt, last, port, now, onBack, onClose }: { promp
   return (
     <View style={styles.pane} accessibilityLabel={shown.title} testID="agent-mail-prompt">
       <View style={[styles.head, look.compact && styles.headTouch]}>
-        {onBack === null ? null : <Key icon="chevronLeft" label="Back to Asks" onPress={onBack} testID="agent-mail-prompt-back" />}
+        {onBack === null ? null : <BackKey to="Asks" onPress={onBack} testID="agent-mail-prompt-back" />}
         <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.title, { fontSize: look.title }]}>{prompt === null ? shown.asker : `${shown.asker} needs your OK`}</Text>
-        {onClose === null ? null : <Key icon="close" label="Hide this panel" onPress={onClose} testID="agent-mail-prompt-hide" />}
+        {onClose === null ? null : <CloseKey label="Hide this panel" onPress={onClose} testID="agent-mail-prompt-hide" />}
       </View>
       <ScrollView style={styles.pane} contentContainerStyle={[styles.body, look.compact && styles.bodyTouch]}>
         {shown.approval === null ? null : <TexApprovalCard approval={shown.approval} state={state} note={settled?.note ?? null} now={now} onDecide={port.decide} />}

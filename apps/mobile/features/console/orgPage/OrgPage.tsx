@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Button } from "../../design/components/Button";
 import { EmptyState } from "../../design/components/EmptyState";
 import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { radii, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
 import type { Position } from "../settings/organization/projectAuthority";
 import { OrgChartTree } from "./OrgChartTree";
 import { seatCounts } from "./orgTree";
@@ -54,17 +55,7 @@ export function OrgPage({
     onSeat?.(position);
   };
   const close = onClose === undefined ? null : (
-    <Pressable
-      onPress={onClose}
-      accessibilityRole="button"
-      accessibilityLabel="Close the org chart"
-      style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.closeHover]}
-      testID="org-close"
-    >
-      <Text variant="treeMeta" style={styles.muted}>
-        Close
-      </Text>
-    </Pressable>
+    <CloseButton onPress={onClose} label="Close the org chart" touch={compact} testID="org-close" />
   );
   const counts = state.kind === "ready" ? seatCounts(state.positions) : null;
   return (
@@ -151,8 +142,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.x4 },
     headText: { flex: 1, minWidth: 0, gap: space.x2 },
     headSide: { flexDirection: "row", alignItems: "center", gap: space.x4 },
-    close: { paddingVertical: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
-    closeHover: { backgroundColor: colors.chrome },
     muted: { color: colors.muted },
     scroll: { flex: 1, minHeight: 0 },
     body: { flexGrow: 1, paddingBottom: space.x8 },
