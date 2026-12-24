@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ConvexProviderWithAuth } from "convex/react";
 import { getFunctionName } from "convex/server";
@@ -72,10 +72,12 @@ function machines(mutation: () => Promise<unknown>, removal?: Removal) {
   return createElement(ConvexProviderWithAuth as never, { client, useAuth: useSignedIn } as never, createElement(MachinesCard));
 }
 
-describe.each([
-  ["a connected app", (run: () => Promise<unknown>, removal?: Removal) => createElement(ClientRow, { client: clientFrom(run, removal) })],
+type Draw = (run: () => Promise<unknown>, removal?: Removal) => ReactElement;
+const LISTS: [string, Draw][] = [
+  ["a connected app", (run, removal) => createElement(ClientRow, { client: clientFrom(run, removal) })],
   ["a Mac", machines],
-] as const)("%s", (_name, element) => {
+];
+describe.each(LISTS)("%s", (_name, element) => {
   test("a removal that is refused says so, keeps the row and can be pressed again", async () => {
     const run = jest.fn<() => Promise<unknown>>().mockRejectedValue(new Error("refused"));
     draw(element(run));

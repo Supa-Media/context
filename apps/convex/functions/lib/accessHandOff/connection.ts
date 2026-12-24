@@ -23,12 +23,15 @@ import type { TakeAwayStep } from "./takeAway";
  */
 const ARRIVING_MS = 10 * 60 * 1000;
 
+/** More queued entries than one person can have: an entry a connection at most, and a workspace lists 200. */
+const MOST_QUEUED = 1000;
+
 /** `removing`: asked for, not finished. `failing`: a try failed; it is tried again, and still works until one succeeds. */
 export const removalValidator = v.optional(v.union(v.literal("removing"), v.literal("failing")));
 export type Removal = "removing" | "failing";
 
 async function queuedRemovals(ctx: QueryCtx, userId: Id<"users">): Promise<Doc<"accessTakeAways">[]> {
-  const queued = await ctx.db.query("accessTakeAways").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
+  const queued = await ctx.db.query("accessTakeAways").withIndex("by_user", (q) => q.eq("userId", userId)).take(MOST_QUEUED);
   return queued.filter((job) => job.kind === "connection");
 }
 
