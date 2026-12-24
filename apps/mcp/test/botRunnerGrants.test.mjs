@@ -63,12 +63,17 @@ test("a start names its grant by the token's hash, and the token itself only in 
   assert.equal(JSON.stringify({ ...run, secrets: [] }).includes(bearer), false);
 });
 
-test("two runs at once: ending one leaves the other", async () => {
+test("two runs at once: ending one leaves the other, and the log says how many were named, never which", async (t) => {
   const w = world();
   const first = (await w.start()).run.grant;
   const second = (await w.start()).run.grant;
   assert.deepEqual([...w.live], [first, second]);
+  const said = t.mock.method(console, "log", () => undefined);
   assert.equal((await w.ask("/runner/end", { grants: [first] })).body.ok, true);
+  const lines = said.mock.calls.map((call) => call.arguments[0]);
+  said.mock.restore();
+  assert.match(lines.at(-1), /"event":"end".*"grants":1,"ended":"ended"/);
+  assert.equal(lines.join().includes(first), false);
   assert.deepEqual([...w.live], [second]);
 });
 

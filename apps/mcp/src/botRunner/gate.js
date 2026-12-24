@@ -171,8 +171,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
         if (grants !== undefined) await controlPlane.botRunEnd(body.workspaceId, endOpened.mine).catch(() => null);
       }
     }
-    await controlPlane.botRunEnd(body.workspaceId, { ...where, ...(grants === undefined ? {} : { grants }) }).catch(() => null);
-    log({ event: "end", workspaceId: body.workspaceId, bot: body.bot, ...(body.rateLimited === true ? { rateLimited: true, rested } : {}) });
+    const end = await controlPlane.botRunEnd(body.workspaceId, { ...where, ...(grants === undefined ? {} : { grants }) }).catch(() => null);
+    // How many grants the run named (0: it named none, so all the bot's end), and what the control plane did. No hash.
+    log({ event: "end", workspaceId: body.workspaceId, bot: body.bot, grants: grants?.length ?? 0, ended: end?.status ?? "failed", ...(body.rateLimited === true ? { rateLimited: true, rested } : {}) });
     return json({ ok: true, ...(body.rateLimited === true ? { rested } : {}) });
   }
   if (path !== RUNNER_START_PATH && path !== RUNNER_TRANSCRIPT_PATH && path !== RUNNER_ALERT_PATH) return json({ error: "not_found" }, 404);
