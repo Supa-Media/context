@@ -215,7 +215,11 @@ same way unless it has a setting of its own: nothing says it was the team's. No 
 nothing. The cost: an ordinary team note trashed that way is its owner's until they open it again.
 A folder below the recorded one, at or above the old name, that is open to more people than it does not speak for what
 is in the trash either: that is its owner's too, even where the owner opened that same folder since.
-Test: `apps/mcp/test/trashKeepsAccess.test.mjs`.
+
+Another row may have taken the old name meanwhile, and left it again. So a rule at that name counts only as far as it
+shows the row to nobody its own setting does not or, where it has none, nobody the folder above does not
+(`trashOwnName.js`); the rules kept after a restore are settled the same way.
+Tests: `apps/mcp/test/trashKeepsAccess.test.mjs`, `trashOwnName.test.mjs`.
 
 ## The app trashes and restores through the object (2026-11-03)
 
