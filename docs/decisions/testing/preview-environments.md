@@ -98,11 +98,25 @@ A preview is a separate world, not a view onto staging or production.
   `packages/sandbox/src/convex-env.mjs` derives `MANAGED_R2_ACCOUNT_ID` from it and
   refuses an id on the deny list, and the seed stores the preview environment's
   `PREVIEW_R2_API_TOKEN` (falling back to `CLOUDFLARE_API_TOKEN`) as the
-  deployment's `MANAGED_R2_API_TOKEN` integration secret. Provisioning mints a
-  bucket-scoped key per workspace, so that token needs **Workers R2 Storage
-  Edit** and **Account API Tokens Edit** on the preview's account; an
-  account-owned token with just those two keeps token minting off the deploy
-  token. Cleanup already deletes the `pr<N>-` buckets in that account.
+  deployment's `MANAGED_R2_API_TOKEN` integration secret. That token makes buckets and
+  mints keys, so it needs **Workers R2 Storage Edit** and **Account API Tokens
+  Edit** on the preview's account; an account-owned token with just those two
+  keeps token minting off the deploy token. Cleanup already deletes the
+  `pr<N>-` buckets in that account.
+- **A preview's seeded workspaces share one storage key** (2026-12-24,
+  SUPA-225). Cloudflare allows 500 account API tokens per account and a key per
+  workspace made eight for each preview, so 37 previews held about 296, and
+  Cloudflare began refusing previews while they seeded. The seed now makes the
+  buckets of every workspace that has none, then mints one key naming exactly
+  those buckets, before anything provisions them
+  (`apps/convex/functions/lib/managedProvisioningFns/previewSharedKey.ts`). Each
+  workspace still has a bucket of its own. A workspace made on the preview
+  later gets its own key. Production and staging keep one key per workspace,
+  since there the key is a boundary between customers; both halves ask
+  `isIsolatedPreview`, and `previewSharedKey.test.ts` fails if either stops.
+  What it costs: a preview cannot show a bug where one workspace's key is used
+  on another's bucket, because there it works. When Cloudflare refuses, the
+  deploy log names the call and Cloudflare's codes.
 - **Analytics Engine datasets end in `_preview`.** Each is the staging name
   with `_preview` in place of `_staging`.
 - **Workflows end in `-pr<N>`**, such as `job-run-pr<N>`.
@@ -282,7 +296,7 @@ deployment (found by its `pr<N>` name with the preview deploy key, so its data,
 env vars and stored storage token go too, instead of waiting for Convex's 5 to
 14 day expiry), the `pr<N>-` buckets after emptying them through the R2 REST
 API, the search databases and indexes, and the bucket-scoped R2 tokens named
-exactly `Context — pr<N>-ctx-<id>`. `verifyGone`
+exactly `Context — pr<N>-ctx-<id>`, the shared `pr<N>-ctx-shared` among them. `verifyGone`
 (`packages/sandbox/src/teardown.mjs`) then lists every one of those kinds and fails
 the run on anything left. A preview deploy that finishes after its pull request
 closed deletes the preview again at its last step, so a sweep that ran mid
