@@ -160,6 +160,7 @@ test("a second rename the server refuses leaves the page and its address where t
   await rename("Second name");
   await act(async () => browser.rename(browser.selectedPath!, "Third name"));
   await settle();
+  expect(browser.selectedPath).toBe(`${FOLDER}/Second name.md`);
   await act(async () => refuseMove());
   await settle();
   expect(browser.selectedPath).toBe(`${FOLDER}/Second name.md`);
