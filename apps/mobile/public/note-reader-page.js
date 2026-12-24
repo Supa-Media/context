@@ -126,9 +126,9 @@
       "&.nr-phone .nr-details>div{min-height:22px;line-height:22px}",
       // A row of a table is a short list there: its first cell, then every other beside its column's name.
       "&.nr-phone .nr-grid table,&.nr-phone .nr-grid tbody{display:block}&.nr-phone .nr-grid thead,&.nr-phone .nr-grid td.nr-gutter{display:none}&.nr-phone .nr-grid{padding-top:0}",
-      "&.nr-phone .nr-grid tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}&.nr-phone .nr-grid td{display:flex;padding:1px 0;border:0;text-align:left}",
+      "&.nr-phone .nr-grid tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}&.nr-phone .nr-grid td{display:block;padding:1px 0;border:0;text-align:left;overflow-wrap:anywhere}",
       "&.nr-phone .nr-grid td:not([data-label]){font-weight:600;padding-right:44px}",
-      "&.nr-phone .nr-grid td[data-label]::before{content:attr(data-label);flex:none;width:88px;padding-right:8px;font:400 13px/26px " + FACE.body + ";color:var(--muted)}",
+      "&.nr-phone .nr-grid td[data-label]::before{content:attr(data-label);display:block;overflow-wrap:anywhere;font:400 13px/18px " + FACE.body + ";color:var(--muted)}",
       "& .nr-phonetop{position:absolute;left:0;right:0;top:0;height:calc(var(--top) + " + L.phoneNoteBarHeight + "px);padding:var(--top) 12px 0 8px;display:flex;align-items:center;background:var(--noteSheet);color:var(--text2)}",
       "& .nr-back{display:flex;align-items:center;min-width:0;height:44px;color:inherit;text-decoration:none;font-size:16px;line-height:22px}& .nr-back b{position:relative;top:-1px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       "& .nr-key,& .nr-tap,& .nr-tool,& .nr-crumb,& .nr-x{flex:none;display:flex;width:28px;height:44px;align-items:center;justify-content:center}& .nr-tap{width:44px}& .nr-gap{flex:1}& .nr-say{position:relative;top:-1px;margin-right:8px;padding:0 8px;font-size:13px;line-height:20px;white-space:nowrap}",

@@ -105,21 +105,20 @@ export const plainTableStyles = `
   }
   .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row].cm-lp-grid-prose { min-width: 0; }
   .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-column="0"] { font-weight: 600; padding-right: 44px; }
-  .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row]:not([data-lp-column="0"]) { position: relative; padding-left: 88px; }
+  .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row]:not([data-lp-column="0"]) { padding-top: 4px; }
   .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row]:not([data-lp-column="0"])::before {
+    /* The label sits on its own line above the value, in the flow: a long heading wraps inside the card and pushes the value down, never over it (Dec 24, 390 px). */
     content: attr(data-lp-label);
-    position: absolute;
-    top: 1px;
-    left: 0;
-    width: 88px;
-    padding-right: 8px;
-    box-sizing: border-box;
+    display: block;
     font-family: var(--lp-ui);
     font-weight: 400;
     font-size: ${typeScale.ui}px;
-    line-height: 26px;
+    line-height: 18px;
     color: var(--lp-soft);
+    overflow-wrap: anywhere;
   }
+  /* A labelled cell already has a line, so the one kept for an empty cell about to be typed in (tables.ts) is not added. */
+  .cm-lp-grid-plain.cm-lp-grid-soon .cm-lp-grid-table td[data-lp-row]:not([data-lp-column="0"]).cm-lp-grid-empty::after { content: ""; }
   /* The handles: the row's at its top right, the table's on the line under it. */
   .cm-lp-grid-plain tbody .cm-lp-grid-gutter { display: block; position: absolute; top: 0; right: 0; width: 44px; max-width: none; height: 44px; }
   .cm-lp-grid-plain .cm-lp-grid-handle { width: 44px; height: 44px; font-size: ${typeScale.lede}px; }
