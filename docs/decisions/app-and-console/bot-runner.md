@@ -646,7 +646,7 @@ none of its own for that harness:
 - **Own first, absent only.** For each harness the bot's own sign-in goes first. The environment's is used only when the
   bot has no entry of its own for that harness (a disconnected ChatGPT connection counts as none). One that is there but
   does not open, has expired or pays another way is never stood in for: the run moves on to the next ranked harness, as
-  an own-credential error always did. A vault that can't be listed counts as "has one".
+  an own-credential error always did. A card with `fallbacks:` differs: [bot-backup-accounts](./bot-backup-accounts.md).
 - **Sealed like a network secret.** Each is a vault entry (`apps/mcp/src/botRunner/environmentSignIns.js`) whose sealed
   meta names the environment and harness (`runnerEnvironment`) and its creator; only the bot's own person's entries,
   in this workspace's vault, for the card's environment and that harness, are ever opened. They never match a bot's own
