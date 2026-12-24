@@ -14,6 +14,7 @@
  *   - With no group, every op takes the session check in `ownWorkspaceSession.js` before the store is asked.
  *   - Only the methods Tex's call sites use (`OPS`); `wipe`, `chats` and anything else are refused. The chat inside a
  *     ledger is checked by the ledger itself, as it always was.
+ *   - A read shows the prompt words a developer's turn kept only until their date (`texStore/capturedPrompt.js`).
  *   - Every answer is JSON: `{ value }` for a method's answer, `{ methods, keeps }` for `open` (the methods the ledger
  *     has, so Tex's `typeof ledger.x === "function"` checks read as before, and whether the store keeps ledgers at
  *     all, its `typeof store.texLedger === "function"`). A method that throws answers an error result carrying its
@@ -21,6 +22,7 @@
  */
 
 import { ownWorkspaceSession } from "./ownWorkspaceSession.js";
+import { datedCaptures } from "../texStore/capturedPrompt.js";
 import { toolError } from "./results.js";
 
 export const TEX_LEDGER_TOOL = "tex_ledger";
@@ -74,7 +76,8 @@ export async function texLedgerAction(store, args, session) {
   const ledger = ledgerOf(store, group);
   if (ledger === null || typeof ledger[op.method] !== "function") return toolError("No ledger here. Call op open to see which methods this chat's ledger has, then try again.");
   try {
-    const value = await ledger[op.method](...op.args.map((name) => a[name]));
+    const answer = await ledger[op.method](...op.args.map((name) => a[name]));
+    const value = op.method === "read" ? datedCaptures(answer) : answer;
     return ok(value === undefined ? {} : { value });
   } catch (error) {
     const name = typeof error?.name === "string" ? error.name : "Error";
@@ -96,7 +99,7 @@ async function readMany(ledger, reads) {
     reads.map(async (one) => {
       try {
         const read = one && typeof one === "object" && !Array.isArray(one) ? one : {};
-        const answer = await ledger.read(read.chat, read.options);
+        const answer = datedCaptures(await ledger.read(read.chat, read.options));
         return answer === undefined ? {} : { value: answer };
       } catch (error) {
         return { error: { name: typeof error?.name === "string" ? error.name : "Error", message: typeof error?.message === "string" ? error.message : String(error) } };
