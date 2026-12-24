@@ -186,7 +186,9 @@ describe("keeping and sending", () => {
   test("nothing is kept with Crash reports off, what was held included", async () => {
     queue.noteTiming(one, queue.now());
     await prefs.setPreferences({ crashReports: false });
+    expect(queue.takeTimings(10)).toEqual([]);
     queue.noteTiming(one, queue.now());
+    await prefs.setPreferences({ crashReports: true });
     expect(queue.takeTimings(10)).toEqual([]);
   });
 
