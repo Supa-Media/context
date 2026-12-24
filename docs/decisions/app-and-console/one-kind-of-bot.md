@@ -2,7 +2,7 @@
 
 Tex and the bots a person makes were two systems with two sets of settings. Seyi asked on 2026-12-24 to merge them, and
 answered the open questions that afternoon. This note holds what he decided and the shapes both repositories share.
-Nothing here runs yet: every part ships behind a flag that is off.
+Every part ships behind a flag, on for staff alone.
 
 ## What was decided
 
@@ -77,6 +77,38 @@ request, because the list may only name actions that exist, and it is written fr
 | Approve finished work | work list, Looks good | a work action |
 | Move a bot over or back | bot page, Move | `bot_run move` |
 | Rename your Tex | Tex settings | Tex's about note |
+
+## How a message reaches Tex, and how a finished helper wakes its bot
+
+Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the shapes are `texContract/botRun.cjs`).
+
+- **Only our own models go to Tex.** The card must say `system: tex` and `harness: pi`, and not hold the bot to its
+  person's computers. Any other `system: tex` card goes to the box as before, until Tex runs those engines. Moving one bot
+  back is the same line: `system: runner`.
+- **One side answers a message.** The workspace's object offers such a bot's message to Tex first, through its
+  own Worker's `TexBotGate` entrypoint (`ctx.exports`, so no binding and no public URL). Tex's "off" is the only answer
+  that sends it the old way. An answer that is lost is not "off": Tex may have the message, so the box is not told too,
+  and the bot is told again later. The box asks the same question before it starts, and starts nothing for a Tex bot.
+- **Each run has its own grant, and each end names it.** Whoever minted a grant ends it by its hash, unless Tex said both
+  that it took the message and that it keeps the grant. A grant for Tex is minted only while both `bots.on-tex` and
+  `bots.grant-per-run` are on for the bot's person. The control plane checks that before it writes, because with one row
+  for a bot a second mint would cut off the run the box has going.
+- **The object's word is never enough.** The card is read again as the bot's person, on the new grant. Another person's
+  bot, a paused one or one moved back is refused there.
+- **A wake is proved by a record, not a token.** A helper can finish hours after its run's grant ran out, so Tex holds
+  nothing to ask with. When a run starts a helper it says so on its live grant (`tex_bot_helper`), and the workspace's own
+  object keeps the bot's id, the helper and the hash of that grant. A wake names all three and gets a grant only if they
+  match, the bot is still that run's person's, and its card still says `system: tex`. Another workspace has no such row.
+  Every refusal reads the same. The row holds no token, goes when the helper settles, and expires after seven days.
+- **A turn lost to a restart is delivered once more, or shown to a person.** Tex never stores a grant, so a deploy ends the
+  turns it had going, and it reports each by its grant's hash and whether it had asked a tool that can change something.
+  The object wrote each hand-over down first (`workspaceStore/texGiven.js`). Nothing asked yet: the message goes again on a
+  fresh grant, once. Something asked, or lost twice: nobody can say what it did, so it is not repeated, and the bot reads
+  "Stopped" for a day. A hash the object never wrote does nothing.
+
+**What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
+to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
+attacks and that rule.
 
 ## Flags
 
