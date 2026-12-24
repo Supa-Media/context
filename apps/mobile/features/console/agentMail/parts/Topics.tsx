@@ -30,6 +30,7 @@ interface Shape {
 export function TopicRows({
   chat,
   parties,
+  title = null,
   me,
   people,
   now,
@@ -43,6 +44,8 @@ export function TopicRows({
 }: Shape & {
   chat: ChatThreads | undefined;
   parties: readonly MailParty[];
+  /** What a group is called; null for a chat named by who it is with. */
+  title?: string | null;
   me: string;
   people: PeopleMap;
   now: number;
@@ -75,7 +78,7 @@ export function TopicRows({
     );
   }
   const count = chat?.closedCount ?? 0;
-  if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{`Nothing between you and ${namesOf(parties)} yet`}</Text>;
+  if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
   return (
     <>
       {threads.length === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}

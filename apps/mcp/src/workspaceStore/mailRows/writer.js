@@ -24,7 +24,7 @@
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
-import { MESSAGE_FIELDS, THREAD_FIELDS, chatOf, copiedFrom, differingFields, goneNames, isRecord, linesOf, mayHoldMail, prefixHash, rowsOf } from "./shapes.js";
+import { MESSAGE_FIELDS, THREAD_FIELDS, chatOf, copiedFrom, differingFields, goneNames, groupedOf, isRecord, linesOf, mayHoldMail, prefixHash, rowsOf } from "./shapes.js";
 import { mailRowTables } from "./keep.js";
 import { mailNotesAfter } from "./scan.js";
 import { checkMailRows } from "./check.js";
@@ -249,7 +249,7 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
       const threads = kept.rank === 0 ? threadsIn(noteId) : [];
       dropRows(noteId);
       applyCopiesOf(kept.home, kept.rank);
-      refresh(kept.home, kept.chat, kept.rank === 0 ? { joined: [], gone: [] } : {});
+      refresh(kept.home, kept.chat, kept.rank === 0 ? { joined: [], gone: [], grouped: null } : {});
       return threads.length > 0 ? { chat: kept.chat, threads, at: now(), what: "state" } : null;
     }
     const path = rows.byNoteId(noteId)?.path ?? null;
@@ -272,7 +272,13 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
     // A copy's rank is kept before its rows are weighed against another copy's.
     if (place.archived !== null) applyCopy(noteId, read, place);
     else if (moved) applyCopiesOf(noteId);
-    refresh(place.home, place.chat, place.archived === null ? { joined: joinedNames(read.events), gone: goneNames(read.events), added: change.added } : {});
+    const grouped = place.archived === null ? groupedOf(lines) : null;
+    // A group whose name or members alone changed is told of like a line: its Inbox and its faces are other ones now.
+    if (change !== null && change.threads.length === 0 && grouped !== null) {
+      const was = one("SELECT n.grouped, (SELECT id FROM ws_mail_threads t WHERE t.note_id = n.note_id ORDER BY last_at DESC, id DESC LIMIT 1) AS thread FROM ws_mail_notes n WHERE n.note_id = ?", noteId);
+      if (was !== null && was.grouped !== grouped && was.thread !== null) change.threads = [was.thread];
+    }
+    refresh(place.home, place.chat, place.archived === null ? { joined: joinedNames(read.events), gone: goneNames(read.events), grouped, added: change.added } : {});
     return change;
   }
 
