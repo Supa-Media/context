@@ -94,7 +94,7 @@ describe("the email question for a phone account", () => {
     await view.type("email-check-address", "sam@example.com");
     await view.press("email-check-send");
     await view.type("email-check-code", "123456");
-    expect(view.text()).toContain("Welcome back.");
+    expect(view.text()).toContain("Welcome back");
     await view.press("email-check-sign-in");
     expect(mockSignOut).toHaveBeenCalledTimes(1);
     expect(mockRouter.replace).toHaveBeenCalledWith("/login");

@@ -12,27 +12,41 @@
  * each one is filled from a palette token in `consoleVars` below, and each size from the type
  * scale and the corner family. The small corners on chart bars, meters and swatches (3 to 5px)
  * are drawing geometry with no token yet; they stay, flagged in the baseline.
+ *
+ * The app's own look (Dev, 2026-12-24: "purge out all the slop"): the highlighter behind what is picked, the app's
+ * drawn icons, status icons, checkboxes, dropdowns, edge-only buttons and the # while it waits. The UI guide wins
+ * over the artifact from here on.
  */
+import { iconPaths } from "./icons";
 import { darkColors, darkSeriesColors, lightColors, lightSeriesColors, type Colors } from "../../design/tokens/colors";
 import { radii } from "../../design/tokens/radii";
 import { darkShadows, lightShadows, type Shadows } from "../../design/tokens/shadows";
 import { pointerType as t } from "../../design/tokens/typography";
 
+/** A lighter step of the chart's ink, so two series side by side are told apart. */
+const shade = (c: Colors, percent: number) => `color-mix(in srgb, ${c.text2} ${percent}%, ${c.noteSheet})`;
+
+/** The drawn chevron at the right of a dropdown, as a picture: a `select` cannot hold an icon. */
+const chevron = (c: Colors) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="${c.accent}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">${iconPaths("car")}</svg>`)}")`;
+
 /** One theme's variables: the artifact's names, each filled from a token. */
 function consoleVars(c: Colors, series: readonly string[], s: Shadows): string {
   const v: Record<string, string> = {
     chrome: c.chromeSurface, page: c.pageSurface, s2: c.chrome, s3: c.surface3, chip: c.chipFill,
-    row: c.chromePressed, sel: c === lightColors ? c.pageSurface : c.chromePressed, track: c.surface3,
-    knob: c.muted, "knob-on": c.ink,
+    chevron: chevron(c),
+    row: c.chromePressed, track: c.surface3,
+    pick: c.pickWash, "pick-ink": c.pickInk,
+    control: c.controlLine, "sw-on": c.switchOn, "sw-knob": c.switchKnob,
     line: c.line, line2: c.lineStrong,
     text: c.text, text2: c.text2, muted: c.muted, dim: c.chromeMuted,
     accent: c.accent, "accent-dim": c.accentDim, team: c.markTeam,
     ok: c.ok, "ok-wash": c.okWash, warn: c.warn, "warn-wash": c.warnWash, bad: c.crit, "bad-wash": c.critWash,
     // Chart series in ink and greys (the mock's quiet sparklines): hue belongs to status, and blue only to where you are.
-    c1: c.text2, c2: c.muted, c3: c.chromeMuted, c4: c.lineStrong, c5: c.tapeWash, c6: c.surface3,
+    c1: c.text2, c2: shade(c, 62), c3: shade(c, 40), c4: shade(c, 22), c5: c.tapeWash, c6: c.surface3,
     shadow: s.window, rising: s.rising, scrim: c.scrim,
     // The mock's paper: the page sits flat on the ground; one solid button (Tex blue on paper, cream on graphite).
-    ground: c.ground, s1: c.surface, solid: c === lightColors ? c.accent : c.white, onsolid: c.ink,
+    ground: c.noteSheet, s1: c.noteSheet, solid: c.primaryFill, onsolid: c.primaryLabel, "off-fill": c.primaryDisabledFill, "off-label": c.primaryDisabledLabel,
   };
   return Object.entries(v).map(([name, value]) => `--${name}:${value}`).join("; ");
 }
@@ -42,7 +56,7 @@ const DARK = consoleVars(darkColors, darkSeriesColors, darkShadows) + "; color-s
 
 const ROOT_VARS = [
   `.sc{${LIGHT};`,
-  `  --r-inner:${radii.sm}px; --r-container:${radii.card}px; --r-outer:${radii.tile}px; --r-pill:${radii.pill}px;`,
+  `  --r-inner:${radii.sm}px; --r-container:${radii.card}px; --r-card:${radii.popup}px; --r-outer:${radii.tile}px; --r-pill:${radii.pill}px;`,
   `  --t-label:${t.label}px; --t-meta:${t.meta}px; --t-ui:${t.ui}px; --t-lede:${t.lede}px; --t-body:${t.body}px; --t-h3:${t.h3}px; --t-h2:${t.h2}px; --t-title:${t.title}px;`,
   `  --f:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace; --serif:"Libron",ui-serif,Georgia,serif;}`,
   `@media (prefers-color-scheme: dark){.sc:not([data-theme="light"]){${DARK}}}`,
@@ -55,28 +69,29 @@ export const CONSOLE_CSS = String.raw`.sc{position:fixed;inset:0;overflow:hidden
 ${ROOT_VARS}
 .sc *{box-sizing:border-box}
 .sc,.sc{height:100%}
-.sc{margin:0;background:var(--s1);color:var(--text);font-family:var(--f);font-size:var(--t-ui);line-height:1.4;overflow:hidden}
+.sc{margin:0;background:var(--chrome);color:var(--text);font-family:var(--f);font-size:var(--t-ui);line-height:1.4;overflow:hidden}
 .sc button,.sc select,.sc input,.sc textarea{font:inherit;color:inherit}
 .sc button{cursor:pointer}
-.sc select{appearance:none;-webkit-appearance:none;height:36px;border:1px solid var(--line2);border-radius:var(--r-container);padding:0 30px 0 10px;color:var(--text);font-size:var(--t-ui);background:linear-gradient(45deg,transparent 50%,var(--muted) 50%) calc(100% - 16px) 50%/5px 5px no-repeat,linear-gradient(135deg,var(--muted) 50%,transparent 50%) calc(100% - 11px) 50%/5px 5px no-repeat}
-/* A filter you turn on or off: plain words, circled in pencil when on (R9). */
-.sc .tgw{position:relative;isolation:isolate;border:none;background:none;padding:4px 8px;color:var(--text2);font-size:var(--t-ui);white-space:nowrap}
-.sc .tgw[aria-pressed=true]{color:var(--text);font-weight:600}
-.sc svg.mk-loop{left:-2px;top:-2px;width:calc(100% + 4px);height:calc(100% + 4px)}.sc svg.mk-loop path{stroke:var(--text)}
-.sc a{color:var(--accent);text-decoration:none}.sc a:hover{text-decoration:underline}
+.sc select{appearance:none;-webkit-appearance:none;height:36px;border:1px solid var(--line2);border-radius:var(--r-container);padding:0 30px 0 10px;color:var(--text);font-size:var(--t-ui);background:var(--chevron) right 9px center/16px 16px no-repeat}
+/* The highlighter behind what is picked, its only meaning (marks.ts), stretched to the words. */
+.sc .pk{position:relative;isolation:isolate;display:inline-block;max-width:100%;color:var(--pick-ink);font-weight:600}
+.sc .pk>svg{position:absolute;z-index:-1;left:-5px;top:50%;width:calc(100% + 10px);height:22px;margin-top:-11px;overflow:visible;pointer-events:none}
+.sc .pk>svg path{fill:var(--pick)}
+/* A filter you turn on or off: plain words, highlighted when on. */
+.sc .tgw{border:none;background:none;padding:4px 8px;color:var(--text2);font-size:var(--t-ui);white-space:nowrap}
+.sc a{color:var(--accent);text-decoration:none}.sc a:hover{color:var(--text)}
 .sc :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sc .pop{position:relative;display:inline-block}.sc .pop>.pb{display:none;position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:200px;background:var(--page);border:1px solid var(--line);border-radius:var(--r-container);box-shadow:var(--shadow);padding:8px 10px;text-align:left;flex-direction:column;gap:4px;font-size:var(--t-ui);white-space:nowrap}.sc .pop:hover>.pb,.sc .pop:focus-within>.pb{display:flex}.sc .pb .pr{display:flex;justify-content:space-between;gap:14px}
 .sc .ponly{display:none}@media (max-width:820px){.sc .ponly{display:block}.sc td.acts button{display:block;width:100%;margin:2px 0}}
-.sc mark{background:var(--warn-wash);color:inherit;border-radius:3px}
-.sc svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.sc mark{background:none;color:var(--text);font-weight:700}
+.sc svg.i{width:18px;height:18px;flex:none;fill:none;stroke:var(--accent);stroke-width:11;stroke-linecap:round;stroke-linejoin:round}
 .sc .app{height:100%;display:grid;grid-template-rows:56px minmax(0,1fr);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 .sc .bar{display:flex;align-items:center;gap:8px;padding:0 12px;min-width:0}
 .sc .ib{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:var(--r-container);border:1px solid transparent;background:none;color:var(--text2);padding:0;flex:none}
 .sc .ib:hover{background:var(--s3)}
 .sc .ib.sm{width:28px;height:28px;border-radius:var(--r-inner)}
 .sc .modes{display:inline-flex;gap:14px;padding:0 6px;flex:none}
-.sc .modes a,.sc .modes button{border:none;background:none;font-weight:400;font-size:var(--t-ui);color:var(--text2);padding:2px 1px 5px;text-decoration:none!important;display:inline-flex;align-items:center;gap:4px}
-.sc .modes [aria-current=true]{color:var(--text);font-weight:600;border-bottom:1.2px solid var(--text)}
+.sc .modes a,.sc .modes button{border:none;background:none;font-weight:400;font-size:var(--t-ui);color:var(--text2);padding:4px 1px;text-decoration:none!important;display:inline-flex;align-items:center;gap:4px}
 .sc .modes a:hover{color:var(--text)}
 .sc .crumb{font-weight:600;font-size:var(--t-lede);white-space:nowrap;overflow:hidden;min-width:0;display:flex;gap:4px;align-items:center}
 .sc .crumb button{border:none;background:none;padding:2px 4px;border-radius:var(--r-inner);color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -84,16 +99,15 @@ ${ROOT_VARS}
 .sc .crumb button:hover{background:var(--chip);color:var(--text)}
 .sc .crumb .sep{color:var(--dim);font-weight:400;flex:none}
 .sc .spacer{flex:1}
-.sc .seg{display:inline-flex;gap:16px;max-width:100%;overflow-x:auto;scrollbar-width:none;flex:none;padding:2px 2px 4px}
+.sc .seg{display:inline-flex;gap:16px;max-width:100%;overflow-x:auto;scrollbar-width:none;flex:none;padding:0 6px}
 .sc .seg::-webkit-scrollbar{display:none}
-.sc .seg button{position:relative;isolation:isolate;border:none;background:none;padding:2px 1px 5px;font-size:var(--t-ui);color:var(--text2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
+.sc .seg button{border:none;background:none;padding:4px 1px;font-size:var(--t-ui);color:var(--text2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
 .sc .seg button:hover{color:var(--text)}
-.sc .seg button[aria-pressed=true]{color:var(--text);font-weight:600}
 .sc .seg .n{font-size:var(--t-meta);color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
 .sc .thm{display:inline-flex;gap:4px;padding:0;border:none;background:none;flex:none}
 .sc .thm button{display:grid;place-items:center;width:26px;height:24px;padding:0;border:none;border-radius:var(--r-inner);background:none;color:var(--dim)}
 .sc .thm button:hover{color:var(--text)}
-.sc .thm button[aria-checked=true]{color:var(--text);border-bottom:1.2px solid var(--text)}
+.sc .thm .pk,.sc .thm .pk .w{display:inline-flex;align-items:center;justify-content:center}.sc .thm .pk svg.i{stroke:var(--pick-ink)}
 .sc .thm svg.i{width:15px;height:15px}
 .sc .body{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:0}
 .sc .body.props{grid-template-columns:240px minmax(0,1fr) 360px}
@@ -103,12 +117,10 @@ ${ROOT_VARS}
 .sc .sec{font-size:var(--t-meta);font-weight:600;color:var(--muted);padding:16px 10px 4px}
 .sc .rowi{display:flex;align-items:center;gap:8px;width:100%;padding:5px 10px;border-radius:var(--r-inner);border:none;background:none;color:var(--text2);text-align:left;font-size:var(--t-ui);min-width:0}
 .sc .rowi:hover{background:var(--chip);text-decoration:none}
-.sc .rowi[aria-current=true]{color:var(--text);font-weight:600}
 .sc .rowi .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc .rowi .ct{font-size:var(--t-label);font-variant-numeric:tabular-nums;color:var(--dim)}
 .sc .rowi .ct.hot{color:var(--text2);font-weight:600}
 .sc .rowi .ct.mock{color:var(--team)}
-.sc .rowi svg.i{color:var(--accent)}
 .sc .main{background:var(--ground);min-width:0;min-height:0;position:relative;overflow:hidden;border-left:1px solid var(--line);border-top:1px solid var(--line)}
 .sc .body.props .main{border-right:1px solid var(--line)}
 .sc .body.noside .main{border-top-left-radius:0;border-left:none}
@@ -119,22 +131,22 @@ ${ROOT_VARS}
 .sc .desc{color:var(--text2);margin:-8px 0 6px}
 .sc .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sc .search{border:1px solid var(--line2);background:none;border-radius:var(--r-container);height:36px;padding:0 10px;min-width:0;flex:1 1 180px;max-width:300px}
+.sc select.search{padding-right:30px;background:var(--chevron) right 9px center/16px 16px no-repeat}
 .sc .ghost{height:36px;padding:0 14px;border-radius:var(--r-container);border:1px solid var(--line2);background:none;color:var(--text);font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:var(--t-ui);text-decoration:none!important}
 .sc .ghost:hover{border-color:var(--muted)}
 .sc .ghost.danger{color:var(--bad)}
 .sc .ghost:disabled{opacity:.45;cursor:default}
 .sc .primary{height:36px;padding:0 14px;border-radius:var(--r-container);border:1px solid var(--solid);background:var(--solid);color:var(--onsolid);font-weight:600;font-size:var(--t-ui);white-space:nowrap}
-.sc .primary.danger{background:var(--bad);border-color:var(--bad)}
-.sc .primary:disabled{opacity:.45;cursor:default}
+.sc .primary.danger{background:none;border-color:var(--line2);color:var(--bad)}
+.sc .primary:disabled{background:var(--off-fill);border-color:var(--off-fill);color:var(--off-label);cursor:default}
 .sc td .ghost,.sc td .primary{height:28px;padding:0 10px;font-size:var(--t-meta)}
 .sc .link{border:none;background:none;padding:0;color:var(--accent);font-size:var(--t-ui);text-align:left}
-.sc .link:hover{text-decoration:underline}
+.sc .link:hover{color:var(--text)}
 .sc .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 28px}
 .sc .kpi{border:none;border-bottom:1px solid var(--line);padding:6px 2px 12px;background:none;min-width:0;text-align:left;display:flex;flex-direction:column}
 .sc button.kpi{cursor:pointer}.sc button.kpi:hover{border-bottom-color:var(--muted)}
-.sc button.kpi[aria-pressed=true]{border-bottom:1.4px solid var(--text)}
 .sc .kpi .l{font-size:var(--t-meta);color:var(--muted);display:flex;align-items:center;gap:6px}
-.sc .kpi .l svg{width:14px;height:14px;margin-left:auto;color:var(--dim)}
+.sc .kpi .l svg.i{width:14px;height:14px;margin-left:auto;color:var(--dim)}
 .sc .kpi .v{font-size:var(--t-h2);font-weight:600;font-variant-numeric:tabular-nums;margin:1px 0;letter-spacing:-.01em}
 .sc .kpi .d{font-size:var(--t-meta);color:var(--dim);font-variant-numeric:tabular-nums}
 .sc .kpi .sp{margin-top:6px}
@@ -164,29 +176,17 @@ ${ROOT_VARS}
 .sc tr.click{cursor:pointer}
 .sc tr.click:hover td,.sc tr.click:focus-visible td{background:var(--s2)}
 .sc tr.click:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.sc tr[aria-selected=true] td{background:var(--s2)}
 .sc .sub{font-size:var(--t-meta);color:var(--dim)}
 .sc .mono{font-family:var(--mono);font-size:var(--t-meta)}
-/* Status words (guide 2 and 7, marks.ts): plain words, a green or amber pencil underline, a red highlighter, never a pill. */
-.sc .stw{position:relative;isolation:isolate;display:inline-block;white-space:nowrap;color:var(--muted);font-size:var(--t-ui)}
-.sc .stw.ok,.sc .stw.warn,.sc .stw.bad,.sc .stw.acc{color:var(--text);font-weight:500}
-.sc .stw .w{position:relative}
-.sc svg.mk{position:absolute;z-index:-1;pointer-events:none;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.sc svg.mk-underline{left:-4px;right:-4px;bottom:-3px;height:6px;width:calc(100% + 8px)}
-.sc svg.mk-underline path{stroke:var(--text)}
-.sc .stw.ok svg.mk path{stroke:var(--ok);stroke-width:1.8px}.sc .stw.warn svg.mk path{stroke:var(--warn);stroke-width:1.8px}
-.sc svg.mk-marker{left:-4px;top:-1px;width:calc(100% + 8px);height:calc(100% + 2px)}
-.sc svg.mk-marker path{stroke:var(--bad);opacity:.5}
-.sc[data-theme=dark] svg.mk-marker path{opacity:.4}
-.sc .here{position:relative;isolation:isolate;display:inline-block}
-.sc .here svg.mk-marker{left:-6px;top:-4px;width:calc(100% + 12px);height:calc(100% + 8px)}
-.sc .here svg.mk-marker path{stroke:var(--accent);opacity:.28}
-.sc .seg button svg.mk-underline{bottom:0}
-/* The small ink switch (guide 3). */
-.sc .sw{position:relative;width:30px;height:18px;box-sizing:content-box;border-radius:var(--r-pill);border:1.4px solid var(--text);background:none;padding:0;flex:none;transition:background .15s}
-.sc .sw::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--text);transition:left .15s}
-.sc .sw[aria-checked=true]{background:var(--text)}
-.sc .sw[aria-checked=true]::after{left:15px;background:var(--ground)}
+/* Status words (guide 2 and 7, marks.ts): a small drawn icon in the status's colour, then plain words; never a pill. */
+.sc .stw{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;white-space:nowrap;color:var(--muted);font-size:var(--t-ui)}
+.sc .stw.warn,.sc .stw.bad,.sc .stw.acc{color:var(--text)}
+.sc .stw svg.si{width:16px;height:16px;stroke-width:12;stroke:var(--ok)}.sc .stw.warn svg.si{stroke:var(--warn)}.sc .stw.bad svg.si{stroke:var(--bad)}
+/* The app's switch (Switch.tsx): an outline when off, Tex blue when on. */
+.sc .sw{position:relative;width:44px;height:26px;box-sizing:border-box;border-radius:var(--r-pill);border:1.5px solid var(--control);background:none;padding:0;flex:none;transition:background .15s}
+.sc .sw::after{content:"";position:absolute;top:50%;left:4px;width:15px;height:15px;margin-top:-7.5px;border-radius:50%;background:var(--control);transition:left .15s}
+.sc .sw[aria-checked=true]{background:var(--sw-on);border-color:var(--sw-on)}
+.sc .sw[aria-checked=true]::after{left:22px;background:var(--sw-knob)}
 .sc .needs{display:flex;flex-direction:column}
 .sc .need{display:flex;align-items:center;gap:12px;padding:10px 4px;border:none;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%;border-radius:0;min-height:44px}
 .sc .need:last-child{border-bottom:none}
@@ -217,7 +217,7 @@ ${ROOT_VARS}
 .sc .facts .l{font-size:var(--t-meta);color:var(--dim)}.sc .facts .v{font-weight:600;font-variant-numeric:tabular-nums}
 .sc .bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line2);border-radius:var(--r-container);padding:6px 10px;font-size:var(--t-ui)}
 /* The one Banner (guide 3): a hairline line of words, never a tinted box. */
-.sc .banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line2);border-radius:var(--r-container);padding:8px 10px 8px 14px;font-size:var(--t-ui);background:none}
+.sc .banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line2);border-radius:var(--r-card);padding:8px 10px 8px 14px;font-size:var(--t-ui);background:none}
 .sc .banner .tx{flex:1;min-width:0}
 .sc .props-pane{overflow:auto;min-height:0;padding:14px 18px 40px;background:var(--s1);position:relative}
 .sc .handle{display:none}
@@ -229,11 +229,11 @@ ${ROOT_VARS}
 .sc .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:var(--t-ui)}
 .sc .kv .k{color:var(--dim)}
 .sc .kv .v{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-/* A face: the grey person in a hairline circle, never an initial (marks.ts). */
+/* A face: the drawn person in a hairline circle, never an initial (marks.ts). */
 .sc .face{border-radius:50%;flex:none;background:var(--s3);border:1px solid var(--line2);display:inline-grid;place-items:center;overflow:hidden}
 .sc .face.f20{width:20px;height:20px}.sc .face.f24{width:24px;height:24px}.sc .face.f28{width:28px;height:28px}
-.sc .face svg{width:62%;height:62%;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round}
-.sc .who{display:flex;align-items:center;gap:10px;min-width:0}
+.sc .face svg{width:62%;height:62%;stroke:var(--muted)}
+.sc .who{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 0}
 .sc .who .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .sc .wf{display:flex;flex-direction:column;gap:4px}
 .sc .wf .r{display:grid;grid-template-columns:minmax(80px,120px) minmax(0,1fr) 50px;gap:8px;align-items:center;font-size:var(--t-meta)}
@@ -252,14 +252,12 @@ ${ROOT_VARS}
 .sc .chipx{display:inline-flex;align-items:center;gap:2px;border:none;padding:2px 0;font-size:var(--t-ui);background:none;margin-right:10px}
 .sc .chipx button{border:none;background:none;padding:0 4px;color:var(--dim);border-radius:50%}
 .sc .chipx button:hover{color:var(--bad)}
-.sc .card{border:1px solid var(--line2);border-radius:var(--r-container);background:var(--s1);padding:12px 14px;display:flex;flex-direction:column;gap:6px;text-align:left;width:100%}
+.sc .card{border:1px solid var(--line2);border-radius:var(--r-card);background:none;padding:12px 14px;display:flex;flex-direction:column;gap:6px;text-align:left;width:100%}
 .sc button.card:hover{border-color:var(--line2);background:var(--s2)}
-.sc .card[aria-selected=true]{border-color:var(--text)}
 .sc .card .t{font-weight:600}
 .sc .list{display:flex;flex-direction:column;gap:0}
 .sc .list>.card{border:none;border-bottom:1px solid var(--line);background:none;padding:10px 6px}
 .sc .list>button.card:hover{background:var(--s2)}
-.sc .list>.card[aria-selected=true]{background:var(--s2)}
 .sc .bub{max-width:88%;background:var(--s3);border-radius:var(--r-outer) var(--r-outer) var(--r-outer) 4px;padding:7px 10px;font-size:var(--t-ui);overflow-wrap:anywhere;align-self:flex-start}
 .sc .bub.tex{align-self:flex-end;background:var(--accent-dim);border-radius:var(--r-outer) var(--r-outer) 4px var(--r-outer)}
 .sc .thr{display:flex;flex-direction:column;gap:6px}
@@ -271,7 +269,7 @@ ${ROOT_VARS}
 .sc .empty{padding:22px;text-align:center;color:var(--dim);font-size:var(--t-ui)}
 .sc .confirm{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:var(--t-meta);color:var(--text2)}
 .sc .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));background:var(--ground);color:var(--text2);padding:4px 10px;font-size:var(--t-ui);z-index:40;max-width:90vw;display:flex;gap:10px;align-items:center}
-.sc .toast button{border:none;background:none;color:var(--text);font-weight:600;text-decoration:underline;padding:2px 4px}
+.sc .toast button{border:none;background:none;color:var(--text);font-weight:600;padding:2px 4px}
 .sc .scrim,.sc .pscrim{display:none}
 .sc .tl{display:flex;flex-direction:column}
 .sc .tl .it{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:var(--t-ui)}
@@ -324,12 +322,26 @@ ${ROOT_VARS}
   .sc .thm button[aria-checked=false]{display:none}
   .sc .kpis{grid-template-columns:1fr 1fr}
   .sc .graphs{grid-template-columns:minmax(0,1fr)}
-  .sc .sites .seg button{min-width:44px;min-height:44px;justify-content:center}
+  .sc .seg button,.sc .ib,.sc .thm button{min-width:44px;min-height:44px;justify-content:center}
+  .sc .rowi,.sc td .ghost,.sc td .primary{min-height:44px}
+  .sc .phead h1{flex-basis:100%}.sc .phead .seg{margin-left:-14px}
+  .sc .pph{align-items:center}
   .sc .kpis>*:last-child:nth-child(odd){grid-column:span 2}
   .sc .hp{display:none}
   .sc .chg{grid-template-columns:1fr}.sc .chg .why{grid-column:1}.sc .chg .tag{grid-row:auto}
   .sc .fun .r{grid-template-columns:minmax(90px,120px) minmax(0,1fr) 78px}
 }
 .sc .winrow{display:none}
+.sc input[type=checkbox]{appearance:none;width:22px;height:22px;margin:0;flex:none;display:inline-grid;place-content:center;vertical-align:middle;border:1.5px solid var(--control);border-radius:6px;background:none;cursor:pointer}
+.sc input[type=checkbox]:checked{background:var(--sw-on);border-color:var(--sw-on)}
+.sc input[type=checkbox]:checked::after{content:"";width:11px;height:6px;margin-top:-3px;border:solid var(--sw-knob);border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.sc .hash{display:block;width:28px;height:28px;margin:0 auto}
+.sc .hash svg{display:block;width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:9;stroke-linecap:round;animation:hash-rest 3s linear infinite}
+.sc .hash path{stroke-dasharray:84;stroke-dashoffset:84;animation:hash-write 3s linear infinite}
+.sc .hash path:nth-child(2){animation-delay:.24s}.sc .hash path:nth-child(3){animation-delay:.48s}.sc .hash path:nth-child(4){animation-delay:.72s}
+.sc .sub .hash,.sc .ppb .hash{width:18px;height:18px;margin:0}
+@keyframes hash-write{0%{stroke-dashoffset:84}9%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:0}}
+@keyframes hash-rest{0%,80%{opacity:1}96%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.sc .hash svg,.sc .hash path{animation:none}.sc .hash path{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){.sc *{transition:none!important}}
 `;
