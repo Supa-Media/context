@@ -38,7 +38,7 @@ function sessionFor(row, asker) {
 }
 
 /** Runs the four checks; returns `{ results, failed }`, each result `{ check, pass, detail }`. */
-export async function ruleAChecks({ covered, rooms, users }) {
+export async function ruleAChecks({ rooms, users }) {
   const results = [];
   const record = (check, pass, detail) => results.push({ check, pass: Boolean(pass), detail });
   const lumio = (asker) => rooms[asker].find((row) => row.slug === 'lumio');
@@ -67,9 +67,9 @@ export async function ruleAChecks({ covered, rooms, users }) {
   record('3 view-only write refused as view_only',
     refused?.refusal === VIEW_ONLY && /You can view it but not edit it/.test(words) && !/unauthori[sz]ed|permission denied/i.test(words) && viewOnlyRefusal(sessions.beta) === null,
     `refusal ${refused?.refusal ?? 'none'}`);
-  // 4. roomRoles and askerRole present exactly when the flag covers lumio.
+  // 4. roomRoles and askerRole present on every shared row.
   const carried = [beta, gamma].every((row) => Array.isArray(row.roomRoles) && row.roomRoles.length === 2 && typeof row.askerRole === 'string');
-  record('4 roomRoles/askerRole only with the flag on', covered === true && carried && sessions.gamma.workspaces[0].askerRole === 'member',
-    `flag ${covered ? 'on' : 'off'}, carried ${carried}`);
+  record('4 roomRoles/askerRole carried', carried && sessions.gamma.workspaces[0].askerRole === 'member',
+    `carried ${carried}`);
   return { results, failed: results.some((r) => !r.pass) };
 }

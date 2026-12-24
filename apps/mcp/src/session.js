@@ -447,11 +447,11 @@ function normalizeContextName(name) {
  * every name, so there the guest marker still shuts `team`.
  */
 /**
- * Rule A (flag `tex.group-rule-a`; `docs/decisions/texting-assistant/group-rule-a.md`): how a group chat reads a workspace
+ * Rule A (`docs/decisions/texting-assistant/group-rule-a.md`): how a group chat reads a workspace
  * whose row carries its people (`sessionPayload.js` `roomPeopleOf`). A note opens only when it opens for every person,
  * and a write goes only where the asker's own role can write. This is the one place it is decided: every `canSee` call
  * site already judges with the session's `scope` and `grantedGroups`, so they are set here to the room's, and nothing
- * downstream changes. Null for a row with no people (rule A off, or a chat with a guest): today's reading stands.
+ * downstream changes. Null for a row with no people (a chat with a guest): today's reading stands.
  *
  * Why one tier and one set of names is exact (`privacy/engine.js` `canSee`):
  *  - `private` exactly when every person is an owner there. This lifts the team-tier cap group grants were minted

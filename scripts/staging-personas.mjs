@@ -121,7 +121,7 @@ for (const { slug, workspaceId, owner } of workspaces) {
   console.log(`${slug}: storage ready, ${Object.keys(stagingNotes[slug]).length} fixture notes verified.`);
 }
 if (ruleAOnly) {
-  console.log(`Rule A QA chat: groupKey ${ruleAChat.groupKey}, chat ${ruleAChat.chatId}, tex.group-rule-a ${ruleAChat.covered ? 'on' : 'off'} for lumio.`);
+  console.log(`Rule A QA chat: groupKey ${ruleAChat.groupKey}, chat ${ruleAChat.chatId}, on lumio.`);
   const only = await ruleAChecks(ruleAChat);
   for (const { check, pass, detail } of only.results) console.log(`Rule A ${pass ? 'PASS' : 'FAIL'}: ${check} (${detail})`);
   assert.equal(only.failed, false, 'Rule A checks failed on the staging QA chat');
@@ -180,7 +180,7 @@ assert.equal((await clients.epsilon.query(ref('functions/invitations:listMyInvit
 for (const client of Object.values(clients)) await client.action(ref('auth:signOut'), {});
 console.log(`PASS: five logins, six workspaces, ${noteCount} notes, pinned homepage, role boundaries, private notes, editor save and invitation acceptance; Epsilon restored to pending.`);
 // Rule A QA chat (SUPA-209): its id, and the four checks on the room staging's control plane computed for it.
-console.log(`Rule A QA chat: groupKey ${ruleAChat.groupKey}, chat ${ruleAChat.chatId}, tex.group-rule-a ${ruleAChat.covered ? 'on' : 'off'} for lumio.`);
+console.log(`Rule A QA chat: groupKey ${ruleAChat.groupKey}, chat ${ruleAChat.chatId}, on lumio.`);
 const ruleA = await ruleAChecks(ruleAChat);
 for (const { check, pass, detail } of ruleA.results) console.log(`Rule A ${pass ? 'PASS' : 'FAIL'}: ${check} (${detail})`);
 assert.equal(ruleA.failed, false, 'Rule A checks failed on the staging QA chat');

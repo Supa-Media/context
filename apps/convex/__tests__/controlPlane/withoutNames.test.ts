@@ -73,7 +73,7 @@ const counted = () =>
   vi.mocked(pinnedReaders.guestNamesIn).mock.calls.length;
 
 // `withoutNames` also drops rule A's `people` (each person's `grantedNames`), which home-only rows carry now that
-// Rule A (`tex.group-rule-a`) is on by default (SUPA-209).
+// Rule A is on for every chat (SUPA-209).
 type RoomRow = Row & { people?: unknown };
 const stripped = (rows: RoomRow[]) => rows.map(({ grantedNames: _names, people: _people, ...rest }) => rest);
 

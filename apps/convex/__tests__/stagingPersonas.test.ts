@@ -165,8 +165,7 @@ describe("Rule A QA chat (SUPA-209)", () => {
     expect(chats[0]).toMatchObject({ groupKey: first.ruleAChat.groupKey, reachGuests: [] });
     expect(chats[0].staging).toBeUndefined();
     expect(chats[0].nextLookAt).toBeUndefined();
-    const { covered, rooms } = first.ruleAChat;
-    expect(covered).toBe(true);
+    const { rooms } = first.ruleAChat;
     expect(rooms.beta.map(row => row.slug)).toEqual(["lumio"]);
     expect(rooms.beta[0]).toMatchObject({ role: "editor", askerRole: "editor" });
     expect(rooms.gamma[0]).toMatchObject({ role: "member", askerRole: "member" });
@@ -176,20 +175,6 @@ describe("Rule A QA chat (SUPA-209)", () => {
       ]);
       expect(row.roomRoles?.map(r => r.role).sort()).toEqual(["editor", "member"]);
       expect(JSON.stringify(row.roomRoles)).not.toMatch(/@/);
-    }
-  });
-  test("with tex.group-rule-a off, the room carries no people and no roles", async () => {
-    const t = setupTest();
-    const staff = await createUser(t, "staff-made-up@example.invalid");
-    await t.run(async ctx => {
-      await ctx.db.insert("featureFlags", { flagId: "tex.group-rule-a", mode: "off", updatedAt: 1, updatedBy: staff });
-    });
-    const { ruleAChat } = await t.mutation(internal.functions.stagingPersonas.prepare, {});
-    expect(ruleAChat.covered).toBe(false);
-    for (const row of [...ruleAChat.rooms.beta, ...ruleAChat.rooms.gamma]) {
-      expect(row.people).toBeUndefined();
-      expect(row.roomRoles).toBeUndefined();
-      expect(row.askerRole).toBeUndefined();
     }
   });
 });
