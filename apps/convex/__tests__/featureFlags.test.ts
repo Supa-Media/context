@@ -50,9 +50,18 @@ describe("the list of flags", () => {
   });
 
   test("the flags nobody could read in production outlast their dates until they are launched or removed", async () => {
-    // SUPA-369: without `longLived` these fail main from 2026-12-29 (UTC) on.
+    // SUPA-369: `longLived` is all that keeps these 16 from failing main once their dates pass. A flag launched or
+    // removed since is no longer in the list, and that is fine; take its id out here too.
     const real = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
-    expect(real.flagProblems(real.FLAGS, "2026-12-31").filter((line) => /(2026-12-28|2026-12-29)\./.test(line))).toEqual([]);
+    const unread = [
+      "mcp.mail-footer-markdown", "mcp.waiting-prefetch", "app.instant-pages",
+      "tex.group-rule-a", "mcp.review-sheet-once", "mcp.review-candidates-only", "mcp.authority-markdown-reads",
+      "mcp.orient-narrow-listing", "mail.agent-mail-app", "app.browser-copy",
+      "runner.helper-classes", "runner.session-diagnostics", "files.privacy-from-object", "mcp.fetch-one-hop",
+      "mcp.check-sweep-behind", "mcp.orient-batched-reads",
+    ];
+    const kept = Object.fromEntries(Object.entries(real.FLAGS).filter(([id]) => unread.includes(id)));
+    expect(real.flagProblems(kept, "2027-01-31")).toEqual([]);
   });
 
   test("every flag the code reads is in the list", async () => {
@@ -153,7 +162,7 @@ describe("a flag on for staff in code", () => {
     expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual(["app.default-on"]);
   });
 
-  test("the flags launched to staff: shared with me, share cards, granted notes and visibility in objects (reads launched to everyone, 2026-12-02; saves, 2026-12-07; the trash list, 2026-12-09), Projects PR state (Steve Jobs, 2026-12-06), the project lifecycle (Seyi, 2026-12-07; on for everyone since, Dev2), and the starter notes (SUPA-205, Steve Jobs, 2026-12-09; on for everyone since, Sayo, 2026-12-10); bots on Cloudflare (SUPA-208, Seyi, 2026-12-11); the browser copy of opened notes (SUPA-272 option C, Dev, 2026-12-22); privacy judged from the workspace object (SUPA-93, Seyi, 2026-12-22, staff first); grants judged by the workspace object (SUPA-93 step 2, Linus, 2026-12-24, staff first)", async () => {
+  test("the flags launched to staff: shared with me, share cards and visibility in objects (reads launched to everyone, 2026-12-02; saves, 2026-12-07; the trash list, 2026-12-09), Projects PR state (Steve Jobs, 2026-12-06), the project lifecycle (Seyi, 2026-12-07; on for everyone since, Dev2), and the starter notes (SUPA-205, Steve Jobs, 2026-12-09; on for everyone since, Sayo, 2026-12-10); bots on Cloudflare (SUPA-208, Seyi, 2026-12-11); the browser copy of opened notes (SUPA-272 option C, Dev, 2026-12-22); privacy judged from the workspace object (SUPA-93, Seyi, 2026-12-22, staff first); grants judged by the workspace object (SUPA-93 step 2, Linus, 2026-12-24, staff first)", async () => {
     const real = createRequire(import.meta.url)("../../../packages/shared/src/texShared/flags.cjs") as { FLAGS: Record<string, { staff?: boolean }> };
     const staffFirst = Object.entries(real.FLAGS).filter(([, flag]) => flag.staff === true).map(([id]) => id).sort();
     expect(staffFirst).toEqual([
@@ -162,10 +171,8 @@ describe("a flag on for staff in code", () => {
       "files.share-cards-in-objects",
       "mcp.orient-bound-held",
       "notes.app-visibility-in-objects",
-      "shares.granted-in-objects",
       "shares.grants-from-object",
       "shares.shared-with-me-in-objects",
-      "shares.tokens-in-objects",
     ]);
   });
 });
