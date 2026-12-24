@@ -374,7 +374,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
 const COMPUTER_OPS = new Set(["status", "live", "wake", "stop", "raise", "reset"]);
 
 /** A computer bot's reason code, bounded to a word. */
-const reasonOf = (value) => (typeof value === "string" && /^[A-Za-z_]{1,32}$/.test(value) ? value : null);
+const reasonOf = (value) => (typeof value === "string" && /^[A-Za-z0-9_]{1,32}$/.test(value) ? value : null);
 const placeOf = (value) => (value !== null && typeof value === "object" && typeof value.id === "string" ? { id: value.id.slice(0, 64), name: typeof value.name === "string" && value.name.trim() !== "" ? value.name.slice(0, 100) : "a computer" } : null);
 
 /**

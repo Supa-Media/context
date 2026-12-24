@@ -159,8 +159,10 @@ export function botComputers(sql, deps) {
     if (busy.has(bot)) return;
     const row = rowOf(bot);
     const at = now();
-    if (row === null || row.state !== "waiting" || row.due_at > at) return;
-    if (row.try_at > at && (row.hold === 1 || !fromEvent)) return;
+    // A start that never came back (the object was restarted under it) is tried again, here as on the alarm.
+    if (row !== null && row.state === "starting" && at - row.state_at >= STUCK_MS) setState(bot, "waiting", { run: null, machine: null, try_at: 0, hold: 0 });
+    else if (row === null || row.state !== "waiting" || row.due_at > at) return;
+    else if (row.try_at > at && (row.hold === 1 || !fromEvent)) return;
     let card = null;
     try {
       card = deps.cardOf(bot);
