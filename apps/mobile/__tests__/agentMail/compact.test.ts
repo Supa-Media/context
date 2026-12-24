@@ -48,6 +48,8 @@ test.each([
   expect(look("agent-mail-list").backgroundColor).toBe(rgb(ground));
   // The position stands beside the name, on its line.
   const row = host.querySelector('[data-testid^="agent-mail-chat-"]')!;
-  const words = [...row.querySelectorAll("*")].find((each) => each.children.length === 2 && each.children[1]!.textContent === "Shipwright lead");
-  if (row.textContent!.includes("Shipwright lead")) expect(getComputedStyle(words!).flexDirection).toBe("row");
+  const seat = [...row.querySelectorAll("*")].find((each) => each.children.length === 0 && each.textContent === "Harbor assistant")!;
+  expect(getComputedStyle(seat.parentElement!).flexDirection).toBe("row");
+  // The smallest size on the scale, at both widths (asked for on 2026-12-24).
+  expect(getComputedStyle(seat).fontSize).toBe("12px");
 });

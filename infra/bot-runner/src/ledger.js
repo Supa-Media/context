@@ -94,7 +94,7 @@ export function urgentAsk(queue, ledger) {
 
 /** Raise for today: the limit goes up, and a pause note may be sent again if the bot hits the new one. */
 export function raise(ledger, usd) {
-  return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false };
+  return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false, pauseTries: 0 };
 }
 
 // A runner's signal (`signals.js`) is one event: another of its kind for the same thread, at another time, is not a repeat.

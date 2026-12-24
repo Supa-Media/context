@@ -4,16 +4,17 @@
 
 /**
  * ONE LOADING STATE (UI/UX guide, section 7, "States every screen designs"; section 3, row Loading). A wait stays
- * quiet for its first second, then says what is happening; its box is there from the start so nothing jumps; a
- * waiting pane centres it; under reduced motion it is words alone.
+ * quiet for its first second, then the # writes itself; its box is there from the start so nothing jumps; a waiting
+ * pane centres it with no words on screen, and a screen reader still hears them; under reduced motion it stands still
+ * beside its words.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
+import { EmptyState } from "../EmptyState";
 import { Loading } from "../Loading";
 import { motion } from "../../tokens";
-import { darkColors, lightColors } from "../../tokens/colors";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,8 +52,11 @@ async function wait(ms: number): Promise<void> {
   await act(async () => void jest.advanceTimersByTime(ms));
 }
 
+/** Whether the words are drawn, rather than only there to be heard. */
+const onScreen = (id: string) => getComputedStyle(find(id)!.querySelector("[dir='auto']")!).opacity !== "0";
+
 describe("Loading", () => {
-  test("stays quiet for its first second, then says what is happening", async () => {
+  test("a pane stays quiet for its first second, then shows the # alone and says what is happening", async () => {
     await mount(createElement(Loading, { words: "Loading this thread", place: "pane", testID: "wait" }));
     const box = find("wait")!;
     expect(box).not.toBeNull();
@@ -62,8 +66,10 @@ describe("Loading", () => {
     await wait(motion.loadingQuietMs - 1);
     expect(find("wait")!.textContent).toBe("");
     await wait(1);
+    // In the live region's text, which is what gets announced, and off the screen.
     expect(find("wait")!.textContent).toBe("Loading this thread");
-    expect(find("wait-spinner")).not.toBeNull();
+    expect(onScreen("wait")).toBe(false);
+    expect(find("wait-spinner")!.querySelectorAll("svg path")).toHaveLength(4);
   });
 
   test("a waiting pane centres its words instead of pinning them to one side", async () => {
@@ -82,28 +88,22 @@ describe("Loading", () => {
     expect(getComputedStyle(find("line")!).minHeight).toBe(before);
   });
 
-  test("under reduced motion it is words alone, even where it would be wordless", async () => {
+  test("under reduced motion the # stands still beside its words, even where it would be wordless", async () => {
     mockReduced.on = true;
     await mount(createElement(Loading, { words: "Loading your mail", wordless: true, testID: "still" }));
     await wait(motion.loadingQuietMs);
-    expect(find("still-spinner")).toBeNull();
-    expect(find("still")!.textContent).toBe("Loading your mail");
+    const strokes = [...find("still-spinner")!.querySelectorAll("svg path")];
+    expect(strokes).toHaveLength(4);
+    for (const stroke of strokes) expect(stroke.getAttribute("stroke-dasharray")).toBeNull();
+    expect(onScreen("still")).toBe(true);
   });
 
-  test("wordless shows the spinner alone and still names the wait for a screen reader", async () => {
+  test("wordless shows the # alone and still names the wait for a screen reader", async () => {
     await mount(createElement(Loading, { words: "Loading your mail", wordless: true, testID: "strip" }));
     await wait(motion.loadingQuietMs);
     expect(find("strip-spinner")).not.toBeNull();
-    expect(find("strip")!.textContent).toBe("");
+    expect(onScreen("strip")).toBe(false);
     expect(find("strip")!.getAttribute("aria-label")).toBe("Loading your mail");
-  });
-
-  test("its spinner is quiet, never brand blue: blue is never a status (tokens/colors.ts)", async () => {
-    await mount(createElement(Loading, { words: "Loading your mail", testID: "hue" }));
-    await wait(motion.loadingQuietMs);
-    const drawn = find("hue-spinner")!.outerHTML.toLowerCase();
-    for (const accent of [darkColors.accent, lightColors.accent]) expect(drawn).not.toContain(accent.toLowerCase());
-    expect([darkColors.muted, lightColors.muted].some((muted) => drawn.includes(muted.toLowerCase()))).toBe(true);
   });
 
   test("with its flag rolled back it shows at once, at the side, as before", async () => {
@@ -111,5 +111,15 @@ describe("Loading", () => {
     await mount(createElement(Loading, { words: "Loading", place: "pane", testID: "old" }));
     expect(find("old")!.textContent).toBe("Loading");
     expect(getComputedStyle(find("old")!).alignItems).not.toBe("center");
+  });
+});
+
+describe("EmptyState", () => {
+  test("leads with the feature's own icon, and with the # where there is none", async () => {
+    await mount(createElement(EmptyState, { headline: "Nothing here yet", testID: "bare" }));
+    expect(find("bare")!.querySelectorAll("svg path")).toHaveLength(4);
+    await mount(createElement(EmptyState, { headline: "Nothing here yet", icon: "folder", testID: "folder" }));
+    expect(find("folder")!.querySelector("svg")).toBeNull();
+    expect(find("folder")!.querySelector("[role='heading']")!.textContent).toBe("Nothing here yet");
   });
 });

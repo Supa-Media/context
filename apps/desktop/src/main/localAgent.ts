@@ -55,7 +55,7 @@ export interface LocalAgentDeps {
   /** Where to put the per-run directory. The app's `userData` in the shell. */
   scratchRoot: string;
   /** Absolute path to `claude`, or null. Probed once at startup by the caller. */
-  claudePath: () => string | null;
+  claudePath: () => Promise<string | null>;
   /** This machine's MCP endpoint, or null when it is not connected. */
   endpoint: () => string | null;
   /** The grant. Never leaves this process except into a 0600 file. */
@@ -63,7 +63,8 @@ export interface LocalAgentDeps {
 }
 
 export interface LocalAgentRunner {
-  status(): LocalAgentStatus;
+  /** Waits for the launch's one look for `claude` when that is still running. */
+  status(): Promise<LocalAgentStatus>;
   ask(request: LocalAgentAsk): Promise<LocalAgentReply>;
 }
 
@@ -143,19 +144,19 @@ export function createLocalAgent(deps: LocalAgentDeps): LocalAgentRunner {
   // "unknown"; persist it in the app's settings if that gap matters.
   let lastModel: string | null = null;
 
-  function kind(): LocalAgentKind | null {
-    return localAgentFor({ claudePath: deps.claudePath() });
+  async function kind(): Promise<LocalAgentKind | null> {
+    return localAgentFor({ claudePath: await deps.claudePath() });
   }
 
   return {
-    status(): LocalAgentStatus {
-      const available = kind() !== null;
+    async status(): Promise<LocalAgentStatus> {
+      const available = (await kind()) !== null;
       return { available, name: available ? DISPLAY_NAME : null };
     },
 
     async ask(request: LocalAgentAsk): Promise<LocalAgentReply> {
-      const which = kind();
-      const claudePath = deps.claudePath();
+      const which = await kind();
+      const claudePath = await deps.claudePath();
       if (which === null || claudePath === null) {
         return { ok: false, message: LOCAL_MESSAGES.failed };
       }

@@ -131,11 +131,14 @@ function Body({
     );
   if (state.positions.length === 0)
     return (
-      <EmptyState
-        headline="No positions yet"
-        detail="A position is a folder in organization/positions/ whose about.md gives its title, who holds it and whom it reports to."
-        testID="org-empty"
-      />
+      <View style={styles.empty}>
+        <EmptyState
+          icon="people"
+          headline="No positions yet"
+          detail="A position is a folder in organization/positions/ whose about.md gives its title, who holds it and whom it reports to."
+          testID="org-empty"
+        />
+      </View>
     );
   return <OrgChartTree positions={state.positions} compact={compact} selected={selected} onSeat={onSeat} />;
 }
@@ -143,6 +146,7 @@ function Body({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     page: { flex: 1, minHeight: 0, paddingTop: space.x8, paddingHorizontal: space.x8, gap: space.x8 },
+    empty: { flexGrow: 1, justifyContent: "center" },
     pagePhone: { paddingTop: space.x2, paddingHorizontal: space.x4, gap: space.x4 },
     head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.x4 },
     headText: { flex: 1, minWidth: 0, gap: space.x2 },
@@ -151,7 +155,7 @@ const makeStyles = (colors: Colors) =>
     closeHover: { backgroundColor: colors.chrome },
     muted: { color: colors.muted },
     scroll: { flex: 1, minHeight: 0 },
-    body: { paddingBottom: space.x8 },
+    body: { flexGrow: 1, paddingBottom: space.x8 },
     failed: { gap: space.x3, alignItems: "flex-start" },
     failure: { color: colors.critText },
   });

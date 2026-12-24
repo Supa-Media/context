@@ -5,8 +5,8 @@
  */
 
 import { useRouter, type Href } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Linking, Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
@@ -15,8 +15,11 @@ import { capabilitiesForRole } from "../../capabilities";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import { ConflictResolver } from "../../files/ConflictResolverEntry";
 import { commenterFor } from "../../files/comments/model";
+import { LinkTakerProvider } from "../../files/linkTaker";
+import { consoleOrigin } from "../../files/shareOrigin";
 import type { Presence } from "../../presence/usePresence";
 import { Loading } from "../../../design/components/Loading";
+import { useNoteLinks } from "../data/noteLinks";
 import { DidNotLoad } from "../parts/Bits";
 import type { PageLink } from "../parts/MailWords";
 import { PageEditor } from "../parts/PageEditor";
@@ -32,10 +35,27 @@ function NotHere({ onHead }: { onHead: (head: PageHead) => void }) {
   return <View style={styles.say}><Text style={styles.muted}>This page isn’t here, or isn’t shared with you.</Text></View>;
 }
 
-export function LivePage({ page, onHead, presence }: { page: PageLink; onHead: (head: PageHead) => void; presence: Presence | undefined }) {
+/** A page this mailbox can't show, said plainly, with the way to where it is. */
+function Elsewhere({ page, there, onHead }: { page: PageLink; there: string; onHead: (head: PageHead) => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const router = useRouter();
+  // No "Full page" over it: that opens this workspace's pages.
+  useEffect(() => {
+    onHead({ missing: true });
+    return () => onHead({});
+  }, [onHead]);
+  return (
+    <View style={styles.say} testID="agent-mail-page-elsewhere">
+      <Text style={styles.muted}>{`This page is in @${there}. Mail shows one workspace’s pages at a time.`}</Text>
+      <TextLink label={`Open it in @${there}`} onPress={() => router.push(page.href.replace(/^https?:\/\/[^/]+/, "") as Href)} />
+    </View>
+  );
+}
+
+export function LivePage({ page, onHead, onOpen, presence }: { page: PageLink; onHead: (head: PageHead) => void; onOpen: (page: PageLink) => void; presence: Presence | undefined }) {
   const styles = useThemedStyles(makeStyles);
   const data = useOptionalConsoleData();
-  const router = useRouter();
+  const links = useNoteLinks();
   const here = data?.contexts.find((each) => each.id === data.selectedContextId);
   const there = workspaceOf(page.href);
   const elsewhere = there !== null && here !== undefined && there !== here.slug.toLowerCase();
@@ -52,13 +72,24 @@ export function LivePage({ page, onHead, presence }: { page: PageLink; onHead: (
     return () => void latest.current?.closeBeside?.(path);
   }, [path, elsewhere, round]);
 
+  /** A web address in the page that is one of our notes opens here; any other is the browser's. */
+  const take = useCallback(
+    (url: string) => {
+      const next = links?.read(url) ?? null;
+      if (next !== null) onOpen(next);
+      return next !== null;
+    },
+    [links, onOpen],
+  );
+  const openNote = (next: string) => {
+    const to = links?.at(next) ?? null;
+    // A folder with no page of its own, or a file: only the console shows one.
+    if (to === null) files?.select(next);
+    else onOpen(to);
+  };
+
   if (elsewhere) {
-    return (
-      <View style={styles.say}>
-        <Text style={styles.muted}>{`This page is in @${there}.`}</Text>
-        <TextLink label="Open it there" onPress={() => router.push(page.href.replace(/^https?:\/\/[^/]+/, "") as Href)} />
-      </View>
-    );
+    return <Elsewhere page={page} there={there} onHead={onHead} />;
   }
   if (files === undefined || refused || files.unreadable === path) return <DidNotLoad what="This page" retry={() => setRound((n) => n + 1)} />;
   if (files.notFound === path) return <NotHere onHead={onHead} />;
@@ -68,6 +99,7 @@ export function LivePage({ page, onHead, presence }: { page: PageLink; onHead: (
   const canEdit = files.canEdit && presence !== undefined;
   const title = headingOf(files.editor.draft);
   return (
+    <LinkTakerProvider value={take}>
     <PageEditor
       onHead={onHead}
       {...(title === undefined ? {} : { title })}
@@ -78,7 +110,12 @@ export function LivePage({ page, onHead, presence }: { page: PageLink; onHead: (
         say: files.say,
         commenter: canEdit ? commenterFor(data?.viewer?.name, false) : null,
         commentModerator: capabilitiesForRole(here?.role).isOwner,
-        onOpenNote: (next) => files.select(next),
+        onOpenNote: openNote,
+        onOpenLink: (next, mode) => {
+          const to = links?.at(next);
+          if (mode === "background" && Platform.OS === "web" && to != null) void Linking.openURL(`${consoleOrigin()}${to.href}`);
+          else openNote(next);
+        },
         onSubmitForm: files.submitForm,
         onReadFormResponses: files.readFormResponses,
         onVoteForm: files.voteForm,
@@ -95,6 +132,7 @@ export function LivePage({ page, onHead, presence }: { page: PageLink; onHead: (
         onKeepMine: files.keepMine,
       }}
     />
+    </LinkTakerProvider>
   );
 }
 
