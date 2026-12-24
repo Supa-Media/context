@@ -14,7 +14,7 @@ import { useColors } from "../design/theme";
  * "Larger than default" badge). Every Run row is drawn, read-only, at a side panel's width; fake values, and nothing
  * here reaches a runner.
  */
-const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: null, dailyLimit: 300, batchMinutes: 10, helperLimit: 6, warmMinutes: 0 };
+const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: null, dailyLimit: 300, batchMinutes: 10, helperLimit: 6, warmMinutes: 0, system: "runner", onlyMyComputers: false };
 const CASES: [string, string, number, boolean][] = [
   ["default", "Default: Standard-1, 6 helpers", 6, false],
   ["flag-off", "Flag off: 10 helpers stay on Standard-1", 10, false],
