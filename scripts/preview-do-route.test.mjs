@@ -105,3 +105,40 @@ test("only the gateway and the router bind a preview's Tex Worker", () => {
   const naming = files.split("\n").filter(Boolean).filter((path) => repoFile(path).includes("context-agent-__PREVIEW__"));
   assert.deepEqual(naming.sort(), ["apps/mcp/wrangler.toml", "infra/router/wrangler.jsonc"]);
 });
+
+test("a fresh preview keeps its own four classes in one when its build exports the class", async () => {
+  const { sharedObjectsPlan } = await import("./preview-do-route.mjs");
+  const bundle = "var x = 1;\nexport {\n  WorkspaceStore3 as WorkspaceStore,\n  PreviewObjects,\n  index_default as default\n};\n";
+  const older = "var x = 1;\nexport {\n  WorkspaceStore3 as WorkspaceStore,\n  index_default as default\n};\n";
+  const marked = { bindings: [{ name: "POOL_AUTH", type: "plain_text", text: "v1" }, { name: "PREVIEW_OBJECTS", type: "plain_text", text: "v1" }] };
+  const dedicated = { bindings: [{ name: "POOL_AUTH", type: "plain_text", text: "v1" }, { name: "WORKSPACE_STORE", type: "durable_object_namespace", class_name: "WorkspaceStore" }] };
+
+  assert.equal(sharedObjectsPlan({ existing: null, bundle }), true);
+  assert.equal(sharedObjectsPlan({ existing: null, bundle: older }), false, "a branch cut before the class keeps four classes");
+  assert.equal(sharedObjectsPlan({ existing: null, bundle: "" }), false);
+  assert.equal(sharedObjectsPlan({ existing: null, bundle, off: true }), false, "the switch leaves a fresh preview on four classes");
+  // A gateway whose four classes exist never has its bindings moved off them: its notes would be stranded.
+  assert.equal(sharedObjectsPlan({ existing: dedicated, bundle }), false);
+  // A gateway already on the one class stays on it, whatever the switch says, and is never deployed without it.
+  assert.equal(sharedObjectsPlan({ existing: marked, bundle }), true);
+  assert.equal(sharedObjectsPlan({ existing: marked, bundle, off: true }), true);
+  assert.throws(() => sharedObjectsPlan({ existing: marked, bundle: older }), /Merge main into the branch/);
+  for (const forged of [{ name: "PREVIEW_OBJECTS", type: "plain_text", text: "v2" }, { name: "PREVIEW_OBJECTS", type: "secret_text" }]) {
+    assert.throws(() => sharedObjectsPlan({ existing: { bindings: [forged] }, bundle }), /Invalid preview shared-object marker/);
+  }
+});
+
+test("the plan reads the staged build and the switch, and the budget reads the plan", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  const planning = workflow.split("      - name: Plan Durable Object isolation\n")[1]?.split("      - name:")[0];
+  assert.ok(planning.includes("SHARED_OBJECTS_SWITCH: ${{ vars.PREVIEW_SHARED_OBJECTS }}"));
+  assert.ok(workflow.indexOf("Stage the keyless build") < workflow.indexOf("Plan Durable Object isolation"));
+  const route = readFileSync(new URL("./preview-do-route.mjs", import.meta.url), "utf8");
+  assert.ok(route.includes('readFileSync("apps/mcp/.preview-build/index.js", "utf8")'));
+  // After the pool's transforms, so the one migration keeps its place whichever of them ran.
+  assert.ok(route.indexOf("provisionLocal(readFileSync(file") < route.indexOf("sharedObjectsConfig(readFileSync(file"));
+  assert.ok(route.indexOf('POOL_AUTH = "v1"') < route.indexOf("sharedObjectsConfig(readFileSync(file"));
+  assert.ok(route.includes('"PREVIEW_SHARED_OBJECTS=" + (objects ? "yes" : "no")'));
+  const budget = readFileSync(new URL("../packages/sandbox/src/namespaces.mjs", import.meta.url), "utf8");
+  assert.ok(budget.includes('objects: env.PREVIEW_SHARED_OBJECTS === "yes"'));
+});

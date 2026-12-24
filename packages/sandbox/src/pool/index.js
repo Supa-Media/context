@@ -1,10 +1,15 @@
 // Only preview-build bundles this entry. On isolated previews use the native
 // namespaces. On pooled previews also adapt locally hosted object constructors.
+// Where the trusted deploy bound the preview's own four classes to one
+// (PREVIEW_OBJECTS, objects.mjs), each of their bindings reaches its own kind.
 import * as gateway from "../../../../apps/mcp/src/index.js";
-import { scopedEnv, wrap } from "./adapter.mjs";
+import { pooledEnv, wrap as wrapWith } from "./adapter.mjs";
+import { objectsEnv, previewObjectsClass } from "./objects.mjs";
+const previewEnv = (env) => objectsEnv(pooledEnv(env));
+const wrap = (worker) => wrapWith(worker, previewEnv);
 const local = (Base) => class extends Base {
   constructor(state, env) {
-    super(state, env.PREVIEW_POOL ? scopedEnv(env) : env);
+    super(state, previewEnv(env));
   }
 };
 import { handleRelay, RELAY_PATH } from "./presence-auth.mjs";
@@ -14,7 +19,7 @@ export default {
   ...preview,
   fetch(request, env, ctx) {
     if (new URL(request.url).pathname === RELAY_PATH) {
-      return handleRelay(request, env.PREVIEW_POOL ? scopedEnv(env) : env, authorizeLiveRelay);
+      return handleRelay(request, previewEnv(env), authorizeLiveRelay);
     }
     return preview.fetch(request, env, ctx);
   },
@@ -30,4 +35,18 @@ export const WorkspaceStore = local(gateway.WorkspaceStore);
 export const SearchBench = local(gateway.SearchBench);
 export const DataSync = local(gateway.DataSync);
 export const TexStore = local(gateway.TexStore);
-export { LiveTicket, SearchQualityKey, GmailPushMailbox, SearchTestSet, CreditRest } from "../../../../apps/mcp/src/index.js";
+// The one class a preview made after this binds instead of the four above. A preview made before keeps the four:
+// the same bundle serves both, and which one runs is the trusted deploy's config, never this file.
+export const PreviewObjects = previewObjectsClass({
+  WorkspaceStore: gateway.WorkspaceStore,
+  TexStore: gateway.TexStore,
+  DataSync: gateway.DataSync,
+  SearchBench: gateway.SearchBench,
+}, previewEnv);
+// These five run here only on a preview off the shared host. They get the same env as everything else, so one that
+// reaches a workspace's object does so by its kind.
+export const LiveTicket = local(gateway.LiveTicket);
+export const SearchQualityKey = local(gateway.SearchQualityKey);
+export const GmailPushMailbox = local(gateway.GmailPushMailbox);
+export const SearchTestSet = local(gateway.SearchTestSet);
+export const CreditRest = local(gateway.CreditRest);
