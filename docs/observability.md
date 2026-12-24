@@ -38,7 +38,9 @@ event, while a broader exemption could leak a real credential.
 
 The web transport builds each PostHog event from four top-level fields: `uuid`,
 `event`, `properties` and `timestamp`. The SDK's person fields (`$set`,
-`$set_once`, `$unset`) are never sent.
+`$set_once`, `$unset`) are never sent, and neither is the browser tab's title.
+The SDK's feature flag requests are off: we use no flags, and those requests do
+not pass through the event filter.
 
 ## Feedback reports and the Privacy & feedback switches
 
