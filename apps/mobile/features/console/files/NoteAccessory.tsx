@@ -130,7 +130,7 @@ const UNDERLINE: AccessoryKey = {
   run: (c) => c.wrap("<u>", "</u>"),
 };
 
-/** `==words==`, drawn as the marker pen it writes. Only while its flag is on (`noteUx.ts`). */
+/** `==words==`, drawn as the marker pen it writes. Only where the new controls are on (`noteUx.ts`). */
 const HIGHLIGHT: AccessoryKey = {
   id: "highlight",
   label: "Highlight",
