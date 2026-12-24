@@ -38,7 +38,7 @@ export type TakeAwayStep =
       /** Member rows to put first (a fold's account moved into, members leaving a group), with the workspace's name. */
       puts?: { rows: Record<string, unknown>[]; workspace: { slug: string; kind: string; aliases?: string[] } };
     }
-  | { scope: "person"; workspaceId: Id<"workspaces">; home: AccessHome; grantIds: string[]; /** Try again until the object has held each: a mint may still be on its way there. */ mustHold?: true };
+  | { scope: "person"; workspaceId: Id<"workspaces">; home: AccessHome; grantIds: string[]; /** Try again until the object has held each: a mint may still be on its way there. */ mustHold?: true; /** Whose phones stop getting alerts: one sign-in's, or all of them. */ phones?: { signIn: string } | { all: true } };
 
 /** Everyone in a workspace that is going away, and its invitations still open. */
 async function wholeWorkspace(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<{ userIds: Id<"users">[]; inviteIds: string[] }> {
@@ -107,11 +107,15 @@ export async function takeAwaySteps(ctx: QueryCtx, target: TakeAwayTarget): Prom
     const home = await accessHomeOf(ctx.db, workspaceId, "workspace");
     if (home !== "convex") steps.push({ scope: "workspace", workspaceId, home, userIds: [...userIds].sort(), inviteIds: [...inviteIds].sort() });
   }
+  // An account's phones go with it, whether or not a connection is left to revoke.
+  if (target.kind === "account" && !revoked.has(target.userId)) revoked.set(target.userId, new Set());
   for (const [userId, grantIds] of revoked) {
     const personal = await personalWorkspaceOf(ctx, userId);
     if (personal === null) continue;
     const home = await accessHomeOf(ctx.db, personal._id, "person");
-    if (home !== "convex") steps.push({ scope: "person", workspaceId: personal._id, home, grantIds: [...grantIds].sort() });
+    // Only an object that decides the person's access holds their phones.
+    const phones = target.kind === "account" && userId === target.userId && home === "object" ? { phones: { all: true as const } } : {};
+    if (home !== "convex" && (grantIds.size > 0 || "phones" in phones)) steps.push({ scope: "person", workspaceId: personal._id, home, grantIds: [...grantIds].sort(), ...phones });
   }
   return steps;
 }

@@ -148,7 +148,7 @@ export async function accessDigest(table, rows) {
   const keyOf = ROW_KEYS[table];
   if (keyOf === undefined) throw new TypeError("not an access table");
   const sorted = [...rows]
-    .map(({ at, lastUsedAt, ...row }) => ({
+    .map(({ at, lastUsedAt, signIn, ...row }) => ({
       ...row,
       ...(Array.isArray(row.scopes) ? { scopes: [...row.scopes].sort() } : {}),
       ...(Array.isArray(row.groups) ? { groups: [...row.groups].sort() } : {}),
@@ -352,6 +352,7 @@ export function checkConnectionRow(row) {
   if (row.previousRefreshHash !== undefined && row.previousRefreshHash !== null && !(typeof row.previousRefreshHash === "string" && TOKEN_HASH.test(row.previousRefreshHash))) refuse("not a refresh token's sha256");
   if (row.createdAt !== undefined && row.createdAt !== null && !clock(row.createdAt)) refuse("not a time");
   if (row.machine !== undefined && row.machine !== null && typeof row.machine !== "boolean") refuse("machine is true or false");
+  if (row.signIn !== undefined && row.signIn !== null && !id(row.signIn)) refuse("not a sign-in");
   if (!clock(row.at)) refuse("a row needs its writer's clock");
   return {
     grantId: row.grantId,
@@ -367,6 +368,8 @@ export function checkConnectionRow(row) {
     previousRefreshHash: row.previousRefreshHash ?? null,
     createdAt: row.createdAt ?? null,
     machine: row.machine ?? null,
+    // The sign-in the app's own connection was made by, so a phone saved with it goes when that sign-in ends (`personPhones.js`).
+    signIn: row.signIn ?? null,
     at: row.at,
   };
 }

@@ -66,6 +66,7 @@ import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.j
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
+import { PHONES_PATH, handlePhones } from "../live/phonesRoute.js";
 import { MAIL_NOTES_PATH, askMailAhead, handleMailNotes } from "../live/mailNotesRoute.js";
 import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
 import { startLaps } from "../live/laps.js";
@@ -329,6 +330,8 @@ export async function route(request, env, ctx) {
     const seatRoute = path === SEAT_PATH;
     // An outsider's grant, judged by the granting workspace's object (`live/grantReadRoute.js`).
     const grantRoute = GRANT_PATHS.has(path);
+    // Alerts on the person's phone: turned on and off, and where a tapped one goes (`live/phonesRoute.js`).
+    const phonesRoute = path === PHONES_PATH;
     if (
       summaryRoute ||
       path === "/inbox" ||
@@ -353,6 +356,7 @@ export async function route(request, env, ctx) {
       metricsRoute ||
       seatRoute ||
       grantRoute ||
+      phonesRoute ||
       appRoute ||
       texPageRoute ||
       messagesBackupRoute ||
@@ -430,6 +434,8 @@ export async function route(request, env, ctx) {
 
       // A grant is judged by the granting workspace's object, not this session's own store, so none is opened.
       if (grantRoute) return handleGrantRoute(request, path, session, { env, controlPlane });
+      // A person's phones are in their own object: likewise.
+      if (phonesRoute) return handlePhones(request, session, { env });
 
       // A tool call that names another workspace opens it beside this one, not after (`contextOpener.js`).
       const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));

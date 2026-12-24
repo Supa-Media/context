@@ -10,6 +10,8 @@
  * decides, it is queued as deletions are (`takeAway.ts`), the object first and Convex behind it, tried again until the
  * object has it, a moment after the sign-out.
  *
+ * The person's object also stops alerts to the phone that sign-in was on (`apps/mcp/src/workspaceStore/personPhones.js`).
+ *
  * Only the ended session's grants: the same person signed in elsewhere keeps theirs, and an AI client's connection is
  * not a sign-in and is taken back on its own.
  */
@@ -61,22 +63,20 @@ async function revokeRows(ctx: MutationCtx, grants: Doc<"oauthGrants">[]): Promi
 
 /** End every token `sessionId` made. Called by whatever deletes the session, in its transaction. */
 export async function endSessionGrants(ctx: MutationCtx, userId: Id<"users">, sessionId: Id<"authSessions">): Promise<void> {
-  const grants = await liveSessionGrants(ctx, userId, sessionId);
-  if (grants.length === 0) return;
   const home = await personHome(ctx, userId);
-  if (home === null || home.access !== "object") return await revokeRows(ctx, grants);
+  // The object is told even with no token left: a phone that was idle for an hour still gets alerts until it is.
+  if (home === null || home.access !== "object") return await revokeRows(ctx, await liveSessionGrants(ctx, userId, sessionId));
   const id = await ctx.db.insert("accessTakeAways", { kind: "signout", userId, authSessionId: sessionId, at: Date.now(), attempt: 0 });
   await ctx.scheduler.runAfter(0, internal.functions.accessTakeAway.run, { id });
 }
 
-/** The person object's step: the grants still live, read again on each try. */
+/** The person object's step: the grants still live, read again on each try, and the sign-in whose phone it forgets. */
 export async function signedOutSteps(ctx: QueryCtx, job: Doc<"accessTakeAways">): Promise<TakeAwayStep[]> {
   if (job.userId === undefined || job.authSessionId === undefined) return [];
   const home = await personHome(ctx, job.userId);
   if (home === null || home.access === "convex") return [];
   const grants = await liveSessionGrants(ctx, job.userId, job.authSessionId);
-  if (grants.length === 0) return [];
-  return [{ scope: "person", workspaceId: home.personalWorkspaceId, home: home.access, grantIds: grants.map((grant) => String(grant._id)).sort(), mustHold: true }];
+  return [{ scope: "person", workspaceId: home.personalWorkspaceId, home: home.access, grantIds: grants.map((grant) => String(grant._id)).sort(), mustHold: true, phones: { signIn: String(job.authSessionId) } }];
 }
 
 /** Convex's rows, behind the object that took them. */

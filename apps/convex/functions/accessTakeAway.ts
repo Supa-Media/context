@@ -33,7 +33,7 @@ const backoffMs = (attempt: number) => Math.min(30_000 * 2 ** attempt, 6 * 60 * 
 export interface TakeAwayObject {
   members: { remove(userIds: string[], at: number): Promise<unknown>; put(rows: unknown[], extra: { workspace: { slug: string; kind: string; aliases?: string[] } }): Promise<unknown> };
   invites: { remove(ids: string[], at: number): Promise<unknown> };
-  access: { connections: { revoke(grantId: string, at: number): Promise<unknown> } };
+  access: { connections: { revoke(grantId: string, at: number): Promise<unknown> }; phones: { signedOut(which: { signIn: string } | { all: true }): Promise<unknown> } };
 }
 export type OpenObject = (workspaceId: Id<"workspaces">) => TakeAwayObject | null;
 
@@ -81,6 +81,7 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
     const answer = await object.access.connections.revoke(grantId, at);
     if (failed(answer) || (step.mustHold === true && (answer as { revoked?: unknown }).revoked !== true)) throw new Error("take-away: revoke refused");
   }
+  if (step.phones !== undefined && failed(await object.access.phones.signedOut(step.phones))) throw new Error("take-away: phones refused");
 }
 
 /** One pass over a queued deletion: `"done"`, `"gone"` (nothing queued) or `"failed"` (left queued). */

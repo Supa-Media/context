@@ -49,6 +49,9 @@ import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
 import { tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
+import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
+import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
 import { shareIndexClient } from "./workspaceStore/shareIndex.js";
 import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
@@ -241,6 +244,8 @@ export class WorkspaceStore {
       // A personal workspace's object is also its person's: reach, shares to them and their connections.
       person: personRows(sql, this.personOptions()),
       sql,
+      // Whose phone an alert address is now (`workspaceStore/phoneIndex.js`).
+      phoneIndex: phoneIndexClient(this.env),
       // The positions whose subtree keeps today's route (CONTEXT_ORG_CORE_HOLD), for position reviews (SUPA-236).
       orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
@@ -313,6 +318,8 @@ export class WorkspaceStore {
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
         // Bot logins whose connection has ended, cleared once a day (`workspaceStore/botLogins.js`).
         botlogins: { wake: () => store.botLogins?.wake() ?? null },
+        // New messages waiting to alert a person's phone (`workspaceStore/phoneAlertWatch.js`); never due while off.
+        phonealerts: { wake: () => store.phoneAlerts?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -447,6 +454,7 @@ export class WorkspaceStore {
         delegateOf: (who) => delegateOf(routines.bots, store.facts, () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null, who),
       },
       tell: (message) => void tellBot(message),
+      alert: (comment) => store.phoneAlerts?.commented(comment),
     });
     const areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     const sees = (who, path) => handleSees(store, pings, who, path);
@@ -510,6 +518,10 @@ export class WorkspaceStore {
     });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
+    // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
+    store.phoneSender = phoneSender(sql, { person: store.person, env: this.env, holder: async (address) => (await store.phoneIndex?.get(address)) ?? null });
+    store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, { store, enabled: () => phoneAlertsOn(this.env), arm: () => this.armFor("phonealerts") });
+    mailRows?.changes.listen((change) => store.phoneAlerts.mailChanged(change));
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     store.botStates = botStates(store);
@@ -664,6 +676,7 @@ export class WorkspaceStore {
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
+    await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     await runIfDue("index", "index_build_failed", () => store.indexBuild.run());
     tex.arm();

@@ -1,0 +1,152 @@
+/**
+ * An alert sent to a person's phones, from their own object (SUPA-376). A workspace's object says who a message is for
+ * and that they may open it (`phoneAlertWatch.js`); this object holds what only it knows: the person's phones, their
+ * sign-ins, whether the feature is on for them, and whether they are still in that workspace.
+ *
+ * What leaves Context is the sender's name, a fixed line, and a random id. Never a message's words, a note's path or a
+ * workspace's name.
+ *
+ * Alerts go through Expo's push service, which passes them to Apple. This is the one call the Supa framework's
+ * `sendPushNotification` makes, written here because the gateway takes no dependencies (`apps/mcp/package.json`).
+ */
+
+import { AccessRowRefused } from "./access.js";
+
+const SEND_URL = "https://exp.host/--/api/v2/push/send";
+const RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
+export const PHONE_ALERTS_FLAG = "mobile.message-alerts";
+/** Apple's answer for a phone is ready about this long after a send. */
+export const RECEIPT_AFTER_MS = 15 * 60 * 1000;
+/** Expo keeps an answer for a day. */
+const RECEIPT_KEPT_MS = 24 * 60 * 60 * 1000;
+const MAX_RECEIPTS = 100;
+const TIMEOUT_MS = 10_000;
+const MAX_NAME = 80;
+
+/** Whether alerts run at all here: `CONTEXT_PHONE_ALERTS = "on"`. Off, nothing is queued and nothing is sent. */
+export const phoneAlertsOn = (env) => String(env?.CONTEXT_PHONE_ALERTS ?? "").trim().toLowerCase() === "on";
+
+const SAYS = Object.freeze({ ask: "Needs your answer", mention: "Mentioned you in a comment", reply: "Replied to your comment" });
+
+/**
+ * The words on a locked phone, as drawn (projects/phone-alerts/drawing.md, approved 2026-12-24). `count` is how many
+ * messages the thread's one alert now speaks for. With no name to show, it says only that there is a message.
+ */
+export function wordsOf(kind, from, count = 1) {
+  const name = typeof from === "string" ? from.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, MAX_NAME) : "";
+  return name === "" ? { body: "You have a new message" } : { title: name, body: SAYS[kind] ?? (count > 1 ? `Sent you ${count} messages` : "Sent you a message") };
+}
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+/**
+ * @param {any} sql the person object's SQL
+ * @param {{person: any, env: any, holder: (address: string) => Promise<string | null>, fetch?: typeof fetch}} deps
+ *   `holder` is whose the phone is now (`phoneIndex.js`), as a personal workspace id.
+ */
+export function phoneSender(sql, { person, env, holder, fetch: send = (...args) => fetch(...args) }) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS phones_sent (ticket TEXT PRIMARY KEY, address TEXT NOT NULL, at INTEGER NOT NULL)`);
+  const { phones } = person;
+
+  const ask = async (url, body) => {
+    const response = await send(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+      redirect: "error",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.ok) return (await response.json())?.data ?? null;
+    // Busy or down is worth another try; anything else would be refused again.
+    const error = new Error("alert not taken");
+    error.again = response.status === 429 || response.status >= 500;
+    error.status = response.status;
+    throw error;
+  };
+
+  const isDead = (answer) => answer?.status === "error" && answer?.details?.error === "DeviceNotRegistered";
+
+  /** Apple's answers to earlier alerts: a phone it says is gone is dropped. Read at the next alert, so nothing wakes for it. */
+  async function readReceipts(now) {
+    sql.exec(`DELETE FROM phones_sent WHERE at < ?`, now - RECEIPT_KEPT_MS);
+    const due = all(sql.exec(`SELECT ticket, address FROM phones_sent WHERE at <= ? ORDER BY at LIMIT ?`, now - RECEIPT_AFTER_MS, MAX_RECEIPTS));
+    if (due.length === 0) return;
+    let answers;
+    try {
+      answers = await ask(RECEIPTS_URL, { ids: due.map((row) => row.ticket) });
+    } catch {
+      return;
+    }
+    for (const { ticket, address } of due) {
+      const answer = answers?.[ticket];
+      if (answer === undefined) continue;
+      if (isDead(answer)) phones.drop(address);
+      sql.exec(`DELETE FROM phones_sent WHERE ticket = ?`, ticket);
+    }
+  }
+
+  return {
+    /** `{sent, retry}`: how many phones it went to, and whether asking again could help. */
+    async alert({ workspaceId, noteId, thread, kind, from = null, count = 1, seenAt = 0, personalWorkspaceId }, now = Date.now()) {
+      const none = { sent: 0, retry: false };
+      const wanted = () => phoneAlertsOn(env) && person.flags.ids().includes(PHONE_ALERTS_FLAG) && person.live("reach").some((row) => row.workspaceId === workspaceId && !row.pinned);
+      const about = { workspaceId, noteId, thread, kind, seenAt };
+      phones.alertFor(about, now);
+      if (!wanted() || phones.addresses(now).length === 0) return none;
+      await readReceipts(now);
+      for (const address of phones.addresses(now)) {
+        let whose;
+        try {
+          whose = await holder(address);
+        } catch {
+          return { sent: 0, retry: true };
+        }
+        if (whose !== personalWorkspaceId) phones.drop(address);
+      }
+      // Read again with nothing awaited before the send: a sign-out or the switch may have landed meanwhile.
+      const to = wanted() ? phones.addresses(now) : [];
+      if (to.length === 0) return none;
+      const { id, quiet, unopened } = phones.alertFor(about, now);
+      const total = unopened + (Number.isSafeInteger(count) && count > 0 ? count : 1);
+      const words = wordsOf(kind, from, total);
+      const messages = to.map((address) => ({ to: address, ...words, data: { alert: id }, collapseId: id, priority: "high", ttl: 24 * 60 * 60, ...(quiet ? {} : { sound: "default" }) }));
+      let tickets;
+      try {
+        phones.keepAlert(id, about, now);
+        tickets = await ask(SEND_URL, messages);
+      } catch (error) {
+        console.log(JSON.stringify({ event: "phone_alert_failed", status: Number.isInteger(error?.status) ? error.status : 0 }));
+        return { sent: 0, retry: error?.again !== false };
+      }
+      let sent = 0;
+      to.forEach((address, index) => {
+        const ticket = Array.isArray(tickets) ? tickets[index] : null;
+        if (isDead(ticket)) phones.drop(address);
+        if (ticket?.status !== "ok") return;
+        if (sent === 0) phones.alerted(id, total, now);
+        sent += 1;
+        if (typeof ticket.id === "string" && ticket.id.length <= 128) sql.exec(`INSERT INTO phones_sent (ticket, address, at) VALUES (?, ?, ?) ON CONFLICT(ticket) DO NOTHING`, ticket.id, address, now);
+      });
+      return { sent, retry: false };
+    },
+  };
+}
+
+/** A person's own calls about their phones and an alert's, as `personServe.js` hands them over. */
+export async function servePhones(store, op, fields, now, ops) {
+  const { phones } = store.person;
+  if (op === ops.SAVE) {
+    if (!phones.signedIn(fields.tokenHash, now)) return { saved: false };
+    // Checked as an address before it names an object.
+    phones.state(fields, now);
+    if (typeof store.phoneIndex?.set !== "function") throw new AccessRowRefused("alerts are not set up here");
+    await store.phoneIndex.set(fields.address, fields.personalWorkspaceId);
+    return phones.save(fields, now);
+  }
+  if (op === ops.REMOVE) return phones.remove(fields, now);
+  if (op === ops.STATE) return phones.state(fields, now);
+  if (op === ops.OPEN) return phones.open(fields, now);
+  if (op === ops.SIGNED_OUT) return phones.signedOut(fields, now);
+  if (op === ops.ALERT) return store.phoneSender ? await store.phoneSender.alert(fields, now) : { sent: 0, retry: false };
+  return null;
+}

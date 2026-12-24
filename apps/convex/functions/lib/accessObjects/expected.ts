@@ -324,6 +324,7 @@ export function connectionRow(grant: Doc<"oauthGrants">, client: { name: string 
     lastUsedAt: grant.lastUsedAt ?? null,
     createdAt: grant.createdAt,
     machine: client.machine,
+    signIn: grant.authSessionId === undefined ? null : String(grant.authSessionId),
     at: now,
   };
 }
