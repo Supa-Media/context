@@ -83,9 +83,8 @@ function opOf(request) {
 }
 
 /**
- * Notes by id, with the permission check in the same place as the text. A
- * refused note and a missing one answer alike, after the same storage read.
- * No rules held means nothing is shown: the object fails closed.
+ * Notes by id, with the permission check in the same place as the text. A refused note and a missing one answer alike,
+ * after the same storage read. No rules held means nothing is shown: the object fails closed.
  */
 export async function readNotes({ rows, objects, members = null }, { ids, scope, groups, audience = "member", userId = null, chatNames = null }) {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_READ_IDS) throw new WorkspaceRowRefused(`a read names 1 to ${MAX_READ_IDS} notes`);
@@ -119,9 +118,8 @@ export async function readNotes({ rows, objects, members = null }, { ids, scope,
 const READERS = new Set([...AUDIENCES, "chat"]);
 
 /**
- * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and
- * `canSee` over the row's path, with the grant's scope and row tokens. A chat reads by the guest rules as its own
- * names render them (`chatRules.js`); a chat with no names given sees nothing.
+ * The check every answer about a note goes through: the audience's rules (fail closed when none are held) and `canSee` over the row's path, with
+ * the grant's scope and row tokens. A chat reads by the guest rules as its own names render them (`chatRules.js`); a chat with no names given sees nothing.
  */
 export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false }, members = null, access = null) {
   if (!SCOPES.has(scope)) throw new WorkspaceRowRefused("a read needs its scope");
