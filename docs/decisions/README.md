@@ -83,6 +83,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A live connection recovers on its own, and only the control plane says no
 - A shared note takes typing before its document arrives
 - A note that turns shared under the person typing keeps taking typing
+- A new note joins live sync at its first save (2026-12-24)
 - A closed shared note's unsent typing is sent without opening it
 - A save keeps one current copy of its history, and a version when the person goes idle
 - The app opens a note through the gateway, read by the object's one engine

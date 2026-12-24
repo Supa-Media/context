@@ -336,6 +336,29 @@ of the rename, or if words typed during it are lost;
 `durableOfflineDraft.test.ts` fails if a kept record is written over before it
 is read.
 
+## A new note joins live sync at its first save (2026-12-24)
+
+A create answers with the bucket's own version, and a window joins live sync
+only on a `c2.` one, which a read answers. A rename that landed read the note
+again; a refused rename, or a note with no title, did not. That window stayed
+on the old way of saving while the next person to open the note was on live
+sync. The room relays nothing typed the old way to a live-sync window, yet
+offered that window as the one member who saves, and lowest id wins. So half
+the time the first person's words stayed on their screen, marked saved, and
+were stored nowhere (SUPA-383).
+
+Two rules, each enough to keep the words alone. The room never offers a
+live-sync window to an old-way one as the writer (`electable` in
+`presenceRoom/wire.js`); two old-way windows still choose exactly one. And a
+first save is followed by a read (`useSharedVersion.ts`, which a queued create
+already used). That read moves the editor only while nothing is unsaved, being
+saved or being renamed: the next save answers with a `c2.` version itself, and
+moving under it would put the editor back on a version it had left.
+
+`apps/mobile/__tests__/presence/mixedRoom.test.ts` and
+`apps/mcp/test/presence/mixedElection.test.mjs` fail without the first rule,
+`apps/mobile/__tests__/newNoteJoinsLiveSync.test.ts` without the second.
+
 ## A closed shared note's unsent typing is sent without opening it
 
 A shared note's unsent typing (Yjs updates the bucket has not confirmed, or an
