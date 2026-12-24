@@ -16,6 +16,7 @@ import { editorReducer, emptyEditor } from "../editor";
 import { type AutosaveController, createAutosaveController } from "../autosave";
 import type { NoteRename } from "../browser/supportingTypes";
 import { applyRemove } from "../optimistic";
+import { withoutRemoved } from "../paths";
 import { useOnlineMoves } from "./useOnlineMoves";
 import { createSaveLedger, type SaveLedger } from "./saveLedger";
 import type { UnsentCreates } from "./unsentNotes";
@@ -66,7 +67,10 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   const drawRemoval = useCallback((path: string): { landed: () => void; refused: () => void } => {
     const removal = onlineMoves.beginOnlineRemoval(path);
     return {
-      landed: () => { if (removal.commit()) drawLocally((current) => applyRemove(current, path)); },
+      landed: () => {
+        if (removal.commit()) drawLocally((current) => applyRemove(current, path));
+        setIndexedPaths((current) => withoutRemoved(current, path));
+      },
       refused: () => { removal.reject(); },
     };
   }, [drawLocally, onlineMoves.beginOnlineRemoval]);
