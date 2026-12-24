@@ -164,3 +164,24 @@ test('a note its helper edited by hand still ends, and only its status line chan
   assert.match(content, /^status: done\nended: 2026-12-23T10:00:00\.000Z\noutcome: "Finished"$/m);
   assert.match(content, /I set status: Done myself\./);
 });
+
+test('an end a busy workspace refuses is tried again, and gives up after the last wait', async () => {
+  for (const [refusals, ends] of [[2, true], [Infinity, false]]) {
+    let content = '', refused = 0;
+    const waits = [];
+    const request = async (_url, init) => {
+      const { name, arguments: args } = JSON.parse(init.body).params;
+      const answer = (result) => ({ ok: true, text: async () => JSON.stringify({ result }) });
+      if (args.content) { content = args.content; return answer({}); }
+      if (refused < refusals) { refused++; return answer({ isError: true, content: [{ type: 'text', text: 'this workspace is busy right now' }] }); }
+      if (name === 'fetch') return answer({ content: [{ type: 'text', text: content }] });
+      for (const edit of args.args.edits) content = content.replace(edit.old, () => edit.new);
+      return answer({});
+    };
+    const later = (run, ms) => { waits.push(ms); queueMicrotask(run); };
+    const note = await helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request, later }).start({ group: 1, tasks: [] });
+    await note.finish({ status: 'done' });
+    assert.equal(/^status: done\nended: /m.test(content), ends);
+    assert.deepEqual(waits, ends ? [5_000] : [5_000, 20_000]);
+  }
+});
