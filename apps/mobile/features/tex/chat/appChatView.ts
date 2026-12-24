@@ -1,5 +1,6 @@
 import type { ChatLine } from "./appChatGateway";
-import { isPending, type AnswerChoice, type AskChoice, type LiveRun, type ReactionEmoji } from "./appChatGateway";
+import { isPending, type AnswerChoice, type AskChoice, type LiveRun, type ReactionEmoji, type RowState } from "./appChatGateway";
+import { serverRowOf } from "./appChatLines";
 import type { PickedFile } from "./appChatFiles";
 import type { SeenBody } from "./appChatSeen";
 
@@ -60,6 +61,13 @@ export interface AppChatView {
   toast: string | null;
 }
 
+/** A turn the person opened: Tex's texts before it, when, and the text of theirs it is for (null for a card tap or an edit). */
+export interface Waiting {
+  texCount: number;
+  at: number;
+  rowId: string | null;
+}
+
 export interface State {
   phase: AppChatView["phase"];
   lines: ChatLine[];
@@ -71,7 +79,7 @@ export interface State {
   sendsInFlight: number;
   answers: Record<string, AskChoice>;
   /** A turn the person opened (a text or an answer), until Tex's next text or the give-up. */
-  waiting: { texCount: number; at: number } | null;
+  waiting: Waiting | null;
   /** The turn running now. */
   run: LiveRun | null;
   /** One short line shown above the composer for a moment (the stop's). */
@@ -101,6 +109,26 @@ export const EMPTY: State = {
 /** Tex's own texts on the page. A turn is over when this grows. */
 export function texCountOf(lines: readonly ChatLine[]): number {
   return lines.filter((line) => !isPending(line) && line.who === "tex").length;
+}
+
+/** What a read says about a text of the person's once Tex is done with it, answered or not. */
+const DONE: readonly RowState[] = ["answered", "read", "failed", "stopped"];
+
+/**
+ * The turn still being waited for after a read, or null once it is over: Tex sent a text, or the text it is for is
+ * done (failed, stopped, read, or answered with only a tapback) and nothing runs. Without the second a failed turn went
+ * on saying "Tex is working on it" under "Tex didn't answer this" for two minutes. A read that began before the turn
+ * (`readFrom`) can still say how the text ended last time, before Try again, so only a new text counts there.
+ */
+export function waitingAfter(
+  waiting: Waiting | null,
+  lines: readonly ChatLine[],
+  read: { typing: boolean; run: LiveRun | null; readFrom: number },
+): Waiting | null {
+  if (waiting === null || texCountOf(lines) > waiting.texCount) return null;
+  if (waiting.rowId === null || read.typing || read.run !== null || read.readFrom < waiting.at) return waiting;
+  const state = serverRowOf(lines, waiting.rowId)?.state;
+  return state !== undefined && DONE.includes(state) ? null : waiting;
 }
 
 /**
