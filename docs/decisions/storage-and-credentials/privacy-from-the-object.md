@@ -92,6 +92,13 @@ open, and one added there is missing.
    keeps each writer through its own writes (a grant kept as it was keeps its writer; one added or given another role
    names the actor, as `setAccess` does) and never sends a writer on to the mirror or the share list. Tests:
    `apps/convex/__tests__/accessSetGranters.test.ts`, `apps/mcp/test/accessWrite.test.mjs`.
+   *Landed (2026-12-24, second PR):* the object's grant view (`ws.grants.view`, `workspaceStore/grantView.js`) takes
+   the caller's blocked accounts and leaves out a row's view and edit names when every grant naming the caller on it
+   was written by one of them (a grant with no writer is kept), as `blockedGrantNames` does. The control plane's
+   reader answer (`/gateway/grant-reader`) names who the caller blocked, so a reader with blocks is judged by the
+   object instead of sent back to Convex; a held set without `granters` is not served to such a reader, and the
+   gateway asks Convex as before. Still behind `shares.granted-in-objects`. Tests:
+   `apps/mcp/test/grantView.test.mjs`, `apps/mcp/test/grantReadRoute.test.mjs`, `apps/convex/__tests__/grantReader.test.ts`.
 4. **The rules do not change.** Guests never see `team`; a listed row opens only through its token; an edit grant
    adds the edit name; the reviewer account reaches nothing; a member never takes this path. Same engine, different
    source.
