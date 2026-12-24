@@ -39,7 +39,7 @@ jest.mock("../features/console/files/fileBrowser/retryRead", () => {
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
-const { DidntOpenNote, didntOpenOnScreen } =
+const { DidntOpenNote, didntOpenOnScreen, shortName } =
   require("../features/console/panes/browsePane/DidntOpenNote") as typeof import("../features/console/panes/browsePane/DidntOpenNote");
 
 const NOTE = "projects/harbor-refit.md";
@@ -136,6 +136,16 @@ describe("the page", () => {
     expect(page.textContent).toContain("Your note is safe. It took too long to load.");
     act(() => byId("note-didnt-open-retry")!.click());
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  test("a long name is cut, so the title still says it didn't open", () => {
+    const long = shortName(`projects/${"2026_Q4_board_budget_final_version_reviewed_again"}.md`);
+    expect(long).toBe("2026_Q4_board_budget_final_version_revi…");
+    expect(shortName(NOTE)).toBe("harbor-refit");
+    // A name that needs isolating is isolated once, and closed.
+    const turned = shortName(`projects/\u202e${"abc".repeat(20)}.md`);
+    expect(turned.match(/[\u2066-\u2068]/g) ?? []).toHaveLength((turned.match(/\u2069/g) ?? []).length);
+    expect(Array.from(turned.replace(/[\u2066-\u2069]/g, "")).length).toBeLessThanOrEqual(41);
   });
 
   test("while it is asked again there is only the loading mark", () => {

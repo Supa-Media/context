@@ -1,3 +1,4 @@
+import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../design/components/EmptyState";
 import { Loading } from "../../../design/components/Loading";
@@ -5,6 +6,17 @@ import type { FileBrowser } from "../../files/browser";
 import { baseName, displayName } from "../../files/paths";
 
 export const DIDNT_OPEN_DETAIL = "Your note is safe. It took too long to load.";
+
+/** The longest name the title carries whole: with "didn't open" after it, two lines on a phone. */
+const NAME_LIMIT = 40;
+
+/** The note's name, cut with an ellipsis when it is long, so the title always gets to what happened. */
+export function shortName(path: string): string {
+  const name = displayName(baseName(path));
+  // The isolates come off before the cut, which could leave one open, and go back on after it.
+  const letters = Array.from(name.replace(/[\u2068\u2069]/g, ""));
+  return letters.length <= NAME_LIMIT ? name : isolateForDisplay(`${letters.slice(0, NAME_LIMIT - 1).join("").trimEnd()}…`);
+}
 
 /** The note this page is drawn for, or null: the selected one, when no try at it was answered and nothing is in the editor. */
 export function didntOpenOnScreen(files: Pick<FileBrowser, "didntOpen" | "selectedPath" | "editor">): string | null {
@@ -27,7 +39,7 @@ export function DidntOpenNote({ path, trying, onRetry }: { path: string; trying:
       ) : (
         <EmptyState
           icon="file"
-          headline={`${displayName(baseName(path))} didn’t open`}
+          headline={`${shortName(path)} didn’t open`}
           detail={DIDNT_OPEN_DETAIL}
           action={{ label: "Try again", onPress: onRetry, testID: "note-didnt-open-retry" }}
         />
@@ -36,4 +48,4 @@ export function DidntOpenNote({ path, trying, onRetry }: { path: string; trying:
   );
 }
 
-const styles = StyleSheet.create({ middle: { flex: 1, justifyContent: "center" } });
+const styles = StyleSheet.create({ middle: { flexGrow: 1, justifyContent: "center" } });
