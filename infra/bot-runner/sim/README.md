@@ -12,6 +12,7 @@ pnpm sim --scenario after-main    one known failure
 pnpm sim --against ../main        the same days on another checkout too ("was" is that one)
 pnpm sim --var HUMAN_REPLY_SLOT=0 one of the runner Worker's settings changed
 pnpm sim --card coordinator=on    one line changed on every bot's card
+pnpm sim --orchestrator <file>    an orchestrator that runs outside the box, beside the box coordinator
 ```
 
 `--against` takes a checkout with its own `pnpm install`. `--days`, `--hours`, `--calm` (no trouble) and `--json` also
@@ -57,6 +58,32 @@ Compare two scores from the same command. The number alone depends on how much t
   real one (`threadKeeper.js`, `threadRecords.mjs`); the conversation in it is one line the script wrote.
 - **Not covered yet:** Codex and Antigravity runs, a warm box's real snapshot, setup scripts, and what a real model
   would decide.
+
+## An orchestrator outside the box
+
+`--orchestrator <file>` runs every bot on a system of its own instead of the runner: a Durable Object that holds the
+bot's work list and Workflows that follow its helpers (SUPA-367). The days, the trouble, the mail and the score are the
+same. It is always scored beside the box coordinator, from this checkout or the one `--against` names:
+
+```
+pnpm sim --orchestrator infra/bot-runner/sim/exampleOrchestrator.mjs
+pnpm sim --orchestrator ../elsewhere/orchestrator.mjs --against ../main
+```
+
+The file can live in any repository, and Node must be able to load it as it is, so bundle TypeScript first. What it
+exports and what it is given is at the top of `orchestrated.mjs`; `exampleOrchestrator.mjs` is a small complete one that
+no bot runs on. One module plays every bot and every day, so it must keep nothing outside its object's storage.
+
+**The verdict** (`verdict.mjs`) is the report's first lines. An orchestrator is "NOT good enough" when its runner score is
+below the box coordinator's, when it starts more helpers past a daily limit, or when its code throws. It also names every
+part and known failure that is lower, even when the whole is not. The command still exits 0: a person reads the verdict.
+
+- **Real:** the gateway's checks, notices, mail and work list, and the orchestrator's own code.
+- **Played:** the main chat's model and each helper (the same scripts the runner's bots follow), the node runner on the
+  box (`nodes.mjs`) and Cloudflare Workflows (`workflows.mjs`, from its documentation as read on Dec 24, 2026: finished
+  steps are kept over a restart, a step is tried 6 times, early events wait, ids are used once).
+- **Not covered:** a helper on a person's own computer (refused with `no_computer`), pausing, restarting or rolling back
+  a Workflow, and pull request signals to the main chat.
 
 ## Projects and pull requests, with the policies (`sim:org`)
 
