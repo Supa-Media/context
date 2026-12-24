@@ -333,7 +333,8 @@ const makeStyles = (colors: Colors) =>
     who: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     name: { color: colors.text },
     // PressRow draws the focus ring; the browser's own outline would be a second frame, as in `Button`.
-    use: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x2, minHeight: layout.minTouchTarget, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
+    // That ring stands 3 outside the row: the space above and at the sides keeps it off the words and the box.
+    use: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x2, minHeight: layout.minTouchTarget, marginTop: space.x1, marginLeft: -space.x1, paddingHorizontal: space.x1, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
     useWord: { color: colors.text },
     arrow: { ...ARROW, borderColor: colors.controlLine },
     arrowOff: { ...ARROW, borderColor: colors.controlLine, borderStyle: "dashed" },
