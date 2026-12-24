@@ -18,6 +18,8 @@ struct Held {
     callback: Option<Url>,
     zoom_level: f64,
     loaded: bool,
+    /// The blank page a launch from this disk starts on is up, or about to be.
+    blank: bool,
 }
 
 pub struct Page {
@@ -40,9 +42,18 @@ impl Page {
             || origin::may_navigate(target, &self.live, held.callback.as_ref())
     }
 
+    /// The window is about to be built on a blank page. Allowed until the first real one.
+    pub fn starts_blank(&self) {
+        self.held.lock().unwrap().blank = true;
+    }
+
     /// A page committed. `false` when the window may not show it.
     pub fn commit(&self, url: &Url) -> bool {
         let mut held = self.held.lock().unwrap();
+        if std::mem::take(&mut held.blank) && url.as_str() == "about:blank" {
+            held.blank = true;
+            return true;
+        }
         held.committed = Some(url.clone());
         held.loaded = false;
         held.authorize.as_ref() == Some(url)
@@ -95,6 +106,20 @@ impl Page {
         held.authorize.take().is_some()
     }
 
+    pub fn approval_is_open(&self) -> bool {
+        self.held.lock().unwrap().authorize.is_some()
+    }
+
+    /// The window's page was let go. The next one starts from nothing, at the
+    /// same zoom.
+    pub fn gone(&self) {
+        let mut held = self.held.lock().unwrap();
+        *held = Held {
+            zoom_level: held.zoom_level,
+            ..Held::default()
+        };
+    }
+
     /// `None` is Actual Size. Answers the new zoom factor.
     pub fn zoom(&self, step: Option<f64>) -> f64 {
         let mut held = self.held.lock().unwrap();
@@ -132,6 +157,21 @@ mod tests {
         assert!(page.listener().is_none());
         assert!(!page.commit(&url("https://context.lc.evil.example/console")));
         assert!(page.listener().is_none());
+    }
+
+    #[test]
+    fn a_blank_page_is_allowed_only_before_the_first_real_one() {
+        let page = Page::new(url("https://context.lc/console"));
+        page.listen(heard().0);
+        assert!(!page.commit(&url("about:blank")), "nobody asked for one");
+        page.starts_blank();
+        assert!(page.commit(&url("about:blank")));
+        assert!(page.listener().is_none());
+        assert!(page.commit(&url("https://context.lc/console")));
+        assert!(page.listener().is_some());
+        assert!(!page.commit(&url("about:blank")));
+        page.starts_blank();
+        assert!(!page.commit(&url("https://evil.example/")));
     }
 
     #[test]

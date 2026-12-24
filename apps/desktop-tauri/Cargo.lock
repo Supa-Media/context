@@ -627,6 +627,7 @@ dependencies = [
  "context-connection",
  "context-desktop-bridge",
  "context-machine-host",
+ "context-mirror",
  "context-offline-store",
  "context-settings",
  "dirs 6.0.0",
@@ -636,6 +637,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-user-notifications",
+ "objc2-web-kit",
  "open",
  "reqwest",
  "rfd",
@@ -645,6 +647,7 @@ dependencies = [
  "tauri-build",
  "tokio",
  "url",
+ "webkit2gtk",
 ]
 
 [[package]]

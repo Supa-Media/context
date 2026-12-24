@@ -148,6 +148,7 @@ jest.mock("convex/react", () => {
 
 jest.mock("@convex-dev/auth/react", () => ({
   useAuthActions: () => ({ signIn: async () => {}, signOut: async () => {} }),
+  useAuthToken: () => null,
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */

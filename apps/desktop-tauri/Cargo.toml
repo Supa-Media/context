@@ -28,9 +28,9 @@ url = "2"
 
 context-desktop-bridge = { path = "crates/bridge" }
 context-connection = { path = "crates/connection" }
+context-mirror = { path = "crates/mirror" }
 context-settings = { path = "crates/settings" }
 context-machine-host = { path = "crates/machine-host" }
-context-mirror = { path = "crates/mirror" }
 context-offline-store = { path = "crates/offline-store" }
 context-outbox = { path = "crates/outbox" }
 

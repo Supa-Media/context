@@ -6,7 +6,7 @@
 
 use crate::{NotesStore, QueueStore, Result, Scope, Slot};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, value::to_raw_value, Value};
 use std::path::Path;
 
 pub struct Stores {
@@ -38,6 +38,13 @@ enum Call {
         scope: Scope,
         workspace_id: String,
         json: String,
+    },
+    ApplyIndex {
+        scope: Scope,
+        workspace_id: String,
+        put: Vec<Value>,
+        remove: Vec<String>,
+        meta: Option<String>,
     },
     ReadBody {
         scope: Scope,
@@ -100,6 +107,19 @@ impl Stores {
                 workspace_id,
                 json,
             } => json!(notes.write_index(scope, &workspace_id, &json)?),
+            Call::ApplyIndex {
+                scope,
+                workspace_id,
+                put,
+                remove,
+                meta,
+            } => {
+                let put = put
+                    .iter()
+                    .map(to_raw_value)
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                json!(notes.apply(scope, &workspace_id, &put, &remove, meta.as_deref())?)
+            }
             Call::ReadBody {
                 scope,
                 workspace_id,

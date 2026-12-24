@@ -84,12 +84,99 @@ pub fn self_contained(pages: &Pages, index: &str, live_url: &str) -> Option<Stri
             );
         }
     }
-    let shim = format!(
-        r#"<script>(function(){{var kept={{{later}}};var own=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,"src");Object.defineProperty(HTMLScriptElement.prototype,"src",{{configurable:true,enumerable:true,get:own.get,set:function(value){{var at=null;try{{var url=new URL(value,location.href);if(url.origin===location.origin)at=url.pathname+url.search;}}catch(e){{}}own.set.call(this,at!==null&&Object.prototype.hasOwnProperty.call(kept,at)?kept[at]:value);}}}});}})();</script>"#
-    );
+    let shim = format!("<script>{}</script>", later_scripts(&later));
     let at = html.find("<head>")? + "<head>".len();
     html.insert_str(at, &shim);
     Some(with_notice(&html, live_url))
+}
+
+/// Answers a script element made later from `table` (`"path":"address",…`), by watching what its `src` is set to.
+fn later_scripts(table: &str) -> String {
+    format!(
+        r#"(function(){{var kept={{{table}}};var own=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,"src");Object.defineProperty(HTMLScriptElement.prototype,"src",{{configurable:true,enumerable:true,get:own.get,set:function(value){{var at=null;try{{var url=new URL(value,location.href);if(url.origin===location.origin)at=url.pathname+url.search;}}catch(e){{}}own.set.call(this,at!==null&&Object.prototype.hasOwnProperty.call(kept,at)?kept[at]:value);}}}});}})();"#
+    )
+}
+
+fn preload(path: &str) -> String {
+    format!("<link rel=\"preload\" href=\"{path}\"")
+}
+
+/// Whether the document asks for `path` before anything needs it.
+pub fn preloads(html: &str, path: &str) -> bool {
+    html.contains(&preload(path))
+}
+
+fn remove_tag(html: &mut String, opening: &str) {
+    if let Some(at) = html.find(opening) {
+        if let Some(length) = html[at..].find('>') {
+            html.replace_range(at..=at + length, "");
+        }
+    }
+}
+
+/// Loads the hosted page instead, once, if a kept script will not load or nothing is drawn in ten seconds.
+///
+/// A copy that does not start must not be what every launch opens. Reloading
+/// asks the network, because the live address is where this document is shown. With no network it stays: the hosted
+/// page is not there either.
+const GIVE_UP: &str = r#"(function(){var key="context.kept-copy-failed";var done=false;function hosted(){if(done||navigator.onLine===false)return;done=true;try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch(e){return;}location.reload();}addEventListener("error",function(event){var from=event.target;if(from&&from.tagName==="SCRIPT"&&String(from.src).indexOf("app://")===0)hosted();},true);setTimeout(function(){var root=document.getElementById("root");if(!root||!root.firstElementChild)hosted();},10000);})();"#;
+
+/// The part of the live document's policy that a tag can carry. The document shown from here has no headers of its own.
+const POLICY: &str = r#"<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">"#;
+
+/// The document at `index`, for the live address, with its scripts read from `disk` and its styles written into it.
+///
+/// So are the fonts the document asks for early. WebKit will not draw until it
+/// has them, and at the live address they wait for the console's service worker
+/// to start. The rest stay there: a font from another origin needs that origin's
+/// permission, and the web view already caches these. What only a browser wants,
+/// the manifest and the tab's icon, is left out.
+pub fn from_this_disk(pages: &Pages, index: &str, live: &str, disk: &str) -> Option<String> {
+    let (content_type, document) = pages.get(index)?;
+    if !is_html(content_type) {
+        return None;
+    }
+    let mut html = String::from_utf8_lossy(document).into_owned();
+    let early: Pages = pages
+        .iter()
+        .filter(|(path, (kind, _))| kind.contains("font") && preloads(&html, path))
+        .map(|(path, font)| (path.clone(), font.clone()))
+        .collect();
+    for path in early.keys() {
+        remove_tag(&mut html, &preload(path));
+    }
+    for tag in ["<link rel=\"manifest\"", "<link rel=\"icon\""] {
+        remove_tag(&mut html, tag);
+    }
+    let mut later = String::new();
+    for (path, (kind, body)) in pages {
+        if kind.contains("javascript") {
+            let named = format!("src=\"{path}\"");
+            if html.contains(&named) {
+                html = html.replace(&named, &format!("src=\"{disk}{}\"", escape(path)));
+            } else {
+                let name = serde_json::to_string(path).ok()?.replace('<', "\\u003c");
+                let address = serde_json::to_string(&format!("{disk}{path}")).ok()?;
+                write!(later, "{name}:{},", address.replace('<', "\\u003c")).ok()?;
+            }
+        } else if kind.starts_with("text/css") {
+            let mut style = with_fonts(&String::from_utf8_lossy(body), &early);
+            for open in ["url(\"", "url('", "url("] {
+                style = style.replace(&format!("{open}/"), &format!("{open}{live}/"));
+            }
+            html = html.replace(
+                &format!("href=\"{path}\""),
+                &format!("href=\"{}\"", data_url(kind, style.as_bytes())),
+            );
+        }
+    }
+    let at = html.find("<head>")? + "<head>".len();
+    let first = format!(
+        "{POLICY}<script>{GIVE_UP}{}</script>",
+        later_scripts(&later)
+    );
+    html.insert_str(at, &first);
+    Some(html)
 }
 
 /// A style in a `data:` address has no folder to be relative to, so what it names goes inside it.
