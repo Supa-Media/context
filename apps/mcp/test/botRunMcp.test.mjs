@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { callTool } from "../src/tools/dispatch.js";
+import { areaToolDefinitions } from "../src/tools/schemas/areas.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
@@ -758,4 +759,15 @@ test("stop: another person's bot is refused, and so is a read-only connection, b
   assert.equal(result.isError, true);
   assert.equal(calls.length, 0);
   assert.equal(roCalls.length, 0);
+});
+
+// Dec 23, 2026: stop was live in the runner and in the handler, but the schema's own list left it out, so every real
+// call was refused before the handler ran. The tests above call the handler past that check.
+test("every op the handler's own words name is allowed by the advertised schema, stop included", async () => {
+  const { call } = await world();
+  const shape = said(await call({ op: "no-such-op", bot: "ledger" }));
+  const named = [...shape.slice(0, shape.indexOf(", bot:")).matchAll(/"([a-z-]+)"/g)].map((match) => match[1]);
+  const { op } = areaToolDefinitions()[0].inputSchema.properties.bot_run.properties;
+  assert.ok(named.includes("stop"));
+  assert.deepEqual(named.filter((name) => !op.enum.includes(name)), []);
 });
