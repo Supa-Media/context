@@ -2,6 +2,7 @@
   "name": "context",
   "private": true,
   "scripts": {
+    "sim": "node --no-warnings infra/bot-runner/sim/run.mjs",
     "dev": "node scripts/dev.js",
     "dev:mobile": "node scripts/dev.js --mobile",
     "dev:convex": "node scripts/dev.js --convex",

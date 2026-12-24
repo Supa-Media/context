@@ -80,6 +80,7 @@ test/remember.test.mjs
 test/setArea.test.mjs
 test/setAreaCharacter.test.mjs
 test/botHookUpload.test.mjs
+test/botRunnerCards.test.mjs
 test/reportProblem.test.mjs
 test/routineSignal.test.mjs
 test/routines.test.mjs
@@ -618,6 +619,7 @@ test/mailRedeliver.test.mjs
 test/mailArrived.test.mjs
 test/botRunnerGate.test.mjs
 test/botRunnerAlert.test.mjs
+test/botRunnerNotices.test.mjs
 test/botGithub.test.mjs
 test/botRunMcp.test.mjs
 test/mailOwnerWake.test.mjs

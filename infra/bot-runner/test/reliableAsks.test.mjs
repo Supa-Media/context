@@ -336,6 +336,34 @@ test("a person's waking line starts a fast run; the sweep and bot mail run right
   assert.equal(bot.launched().ITEMS.split("\n").length, 3);
 });
 
+// Dec 23, 2026, 8:49 PM ET: a person's line with no wake of its own reached a run 4 seconds before it ended, and the
+// next run started 5 minutes later, at the end of the batch window.
+for (const [where, env, now] of [["", {}, true], [" with RELIABLE_ASKS off: it waits for the batch, as before", { RELIABLE_ASKS: "off" }, false]]) {
+  test("a person's line that joined a run as it closed starts the next run now, as a fast run" + where, async () => {
+    const bot = fake(env);
+    const { urgency: _u, human: _h, ...line } = LINES[0];
+    bot.data.set("who", WHO);
+    bot.data.set("state", "running");
+    bot.data.set("batchMs", 5 * 60_000);
+    // One line was handed to the box and left unread there; another came while the run was already finishing.
+    const late = { ...line, thread: "t_late" };
+    bot.data.set("run", { unified: true, harness: "claude-code", model: "fixture-model", startedAt: Date.now() - 12 * 60_000, asks: [SWEEP, line] });
+    bot.data.set("queue", [BOT_MAIL, late]);
+    bot.data.set("queuedAt", Date.now());
+    bot.leave([line]);
+    await quietly(() => bot.runner.poll());
+    const wait = bot.alarm() - Date.now();
+    if (!now) return assert.ok(wait > 4 * 60_000, "the batch window");
+    assert.ok(wait <= 0, "now, not after the batch window");
+    const queue = bot.data.get("queue");
+    assert.deepEqual(queue.map((each) => [each.thread, each.urgency, each.human]), [[line.thread, "urgent", undefined], [BOT_MAIL.thread, undefined, undefined], ["t_late", "urgent", undefined]]);
+    bot.container.running = false;
+    await quietly(() => bot.runner.alarm());
+    assert.deepEqual(JSON.parse(bot.launched().RUN_SCOPE).threads.map(([, thread]) => thread), [line.thread, "t_late"]);
+    assert.equal(bot.calls.find((call) => call.path === "/runner/start").body.urgentHuman, undefined, "nothing past the daily limit");
+  });
+}
+
 test("fast-run triggering thread remains scoped and owed for a human proxy", async (t) => {
   const note = "bots/nora/steve-jobs/mail/noras-driver.md";
   const item = { type: "mail", note, thread: "t_fnmz", from: "noras-driver", human: "1", urgency: "urgent", unified: "1" };

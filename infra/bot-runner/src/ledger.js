@@ -97,7 +97,8 @@ export function raise(ledger, usd) {
   return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false };
 }
 
-const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? ""]);
+// A runner's signal (`signals.js`) is one event: another of its kind for the same thread, at another time, is not a repeat.
+const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? "", item.signal ?? "", item.type === "signal" ? item.at ?? "" : ""]);
 
 /** A duplicate may still promote a waiting task to urgent. Unversioned changes in a live run must always signal. */
 export function coversSignal(queue, item) {
@@ -109,8 +110,11 @@ export function coversSignal(queue, item) {
 // Leave headroom under both the Durable Object value limit and the Linux per-variable limit for ITEMS.
 // Context retains the actual assignments. These are bounded signals to re-read them.
 function boundSignals(signals) {
-  const list = signals.slice(-MAX_QUEUE);
-  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) list.shift();
+  const list = [...signals];
+  // A runner's own signal goes before any mail does: a burst of them never pushes a person's line out.
+  const drop = () => list.splice(Math.max(0, list.findIndex((item) => item.type === "signal")), 1);
+  while (list.length > MAX_QUEUE) drop();
+  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) drop();
   return list;
 }
 
