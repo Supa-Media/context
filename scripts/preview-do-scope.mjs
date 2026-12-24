@@ -21,6 +21,33 @@ const globalInput = (path) =>
 
 const loadTrustedModule = createRequire(import.meta.url);
 
+/**
+ * Whether this `require` is only a name: a property (`{ require: [...] }`, `args.require`), or a value a parameter
+ * or a destructuring declares (`const { require } = args`). Neither is Node's loader. A plain
+ * `const require = createRequire(...)` is a loader, so it is not covered here and stays unproven.
+ */
+function onlyAName(ts, node) {
+  const { parent } = node;
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return true;
+  if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent)) && parent.name === node) return true;
+  if (ts.isBindingElement(parent) && (parent.name === node || parent.propertyName === node)) return true;
+  if (ts.isParameter(parent) && parent.name === node) return true;
+  const binds = (name, destructured) => ts.isIdentifier(name)
+    ? destructured && name.text === "require"
+    : name.elements.some((element) => ts.isBindingElement(element) && binds(element.name, true));
+  // A plain `const require = ...` in a nearer scope may be a loader: stop there, unproven.
+  for (let scope = parent; scope; scope = scope.parent) {
+    if (ts.isBlock(scope) || ts.isSourceFile(scope)) {
+      const names = scope.statements.filter(ts.isVariableStatement)
+        .flatMap((statement) => statement.declarationList.declarations.map((declaration) => declaration.name));
+      if (names.some((name) => ts.isIdentifier(name) && name.text === "require")) return false;
+      if (names.some((name) => binds(name, false))) return true;
+    }
+    if (ts.isFunctionLike(scope) && scope.parameters.some((parameter) => binds(parameter.name, true))) return true;
+  }
+  return false;
+}
+
 function imports(ts, path, source) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   if (file.parseDiagnostics.length) throw new Error();
@@ -45,7 +72,7 @@ function imports(ts, path, source) {
     } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL") {
       const [target, base] = node.arguments ?? [];
       if (base && ts.isPropertyAccessExpression(base) && ts.isMetaProperty(base.expression) && base.name.text === "url") add(target);
-    } else if (ts.isIdentifier(node) && node.text === "require") {
+    } else if (ts.isIdentifier(node) && node.text === "require" && !onlyAName(ts, node)) {
       let callee = node;
       while (ts.isParenthesizedExpression(callee.parent)) callee = callee.parent;
       const access = callee.parent;

@@ -63,3 +63,37 @@ test("only a proven unchanged Durable Object graph may use shared objects", (t) 
   put("packages/shared/state.json", '{"schema":2}\n');
   assert.deepEqual(classifyDurableObjectChanges({ root, deployedSha: newerMain, head: commit() }).matched, ["packages/shared/state.json"]);
 });
+
+test("a field or argument named require does not switch sharing off, and a loader still does", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "preview-do-scope-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const isolated = (source) => {
+    for (const [path, text] of Object.entries({
+      "apps/mcp/wrangler.toml": 'main = "src/index.js"\n',
+      "apps/mcp/src/index.js": source,
+      "apps/mcp/src/state.js": "export default 1;\n",
+    })) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    git("init", "-q");
+    git("add", "-A");
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-m", "fixture");
+    const sha = git("rev-parse", "HEAD");
+    return classifyDurableObjectChanges({ root, deployedSha: sha, head: sha }).isolated;
+  };
+  // The shapes project_authority's `require` argument takes in the gateway.
+  assert.equal(isolated("export const schema = { require: { type: 'array' } };\n"), false);
+  assert.equal(isolated("export function f({ require }) { if (!require.length) return; for (const r of require) g(r); }\nfunction g() {}\n"), false);
+  assert.equal(isolated("export function f(args) { const { require, id } = args; return { id, require }; }\n"), false);
+  assert.equal(isolated("export const f = (args) => args.require;\n"), false);
+  // Loaders, and names nothing declares, are still unproven.
+  assert.equal(isolated("export const load = require;\n"), true);
+  assert.equal(isolated("export const f = (x) => ({ x, require });\n"), true);
+  assert.equal(isolated("export const f = (path) => require(path);\n"), true);
+  assert.equal(isolated("import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nexport const f = (path) => require(path);\n"), true);
+  assert.equal(isolated("export function f({ require }) { const g = () => { const require = globalThis.load; return require; }; return g; }\n"), true);
+  // A name declared in one function says nothing about another.
+  assert.equal(isolated("export function f({ require }) { return require; }\nexport const g = () => require;\n"), true);
+});
