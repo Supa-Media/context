@@ -77,7 +77,7 @@ export function areaToolDefinitions() {
               },
               computer: {
                 type: ["string", "null"],
-                description: "For a bot whose card says runs_on: computer, which computer runs it: \"any\" (the first that admits it, its owner's own first) or one computer's id; null to clear the line. Only the bot's own person sets it.",
+                description: "Which computer runs a runs_on: computer bot: \"any\" or a computer's id; null clears it.",
               },
               environment: {
                 type: ["string", "null"],
