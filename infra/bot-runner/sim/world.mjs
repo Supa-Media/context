@@ -282,13 +282,7 @@ export class World {
   async gatewayDoor(request) {
     await this.clock.sleep(700);
     if (!this.contextUp()) throw new Error("Context is unreachable");
-    const asked = await request.clone().json();
-    const answer = await this.context.door(request);
-    // `coordinator: on` reaches the runner as `run.coordinator`; said here for a gateway that does not send it yet.
-    if (this.host(asked.bot)?.card.coordinator !== "on") return answer;
-    const body = await answer.json();
-    if (body.run) body.run.coordinator ??= true;
-    return Response.json(body, { status: answer.status });
+    return this.context.door(request);
   }
 
   // ── Trouble ──

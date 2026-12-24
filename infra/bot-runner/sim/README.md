@@ -49,7 +49,7 @@ Compare two scores from the same command. The number alone depends on how much t
   gateway's mail delivery, wake limits, start check, card lookup, work list and mail write.
 - **Coordinators:** a card with `coordinator: on` runs the real loop and thread tools (`coordinator.mjs`,
   `coordinatorTools.mjs`) once the checkout has them; only each wake's turn is played. Before that the card line does
-  nothing.
+  nothing, as in production.
 - **Played:** the model (`bots.mjs`, a script that reports a token count per turn), Cloudflare's container and storage
   (`world.mjs`), the mail itself (`context.mjs`) and time (`clock.mjs`). `box.mjs` follows the shell in `scripts.js`
   and `harnesses.js` by hand, so **a change to `runCommand` or `withPool` needs the same change there**.
