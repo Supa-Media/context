@@ -182,11 +182,13 @@ Behind `tex.no-group-lending`. Seyi, 2026-12-24: "same tex, except let's get rid
 - **The rows stay.** Nothing is deleted, so turning the flag off brings back what each person lent. An owner can still
   take a computer back. Emptying the table and dropping it is a later step that needs the owner's own yes.
 - **The words follow the asker's own flag**: the computers tool drops lending. A stale answer there changes only what is
-  said. The app's screens follow in a pull request of their own; until then their lend button is refused.
+  said. In the app, a group's settings have no Machines, and a computer's page has no "Shared with" and no limit on jobs
+  others start.
 - **Turning it off goes in one order: this flag first, then Tex's `TEX_NO_GROUP_LENDING`.** Tex's own flag is what moves a
   refused part to the cloud, so with only this one on, a group job whose next part was due on a lent computer ends refused.
 
-The tests are `apps/convex/__tests__/noGroupLending.test.ts` and `apps/mcp/test/machineNoLending.test.mjs`.
+The tests are `apps/convex/__tests__/noGroupLending.test.ts`, `apps/mcp/test/machineNoLending.test.mjs` and
+`apps/mobile/__tests__/texNoGroupLending.test.ts`.
 
 ## Flags
 
