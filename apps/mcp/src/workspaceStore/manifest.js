@@ -20,7 +20,7 @@
 import { compareKeys } from "../tree/served.js";
 import { effectiveVisibility, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { folderPathOf, folderVisibleAtScope } from "./listing.js";
-import { FILE_SHAPES } from "./rows.js";
+import { FILE_SHAPES, LISTED_ABOUTS } from "./rows.js";
 import { FRONT_NOTES } from "../lists/grammar.js";
 
 /** Entries one answer carries: the tree's own page (`GATEWAY_PAGE_ENTRIES`). */
@@ -47,6 +47,9 @@ export function depthOf(raw) {
   return Number.isInteger(raw) && raw >= 1 && raw <= MAX_DEPTH ? raw : undefined;
 }
 
+/** `fields.only` for the `about.md` notes alone. */
+export const ONLY_ABOUTS = "abouts";
+
 /** A cursor is one path the reader was given. */
 function cursorOf(raw) {
   if (raw === undefined || raw === null || raw === "") return { ok: true, value: null };
@@ -57,24 +60,31 @@ function cursorOf(raw) {
 /**
  * One page of the keys the reader may see under `fields.folder`: the whole subtree, or with `fields.depth` only the
  * levels a folder page draws (`withinDepth`), judged only for those, so a page of one folder never judges the rest.
+ * With `fields.only: "abouts"`, only the folders' own `about.md` notes, read on their own index, for a caller that
+ * wants each area's note and none of the files beside it (`projects/organizationFiles.js`); with a depth as well,
+ * those levels and every `about.md` below them (`orient/area.js` `seatEntries`).
  *
  * @param {ReturnType<import("./rows.js").workspaceRows>} rows
- * @param {{folder?: string, cursor?: string, limit?: number, depth?: number}} fields
+ * @param {{folder?: string, cursor?: string, limit?: number, depth?: number, only?: string}} fields
  * @param {{clearance: {scope: "private"|"team", names: ReadonlySet<string>}|null, parsed: {rules: object[], overrides: Map<string, string>}|null, sees: (row: object|null) => boolean}} judge
  */
 export function manifestPage(rows, fields, judge) {
   const folder = folderPathOf(fields?.folder ?? "");
   const cursor = cursorOf(fields?.cursor);
   const depth = depthOf(fields?.depth);
-  if (folder === null || !cursor.ok || depth === undefined || judge.clearance === null || judge.parsed === null) return { served: false };
+  const only = fields?.only ?? null;
+  if (folder === null || !cursor.ok || depth === undefined || (only !== null && only !== ONLY_ABOUTS) || judge.clearance === null || judge.parsed === null) return { served: false };
   const { rules, overrides } = judge.parsed;
   const prefix = folder === "" ? "" : `${folder}/`;
   const limit = Math.max(1, Math.min(MANIFEST_PAGE_ENTRIES, Number.isFinite(fields?.limit) ? Math.floor(fields.limit) : MANIFEST_PAGE_ENTRIES));
   // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does.
-  const under = rows.filesUnder(prefix, cursor.value, null, FILE_SHAPES.LISTED);
+  // The `about.md` notes alone walk their own index; with a depth too, the answer is both (the levels and every
+  // `about.md` below them) in one call, read as a listing is and judged only for the rows kept.
+  const aboutsToo = only === ONLY_ABOUTS && depth !== null;
+  const under = rows.filesUnder(prefix, cursor.value, null, only === ONLY_ABOUTS && !aboutsToo ? LISTED_ABOUTS : FILE_SHAPES.LISTED);
   if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, entries: [], cursor: null };
   const visible = under
-    .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && withinDepth(row.path.slice(prefix.length), depth) && judge.sees(row))
+    .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && (withinDepth(row.path.slice(prefix.length), depth) || (aboutsToo && row.path.endsWith("/about.md"))) && judge.sees(row))
     .sort((a, b) => compareKeys(a.path, b.path));
   const page = visible.slice(0, limit);
   return {
