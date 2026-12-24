@@ -3,6 +3,8 @@
  * through `MailPorts`, so what answers (the gateway, or the made-up mail in `fake/`) is chosen by whoever mounts it.
  */
 
+import type { BotSign } from "@context/shared/src/botSign.cjs";
+
 import type { MailState } from "./held";
 
 /** One side of a chat: a bot or a person, and the position they hold. */
@@ -98,6 +100,8 @@ export interface MessageRow {
   to_seat?: string | null;
   /** The page a comment was left on. */
   comment_on?: string | null;
+  /** When the bot it was sent to read it, or null for not yet; absent where nothing is known of that. */
+  read_at?: string | null;
   /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
   /** `group`: it was to start a group, which can be changed before it is sent again. */
   unsent?: { id: string; problem: string | null; group?: true };
@@ -262,8 +266,10 @@ export interface GroupChange {
 
 /** What the live socket sends. A frame says which thread changed and never what was written. */
 export type MailFrame =
-  | { t: "mail"; chat: string; thread: string; at: string; what: "message" | "state" | "seen" }
+  | { t: "mail"; chat: string; thread: string; at: string; what: "message" | "state" | "seen" | "read" }
   | { t: "asks"; counts: AskCounts }
+  /** How one bot is doing, under each id it goes by (`botState.ts`). */
+  | { t: "bot"; ids: string[]; bot: BotSign }
   /** The socket is up again after a drop: what changed meanwhile is unknown. */
   | { t: "back" }
   | { t: "not_served" };

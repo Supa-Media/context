@@ -59,5 +59,5 @@ const makeStyles = (colors: Colors) =>
     full: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
     name: { color: colors.text, flexShrink: 1 },
     words: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x2 },
-    seat: { color: colors.muted, flex: 1, flexShrink: 100 },
+    seat: { color: colors.muted, flex: 1, flexShrink: 1_000_000 },
   });

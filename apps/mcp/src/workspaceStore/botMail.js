@@ -178,6 +178,7 @@ import { isBotPair } from "../mail/botPairs.js";
 import { TO_GROUP } from "./botInbox.js";
 import { GROUP_FOLDER, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
 import { obligations } from "./obligations.js";
+import { seatActorAt } from "./orgChart.js";
 import { isPositionFolder, positionHolderBot } from "./positionRoutines.js";
 
 /**
@@ -207,7 +208,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
     // A position's routine went to the bot holding the seat (its note's `actor:`, `positionRoutines.js`), which an
     // area's `owner:` rule never finds: read it the way the clock sent it, or its answer is never counted.
-    const holder = isPositionFolder(area) ? positionHolderBot(about?.props) : botOfArea(about?.props, bots);
+    const holder = isPositionFolder(area) ? positionHolderBot(about?.props, () => seatActorAt(sql, `${area}/about.md`)) : botOfArea(about?.props, bots);
     if (holder === null || about?.sealed) return;
     routines.recordMail(noteId, area, holder, path);
   }

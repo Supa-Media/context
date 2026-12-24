@@ -56,6 +56,7 @@ import { flushReach } from "./workspaceStore/serveMembers.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
 import { workspaceMailRows } from "./workspaceStore/mailRows/index.js";
 import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
+import { botStates } from "./workspaceStore/botStates.js";
 import { MAIL_SOCKET_PATH, mailSockets } from "./workspaceStore/mailRows/live.js";
 import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
@@ -214,7 +215,7 @@ export class WorkspaceStore {
       rows,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
       // What its notes say about themselves, read from the text held here (`facts.js`); the org chart reads them too.
-      facts: orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE),
+      facts: orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE, this.env?.CONTEXT_POSITION_ACTOR_LINKS),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
       forwarding: workspaceForwarding(sql),
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
@@ -505,8 +506,10 @@ export class WorkspaceStore {
     store.mailRows = mailRows;
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
+    store.botStates = botStates(store);
     this.mailLive = mailSockets(this.state, sql, this.store);
     mailRows?.changes.listen((change) => this.mailLive.changed(change));
+    store.botStates.listen((which) => this.mailLive.botChanged(which));
     this.store.onTreeChange = (change) => {
       tree.changed(change);
       mailRows?.treeChanged(change);

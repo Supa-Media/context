@@ -43,6 +43,16 @@ export function eventText(item) {
 }
 
 /**
+ * How to read the one thread a person waits in. A note's mail holds every thread with that person, and a coordinator
+ * that read all of it answered "any updates" in one thread with news from the others (2026-12-24).
+ */
+function threadRead(person) {
+  const note = one(person?.note, 240), thread = one(person?.thread, 80);
+  if (!note || !thread || person.kind !== "mail") return [];
+  return [`  Their thread, alone: fetch ${JSON.stringify({ id: note, args: { mail: thread } })}. Its first line is the thread's subject; their newest message there is what to answer.`];
+}
+
+/**
  * The user message of one wake: why it woke, who waits for an answer, every open thread and the work not started. All
  * of it is data from the runner and Context; only the standing rules (`coordinatorPrompt.js`) are instructions.
  */
@@ -54,7 +64,7 @@ export function wakeText({ snapshot, messages = [], events = [], recaps = [], st
   for (const s of steers) lines.push(`- Already answered for you; act on it and don't reply again: ${one(s.directive, 300)}`);
   if (snapshot.people.length) {
     lines.push("", retry ? "People still waiting for an answer from you (read the thread first: if your reply is there, close it or leave it):" : "People waiting for an answer from you, first of all:");
-    for (const p of snapshot.people) lines.push("- " + JSON.stringify(p));
+    for (const p of snapshot.people) lines.push("- " + JSON.stringify(p), ...threadRead(p));
   } else lines.push("", "No person is waiting on you.");
   const threads = snapshot.threads;
   lines.push("", threads.length ? "Your threads:" : "You have no threads.");
@@ -84,7 +94,7 @@ export function addUsage(total, usage) {
 const LIMIT = /\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\b/i;
 
 const NO_CHANGE = new Set([...["orient", "search", "fetch"].map((name) => "mcp__context__" + name),
-  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
+  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "find_threads", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
 /**
  * Whether the work list has to be read again after a tool call. Settling a row does: the next read is what checks that
  * its answer was really sent (`deliveryReviews` in `work.mjs`). So does a call this doesn't know.

@@ -1,15 +1,18 @@
 /** The bar over the middle column: who a chat is with, which opens their details, or that this is Asks. */
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { View } from "react-native";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
 import { useColors, useThemedStyles } from "../../../design/theme";
+import { useHoverTitle } from "../../../design/useHoverTitle";
+import { troubleWords, useBotStates } from "../data/botState";
 import { chatName, namesOf, seatLine, shownSides } from "../data/names";
 import type { MailParty } from "../data/types";
 import { makeStyles } from "./appStyles";
 import { Bar, Named } from "./Bits";
+import { BotLine } from "./BotLine";
 import { ChatFace } from "./Faces";
 import { useMailLook } from "./look";
 
@@ -26,14 +29,19 @@ export function ChatBar({ back, status, parties, title, count = null, info, onIn
   const { compact } = look;
   const shown = shownSides(parties);
   const seat = count !== null ? `${count} in it` : shown.length > 1 ? "" : seatLine(shown[0]!);
+  useBotStates();
+  const trouble = troubleWords(parties);
+  const words = useRef<View>(null);
+  useHoverTitle(words, trouble);
   return (
     <Bar style={styles.middleBar}>
       {back}
-      <PressRow accessibilityLabel={`${title ?? namesOf(parties)}, details`} ariaExpanded={info} onPress={onInfo} radius={radii.card} style={[styles.who, compact && styles.whoTouch]} hoverStyle={styles.hover} testID="agent-mail-who">
-        <ChatFace parties={parties} size={look.face} ground={colors.noteSheet} />
-        <View style={styles.whoLine}>
+      <PressRow accessibilityLabel={[title ?? namesOf(parties), trouble, "details"].filter(Boolean).join(", ")} ariaExpanded={info} onPress={onInfo} radius={radii.card} style={[styles.who, compact && styles.whoTouch]} hoverStyle={styles.hover} testID="agent-mail-who">
+        <ChatFace parties={parties} size={look.face} ground={colors.noteSheet} plain />
+        <View ref={words} style={styles.whoLine}>
           <Named {...chatName(parties, title)} style={[styles.name, { fontSize: look.row }]} />
           {seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, styles.position, { fontSize: look.seat }]}>{seat}</Text>}
+          <BotLine parties={parties} size={look.seat} dotted={seat === "" ? "never" : "position"} />
         </View>
       </PressRow>
       <View style={styles.grow} />

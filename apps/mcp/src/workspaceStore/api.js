@@ -34,6 +34,7 @@
  * after the same work, so a read cannot tell them apart (non-negotiable #5).
  */
 
+import { BOT_STATE_OP } from "./botStates.js";
 import { DECISION_OPS } from "./decisionLedger.js";
 import { R2Store } from "../store/r2.js";
 import { objectByName } from "../objectPlace.js";
@@ -148,6 +149,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // A whole decision transition, including delivery intent, replaces exactly one version.
     positionInbox: fields => ask(DECISION_OPS.INBOX, fields),
     // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
+    // How a bot is doing, from its runner (`botStates.js`).
+    botState: fields => ask(BOT_STATE_OP, fields),
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),

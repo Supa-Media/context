@@ -5,6 +5,8 @@
  */
 
 import { newGroupOf } from "../data/groups";
+import { readBotSign } from "@context/shared/src/botSign.cjs";
+import { learnBot } from "../data/botState";
 import { commentFromQuery } from "../../files/comments/wantedThread";
 import type { AskResult, AskRow, AsksDone, AsksPage, ChatAt, ChatRow, ChatSides, ChatsPage, ClosedPage, ClosedRow, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
@@ -82,6 +84,7 @@ export class Wire {
   private party = (value: Raw): MailParty | null => {
     const id = this.id(value.id);
     if (id === null) return null;
+    if (value.kind === "bot") learnBot([id], readBotSign(value.bot));
     const seat = word(value.seat) ?? "";
     // A seat nobody holds still has a title, which is then its name.
     return { id, name: word(value.name) ?? (seat || id), seat: word(value.name) === null ? "" : seat, kind: value.kind === "person" || value.kind === "app" ? value.kind : "bot" };
@@ -222,6 +225,7 @@ export class Wire {
         app: word(each.app),
         to_seat: word(each.to_seat),
         comment_on: word(each.comment_on),
+        ...(each.read_at === null ? { read_at: null } : timeOf(each.read_at) === null ? {} : { read_at: timeOf(each.read_at) }),
       };
     });
     return { ...page, thread, messages };

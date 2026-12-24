@@ -41,7 +41,7 @@ Red highlighter,"A status that is blocked or failed (Sayo, Dec 8), a swipe behin
 Dashed loop,None yet,Not used: keep it until a job needs it
 ```
 
-- **Status is plain words with a mark (Sayo, Dec 8, a hard rule for everything):** no pill, capsule, badge, tinted tag or coloured dot, anywhere. On track: a green pencil underline. Waiting: a soft amber highlighter swipe, and the words say on whom ("Waiting on Lin"). Blocked or failed: a red highlighter swipe behind the words. Done: plain grey words, no mark.
+- **Status is plain words with a mark (Sayo, Dec 8, a hard rule for everything):** no pill, capsule, badge, tinted tag or coloured dot, anywhere. On track: a green pencil underline. Waiting: a soft amber highlighter swipe, and the words say on whom ("Waiting on Lin"). Blocked or failed: a red highlighter swipe behind the words. Done: plain grey words, no mark. **One exception (Seyi, 2026-12-23):** in Agent Mail a bot with a problem has one plain 8 px dot on its face, amber (`statusWarn`) while paused, red (`crit`) once stopped or offline, and a healthy bot has none; the word is said in the chat header and on hover ([bot-signs](../../decisions/app-and-console/bot-signs.md)).
 - Status marks are the only marks drawn in a tone colour. Every other mark is drawn in `text` (pencil) or its own wash (tape, highlighter).
 - **A mark draws itself when it appears** (Sayo asked, Dec 8): a highlight or underline swipes on left to right in 200 ms on the motion curve when you make it or when a status changes; a mark that was already there is simply there. Reduced motion shows it at once.
 - Never put a mark on a button or a heading. Never make a new mark: a new job reuses one above, or is a look call for Sayo.

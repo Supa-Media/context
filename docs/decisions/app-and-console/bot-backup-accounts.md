@@ -22,6 +22,11 @@ once the own logins are gone.
 - **A refresh is pinned.** The 50-minute credential refresh names the step its run started on. It used to be able to get
   the other harness's, and the run then lost its Context access.
 - **Google can be a backup** (`google`), and `fallback_model:` may be a list, one model for each backup.
+- **Removing a bot's own Claude sign-in** (`bot_run disconnect`, `harness: "claude-code"`, with the revision from
+  `status` for that harness; `apps/mcp/src/botRunner/ownSignIn.js`) erases the token, so it is refused unless the bot's
+  environment holds a Claude sign-in of the same person that is not resting. An API key is never removed this way. A run
+  that started on the bot's own sign-in loses it at its next 50-minute refresh, so wait for that run to end first.
+- **The own sign-in stays in the code** while any bot depends on one: bots of other people still do.
 
 Reversing it: remove the card's `fallbacks:` line, or `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` for every shared account.
 `apps/mcp/test/botSignInSteps.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail if the code goes.

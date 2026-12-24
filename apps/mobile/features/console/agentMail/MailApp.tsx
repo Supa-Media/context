@@ -477,6 +477,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         me={ports.me}
         people={people}
         now={now}
+        clock={ports.now}
         /** From Asks the chat isn't in view, so its names lead the thread and open its details. */
         names={fromAsks}
         page={page}

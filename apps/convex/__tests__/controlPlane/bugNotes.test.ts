@@ -174,7 +174,106 @@ async function readNote(t: TestConvex, workspaceId: Id<"workspaces">, path: stri
   return result.kind === "file" ? result.text : "";
 }
 
+const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7]);
+
+/** What the app's report screen sends, its picture already masked there. */
+function appReport(over: Record<string, unknown> = {}) {
+  return {
+    clientReportId: crypto.randomUUID().replace(/-/g, "").slice(0, 24),
+    message: "The board lost my card",
+    source: "top_bar",
+    screen: "/console/:context",
+    activity: "14:02  opened  /console/:context",
+    errorEventId: "0123456789abcdef0123456789abcdef",
+    screenshot: PICTURE.buffer.slice(0),
+    screenshotType: "image/jpeg",
+    app: { platform: "web", build: "7677321184be" },
+    system: { family: "chrome", version: "129" },
+    ...over,
+  };
+}
+
 const bugs = (paths: string[]) => paths.filter((path) => path.includes("/tex-bugs/"));
+
+describe("app feedback, as notes in the pinned context", () => {
+  const submit = api.functions.feedback.submitFeedback;
+
+  test("by default a report is filed as a note with its masked picture, and Sentry still gets its copy", async () => {
+    const { t, alice, pinned } = await world();
+    const { eventId } = await asUser(t, alice).action(submit, appReport() as never);
+    expect(sentry).toHaveLength(1);
+    const [path] = bugs(await notesIn(t, pinned));
+    const note = await readNote(t, pinned, path!);
+    for (const part of ["The board lost my card", "source: feedback", eventId, "Screen: /console/:context", "App: web 7677321184be",
+      "System: chrome 129", "Error: 0123456789abcdef0123456789abcdef", "14:02  opened  /console/:context"]) expect(note).toContain(part);
+    expect(note).not.toContain("texts:");
+    const leaf = /!\[\[([^\]]+)\]\]/.exec(note)?.[1];
+    expect(leaf).toMatch(/\.jpe?g$/);
+    const picture = await t.action(internal.functions.files.runFileOperation, {
+      workspaceId: pinned, scope: "private", operation: { kind: "readImage", leaf: leaf! },
+    });
+    expect(picture.kind === "image" ? new Uint8Array(picture.bytes) : null).toEqual(PICTURE);
+  });
+
+  test("`notes` ends the Sentry copy and needs no Sentry address; `sentry` files no note", async () => {
+    const { t, alice, pinned } = await world();
+    vi.stubEnv("FEEDBACK_DESTINATION", "notes");
+    vi.stubEnv("FEEDBACK_SENTRY_DSN", "");
+    const as = asUser(t, alice);
+    expect(await as.query(api.functions.feedback.feedbackAvailable, {})).toBe(true);
+    await as.action(submit, appReport() as never);
+    expect(sentry).toEqual([]);
+    expect(bugs(await notesIn(t, pinned))).toHaveLength(1);
+    vi.stubEnv("FEEDBACK_DESTINATION", "sentry");
+    expect(await as.query(api.functions.feedback.feedbackAvailable, {})).toBe(false);
+    vi.stubEnv("FEEDBACK_SENTRY_DSN", DSN);
+    await as.action(submit, appReport() as never);
+    expect(sentry).toHaveLength(1);
+    expect(bugs(await notesIn(t, pinned))).toHaveLength(1);
+  });
+
+  test("a report about somebody's content never becomes a note the team reads", async () => {
+    const { t, alice, pinned } = await world();
+    const about = () => ({ clientReportId: crypto.randomUUID().replace(/-/g, "").slice(0, 24), target: { kind: "public_page", handle: "nobody-here", path: "x" }, reason: "spam" });
+    const submitReport = api.functions.reports.submitReport;
+    await asUser(t, alice).action(submitReport, about() as never);
+    expect(sentry).toHaveLength(1);
+    vi.stubEnv("FEEDBACK_DESTINATION", "notes");
+    await asUser(t, alice).action(submitReport, about() as never);
+    expect(sentry).toHaveLength(1);
+    expect(bugs(await notesIn(t, pinned))).toEqual([]);
+    // Staff still have both, in the Reports tab.
+    expect(await t.run((ctx) => ctx.db.query("contentReports").collect())).toHaveLength(2);
+  });
+
+  test("the brake stops both, and an unsigned caller reaches neither", async () => {
+    const { t, alice, pinned } = await world();
+    await expect(t.action(submit, appReport() as never)).rejects.toThrow();
+    vi.stubEnv("FEEDBACK_INTAKE", "disabled");
+    await expect(asUser(t, alice).action(submit, appReport() as never)).rejects.toThrow();
+    expect(sentry).toEqual([]);
+    expect(bugs(await notesIn(t, pinned))).toEqual([]);
+  });
+
+  test("a folder anybody can read through the pin gets no note, and with Sentry ended the report is not counted as sent", async () => {
+    const { t, alice, pinned, staff } = await world();
+    vi.stubEnv("FEEDBACK_DESTINATION", "notes");
+    await asUser(t, staff).action(api.functions.files.setDirectoryVisibility, { workspaceId: pinned, path: "areas", visibility: "team", accounts: true });
+    await expect(asUser(t, alice).action(submit, appReport() as never)).rejects.toThrow();
+    expect(bugs(await notesIn(t, pinned))).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("feedbackReceipts").collect())).toEqual([]);
+    expect(sentry).toEqual([]);
+  });
+
+  test("words that look like an embed or a heading in the message are shown, never rendered", () => {
+    const note = renderBugNote({
+      message: "```\n![[secret.png]]\n# hi", handle: null, team: false, eventId: "f".repeat(32), now: 0,
+      details: { source: "menu", screen: "/", platform: "web" },
+    });
+    expect(note).toContain("````text\n```\n![[secret.png]]\n# hi\n````");
+    expect(note).not.toContain("## Screenshot");
+  });
+});
 
 describe("bug reports by text, as notes in the pinned context", () => {
   test("a texted report becomes a note there, texts included, and nothing goes to Sentry", async () => {
@@ -195,7 +294,7 @@ describe("bug reports by text, as notes in the pinned context", () => {
     expect(receipts.map((row) => [row.channel, row.eventId])).toEqual([["tex", (answer.report as { eventId: string }).eventId]]);
   });
 
-  test("Tex in a group chat files as its tagger, as a text does; any other AI goes to Sentry", () => {
+  test("Tex in a group chat files as its tagger, as a text does; any other AI files as feedback", () => {
     expect(filedAsBugNote("context_texts")).toBe(true);
     expect(filedAsBugNote("context_texts_group")).toBe(true);
     expect(filedAsBugNote("some_other_ai")).toBe(false);
@@ -354,7 +453,7 @@ describe("bug reports by text, as notes in the pinned context", () => {
     expect(listed[0]!.actorClientId).toEqual("context_texts");
   });
 
-  test("another AI's report still goes to Sentry", async () => {
+  test("another AI's report is filed as a note too, and Sentry keeps its copy", async () => {
     const { t, pinned, grantA } = await world();
     await t.run((ctx) => ctx.db.patch(grantA, { clientId: "client-not-texts" }));
     // The client row for that id, so the grant still resolves.
@@ -372,7 +471,8 @@ describe("bug reports by text, as notes in the pinned context", () => {
     );
     expect((await report(t, { message: "read_note timed out" })).report).not.toBeNull();
     expect(sentry).toHaveLength(1);
-    expect(bugs(await notesIn(t, pinned))).toEqual([]);
+    const [path] = bugs(await notesIn(t, pinned));
+    expect(await readNote(t, pinned, path!)).toContain("Sent from: agent");
     expect((await t.run((ctx) => ctx.db.query("feedbackReceipts").collect())).map((row) => row.channel)).toEqual(["agent"]);
   });
 });

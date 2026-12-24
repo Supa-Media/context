@@ -18,6 +18,7 @@ import { ChatFace } from "./Faces";
 import { useMailLook } from "./look";
 import { PartyWords } from "./PartyRow";
 import { PickPeople } from "./PickPeople";
+import { Section } from "./Section";
 
 interface Props {
   title: string;
@@ -79,19 +80,20 @@ export function GroupDetails(props: Props) {
           )}
           {said}
         </View>
-        <Text role="heading" aria-level={3} style={[styles.head, { fontSize: look.meta }]}>{`${count} in it`}</Text>
-        {inIt ? <View style={row}><PartyWords party={self} name="You" /></View> : null}
-        {parties.map((party) => (
-          <View key={party.id} style={row} testID={`agent-mail-member-${party.id}`}>
-            <PartyWords party={party} end={may && count > least ? <TextLink label="Remove" accessibilityLabel={`Remove ${shownName(party)}`} disabled={busy} onPress={() => void change({ remove: [party.id] })} style={{ fontSize: look.sub }} testID={`agent-mail-remove-${party.id}`} /> : null} />
-          </View>
-        ))}
-        {may && count < GROUP_MOST ? (
-          <PressRow accessibilityLabel="Add someone" onPress={() => to("add")} style={row} hoverStyle={styles.hover} testID="agent-mail-group-add">
-            <View style={[styles.plus, { width: look.face }]}><Icon name="plus" size={16} color={colors.accentText} /></View>
-            <Text style={[styles.add, { fontSize: look.row }]}>Add someone</Text>
-          </PressRow>
-        ) : null}
+        <Section head={`${count} in it`}>
+          {inIt ? <View style={row}><PartyWords party={self} name="You" /></View> : null}
+          {parties.map((party) => (
+            <View key={party.id} style={row} testID={`agent-mail-member-${party.id}`}>
+              <PartyWords party={party} end={may && count > least ? <TextLink label="Remove" accessibilityLabel={`Remove ${shownName(party)}`} disabled={busy} onPress={() => void change({ remove: [party.id] })} style={{ fontSize: look.sub }} testID={`agent-mail-remove-${party.id}`} /> : null} />
+            </View>
+          ))}
+          {may && count < GROUP_MOST ? (
+            <PressRow accessibilityLabel="Add someone" onPress={() => to("add")} style={row} hoverStyle={styles.hover} testID="agent-mail-group-add">
+              <View style={[styles.plus, { width: look.face }]}><Icon name="plus" size={16} color={colors.accentText} /></View>
+              <Text style={[styles.add, { fontSize: look.row }]}>Add someone</Text>
+            </PressRow>
+          ) : null}
+        </Section>
       </ScrollView>
     </View>
   );
@@ -155,7 +157,6 @@ const makeStyles = (colors: Colors) =>
     who: { alignItems: "center", gap: space.x1, paddingTop: space.x2, paddingHorizontal: space.x4, paddingBottom: space.x5 },
     name: { marginTop: space.x3, fontSize: pointerType.h3, lineHeight: 28, fontWeight: "600", color: colors.text, textAlign: "center" },
     problem: { textAlign: "center" },
-    head: { color: colors.muted, fontWeight: "600", lineHeight: 18, paddingHorizontal: space.x5, paddingBottom: space.x1 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36, paddingHorizontal: space.x5 },
     rowTouch: { minHeight: 48, gap: space.x3 },
     hover: { backgroundColor: colors.rowSelected },

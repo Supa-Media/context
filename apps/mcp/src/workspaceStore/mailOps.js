@@ -12,8 +12,9 @@
  * - `ws.mail.wait {path, from, to, since, timeoutMs}` → `{served, found, answers?}`: held here until a line from `to`
  *   back to `from` (or to everyone) lands on the note, or the time is up. The object looks at its own copy's version
  *   (a local SQLite read) and parses the note only when that moves, so a waiting ask costs the gateway one call.
- * - `ws.mail.read {path, reader, name, by, clientName}` → `{served, recorded}`: one read of the note's mail, kept only when
- *   the note has a mail block (`mailReads.js`, read receipts).
+ * - `ws.mail.read {path, reader, name, by, clientName, bot?, threads?}` → `{served, recorded}`: one read of the note's mail, kept only when
+ *   the note has a mail block (`mailReads.js`, read receipts). `threads` are those a bot was handed, each marked for it
+ *   (`mailRows/botReads.js`).
  * - `ws.mail.reads {path}` → `{served, found, reads?}`: who has read the note's mail and when, for its receipts.
  * - `ws.mail.bind {grantId, bot, name, drop?}` → `{served, ok} | {served, error}` and `ws.mail.bound {grantId}` →
  *   `{served, bots}`: which bots a connection is here, and `ws.mail.unbind {grantId, bots?}` → `{served, ok, dropped}`,
@@ -48,6 +49,7 @@ import { readersOf, waitingFor } from "./mailReaders.js";
 import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
 import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../mail/botPairs.js";
 import { adoptMail } from "./mailAdopt.js";
+import { markBotReads } from "./mailRows/botReads.js";
 import { MAIL_ROW_OPS, isMailRowOp, serveMailRows } from "./mailRows/index.js";
 import { ASKS_LIST_OP, serveAsksList } from "./asks/list.js";
 import { ASKS_LEAVE_OP, serveAsksLeave } from "./asks/looks.js";
@@ -251,7 +253,7 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     if (op === MAIL_OPS.READS) return { served: true, found: true, path: note.row.path, reads: reads.of(note.row.id) };
     const held = heldText(store, note.key);
     if (held === null || !hasMailBlock(held.text)) return { served: true, recorded: false };
-    const { reader, name = null, by, clientName = null, bot = null } = fields;
+    const { reader, name = null, by, clientName = null, bot = null, threads = [] } = fields;
     const recorded = reads.record(note.row.id, { reader, name, by, clientName });
     // A bound bot's read marks what waits for it in this note read (`botInbox.js` `read`); never fails the read.
     if (recorded && by === "ai" && typeof bot === "string" && bot !== "") {
@@ -259,6 +261,11 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
         store.areaRoutines?.inbox?.read?.(bot, { noteId: noteIdOf(note.key), note: note.row.path }, now());
       } catch {
         // The receipt is kept either way.
+      }
+      try {
+        markBotReads(store, bot, noteIdOf(note.key), threads, now());
+      } catch {
+        // And so it is where a thread's own mark could not be.
       }
     }
     return { served: true, recorded };
