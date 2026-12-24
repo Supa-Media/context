@@ -7,14 +7,14 @@
  * one at a time. Escape closes the topmost thing.
  */
 
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../../design/components/Text";
 import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
-import { firstBack } from "./data/later";
+import { firstBack, turnsOf } from "./data/later";
 import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
 import { MAIL_HOME } from "../mailPage/mailAddress";
 import { wantThreadIn } from "../files/comments/wantedThread";
@@ -125,6 +125,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   });
   const { people } = state;
   const acts = useAskActs(store, state.asks, ports.now);
+  const turns = useMemo(() => turnsOf(state.asks), [state.asks]);
   const backAt = firstBack(state.asks);
   useEffect(() => {
     if (backAt === null) return;
@@ -437,6 +438,13 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onUnread={async (which) => {
           topicPicks.clear();
           return (await Promise.all(which.map((thread) => store.unread(place.chat, thread)))).find((each) => each !== null) ?? null;
+        }}
+        turns={turns}
+        clock={ports.now ?? Date.now}
+        onLater={async (which, until) => {
+          topicPicks.clear();
+          const asks = which.flatMap((thread) => turns.get(thread)?.ask ?? []);
+          return (await Promise.all(asks.map((ask) => store.putOff(ask, until)))).find((each) => each !== null) ?? null;
         }}
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
         onExpect={(thread) => store.expect({ thread })}

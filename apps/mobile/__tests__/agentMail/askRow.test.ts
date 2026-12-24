@@ -31,9 +31,12 @@ import { MailStore } from "../../features/console/agentMail/data/store";
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
 import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "../../features/console/agentMail/fake/mail";
+import { ME } from "../../features/console/agentMail/fake/people";
+import { fieldTime } from "../../features/console/agentMail/data/later";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
+const MARLOW = FAKE_THREADS.find((each) => each.topic.startsWith("Which timber"))!.chat;
 const BRAM = FAKE_THREADS.find((each) => each.topic.startsWith("Who opens"))!;
 const ASK = `agent-mail-ask-ob-${BRAM.thread}`;
 
@@ -496,5 +499,32 @@ describe("Later", () => {
     await pause(1_500);
     expect(heads()[0]).toBe("Your turn 3");
     expect(chats).toBeGreaterThan(0);
+  });
+  test("a topic that is the reader's turn has Later on its row, and says when it is back; any other has none", async () => {
+    await show(true);
+    const mine = FAKE_THREADS.filter((each) => each.chat === MARLOW && each.waiting_on === ME && each.closed !== true);
+    const other = FAKE_THREADS.find((each) => each.chat === MARLOW && each.waiting_on !== ME && each.closed !== true)!;
+    const [one] = mine as [FakeThread];
+    await press(`agent-mail-chat-${MARLOW}`);
+    expect(find(`agent-mail-later-${other.thread}`)).toBeNull();
+    await press(`agent-mail-later-${one.thread}`);
+    await press("menu-item-later:tomorrow");
+    const row = () => find(`agent-mail-topic-${one.thread}`)!.textContent;
+    expect(row()).toContain("Comes back tomorrow at 9:00 AM.");
+    // The bar has it only while everything picked is their turn.
+    await press(`agent-mail-pick-${one.thread}`);
+    expect(find("agent-mail-topics-later")).not.toBeNull();
+    await press(`agent-mail-pick-${other.thread}`);
+    expect(find("agent-mail-topics-later")).toBeNull();
+    await press(`agent-mail-pick-${other.thread}`);
+    await press("agent-mail-topics-later");
+    await press("menu-item-custom");
+    await type("agent-mail-ask-when", fieldTime(FAKE_NOW + 3 * 86_400_000));
+    await press("agent-mail-ask-later");
+    expect(find("agent-mail-ask-when")).toBeNull();
+    expect(row()).not.toContain("tomorrow");
+    await press(`agent-mail-later-${one.thread}`);
+    await press("menu-item-later:back");
+    expect(row()).not.toContain("Comes back");
   });
 });

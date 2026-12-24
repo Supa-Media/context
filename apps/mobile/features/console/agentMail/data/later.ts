@@ -1,6 +1,7 @@
 /** Asks the reader put off: the times offered, the words for when one is back, and its move out of the list and in again. Pure. */
 
 import type { HeldAsks } from "./held";
+import type { AskRow } from "./types";
 import { clockAt, dayAt } from "./words";
 
 export const NOT_LATER = "That didn’t move to Later. Try again in a moment.";
@@ -76,3 +77,7 @@ export function turnIn({ sections }: HeldAsks, ask: string): { chat: string; min
   const chat = [...(sections?.you ?? []), ...(sections?.later ?? [])].find((row) => row.ask === ask)?.chat ?? null;
   return chat === null ? null : { chat, mine: sections!.you.some((each) => each.chat === chat) };
 }
+
+/** What the reader has to answer, put off or not, by the thread it was asked in. */
+export const turnsOf = ({ sections }: HeldAsks): ReadonlyMap<string, AskRow> =>
+  new Map([...(sections?.you ?? []), ...(sections?.later ?? [])].flatMap((row) => (row.thread === null || row.settles === false ? [] : [[row.thread, row] as const])));

@@ -28,7 +28,7 @@ export const untilOf = (pick: Exclude<LaterItem, "custom">, now: number): number
 const WHEN = "When should it come back?";
 const YEAR = 365 * 24 * 60 * 60 * 1000;
 
-export function WhenBox({ back, clock, onPick, onNotNow }: { /** When it is back as it stands, for one put off already. */ back: string | null; clock: () => number; onPick: (until: number) => void; onNotNow: () => void }) {
+export function WhenBox({ back, lead = true, clock, onPick, onNotNow }: { /** When it is back as it stands, for one put off already. */ back: string | null; /** Its button is the solid one; a chat has New topic for that. */ lead?: boolean; clock: () => number; onPick: (until: number) => void; onNotNow: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const now = clock();
@@ -44,7 +44,7 @@ export function WhenBox({ back, clock, onPick, onNotNow }: { /** When it is back
       <TimeField value={value} min={fieldTime(now)} label={WHEN} onChange={setValue} onEscape={onNotNow} onSubmit={pick} />
       {value === said ? null : <Text role="status" style={[styles.says, { fontSize: look.meta }]}>{fits ? backWords(new Date(until).toISOString(), now) : "Pick a time from now to a year on."}</Text>}
       <View style={styles.row}>
-        <Button kind="primary" size={look.compact ? "lg" : "md"} label={back === null ? "Move to Later" : "Change time"} disabled={!fits} onPress={pick} testID="agent-mail-ask-later" />
+        <Button kind={lead ? "primary" : "quiet"} size={look.compact ? "lg" : "md"} label={back === null ? "Move to Later" : "Change time"} disabled={!fits} onPress={pick} testID="agent-mail-ask-later" />
         <TextLink label="Not now" onPress={onNotNow} testID="agent-mail-ask-not-now" />
       </View>
     </>

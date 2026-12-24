@@ -1,11 +1,12 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
 import { Fragment, useDeferredValue, useState, type ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { backWords } from "../data/later";
 import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
@@ -17,6 +18,7 @@ import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
 import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, Head, listInset } from "./Bits";
+import { WhenBox } from "./LaterMenu";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import { TopicHead } from "./TopicHead";
@@ -45,6 +47,9 @@ export function TopicRows({
   onClosed,
   onDone,
   onUnread,
+  turns,
+  clock,
+  onLater,
   onRetry,
 }: Shape & {
   chat: ChatThreads | undefined;
@@ -66,6 +71,11 @@ export function TopicRows({
   onDone: (threads: readonly string[]) => Promise<string | null>;
   /** Marks these unread; answers the same way. */
   onUnread: (threads: readonly string[]) => Promise<string | null>;
+  /** What the reader has to answer here, by thread: `back_at` says when one put off is back. */
+  turns: ReadonlyMap<string, AskRow>;
+  clock: () => number;
+  /** Puts these off until then, or with null brings them back; answers the same way. */
+  onLater: (threads: readonly string[], until: number | null) => Promise<string | null>;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -81,16 +91,36 @@ export function TopicRows({
     setProblem(await onDone(which));
     setBusy(false);
   };
+  /** The topics a time is being picked for, and whether they are the picked ones. */
+  const [when, setWhen] = useState<{ threads: readonly string[]; bar: boolean } | null>(null);
+  const put = async (which: readonly string[], until: number | null) => {
+    setWhen(null);
+    setProblem(await onLater(which, until));
+  };
+  const laterOf = (which: readonly string[], bar: boolean) => ({
+    off: which.every((each) => turns.get(each)?.back_at != null),
+    now: clock,
+    onPut: (until: number | null) => void put(which, until),
+    onWhen: () => setWhen({ threads: which, bar }),
+  });
+  const whenBox = (which: readonly string[]) => (
+    <View style={styles.when}>
+      <WhenBox lead={false} back={which.length === 1 ? (turns.get(which[0]!)?.back_at ?? null) : null} clock={clock} onPick={(until) => void put(which, until)} onNotNow={() => setWhen(null)} />
+    </View>
+  );
   const unread = async (which: readonly string[]) => setProblem(await onUnread(which));
   const line = (row: ThreadRow) => {
-    const { words, waiting } = threadLine(row, me, people, two);
+    const turn = turns.get(row.thread);
+    const back = row.state === "closed" ? null : (turn?.back_at ?? null);
+    const said = threadLine(row, me, people, two);
+    const { words, waiting } = back === null ? said : { words: backWords(back, now), waiting: false };
     const time = rowTime(row.last_at, now);
     // A closed one needs nothing from the reader, so it is never drawn as new.
     const fresh = row.unread && row.state !== "closed";
     const label = [row.topic, words, time, fresh ? "New mail" : null].filter(Boolean).join(". ");
     if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
-    const mine = row.waiting_on === me && row.state !== "closed" && row.refused !== true;
-    return (
+    const mine = back === null && row.waiting_on === me && row.state !== "closed" && row.refused !== true;
+    const drawn = (
       <TopicRow
         key={row.thread}
         thread={row.thread}
@@ -110,8 +140,10 @@ export function TopicRows({
         onPick={() => picks.pick(row.thread)}
         onDone={() => void done([row.thread])}
         onUnread={() => void unread([row.thread])}
+        later={turn === undefined ? null : laterOf([row.thread], false)}
       />
     );
+    return when !== null && !when.bar && when.threads[0] === row.thread ? <Fragment key={row.thread}>{drawn}{whenBox(when.threads)}</Fragment> : drawn;
   };
   if (threads === null) {
     return (
@@ -139,9 +171,11 @@ export function TopicRows({
         onClear={picks.clear}
         onDone={() => void done([...picks.picked])}
         onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
+        later={picks.picked.size > 0 && [...picks.picked].every((each) => turns.has(each)) ? laterOf([...picks.picked], true) : undefined}
         busy={busy}
         problem={problem}
       />
+      {when?.bar === true && when.threads.some((each) => picks.picked.has(each)) ? whenBox([...picks.picked]) : null}
       {closedShown ? (
         <>
           {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (chat?.closed.rows ?? []).map((row, at, rows) => {
@@ -241,6 +275,8 @@ export function AskRows({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    // In line with a topic's subject, past its box and its arrow.
+    when: { paddingLeft: 74, paddingTop: space.x2, paddingBottom: space.x3, gap: space.x3 },
     muted: { color: colors.muted },
     none: { textAlign: "center" },
     nothing: { paddingVertical: space.x2 },
