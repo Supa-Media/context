@@ -9,6 +9,7 @@ import { ACTIVITY_PATH } from "../../activity/activity";
 import { lastChangeOf } from "../../activity/lastChange";
 import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
+import { displayName } from "../paths";
 import { withoutVisibility } from "./Properties";
 import { StarterLine } from "./StarterLine";
 import { StarterAskPlacement } from "./StarterAskPlacement";
@@ -536,7 +537,7 @@ export function noteDocument(view: NoteView) {
                   scroller.current?.scrollTo({ y: offset.current + delta, animated: true })
               : undefined
           }
-          accessibilityLabel={`${state.path} markdown`}
+          accessibilityLabel={state.path === null ? "Note" : `${displayName(state.path.slice(state.path.lastIndexOf("/") + 1))}, note`}
           notePath={state.path}
           notePaths={notePaths}
           notePathsWhole={notePathsWhole}

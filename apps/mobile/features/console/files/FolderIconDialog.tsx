@@ -275,6 +275,7 @@ export function FolderIconDialog({
                       role="button"
                       accessibilityLabel={`Use ${cell.label} as this folder’s icon`}
                       accessibilityState={{ selected: chosen, disabled: busy }}
+                      aria-pressed={chosen}
                       disabled={busy}
                       onPress={() => void choose(cell.icon)}
                       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [

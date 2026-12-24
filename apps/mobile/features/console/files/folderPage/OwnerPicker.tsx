@@ -160,9 +160,10 @@ export function OwnerPicker({
   const placeholder = whose === null ? "Search people and agents" : "Search people";
 
   return (
-    <Modal transparent visible animationType={sheet ? "slide" : "none"} onRequestClose={onDismiss}>
-      <Pressable style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close owner picker" onPress={onDismiss}>
+    <Modal aria-label="Owner" transparent visible animationType={sheet ? "slide" : "none"} onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close owner picker" onPress={onDismiss}>
         <Pressable
+          tabIndex={-1}
           onPress={() => {}}
           style={sheet ? styles.sheet : [styles.popover, box === null ? null : { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
           accessibilityLabel="Owner"

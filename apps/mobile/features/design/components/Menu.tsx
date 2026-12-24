@@ -121,6 +121,7 @@ export function Menu<Id extends string = MenuActionId>({
 
   return (
     <Modal
+      aria-label={title ?? "Actions"}
       transparent
       animationType="fade"
       visible
@@ -129,10 +130,11 @@ export function Menu<Id extends string = MenuActionId>({
       onRequestClose={onDismiss}
     >
       {/* The scrim takes the press outside the menu that dismisses it; the fade on it steps the page back. */}
-      <Pressable style={styles.scrim} accessible={false} accessibilityLabel="Close menu" onPress={onDismiss}>
+      <Pressable tabIndex={-1} style={styles.scrim} accessible={false} accessibilityLabel="Close menu" onPress={onDismiss}>
         <View style={[styles.fade, fadeFrom(anchor)]} />
         {/* Swallow presses inside the menu, so only the scrim dismisses. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.box, { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
           // Gesture containers must not group their action rows into one
           // iOS accessibility element.

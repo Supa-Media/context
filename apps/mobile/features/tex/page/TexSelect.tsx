@@ -64,8 +64,8 @@ export function TexSelect({
         </T>
         <Icon name="chevronDown" size={11} />
       </Pressable>
-      <Modal transparent visible={open} animationType="none" onRequestClose={() => setOpen(false)}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" testID={`${testID}-away`} />
+      <Modal aria-label={label} transparent visible={open} animationType="none" onRequestClose={() => setOpen(false)}>
+        <Pressable tabIndex={-1} style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" testID={`${testID}-away`} />
         <View
           style={[styles.menu, anchor ? place(anchor, options.length, screen) : null]}
           role="menu"
