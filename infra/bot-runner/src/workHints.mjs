@@ -18,6 +18,17 @@ const threadHints = new Map([
 ]);
 const coordinatorHint = (message) => threadHints.get(message) ?? "Context didn't answer. Try once more, or leave it for your next wake.";
 
+/** The rows a timed wake named (`wakePrompt.js`), by task id, from RUN_WOKEN; none in any other run. */
+export const wokenIds = (value = process.env.RUN_WOKEN) => String(value ?? "").split(",").filter((id) => /^[0-9a-f]{1,24}$/.test(id));
+
+/**
+ * A row this run was woken for that waits on somebody or something, as one to look into. Without it a run woken only to
+ * unblock had an empty list and ended before a model started (Growth Lead, 2026-12-24: six runs in 40 minutes). The
+ * final read counts none (`work.mjs` "end"), so a row still waiting starts no follow-up run.
+ */
+export const wokenFor = (state, task) =>
+  task.disposition === "waiting" && task.state !== "accepted" && state.woken?.includes(task.id) ? { ...task, disposition: "review" } : task;
+
 // CLI errors can come from the filesystem, network or workspace. Never print their text.
 const hints = new Map([
   ["No claim", "No matching claim. Run work claimed and copy its exact claim field. Only for new assignments, claim the key from work list before dispatch."],

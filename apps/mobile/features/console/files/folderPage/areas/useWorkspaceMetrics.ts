@@ -14,7 +14,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import type { Worked } from "../../data/workOut";
-import { askReadings, metricsUrl, MAX_METRICS, workedOf, type GatewayReading } from "./gatewayReadings";
+import { askEveryReading, metricsUrl, workedOf, type GatewayReading } from "./gatewayReadings";
 import type { FolderListSource } from "../../listBlock/model";
 import { dataFolderNow } from "../../jobIcons/jobFoldersNow";
 import { useDataWorkspace, type DataWorkspace, type Listings } from "../../data/useDataWorkspace";
@@ -62,7 +62,7 @@ export function useWorkspaceMetrics(
   const ws = useDataWorkspace(dataFolder, usable ? source : undefined, usable ? listings : NO_LISTINGS, now, narrowed);
 
   // The gateway's readings for the metrics it works out, asked again when the metrics or their notes change.
-  const paths = useMemo(() => ws.elsewhere.map((metric) => metric.path).slice(0, MAX_METRICS), [ws.elsewhere]);
+  const paths = useMemo(() => ws.elsewhere.map((metric) => metric.path), [ws.elsewhere]);
   const key = `${workspaceId ?? ""}\n${ws.elsewhere.map((metric) => `${metric.path}|${metric.formula}|${metric.every}|${metric.on}`).join("\n")}`;
   const latest = useConsoleGrant();
   const grant = useRef(latest);
@@ -72,7 +72,7 @@ export function useWorkspaceMetrics(
     if (asked?.key === key) return;
     let live = true;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
-    void askReadings({ url, paths, token })
+    void askEveryReading({ url, paths, token })
       .catch(() => null)
       .then((answer) => {
         if (!live) return;

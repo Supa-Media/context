@@ -51,6 +51,7 @@ export type EditorMenuId =
   | "italic"
   | "strikethrough"
   | "code"
+  | "highlight"
   | "link"
   /**
    * The submenu's own id, and deliberately not `heading1`.
@@ -103,6 +104,8 @@ export interface EditorMenuContext {
    * more capability.
    */
   canDictate?: boolean;
+  /** Offer Highlight: its flag is on (`noteUx.ts`). */
+  canHighlight?: boolean;
   /** A folder list can be drawn here: the surface has a copy of the notes. */
   canList?: boolean;
   /** Somebody is signed in to sign a comment with (files/comments/). */
@@ -228,6 +231,9 @@ export function editorMenuItems(context: EditorMenuContext): MenuItem<EditorMenu
     { id: "italic", label: "Italic", ...chord("italic", apple) },
     { id: "strikethrough", label: "Strikethrough", ...chord("strikethrough", apple) },
     { id: "code", label: "Code" },
+    ...(context.canHighlight === true
+      ? [{ id: "highlight" as const, label: "Highlight", ...chord("highlight", apple) }]
+      : []),
 
     { id: "link", label: "Link to a note", separatorBefore: true },
 

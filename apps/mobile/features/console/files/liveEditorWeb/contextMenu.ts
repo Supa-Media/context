@@ -19,6 +19,7 @@ import { listHost } from "../listBlock/model";
 import type { EditorHandlers, MenuOpen, MenuPoint } from "./contract";
 import { applySpellingFix, desktopSpeller, hasFinePointer, wordUnder, type SpellingFix } from "./spelling";
 import { canComment, startComment } from "../comments/extension";
+import { noteUxOn } from "../noteUx";
 import { checkerRunning, ignoreInNote, misspellingAt } from "../spelling/extension";
 import { learnWord } from "../spelling/store";
 
@@ -117,6 +118,7 @@ export function contextMenuListener({
         canDictate: handlers.current.onDictate !== undefined,
         canComment: canComment(created.state),
         canList: created.state.facet(listHost)?.current != null,
+        canHighlight: noteUxOn(),
       }).length === 0;
     if (empty) {
       /*
@@ -299,7 +301,7 @@ export function runEditorMenuAction(
     return;
   }
 
-  const marker = id === "bold" || id === "italic" || id === "strikethrough" || id === "code"
+  const marker = id === "bold" || id === "italic" || id === "strikethrough" || id === "code" || id === "highlight"
     ? MARKERS[id]
     : null;
   if (marker !== null) {

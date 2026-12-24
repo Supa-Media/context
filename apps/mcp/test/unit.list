@@ -467,6 +467,8 @@ test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
 test/dataSyncUsage.test.mjs
 test/dataSyncUsageAlert.test.mjs
+test/dataSyncUsageCohorts.test.mjs
+test/dataSyncUsageGuestChats.test.mjs
 test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
 test/dataSyncUsageFirstDay.test.mjs

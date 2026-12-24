@@ -59,4 +59,17 @@ describe("tables moved onto the kit Table", () => {
       'sortTestID="admin-sort"',
     );
   });
+
+  it("a data source's files and latest rows are the kit table, and the kit list row on a phone", () => {
+    const parts = read("features/console/files/data/SourceParts.tsx");
+    expect(parts).toMatch(/from "\.\.\/\.\.\/\.\.\/design\/components\/Table"/);
+    expect(parts).toMatch(/from "\.\.\/\.\.\/\.\.\/design\/components\/ListRow"/);
+    expect(parts).not.toMatch(/\bmini(Row|Head|Th|Td)\b/);
+  });
+
+  it("the Indexes rows are kit rows under the kit head, not rows of their own", () => {
+    const rows = read("features/admin/IndexRows.tsx");
+    expect(rows).toMatch(/<TableRow\b/);
+    expect(rows).not.toMatch(/styles\.t[rd]\b/);
+  });
 });

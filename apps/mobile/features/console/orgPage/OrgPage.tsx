@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Button } from "../../design/components/Button";
@@ -7,9 +7,15 @@ import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { space } from "../../design/tokens";
+import type { Listings } from "../files/data/useDataWorkspace";
+import type { FolderPageHost } from "../files/folderPage/useFolderPage";
+import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
+import type { ListNote } from "../files/listBlock/model";
 import type { Position } from "../settings/organization/projectAuthority";
 import { OrgChartTree } from "./OrgChartTree";
 import { seatCounts } from "./orgTree";
+import { useAreaNotes } from "./useAreaNotes";
+import { useOrgAreas, type OrgAreas } from "./useOrgAreas";
 import { useOrgChart, type OrgChartState } from "./useOrgChart";
 
 /**
@@ -19,7 +25,7 @@ import { useOrgChart, type OrgChartState } from "./useOrgChart";
  *
  * Pressing a seat selects it. `onSeat` is the hook for what else a press does (the seat and bot settings panel);
  * `beside` is drawn on the head's right, before Close, for the view switch (Chart | Office); `view`, when given, is
- * drawn instead of the chart (the live office, `OrgSlot.tsx`), under the same head.
+ * drawn instead of the chart (the live office, `OrgViews.tsx`), under the same head.
  */
 export function OrgPage({
   workspaceId,
@@ -31,6 +37,10 @@ export function OrgPage({
   view,
   title = "Org chart",
   state: given,
+  areas,
+  host,
+  listings,
+  onArea,
 }: {
   workspaceId: string;
   slug?: string;
@@ -45,10 +55,21 @@ export function OrgPage({
   title?: string;
   /** The chart as already read, for a fixture or a test; the page reads it itself when absent. */
   state?: OrgChartState;
+  /** The areas as already read, for a fixture or a test, beside `state`. */
+  areas?: OrgAreas;
+  /** Where the areas and their metrics are read from (`useOrgAreas`); absent, the chart draws positions alone. */
+  host?: FolderPageHost;
+  listings?: Listings;
+  /** Opens an area's own page. */
+  onArea?: (folder: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const read = useOrgChart(workspaceId, given === undefined ? slug : undefined);
-  const state = given ?? read.state;
+  const chart = given ?? read.state;
+  // Read beside the positions, not after them, and the chart waits for both, so no box grows once it is drawn.
+  const root = areasFolderNow();
+  const notes = useAreaNotes(areas === undefined && view === undefined ? host?.source : undefined, root);
+  const state: OrgChartState = chart.kind === "ready" && notes.kind === "loading" ? { kind: "loading" } : chart;
   const [selected, setSelected] = useState<string | null>(null);
   const press = (position: Position) => {
     setSelected(position.id);
@@ -57,7 +78,7 @@ export function OrgPage({
   const close = onClose === undefined ? null : (
     <CloseButton onPress={onClose} label="Close the org chart" touch={compact} testID="org-close" />
   );
-  const counts = state.kind === "ready" ? seatCounts(state.positions) : null;
+  const counts = chart.kind === "ready" ? seatCounts(chart.positions) : null;
   return (
     <View style={[styles.page, compact && styles.pagePhone]} testID="org-page">
       <View style={styles.head}>
@@ -76,25 +97,37 @@ export function OrgPage({
         </View>
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        {view ?? <Body state={state} compact={compact} selected={selected} onSeat={press} onRetry={read.reload} />}
+        {view ?? (
+          <Body
+            state={state}
+            onRetry={read.reload}
+            chart={(positions) => {
+              const drawn = { positions, compact, selected, onSeat: press, workspaceId, ...(onArea === undefined ? {} : { onArea }) };
+              if (areas !== undefined) return <OrgChartTree {...drawn} areas={areas} />;
+              return (
+                <>
+                  {notes.kind === "failed" ? (
+                    <Text variant="paneSub" style={[styles.failure, styles.areasFailed]} testID="org-areas-failed">
+                      The areas could not be read just now, so this chart shows positions alone.
+                    </Text>
+                  ) : null}
+                  <LiveChart {...drawn} root={root} notes={notes.kind === "ready" ? notes.notes : null} host={host} listings={listings} />
+                </>
+              );
+            }}
+          />
+        )}
       </ScrollView>
     </View>
   );
 }
 
-function Body({
-  state,
-  compact,
-  selected,
-  onSeat,
-  onRetry,
-}: {
-  state: OrgChartState;
-  compact: boolean;
-  selected: string | null;
-  onSeat: (position: Position) => void;
-  onRetry: () => void;
-}) {
+/** The chart with its areas and metrics read as it opens. */
+function LiveChart({ root, notes, host, listings, ...chart }: ComponentProps<typeof OrgChartTree> & { root: string; notes: readonly ListNote[] | null; host: FolderPageHost | undefined; listings: Listings | undefined }) {
+  return <OrgChartTree {...chart} areas={useOrgAreas(chart.positions, root, notes, host, listings)} />;
+}
+
+function Body({ state, onRetry, chart }: { state: OrgChartState; onRetry: () => void; chart: (positions: readonly Position[]) => ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   // Loading stays quiet, then says what is happening after about a second (guide section 7).
   const [slow, setSlow] = useState(false);
@@ -131,7 +164,7 @@ function Body({
         />
       </View>
     );
-  return <OrgChartTree positions={state.positions} compact={compact} selected={selected} onSeat={onSeat} />;
+  return chart(state.positions);
 }
 
 const makeStyles = (colors: Colors) =>
@@ -146,5 +179,6 @@ const makeStyles = (colors: Colors) =>
     scroll: { flex: 1, minHeight: 0 },
     body: { flexGrow: 1, paddingBottom: space.x8 },
     failed: { gap: space.x3, alignItems: "flex-start" },
+    areasFailed: { marginBottom: space.x4 },
     failure: { color: colors.critText },
   });
