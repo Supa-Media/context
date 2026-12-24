@@ -66,7 +66,7 @@ const $$ = (selector: string) => Array.from(document.querySelectorAll<HTMLElemen
 const cell = (row: number, col: number): HTMLElement => $$('[data-testid="sheet-row"]')[row].querySelectorAll<HTMLElement>('[data-testid="sheet-cell"]')[col];
 /** A button whose words end in `text`: a column row reads its type glyph before its name. */
 const buttonWithText = (root: ParentNode, text: string): HTMLElement | undefined =>
-  Array.from(root.querySelectorAll<HTMLElement>('[role="button"]')).find((el) => (el.textContent ?? "").endsWith(text));
+  Array.from(root.querySelectorAll<HTMLElement>('[role="button"], [role="menuitem"]')).find((el) => (el.textContent ?? "").endsWith(text));
 /** The input a TextInput renders (its testID sits on the wrapper). */
 const fieldIn = (el: HTMLElement): HTMLInputElement => (el.matches("input") ? (el as HTMLInputElement) : (el.querySelector("input") as HTMLInputElement));
 
@@ -102,7 +102,7 @@ describe("the sheet grid", () => {
   test("renders the rows and a typed header for each column", () => {
     mount();
     const headers = $$('[data-testid="sheet-header"]').map((h) => h.textContent);
-    expect(headers).toEqual(["Aaname", "▦renews", "$amount", "☑paid"]);
+    expect(headers).toEqual(["Aaname", "renews", "$amount", "paid"]);
     expect($$('[data-testid="sheet-row"]')).toHaveLength(2);
     expect(cell(0, 0).textContent).toBe("Netflix");
     expect(cell(1, 2).textContent).toBe("$40");
@@ -381,16 +381,17 @@ describe("the new sheet UI of 2026-11-24", () => {
     expect($('[data-testid="menu-root"]')).toBeNull();
   });
 
-  test("a sort shows as a chip that flips on a press and clears on its ✕", async () => {
+  test("a sort shows as a chip that flips on a press and clears on its cross", async () => {
     mount();
     press($$('[data-testid="sheet-header"]')[2]);
     await settle();
     press(buttonWithText($('[data-testid="sheet-column-menu"]') as HTMLElement, "Sort descending") as HTMLElement);
-    expect($('[data-testid="sheet-sort-chip"]')?.textContent).toBe("Sorted byamount▼✕");
+    expect($('[data-testid="sheet-sort-chip"]')?.textContent).toBe("Sorted byamount");
+    expect($('[data-testid="sheet-sort-chip"] [data-icon="chevronDown"]')).not.toBeNull();
     expect(cell(0, 0).textContent).toBe("Gym");
     press($('[data-testid="sheet-sort-flip"]') as HTMLElement);
     expect(cell(0, 0).textContent).toBe("Netflix");
-    expect($('[data-testid="sheet-sort-chip"]')?.textContent).toContain("▲");
+    expect($('[data-testid="sheet-sort-chip"] [data-icon="chevronUp"]')).not.toBeNull();
     press($('[data-testid="sheet-sort-clear"]') as HTMLElement);
     expect($('[data-testid="sheet-sort-chip"]')).toBeNull();
   });
@@ -423,7 +424,7 @@ describe("the new sheet UI of 2026-11-24", () => {
     await settle();
     press(buttonWithText($('[data-testid="sheet-filter-menu"]') as HTMLElement, "notes") as HTMLElement);
     press($$('[data-testid="sheet-filter-op"]').find((el) => el.textContent === "is empty") as HTMLElement);
-    expect($('[data-testid="sheet-filter-chip"]')?.textContent).toBe("notes is empty✕");
+    expect($('[data-testid="sheet-filter-chip"]')?.textContent).toBe("notes is empty");
     expect($$('[data-testid="sheet-row"]')).toHaveLength(1);
     expect(cell(0, 0).textContent).toBe("A");
   });

@@ -6,7 +6,7 @@ import { Button, PressRow } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
 import { TextField } from "../../design/components/Input";
 import { Icon, type IconName } from "../../design/components/Icon";
-import { fonts, radii } from "../../design/tokens";
+import { fonts, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { MoveDestination } from "./browser";
 import { baseName, describeNameProblem, folderLabel } from "./paths";
@@ -128,7 +128,7 @@ export function CreatePrompt({
           canEdit,
           meeting: onNewMeeting !== null,
           resume: onResumeMeeting !== null,
-        }).map((row) => (
+        }).map((row, index) => (
           <PressRow
             key={row}
             accessibilityLabel={ROW_LABELS[row]}
@@ -154,7 +154,7 @@ export function CreatePrompt({
             testID={`create-row-${row}`}
           >
             <Icon name={ROW_ICONS[row]} size={20} />
-            <View style={styles.choiceWords}>
+            <View style={[styles.choiceWords, index > 0 && styles.choiceRule]}>
               <Text variant="body">{ROW_TITLES[row]}</Text>
               {row === "resume-meeting" && onResumeMeeting !== null ? (
                 <Text variant="paneSub">{onResumeMeeting.detail}</Text>
@@ -523,20 +523,15 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
    * because there are exactly two rows and a scroller around two rows says
    * there might be more.
    */
-  choices: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.lg,
-    backgroundColor: colors.well,
-    overflow: "hidden",
-  },
+  choices: { marginHorizontal: -space.x2 },
   /**
    * A row of the chooser. Taller than the destination picker's rows because it
    * carries two lines and is a thumb target rather than a list to scan — this
    * dialog only exists on the density where the pointer does not.
    */
-  choiceRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, paddingHorizontal: 14 },
-  choiceWords: { flexShrink: 1, gap: 2 },
+  choiceRow: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x2, borderRadius: radii.control },
+  choiceWords: { flex: 1, minHeight: 48, paddingVertical: space.x2, justifyContent: "center", gap: 2 },
+  choiceRule: { borderTopWidth: 1, borderTopColor: colors.line },
   list: {
     maxHeight: 220,
     borderWidth: 1,

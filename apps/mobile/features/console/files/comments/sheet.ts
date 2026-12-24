@@ -57,6 +57,7 @@ import { texInNoteHost } from "./tex/contract";
 import { eventsKey, hasMargin, messages, quoteLabel, resolvedBy } from "./model";
 import { csvCellMarks } from "../csvEmbed/cellMarks";
 import { csvCellSheet } from "../csvEmbed/cellSheet";
+import { drawnIcon } from "../drawnIcon";
 
 export type SheetPlacement = "viewport" | "inline";
 
@@ -212,7 +213,8 @@ class Sheet implements PluginValue {
     if (content.kind === "thread" && content.thread.status === "resolved") {
       head.append(el("span", "cm-cmt-badge", "Resolved"));
     }
-    const close = button("×", "cm-cmt-close", () => this.close());
+    const close = button("", "cm-cmt-close", () => this.close());
+    close.append(drawnIcon("close", "cm-cmt-close-icon"));
     close.setAttribute("aria-label", "Close");
     head.append(close);
     body.append(head);

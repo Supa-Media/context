@@ -72,7 +72,7 @@ export function TopicRows({
     return (
       <>
         {chat?.unsent?.map(line)}
-        {chat?.open.failed ? <DidNotLoad what="This chat" retry={onRetry} /> : <Loading words="Loading this chat" place="pane" />}
+        {chat?.open.failed ? <DidNotLoad place="pane" what="This chat" retry={onRetry} /> : <Loading words="Loading this chat" place="pane" />}
       </>
     );
   }
@@ -140,7 +140,7 @@ export function AskRows({
       <>
         {first === null ? null : mineHead()}
         {first}
-        {asks.failed ? <DidNotLoad what="Asks" retry={onRetry} /> : <Loading words="Loading asks" place="pane" />}
+        {asks.failed ? <DidNotLoad place="pane" what="Asks" retry={onRetry} /> : <Loading words="Loading asks" place="pane" />}
       </>
     );
   }

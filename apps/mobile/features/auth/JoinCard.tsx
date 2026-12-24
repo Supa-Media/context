@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { ActivityIndicator, Platform, StyleSheet, View, type TextInput as NativeField } from "react-native";
+import { Platform, StyleSheet, View, type TextInput as NativeField } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Button } from "../design/components/Button";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
@@ -53,7 +54,7 @@ export function JoinCard({
     field.current?.focus();
   }, [ask, answered]);
 
-  const spinner = submitting ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  const spinner = submitting ? <Busy color={colors.ink} /> : null;
 
   return (
     <View ref={box} style={styles.card} testID="join-card">

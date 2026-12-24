@@ -6,7 +6,8 @@ import { api } from "@context/convex/_generated/api";
 import { FormError } from "../design/components/Input";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
-import { RowButton, RowControls, SettingsRow } from "../console/settings/rows/SettingsRow";
+import { useCompactSettings } from "../console/settings/rows/SettingsRow";
+import { Button } from "../design/components/Button";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { WELCOME_ROUTE } from "../onboarding/route";
 import { FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
@@ -187,34 +188,42 @@ function InvitationGroup({
   onDecide: (token: string, choice: "accept" | "decline") => void;
 }) {
   const label = contextLabel(invitation);
+  const compact = useCompactSettings();
+  const styles = useThemedStyles(makeStyles);
+  // On a phone the two answers share the width.
+  const share = compact ? ({ size: "lg", style: { flex: 1 } } as const) : ({ size: "md" } as const);
+  const answer = (
+    <>
+      <Button
+        {...share}
+        kind="quiet"
+        label={busy === "decline" ? "Declining…" : "Decline"}
+        disabled={disabled}
+        accessibilityLabel={`Decline the invitation to ${label}`}
+        onPress={() => onDecide(invitation.token, "decline")}
+        testID={`invite-decline-${invitation.token}`}
+      />
+      <Button
+        {...share}
+        kind={only ? "primary" : "quiet"}
+        label={busy === "accept" ? "Joining…" : "Join"}
+        disabled={disabled}
+        accessibilityLabel={`Accept the invitation to ${label}`}
+        onPress={() => onDecide(invitation.token, "accept")}
+        testID={`invite-accept-${invitation.token}`}
+      />
+    </>
+  );
   return (
     <FlowGroup title={joinTitle(invitation)}>
       <InvitationRows invitation={invitation} now={now} reportTestID={`invite-report-${invitation.token}`} />
-      <SettingsRow
-        icon="mail"
-        title="Your answer"
-        control={
-          <RowControls>
-            <RowButton
-              label={busy === "decline" ? "Declining…" : "Decline"}
-              disabled={disabled}
-              accessibilityLabel={`Decline the invitation to ${label}`}
-              onPress={() => onDecide(invitation.token, "decline")}
-              testID={`invite-decline-${invitation.token}`}
-            />
-            <RowButton
-              {...(only ? { kind: "primary" as const } : {})}
-              label={busy === "accept" ? "Joining…" : "Join"}
-              disabled={disabled}
-              accessibilityLabel={`Accept the invitation to ${label}`}
-              onPress={() => onDecide(invitation.token, "accept")}
-              testID={`invite-accept-${invitation.token}`}
-            />
-          </RowControls>
-        }
-      />
+      <View style={styles.answer}>{answer}</View>
     </FlowGroup>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({ ground: { flex: 1, backgroundColor: colors.ground } });
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    ground: { flex: 1, backgroundColor: colors.ground },
+    answer: { flexDirection: "row", gap: 8, paddingTop: 12 },
+  });

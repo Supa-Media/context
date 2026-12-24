@@ -226,7 +226,7 @@ test("a second page joins the first, and a read that fails can be asked again", 
   mail.api.closed = async () => Promise.reject(new Error("no"));
   await show(mail);
   await press("agent-mail-to-closed");
-  expect(host.textContent).toContain("This list didn’t load.");
+  expect(host.textContent).toContain("This list didn’t load");
   mail.api.closed = works;
   await act(async () => void [...host.querySelectorAll<HTMLElement>('[role="link"],button,a')].find((each) => each.textContent === "Try again")!.click());
   await settle();

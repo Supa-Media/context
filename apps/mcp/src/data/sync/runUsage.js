@@ -362,15 +362,19 @@ export async function testPersonIds(key, testPeople) {
 }
 
 /**
- * A sign-up's `ai_day1` and `ai_minutes`. A connection once written stays, whatever happens to its grant since; with no
- * entry (an older control plane, or an account past the export's month) what the sheet holds stays.
+ * A sign-up's `ai_day1` and `ai_minutes`, both empty until its first 24 hours are over, connected or not: a share that
+ * counted the early connections but not the people still to connect would read high. After that a connection once
+ * written stays, whatever happens to its grant since; with no entry (an older control plane, or an account past the
+ * export's month) what the sheet holds stays.
  */
 function firstDayCells(entry, old, now) {
   const kept = { ai_day1: String(old?.ai_day1 ?? ""), ai_minutes: String(old?.ai_minutes ?? "") };
-  if (kept.ai_day1 === "1" || entry === undefined) return kept;
+  if (entry === undefined) return kept;
+  if (now - entry.at <= DAY_MS) return { ai_day1: "", ai_minutes: "" };
+  if (kept.ai_day1 === "1") return kept;
   const took = Number.isFinite(entry.aiAt) ? entry.aiAt - entry.at : null;
   if (took !== null && took <= DAY_MS) return { ai_day1: "1", ai_minutes: String(Math.max(0, Math.round(took / 60_000))) };
-  return { ai_day1: now - entry.at > DAY_MS ? "0" : "", ai_minutes: "" };
+  return { ai_day1: "0", ai_minutes: "" };
 }
 
 export async function usageRows(exported, { key, held, now, staff = new Set() }) {

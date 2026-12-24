@@ -3,6 +3,7 @@
 import { memo, useRef, useState, type ReactNode } from "react";
 import { Platform, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
+import { PickedName } from "../../../design/components/PickedName";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { UndoLine } from "../../../design/components/UndoLine";
@@ -197,7 +198,7 @@ export function MailList({
           <StripState list={list} onRetry={onRetry} />
         ) : (
           <>
-            {list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} /> : null}
+            {list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place={list.rows === null ? "pane" : "line"} /> : null}
             {list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null}
             {list.loading && list.rows !== null && list.next !== null ? <Loading style={listInset} words="Loading more" testID="agent-mail-more" /> : null}
             {list.rows?.length === 0 && !list.loading ? <Text style={[styles.muted, { fontSize: look.sub }]}>No mail yet</Text> : null}
@@ -287,16 +288,17 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
         radius={look.compact ? radii.card : radii.control}
         style={[styles.row, { height: look.chat }, look.compact && styles.rowTouch, holds.over && styles.on]}
         hoverStyle={styles.hover}
-        selectedStyle={styles.on}
         testID={`agent-mail-chat-${row.chat}`}
       >
-        <ChatFace parties={row.with} size={look.face} ground={ground(on || holds.over)} />
+        <ChatFace parties={row.with} size={look.face} ground={ground(holds.over)} />
         <View style={styles.words}>
           <View style={styles.name}>
             {waits !== null ? (
-              <Waiting {...shown} size={look.row} bold />
+              <Waiting {...shown} size={look.row} bold open={on} />
             ) : (
-              <Named {...shown} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, row.unread && styles.bold]} />
+              <PickedName on={on} seed={`chat:${row.chat}`}>
+                <Named {...shown} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, (row.unread || on) && styles.bold]} />
+              </PickedName>
             )}
           </View>
           {title === "" ? null : (

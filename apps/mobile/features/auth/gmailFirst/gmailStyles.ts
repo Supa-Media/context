@@ -34,16 +34,6 @@ export const makeGmailStyles = (colors: Colors) =>
       paddingVertical: 12,
     },
     error: { marginTop: space.x3 },
-    tick: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      marginBottom: space.x5,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.well,
-    },
+    titleLine: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     waiting: { marginTop: space.x4, flexDirection: "row", alignItems: "center", gap: space.x2 },
   });

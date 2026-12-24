@@ -154,7 +154,7 @@ const STATE_TONE: Record<PrState, StatusTone> = {
   merged: "done",
   staging: "waiting",
   live: "ok",
-  closed: "done",
+  closed: "quiet",
   unknown: "quiet",
 };
 
@@ -286,7 +286,7 @@ export function PrLine({ pr }: { pr: PrInfo }) {
         {pr.title !== "" ? pr.title : (pr.repo ?? "")}
       </Text>
       {pr.state !== "unknown" ? (
-        <StatusWords tone={look} variant="meta" testID="task-panel-pr-state">
+        <StatusWords tone={look} variant="meta" style={styles.state} testID="task-panel-pr-state">
           {pr.state.charAt(0).toUpperCase() + pr.state.slice(1)}
         </StatusWords>
       ) : null}
@@ -307,11 +307,12 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: space.x2,
-      minHeight: 26,
+      minHeight: 36,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.line,
     },
     lineWords: { flex: 1, minWidth: 0, color: colors.text },
+    state: { alignSelf: "center" },
     prNumber: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     hover: { textDecorationLine: "underline" },
   });

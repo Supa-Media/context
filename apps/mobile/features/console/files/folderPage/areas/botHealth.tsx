@@ -35,7 +35,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { cadenceWords, DEFAULT_CHECK_MINUTES, offlineAfterMs, presenceOf } from "@context/shared/src/botPresence.cjs";
 import { Text } from "../../../../design/components/Text";
-import { StatusWords, type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
+import { type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
 import { useColors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
@@ -277,13 +277,4 @@ export const useBotHookRow = (bot: string): HookRow | null | undefined => useCon
 /** A health tone as `StatusWords` tone: warn waiting, crit blocked, ok on track, the rest quiet words. */
 export function healthWordsTone(tone: HealthTone): WordsTone {
   return tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : tone === "ok" ? "ok" : "quiet";
-}
-
-/** The health word as status words, one line: "Answering". */
-export function HealthWord({ health, strong = false, testID }: { health: BotHealth; strong?: boolean; testID?: string }) {
-  return (
-    <StatusWords tone={healthWordsTone(health.tone)} variant={strong ? "tree" : "treeMeta"} testID={testID} accessibilityLabel={health.word}>
-      {health.word}
-    </StatusWords>
-  );
 }

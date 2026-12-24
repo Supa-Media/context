@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAction, useConvexAuth } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -8,7 +9,7 @@ import { Card } from "../design/components/Card";
 import { Text } from "../design/components/Text";
 import { writeClipboard } from "../design/clipboard";
 import { clamp, fonts, leading, pointerType as t, radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { InvitePage } from "../invite/LinkPage";
 import { Title } from "../invite/Title";
 import { firstParam } from "../invite/invite";
@@ -54,7 +55,6 @@ export function TextsLinkScreen() {
 
 /** Every state but the redirects, drawable without a session. */
 export function TextsLinkBody({ view }: { view: TextsLinkView }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
   const titleSize = clamp(26, 2.9, 36, width);
@@ -73,7 +73,7 @@ export function TextsLinkBody({ view }: { view: TextsLinkView }) {
       return (
         <Card>
           <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
+            <Busy />
             <Text variant="rowSub">Getting your code…</Text>
           </View>
         </Card>

@@ -26,7 +26,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
   width: min(420px, calc(100% - 8px));
   display: flex; flex-direction: column;
   font-size: ${typeScale.ui}px; line-height: 1.4; color: ${colors.text};
-  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.tile}px;
+  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.popup}px;
   box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
   animation: cm-pop 160ms ease-out;
 }
@@ -34,17 +34,19 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 :where(.cm-cw) button { font: inherit; cursor: pointer; border: 0; background: transparent; color: inherit; }
 .cm-cw button:focus-visible, .cm-seltool button:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 1px; }
 .cm-cwh { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; border-bottom: 1px solid ${colors.line}; }
-.cm-cti { width: 22px; height: 22px; display: grid; place-items: center; color: ${colors.muted}; flex-shrink: 0; }
-.cm-cti svg { width: 14px; height: 14px; }
+.cm-cti { width: 22px; height: 22px; display: grid; place-items: center; color: ${colors.accent}; flex-shrink: 0; }
+.cm-cti svg { width: 16px; height: 16px; }
 .cm-cwt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .cm-cwt b { font-size: ${typeScale.ui}px; }
 .cm-ctsub { font-size: ${typeScale.label}px; color: ${colors.muted}; }
 .cm-ctsub:empty { display: none; }
-.cm-cwx { width: 26px; height: 26px; border-radius: 50%; color: ${colors.muted}; font-size: ${typeScale.ui}px; }
+.cm-cwx { width: 28px; height: 28px; padding: 0; border-radius: ${radii.sm}px; display: grid; place-items: center; color: ${colors.accent}; }
+.cm-cwx svg { width: 16px; height: 16px; }
 .cm-cwx:hover { background: ${colors.chipFill}; }
 .cm-btn { padding: 4px 10px; border-radius: ${radii.sm}px; font-weight: 600; font-size: ${typeScale.meta}px; }
 .cm-btn-pri { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; }
-.cm-btn-sec { background: ${colors.chipFill}; color: ${colors.text}; }
+.cm-cw .cm-btn-sec { padding: 3px 9px; border: 1px solid ${colors.lineStrong}; color: ${colors.text}; }
+.cm-btn-sec:hover { background: ${colors.chipFill}; }
 .cm-btn-danger { background: ${colors.critText}; color: ${colors.surface}; }
 .cm-cwlog { max-height: 200px; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .cm-cwlog:empty { display: none; }
@@ -114,7 +116,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-cwbox {
   display: flex; align-items: center; gap: 6px; box-sizing: border-box;
   margin: 8px; padding: 4px 4px 4px 10px;
-  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.card}px;
+  border: 1px solid ${colors.lineStrong}; border-radius: ${radii.control}px;
 }
 .cm-cwbox:focus-within { border-color: ${colors.accent}; }
 .cm-cwin {
@@ -169,9 +171,9 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-cmini-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .cm-mic {
   width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
-  color: ${colors.muted};
+  color: ${colors.accent};
 }
-.cm-mic svg { width: 17px; height: 17px; }
+.cm-mic svg { width: 16px; height: 16px; }
 .cm-mic:hover { background: ${colors.chipFill}; }
 .cm-mic[aria-pressed="true"] { background: ${colors.critText}; color: ${colors.surface}; }
 .cm-cwin.cm-cwin-live { color: ${colors.text2}; }

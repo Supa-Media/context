@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Text } from "../design/components/Text";
 import { radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { shareChoices, type ChatPerson, type ShareChoice, type VaultChat, type VaultWorkspace } from "./vaultLink";
 
 /**
@@ -119,7 +120,6 @@ function Option({
 /** Each person in the chat, whether they are in the workspace, and "Add" beside who isn't. */
 function Members({ chat, onInvite, busy }: { chat: VaultChat; onInvite?: (handle: string) => Promise<"invited" | "already">; busy: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [sent, setSent] = useState<Record<string, "sending" | "invited" | "failed">>({});
   const missing = chat.people.filter((person) => person.status === "not_member" || person.status === "invited");
   const invite = (handle: string) => {
@@ -151,7 +151,7 @@ function Members({ chat, onInvite, busy }: { chat: VaultChat; onInvite?: (handle
                 style={styles.add}
                 testID={`vault-who-add-${person.handle}`}
               >
-                {state === "sending" ? <ActivityIndicator size="small" color={colors.accent} /> : <Text variant="rowSub" style={styles.addText}>Add</Text>}
+                {state === "sending" ? <Busy /> : <Text variant="rowSub" style={styles.addText}>Add</Text>}
               </Pressable>
             ) : null}
           </View>
@@ -173,7 +173,7 @@ function inWorkspace(person: ChatPerson): boolean {
 function statusWords(person: ChatPerson, sent: "sending" | "invited" | "failed" | undefined): string {
   if (sent === "invited") return "Invite sent";
   if (sent === "failed") return "Didn't send";
-  if (inWorkspace(person)) return "✓ In workspace";
+  if (inWorkspace(person)) return "In workspace";
   return person.status === "invited" ? "Invited to the chat" : "Not in workspace";
 }
 

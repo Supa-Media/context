@@ -23,7 +23,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
  * place of a spinner). `still` is the finished #: for reduced motion, which the
  * caller has already asked about, and for an empty page.
  */
-export function HashLoader({ size, still = false, testID }: { size: number; still?: boolean; testID?: string }) {
+export function HashLoader({ size, still = false, color, testID }: { size: number; still?: boolean; /** The accent by default; a filled button gives its own words' colour. */ color?: string; testID?: string }) {
   const { accent } = useColors();
   const turn = useRef(new Animated.Value(0)).current;
 
@@ -46,7 +46,7 @@ export function HashLoader({ size, still = false, testID }: { size: number; stil
                 key={d}
                 d={d}
                 fill="none"
-                stroke={accent}
+                stroke={color ?? accent}
                 strokeWidth={9}
                 strokeLinecap="round"
                 {...(still

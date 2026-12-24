@@ -12,6 +12,8 @@
  * Filters and sorts are never written to the file.
  */
 
+import { Button } from "../../../design/components/Button";
+import { Icon } from "../../../design/components/Icon";
 import type { RefObject } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../../design/components/Text";
@@ -83,14 +85,10 @@ export function FilterBar({
               <Text variant="meta" style={styles.value}>
                 {sort.column}
               </Text>
-              <Text variant="meta" style={styles.chipText}>
-                {sort.direction === "asc" ? "▲" : "▼"}
-              </Text>
+              <Icon name={sort.direction === "asc" ? "chevronUp" : "chevronDown"} size={12} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Clear sort" onPress={onClearSort} style={styles.x} testID="sheet-sort-clear">
-              <Text variant="meta" style={styles.chipText}>
-                ✕
-              </Text>
+              <Icon name="close" size={12} />
             </Pressable>
           </View>
         )}
@@ -114,17 +112,13 @@ export function FilterBar({
               )}
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`Remove filter on ${f.column}`} onPress={() => onRemove(index)} style={styles.x}>
-              <Text variant="meta" style={styles.chipText}>
-                ✕
-              </Text>
+              <Icon name="close" size={12} />
             </Pressable>
           </View>
         ))}
-        <Pressable ref={addRef} accessibilityRole="button" onPress={onOpenAdd} style={styles.add} testID="sheet-add-filter">
-          <Text variant="meta" style={styles.addText}>
-            + Filter
-          </Text>
-        </Pressable>
+        <View ref={addRef}>
+          <Button kind="quiet" size="sm" icon={({ size, color }) => <Icon name="plus" size={size} color={color} />} label="Filter" onPress={onOpenAdd} testID="sheet-add-filter" />
+        </View>
         {filters.length === 0 && sort === null ? null : (
           <Pressable accessibilityRole="button" onPress={onClear} style={styles.clear} testID="sheet-clear-filters">
             <Text variant="meta" style={styles.accent}>
@@ -163,26 +157,16 @@ const makeStyles = (colors: Colors) =>
     chip: {
       flexDirection: "row",
       alignItems: "center",
-      height: 26,
+      height: 28,
       paddingRight: 4,
-      borderRadius: radii.pill,
+      borderRadius: radii.control,
       borderWidth: 1,
-      borderColor: "transparent",
-      backgroundColor: colors.accentDim,
-    },
-    chipBody: { flexDirection: "row", alignItems: "center", gap: space.x1, height: 24, paddingLeft: space.x2, paddingRight: 2 },
-    chipText: { color: colors.accentText },
-    value: { color: colors.accentText, fontWeight: "600" },
-    x: { width: 20, height: 20, alignItems: "center", justifyContent: "center", borderRadius: radii.card },
-    add: {
-      height: 26,
-      justifyContent: "center",
-      paddingHorizontal: space.x2,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      borderStyle: "dashed",
       borderColor: colors.lineStrong,
     },
+    chipBody: { flexDirection: "row", alignItems: "center", gap: space.x1, height: 24, paddingLeft: space.x2, paddingRight: 2 },
+    chipText: { color: colors.muted },
+    value: { color: colors.text, fontWeight: "600" },
+    x: { width: 20, height: 20, alignItems: "center", justifyContent: "center", borderRadius: radii.card },
     addText: { color: colors.muted },
     accent: { color: colors.accentText },
     hint: { marginLeft: "auto", color: colors.muted },
