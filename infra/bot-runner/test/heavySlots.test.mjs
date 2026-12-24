@@ -71,6 +71,7 @@ function box(t, { memory = 8 * GiB, available = 7000 } = {}) {
   const helper = (id) => run(["light-run", "helper-" + id, "sleep", "60"]);
   const events = () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => {
     const [what, id, at] = line.split(" ");
+    assert.match(at, /^\d{16}$/, "a stamp in microseconds");
     return { what, id, at: Number(at) };
   });
   const started = (id) => events().some((e) => e.what === "start" && e.id === id);

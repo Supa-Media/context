@@ -44,6 +44,7 @@ function box(t) {
   };
   const events = () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => {
     const [what, id, at] = line.split(" ");
+    assert.match(at, /^\d{16}$/, "a stamp in microseconds");
     return { what, id, at: Number(at) };
   });
   return { run, events, root };
