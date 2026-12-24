@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /*
-  Every line of an empty page sits under its # mark, measured, because jsdom
+  Every line of an empty page sits under its drawing, measured, because jsdom
   lays nothing out. The line under the headline once stretched to a 420px
   maximum and stayed at the left edge, so past that width it sat off to the
   side while the mark and headline were centred: the empty folder, the missing
@@ -16,8 +16,8 @@ async function offsets(page: Page, testID: string): Promise<number[]> {
   await block.waitFor({ timeout: 15_000 });
   return block.evaluate((root) => {
     const centre = (box: DOMRect) => box.left + box.width / 2;
-    const mark = root.querySelector("svg");
-    if (mark === null) throw new Error("no # mark");
+    const mark = root.querySelector('[aria-hidden="true"]');
+    if (mark === null) throw new Error("no drawing");
     const middle = centre(mark.getBoundingClientRect());
     const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     // One entry a line: a line can be several boxes (the address's parts, the space a wrap leaves at its end).

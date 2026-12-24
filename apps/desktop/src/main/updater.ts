@@ -52,6 +52,12 @@ export interface DesktopUpdaterDeps {
   /** Read fresh on every `install()` call. `MeetingController.recording`. */
   capturing: () => boolean;
   onStateChange?: (state: UpdateState) => void;
+  /**
+   * Called just before `quitAndInstall()`. That call closes every window
+   * *before* `before-quit` fires, so a window that hides instead of closing
+   * has to be told here that the app is going, or the update never installs.
+   */
+  willInstall?: () => void;
   log: (message: string) => void;
   now?: () => number;
   updater?: DesktopAutoUpdater;
@@ -155,6 +161,7 @@ export class DesktopUpdater {
    */
   install(): boolean {
     if (!mayInstall(this.#state, this.#deps.capturing())) return false;
+    this.#deps.willInstall?.();
     this.#updater.quitAndInstall();
     return true;
   }

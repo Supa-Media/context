@@ -181,3 +181,25 @@ test("the box's fast copies put mail where the real scripts do", async () => {
   assert.notEqual(slot.code, 0);
   assert.notEqual(realSlot.code, 0);
 });
+
+test("a card that says `coordinator: on` really runs the coordinator's loop", async () => {
+  // From 2026-12-23 to 24 the runner's check for the loop's files failed here, and every coordinator day was an ordinary one.
+  const { world, minutes } = namedDay(code, "coordinator", { seed: 1 });
+  await world.run(minutes);
+  assert.ok(world.turns.some((turn) => turn.kind === "wake"));
+});
+
+test("a day with coordinators on never plays, or scores, like one with them off", async () => {
+  // Two gaps made it so on 2026-12-24, and neither failed anything: the box had no loop, and the simulated coordinator
+  // showed no answer to its tool calls, so the runner took its runs for ones that never reached their tools.
+  const day = async (cardFields) => {
+    const made = randomDay(code, { seed: 3, trouble: false, cardFields });
+    const score = await played(made);
+    const kinds = Map.groupBy(made.world.turns, (turn) => turn.kind);
+    return { main: kinds.get("main")?.length ?? 0, wakes: kinds.get("wake")?.length ?? 0, usdPerTask: breakdownOf([score]).tokens.usdPerTask };
+  };
+  const [off, on] = [await day({}), await day({ coordinator: "on" })];
+  assert.ok(off.main > 0 && off.wakes === 0);
+  assert.ok(on.wakes > 0 && on.main === 0, `${on.main} turns of ordinary sessions with every coordinator on`);
+  assert.ok(on.usdPerTask < 0.75 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
+});

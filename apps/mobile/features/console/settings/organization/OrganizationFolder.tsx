@@ -138,6 +138,7 @@ function WorkspaceChart({
   if ("error" in result) {
     return (
       <EmptyState
+        icon="people"
         headline="Chart unavailable"
         detail={
           <Text variant="paneSub" accessibilityRole="alert" style={{ textAlign: "center" }}>
@@ -205,7 +206,7 @@ function WorkspaceChart({
           }}
         />
       ) : (
-        <EmptyState headline="No chart yet" />
+        <EmptyState icon="people" headline="No chart yet" />
       )}
     </View>
   );

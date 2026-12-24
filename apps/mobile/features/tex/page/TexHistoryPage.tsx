@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { ListBox, ListRow, SubPage, T, useWide } from "./TexPageParts";
 import { SETTING_LABEL, settingValue } from "./texPageLedger";
@@ -8,6 +8,7 @@ import type { ViewProps } from "./TexPageBody";
 import type { Read } from "./texPageSource";
 import type { LedgerSees } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
+import { Loading } from "../../design/components/Loading";
 
 /**
  * The chat's history file: its one ledger, everything said and done in the
@@ -72,7 +73,7 @@ function WhatTexSees({ source, chat }: Pick<ViewProps, "source" | "chat">) {
     };
   }, [source, chat, reread]);
 
-  if (read === null) return <ActivityIndicator size="small" />;
+  if (read === null) return <Loading words="Loading what Tex sees" />;
   if (read.kind !== "ok") return <Quiet testID="tex-sees-failed">What Tex sees can't be read right now. Try again in a moment.</Quiet>;
   const { settings, text } = read.value;
   return (

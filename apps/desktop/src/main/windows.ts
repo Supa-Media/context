@@ -57,6 +57,10 @@ export function markQuitting(): void {
   quitting = true;
 }
 
+export function isQuitting(): boolean {
+  return quitting;
+}
+
 const PANEL_WIDTH = 380;
 const PANEL_HEIGHT = 470;
 

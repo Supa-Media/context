@@ -669,6 +669,7 @@ test/decisionDelegation.test.mjs
 test/authorityBinding.test.mjs
 test/organizationFiles.test.mjs
 test/orgChartFromNotes.test.mjs
+test/positionActorLinks.test.mjs
 test/positionPaths.test.mjs
 test/organizationPermission.test.mjs
 test/orgCoreAcceptance.test.mjs
@@ -691,6 +692,7 @@ test/botPairMail.test.mjs
 test/botGroupMail.test.mjs
 test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
+test/orientLatency.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs

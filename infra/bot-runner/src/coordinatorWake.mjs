@@ -43,6 +43,16 @@ export function eventText(item) {
 }
 
 /**
+ * How to read the one thread a person waits in. A note's mail holds every thread with that person, and a coordinator
+ * that read all of it answered "any updates" in one thread with news from the others (2026-12-24).
+ */
+function threadRead(person) {
+  const note = one(person?.note, 240), thread = one(person?.thread, 80);
+  if (!note || !thread || person.kind !== "mail") return [];
+  return [`  Their thread, alone: fetch ${JSON.stringify({ id: note, args: { mail: thread } })}. Its first line is the thread's subject; their newest message there is what to answer.`];
+}
+
+/**
  * The user message of one wake: why it woke, who waits for an answer, every open thread and the work not started. All
  * of it is data from the runner and Context; only the standing rules (`coordinatorPrompt.js`) are instructions.
  */
@@ -54,7 +64,7 @@ export function wakeText({ snapshot, messages = [], events = [], recaps = [], st
   for (const s of steers) lines.push(`- Already answered for you; act on it and don't reply again: ${one(s.directive, 300)}`);
   if (snapshot.people.length) {
     lines.push("", retry ? "People still waiting for an answer from you (read the thread first: if your reply is there, close it or leave it):" : "People waiting for an answer from you, first of all:");
-    for (const p of snapshot.people) lines.push("- " + JSON.stringify(p));
+    for (const p of snapshot.people) lines.push("- " + JSON.stringify(p), ...threadRead(p));
   } else lines.push("", "No person is waiting on you.");
   const threads = snapshot.threads;
   lines.push("", threads.length ? "Your threads:" : "You have no threads.");
@@ -83,14 +93,23 @@ export function addUsage(total, usage) {
 }
 const LIMIT = /\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\b/i;
 
+const NO_CHANGE = new Set([...["orient", "search", "fetch"].map((name) => "mcp__context__" + name),
+  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
+/**
+ * Whether the work list has to be read again after a tool call. Settling a row does: the next read is what checks that
+ * its answer was really sent (`deliveryReviews` in `work.mjs`). So does a call this doesn't know.
+ */
+export const changes = (name) => !NO_CHANGE.has(name);
+
 /** What one `claude -p` turn did, from its stream-json output, its exit code and whether the loop cut it off. */
 export function turnOutcome({ stdout = "", code = null, cut = false }) {
   const messages = new Map();
-  let result = null, sessionId = null, acted = false, context = 0, calls = 0;
+  let result = null, sessionId = null, acted = false, context = 0, calls = 0, changed = false;
   for (const line of String(stdout).split("\n")) {
     let row;
     try { row = JSON.parse(line); } catch { continue; }
     if (row?.type === "system" && row.subtype === "init" && typeof row.session_id === "string") sessionId = row.session_id;
+    if (row?.type === "assistant" && Array.isArray(row.message?.content)) changed ||= row.message.content.some((c) => c?.type === "tool_use" && changes(c.name));
     if (row?.type === "assistant" && row.message?.usage) {
       acted ||= !row.error;
       messages.set(row.message.id ?? messages.size, row.message.usage);
@@ -105,7 +124,7 @@ export function turnOutcome({ stdout = "", code = null, cut = false }) {
   const usage = noUsage();
   if (result?.usage) addUsage(usage, result.usage);
   else for (const each of messages.values()) addUsage(usage, each);
-  return { ok: !cut && code === 0 && result !== null && result.is_error !== true, cut, acted, limited: result?.is_error === true && LIMIT.test(text), sessionId, context, calls, text, usage };
+  return { ok: !cut && code === 0 && result !== null && result.is_error !== true, cut, acted, limited: result?.is_error === true && LIMIT.test(text), sessionId, context, calls, changed, text, usage };
 }
 
 /**
@@ -117,13 +136,30 @@ export function unreached({ turns, calls, failed, limited, snapshot }) {
   return failed || Boolean(snapshot && (snapshot.people.length || snapshot.work.length || snapshot.threads.some((t) => t.ended)));
 }
 
+/** What a turn could settle or start now: ended threads by id, and work rows by key while a slot is free. */
+export const openOf = (snapshot) => [
+  ...snapshot.threads.filter((t) => t.ended).map((t) => t.id),
+  ...(snapshot.free > 0 && !snapshot.late ? snapshot.work.map((w) => w.key) : []),
+];
+
+/**
+ * What the coordinator has looked at twice and left, after one more turn. A row that is taken or gone is forgotten, so
+ * one that comes back wakes it as new work does.
+ */
+export function leftOf({ left, snapshot, before, idle }) {
+  const listed = new Set([...snapshot.threads.map((t) => t.id), ...snapshot.work.map((w) => w.key)]);
+  const still = [...left].filter((key) => listed.has(key));
+  const seen = new Set(openOf(before)); // what came during the turn was not looked at
+  return new Set(snapshot.moved === before.moved && idle >= 1 ? [...still, ...openOf(snapshot).filter((key) => seen.has(key))] : still);
+}
+
 /**
  * Whether the coordinator wakes again at once, with nothing new having come: a person still has no answer (twice at
  * most for one message, then the runner's own retry takes it), or there is something to settle or start and its last
- * turn moved the ledger. One turn that moved nothing gets one more try, so a stuck coordinator rests, not loops.
+ * turn moved the ledger. One turn that moved nothing gets one more try, so a stuck coordinator rests, not loops, and what
+ * it left then (`left`) doesn't wake it by itself again: it is in the snapshot of every later wake.
  */
-export function againOf({ snapshot, before, asked, idle }) {
+export function againOf({ snapshot, before, asked, idle, left = new Set() }) {
   if (snapshot.people.some((p) => (asked.get(p.key) ?? 0) < 2)) return "people";
-  const open = snapshot.threads.some((t) => t.ended) || (snapshot.work.length > 0 && snapshot.free > 0 && !snapshot.late);
-  return open && (snapshot.moved !== before.moved || idle < 1) ? "work" : null;
+  return openOf(snapshot).some((key) => !left.has(key)) && (snapshot.moved !== before.moved || idle < 1) ? "work" : null;
 }

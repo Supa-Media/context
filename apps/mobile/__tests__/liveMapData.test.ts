@@ -210,7 +210,8 @@ describe("the map's poll", () => {
     expect(poller.since()).toBe(250);
     await h.tick();
     expect(h.urls[1]).toBe("https://gateway.example/agent-activity?since=250");
-    expect(h.mints()).toBe(1);
+    // Asked of the holder each time, which is what keeps one pass across polls (`liveMapGateway.test.ts`).
+    expect(h.mints()).toBe(2);
     poller.stop();
   });
 

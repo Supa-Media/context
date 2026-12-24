@@ -29,6 +29,7 @@ import type { RestoredDraft } from "../editor";
 import { INSTANT_OPEN_MS } from "./timing";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
 import { noteReaderHandoff } from "../noteReaderHandoff";
+import { retryUnfinishedRead } from "./retryRead";
 import { createLedgerReads, type LedgerReads } from "./saveLedger";
 import { leaveBlankNewNote } from "./unsentNotes";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -235,8 +236,15 @@ export function useOpenNote(deps: OpenNoteDeps) {
           // the first open's only, and not where a queued write or a draft is restored against what it reads.
           const handed = reusable ? noteReaderHandoff().takeRead({ workspaceId, path: source }) : null;
           const handedUsable = handed !== null && offline.pendingFor(path) === undefined && (await offline.savedDraft(path)) === null;
-          const reading = (handedUsable ? ledgerReads.current!.read(() => Promise.resolve(handed as NoteRead)) : undefined) ??
+          // The try whose answer is used: `newest` judges it by when that one left.
+          let attempt = (handedUsable ? ledgerReads.current!.read(() => Promise.resolve(handed as NoteRead)) : undefined) ??
             (reusable ? asked : undefined) ?? timedRead(source);
+          // Asked again while the server is too busy to finish it (`retryRead.ts`); the page shows it is loading.
+          const reading = retryUnfinishedRead({
+            first: attempt,
+            again: () => (attempt = timedRead(source)),
+            current: () => openRun.current === mine,
+          });
           /*
             Online, the mirror answers first when the bucket is slow.
 
@@ -289,7 +297,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
             }
           }
           try {
-            const read = ledgerReads.current!.newest(reading, quick.kind === "value" ? quick.value : await reading);
+            const answered = quick.kind === "value" ? quick.value : await reading;
+            const read = ledgerReads.current!.newest(attempt, answered);
             offline.rememberNote(read);
             // A link to a note's old name, forwarded by the move ledger: it opens at the new name (phone audit
             // N-H4). Relabelled, it sat under a gone path and fell back to a folder list. Not for an unsent rename.

@@ -11,6 +11,7 @@ import type { FilesPort } from "./data/attachments";
 import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } from "./data/types";
 import type { AddressPort } from "./data/useMailAddress";
 import type { PromptsPort } from "./data/prompts";
+import type { NoteLinks } from "./data/noteLinks";
 import type { TexTile } from "./parts/MailList";
 import type { PageLink } from "./parts/MailWords";
 
@@ -22,7 +23,13 @@ export interface PageHead {
   /** There is no page to show, so none to open whole. */
   missing?: boolean;
 }
-export type PageBody = ComponentType<{ page: PageLink; onHead: (head: PageHead) => void }>;
+export type PageBody = ComponentType<{ page: PageLink; onHead: (head: PageHead) => void; /** A link in it to another page, or to a chat. */ onOpen: (page: PageLink) => void }>;
+
+/** `onOpen`: a note Tex links to. */
+export interface TexBodyProps {
+  active: boolean;
+  onOpen: (href: string) => void;
+}
 
 export interface BotFile {
   label: "Agent file" | "Memory";
@@ -66,12 +73,14 @@ export interface MailPorts {
   /** The page's own address, or undefined where it has none. */
   address?: AddressPort;
   Page: PageBody;
+  /** Reads which links are notes, or absent where links open as any web page does. */
+  links?: NoteLinks;
   /** Opens a page in the note's place, leaving mail. */
   openFull: (page: { path: string; href?: string }) => void;
   /** A hook: one bot's settings. Undefined while they are read, null where there are none to show. */
   useBot: (party: MailParty | null) => BotView | null | undefined;
   /** Tex's chat, or null where this workspace has none. */
-  Tex: ComponentType<{ active: boolean }> | null;
+  Tex: ComponentType<TexBodyProps> | null;
   tex: TexTile;
   /** What an AI may not do until the reader says yes, or null where this page cannot ask. */
   prompts: PromptsPort | null;

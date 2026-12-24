@@ -8,25 +8,27 @@ import { makeStyles } from "./appStyles";
 import { Bar, Key } from "./Bits";
 import type { OpenFile } from "./Details";
 import { useMailLook } from "./look";
+import type { PageLink } from "./MailWords";
 
 const IGNORE = () => {};
 
 /** `back`: what the way back is called on a phone, where the file has the whole screen; null beside the details. */
-export function FilePane({ file, Page, back, onFull, onClose }: { file: OpenFile; Page: PageBody; back: string | null; onFull: () => void; onClose: () => void }) {
+export function FilePane({ file, Page, back, onOpen, onFull, onClose }: { file: OpenFile; Page: PageBody; back: string | null; onOpen: (page: PageLink) => void; onFull: () => void; onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const page = file.page ?? { path: file.path, href: "", title: file.label };
   return (
     <View style={styles.middle} testID="agent-mail-file">
       <Bar style={styles.middleBar}>
         {back === null ? null : <Key icon="chevronLeft" label={back} onPress={onClose} />}
-        <Text numberOfLines={1} style={[styles.name, styles.asks, { fontSize: look.row }]}>{file.who}</Text>
-        <Text style={[styles.muted, { fontSize: look.sub }]}>{file.label}</Text>
+        <Text numberOfLines={1} style={[styles.name, styles.asks, { fontSize: look.row }]}>{file.page?.title ?? file.who}</Text>
+        {file.page === undefined ? <Text style={[styles.muted, { fontSize: look.sub }]}>{file.label}</Text> : null}
         <View style={styles.grow} />
         <Key icon="expand" label="Full page" onPress={onFull} />
         {back === null ? <Key icon="close" label="Close file" onPress={onClose} testID="agent-mail-file-close" /> : null}
       </Bar>
       <View style={styles.grow}>
-        <Page key={file.path} page={{ path: file.path, href: "", title: file.label }} onHead={IGNORE} />
+        <Page key={`${page.workspace ?? ""}/${page.path}`} page={page} onHead={IGNORE} onOpen={onOpen} />
       </View>
     </View>
   );

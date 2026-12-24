@@ -17,23 +17,18 @@
  * delegate (their person card's `delegate:`), the two other facts that decide who a comment is for.
  */
 
-import { canSee, PrivacyOverrides, READS_AS_GUEST } from "../privacy/engine.js";
+import { canSee, READS_AS_GUEST } from "../privacy/engine.js";
 import { accessNamesFor } from "../privacy/rowAccess.js";
 import { HOMES } from "./api.js";
 import { ACCESS_HOMES } from "./access.js";
 import { judgedReader } from "./members.js";
+import { parsedRules } from "./parsedRules.js";
 import { handleKey } from "./handleCache.js";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName, cardOwner } = botFolders;
 const { mailJoinName } = areaBots;
-
-function parsed(held) {
-  const overrides = new PrivacyOverrides();
-  for (const note of held.notes) overrides.set(note.path, note.visibility);
-  return { rules: held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides };
-}
 
 const UNDECIDED = () => null;
 
@@ -48,10 +43,10 @@ export function personReader(store, userId, now = Date.now()) {
   const { rows, members, access } = store;
   if (typeof userId !== "string" || userId === "") return UNDECIDED;
   if (rows?.home?.() !== HOMES.OBJECT || !members || members.home() !== ACCESS_HOMES.OBJECT || !access) return UNDECIDED;
-  const judged = access.judged(now);
+  const judged = access.judgedNaming(userId, now);
   if (judged === null) return UNDECIDED;
   const reads = (scope, held, tokens) => {
-    const { rules, overrides } = parsed(held);
+    const { rules, overrides } = parsedRules(held);
     return (path) => (typeof path === "string" ? canSee(path, scope, rules, overrides, tokens) : null);
   };
   const member = members.member(userId);

@@ -2,7 +2,7 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { PageTitle } from "../../design/components/PageTitle";
@@ -25,6 +25,7 @@ import {
   type TrashItem,
 } from "./trashCopy";
 import { radii } from "../../design/tokens/radii";
+import { Loading } from "../../design/components/Loading";
 
 /**
  * The Trash page (design A, Dev2 2026-10-17, project file `trash-page/`):
@@ -132,7 +133,7 @@ export function TrashPage({
       ))}
 
       {refused ? null : listing === undefined ? (
-        <ActivityIndicator size="small" color={colors.muted} />
+        <Loading words="Loading the trash" />
       ) : items.length === 0 ? (
         <Text variant="body" style={styles.muted} testID="trash-empty">
           {trashCopy.empty}
