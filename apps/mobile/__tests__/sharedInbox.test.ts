@@ -261,11 +261,12 @@ describe("the page (board A2)", () => {
     expect(chaosRow).toContain("Beneath the Chaos");
     expect(chaosRow).toContain("Ana Ruiz");
     expect(chaosRow).not.toContain("in Ana");
-    expect(chaosRow).toContain("can read");
-    expect(chaosRow).toContain("2h ago");
-    expect(ui.find("shared-new-tok-chaos")).not.toBeNull();
-    expect(ui.find("shared-new-tok-plan")).toBeNull();
-    expect(ui.find("shared-row-tok-plan")!.textContent).toContain("in Atlas");
+    expect(chaosRow).toContain("2 hr");
+    // Where it lives, and that it is new, are said to a screen reader; the row shows one fact and bold.
+    const heard = (token: string) => ui.find(`shared-row-${token}`)!.getAttribute("aria-label") ?? "";
+    expect(heard("tok-chaos")).toMatch(/, new$/);
+    expect(heard("tok-plan")).not.toMatch(/, new$/);
+    expect(heard("tok-plan")).toContain("in Atlas");
     expect(ui.find("shared-close")).toBeNull();
     ui.press("shared-row-tok-plan");
     expect(opened).toEqual(["tok-plan"]);

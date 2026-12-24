@@ -1,41 +1,28 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Circle, G, Path, Rect, Svg } from "react-native-svg";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { T, useWide } from "./TexPageParts";
+import { T, THUMB, useWide } from "./TexPageParts";
 import type { DotTone } from "./texMachineFormat";
+import { pointerType } from "../../design/tokens";
 import { radii } from "../../design/tokens/radii";
 import { Button as SharedButton } from "../../design/components/Button";
+import type { IconName } from "../../design/components/icons/names";
+import { StatusIcon, StatusWords } from "../../design/components/StatusWords";
 import { TextLink } from "../../design/components/TextLink";
 
 /**
  * The few pieces the machine screens add to the Tex page's own parts, each the
  * artboard kit's class of the same name (`tex-machines-artboards/kit/kit.css`):
- * `.dot`, `.pips`, `.stepper`, `.btn`, `.meter`, `.notice`, and the 26px
- * tinted icon square the strip tiles already use. A component never names a
- * colour; the tokens do.
+ * `.dot`, `.pips`, `.stepper`, `.btn`, `.meter`, `.notice`. A component never
+ * names a colour; the tokens do.
  */
 
-/** `.dot`: a machine's state, 7 across. */
-export function Dot({ tone, testID }: { tone: DotTone; testID?: string }) {
-  const colors = useColors();
-  const bg = tone === "ok" ? colors.ok : tone === "warn" ? colors.warn : colors.heroDim;
-  return <View testID={testID} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: bg, opacity: tone === "off" ? 0.6 : 1 }} />;
-}
-
-/** A line of type led by its state dot: `● Online · Mac app · 1h 40m of 4h today`. */
-export function DotLine({ tone, children, size = 13, testID }: { tone: DotTone; children: ReactNode; size?: number; testID?: string }) {
-  // The dot sits on the first text line, not the middle of a wrapped paragraph.
-  const dotTop = Math.round((size * 1.5 - 7) / 2);
+/** A machine's state, or what a wait is on: the kit's small drawn icon and words. An offline machine is words alone. */
+export function DotLine({ tone, children, testID }: { tone: DotTone; children: ReactNode; testID?: string }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 4, minWidth: 0 }} testID={testID}>
-      <View style={{ marginTop: dotTop }}>
-        <Dot tone={tone} />
-      </View>
-      <T size={size} tone="muted" style={{ flexShrink: 1 }}>
-        {children}
-      </T>
-    </View>
+    <StatusWords tone={tone === "ok" ? "ok" : tone === "warn" ? "waiting" : "quiet"} testID={testID}>
+      {children}
+    </StatusWords>
   );
 }
 
@@ -55,9 +42,9 @@ export function Pips({ slots, busy, off = false, testID }: { slots: number; busy
               borderRadius: 3,
               borderWidth: 1,
               borderStyle: off ? "dashed" : "solid",
-              borderColor: filled ? colors.accent : colors.heroDim,
+              borderColor: filled ? colors.accent : colors.controlLine,
               backgroundColor: filled ? colors.accent : "transparent",
-              opacity: filled ? 1 : off ? 0.45 : 0.75,
+              opacity: off ? 0.7 : 1,
             }}
           />
         );
@@ -166,13 +153,16 @@ export function Meter({ fraction, full = false, testID }: { fraction: number; fu
   );
 }
 
-/** `.notice`: a warn block that says what is wrong, with at most one way out. The status dot above says it is a warning, so the block has no dot of its own. */
+/** `.notice`: a card that says what is wrong, with at most one way out. */
 export function Notice({ children, action, testID }: { children: ReactNode; action?: ReactNode; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.notice} testID={testID}>
+      <View style={styles.noticeIcon}>
+        <StatusIcon tone="waiting" />
+      </View>
       <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
-        <T size={14} line={1.5}>
+        <T line={1.5}>
           {children}
         </T>
         {action ? <View style={{ alignSelf: "flex-start" }}>{action}</View> : null}
@@ -181,79 +171,13 @@ export function Notice({ children, action, testID }: { children: ReactNode; acti
   );
 }
 
-export type MachineGlyph = "laptop" | "terminal" | "cloud" | "lock";
-
-/** The 26px tinted icon square, as the strip tiles draw it; the cloud's is grey, since it is not one of yours. */
-export function GlyphSquare({ glyph, quiet = false, size = 26 }: { glyph: MachineGlyph; quiet?: boolean; size?: number }) {
-  const colors = useColors();
-  const stroke = quiet ? colors.muted : colors.accent;
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        // A bare icon: no tinted tile behind it (the mock).
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-      }}
-    >
-      <Glyph glyph={glyph} color={stroke} size={Math.round(size * 0.58)} />
-    </View>
-  );
-}
-
-/** The stroke icons, 24-unit paths like the strip's. */
-export function Glyph({ glyph, color, size = 15 }: { glyph: MachineGlyph; color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <G fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-        {glyph === "laptop" ? (
-          <>
-            <Rect x={4} y={5} width={16} height={11} rx={1.5} />
-            <Path d="M2 19h20" />
-          </>
-        ) : glyph === "terminal" ? (
-          <>
-            <Rect x={3} y={4} width={18} height={16} rx={2} />
-            <Path d="M7 9l3 3-3 3M12 15h5" />
-          </>
-        ) : glyph === "cloud" ? (
-          <Path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11.1 3.5 3.5 0 0 0 7 18z" />
-        ) : (
-          <>
-            <Rect x={5} y={11} width={14} height={9} rx={2} />
-            <Path d="M8 11V8a4 4 0 0 1 8 0v3" />
-            <Circle cx={12} cy={15.5} r={0.6} />
-          </>
-        )}
-      </G>
-    </Svg>
-  );
-}
+/** The icon a machine is drawn with: your own computer, or Tex's cloud. */
+export const machineIcon = (kind: "machine" | "cloud"): IconName => (kind === "cloud" ? "cloudCheck" : "laptop");
 
 /** A link word on the right of a row: "How to add it", "Change", "Review". */
-export function RowLink({ label, onPress, tone = "accent", testID }: { label: string; onPress: () => void; tone?: "accent" | "crit"; testID?: string }) {
-  // A removal stays red: it is a warning, not a link, so it keeps its own colour.
-  if (tone === "crit") {
-    return (
-      <Pressable accessibilityRole="link" onPress={onPress} testID={testID} hitSlop={8}>
-        <T size={13} weight="500" tone={tone} numberOfLines={1}>
-          {label}
-        </T>
-      </Pressable>
-    );
-  }
-  return <TextLink label={label} onPress={onPress} testID={testID} />;
-}
-
-/** `›` at a row's end. */
-export function Chevron() {
-  return (
-    <T size={16} tone="muted" line={1}>
-      ›
-    </T>
-  );
+export function RowLink({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  const wide = useWide();
+  return <TextLink label={label} onPress={onPress} style={[{ fontSize: pointerType.meta }, wide ? null : THUMB]} testID={testID} />;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -264,8 +188,7 @@ const makeStyles = (colors: Colors) =>
       height: 30,
       borderWidth: 1,
       borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      backgroundColor: colors.surface2,
+      borderRadius: radii.control,
       flexShrink: 0,
     },
     stepEnd: { width: 30, alignItems: "center", justifyContent: "center", height: 28 },
@@ -275,10 +198,9 @@ const makeStyles = (colors: Colors) =>
       gap: 10,
       alignItems: "flex-start",
       borderWidth: 1,
-      borderColor: colors.warnBorder,
-      backgroundColor: colors.warnWash,
-      borderRadius: radii.card,
-      paddingVertical: 12,
-      paddingHorizontal: 14,
+      borderColor: colors.lineStrong,
+      borderRadius: radii.popup,
+      padding: 18,
     },
+    noticeIcon: { height: 22, justifyContent: "center" },
   });

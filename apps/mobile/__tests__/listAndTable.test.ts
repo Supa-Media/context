@@ -1,0 +1,91 @@
+/**
+ * @jest-environment jsdom
+ */
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+
+import { nextSort, TableHead, type Column } from "../features/design/components/Table";
+import { ListGroup, ListRow } from "../features/design/components/ListRow";
+import { sortedItems } from "../features/console/files/folderPage/projects/RankedList";
+import { rowWhen } from "../features/console/shared/sharedInbox";
+import type { FolderItem } from "../features/console/files/folderPage/model";
+
+/**
+ * The one list row and the one table (the approved mock, Dev, 2026-12-24).
+ *
+ * SABOTAGE: dropping `aria-current` from a picked row fails the first test; making
+ * a column with no `sortKey` a button, or losing `aria-sort`, fails the second;
+ * sorting a project with no owner to the top fails the third.
+ */
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let done: (() => void) | null = null;
+afterEach(() => done?.());
+
+function mount(element: ReturnType<typeof createElement>): HTMLElement {
+  const box = document.createElement("div");
+  document.body.appendChild(box);
+  const root = createRoot(box);
+  act(() => root.render(element));
+  done = () => {
+    act(() => root.unmount());
+    box.remove();
+    done = null;
+  };
+  return box;
+}
+
+const byId = (box: HTMLElement, id: string) => box.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+describe("ListRow", () => {
+  test("is one button that says its whole line; the picked one says so; a row with no press is not a button", () => {
+    const pressed = jest.fn();
+    const box = mount(
+      createElement(
+        ListGroup,
+        { title: "Today", children: null },
+        createElement(ListRow, { title: "Tide tables", sub: "From Tomas", side: "25 min", picked: true, onPress: pressed, testID: "a" }),
+        createElement(ListRow, { title: "Choir rota", testID: "b" }),
+      ),
+    );
+    expect(byId(box, "a")!.getAttribute("aria-current")).toBe("true");
+    expect(byId(box, "a")!.getAttribute("aria-label")).toBe("Tide tables, From Tomas, 25 min");
+    act(() => byId(box, "a")!.click());
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(byId(box, "b")!.getAttribute("role")).toBeNull();
+    expect(box.querySelector('[role="heading"]')!.textContent).toBe("Today");
+  });
+});
+
+describe("Table", () => {
+  const columns: readonly Column[] = [{ label: "Name", sortKey: "name" }, { label: "Links" }];
+
+  test("a column that sorts is a button, and the one in force says which way", () => {
+    const onSort = jest.fn();
+    const box = mount(createElement(TableHead, { columns, sorted: { key: "name", dir: "desc" }, onSort }));
+    const [name, links] = [...box.querySelectorAll('[role="columnheader"]')];
+    expect(name!.getAttribute("aria-sort")).toBe("descending");
+    expect(links!.getAttribute("aria-sort")).toBeNull();
+    expect(box.querySelectorAll('[role="button"], button')).toHaveLength(1);
+    act(() => byId(box, "table-sort-name")!.click());
+    expect(onSort).toHaveBeenCalledWith("name");
+    expect(nextSort({ key: "name", dir: "asc" }, "name")).toEqual({ key: "name", dir: "desc" });
+    expect(nextSort({ key: "name", dir: "desc" }, "owner")).toEqual({ key: "owner", dir: "asc" });
+  });
+
+  test("projects sort by a column, with one that has nothing there last either way", () => {
+    const item = (name: string, owner: string | null) => ({ path: `projects/${name}.md`, name, title: name, status: "", updatedAt: null, properties: owner === null ? {} : { owner } }) as unknown as FolderItem;
+    const items = [item("one", "@lin"), item("two", null), item("three", "@ada")];
+    const order = (dir: "asc" | "desc") => sortedItems(items, { key: "owner", dir }, 0).map((each) => each.path.slice(9, -3));
+    expect(order("asc")).toEqual(["three", "one", "two"]);
+    expect(order("desc")).toEqual(["one", "three", "two"]);
+    expect(sortedItems(items, null, 0)).toBe(items);
+  });
+});
+
+test("a row's time is short: minutes, hours, yesterday, then the day", () => {
+  const now = new Date(2026, 11, 24, 15, 0).getTime();
+  const ago = (minutes: number) => rowWhen(now - minutes * 60_000, now);
+  expect([ago(0), ago(25), ago(120), ago(24 * 60), ago(2 * 24 * 60), ago(20 * 24 * 60)]).toEqual(["Now", "25 min", "2 hr", "Yesterday", "Tue", "Dec 4"]);
+});

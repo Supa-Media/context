@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { ListBox, ListRow, More, SectionHead, T, useNow } from "../page/TexPageParts";
+import { ListBox, ListRow, More, SectionHead, useNow } from "../page/TexPageParts";
+import { RowFact } from "../../design/components/ListRow";
 import { ago } from "../page/texPageFormat";
 import type { TexPageSource } from "../page/texPageSource";
 import type { TexMadePage } from "./pagesRead";
@@ -41,9 +42,7 @@ export function PagesPeek({ source, chat, openNote }: { source: TexPageSource; c
             title={page.title}
             sub={`@${page.context}/${page.path}`}
             right={
-              <T size={13} tone="text2" numberOfLines={1}>
-                {page.at > 0 ? `${ago(page.at, now)} ›` : "›"}
-              </T>
+              page.at > 0 ? <RowFact>{ago(page.at, now)}</RowFact> : null
             }
             onPress={openNote ? () => openNote(page.context, page.path) : undefined}
             testID={`tex-page-${page.path}`}
@@ -52,7 +51,7 @@ export function PagesPeek({ source, chat, openNote }: { source: TexPageSource; c
       </ListBox>
       {pages.length > PAGES_PEEK ? (
         <More onPress={() => setAll((open) => !open)} testID="tex-more-pages">
-          {all ? "Fewer ›" : `All pages · ${pages.length} ›`}
+          {all ? "Fewer" : `All pages · ${pages.length}`}
         </More>
       ) : null}
     </View>

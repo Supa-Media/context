@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../design/components/ListRow";
 import { PersonFace } from "../console/faces/PersonFace";
 import { atName } from "../console/format";
 import { expiryLine } from "../console/members/members";
@@ -13,7 +14,7 @@ export function InvitationRows({ invitation, now, reportTestID }: { invitation: 
   return (
     <>
       <SettingsRow
-        picture={handle === null ? <SettingsIcon name="person" /> : <PersonFace name={atName(handle)} size={26} />}
+        picture={handle === null ? <SettingsIcon name="person" /> : <PersonFace name={atName(handle)} size={ROW_FACE} />}
         title={handle === null ? INVITATION_FROM : `From ${atName(handle)}`}
         value={handle === null ? atName(invitation.slug) : `Owner of ${atName(invitation.slug)}`}
         control={<ReportLink target={{ kind: "invitation", token: invitation.token }} person={{ handle, name: null }} testID={reportTestID} tone="quiet" />}

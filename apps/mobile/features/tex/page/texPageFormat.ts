@@ -117,9 +117,9 @@ const ENDED: Record<JobSummary["state"], string> = {
   stopped: "Stopped",
 };
 
-/** `Done · 20 min ago ›` */
+/** `Done · 20 min ago` */
 export function endedLine(job: JobSummary, now: number = Date.now()): string {
-  return `${ENDED[job.state]} · ${ago(job.endedAt ?? job.startedAt, now)} ›`;
+  return `${ENDED[job.state]} · ${ago(job.endedAt ?? job.startedAt, now)}`;
 }
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
@@ -162,7 +162,7 @@ export function hostOf(url: string): string {
   }
 }
 
-/** The link word inside an action's label, so `Started Minion 2` draws `Minion 2 ›` as a link. */
+/** The link word inside an action's label, so `Started Minion 2` draws `Minion 2` as a link. */
 const LINK_WORDS: Record<TurnAction["kind"], RegExp | null> = {
   advisor: /Advisor/,
   job: /Minion \d/,

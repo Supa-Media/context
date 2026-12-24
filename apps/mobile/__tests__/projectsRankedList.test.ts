@@ -266,8 +266,8 @@ describe("the list by priority", () => {
     );
     expect(testIds(container, "folder-row")).toHaveLength(1);
     expect(testIds(container, "projects-group-head").map((head) => head.textContent)).toContain("P3 · 1");
-    // The priority cell keeps its place, empty.
-    expect(testIds(container, "projects-priority").map((node) => node.textContent)).toEqual([""]);
+    // And no empty cell in front of the name: it starts at the table's edge (Dev, 2026-12-24).
+    expect(testIds(container, "projects-priority")).toHaveLength(0);
     const rowText = testIds(container, "folder-row")
       .map((row) => row.textContent ?? "")
       .join(" ");

@@ -109,7 +109,8 @@ describe("The bots folder", () => {
     await settle();
     const view = strip(one("areas-bots-view").textContent);
     expect(view.indexOf("Grok Bot")).toBeLessThan(view.indexOf("Socials"));
-    expect(view).toContain("20% of its week here");
+    // Its caps are in its Works in tab, not on the row (Dev, 2026-12-24: one fact under a name).
+    expect(view).not.toContain("of its week");
     expect(view).toContain("@wren's · only @wren can change them");
     await press(one("areas-bot-Grok Bot"));
     await settle();
