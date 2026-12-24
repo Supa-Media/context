@@ -122,8 +122,8 @@ impl Host {
         })
     }
 
-    /// What this build can do. The shell's own three are true because the shell
-    /// is what is answering; the recorder's three are the recorder's to claim.
+    /// What this machine can do. The menu bar is the shell's, the grant is asked
+    /// after each time, and the rest is the recorder's to claim.
     pub fn capabilities(&self) -> Capabilities {
         let recorder = self.services.capture.capabilities();
         Capabilities {
@@ -132,7 +132,7 @@ impl Host {
             detection: recorder.detection,
             tray: true,
             outbox: recorder.outbox,
-            connection: true,
+            connection: self.services.connection.view().state == ConnectionState::Connected,
         }
     }
 
