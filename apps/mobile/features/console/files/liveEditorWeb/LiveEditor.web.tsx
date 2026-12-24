@@ -53,7 +53,8 @@ import { peerRunsOf, setPeerTexRuns } from "../comments/tex/peerRuns";
 import { useWindowDimensions } from "react-native";
 import { densityFor } from "../../../app/frame";
 import type { SharedDoc } from "../../presence/sharedDoc";
-import { editability, replaceDocument } from "../editorSetup";
+import { editability } from "../editorSetup";
+import { refreshNote } from "./sameNote";
 import { refreshNoteLinks, type NoteLinkContext } from "../noteLinks";
 import type { FormHostRef, FormResponseRetract, FormResponseUpdate, FormVote } from "../formBlock";
 import { listHost, type ListHostRef } from "../listBlock/model";
@@ -561,8 +562,8 @@ export function LiveEditor({
 
     // Not an edit — a different note, a discarded draft, a resolved conflict —
     // and not an entry in the undo history either, or the bar's undo key steps
-    // back into the note before this one. See `replaceDocument`.
-    replaceDocument(current, value);
+    // back into the note before this one. A caret in the note stays on its line: see `refreshNote`.
+    refreshNote(current, value);
   }, [value]);
 
   // A thread asked for from Agent Mail's "Open in note" opens once this note holds it (`comments/wantedThread.ts`).
