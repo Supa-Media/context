@@ -308,3 +308,73 @@ test("a fresh push is asked for only where one is wanted, and only so many times
   await o.push(now + 12_000, { at: now - 50 });
   assert.equal(asked(o), 6, "counted afresh once a push needed no other");
 });
+
+const grantsOf = (o) => o.store.access.set().rows.find((row) => row.token === NOTE).grantees;
+
+for (const landed of [false, true]) for (const [how, was, role, kind] of [
+  ["the same role", "edit", "edit", "user"],
+  ["a lower role", "edit", "view", "user"],
+  ["a higher role", "view", "edit", "user"],
+  ["the same role, by email", "edit", "edit", "email"],
+]) {
+  test(`a person listed again with ${how} by somebody else has a fresh push asked for, the change ${landed ? "taken" : "waiting"}`, async () => {
+    const who = { kind, id: kind === "email" ? "kim@example.com" : "u2" };
+    const list = [{ ...who, role: was, grantedBy: "u1" }];
+    const set = (access) => ({ ...access, granters: true });
+    const o = await object();
+    const now = Date.now();
+    await o.push(now - 5000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 5000 });
+    const again = [{ ...who, role }];
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: [], actor: NORA }, now);
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: again, actor: { role: "owner", userId: "u9" } }, now + 1);
+    if (landed) await o.taken();
+    const behind = await o.push(now + 1000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 50 });
+    assert.equal(behind.access.asks, true);
+    // Named as given by the later person at once, with no more than the push gives them.
+    assert.deepEqual(grantsOf(o), [{ ...who, role: was === "view" ? "view" : role, grantedBy: "u9" }]);
+    const fresh = await o.push(now + 2000, { rows: [OPEN, { ...HELD, grantees: [{ ...again[0], grantedBy: "u9" }] }], set, at: now + 1500 });
+    assert.equal(fresh.access.asks, undefined, "the push that has it needs no other");
+    assert.deepEqual(grantsOf(o), [{ ...again[0], grantedBy: "u9" }]);
+  });
+}
+
+test("a person listed again by somebody else is named so with no push left to ask for", async () => {
+  const list = [{ kind: "user", id: "u2", role: "edit", grantedBy: "u1" }];
+  const set = (access) => ({ ...access, granters: true });
+  const o = await object();
+  const now = Date.now();
+  await o.push(now - 5000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 5000 });
+  await o.write("ws.write.access", { path: "areas/plan.md", grantees: [], actor: NORA }, now);
+  await o.write("ws.write.access", { path: "areas/plan.md", grantees: [{ kind: "user", id: "u2", role: "edit" }], actor: { role: "owner", userId: "u9" } }, now + 1);
+  let asks = true;
+  for (let n = 1; asks; n += 1) {
+    assert.ok(n < 20);
+    asks = (await o.push(now + 1000 * n, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 50 })).access.asks === true;
+    assert.equal(grantsOf(o)[0].grantedBy, "u9", `push ${n}`);
+  }
+});
+
+test("a person moved to view here is not put back to edit by a push that says so", async () => {
+  const o = await object();
+  const now = Date.now();
+  const edit = [{ kind: "user", id: "u2", role: "edit" }];
+  await o.push(now - 5000, { rows: [OPEN, { ...HELD, grantees: edit }], at: now - 5000 });
+  await o.write("ws.write.access", { path: "areas/plan.md", grantees: [{ ...edit[0], role: "view" }], actor: NORA }, now);
+  await o.push(now + 1000, { rows: [OPEN, { ...HELD, grantees: edit }], at: now - 50 });
+  assert.equal(grantsOf(o)[0].role, "view");
+});
+
+for (const landed of [false, true]) {
+  test(`a push asked for brings about no other by itself, ${landed ? "taken" : "still waiting"}`, async () => {
+    const o = await object();
+    const now = Date.now();
+    await o.write("ws.write.access", { path: "areas/plan.md", base: "team", actor: NORA }, now);
+    assert.equal((await o.push(now + 1000, { at: now - 50 })).access.asks, true);
+    const [change, ask] = o.store.mirror.pending();
+    assert.equal(ask.change.op, "narrowBases");
+    o.store.mirror.taken([change.seq], now);
+    if (landed) o.store.mirror.taken([ask.seq], now + 5000);
+    const answer = await o.push(now + 6000, { rows: [OPEN, TEAM_HELD], edit: differs, at: now + 6000 });
+    assert.equal(answer.access.asks, undefined, "the rules differ still, and nothing here is unseen");
+  });
+}
