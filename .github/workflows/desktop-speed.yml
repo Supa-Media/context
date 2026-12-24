@@ -85,12 +85,16 @@ jobs:
       - name: Measure
         run: |
           echo >> "$GITHUB_STEP_SUMMARY"
-          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 10 electron-plain signed branch-plain branch branch-look | tee -a "$GITHUB_STEP_SUMMARY"
+          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 10 electron-plain signed branch-plain branch | tee -a "$GITHUB_STEP_SUMMARY"
+          mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/console.json"
+          echo "Until the picture of the last screen, which is not the console:" >> "$GITHUB_STEP_SUMMARY"
+          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 5 branch-look | tee -a "$GITHUB_STEP_SUMMARY"
           ls "$RUNNER_TEMP/work/signed-data" "$RUNNER_TEMP/work/signed-data/mirror" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: desktop-speed
           path: |
+            ${{ runner.temp }}/work/console.json
             ${{ runner.temp }}/work/launches.json
             ${{ runner.temp }}/work/pictures

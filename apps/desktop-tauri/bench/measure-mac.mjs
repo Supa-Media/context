@@ -122,8 +122,11 @@ async function launchOutside(arm, n) {
   const mem = memory(family(child.pid, before));
   // Turning to another program is when the app keeps its picture.
   if (arm === "branch-look") {
-    execFileSync("open", ["-a", "Finder"]);
-    await sleep(1500);
+    execFileSync("open", ["-a", "TextEdit"]);
+    await sleep(2000);
+    // Its window would be in front of every launch after this one.
+    execFileSync("pkill", ["-x", "TextEdit"]);
+    await sleep(500);
     const picture = join(data, "offline/last-look");
     if (!existsSync(picture)) console.error(`${arm} ${n}: no picture was kept`);
     else if (n === 0) console.error(execFileSync("sh", ["-c", 'ls -l "$1"; tmutil isexcluded "$1"', "sh", picture], { encoding: "utf8" }).trim());
