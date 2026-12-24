@@ -61,3 +61,28 @@ backtrack without end and stall every reader of that workspace; a cap by time
 never fires inside an object; dropping the object path leaves a large
 workspace at 250 notes a call. **Test:** `apps/mcp/test/grepInObject.test.mjs`
 and `apps/mcp/test/grepGlob.test.mjs`.
+
+## A trigram index, tried and not yet switched on (2026-12-24)
+
+Dev asked for a grep that is nearly free. `workspaceStore/grepIndex.js` is the test version: each note is cut at line
+ends into parts of 2 to 8 KB, and an FTS5 table keeps which three-letter runs each part holds (`detail='none'`, no
+text). A grep asks it for the pattern's rarest runs (`apps/mcp/wasm/grep/src/plan.rs`), reads only the notes offered,
+judges each one, and matches it with the same engine as before. Nothing calls it yet.
+
+Measured in workerd on a laptop-class machine, 15,000 made-up notes (131 MB), 202 patterns of the kind bots send:
+
+| | Today | With the index |
+| --- | ---: | ---: |
+| Middle search | 105 ms | 0.8 ms |
+| 9 in 10 finish within | 207 ms | 4.4 ms |
+| Slowest | 269 ms | 21 ms |
+
+Today's times are for one call, which stops after 24 MB; the index covers every note in one call.
+
+- **What stays slow.** Each note offered is read, about 0.05 ms, so a pattern of common words costs by how many notes
+  hold its letters. One or two letters, or a regex with no fixed text, reads notes in order until it has its lines.
+- **What it costs.** About 0.8 bytes stored for each byte of notes (108 MB here), and 4 to 9 more rows a save.
+- **What it must keep.** The index only offers places to look; it may offer too many, never too few. A changed note is
+  read whole until it is indexed. A team reader is never answered from, or slowed by, the private tables.
+
+**Test:** `apps/mcp/test/grepIndex.test.mjs` compares it with reading every note.

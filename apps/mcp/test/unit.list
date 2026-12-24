@@ -649,6 +649,7 @@ test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
 test/grepFolderScope.test.mjs
 test/grepGlob.test.mjs
+test/grepIndex.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
 test/groupRuleARoom.test.mjs
