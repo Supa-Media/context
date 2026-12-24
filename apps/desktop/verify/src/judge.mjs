@@ -137,6 +137,15 @@ export function judgePermissions(body) {
   });
 }
 
+/** `landed` is false when no press reached the page, which proves nothing either way. */
+export function judgePress({ landed, answer, running }) {
+  if (!landed) return [row("isolation: a real press reached the page", false, "the page saw no press")];
+  return [
+    row("isolation: the page is refused the screen after a real press", answer?.ok === false && answer.error !== "no answer", show(answer)),
+    row("isolation: and the app stays open", running, "the app ended"),
+  ];
+}
+
 export function judgeNavigation({ escapes, stillHere }) {
   return [
     ...["redirect", "link"].map((via) =>

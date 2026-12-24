@@ -164,7 +164,7 @@ describe("a projection pass the control plane runs itself", () => {
     const query = d1.client.query;
     let versionQueries = 0;
     d1.client.query = async (sql, params) => {
-      if (sql.startsWith("SELECT path, version FROM notes WHERE path IN")) {
+      if (sql.startsWith("SELECT path, version, visibility FROM notes WHERE path IN")) {
         versionQueries += 1;
         if ((params?.length ?? 0) > 100) throw new Error("D1 refused an oversized version probe");
       }
