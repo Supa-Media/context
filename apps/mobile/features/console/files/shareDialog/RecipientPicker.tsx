@@ -133,7 +133,7 @@ export function RecipientPicker({
               {picked.label}
             </Text>
             <Pressable accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
-              <Icon name="close" size={14} color={colors.muted} />
+              <Icon name="close" size={14} />
             </Pressable>
           </View>
         )}
@@ -185,7 +185,7 @@ export function RecipientPicker({
               >
                 {row.kind === "domain" || row.kind === "invite" ? (
                   <View style={styles.avatar}>
-                    <Icon name={row.kind === "domain" ? "globe" : "mail"} size={15} color={colors.text2} />
+                    <Icon name={row.kind === "domain" ? "globe" : "mail"} size={15} />
                   </View>
                 ) : (
                   <Avatar label={row.label} group={row.kind === "group"} />
@@ -219,7 +219,7 @@ export function RecipientPicker({
               >
                 {row.kind === "invite" || row.kind === "domain" ? (
                   <View style={styles.avatar}>
-                    <Icon name={row.kind === "domain" ? "globe" : "mail"} size={15} color={colors.text2} />
+                    <Icon name={row.kind === "domain" ? "globe" : "mail"} size={15} />
                   </View>
                 ) : (
                   <Avatar label={row.label} group={row.kind === "group"} />
@@ -257,7 +257,7 @@ export function RecipientPicker({
                 }}
               >
                 <View style={[styles.avatar, { backgroundColor: "transparent" }]}>
-                  <Icon name="plus" size={16} color={colors.text2} />
+                  <Icon name="plus" size={16} />
                 </View>
                 <Text style={[styles.name, { color: colors.text2 }]}>New group from people here</Text>
               </PressRow>

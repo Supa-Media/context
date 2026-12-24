@@ -4,10 +4,10 @@
 
 /**
  * The folder's view switch (`folderPage/Head.tsx` `ViewSwitch`) is plain
- * words, 16 apart, with a pencil underline under the chosen one only.
+ * words with the highlighter behind the chosen one only.
  *
- * Owner, 2026-12-08: "the words, the current one underlined in pencil, plain ink,
- * replacing the grey slider."
+ * Dev, 2026-12-24: the highlighter means picked, everywhere, in place of the
+ * pencil underline.
  */
 
 import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
@@ -22,7 +22,7 @@ import type { FolderPageView } from "../features/console/files/folderPage/model"
 /*
   jsdom lays nothing out, so react-native-web's `onLayout` never fires there.
   A ResizeObserver that reports at once and a box that measures as a word is
-  enough for each word to size its underline as a browser would.
+  enough for each word to size its highlighter as a browser would.
 */
 beforeAll(() => {
   class Reporting {
@@ -61,7 +61,7 @@ function mount(element: ReactElement): HTMLElement {
   return container;
 }
 
-const underlines = () => Array.from(document.querySelectorAll("[data-testid$='-word-mark-underline']")).map((node) => node.getAttribute("data-testid"));
+const picks = () => Array.from(document.querySelectorAll("[data-testid$='-word-mark-pick']")).map((node) => node.getAttribute("data-testid"));
 
 /** Mounts, then lets the layout report land (the observer fires on a microtask, and the word sets its size after it). */
 async function mountSwitch(view: FolderPageView) {
@@ -88,9 +88,9 @@ describe("folder view switch", () => {
     ["list", "folder-view-list"],
     ["board", "folder-view-board"],
     ["lanes", "folder-view-lanes"],
-  ])("with %s chosen, the pencil underline is under that word only", async (view, testID) => {
+  ])("with %s chosen, the highlighter is behind that word only", async (view, testID) => {
     await mountSwitch(view);
-    expect(underlines()).toEqual([`${testID}-word-mark-underline`]);
+    expect(picks()).toEqual([`${testID}-word-mark-pick`]);
   });
 
   test("the chosen word is tab-selected and the others are not", async () => {

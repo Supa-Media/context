@@ -69,6 +69,7 @@ const SHARED_IGNORED = [
   "plugins/**",
   "artifacts/**",
   "apps/desktop/**",
+  "apps/desktop-tauri/**",
   "infra/domain-connect/**",
   "packages/encryption-decryptor/**",
   "README.md",

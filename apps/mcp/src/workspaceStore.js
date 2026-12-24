@@ -533,6 +533,7 @@ export class WorkspaceStore {
       docAsks.treeChanged(change);
       assigneeRoutes.treeChanged(change);
       store.lifecycleAsks.treeChanged(change);
+      store.facts?.projectSheetsChanged?.(change);
       // A new project's row lands after its bytes, so its first holder is seen here, not on the save (SUPA-255).
       aboutRowsChanged(store, change);
     };

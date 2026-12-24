@@ -354,6 +354,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Threads closed for a week leave the live note](./note-mail.md#threads-closed-for-a-week-leave-the-live-note-supa-292-approved-by-seyi-2026-12-22) (2026-12-22)
 - [Position conversations, and an ask answered by its reference](./note-mail-positions.md) (2026-12-16)
 - [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
+- [People in a group, started from Agent Mail](./note-mail-groups.md#people-in-a-group-started-from-agent-mail-seyi-2026-12-24) (2026-12-24)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
 - [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
@@ -602,6 +603,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A scene can be a chat with an assistant, and its workspace steps are real](./app-and-console/scene-sounds.md)
 - [People and agents working now share one bar, and it counts only who is active](./app-and-console/active-people-bar.md)
 - [People are drawn as faces, never initials](./app-and-console/faces.md)
+- [The approved kit: one way to show picked, a status, a menu and a dialog](./app-and-console/approved-kit.md)
 - A status wears a chip; a band is for what you have not been told
 - A workspace can wear a face, and the letter is what it falls back to
 - The allowed-sender list stays beside the address it gates
@@ -753,6 +755,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The band's other two payers, and the shell half finally wired
 - The band moves into the bar
 - The desktop app never shows the phone layout
+- The Rust shell
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)
 

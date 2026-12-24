@@ -139,7 +139,7 @@ export function PanelProperties({
         )}
         {write === null || actions.owners === undefined ? null : (
           <Value editable onOpen={open("owner")} label="Add an owner" testID="task-panel-owner-add">
-            <Icon name="plus" size={14} color={colors.chromeMuted} />
+            <Icon name="plus" size={14} />
           </Value>
         )}
       </View>
@@ -179,7 +179,7 @@ export function PanelProperties({
           ))}
           {write === null ? null : (
             <Value editable onOpen={() => setPanel(panel === "tag" ? null : "tag")} label="Add a tag" testID="task-panel-tag-add">
-              <Icon name="plus" size={14} color={colors.chromeMuted} />
+              <Icon name="plus" size={14} />
             </Value>
           )}
         </View>

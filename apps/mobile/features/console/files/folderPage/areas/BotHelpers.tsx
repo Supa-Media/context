@@ -13,7 +13,7 @@ import { Icon } from "../../../../design/components/Icon";
 import { type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { HealthTone } from "./botHealth";
 import { endedLine, isLive, liveLine, statusWords, type Helper } from "./botHelpers";
 
@@ -24,7 +24,6 @@ export function healthTone(tone: HealthTone): StatusTone {
 
 export function BotHelpers({ helpers, now, open }: { helpers: readonly Helper[]; now: number; open: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [shown, setShown] = useState(false);
   const [showEnded, setShowEnded] = useState(false);
   if (helpers.length === 0) return null;
@@ -42,7 +41,7 @@ export function BotHelpers({ helpers, now, open }: { helpers: readonly Helper[];
         <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
           {`${liveLine(helpers) ?? "None working now"} · Helpers`}
         </Text>
-        <Icon name={shown ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
+        <Icon name={shown ? "chevronDown" : "chevronRight"} size={12} />
       </Pressable>
       {shown ? live.map((helper) => <HelperRow key={helper.path} helper={helper} now={now} open={open} />) : null}
       {shown && ended.length > 0 ? (
@@ -56,7 +55,7 @@ export function BotHelpers({ helpers, now, open }: { helpers: readonly Helper[];
           <Text variant="treeMeta" style={styles.muted}>
             {endedLine(ended, now)}
           </Text>
-          <Icon name={showEnded ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
+          <Icon name={showEnded ? "chevronDown" : "chevronRight"} size={12} />
         </Pressable>
       ) : null}
       {shown && showEnded ? ended.map((helper) => <HelperRow key={helper.path} helper={helper} now={now} open={open} />) : null}

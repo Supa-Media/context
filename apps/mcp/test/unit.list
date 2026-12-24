@@ -286,6 +286,7 @@ test/objectTree.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
+test/objectBindingFailure.test.mjs
 test/setupRulesMembers.test.mjs
 test/sessionOpen.test.mjs
 test/bindingRefreshBehind.test.mjs
@@ -696,6 +697,7 @@ test/botUnbind.test.mjs
 test/projectMail.test.mjs
 test/botPairMail.test.mjs
 test/botGroupMail.test.mjs
+test/mailGroupPeople.test.mjs
 test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
 test/orientLatency.test.mjs

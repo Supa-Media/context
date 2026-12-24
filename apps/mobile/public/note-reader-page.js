@@ -72,7 +72,7 @@
       "&[data-role=editor] .nr-own,&[data-role=member] .nr-own,&[data-role=member] .nr-edit,&:not([data-role=member]) .nr-member{display:none}",
 
       // The bars' icons.
-      "& .nr-i{position:relative;display:block;flex:none}& .nr-i u{position:absolute;display:block;text-decoration:none}", iconCss(),
+      "& .nr-i{position:relative;display:block;flex:none}& .nr-i{color:var(--accent)}",
 
       // The sheet and its scroller.
       "& .nr-sheet{position:absolute;inset:0;background:var(--noteSheet);overflow:hidden}",
@@ -84,7 +84,7 @@
       "& .nr-l{min-height:var(--row);white-space:pre-wrap;white-space:break-spaces;word-break:break-word;overflow-wrap:anywhere}",
       "& .nr-h1,& .nr-h2,& .nr-h3,& .nr-h4,& .nr-h5,& .nr-h6{font-weight:600;line-height:1.3;color:var(--text)}& .nr-balance{text-wrap:balance}",
       "& .nr-h1{font-size:2em;line-height:1.25;letter-spacing:-0.015em}& .nr-h2{font-size:1.4375em;line-height:1.22;letter-spacing:-0.01em}",
-      "& .nr-h3{font-size:1.1875em;line-height:1.27}& .nr-h4,& .nr-h5,& .nr-h6{font-size:1.05em}",
+      "& .nr-h3{font-size:1.25em;line-height:1.27}& .nr-h4,& .nr-h5,& .nr-h6{font-size:1.05em}",
       // The air between blocks (`livePreview/rhythm.ts`).
       GAPS.map(function (gap) { return "& .nr-gap-" + gap + "{min-height:" + gap + "px;line-height:" + gap + "px}& .nr-space-" + gap + "{padding-top:" + gap + "px}"; }).join(""),
       "& .nr-text strong{font-weight:600;color:var(--text)}& .nr-text del{opacity:.7}& .nr-text u{text-underline-offset:.15em}",
@@ -100,7 +100,7 @@
       "& .nr-bullet,& .nr-task,& .nr-number{display:inline-block;text-indent:0;color:var(--muted)}& .nr-bullet{width:24px;padding-left:7px}",
       "& .nr-number{color:var(--text2);white-space:pre;text-align:right;font-variant-numeric:tabular-nums}& .nr-task{width:28px}",
       "& .nr-task i{position:relative;display:inline-block;width:16px;height:16px;border:1.5px solid var(--muted);border-radius:4px;vertical-align:-2.5px}",
-      "& .nr-on i::after{content:'';position:absolute;left:4px;top:.5px;width:5px;height:9px;border:solid var(--text);border-width:0 1.8px 1.8px 0;transform:rotate(42deg)}",
+      "& .nr-on i{background:var(--accent);border-color:var(--accent)}& .nr-on i::after{content:'';position:absolute;left:4px;top:0;width:5px;height:9px;border:solid #FFFDF9;border-width:0 1.8px 1.8px 0;transform:rotate(42deg)}",
       "& .nr-done{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}",
       "& .nr-quote{border-left:2px solid var(--text);padding-left:16px}& .nr-quote span{font-style:italic;color:var(--text2)}",
       "& .nr-callout{background:var(--chipFill);padding-left:16px;padding-right:16px}",
@@ -169,57 +169,47 @@
   }
 
   /*
-    The bars' icons, drawn as the app draws them: boxes with a border or a fill, each a fraction of the icon's size
-    (`design/components/icons`). Each entry is the size, then its pieces in the app's order.
+    The bars' icons: the app's own drawings (`design/components/icons/strokes.ts`), each stroke as its path on a box
+    of 100 and how much thicker than the rest it is.
   */
+  var STROKES = {
+    chevronLeft: [["M61.1 19.8 C59.2 21.8 34.2 43.1 34.2 47.7 C34.3 52.2 59.7 81.0 61.6 83.5", 1]],
+    more: [["M20 50l.6 .4", 1.5], ["M50 50l.6 .4", 1.5], ["M80 50l.6 .4", 1.5]],
+    share: [["M47.5 63.9 C47.7 60.1 49.0 14.3 49.1 10.5", 1], ["M26.8 36.5 C28.4 35.0 45.6 14.9 48.7 14.8 C51.8 14.7 68.5 33.4 70.1 34.9", 1], ["M18.8 44.5 C18.6 47.4 11.8 82.1 16.3 85.1 C20.8 88.1 76.8 89.1 81.5 86.2 C86.1 83.3 81.9 47.1 81.9 44.1", 1]],
+    plus: [["M47.5 14.0 C47.7 19.3 50.4 82.8 50.6 88.0", 1], ["M9.7 48.2 C15.2 48.2 81.3 48.6 86.8 48.7", 1]],
+    panelLeft: [["M9.4 19.3 C15.0 19.3 81.8 16.0 87.1 20.2 C92.4 24.4 88.9 74.1 83.8 78.3 C78.7 82.5 20.1 83.1 15.1 78.5 C10.0 73.9 13.4 18.1 13.3 13.4", 1], ["M35.3 17.0 C35.4 21.6 36.5 76.8 36.6 81.4", 1]],
+    file: [["M19.4 14.4 C22.4 14.2 56.5 10.9 60.5 11.8 C64.6 12.6 74.7 21.0 75.8 26.6 C76.9 32.2 79.5 86.0 75.7 90.2 C71.8 94.5 25.7 92.1 21.9 86.2 C18.1 80.4 22.5 14.0 22.5 8.4", 1], ["M60.7 7.6 C60.6 9.2 58.2 28.5 59.3 29.9 C60.4 31.3 75.0 27.3 76.2 27.1", 1], ["M34.9 51.5 C37.3 51.5 65.6 51.3 67.9 51.3", 1], ["M32.9 66.6 C34.9 66.8 58.4 68.4 60.3 68.5", 1]],
+    close: [["M21.1 22.6 C24.9 26.6 71.3 73.7 75.2 77.6", 1], ["M75.6 25.7 C71.7 29.3 25.3 73.2 21.4 76.9", 1]],
+    chevronRight: [["M34.0 20.3 C36.2 22.4 65.2 44.3 65.5 48.7 C65.7 53.2 39.4 80.1 37.4 82.5", 1]],
+    sun: [["M42.7 32.8 C44.8 33.2 52.4 34.3 55.8 35.2 C59.1 36.1 61.5 35.7 62.8 38.3 C64.1 40.9 63.7 47.0 63.6 50.5 C63.6 54.0 63.3 56.7 62.5 59.1 C61.8 61.4 60.7 63.4 58.9 64.5 C57.0 65.5 54.2 65.1 51.4 65.3 C48.7 65.5 45.2 66.7 42.4 65.6 C39.6 64.6 36.3 61.7 34.8 59.0 C33.3 56.2 32.9 51.8 33.5 49.0 C34.1 46.3 36.5 45.0 38.1 42.4 C39.8 39.8 40.7 35.2 43.6 33.5 C46.5 31.9 53.7 32.6 55.7 32.4", 1], ["M48.1 7.9 C48.1 9.2 48.8 24.7 48.9 26.0", 1], ["M50.5 75.7 C50.2 76.8 47.3 89.9 47.0 91.0", 1], ["M11.1 52.0 C12.1 51.9 24.4 50.2 25.4 50.1", 1], ["M74.9 51.4 C76.1 51.4 90.5 50.4 91.7 50.3", 1], ["M22.8 20.3 C23.3 21.4 29.7 33.5 30.2 34.6", 1], ["M68.8 67.4 C69.3 68.4 75.8 80.2 76.3 81.2", 1], ["M78.7 22.0 C78.0 22.6 69.9 30.5 69.2 31.2", 1], ["M33.4 66.8 C32.5 67.8 21.7 79.7 20.8 80.7", 1]],
+  };
+  /** Each icon on the page: its size, then which drawing it is. */
   var ICONS = {
-    back: [20, ["chevron", 0.56, 0.5, 0.4, -135]],
-    more: [20, ["dot", 0.19, 0.5, 0.075], ["dot", 0.5, 0.5, 0.075], ["dot", 0.81, 0.5, 0.075]],
-    share: [20, ["cradle", 0.16, 0.48, 0.84, 0.92, 0.1], ["bar", 0.5, 0.36, 0.52, 90], ["chevron", 0.5, 0.312, 0.3, -45]],
-    plus: [15, ["bar", 0.5, 0.5, 0.62, 0], ["bar", 0.5, 0.5, 0.62, 90]],
-    dots: [15, ["dot", 0.19, 0.5, 0.075], ["dot", 0.5, 0.5, 0.075], ["dot", 0.81, 0.5, 0.075]],
-    tree: [17, ["box", 0.11, 0.16, 0.89, 0.84, 0.16], ["pane", 0.11, 0.16, 0.37, 0.84, 0.1]],
-    file: [13, ["box", 0.2, 0.1, 0.8, 0.9, 0.11], ["bar", 0.5, 0.36, 0.3, 0], ["bar", 0.5, 0.52, 0.3, 0], ["bar", 0.42, 0.68, 0.14, 0]],
-    close: [10, ["bar", 0.5, 0.5, 0.66, 45], ["bar", 0.5, 0.5, 0.66, -45]],
-    crumbBack: [13, ["chevron", 0.56, 0.5, 0.4, -135]],
-    crumbOn: [13, ["chevron", 0.44, 0.5, 0.4, 45]],
-    tool: [17, ["dot", 0.19, 0.5, 0.075], ["dot", 0.5, 0.5, 0.075], ["dot", 0.81, 0.5, 0.075]],
-    sun: [16, ["ring", 0.5, 0.5, 0.28], ["bar", 0.5, 0.09, 0.14, 90], ["bar", 0.5, 0.91, 0.14, 90], ["bar", 0.09, 0.5, 0.14, 0], ["bar", 0.91, 0.5, 0.14, 0]],
+    back: [20, "chevronLeft"],
+    more: [20, "more"],
+    share: [20, "share"],
+    plus: [15, "plus"],
+    dots: [15, "more"],
+    tree: [17, "panelLeft"],
+    file: [13, "file"],
+    close: [10, "close"],
+    crumbBack: [13, "chevronLeft"],
+    crumbOn: [13, "chevronRight"],
+    tool: [17, "more"],
+    sun: [16, "sun"],
   };
 
-  /** One piece as `[left, top, width, height, the rest]`, by the app's own sums (`design/components/icons/primitives.tsx`). */
-  function piece(size, each) {
-    var w = Math.max(1, Math.round(size * 0.18) / 2);
-    var a = each[1] * size, b = each[2] * size, d = each[3] * size;
-    var turn = function (angle) { return angle === 0 ? "" : ";transform:rotate(" + angle + "deg)"; };
-    var filled = "background:currentColor;border-radius:";
-    if (each[0] === "bar") return [a - d / 2, b - w / 2, d, w, filled + w / 2 + "px" + turn(each[4])];
-    if (each[0] === "dot") return [a - d, b - d, 2 * d, 2 * d, filled + d + "px"];
-    if (each[0] === "ring") return [a - d, b - d, 2 * d, 2 * d, "border:" + w + "px solid;border-radius:" + d + "px"];
-    if (each[0] === "chevron") return [a - d / 2, b - d / 2, d, d, "border:solid;border-width:" + w + "px " + w + "px 0 0" + turn(each[4])];
-    var e = each[4] * size, corner = each[5] * size;
-    if (each[0] === "pane") return [a + w, b + w, d - a - w, e - b - 2 * w, filled + corner + "px"];
-    if (each[0] === "cradle") return [a, b, d - a, e - b, "border:solid;border-width:0 " + w + "px " + w + "px;border-radius:0 0 " + corner + "px " + corner + "px"];
-    return [a, b, d - a, e - b, "border:" + w + "px solid;border-radius:" + corner + "px"];
-  }
-
-  function px(value) {
-    return Math.round(value * 1000) / 1000 + "px";
-  }
-
-  function iconCss() {
-    return Object.keys(ICONS).map(function (name) {
-      var size = ICONS[name][0];
-      return "& .nr-i-" + name + "{width:" + size + "px;height:" + size + "px}" + ICONS[name].slice(1).map(function (each, at) {
-        var p = piece(size, each);
-        return "& .nr-i-" + name + " u:nth-child(" + (at + 1) + "){left:" + px(p[0]) + ";top:" + px(p[1]) + ";width:" + px(p[2]) + ";height:" + px(p[3]) + ";" + p[4] + "}";
-      }).join("");
-    }).join("");
+  /** An icon as the app draws it (`design/components/Icon.tsx`), heavier at 16 and under. */
+  function drawing(name) {
+    var size = ICONS[name][0], width = size <= 16 ? 12 : 10.5;
+    return svg(size, size, STROKES[ICONS[name][1]].map(function (stroke) {
+      return '<path d="' + stroke[0] + '"' + (stroke[1] === 1 ? "" : ' stroke-width="' + width * stroke[1] + '"') + "/>";
+    }).join(""), "0 0 100 100", width);
   }
 
   /** An icon in the middle of the box of its control. */
   function icon(name, box) {
-    return '<span class="' + box + '" aria-hidden="true"><span class="nr-i nr-i-' + name + '">' + ICONS[name].slice(1).map(function () { return "<u></u>"; }).join("") + "</span></span>";
+    return '<span class="' + box + '" aria-hidden="true"><span class="nr-i nr-i-' + name + '">' + drawing(name) + "</span></span>";
   }
 
   /** The rail's sketched icons, top to bottom, `null` for its rule (`console/aside/railApps.ts`); Tex's figure is his own. */
@@ -367,7 +357,7 @@
 
   var api = {
     LIGHT: LIGHT, DARK: DARK, LIGHT_SHADOW: LIGHT_SHADOW, DARK_SHADOW: DARK_SHADOW, LAYOUT: LAYOUT, FACE: FACE,
-    isCompact: isCompact, css: css, frameHtml: frameHtml, noteHtml: noteHtml, details: details, ICONS: ICONS, piece: piece, drawFrame: drawFrame, setRole: setRole, drawNote: drawNote,
+    isCompact: isCompact, css: css, frameHtml: frameHtml, noteHtml: noteHtml, details: details, ICONS: ICONS, drawing: drawing, drawFrame: drawFrame, setRole: setRole, drawNote: drawNote,
   };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   else window.__noteReaderPage = api;

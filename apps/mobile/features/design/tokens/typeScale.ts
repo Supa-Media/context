@@ -26,38 +26,38 @@
  * `radii`'s pointer/phone split, which this file already argued for and which
  * was previously expressed as three lonely radius values.
  *
+ * ## The four sizes of the interface (Dev, 2026-12-24, SUPA-337)
+ *
+ * Everything outside a note is one of four: 28 for a page's title and 20 for a
+ * dialog's or a card's (both Libron), 15 on a pointer and 16 on a phone for
+ * anything read or pressed, 13 for the quiet line under a name. So `label` and
+ * `meta` are one size now, and so are `ui` and `lede`; the names stay because
+ * they say what a line is for.
+ *
  * Note that `title` gets **smaller** on a phone, not larger: the measure it has
  * to fit into is roughly 342pt rather than 640, and a title that wraps to three
  * lines is not emphatic, it is in the way.
  */
 export const pointerType = {
   /** Uppercase section labels, tracked +0.08em, weight 600. */
-  label: 11,
+  label: 13,
   /** Counts, timestamps, paths, anything a row says about itself. */
-  meta: 12,
+  meta: 13,
   /** The default: tree rows, tabs, buttons, menu items, fields. */
-  ui: 13,
+  ui: 15,
   /** Settings prose, dialog bodies, empty states. */
   lede: 15,
   /** The note. Set against `layout.readingMeasureEm`. */
   body: 16,
-  h3: 19,
+  h3: 20,
   h2: 23,
   /** A note title. */
-  title: 30,
+  title: 28,
   /**
    * The title line of an open note (the H1). Libron 600, letter-spacing
    * -0.015em. 28 on a phone: `touchType.noteTitle`.
    */
   noteTitle: 32,
-  /**
-   * The large title of the phone's two top pages, Inbox and Folders: Apple's
-   * 34pt large title (board 1 of `meeting-2026-10-17/phone-inbox/`, approved
-   * by Dev2 on 2026-10-17 as "EXACTLY like the mockups"). The tenth role, and
-   * the one deliberate addition: a page's name, not a note's, which is why it
-   * does not shrink on a phone the way `title` does.
-   */
-  page: 34,
   /** Marketing and first-run only; nothing in the console is this size. */
   display: 40,
 } as const;

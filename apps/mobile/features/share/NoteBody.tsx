@@ -137,7 +137,7 @@ function BlockView({
           variant="paneTitle"
           role="heading"
           aria-level={block.level}
-          style={[styles.heading, headingStyle(block.level, look)]}
+          style={[styles.heading, headingStyle(block.level, look), block.level === 6 && styles.lastHeading]}
         >
           <Runs runs={block.content} />
         </Text>
@@ -387,18 +387,16 @@ function ButtonRow({ runs }: { runs: readonly Inline[] }) {
 /**
  * Sizes only; the face and colour come from `paneTitle`.
  *
- * Six roles for six levels, and they have to stay six: `h5` and `h6` were
- * 13.5 and 13 before this drew from the scale, which is a distinction no
- * reader could see but which the renderer still owed the document. Mapping
- * both to `ui` would have collapsed a level silently, so `h6` takes `meta` —
- * the ladder is 23 / 19 / 16 / 15 / 13 / 12 and every step is visible.
+ * Four sizes for six levels (the type scale has no more): `h4` is the first at
+ * the size of the interface, `h5` and `h6` share the smallest, and `h6` is muted
+ * so the last step still shows.
  */
 const HEADING_SIZE = StyleSheet.create({
   h1: { fontSize: t.h2, lineHeight: leading(t.h2, 1.25), marginTop: 6 },
   h2: { fontSize: t.h3, lineHeight: leading(t.h3, 1.3), marginTop: 20 },
   h3: { fontSize: t.body, lineHeight: leading(t.body, 1.35), marginTop: 16 },
   h4: { fontSize: t.lede, lineHeight: leading(t.lede, 1.4), marginTop: 14 },
-  h5: { fontSize: t.ui, lineHeight: leading(t.ui, 1.4), marginTop: 12 },
+  h5: { fontSize: t.meta, lineHeight: leading(t.meta, 1.4), marginTop: 12 },
   h6: { fontSize: t.meta, lineHeight: leading(t.meta, 1.4), marginTop: 12 },
 });
 
@@ -420,6 +418,7 @@ const headingStyle = (level: 1 | 2 | 3 | 4 | 5 | 6, look: NoteLook) =>
 const makeStyles = (colors: Colors) => StyleSheet.create({
   body: { gap: 12 },
   heading: { color: colors.text, fontFamily: fonts.reading },
+  lastHeading: { color: colors.muted },
   paragraph: { color: colors.text2, fontFamily: fonts.reading, lineHeight: leading(14.5, 1.75) },
   list: { gap: 6, paddingLeft: 4 },
   item: { flexDirection: "row", gap: 10, alignItems: "flex-start" },

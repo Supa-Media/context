@@ -16,7 +16,8 @@ What,Duration,Curve,Component
 "The Undo line",stays 8 seconds,,Undo line
 "The highlighter swiping behind a new pick (call 6 B; a pencil loop until 2026-12-22)",200,same,SwipeChoice
 "A highlight or status mark swiping on, left to right",280,same,"SketchMark (section 2)"
-"The view switch underline moving to the new view",200,same,View switch
+"The view switch highlighter moving to the new view",200,same,View switch
+"A menu opening",220,same,"Menu: from the corner it opened from, 0.94 to full size; the page behind a phone menu fades in 180"
 ```
 
 ## Rules
@@ -30,7 +31,7 @@ What,Duration,Curve,Component
 
 ## See it, and call 6
 
-**B, picked:** the app moves quietly, and the pencil is the one place with a little life: a highlighter swipes behind the word you just picked, a highlight swipes on as you make it, and a status mark draws itself when the status changes.
+**B, picked:** the app moves quietly, and the highlighter is the one place with a little life: it swipes behind the word you just picked, and a highlight swipes on as you make it.
 
 ## Sayo's motion picks (Dec 9)
 
@@ -41,7 +42,7 @@ Moment,What moves,Total time,Sayo
 "Checking off a step or task","The tick draws in, then a pencil line crosses the words out and they turn grey",360 ms (tick 160 then line 200),Yes
 "Tex or an agent writing into a note","""Tex is writing"" shows, the words arrive one after another, then ""Tex is writing"" fades",Words 30 ms apart; fade 200 ms,Yes
 "An empty page","The # draws itself stroke by stroke, then the words appear",360 ms # then 200 ms words,Yes
-"A status changing","The old mark fades, the new mark draws in its colour: an underline on track, an amber swipe waiting, a red swipe blocked",120 ms fade then 280 ms draw,Yes
+"A status changing","The old icon and words fade, the new ones appear",120 ms fade,Yes
 "Pressing the main button","It presses down 1px and lifts; subtle, now that buttons are regular (Sayo, 11:33 PM ET)",80 ms down and 120 ms up,Yes
 "Archiving one note","Crossed out, slides away, the list closes up",Under 500 ms (line 140 + slide 160 + close 160),Yes
 "Archiving several notes","No cross-out: they slide away together and the list closes up",360 ms (slide 200 + close 160),Yes

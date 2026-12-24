@@ -11,14 +11,14 @@
 import type { Verdict } from "./verdict";
 
 export interface AreaStatus {
-  readonly tone: "ok" | "waiting" | "blocked";
+  readonly tone: "track" | "waiting" | "blocked";
   readonly words: string;
 }
 
 export function areaStatus(verdict: Verdict | null, ownerLabel: string | null): AreaStatus | null {
   void ownerLabel;
   if (verdict === null) return null;
-  if (verdict.good) return { tone: "ok", words: "On track" };
+  if (verdict.good) return { tone: "track", words: "On track" };
   if (verdict.kind === "under") return { tone: "waiting", words: "Under target" };
   return { tone: "blocked", words: "Needs a look" };
 }
