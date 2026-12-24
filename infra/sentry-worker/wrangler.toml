@@ -20,3 +20,5 @@ new_sqlite_classes = ["ContextTokenBroker"]
 #   CONTEXT_MCP_ENDPOINT          that workspace's named /mcp endpoint
 #   SENTRY_PROJECT_SLUG           the only Sentry project accepted
 #   SENTRY_INCIDENT_PREFIX        the fixed destination folder
+#   POSTHOG_WEBHOOK_SECRET        optional: verifies PostHog alerts on /posthog
+#   POSTHOG_PROJECT_ID            optional: links a PostHog note to its issue
