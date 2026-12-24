@@ -1,8 +1,8 @@
 /**
  * Group-chat guests who start their own chat with Tex, in the Context usage source (`guest-chats.csv`; @supa SUPA-348):
- * one row per week, how many guests tagged Tex in a group and how many of them texted Tex 1:1 within 7 days. The
- * control plane counts them (`apps/convex/functions/lib/guestOwnChats.ts`), where the guests' numbers stay, and
- * answers a count under 5 as null: here it reads `<5`, as in `cohorts.csv`.
+ * one row per week, how many guests sent a group text that made Tex start working, tagged or not, and how many of them
+ * texted Tex 1:1 within 7 days. The control plane counts them (`apps/convex/functions/lib/guestOwnChats.ts`), where the
+ * guests' numbers stay, and answers a count under 5 as null: here it reads `<5`, as in `cohorts.csv`.
  *
  * The run asks for the count only while the sheet is there, so removing the sheet is the off switch on both sides.
  */
