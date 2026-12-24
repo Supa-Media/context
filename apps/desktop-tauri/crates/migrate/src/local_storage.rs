@@ -83,8 +83,10 @@ fn decode(stored: &[u8]) -> Option<String> {
     match stored.split_first()? {
         (0, text) if text.len() % 2 == 0 => {
             let units: Vec<u16> = text
-                .chunks_exact(2)
-                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&pair| u16::from_le_bytes(pair))
                 .collect();
             String::from_utf16(&units).ok()
         }
