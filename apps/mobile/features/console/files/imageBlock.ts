@@ -46,6 +46,7 @@
  *  - `./imageBlock/planning.ts` — every pure `plan*` function and the
  *    clipboard/drop file reading.
  *  - `./imageBlock/widget.ts` — `ImageRowWidget`, the DOM.
+ *  - `./imageBlock/inline.ts` — pictures on a line that also has words.
  *  - `./imageBlock/extension.ts` — the decoration, paste/drop handling and the
  *    `imageBlock` extension itself.
  *
@@ -78,5 +79,7 @@ export {
 } from "./imageBlock/planning";
 
 export { ImageRowWidget } from "./imageBlock/widget";
+
+export { InlineImagesWidget, inlineImages } from "./imageBlock/inline";
 
 export { imageRowDecoration, handleImageDrop, imageBlock } from "./imageBlock/extension";
