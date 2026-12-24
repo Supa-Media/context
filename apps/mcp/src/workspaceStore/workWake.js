@@ -85,7 +85,8 @@ export function movable(task, at) {
 
 /** Whether a row that waits is one to look at again: it has a way to be unblocked, and has waited long enough to ask. */
 export function stuck(task, at) {
-  if (task?.state === "accepted" || kindOf(task) === null) return false;
+  // A late ask its asker has already chased (`asks/answerBy.js`) is no reason to wake it again.
+  if (task?.state === "accepted" || task?.chased === true || kindOf(task) === null) return false;
   const since = Number(task.since ?? task.at);
   return !(since > at - WAITED_MS);
 }
@@ -252,7 +253,8 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const moves = tasks.filter((task) => movable(task, at));
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));
   const open = [...moves, ...waits];
-  return { work: open.map((task) => [task.id, task.version]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), moves: moves.length, plan: planOf(open) };
+  // A late ask to another bot wakes its asker once: asking again is one try, so it earns no second wake.
+  return { work: open.map((task) => [task.id, task.version]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), moves: moves.filter((task) => task.kind !== "sent").length, plan: planOf(open) };
 }
 
 /** The workspace object's own wiring (`workspaceStore.js`). `managed(bot)` says whether the runner runs it from one inbox. */
