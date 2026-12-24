@@ -169,13 +169,14 @@ test("a second rename the server refuses leaves the page and its address where t
 
 test("an old name gives way to a note that has it now, and is forgotten in another workspace", async () => {
   let index!: CleanPathIndex;
-  function Probe({ listings, paths }: { listings: Record<string, { entries: { kind: string; path: string }[] }>; paths: string[] }) {
-    index = useCleanPathIndex(listings, paths);
+  function Probe({ contextId, listings, paths }: { contextId: string; listings: Record<string, { entries: { kind: string; path: string }[] }>; paths: string[] }) {
+    index = useCleanPathIndex(contextId, listings, paths);
     return null;
   }
   const root = createRoot(document.createElement("div"));
-  const show = (paths: string[]) => act(async () => root.render(createElement(Probe, {
-    listings: paths.length === 0 ? {} : { "": { entries: paths.map((path) => ({ kind: "file", path })) } },
+  const show = (paths: string[], contextId = "w1") => act(async () => root.render(createElement(Probe, {
+    contextId,
+    listings: { "": { entries: paths.map((path) => ({ kind: "file", path })) } },
     paths,
   })));
   await show(["First name.md"]);
@@ -184,8 +185,7 @@ test("an old name gives way to a note that has it now, and is forgotten in anoth
   expect(index.toClean.has("First name.md")).toBe(false);
   await show(["Second name.md", "First  Name.md"]);
   expect(resolveCleanNotePath(index, "first-name.md")).toBe("First  Name.md");
-  await show([]);
-  await show(["Other.md"]);
+  await show(["Other.md"], "w2");
   expect(resolveCleanNotePath(index, "first-name.md")).toBeNull();
   await act(async () => root.unmount());
 });

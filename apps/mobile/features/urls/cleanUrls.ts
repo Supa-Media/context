@@ -48,16 +48,25 @@ export function readsFormerAddresses(index: CleanPathIndex, before: CleanPathInd
  * A rename takes the old name off the list on the press, and the address moves
  * only once the server has answered. Unread in between, the clean address was
  * taken for a note of that literal name and opened as one: "Not found", with
- * the address left behind (SUPA-377). Empty listings are a workspace just
- * entered (`useListings`), which must not read the last one's addresses.
+ * the address left behind (SUPA-377).
+ *
+ * `contextId` is the workspace the listings are of, set together with them
+ * (`useListings`): another workspace must not read the last one's addresses.
+ * Empty listings do not tell of a switch, since a tree this tab already holds
+ * can replace the old one with no empty screen between.
  */
-export function useCleanPathIndex(listings: Listings, linkPaths: readonly string[]): CleanPathIndex {
-  const last = useRef<CleanPathIndex | null>(null);
+export function useCleanPathIndex(
+  contextId: string | null,
+  listings: Listings,
+  linkPaths: readonly string[],
+): CleanPathIndex {
+  const last = useRef<{ contextId: string | null; index: CleanPathIndex } | null>(null);
   return useMemo(() => {
-    const before = Object.keys(listings ?? {}).length === 0 ? null : last.current;
-    last.current = readsFormerAddresses(cleanPathIndexOf(listings, linkPaths), before);
-    return last.current;
-  }, [listings, linkPaths]);
+    const before = last.current?.contextId === contextId ? last.current.index : null;
+    const index = readsFormerAddresses(cleanPathIndexOf(listings, linkPaths), before);
+    last.current = { contextId, index };
+    return index;
+  }, [contextId, listings, linkPaths]);
 }
 
 /**
