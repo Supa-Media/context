@@ -82,6 +82,7 @@ impl Shell {
             data_dir: shell.data_dir.clone(),
             settings,
             tokens: connection.clone(),
+            fake: shell.flags.fake,
             events: Arc::new(Events(shell.clone())),
         });
         let _ = shell.host.set(Host::new(Services {
@@ -141,6 +142,7 @@ impl Shell {
         let view = self.services().connection.view();
         self.emit(BridgeEvent::Connection(view));
         self.services().meetings.drain();
+        self.services().imessage.connection_moved();
     }
 
     /// Quit from a menu: a recording is ended first, then the runner.
