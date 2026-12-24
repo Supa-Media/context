@@ -43,7 +43,7 @@ test("the run writes a row a week, settles it later, and keeps the weeks no long
 test("with no guest-chats.csv the count is never asked for: its off switch", { skip }, async () => {
   const w = await usageWorld({ exported: { ...EXPORT, guestChats: WEEKS }, without: ["guestChats"] });
   const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "ok");
+  assert.equal(armed.body.last.outcome, "partial");
   assert.deepEqual(w.guestReads, [false]);
   assert.match(armed.body.last.said, /guest-chats\.csv is missing/);
 });

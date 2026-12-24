@@ -17,7 +17,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 /** One run, as the sync object keeps it: when, how it went, and the plain sentence when it did not. */
 export interface SyncRun {
   readonly at: number;
-  readonly outcome: "ok" | "failed" | "stopped";
+  readonly outcome: "ok" | "partial" | "failed" | "stopped";
   readonly said?: string;
   readonly rows?: number;
 }
@@ -50,7 +50,7 @@ export function dataSyncUrl(mcpEndpoint: string, slug: string | null | undefined
 function runOf(value: unknown): SyncRun | null {
   if (!value || typeof value !== "object") return null;
   const { at, outcome, said, rows } = value as Record<string, unknown>;
-  if (typeof at !== "number" || !Number.isFinite(at) || (outcome !== "ok" && outcome !== "failed" && outcome !== "stopped")) return null;
+  if (typeof at !== "number" || !Number.isFinite(at) || (outcome !== "ok" && outcome !== "partial" && outcome !== "failed" && outcome !== "stopped")) return null;
   return { at, outcome, ...(typeof said === "string" ? { said: said.slice(0, 500) } : {}), ...(typeof rows === "number" && Number.isFinite(rows) ? { rows } : {}) };
 }
 
@@ -85,11 +85,14 @@ export function syncStateOf(sync: SourceSync | undefined): SyncState {
   const last = sync?.last ?? null;
   if (last === null) return { known: sync !== undefined, ...(sync !== undefined && sync.armed === false ? { stopped: true } : {}) };
   // A failed or stopped run keeps the last good sync's time and rows, so the status still says when it last synced.
-  const good = last.outcome === "ok" ? null : (sync?.synced ?? null);
+  // A partial run wrote the sheets it has, so it is a sync, with its sentence naming the ones it could not write.
+  const wrote = last.outcome === "ok" || last.outcome === "partial";
+  const good = wrote ? null : (sync?.synced ?? null);
   const rows = last.rows ?? good?.rows;
   return {
     known: true,
-    ...(last.outcome === "ok" ? { syncedAt: last.at } : { failedAt: last.at }),
+    ...(wrote ? { syncedAt: last.at } : { failedAt: last.at }),
+    ...(last.outcome === "partial" ? { partial: true } : {}),
     ...(good === null ? {} : { syncedAt: good.at }),
     ...(last.outcome === "stopped" || sync?.armed === false ? { stopped: true } : {}),
     ...(last.said === undefined ? {} : { said: last.said }),

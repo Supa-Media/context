@@ -274,6 +274,15 @@ describe("a source's sync answer: synced, line and the status it reads", () => {
     expect(urlSyncLine("x", bare, NOW)).toBe("Nothing was written.");
   });
 
+  test("(e) a partial run reads as a sync that names what it could not write", () => {
+    const said = "rungs.csv is missing, so rungs weren't written.";
+    const kept = readSourceSync({ about: ABOUT.path, armed: true, last: { at: NOW - 5 * 60_000, outcome: "partial", rows: 182, said }, synced: { at: NOW - 5 * 60_000, rows: 182 } });
+    const state = syncStateOf(kept!);
+    expect(state).toEqual({ known: true, syncedAt: NOW - 5 * 60_000, partial: true, said, rows: 182 });
+    expect(sourceStatus(SOURCE, SHEETS, NOW, state)).toEqual({ tone: "quiet", text: "Partly synced 5 min ago", short: "partly synced 5 min ago" });
+    expect(urlSyncLine("x", state, NOW)).toBe(`Partly synced 5 min ago · 182 rows · ${said}`);
+  });
+
   test("(d) a last ok run reads as it did, ignoring any kept sync", () => {
     const state = syncStateOf({ about: ABOUT.path, armed: true, last: { at: NOW - 5 * 60_000, outcome: "ok", rows: 182 }, synced: { at: NOW - 9 * 60_000, rows: 1 } });
     expect(state).toEqual({ known: true, syncedAt: NOW - 5 * 60_000, rows: 182 });
