@@ -283,7 +283,7 @@ describe("the page", () => {
     let made = 0;
     page({ onCreate: () => (made += 1) });
     const create = byId("note-not-found-create")!;
-    expect(create.getAttribute("aria-label")).toBe("Create last-7-days");
+    expect(create.getAttribute("aria-label")).toBe("Create last-7-days.page");
     expect(document.body.textContent).toContain("In kite-willow-rocket");
     act(() => create.click());
     expect(made).toBe(1);

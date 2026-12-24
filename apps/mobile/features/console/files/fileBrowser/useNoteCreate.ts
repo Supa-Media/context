@@ -126,7 +126,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
     performSave(path, shown.path === path ? shown.draft : seedFor(path), null);
   }, [editor.path, editorRef, performSave, unsentCreates]);
 
-  const createNote = useCallback(
+  const startCreate = useCallback(
     (folder: string, rawName: string, untitled?: UntitledKind, navigation = openRun.current, opened?: (path: string) => void) => {
       /*
         A sheet keeps its `.csv`. `ensureMarkdown` would make it `x.csv.md`, a
@@ -261,6 +261,14 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       );
     },
     [listings, options.canEdit, run, select, workspaceId, writeNote],
+  );
+
+  /** Returns at once: nobody who names a note waits for its write. */
+  const createNote = useCallback(
+    (folder: string, rawName: string, untitled?: UntitledKind, navigation = openRun.current): void => {
+      void startCreate(folder, rawName, untitled, navigation);
+    },
+    [startCreate],
   );
 
   /**
@@ -430,12 +438,12 @@ export function useNoteCreate(deps: NoteCreateDeps) {
     [createNote, listings, openUnsent, options.canEdit, performSave, refresh, reportRefreshFailure],
   );
 
-  /** A note named by a link; see `createLinkedNote` on `FileBrowser`. */
+  /** A note named by a link; see `createLinkedNote` on `FileBrowser`. It waits for the write, so a second press can be told from a new one. */
   const createLinkedNote = useCallback(
     async (folder: string, name: string, opened: (path: string) => void) => {
-      await createNote(folder, name, undefined, openRun.current, opened);
+      await startCreate(folder, name, undefined, openRun.current, opened);
     },
-    [createNote],
+    [startCreate],
   );
 
   return { createNote, createLinkedNote, createDrawing, awaitingTitle, retargeted, createUntitled };

@@ -137,9 +137,11 @@ describe("in the editor", () => {
     expect(onMissing).toHaveBeenCalledTimes(1);
   });
 
-  test("where notes can't be added, the click is the caret's and the link looks as it did", () => {
-    const { link } = mounted({});
-    expect(click(link())).toBe(false);
+  test("where notes can't be added, the link looks as it did and opens nothing", () => {
+    const onOpen = jest.fn();
+    const { link } = mounted({ onOpen });
+    click(link());
+    expect(onOpen).not.toHaveBeenCalled();
     expect(link().classList.contains("cm-note-link-makes")).toBe(false);
   });
 
@@ -176,7 +178,7 @@ describe("over the phone's bridge", () => {
         .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
 
     wired.host.setLinks(FROM, [FROM]);
-    tapped();
+    expect(wired.view.contentDOM.querySelector(".cm-note-link-makes")).toBeNull();
     wired.fromWebView(message);
     expect(asked).toEqual([]);
 

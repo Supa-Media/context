@@ -154,7 +154,7 @@ export function linkHoldGesture(
         press = null;
         if (event.touches.length !== 1 || onHold() === undefined) return false;
         const span = spanUnder(view, event.target);
-        if (span === null || (span.path === undefined && span.url === undefined)) return false;
+        if (span === null || (span.path === undefined && span.url === undefined && span.missing === undefined)) return false;
         const touch = event.touches[0]!;
         press = { span, x: touch.clientX, y: touch.clientY, at: Date.now() };
         return false;
