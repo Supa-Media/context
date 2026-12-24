@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+/* eslint-disable @typescript-eslint/no-explicit-any -- the stand-ins for the app's server and hooks are loose on purpose */
 /**
  * Words typed while sync is refused, on a note this device has no shared
  * document for, are kept in the note's sync record. Reopening the note showed

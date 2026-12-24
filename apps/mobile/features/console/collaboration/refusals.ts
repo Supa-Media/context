@@ -2,7 +2,11 @@ import { grantRetryAfterMs } from "../../agent/consoleGrantCache";
 
 /** What a failed collaboration request means for the words waiting on it. */
 
-const status = (error: unknown): string => (error instanceof Error ? error.message : "");
+/** The transport throws the response's status as its message (`transport.ts`): compared here, never shown. */
+function status(error: unknown): string {
+  if (!(error instanceof Error)) return "";
+  return error.message;
+}
 
 export function isRevoked(error: unknown): boolean {
   return status(error) === "401" || status(error) === "403";
