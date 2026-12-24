@@ -656,6 +656,9 @@ test/siteMap.test.mjs
 test/grepConcurrency.test.mjs
 test/grepFolderScope.test.mjs
 test/grepGlob.test.mjs
+test/grepIndex.test.mjs
+test/grepIndexAccess.test.mjs
+test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
 test/grepWaitAccess.test.mjs
@@ -769,3 +772,5 @@ test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
 test/checkInReadsOnce.test.mjs
+test/phoneAlerts.test.mjs
+test/phonesRoute.test.mjs

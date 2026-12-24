@@ -52,6 +52,7 @@ import { MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
 import { ATTACHMENT_PATH } from "../src/live/attachmentRoute.js";
 import { METRICS_PATH } from "../src/live/metricsRoute.js";
 import { SEAT_PATH } from "../src/live/seatRoute.js";
+import { PHONES_PATH } from "../src/live/phonesRoute.js";
 
 /** Every route set `http/route.js` dispatches on by exact path, by name. */
 const ROUTE_SETS = {
@@ -94,6 +95,7 @@ const ROUTE_SETS = {
   ATTACHMENT_PATH: [ATTACHMENT_PATH],
   METRICS_PATH: [METRICS_PATH],
   SEAT_PATH: [SEAT_PATH],
+  PHONES_PATH: [PHONES_PATH],
   GRANT_PATHS,
   // Exact paths `route.js` names inline.
   INLINE: ["/mcp", "/mcp/chatgpt", "/mcp/chatgpt/v2", "/inbox", "/agent", "/presence", "/collaboration", "/agent-activity", "/approvals"],

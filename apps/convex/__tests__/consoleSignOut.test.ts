@@ -117,7 +117,8 @@ describe("phones that get alerts (SUPA-376)", () => {
     const [here, there] = [{ tokenHash: await hashToken(base.tokenHere), address: phone("here"), platform: "ios" }, { tokenHash: await hashToken(base.tokenThere), address: phone("there"), platform: "ios" }];
     expect(await kept.save(here)).toEqual({ saved: true });
     expect(await kept.save(there)).toEqual({ saved: true });
-    const addresses = () => base.stores.get(`workspace:${base.personal}`)!.person.phones.addresses();
+    const person = base.stores.get(`workspace:${base.personal}`)!.person as unknown as { phones: { addresses(): string[] } };
+    const addresses = () => person.phones.addresses();
     return { ...base, addresses };
   }
 
