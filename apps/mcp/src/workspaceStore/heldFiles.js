@@ -63,7 +63,7 @@ export function heldFiles(sql, { max = MAX_HELD_FILES } = {}) {
   /** `{files, byId, last}`: the rows in path order, each by its row id, and the last change taken; null when not kept. */
   let held = null;
 
-  const lastChange = () => all(sql.exec("SELECT seq, mark FROM ws_file_changes ORDER BY seq DESC LIMIT 1"))[0] ?? null;
+  const lastChange = () => all(sql.exec("SELECT seq, mark FROM ws_file_changes WHERE seq = (SELECT max(seq) FROM ws_file_changes)"))[0] ?? null;
 
   function load() {
     held = null;
