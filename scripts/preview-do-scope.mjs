@@ -21,14 +21,21 @@ const globalInput = (path) =>
 
 const loadTrustedModule = createRequire(import.meta.url);
 
+/** Whether an expression is CommonJS's `module`, however many parentheses are around it. */
+function isModule(ts, node) {
+  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  return ts.isIdentifier(node) && node.text === "module";
+}
+
 /**
  * Whether this `require` is only a name: a property (`{ require: [...] }`, `args.require`), or a value a parameter
  * or a destructuring declares (`const { require } = args`). Neither is Node's loader. A plain
- * `const require = createRequire(...)` is a loader, so it is not covered here and stays unproven.
+ * `const require = createRequire(...)` is a loader, so it is not covered here and stays unproven. So is
+ * `module.require`, which a bundler follows like `require`.
  */
 function onlyAName(ts, node) {
   const { parent } = node;
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return true;
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return !isModule(ts, parent.expression);
   if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent)) && parent.name === node) return true;
   if (ts.isBindingElement(parent) && (parent.name === node || parent.propertyName === node)) return true;
   if (ts.isParameter(parent) && parent.name === node) return true;
@@ -36,14 +43,15 @@ function onlyAName(ts, node) {
     ? destructured && name.text === "require"
     : name.elements.some((element) => ts.isBindingElement(element) && binds(element.name, true));
   // A plain `const require = ...` in a nearer scope may be a loader: stop there, unproven.
-  for (let scope = parent; scope; scope = scope.parent) {
+  for (let scope = parent, from = node; scope; from = scope, scope = scope.parent) {
     if (ts.isBlock(scope) || ts.isSourceFile(scope)) {
       const names = scope.statements.filter(ts.isVariableStatement)
         .flatMap((statement) => statement.declarationList.declarations.map((declaration) => declaration.name));
       if (names.some((name) => ts.isIdentifier(name) && name.text === "require")) return false;
       if (names.some((name) => binds(name, false))) return true;
     }
-    if (ts.isFunctionLike(scope) && scope.parameters.some((parameter) => binds(parameter.name, true))) return true;
+    // Only the body sees the parameters: a computed method name runs outside them.
+    if (ts.isFunctionLike(scope) && scope.body === from && scope.parameters.some((parameter) => binds(parameter.name, true))) return true;
   }
   return false;
 }
@@ -72,6 +80,10 @@ function imports(ts, path, source) {
     } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL") {
       const [target, base] = node.arguments ?? [];
       if (base && ts.isPropertyAccessExpression(base) && ts.isMetaProperty(base.expression) && base.name.text === "url") add(target);
+    } else if (ts.isElementAccessExpression(node) && isModule(ts, node.expression)) {
+      // `module["require"]`, or a computed key that could be it.
+      const key = unwrap(node.argumentExpression);
+      if (!ts.isStringLiteralLike(key) || key.text === "require") throw new Error();
     } else if (ts.isIdentifier(node) && node.text === "require" && !onlyAName(ts, node)) {
       let callee = node;
       while (ts.isParenthesizedExpression(callee.parent)) callee = callee.parent;
