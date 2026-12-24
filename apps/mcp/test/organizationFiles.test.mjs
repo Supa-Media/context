@@ -95,7 +95,7 @@ test("does not read the areas tree when there are no visible positions", async (
 
 test("a linked bot card is the object's to resolve, so a card this reader cannot see never makes a second answer", async () => {
   const path = root + "/reviewer.md";
-  const notes = { [path]: position("bot", '"[[bots/seyi/forge/about]]"'), "bots/seyi/forge/about.md": "---\nbot: Forge\nmail_name: forge-mail\n---\n" };
+  const notes = { [path]: position("bot", '"[[bots/ada/forge/about]]"'), "bots/ada/forge/about.md": "---\nbot: Forge\nmail_name: forge-mail\n---\n" };
   const read = async (seats) => {
     const { session, store } = fixture(notes, undefined, seats);
     const { positions, issues } = await organizationFiles({ store, session });
