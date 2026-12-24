@@ -68,17 +68,22 @@ export class Orchestrated {
     this.world.flaws.push(`${this.host.bot.mail}: ${what}: ${error?.stack ?? error}`);
   }
 
+  /** `work`, one of the object's own methods, with what it throws written down before the caller hears of it. */
+  async guarded(method, work) {
+    try {
+      return await work();
+    } catch (error) {
+      this.#flaw(method, error);
+      throw error;
+    }
+  }
+
   /** A call to the bot's object from outside it. An object that restarts meanwhile never answers. */
   async call(method, ...args) {
     const { host, world } = this;
     await world.clock.sleep(method === "status" ? STATUS_MS : CALL_MS);
     const { scope, object } = host;
-    try {
-      return structuredClone(await runIn(scope, () => object[method](...structuredClone(args))));
-    } catch (error) {
-      this.#flaw(method, error);
-      throw error;
-    }
+    return this.guarded(method, async () => structuredClone(await runIn(scope, () => object[method](...structuredClone(args)))));
   }
 
   /** What the bot says of itself, asked every minute. */

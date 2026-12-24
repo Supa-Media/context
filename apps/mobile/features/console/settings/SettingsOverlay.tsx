@@ -1,3 +1,5 @@
+import { PhoneSettingsFrame } from "../phoneShell/PhoneSettingsFrame";
+import { usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useState } from "react";
 import { useConvex } from "convex/react";
@@ -92,6 +94,7 @@ export function SettingsOverlay({
   onDismiss: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const inShell = usePhoneShell() !== null;
   const current = selectedContext(data);
   /*
     A phone shows the list, then the section, rather than both at once.
@@ -234,9 +237,11 @@ export function SettingsOverlay({
       <SellingSource workspaceId={current.id} onSelling={setSelling} />
     ) : null;
 
+  const back = listing ? undefined : (inner?.onBack ?? (() => setListing(true)));
   return (
     <Overlay
       name="Settings"
+      frame={inShell ? (body) => <PhoneSettingsFrame onBack={back} onClose={onDismiss}>{body}</PhoneSettingsFrame> : undefined}
       /*
         On the home, the page's own "Settings." is the title, drawn in the
         brand's serif, so the bar carries none. On a section the panel below
@@ -245,7 +250,7 @@ export function SettingsOverlay({
       */
       closeLabel={compact ? "Close settings" : "Back to your notes"}
       backLabel={inner === null || listing ? "Settings" : inner.label}
-      onBack={listing ? undefined : (inner?.onBack ?? (() => setListing(true)))}
+      onBack={back}
       // The list and each section are pages. A page inside a section says so a moment after it is drawn
       // (`useSettingsBack`), too late to arrive as one, so it still changes at once.
       page={listing ? "" : active}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { space, texChatType } from "../../design/tokens";
@@ -54,6 +54,7 @@ export function TexChatTab({
   onOpenNote,
   seen,
   active = true,
+  ...place
 }: {
   workspaceId: string;
   endpoint: string;
@@ -65,7 +66,7 @@ export function TexChatTab({
   seen?: () => SeenBody | null;
   /** Whether the tab is on screen; it is kept mounted, hidden, while another tab shows. */
   active?: boolean;
-}) {
+} & ChatPlace) {
   const view = useAppChat({ workspaceId, endpoint, enabled: true });
   /*
     Opening the tab asks for the approvals again, as pressing the old Approvals
@@ -77,7 +78,17 @@ export function TexChatTab({
   useEffect(() => {
     if (active) refreshApprovals.current?.();
   }, [active]);
-  return <TexChatView view={view} approvals={approvals} onOpenNote={onOpenNote} seen={seen} active={active} />;
+  return <TexChatView view={view} approvals={approvals} onOpenNote={onOpenNote} seen={seen} active={active} {...place} />;
+}
+
+/** What a chat drawn somewhere of its own says there: beside a note on a phone, it is about that note. */
+export interface ChatPlace {
+  /** Drawn over the box, and given the box's own send. */
+  aboveBox?: (send: (text: string) => void) => ReactNode;
+  /** The box's empty words. */
+  placeholder?: string;
+  /** What stands in the middle while nothing has been said, in place of "Say hi to Tex". */
+  empty?: ReactNode;
 }
 
 /** The tab's face: a header with Tex, the log, the line while Tex works, the approval, the box. */
@@ -87,6 +98,9 @@ export function TexChatView({
   onOpenNote,
   seen,
   active = true,
+  aboveBox,
+  placeholder,
+  empty,
 }: {
   view: AppChatView;
   approvals?: ApprovalsView;
@@ -95,7 +109,7 @@ export function TexChatView({
   seen?: () => SeenBody | null;
   /** False while hidden behind another tab: its keys (Esc) are left to whatever is on screen. */
   active?: boolean;
-}) {
+} & ChatPlace) {
   const styles = useThemedStyles(makeStyles);
   const [reply, setReply] = useState<ReplyTarget | null>(null);
   const [edit, setEdit] = useState<EditTarget | null>(null);
@@ -219,9 +233,13 @@ export function TexChatView({
       >
         {timeline.length === 0 ? (
           <View style={styles.empty}>
-            <Text variant="foot" style={styles.muted} testID="tex-empty">
-              {view.available ? (view.phase === "idle" ? "" : TEX_EMPTY) : TEX_UNAVAILABLE}
-            </Text>
+            {view.available && view.phase !== "idle" && empty !== undefined ? (
+              empty
+            ) : (
+              <Text variant="foot" style={styles.muted} testID="tex-empty">
+                {view.available ? (view.phase === "idle" ? "" : TEX_EMPTY) : TEX_UNAVAILABLE}
+              </Text>
+            )}
           </View>
         ) : null}
 
@@ -332,7 +350,10 @@ export function TexChatView({
         </Text>
       ) : null}
 
+      {view.available && !view.busy ? aboveBox?.((text) => send(text, [], [])) : null}
+
       <TexChatComposer
+        {...(placeholder === undefined ? {} : { placeholder })}
         sending={view.sending}
         disabled={!view.available}
         reply={reply}

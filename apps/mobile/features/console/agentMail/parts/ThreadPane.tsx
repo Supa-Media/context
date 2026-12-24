@@ -17,11 +17,13 @@ import type { PageBody } from "../ports";
 import { BackKey, CloseKey } from "./Bits";
 import { BotLine } from "./BotLine";
 import { Composer, type Draft } from "./Composer";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { ChatFace } from "./Faces";
 import { NoteContext } from "./filesPort";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 import { PagePane } from "./PagePane";
+import { PhoneChatHead } from "./PhoneChatHead";
 import { QuoteLayer } from "./QuoteLayer";
 import { ThreadLog } from "./ThreadLog";
 import { DROP_AREA } from "./useTakesFiles";
@@ -98,6 +100,8 @@ export function ThreadPane({
   const box = held?.thread?.title == null ? who : boxName(who, look.compact);
   const closed = thread?.state === "closed";
   /** On a computer a topic in focus heads its page with one line: who it is with, then its subject. */
+  const inShell = usePhoneShell() !== null && alone;
+  const mayClose = thread !== null && !closed && thread.may_close === true;
   const line = alone && !look.compact && width >= ONE_LINE_FROM;
   const trouble = troubleWords(parties);
   const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${box}` : `Reply to ${box}`;
@@ -122,6 +126,9 @@ export function ThreadPane({
         the keyboard and a screen reader while they are under it.
       */}
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
+        {inShell ? (
+          <PhoneChatHead back={<BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" />} name={who} line={thread?.topic ?? ""} trouble={trouble ?? ""} onInfo={onNames} {...(mayClose ? { done: { busy: closing, onPress: () => void close() } } : {})} status={status} />
+        ) : (
         <View style={[styles.head, alone && styles.headTouch]}>
           {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
           <View style={[styles.titles, line && styles.titlesLine]}>
@@ -136,9 +143,10 @@ export function ThreadPane({
             <Text role="heading" aria-level={2} numberOfLines={line ? 1 : undefined} style={[styles.title, alone && styles.titleTouch, line && styles.titleLine, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
-          {thread === null || closed || thread.may_close !== true ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={closing ? "Marking done" : "Mark done"} disabled={closing} onPress={() => void close()} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
+          {!mayClose ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={closing ? "Marking done" : "Mark done"} disabled={closing} onPress={() => void close()} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
+        )}
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
         <NoteContext.Provider value={thread?.note ?? null}>
           <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>

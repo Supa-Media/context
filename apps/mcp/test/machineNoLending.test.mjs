@@ -135,7 +135,7 @@ test("with the flag on, the computers tool neither lends nor mentions it, and a 
   assert.equal(state.attached, 0);
   // In their own texts too, where they were sent to the group to lend it.
   assert.match((await computers(own(), "lend my computer", { do: "lend" })).said, /Lending a computer to a group is going away/);
-  assert.deepEqual(refused.tool, computerToolDefinition({ lending: false }));
+  assert.deepEqual(refused.tool, computerToolDefinition({ lending: false, bots: false }));
   for (const [session, args] of [[group(), { do: "list" }], [group(), { do: "setup_prompt", system: "mac" }], [group("user_ade"), { do: "list" }], [own(), { do: "list" }]]) {
     assert.doesNotMatch((await computers(session, "my computer", args)).said, /\b(lend|lent)\b/i, `${session.actorClientId} ${args.do}`);
   }

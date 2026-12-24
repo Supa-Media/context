@@ -347,9 +347,10 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
 
 /**
  * The run's transcript, scrubbed (again) and written as the bot beside its card. The path comes from the card, never
- * from the runner, and the grant minted for the write ends either way.
+ * from the runner, and the grant minted for the write ends either way. A run on a lent computer is written by the
+ * same writer (`machineRunGate.js`).
  */
-async function saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end }) {
+export async function saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end }) {
   const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
   const path = sessionPathOf(card.path, startedAt);
   if (path === null) return end("no folder");

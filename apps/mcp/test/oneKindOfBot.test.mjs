@@ -26,13 +26,16 @@ const card = (...lines) => noteProperties(["---", ...lines, "---", "# Worker"].j
 const read = (...lines) => engineLinesOf(card(...lines), "bot");
 
 test("the flags are on for staff only, and nobody gets one by default", () => {
-  const mine = ["bots.engine-choice", "bots.own-computers", "bots.one-home", "bots.on-tex", "bots.work-list", "tex.no-group-lending"];
+  const mine = ["bots.engine-choice", "bots.one-home", "bots.on-tex", "bots.work-list", "tex.no-group-lending"];
   // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
   for (const id of mine.filter(flags.isFlagId)) {
     assert.equal(flags.FLAGS[id].staff, true, id);
     assert.equal(flags.FLAGS[id].defaultOn, undefined, id);
     assert.equal(flags.FLAGS[id].longLived, undefined, id);
   }
+  // Off for staff too until QA passes it (Seyi, 2026-12-24).
+  const { staff, defaultOn } = flags.FLAGS["bots.own-computers"] ?? {};
+  assert.deepEqual([staff, defaultOn], [undefined, undefined]);
 });
 
 test("a card's lines choose an engine, a place and a computer", () => {
@@ -90,16 +93,18 @@ test("the new lines change nothing a card does today", () => {
     { runs_on: "cloudflare", harness: "pi" },
   ];
   for (const props of cards) {
-    const { system, onlyMyComputers, ...today } = botRunner.runSettings(props);
-    assert.deepEqual([system, onlyMyComputers], ["runner", false]);
-    const { system: moved, onlyMyComputers: mine, ...after } = botRunner.runSettings({ ...props, ...NEW });
-    assert.deepEqual([moved, mine], ["tex", true]);
+    // `computer` is read today too (context#1766): it names the computer, and changes nothing else.
+    const { system, onlyMyComputers, computer, ...today } = botRunner.runSettings(props);
+    assert.deepEqual([system, onlyMyComputers, computer], ["runner", false, "any"]);
+    const { system: moved, onlyMyComputers: mine, computer: named, ...after } = botRunner.runSettings({ ...props, ...NEW });
+    assert.deepEqual([moved, mine, named], ["tex", true, "Mac_1"]);
     assert.deepEqual(after, today);
     assert.equal(botRunner.runsOnCloudflare({ ...props, ...NEW }), botRunner.runsOnCloudflare(props));
     assert.deepEqual(botRunner.fallbacksOf({ ...props, ...NEW }).map((each) => [each.harness, each.model]), botRunner.fallbacksOf(props).map((each) => [each.harness, each.model]));
   }
-  // What these words meant before SUPA-367, still: no computer runs on this path, and pi never starts Claude in its place.
-  assert.equal(botRunner.runSettings({ runs_on: "computer" }).runsOn, "self-hosted");
+  // A computer is never our cloud (context#1766 gives it a path of its own), and pi never starts Claude in its place.
+  assert.equal(botRunner.runSettings({ runs_on: "computer" }).runsOn, "computer");
+  assert.equal(botRunner.runsOnCloudflare({ runs_on: "computer", harness: "claude-code" }), false);
   assert.equal(botRunner.runsOnCloudflare({ runs_on: "cloudflare", harness: "pi" }), false);
 });
 
@@ -193,6 +198,10 @@ test("the work list keeps the ids, states and limits of the runner's threads", (
   const { steps } = applySteps({ steps: [], state: "working" }, ["set", "Read the brief", "Write the fix"]);
   const row = { id: "t-3", name: "Card lookup", task: "projects/card/about.md", state: "review", model: "claude-opus-5-6", startedAt: 5, lastProgressAt: 9, endedAt: 9, pr: "ada/repo#12", steps };
   assert.deepEqual(workList.threadOf(row), { ...row, engine: "", place: "", computer: null, session: "", reason: null });
+  const waiting = workList.threadOf({ ...row, state: "waiting", say: ` Which\none?${"x".repeat(1500)}`, options: ["Yes", "Yes", "", 4, "c".repeat(81), "d".repeat(80), "e", "f", "g"] });
+  assert.deepEqual([waiting.say.length, waiting.say.slice(0, 10), waiting.options], [workList.MAX_SAY, "Which one?", ["Yes", "d".repeat(workList.MAX_OPTION), "e", "f"]]);
+  const empty = workList.threadOf({ ...row, say: " ", options: ["Yes"] });
+  assert.deepEqual(["say" in empty, "options" in empty], [false, false], "nothing said, and answers only while it waits");
   const list = workList.workListOf({ threads: [row, { ...row, state: "done" }, { ...row, id: "3" }, { ...row, id: "t-4", state: "lost" }, null, { id: "t-5", state: "working", steps: Array(20).fill({ text: "a\nb", state: "todo" }) }] });
   assert.deepEqual(list.threads.map((each) => [each.id, each.state, each.steps.length]), [["t-3", "review", 2], ["t-5", "working", MAX_STEPS]]);
   assert.equal(list.threads[1].steps[0].text, "a b");

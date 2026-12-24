@@ -26,6 +26,7 @@ import { ChatActs, NOT_HELD, type Holds } from "./ChatActs";
 import { ChatFace, TexFace } from "./Faces";
 import { AsksRing, asksWords, FACE, FaceKeys, FacePins, FaceTile, StripKey, Tile, TileRow, texWords } from "./FaceStrip";
 import { useMailLook } from "./look";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { FacePinned } from "./Pins";
 
 /** Whether a list has been scrolled to within a screen of its end. */
@@ -284,12 +285,14 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
   /** It waits on the reader: a reply arrow says so, in place of the clock. */
   const mine = mark === "yours";
   const fresh = row.unread || unread !== null;
+  // In the phone's three tabs an unread chat is its bold name alone, as its list draws it: no box behind the row.
+  const shell = usePhoneShell() !== null;
   const time = now === undefined || row.last_at === "" ? "" : rowTime(row.last_at, now);
   const box = useRef<View>(null);
   useHoverTitle(box, trouble === null ? null : `${name}. ${trouble}`);
   const acting = (dots: typeof DOTS | null, draw: (holds: Holds) => ReactNode) =>
     onPin === undefined ? draw(NOT_HELD) : <ChatActs chat={row.chat} name={name} pinned={pinned} onPin={(byKey) => onPin(row, byKey)} dots={dots}>{draw}</ChatActs>;
-  const ground = (lit: boolean) => (lit ? colors.rowSelected : look.compact ? colors.noteSheet : colors.chromeSurface);
+  const ground = (lit: boolean) => (lit ? colors.rowSelected : shell ? colors.ground : look.compact ? colors.noteSheet : colors.chromeSurface);
   if (faces) {
     return acting(null, () => (
       <FaceTile label={label} on={on} mark={mark} onPress={onPress} testID={`agent-mail-chat-${row.chat}`}>
@@ -307,7 +310,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
         delayLongPress={holds.delayLongPress}
         selected={on}
         radius={look.compact ? radii.card : radii.control}
-        style={[styles.row, { height: look.chat }, look.compact && styles.rowTouch, fresh && styles.fresh, holds.over && styles.on]}
+        style={[styles.row, { height: look.chat }, look.compact && styles.rowTouch, fresh && !shell && styles.fresh, holds.over && styles.on]}
         hoverStyle={styles.hover}
         testID={`agent-mail-chat-${row.chat}`}
       >

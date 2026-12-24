@@ -7,6 +7,9 @@ import { answerInChatgptNames, inChatgptNames, REFUSAL_WORDS } from "../src/mcp/
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { toolAppRead } from "../src/tools/apps.js";
 import { toolConnectApp } from "../src/tools/connectors.js";
+import { toolListComments } from "../src/tools/commentsList.js";
+import { mailFooter } from "../src/mail/footer.js";
+import { explicitOrientation } from "../src/mcp/chatgpt/orientation.js";
 import { toolError } from "../src/tools/results.js";
 import { toolVaultShareLink, toolVaultViewLink } from "../src/tools/vault.js";
 import { toolDefinitions } from "../src/tools/registry.js";
@@ -77,12 +80,14 @@ const wholeNames = new RegExp(`(?<!\\w)(?:${unavailable.filter(name => !families
 const familyCalls = new RegExp([
   ...families.map(family => `(?<!\\w)\`?${family}\`? (?:with )?(?:action )?\`?(?:${Object.keys(ACTIONS[family]).filter(action => family === "manage" || action.includes("_")).join("|")})(?!\\w)`),
   `(?<!\\w)(?:${families.join("|")}) action(?!\\w)`, `(?<!\\w)with (?:${families.join("|")})(?!\\w)`, "browse download",
+  // The six tools as calls: `fetch` is offered here too, but takes an id and no args.
+  "(?<!\\w)(?:write|manage|send|search) \\{", "(?<!\\w)fetch \\{(?! id: \"[^\"\\n]*\" \\})", "write_note's", "(?<!\\w)share=", "(?<!\\w)args: \\{",
 ].join("|"), "g");
 const staleNames = value => { const words = typeof value === "string" ? value : JSON.stringify(value); return [...words.matchAll(wholeNames), ...words.matchAll(familyCalls)].map(m => m[0]); };
 for (const name of ["vault_add_link", "vault_list", "app_read", "write_note", "google_chat", "calendar_event"]) assert.ok(unavailable.includes(name), `${name} is not offered to ChatGPT, so the sweep must look for it`);
 // The sweep itself: it sees the wording OpenAI refused and the same fault since, and leaves plain English alone.
-for (const stale of ["(vault_add_link with context set to it)", "Pass an id from vault_list.", "app_read with no app lists the apps", "the link from manage connect_google", "change them with write, or"]) assert.ok(staleNames(stale).length, stale);
-for (const fine of ["read_google_chat", "never write the email out", "send an email", "a connected app"]) assert.deepEqual(staleNames(fine), [], fine);
+for (const stale of ["(vault_add_link with context set to it)", "Pass an id from vault_list.", "app_read with no app lists the apps", "the link from manage connect_google", "change them with write, or", 'answer with write { action: "comment", args: … }', 'fetch { id: "a.md", args: { mail: "new" } }', "read only the mail with fetch { args: { mail: true } }", "mail is sent with write action mail", "Pass share=anyone"]) assert.ok(staleNames(stale).length, stale);
+for (const fine of ["read_google_chat", "never write the email out", "send an email", "a connected app", 'fetch { id: "comments:" }', "reply_to_comment { path, thread, text }"]) assert.deepEqual(staleNames(fine), [], fine);
 // Every operation, those behind the authority preview included, and what the live endpoint lists.
 const allTools = await chatgptTools({ scope: "private", scopes: ["context:read", "context:write", "context:private"], contexts: [] }, { env: { CONTEXT_AUTHORITY_PREVIEW: "on" } });
 assert.deepEqual(allTools.map(t => t.name).sort(), [...offeredHere].sort());
@@ -171,6 +176,64 @@ for (const words of REFUSAL_WORDS) {
   assert.ok(sourceWords.includes(words), `no refusal says this any more: ${words}`);
   assert.deepEqual(staleNames(inChatgptNames(words)).filter(name => !["calendar_event", "google_chat", "forward_rule"].includes(name)), [], words);
 }
+/*
+  ORDINARY ANSWERS NAME WHAT TO CALL NEXT.
+
+  Each of these worked, and told ChatGPT to reply or send mail with `write { action: … }` (found after #1732, whose sweep
+  never made the calls). The person's words around them name the same tools on purpose, and must come back as written.
+*/
+const ownWords = 'My write { action: "mail" } and fetch { args: { mail: "new" } } ideas, share=anyone';
+const NOTED = "tex/commented.md";
+const answered = async (name, args) => { const result = await call(name, args); assert.ok(!result.isError, `${name}: ${text(result)}`); return result; };
+const etagIn = (result) => /^etag: (.+)$/m.exec(text(result))[1];
+/** Context's own lines above a note's text, and the text. */
+const parts = (read) => { const at = read.indexOf("\n\n"); return [read.slice(0, at), read.slice(at)]; };
+await answered("create_note", { path: NOTED, content: `# Sample\n\n${ownWords}\n` });
+await answered("add_comment", { path: NOTED, quote: "Sample", text: ownWords });
+const joined = text(await answered("join_note_mail", { path: NOTED, join: "sample" }));
+assert.deepEqual(staleNames(joined), [], joined);
+const mailbox = /mailbox: (\S+)/.exec(joined)[1];
+assert.ok(joined.includes(`Read new mail: read_note { path: "${NOTED}", mail: true, mailbox: "${mailbox}" }. Send: send_note_mail { path: "${NOTED}", text, to, mailbox: "${mailbox}" }`), joined);
+await answered("send_note_mail", { path: NOTED, text: ownWords, mailbox });
+const rejoined = text(await answered("join_note_mail", { path: NOTED, join: "sample", mailbox }));
+assert.deepEqual(staleNames(rejoined), [], rejoined);
+for (const [name, args] of [["read_note", { path: NOTED }], ["fetch", { id: NOTED }], ["read_notes", { paths: [NOTED] }]]) {
+  const result = await answered(name, args);
+  const read = result.structuredContent?.text ?? text(result);
+  const header = name === "read_notes" ? read.split("\n").filter(line => /^(comments|mail): /.test(line)).join("\n") : parts(read)[0];
+  assert.match(header, /^comments: .*; answer with reply_to_comment \{ path, thread, text \} or resolve_comment \{ path, thread \}$/m, name);
+  assert.match(header, /^mail: 1 message between sample; read only the mail with read_note and mail: true, join with join_note_mail and join: "name"$/m, name);
+  assert.deepEqual(staleNames(header), [], `${name}: ${header}`);
+  assert.equal(read.split(ownWords).length, 4, `${name}: the note, its comment and its mail keep their words`);
+}
+const saved = text(await answered("update_note", { path: NOTED, content: `# Sample\n\n${ownWords} again\n`, expected_etag: etagIn(await call("read_note", { path: NOTED })) }));
+assert.match(saved, /left out the note's mail, so it was kept at the end; mail is sent with send_note_mail, never rewritten/);
+assert.deepEqual(staleNames(saved), [], saved);
+const surface = text(await answered("scope_info"));
+assert.match(surface, /## Forms and links\nUse create_form/);
+assert.deepEqual(staleNames(surface), [], surface);
+assert.match(text(await answered("scope_info", { path: NOTED })), /## Path inspection\npath: tex\/commented\.md/);
+// A sheet's cell comment, left by another client: ChatGPT cannot comment on a cell, but reads the sheet.
+const SHEET = "tex/sheet.csv";
+const sixTool = (args) => rpc("tools/call", { name: "write", arguments: args }, "priv-token", "/mcp");
+for (const args of [{ path: SHEET, content: "name:text,done:text\nAda,no\n" }, { path: SHEET, action: "comment", args: { action: "add", row: 1, column: "done", text: ownWords } }]) {
+  const result = await sixTool(args);
+  assert.ok(!result.isError, text(result));
+}
+const cells = text(await answered("read_sheet", { path: SHEET }));
+assert.match(cells, /^cell comments: 1 open .*, words: read_sheet and comments: true$/m);
+assert.deepEqual(staleNames(cells), [], cells);
+const { next } = explicitOrientation();
+const lost = await mailFooter("mb_gone", { store: { explicitToolContract: { next }, mail: { get: async () => null } } });
+assert.match(lost, /join a note's mail with join_note_mail$/);
+const inbox = { counts: { total: 1, unread: 1 }, items: [{ unread: true, from: "@sam", reason: "mention", at: 0, path: NOTED, noteId: "n1", thread: "k7f2", quote: "Sample", text: ownWords }] };
+const commentStore = { actor: { name: "@ada", userId: "u_ada" }, objectComments: { inbox: async () => inbox } };
+const commentList = text(await toolListComments({ ...commentStore, explicitToolContract: { next } }));
+assert.ok(commentList.includes(JSON.stringify(ownWords)), commentList);
+const replyLine = commentList.split("\n").at(-1);
+assert.equal(replyLine, `  reply: reply_to_comment { path: "${NOTED}", thread: "k7f2", text } · resolve: resolve_comment { path: "${NOTED}", thread: "k7f2" }`);
+assert.deepEqual(staleNames(replyLine), []);
+assert.match(text(await toolListComments(commentStore)), /reply: write \{ action: "comment"/, "other clients keep their own names");
 const orientation = await call("orient");
 assert.deepEqual(staleNames(text(orientation)), [], "orient");
 assert.ok(!orientation.isError, text(orientation));
