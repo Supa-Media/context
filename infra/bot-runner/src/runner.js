@@ -49,7 +49,7 @@ import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWor
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
-import { coordinatorOn, coordinatorSwitch } from "./coordinatorPlan.mjs";
+import { coordinatorOn, coordinatorSwitch, hasLoop } from "./coordinatorPlan.mjs";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
@@ -418,6 +418,14 @@ export class BotRunner extends DurableObject {
         await (await container.exec(trustCommand(), { user: ROOT, stdout: "ignore", stderr: "ignore" })).exitCode;
       } catch {
         // Node still trusts the intercepts through NODE_EXTRA_CA_CERTS.
+      }
+      // A box without the loop (one kept from an older image) runs the old main session instead of ending at once.
+      if (run.coordinator && !(await hasLoop(container))) {
+        run.coordinator = false;
+        Object.assign(env, orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST)));
+        // Neither this box nor the copy it came from is used again: the next run starts from the current image.
+        for (const key of ["workspace", "boxImage"]) await this.storage.delete(key);
+        log({ event: "coordinator_missing" });
       }
       report(stage, "ok", opened.warm ? "warm" : opened.restored ? "restored" : opened.note ? "restore_fallback" : "fresh");
       stage = "authenticate";
