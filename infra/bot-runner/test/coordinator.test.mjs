@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { coordinate, loadSession } from "../src/coordinator.mjs";
-import { claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
+import { COORDINATOR_MODELS, claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
 import { SESSION_LIMIT_TOKENS, againOf, eventText, leftOf, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
 import { coordinatorPromptOf } from "../src/coordinatorPrompt.js";
 import { TOOLS, callTool, respond } from "../src/coordinatorTools.mjs";
@@ -156,6 +156,24 @@ test("a person still waiting when a turn was cut off gets a longer turn that onl
   const { ends } = JSON.parse(readFileSync(join(l.dir, "human-stats.json"), "utf8"));
   assert.deepEqual(ends.map((end) => [end.n, end.outcome, end.mode, end.turns]), [[1, "answered", "coordinator", 2]]);
   assert.ok(ends[0].waitMs >= ends[0].durationMs && ends[0].durationMs > 0);
+});
+
+test("it says what it is on while a turn is still going, not once the turn is over", linux, async (t) => {
+  const l = loop(t, { snapshots: [{}], claude: 'emit({ type: "assistant", message: { id: "a", content: [{ type: "tool_use", name: "mcp__context__search", input: { q: "private" } }], usage: { input_tokens: 5 } } }); const wait = setInterval(() => { if (fs.existsSync(dir + "/go")) { clearInterval(wait); say("done"); } }, 10);' });
+  const now = () => { try { return readFileSync(join(l.dir, "coordinator-now.json"), "utf8"); } catch { return ""; } };
+  const done = l.run();
+  await until(() => now().includes("search"), "the tool of a turn that is going");
+  assert.deepEqual(JSON.parse(now()), { model: "claude-haiku-5-5", doing: "mcp__context__search" }, "the model it runs on, a tool's name and nothing of the call");
+  assert.equal(l.out.length, 0, "its output comes only at the end");
+  writeFileSync(join(l.dir, "go"), "");
+  await done;
+  assert.equal(JSON.parse(now()).doing, "waiting");
+});
+
+test("a Codex turn's calls are named as Claude's are", () => {
+  const { tool } = COORDINATOR_MODELS.codex;
+  assert.equal(tool({ type: "item.started", item: { type: "mcp_tool_call", server: "context", tool: "fetch" } }), "mcp__context__fetch");
+  assert.equal(tool({ type: "item.completed", item: { type: "agent_message", text: "hi" } }), undefined);
 });
 
 test("signals wake it once each, a thread's end is not told twice, and a burst is one wake", linux, async (t) => {

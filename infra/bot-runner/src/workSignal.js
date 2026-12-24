@@ -13,6 +13,7 @@
  * read what the step is about.
  */
 
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { RUN_DIR } from "./container.js";
 import { HUMAN_ACTIVE, HUMAN_INBOX, REPLY_TIMEOUT_MS } from "./humanReplyPlan.mjs";
 import { fromPerson } from "./personFirst.mjs";
@@ -26,11 +27,9 @@ export const STOPPED_KEPT_MS = 24 * 60 * 60_000;
 export const MAX_WORK = 20;
 const MAX_ROWS = 60;
 const MAX_STEP = 80;
-/** How much of the end of the main session's log says what it is doing now. */
-const TAIL_BYTES = 128 * 1024;
 
 /**
- * What a coordinator is doing, by the tool its main session last called: these words and no others. The box is
+ * What a coordinator is doing, by the tool its turn last called: these words and no others. The box is
  * untrusted and a call's own words could be about any note, so only a tool's name is taken, and only to look it up.
  */
 const DOING = Object.freeze({
@@ -38,7 +37,6 @@ const DOING = Object.freeze({
   mcp__threads__start_thread: "Starting a helper", mcp__threads__resume_thread: "Starting a helper", mcp__threads__nudge_thread: "Checking on its helpers",
   mcp__threads__check_work: "Checking on its helpers", mcp__threads__find_threads: "Checking on its helpers", mcp__threads__read_report: "Checking on its helpers",
   mcp__threads__check_pull_request: "Checking a pull request", waiting: "Waiting on its helpers",
-  Read: "Reading files", Grep: "Reading files", Glob: "Reading files", Bash: "Running commands", WebSearch: "Searching the web", WebFetch: "Searching the web",
 });
 
 const THREAD = /^t_[a-z0-9]{1,16}$/;
@@ -64,12 +62,10 @@ export function workScript(dir = RUN_DIR) {
     `for(const n of names.slice(0,${MAX_WORK})){const i=read(d+"/"+n);if(i)quick.push({note:i.note,thread:i.thread})}}` +
     `const held=new Set(claims.map(c=>"t-"+c.group)),steps={};if(jobs.length<=${MAX_ROWS})for(const t of (read(D+"/threads.json")||{}).threads||[]){if(!held.has(t.id)||t.endedAt)continue;` +
     `const s=(t.steps||[]).find(s=>s&&s.state==="doing");if(s)steps[t.id.slice(2)]=String(s.text).slice(0,${MAX_STEP})}` +
-    // The main session's last call, from the end of its log: a finished turn is it waiting, where a helper is running.
-    `let doing;try{const p=D+"/out.jsonl",z=fs.statSync(p).size,n=Math.min(z,${TAIL_BYTES}),b=Buffer.alloc(n),f=fs.openSync(p,"r");fs.readSync(f,b,0,n,z-n);fs.closeSync(f);` +
-    `for(const l of b.toString("utf8").split("\\n").reverse()){let r;try{r=JSON.parse(l)}catch{continue}if(!r||r.parent_tool_use_id)continue;` +
-    `if(r.type==="result"){if(((read(D+"/threads.json")||{}).threads||[]).some(t=>t&&!t.endedAt))doing="waiting";break}` +
-    `const u=r.type==="assistant"&&Array.isArray(r.message&&r.message.content)&&r.message.content.filter(c=>c&&c.type==="tool_use").pop();if(u){doing=String(u.name).slice(0,80);break}}}catch{}` +
-    `if(claims.length||quick.length||doing)console.log("\\nwork "+JSON.stringify({claims,quick,steps,doing}));`
+    // A coordinator's own word (`coordinator.mjs`). Between turns it waits for its helpers, where one is running.
+    `const o=read(D+"/coordinator-now.json")||{},model=typeof o.model==="string"?o.model.slice(0,80):undefined;let doing=typeof o.doing==="string"?o.doing.slice(0,80):undefined;` +
+    `if(doing==="waiting"&&!((read(D+"/threads.json")||{}).threads||[]).some(t=>t&&!t.endedAt))doing=undefined;` +
+    `if(claims.length||quick.length||doing||model)console.log("\\nwork "+JSON.stringify({claims,quick,steps,doing,model}));`
   );
 }
 
@@ -98,6 +94,8 @@ export function boxWork(output) {
     claims: rows(raw?.claims).map((claim) => ({ ...at(claim), ...(notes.get(String(claim.group))?.size === 1 && steps.has(String(claim.group)) ? { step: steps.get(String(claim.group)) } : {}) })),
     quick: rows(raw?.quick).map(at),
     ...(typeof raw?.doing === "string" && Object.hasOwn(DOING, raw.doing) ? { doing: DOING[raw.doing] } : {}),
+    // The model its turns run on, where it is one we list: a coordinator's need not be the one its card names.
+    ...(botRunner.modelOf(raw?.model) === null ? {} : { model: raw.model }),
   };
 }
 

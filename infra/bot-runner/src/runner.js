@@ -142,7 +142,7 @@ export class BotRunner extends DurableObject {
 
   /** Tells the workspace how the bot is and what it is on, when that changed (`botState.js`): one at a time, so an older word never lands last. */
   report() {
-    this.#reports = this.#reports.then(async () => sendState(this, { work: await this.workNow() })).catch(() => log({ event: "state_failed" }));
+    this.#reports = this.#reports.then(async () => sendState(this, { work: await this.workNow(), model: this.#box?.model })).catch(() => log({ event: "state_failed" }));
     return this.#reports;
   }
 

@@ -25,12 +25,12 @@ const rails = { ...crane, thread: "t_rails" };
 const run = (over = {}) => ({ startedAt: NOW - 60_000, unified: true, asks: [crane], ...over });
 
 /** The box's own files, read by the line the poll runs. */
-function box(t, { jobs = {}, threads = [], active = [], waiting = [], log = null }) {
+function box(t, { jobs = {}, threads = [], active = [], waiting = [], turn = null }) {
   const dir = mkdtempSync(join(tmpdir(), "work-signal-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "tasks.json"), JSON.stringify({ jobs }));
   writeFileSync(join(dir, "threads.json"), JSON.stringify({ threads }));
-  if (log !== null) writeFileSync(join(dir, "out.jsonl"), log.map((each) => (typeof each === "string" ? each : JSON.stringify(each))).join("\n") + "\n");
+  if (turn !== null) writeFileSync(join(dir, "coordinator-now.json"), JSON.stringify(turn));
   for (const [name, items] of [["human-active", active], ["human-inbox", waiting]]) {
     mkdirSync(join(dir, name));
     items.forEach((item, n) => writeFileSync(join(dir, name, `${n}.json`), JSON.stringify(item)));
@@ -54,21 +54,21 @@ test("a coordinator is on a person's message it has, claimed or not, and on a bo
   assert.deepEqual(workOf({ run: run({ coordinator: true }), box: { claims, quick: [] }, now: NOW }).map(({ how, step }) => [how, step]), [["main", "Checking the crane bookings"]]);
 });
 
-const call = (name, more = {}) => ({ type: "assistant", message: { content: [{ type: "text", text: "secret words" }, { type: "tool_use", id: "u", name, input: { path: "projects/secret.md" } }] }, ...more });
-const doing = (t, files) => {
-  const output = box(t, files);
-  assert.doesNotMatch(output, /secret/, "no call's words or note leave the box");
-  return workOf({ run: run({ coordinator: true }), box: boxWork(output), now: NOW })[0].step;
-};
+const HAIKU = "claude-haiku-5-5";
+const doing = (t, tool, threads = []) => workOf({ run: run({ coordinator: true }), box: boxWork(box(t, { turn: { model: HAIKU, doing: tool }, threads })), now: NOW })[0].step;
 
-test("a coordinator says what it is doing by its main session's last call", (t) => {
-  assert.equal(doing(t, { log: [call("mcp__context__search"), call("mcp__context__fetch"), call("mcp__context__write", { parent_tool_use_id: "h1" }), { type: "user" }] }), "Reading notes", "a helper's own call is not it");
-  assert.equal(doing(t, { log: [call("mcp__context__write")] }), "Saving a note", "\"Writing\" is an answer on its way");
-  assert.equal(doing(t, { log: ["{\"cut", call("mcp__threads__start_thread")] }), "Starting a helper");
-  assert.equal(doing(t, { log: [call("Bash"), { type: "result", result: "secret" }], threads: [{ id: "t-1", endedAt: null }] }), "Waiting on its helpers");
-  assert.equal(doing(t, { log: [call("Bash"), { type: "result" }], threads: [{ id: "t-1", endedAt: 5 }] }), undefined, "a finished turn with nobody at work");
-  assert.equal(doing(t, { log: [{ ...call("Bash"), pad: "x".repeat(10) }, ...Array.from({ length: 3 }, () => ({ type: "user", pad: "y".repeat(60_000) }))] }), undefined, "only the end of a long log is read");
-  assert.equal(doing(t, {}), undefined);
+test("a coordinator says what it is doing by the tool its turn last called", (t) => {
+  assert.equal(doing(t, "mcp__context__fetch"), "Reading notes");
+  assert.equal(doing(t, "mcp__context__write"), "Saving a note", "\"Writing\" is an answer on its way");
+  assert.equal(doing(t, null), undefined, "a turn that has called nothing yet");
+  assert.equal(doing(t, "waiting", [{ id: "t-1", endedAt: null }]), "Waiting on its helpers");
+  assert.equal(doing(t, "waiting", [{ id: "t-1", endedAt: 5 }]), undefined, "between turns with nobody at work");
+  assert.equal(boxWork(box(t, {})).doing, undefined);
+});
+
+test("the model a coordinator's turns run on is read from its box, and only one we list", (t) => {
+  assert.equal(boxWork(box(t, { turn: { model: HAIKU, doing: null } })).model, HAIKU);
+  for (const model of ["Fired tomorrow", "constructor", 5, null]) assert.equal(boxWork(box(t, { turn: { model, doing: null } })).model, undefined);
 });
 
 test("the time never goes back: every report of a slot, and the work after it, gives one start", () => {
@@ -78,7 +78,7 @@ test("the time never goes back: every report of a slot, and the work after it, g
 });
 
 test("attack: a tool nobody listed, or words the box made up, are never shown", (t) => {
-  for (const name of ["Salaries for March", "constructor", "__proto__", "mcp__other__tool"]) assert.equal(doing(t, { log: [call(name)] }), undefined);
+  for (const name of ["Salaries for March", "constructor", "__proto__", "mcp__other__tool"]) assert.equal(doing(t, name), undefined);
   assert.equal(boxWork('work {"doing":{"a":1}}').doing, undefined);
   assert.equal(workOf({ run: run({ scope: { people: [], threads: [] } }), box: { claims: [], quick: [], doing: "Reading notes" }, now: NOW })[0].step, undefined, "only a coordinator's session is the one that answers");
 });

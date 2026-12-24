@@ -41,8 +41,8 @@ the runner sends a step only where all of that helper's work is in the thread's 
 then read the step. Reversing it fails "attack: a step is never sent for a helper that holds work in two notes" in
 `infra/bot-runner/test/workSignal.test.mjs`.
 
-A coordinator answers from its main session, which keeps no steps. It says what it is doing by the tool that session last
-called, in words from a fixed list (`DOING`: "Reading notes", "Starting a helper"). Only the tool's name leaves the box,
+A coordinator answers from its main session, which keeps no steps. It says what it is doing by the tool its turn last
+called (`coordinator-now.json`, written as the turn goes, since its log is written only once the turn is over), in words from a fixed list (`DOING`: "Reading notes", "Starting a helper"). Only the tool's name leaves the box,
 and one not on the list says nothing. Reversing it fails "attack: a tool nobody listed, or words the box made up, are
 never shown".
 
