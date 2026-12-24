@@ -18,19 +18,18 @@ import { useFileBrowser } from "../console/files/useFileBrowser";
 
 const UNDER = "projects/slipway/log.md";
 const PAGE = "projects/slipway/mocks.md";
-const PICTURES = { "upload-dark.png": "#1f3a5f", "upload-light.png": "#c9dcef" };
+/** Each picture's height. */
+const PICTURES = { "upload-dark.png": 180, "upload-light.png": 120 };
 const NOTES: Record<string, string> = {
   [UNDER]: "# Slipway log\n\nNo pictures here.\n",
   [PAGE]: "# Slipway mocks\n\nDark:\n\n![[upload-dark.png|320]]\n\nLight:\n\n![[upload-light.png|320]]\n",
 };
 
-/** A plain block of colour, as the PNG bytes a bucket would hold. */
-async function picture(colour: string): Promise<ArrayBuffer> {
+/** A plain block, as the PNG bytes a bucket would hold. */
+async function picture(height: number): Promise<ArrayBuffer> {
   const canvas = document.createElement("canvas");
-  [canvas.width, canvas.height] = [320, 180];
-  const draw = canvas.getContext("2d")!;
-  draw.fillStyle = colour;
-  draw.fillRect(0, 0, canvas.width, canvas.height);
+  [canvas.width, canvas.height] = [320, height];
+  canvas.getContext("2d")!.fillRect(0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
   return blob!.arrayBuffer();
 }
@@ -44,9 +43,9 @@ const SERVER: Record<string, (args: Record<string, string>) => unknown> = {
     return { path, text, etag: "e1", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false };
   },
   readNoteImage: async ({ notePath, leaf }) => {
-    const colour = PICTURES[leaf as keyof typeof PICTURES];
-    if (colour === undefined || NOTES[notePath!]?.includes(leaf!) !== true) throw missing();
-    return { bytes: await picture(colour), contentType: "image/png" };
+    const height = PICTURES[leaf as keyof typeof PICTURES];
+    if (height === undefined || NOTES[notePath!]?.includes(leaf!) !== true) throw missing();
+    return { bytes: await picture(height), contentType: "image/png" };
   },
 };
 const client = {
