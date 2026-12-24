@@ -1,0 +1,143 @@
+/**
+ * What happens in a simulated day: a random one from a seed, or a short named one that plays a single known failure.
+ * Names, notes and mail are made up; a message is only a time, a sender and how much work it asks for.
+ */
+import { seeded } from "./clock.mjs";
+import { World } from "./world.mjs";
+
+const PEOPLE = ["@nora", "@lin"];
+const OPUS = "claude-opus-5-5";
+const SONNET = "claude-sonnet-5-5";
+/** Sized like the real fleet on Dec 23, 2026: one lead with 20 helpers, builders with 10. */
+export const FLEET = Object.freeze([
+  { mail: "ledger", name: "Ledger", owner: "@nora", model: OPUS, helpers: 20, batch: 5, limit: 400, warm: 30 },
+  { mail: "harbor", name: "Harbor", owner: "@nora", model: OPUS, helpers: 10, batch: 2, limit: 200, warm: 30 },
+  { mail: "quill", name: "Quill", owner: "@nora", model: SONNET, helpers: 10, batch: 2, limit: 200 },
+  { mail: "tinder", name: "Tinder", owner: "@nora", model: SONNET, helpers: 10, batch: 2, limit: 200 },
+  { mail: "maple", name: "Maple", owner: "@lin", model: SONNET, helpers: 6, batch: 15, limit: 100 },
+]);
+const LEAD = FLEET[0].mail;
+const BUILDERS = FLEET.slice(1).map((bot) => bot.mail);
+/** Mail stops this long before the day ends, so what is still open at the end was left, not late. */
+const QUIET_MINUTES = 120;
+export const TROUBLE = Object.freeze(["offline", "memory", "limit", "provider", "slow", "outage", "restart", "rename", "no-start", "hang", "hang-main", "duplicate"]);
+
+/** One piece of work: small, medium or large, with its long commands, and often a second bot's check at the end. */
+function workFor(random, to) {
+  const [size, low, high] = random.pick([["small", 4, 10], ["medium", 10, 30], ["medium", 10, 30], ["large", 30, 60]]);
+  const minutes = random.whole(low, high);
+  const reviewer = random.pick(BUILDERS.filter((mail) => mail !== to));
+  return { kind: "work", to, size, minutes, heavy: random.chance(0.5) ? random.whole(2, 8) : 0, then: random.chance(0.5) ? [{ to: reviewer, size: "medium", minutes: random.whole(5, 12) }] : [] };
+}
+
+/** A whole random day. The seed fixes all of it, trouble included. */
+export function randomDay(code, { seed, hours = 8, trouble = true, ...options }) {
+  const world = new World(code, { seed, bots: FLEET, ...options });
+  const random = seeded(seed * 7919 + 17);
+  const open = hours * 60 - QUIET_MINUTES;
+  const at = (minute, work) => world.clock.at(world.start + minute * 60_000, work);
+  const spread = (perHour, plan) => {
+    for (let minute = random.between(0, 60 / perHour); minute < open; minute += random.between(0.4, 1.6) * (60 / perHour)) plan(minute);
+  };
+  spread(4, (minute) => {
+    const [from, to] = [random.pick(PEOPLE), random.chance(0.5) ? LEAD : random.pick(BUILDERS)];
+    at(minute, () => message(world, from, to));
+  });
+  spread(8, (minute) => {
+    const work = workFor(random, random.pick(BUILDERS));
+    at(minute, () => world.context.send({ from: LEAD, ...work }));
+  });
+  spread(8, (minute) => {
+    const from = random.pick(BUILDERS);
+    const to = random.chance(0.5) ? LEAD : random.pick(BUILDERS.filter((mail) => mail !== from));
+    at(minute, () => world.context.send({ from, to, kind: "question" }));
+  });
+  if (trouble) {
+    // One of each kind, at a random moment, to a random bot.
+    for (const kind of TROUBLE) world.fault(random.whole(10, open), kind, random.pick(FLEET).mail, random.whole(...({ outage: [1, 4], limit: [60, 120] }[kind] ?? [10, 30])));
+  }
+  return { world, minutes: hours * 60 };
+}
+
+/** A person's message, with what its bot was doing as it arrived, so a gap can say so. */
+function message(world, from, to) {
+  const { box, state } = world.host(to);
+  const helpers = box?.helpers().length ?? 0;
+  const doing = state === "paused" ? "the bot was paused" : !box || (!box.main && helpers === 0) ? "" : box.main ? "mid-run" : `the main session had ended, ${helpers} helper${helpers === 1 ? "" : "s"} still running`;
+  const thread = world.context.send({ from, to, kind: "message" });
+  thread.while = doing;
+  return thread;
+}
+
+/** Runs `work` once `ready` is true, looked at every 10 seconds. */
+function when(world, ready, work) {
+  const look = () => (ready() ? work() : world.clock.after(10_000, look));
+  look();
+}
+
+const small = (work, bots = FLEET.slice(0, 3)) => ({ bots, ...work });
+
+/** Each one failure seen in production. `play` sets it up; the day's score and gaps say whether it still happens. */
+export const SCENARIOS = Object.freeze({
+  "after-main": small({
+    about: "A person writes after the main session ends while helpers still run (Dec 23, 2026, 7:39 PM ET)",
+    minutes: 150,
+    play(world) {
+      for (let i = 0; i < 4; i += 1) world.context.send({ from: LEAD, to: "harbor", kind: "work", size: "large", minutes: 50 });
+      // New work after minute 15 makes it a short run: the main session is told to finish, its helpers go on.
+      world.clock.after(20 * 60_000, () => world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 15 }));
+      const host = world.host("harbor");
+      when(world, () => host.box && !host.box.main && host.box.helpers().length > 0, () => world.clock.after(120_000, () => message(world, "@nora", "harbor")));
+    },
+  }),
+  "mid-run": small({
+    about: "A person writes while the main session works",
+    minutes: 90,
+    play(world) {
+      for (let i = 0; i < 3; i += 1) world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 25 });
+      when(world, () => world.host("harbor").box?.helpers().length > 0, () => world.clock.after(60_000, () => message(world, "@nora", "harbor")));
+    },
+  }),
+  renamed: small({
+    about: "A bot's folder is renamed and then a person writes to it",
+    minutes: 60,
+    play(world) {
+      world.fault(1, "rename", "quill");
+      world.clock.after(5 * 60_000, () => message(world, "@nora", "quill"));
+    },
+  }),
+  paused: small({
+    about: "A bot stops at its daily limit and its person should hear of it",
+    minutes: 120,
+    play(world) {
+      world.context.send({ from: LEAD, to: "quill", kind: "work", minutes: 20 });
+      world.fault(5, "limit", "quill");
+      world.clock.after(50 * 60_000, () => world.context.send({ from: LEAD, to: "quill", kind: "question" }));
+    },
+  }),
+  hung: small({
+    about: "A helper goes silent and never ends",
+    minutes: 150,
+    play(world) {
+      world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 20 });
+      world.fault(6, "hang", "harbor");
+    },
+  }),
+  restart: small({
+    about: "A deploy restarts the runner mid-run, just as a person writes",
+    minutes: 90,
+    play(world) {
+      world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 25 });
+      world.fault(10, "restart", "harbor");
+      world.clock.after(10 * 60_000, () => message(world, "@nora", "harbor"));
+    },
+  }),
+});
+
+export function namedDay(code, name, options) {
+  const scenario = SCENARIOS[name];
+  if (!scenario) throw new Error(`no scenario called "${name}": pick one of ${Object.keys(SCENARIOS).join(", ")}`);
+  const world = new World(code, { bots: scenario.bots, ...options });
+  scenario.play(world);
+  return { world, minutes: scenario.minutes };
+}
