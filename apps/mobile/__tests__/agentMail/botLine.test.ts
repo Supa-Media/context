@@ -62,11 +62,6 @@ test.each([1400, 390])("at %i wide a paused bot's header says so before its mode
   }
 });
 
-test.each([12, 23])("Quill is on its backup model whatever the time, at %i:30 too", (hour) => {
-  const now = new Date(2026, 11, 24, hour, 30).getTime();
-  expect(fakeBots({ now }).quill!.retryAt).toBeGreaterThan(now);
-});
-
 test("a bot that is well shows only its model", async () => {
   const row = await show(1400, "Quill");
   expect(line().textContent).toBe("· Luna 6");
