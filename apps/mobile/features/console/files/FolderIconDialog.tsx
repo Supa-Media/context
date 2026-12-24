@@ -158,6 +158,7 @@ export function FolderIconDialog({
         {note ? displayName(baseName(path)) : folderLabel(baseName(path))}
       </Text>
       <TextField
+        size="md"
         label="Search icons and emoji"
         labelHidden
         value={query}

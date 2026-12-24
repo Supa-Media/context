@@ -8,7 +8,7 @@ import { Text } from "./Text";
 
 /**
  * The one table (the approved mock, Dev, 2026-12-24): quiet column names that
- * sort when pressed, rows are 52 tall with a hairline between them, the name in ink
+ * sort when pressed, rows are 44 tall with a hairline between them, the name in ink
  * and everything after it muted, numbers on the right. No box round it, no
  * stripes, no capitals. On a phone the same rows are a `ListRow` list.
  */
@@ -172,13 +172,13 @@ export function columnBox(column: Column | undefined): ViewStyle {
 }
 
 /** A table row's height. */
-export const TABLE_ROW = 52;
+export const TABLE_ROW = 44;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     row: { flexDirection: "row", alignItems: "center", gap: space.x4 },
     head: { minHeight: 32, paddingBottom: space.x1, borderBottomWidth: 1, borderBottomColor: colors.lineStrong },
-    headWords: { fontSize: pointerType.meta, lineHeight: 18, color: colors.muted },
+    headWords: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     sort: { flexDirection: "row", alignItems: "center", gap: space.x1, maxWidth: "100%", outlineStyle: "none" } as never,
     down: { transform: [{ rotate: "180deg" }] },
     // Pointed at or focused, a name shows it can sort before it is pressed.
@@ -188,7 +188,7 @@ const makeStyles = (colors: Colors) =>
     opener: { ...StyleSheet.absoluteFillObject, pointerEvents: "none", outlineStyle: "none" } as never,
     ruled: { borderBottomWidth: 1, borderBottomColor: colors.line },
     hover: { backgroundColor: colors.chipFill },
-    cell: { fontSize: pointerType.ui, lineHeight: 21, color: colors.muted },
+    cell: { fontSize: pointerType.ui, lineHeight: 18, color: colors.muted },
     ink: { color: colors.text },
     number: { fontVariant: ["tabular-nums"], textAlign: "right" },
   });

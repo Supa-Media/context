@@ -62,8 +62,8 @@ describe("a detail line is drawn under its label", () => {
     */
     const tall = mountWebWith(submenuOf(folderItems("web")), { width: 1280, height: 800 });
     expect(tall.find("menu-detail-visibilityTeam")).not.toBeNull();
-    // 28 (`ROW_HEIGHT`) + 18 (`DETAIL_BLOCK`), the number `heightFor` adds.
-    expect(styleOf(tall.find("menu-item-visibilityTeam")!, "height")).toBe("62px");
+    // 32 (`ROW_HEIGHT`) + 18 (`DETAIL_BLOCK`), the number `heightFor` adds.
+    expect(styleOf(tall.find("menu-item-visibilityTeam")!, "height")).toBe("50px");
 
   });
 
@@ -85,7 +85,7 @@ describe("a detail line is drawn under its label", () => {
       ),
       { width: 1280, height: 800 },
     );
-    expect(styleOf(plain.find("menu-item-visibilityTeam")!, "height")).toBe("44px");
+    expect(styleOf(plain.find("menu-item-visibilityTeam")!, "height")).toBe("32px");
   });
 });
 

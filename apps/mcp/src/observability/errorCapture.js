@@ -1,14 +1,17 @@
 /**
  * An unhandled gateway error, told to PostHog Error Tracking (SUPA-256).
  *
- * Only the error's class and which door caught it leave: never its message, stack, request, path or workspace, any of
- * which can hold note text or a storage key. The class is the same fixed identifier the gateway already logs
- * (`index.js`), and one that is not a plain name is sent as `Error`.
+ * Only the error's class, which door caught it and where in our own source it was thrown leave (function, line and
+ * column, `packages/shared/src/stackFrames.cjs`): never its message, request, path or workspace, any of which can hold
+ * note text or a storage key. The class is the same fixed identifier the gateway already logs (`index.js`), and one
+ * that is not a plain name is sent as `Error`.
  *
  * On wherever `POSTHOG_PROJECT_TOKEN` is set (the deploy sets it; a self-hosted gateway has none), and stopped by
  * `POSTHOG_ERRORS_ENABLED=false`. An outage throws the same error for every request, so one isolate sends each
  * class and door at most once a minute: the issue still shows, and a bad hour cannot spend the month's free events.
  */
+import frames from "../../../../packages/shared/src/stackFrames.cjs";
+
 const CAPTURE_URL = "https://us.i.posthog.com/capture/";
 const REPEAT_MS = 60_000;
 const MAX_KINDS = 100;
@@ -23,7 +26,7 @@ function className(error) {
   return "Error";
 }
 
-async function send(token, type, source) {
+async function send(token, type, source, exception) {
   try {
     await fetch(CAPTURE_URL, {
       method: "POST",
@@ -33,7 +36,7 @@ async function send(token, type, source) {
         event: "$exception",
         distinct_id: "context-gateway",
         properties: {
-          $exception_list: [{ type, value: "[redacted]" }],
+          $exception_list: [exception],
           $exception_fingerprint: `gateway:${source}:${type}`,
           $exception_source: source,
           $process_person_profile: false,
@@ -57,7 +60,7 @@ export function captureGatewayError(env, ctx, source, error, now = Date.now()) {
     if (now - (lastSent.get(kind) ?? -Infinity) < REPEAT_MS) return;
     if (lastSent.size >= MAX_KINDS) lastSent.clear();
     lastSent.set(kind, now);
-    ctx.waitUntil(send(token, type, source));
+    ctx.waitUntil(send(token, type, source, frames.safeException(type, error, env.ERROR_SOURCE_MAP)));
   } catch {
     // As above.
   }
