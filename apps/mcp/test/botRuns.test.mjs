@@ -33,6 +33,8 @@ test("botRunEnd posts the bot and returns the status; an answer that is not an o
   assert.deepEqual(await createControlPlane(env, { fetchImpl }).botRunEnd("workspace1", { owner: "nora", bot: "finance" }), { status: "ended" });
   assert.match(calls[0].url, /\/gateway\/bots\/run-end$/);
   assert.deepEqual(JSON.parse(calls[0].init.body), { workspaceId: "workspace1", owner: "nora", bot: "finance" });
+  await createControlPlane(env, { fetchImpl }).botRunEnd("workspace1", { owner: "nora", bot: "finance", grants: ["a".repeat(64)] });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { workspaceId: "workspace1", owner: "nora", bot: "finance", hashedAccessTokens: ["a".repeat(64)] });
   const odd = recording(200, ["not", "an", "object"]);
   await assert.rejects(createControlPlane(env, { fetchImpl: odd.fetchImpl }).botRunEnd("workspace1", { owner: "nora", bot: "finance" }));
 });

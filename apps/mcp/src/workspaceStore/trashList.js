@@ -20,6 +20,7 @@ import { canSee, overrideFor, PrivacyOverrides } from "../privacy/engine.js";
 import { TRASH_ROOT } from "./treeOps.js";
 import { closedAt, trashCovers } from "./trashCovers.js";
 import { trashMovers } from "./trashMovers.js";
+import { ownNamesOnly } from "./trashOwnName.js";
 
 export const TRASH_KEEP_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
@@ -141,10 +142,11 @@ export function rulesAsTrashed(live, folder) {
 
 /**
  * `rulesAsTrashed` for `item` (`{trash, path, kind}`) in the stamp folder `folder`, private where it has no setting of
- * its own and the folder it was read by no longer stands (`trashCovers.js`): `{as, lost}`.
+ * its own and the folder it was read by no longer stands (`trashCovers.js`): `{as, lost}`. A rule another row left at its
+ * old name is not its (`trashOwnName.js`).
  */
 export function rulesOfTrashed(sql, live, folder, item) {
-  const as = rulesAsTrashed(live, folder);
+  const as = rulesAsTrashed(ownNamesOnly(sql, live, item.path, (path) => `${folder}/${path}`), folder);
   const covers = trashCovers(sql);
   if (!covers.lost(folder, item.trash, live.rules)) return { as, lost: false };
   const named = item.kind === "file" ? overrideFor(as.overrides, item.path) !== undefined : as.rules.some((rule) => rule.prefix === item.path);

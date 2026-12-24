@@ -20,6 +20,7 @@ import { prefetchBoundBots, withWaitingLine } from "../mail/waiting.js";
 import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
+import { closePlanningAfterTool } from "../projects/planningClose.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
 import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
@@ -286,6 +287,7 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
     action: widening.summary,
     workspace: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : undefined,
     subject: await judgeSubject(targetStore, args),
+    ...(widening.savedKey === true ? { savedKey: true } : {}),
   });
   if (verdict.allow === true) {
     // Their yes, found in their words, is what the tools' own publish flag asks for.
@@ -339,6 +341,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_review") return (await import("./texReview.js")).texReviewAction(params.arguments, store, session, door);
   if (params?.name === "tex_forward_tools") return (await import("./forwardRule.js")).forwardToolsAction(store, session, params.arguments);
   if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);
+  if (params?.name === "tex_bot_helper") return (await import("../botRunner/texBots.js")).helperAction(params.arguments, session, door);
   if (params?.name === "tex_web") return (await import("./texWeb.js")).texWebAction(params.arguments, session, door);
   if (params?.name === "tex_control") return (await import("./texControl.js")).texControlAction(store, session, params.arguments, door);
   // Put back what Tex's staging Worker wrote here since a time, as this session, every write gate met (`texStagingUndo.js`).
@@ -757,6 +760,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);
+  // A project whose note now has its priority, estimate and builder: its planning step closes itself (`planningClose.js`).
+  await closePlanningAfterTool(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
   // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
   // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
   // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken

@@ -387,6 +387,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
 
 export async function toolScopeInfo(store, scope, rules, overrides, pathArg, listWorkspaces = false) {
   let text = scopeInfoText(scope, rules, currentReach(store));
+  if (store.explicitToolContract) text = store.explicitToolContract.access(text);
   if (listWorkspaces) {
     // Data rather than prose, for a CLI choosing a workspace by name. It is the
     // same covered set `orient` already describes to this connection, so it

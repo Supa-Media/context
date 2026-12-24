@@ -81,6 +81,9 @@ export interface RowMark {
   tone: "menu" | "armed";
 }
 
+/** Rows drawn at a time on the way to a far one: each step draws every row on the page again, so few steps are quicker. */
+const REACH_BATCH = 100;
+
 export function SheetGrid({
   sheet,
   columns,
@@ -104,6 +107,7 @@ export function SheetGrid({
   onResize,
   onEdgeHover,
   widthsOut,
+  towardOut,
   maxBodyHeight,
   notes,
 }: {
@@ -138,6 +142,8 @@ export function SheetGrid({
   onEdgeHover?: (over: boolean) => void;
   /** Filled with each column's drawn width at every draw. */
   widthsOut?: MutableRefObject<Record<string, number>>;
+  /** Filled with what moves the list to a row, null once it is there; false while the grid's width, and so its columns', is not known. */
+  towardOut?: MutableRefObject<((row: number | null) => boolean) | null>;
   /**
    * The most the rows may take, when the sheet fills the pane: the room the
    * pane has left under the head, less the grid's own bands. Absent, the body
@@ -174,18 +180,29 @@ export function SheetGrid({
   }, [sheet, columns]);
 
   const selectedIndex = selection ? order.indexOf(selection.row) : -1;
-  useEffect(() => {
-    if (selectedIndex < 0) return;
+  const toIndex = (index: number) => {
+    if (index < 0) return;
     try {
-      listRef.current?.scrollToIndex({ index: selectedIndex, viewPosition: 0.5, animated: false });
+      listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
     } catch {
       // Not laid out yet (a first render, or a test): nothing to scroll.
     }
-  }, [selectedIndex]);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new selection moves the list
+  useEffect(() => toIndex(selectedIndex), [selectedIndex]);
 
   // A column with a width keeps it; the rest share the width the grid has, as a table does, and never go narrower
   // than COLUMN_WIDTH: past that the grid scrolls.
   const [frameWidth, setFrameWidth] = useState(0);
+  const [reaching, setReaching] = useState(false);
+  if (towardOut)
+    towardOut.current = (row) => {
+      if (frameWidth === 0) return false;
+      setReaching(row !== null);
+      if (row === null) return true;
+      toIndex(order.indexOf(row));
+      return true;
+    };
   // The gutter widens with the row count so the footer's count is never cut (N-H3).
   const gutterW = gutterWidth(sheet.rows.length, pointerType.ui);
   const gutterSize = { width: gutterW };
@@ -409,6 +426,7 @@ export function SheetGrid({
           onContentSizeChange={(_, height) => setMeasured(order.length === 0 ? null : Math.ceil(height))}
           style={{ height: bodyHeight }}
           initialNumToRender={20}
+          maxToRenderPerBatch={reaching ? REACH_BATCH : undefined}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <Text variant="meta" style={styles.empty} testID="sheet-empty">

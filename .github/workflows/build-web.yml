@@ -108,6 +108,10 @@ jobs:
             npx expo export --platform web --dump-sourcemap
           fi
 
+      # Which addresses the page may frame, the sandbox named above included (scripts/web-frame-policy.mjs).
+      - name: Name what the page may frame
+        run: node scripts/web-frame-policy.mjs apps/mobile/dist
+
       - name: Upload private PostHog source maps
         # PostHog being down makes stacks unreadable for a build; it never holds a release.
         # The switch is read in the shell, not in an `if:`: an unset variable is null, and GitHub compares null

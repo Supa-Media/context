@@ -9,8 +9,7 @@ import { layout, type Mounted, mountFrame, pointerOn, styleOf } from "./fixtures
 describe("dragging the explorer's edge", () => {
   /** The width react-native-web actually wrote onto the explorer column. */
   function columnWidth(app: Mounted): number {
-    const column = app.find("explorer")?.parentElement;
-    if (column == null) throw new Error("no explorer column");
+    const column = app.find("frame-explorer-column") as HTMLElement;
     return Number.parseFloat(column.style.width);
   }
 
