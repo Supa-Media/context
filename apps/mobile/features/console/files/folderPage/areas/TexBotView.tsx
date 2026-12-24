@@ -1,0 +1,113 @@
+/**
+ * What the one bot panel (`agentMail/parts/BotDetails.tsx`) says of a bot on Tex's system (SUPA-367): what it is
+ * working on, and how it runs. The Bots page, the office and Agent Mail each build a `BotView` as they do for any bot and
+ * pass it through `texBotView`, so no place says something different of the same bot.
+ */
+
+import { useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { EmptyState } from "../../../../design/components/EmptyState";
+import { Loading } from "../../../../design/components/Loading";
+import type { StatusTone } from "../../../../design/components/StatusWords";
+import { space } from "../../../../design/tokens";
+import { Section } from "../../../agentMail/parts/Section";
+import type { BotView } from "../../../agentMail/ports";
+import type { PropertyChanges } from "../useFolderPage";
+import { BotAnswersRows } from "./BotAnswersRows";
+import { BotRunRows, type BotRunRowsProps } from "./BotRunRows";
+import { BotWorkList } from "./BotWorkList";
+import { answeringNow, answersOf, waitsNow, type OwnComputer } from "./botAnswers";
+import type { Bot } from "./bots";
+import { useBotOnTex } from "./botsOnTex";
+import type { BotRunIO } from "./useBotRunIO";
+import { useBotWork } from "./useBotWork";
+
+export interface TexBot {
+  bot: Bot;
+  props: Record<string, unknown>;
+  io: BotRunIO | undefined;
+  /** Its person's computers: undefined while read, null when they couldn't be. */
+  computers: readonly OwnComputer[] | null | undefined;
+  /** One of its sections holds the panel's one solid button (UI guide section 3), so Chat goes quiet. */
+  solid: boolean;
+  onWorkSolid: (on: boolean) => void;
+  onEditing: (on: boolean) => void;
+}
+
+/** What the panel needs of a bot on Tex's system, or null for every other bot and every reader without the flag. */
+export function useTexBot(bot: Bot | null, props: Record<string, unknown>, io: BotRunIO | undefined): TexBot | null {
+  const on = useBotOnTex(props) && bot !== null;
+  const computers = useOwnComputers(io, on && bot.mine);
+  const [workSolid, onWorkSolid] = useState(false);
+  const [editing, onEditing] = useState(false);
+  return on ? { bot, props, io, computers, solid: workSolid || editing, onWorkSolid, onEditing } : null;
+}
+
+/** The one status its panel and its chat both say, and whether a message to it has to wait. */
+export function texBotStatus(tex: TexBot, paused: boolean): { tone: StatusTone; words: string; waits: boolean } {
+  const answers = answersOf(tex.props);
+  return { ...answeringNow(answers, paused, tex.computers, tex.bot.mine), waits: waitsNow(answers, paused, tex.computers) };
+}
+
+/**
+ * The place's own view with what only a bot on the runner has taken out (its run, spend and wake, its webhook's health),
+ * and this bot's work and settings put in. `rows` are the runner's, for its environment: the plan's sign-in for Context
+ * cloud is kept there, so that row shows wherever the cloud may answer for it.
+ */
+export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }: { editable: boolean; write: (changes: PropertyChanges) => Promise<string | null>; rows: Omit<BotRunRowsProps, "only"> | null }): BotView {
+  const { trouble: _trouble, onWake: _wake, run: _run, hint: _hint, ...rest } = view;
+  const answers = answersOf(tex.props);
+  const now = texBotStatus(tex, view.paused);
+  const cloudMayAnswer = answers.with === "own" && !answers.onlyMine;
+  return {
+    ...rest,
+    status: { tone: now.tone, words: now.words },
+    facts: [],
+    quietChat: tex.solid,
+    work: <TexBotWork key={tex.bot.slug} io={tex.io} bot={tex.bot} mayAct={editable} onSolid={tex.onWorkSolid} />,
+    settings: (
+      <Section head="How it runs">
+        <View style={styles.pad}>
+          <BotAnswersRows key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} onEditing={tex.onEditing} />
+          {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} only={["environment"]} /> : null}
+        </View>
+      </Section>
+    ),
+    ...(tex.bot.mine ? {} : { hint: `Only ${tex.bot.whose || "its person"} changes its setup.` }),
+  };
+}
+
+/** Its work list; nothing at all from a gateway that has no list to give. */
+function TexBotWork({ io, bot, mayAct, onSolid }: { io: BotRunIO | undefined; bot: Bot; mayAct: boolean; onSolid: (on: boolean) => void }) {
+  const { work, act, reload } = useBotWork(io, bot.slug);
+  if (work.state === "none") return null;
+  return (
+    <Section head="Work">
+      <View style={styles.pad}>
+        {work.state === "loading" ? (
+          <Loading words={`Reading what ${bot.name} is working on`} />
+        ) : work.state === "failed" ? (
+          <EmptyState headline="Couldn't read its work" detail={work.why} action={{ label: "Try again", onPress: () => void reload(), testID: "bot-work-again" }} testID="bot-work-failed" />
+        ) : (
+          <BotWorkList bot={bot.name} items={work.items} mayAct={mayAct} act={act} onSolid={onSolid} />
+        )}
+      </View>
+    </Section>
+  );
+}
+
+function useOwnComputers(io: BotRunIO | undefined, on: boolean): readonly OwnComputer[] | null | undefined {
+  const read = io?.computers;
+  const [computers, setComputers] = useState<readonly OwnComputer[] | null | undefined>(undefined);
+  useEffect(() => {
+    if (!on || read === undefined) return;
+    let live = true;
+    void read().then((next) => live && setComputers(next), () => live && setComputers(null));
+    return () => {
+      live = false;
+    };
+  }, [on, read]);
+  return computers;
+}
+
+const styles = StyleSheet.create({ pad: { paddingHorizontal: space.x5 } });

@@ -49,7 +49,9 @@ import { humanMailUrgentOn } from "../tools/notes/urgentMail.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
+import { cardOnTex, flagOnTex } from "./onTex.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
+import { giveToTex } from "./texBots.js";
 
 const { BILLINGS, CLAUDE_SIGN_IN, RAISE_STEP } = botRunner;
 
@@ -268,7 +270,8 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   }
 
   // Past ownership, a wake asks two more things: the bot is one Context runs, and the owner's own connection asks, never a bot's.
-  const managed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
+  const boxed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
+  const managed = boxed || (card !== null && cardOnTex(card) && flagOnTex(session));
   const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
     : person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
   const manual = asker === "owner";
@@ -289,6 +292,11 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
       const at = new Date().toISOString();
       const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
       return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
+    }
+    if (cardOnTex(card)) {
+      const said = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
+      if (said === "taken") return ok({ ok: true });
+      if (said !== "today" || !boxed) return refused("The bot couldn't be reached. Try again.");
     }
     const answer = await callRunner(env, "/deliver", {
       ...where, owner: card.owner, botName: name, batchMinutes: botRunner.runSettings(card.props).batchMinutes,
