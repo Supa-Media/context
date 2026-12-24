@@ -196,26 +196,36 @@ const isWhole = (node: Element) => [node, ...node.querySelectorAll("*")].every((
 const LONG_STATUS = "Waiting on the landlord and the council before work can start";
 
 /** The List's widths: the table, the middle row (a tablet, or a laptop with the panel open), with the steps on and off. */
-for (const [width, query] of [
-  [1440, ""],
-  [1100, ""],
-  [900, ""],
-  [768, ""],
-  [1440, "&open=ledger"],
-  [1100, "&open=ledger"],
+for (const [width, query, layout] of [
+  [1440, "", "table"],
+  [1100, "", "table"],
+  [900, "", "middle"],
+  [768, "", "middle"],
+  [1440, "&open=ledger", "table"],
+  [1100, "&open=ledger", "middle"],
 ] as const) {
   for (const lifecycle of ["", "&lifecycle=1"]) {
     const where = `at ${width}${query === "" ? "" : " with the panel open"}${lifecycle === "" ? "" : ", steps on"}`;
+    /** The List draws the table first and settles on its own width up to a second later; only the table names an owner. */
+    const settled = async (page: Page) => {
+      const owners = page.getByTestId("projects-owner");
+      if (layout === "table") await expect(owners).not.toHaveCount(0);
+      else await expect(owners).toHaveCount(0);
+    };
 
     // A-H28: beside a long name in the middle width "Not started" was drawn "Not …".
     test(`${where} short health words are whole beside a long name, and a long blocker leaves the name its room`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openRedesign(page, `${lifecycle}${query}`);
+      await settled(page);
       const row = page.locator('[data-testid="projects-row"], [data-testid="projects-row-open"]').filter({ hasText: "Renew the supplier" });
       const health = row.getByTestId("projects-health");
       // An on-track row says no health in the middle width, on purpose (`RankedTrail`).
-      if (lifecycle !== "") await expect(health).toHaveText("Not started");
-      if ((await health.count()) === 0) return;
+      if (lifecycle === "" && layout === "middle") {
+        await expect(health).toHaveCount(0);
+        return;
+      }
+      await expect(health).toHaveText(lifecycle === "" ? "On track" : "Not started");
       expect(await health.evaluate(isWhole)).toBe(true);
       await health.evaluate((node) => {
         const words = [...node.querySelectorAll("*"), node].find((each) => each.childElementCount === 0 && each.textContent !== "")!;
@@ -232,6 +242,7 @@ for (const [width, query] of [
     test(`${where} a very long status ends in "…" and the name stays whole`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openRedesign(page, `${lifecycle}${query}`);
+      await settled(page);
       const status = page.getByTestId("projects-row").filter({ hasText: "Harbor" }).getByTestId("projects-status");
       await status.evaluate((node, words) => (node.textContent = words), LONG_STATUS);
       expect(await status.evaluate(isWhole)).toBe(false);
