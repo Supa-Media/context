@@ -128,7 +128,11 @@ for (const works of [true, false]) {
 test("the upload runs unless the variable is 0, so also when nobody set it", () => {
   const workflow = read("upload-server-source-map.yml");
   assert.ok(!/if:.*vars\./.test(workflow), "no if: on a repository variable");
-  const { script } = stepOf(workflow, "Is this turned on");
+  const { text, script } = stepOf(workflow, "Is this turned on");
+  // The later steps read `steps.switch`, and the shell reads this variable: rename either and every step is skipped, or
+  // the variable no longer turns anything off, without a failed run to show it.
+  assert.match(text, /^ {8}id: switch$/m, "the later steps find this step by its id");
+  assert.match(text, /^ {10}SERVER_SOURCE_MAPS: \$\{\{ vars\.SERVER_SOURCE_MAPS \}\}$/m, "the repository variable reaches the shell");
   const on = (value) => {
     const output = join(mkdtempSync(join(tmpdir(), "server-map-switch-")), "output");
     writeFileSync(output, "");
