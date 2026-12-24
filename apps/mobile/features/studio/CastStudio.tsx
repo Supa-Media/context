@@ -140,7 +140,7 @@ export function CastStudio({
     if (Platform.OS === "web") (ground.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
   }, []);
   return (
-    <Modal visible animationType="none" onRequestClose={recording ? () => setRecording(false) : onClose}>
+    <Modal aria-label={title} visible animationType="none" onRequestClose={recording ? () => setRecording(false) : onClose}>
       <View ref={ground} style={styles.ground} tabIndex={-1} testID="cast-studio">
         <View style={styles.top}>
           <View style={styles.topSide}>

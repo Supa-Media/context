@@ -28,14 +28,14 @@ import { Text } from "./Text";
  *
  * - **Dialog**: 460 wide (`width` for a dialog with a chart in it), on the menus'
  *   paper with their shadow and corner and no border, over the `scrim` token.
- *   The title is Libron 20.
+ *   The title is Libron 19.
  * - **On a phone** (below `layout.narrowBreakpoint`, or `sheet`): the same card,
  *   closer to the window's sides.
  * - **Popover** (`anchor`): the card opens where the thing that raised it is,
  *   over a clear scrim. Ignored on a phone.
  *
  * Its actions go in `DialogActions`, which sizes every Button in it: 36 and
- * bottom right on a computer, 48 and an equal share of the width on a phone.
+ * bottom right on a computer, 44 and an equal share of the width on a phone.
  *
  * **How it moves** (UI guide, section 6), in a browser: the page dims and the
  * card rises 8 at the middle speed; when it is answered or dismissed both go
@@ -121,6 +121,7 @@ export function Dialog({
   }, []);
   return (
     <Modal
+      aria-label={accessibleName ?? title}
       transparent
       // In a browser the dimming and the card's rise are the app's own (`arriving`), not the platform's fade.
       animationType={arriving === null ? "fade" : "none"}
@@ -132,6 +133,7 @@ export function Dialog({
     >
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.avoid}>
       <Pressable
+        tabIndex={-1}
         ref={scrim}
         style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim, !dimmed && moving?.scrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
@@ -298,8 +300,9 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     borderRadius: radii.popup,
     backgroundColor: colors.menuSurface,
     maxHeight: "100%",
-    paddingVertical: 24,
-    paddingHorizontal: 28,
+    paddingTop: 22,
+    paddingBottom: 20,
+    paddingHorizontal: 24,
     boxShadow: shadows.popup,
   },
   /** On a phone the card is the same card, in the middle, close to the window's sides. */

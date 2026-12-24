@@ -261,6 +261,7 @@ export function PropertyValue({
           onHoverOut={() => setHovered(false)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          role="button"
           aria-haspopup="menu"
           aria-expanded={menu !== null || picking}
           accessibilityLabel={current === null ? `Set ${property}` : `Change ${property}, ${spoken}`}

@@ -1,6 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../../design/components/Icon";
 import type { PaletteLookIn } from "../../design/components/PaletteSheet";
+import { SideScroll } from "../../design/components/SideScroll";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -29,6 +30,7 @@ export function lookInFor({
   rootLabel,
   onOpenFolder,
   onOpenTag,
+  scopes = null,
 }: {
   notes: readonly { path: string; tags: readonly string[] }[];
   folders: readonly string[];
@@ -37,6 +39,8 @@ export function lookInFor({
   rootLabel: string;
   onOpenFolder: (path: string) => void;
   onOpenTag: (tag: string) => void;
+  /** Where search looks, in the same row: the folder it is narrowed to, or the workspaces. */
+  scopes?: PhoneScopes | null;
 }): PaletteLookIn {
   return {
     render: ({ query, found, look, setLook }) => {
@@ -56,6 +60,7 @@ export function lookInFor({
             typed={typed}
             counts={counts}
             onChange={(next) => setLook(next === chosen ? "all" : next)}
+            scopes={scopes}
           />
         ),
         places: (
@@ -81,23 +86,58 @@ const CHIPS: readonly { look: Exclude<LookIn, "all">; label: string; icon: IconN
   { look: "tags", label: "Tags", icon: "tag" },
 ];
 
+/** One place a phone's search can look: the folder it is narrowed to, a workspace, or everywhere. */
+export interface PhoneScope {
+  key: string;
+  label: string;
+  on: boolean;
+  /** Absent on the folder search is already narrowed to, which is said rather than pressed. */
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  testID: string;
+}
+
+export interface PhoneScopes {
+  choices: readonly PhoneScope[];
+  /** Before the kinds: a folder is the first thing to know about a narrowed search. Workspaces come after. */
+  first: boolean;
+  testID: string;
+}
+
+/**
+ * Every filter on a phone's search in one row that scrolls sideways (SUPA-343,
+ * fix 4). The scopes had a row of their own above this one, so two rows were cut
+ * off at the edge over every result.
+ */
 function LookInChips({
   value,
   typed,
   counts,
   onChange,
+  scopes,
 }: {
   value: LookIn;
   typed: boolean;
   counts: { notes: number; folders: number; tags: number };
   onChange: (look: LookIn) => void;
+  scopes: PhoneScopes | null;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const all = counts.notes + counts.folders + counts.tags;
   const chips = typed
     ? [{ look: "all" as const, label: "All", icon: null, count: all }, ...CHIPS.map((chip) => ({ ...chip, count: counts[chip.look] }))]
     : CHIPS.map((chip) => ({ ...chip, count: null }));
+  const line = <View aria-hidden style={styles.between} />;
+  const scopeChips =
+    scopes === null ? null : (
+      <View style={styles.scopes} testID={scopes.testID}>
+        {scopes.first ? null : line}
+        {scopes.choices.map(({ key, ...choice }) => (
+          <Chip key={key} {...choice} />
+        ))}
+        {scopes.first ? line : null}
+      </View>
+    );
   return (
     <View style={styles.lookIn} testID="search-look-in">
       {typed ? null : (
@@ -105,28 +145,66 @@ function LookInChips({
           Look in
         </Text>
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {chips.map((chip) => {
-          const on = chip.look === value;
-          return (
-            <Pressable
-              key={chip.look}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={chip.count === null ? chip.label : `${chip.label}, ${chip.count}`}
-              onPress={() => onChange(chip.look)}
-              testID={`look-in-${chip.look}`}
-            >
-              <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`look-in:${chip.look}`} style={styles.chip}>
-                {chip.icon === null ? null : <Icon name={chip.icon} size={15} color={on ? colors.pickInk : colors.accent} />}
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{chip.label}</Text>
-                {chip.count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(chip.count)}</Text>}
-              </SketchBox>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <SideScroll contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled" testID="search-filters">
+        {scopes?.first ? scopeChips : null}
+        {chips.map((chip) => (
+          <Chip
+            key={chip.look}
+            label={chip.label}
+            icon={chip.icon}
+            count={chip.count}
+            on={chip.look === value}
+            onPress={() => onChange(chip.look)}
+            accessibilityLabel={chip.count === null ? chip.label : `${chip.label}, ${chip.count}`}
+            testID={`look-in-${chip.look}`}
+          />
+        ))}
+        {scopes?.first === false ? scopeChips : null}
+      </SideScroll>
     </View>
+  );
+}
+
+/** One filter: 44 tall to a thumb, with the highlighter drawn round its words when it is on. */
+function Chip({
+  label,
+  icon = null,
+  count = null,
+  on,
+  onPress,
+  accessibilityLabel,
+  testID,
+}: {
+  label: string;
+  icon?: IconName | null;
+  count?: number | null;
+  on: boolean;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  testID: string;
+}) {
+  const colors = useColors();
+  const styles = useThemedStyles(makeStyles);
+  const drawn = (
+    <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={testID} style={styles.chip}>
+      {icon === null ? null : <Icon name={icon} size={15} color={on ? colors.pickInk : colors.accent} />}
+      <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{label}</Text>
+      {count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(count)}</Text>}
+    </SketchBox>
+  );
+  if (onPress === undefined) return <View accessibilityState={{ selected: on }} {...({ "aria-current": on } as object)} style={styles.target} testID={testID}>{drawn}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      aria-pressed={on}
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={styles.target}
+      testID={testID}
+    >
+      {drawn}
+    </Pressable>
   );
 }
 
@@ -258,8 +336,11 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     lookIn: { gap: space.x2, paddingBottom: space.x2 },
     eyebrow: { paddingHorizontal: layout.readingMargin + space.x1 },
-    // Room above and below for the highlighter, which a scroll view would clip.
-    chips: { gap: space.x1, paddingHorizontal: layout.readingMargin, paddingVertical: 4 },
+    chips: { alignItems: "center", gap: space.x1, paddingHorizontal: layout.readingMargin },
+    scopes: { flexDirection: "row", alignItems: "center", gap: space.x1 },
+    // Between what to look for and where to look, so two picks in one row read as two answers.
+    between: { width: 1, height: 20, marginHorizontal: space.x1, backgroundColor: colors.line },
+    target: { minHeight: layout.minTouchTarget, justifyContent: "center" },
     chip: {
       flexDirection: "row",
       alignItems: "center",

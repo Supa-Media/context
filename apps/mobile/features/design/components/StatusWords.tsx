@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon } from "./Icon";
@@ -50,6 +50,9 @@ export function StatusIcon({ tone, size = 16 }: { tone: StatusTone; size?: numbe
   return name === null ? null : <Icon name={name} size={size} color={statusColor(tone, colors)} />;
 }
 
+/** The size a list row draws its quiet words at, so a status in it is the size of the fact beside it. Set by `ListRow`. */
+export const StatusSizeContext = createContext<{ fontSize: number; lineHeight: number } | null>(null);
+
 export function StatusWords({
   tone,
   children,
@@ -73,6 +76,7 @@ export function StatusWords({
   accessibilityLabel?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const inRow = useContext(StatusSizeContext);
   return (
     <View style={[styles.box, style]} {...(testID === undefined ? {} : { testID })}>
       {leading ?? <StatusIcon tone={tone} />}
@@ -80,7 +84,7 @@ export function StatusWords({
         variant={variant}
         {...(numberOfLines === undefined ? {} : { numberOfLines })}
         {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
-        style={[styles.words, tone === "waiting" || tone === "blocked" ? styles.needs : tone === "yours" ? styles.yours : styles.rest, textStyle]}
+        style={[styles.words, tone === "waiting" || tone === "blocked" ? styles.needs : tone === "yours" ? styles.yours : styles.rest, inRow, textStyle]}
       >
         {children}
       </Text>

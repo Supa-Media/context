@@ -9,8 +9,10 @@
  *  - `POST /agent-texts/jobs/grant` `{ userId, job, kind? }` →
  *    `{ grant: { accessToken, workspaceId, timeZone, phones } | null }`.
  *    `kind: "attention"`: a check-in grant that delivers pings, not a look.
- *  - `POST /agent-texts/jobs/end` `{ userId, job, texted? }` → `{ status }`.
+ *  - `POST /agent-texts/jobs/end` `{ userId, job, accessToken?, texted?, kind? }` → `{ status }`.
+ *    `accessToken`: the run that ended, so no other run's grant ends with it.
  *    `texted`: a check-in reached them (mailbox notices count as told).
+ *    `kind: "attention"`: the run was no look, so the notices are left alone.
  *  - `POST /agent-texts/jobs/linked` `{ cursor }` → `{ people: [{ userId, timeZone }], cursor }`.
  *  - `POST /agent-texts/jobs/person` `{ phone }` → `{ person: { userId, timeZone } | null }`.
  *
@@ -60,10 +62,14 @@ export async function agentJobEndHandler(ctx: ActionCtx, body: Record<string, un
   if (raw === null || !isTexJob(body.job)) return badRequest();
   const userId = await normalizedUser(ctx, raw);
   if (userId === null) return json({ status: "unknown" });
+  const accessToken = stringField(body, "accessToken");
+  if (body.accessToken !== undefined && accessToken === null) return badRequest();
   const status = await ctx.runMutation(internal.functions.texJobGrants.endTexJob, {
     userId,
     job: body.job,
+    ...(accessToken === null ? {} : { hashedAccessToken: await hashToken(accessToken) }),
     ...(body.texted === true ? { texted: true } : {}),
+    ...(body.kind === "attention" && body.job === "heartbeat" ? { kind: "attention" as const } : {}),
   });
   return json({ status });
 }

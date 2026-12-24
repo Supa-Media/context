@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
-import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
+import { Menu } from "../../design/components/Menu";
+import type { Anchor } from "../../design/components/popoverPlacement";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "./TexPageParts";
 import { radii } from "../../design/tokens/radii";
 
@@ -10,15 +12,18 @@ export interface SelectOption {
   label: string;
 }
 
+/** The menu draws an icon for an action id it knows, and a chat keyed `me` was given a person beside two bare rows. */
+const OPTION = "option:";
+
 /**
  * The mock's `<select>`, two looks: `sel` (a setting's value) and
- * `pick` (the chat picker in the header, outlined and quiet). A short list
- * opens under it and closes on a pick, a second press or a tap anywhere else.
+ * `pick` (the chat picker in the header, outlined and quiet).
  *
- * The list is drawn in a layer of its own over the whole page, placed under
- * the control from where it sits on screen. On the web every view is its own
- * stacking layer, so a list drawn inside the control was painted under the
- * tiles and slots that follow it, whatever its zIndex (2026-11-02).
+ * Its list is the kit's `Menu` (UI guide 3-components: never a custom
+ * dropdown), which opens from the control, stays on the screen whichever side
+ * the control is on, and has 44pt rows for a thumb. The list drawn here before
+ * was lined up by its right edge only, so on a phone History's day menu, whose
+ * control is at the left, opened past the edge of the screen.
  */
 export function TexSelect({
   options,
@@ -37,25 +42,19 @@ export function TexSelect({
   testID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
   const at = useRef<View>(null);
-  const screen = useWindowDimensions();
-  const toggle = () => {
-    if (open) return setOpen(false);
-    const node = at.current;
-    if (node && typeof node.measureInWindow === "function") node.measureInWindow((x, y, w, h) => setAnchor({ x, y, w, h }));
-    setOpen(true);
-  };
+  // Opened once measured, so the menu never starts somewhere else and jumps.
+  const open = () => at.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
   const current = options.find((o) => o.key === selected)?.label ?? selected;
   return (
-    <View ref={at} style={styles.wrap}>
+    <View ref={at} collapsable={false} style={styles.wrap}>
       <Pressable
         role="button"
         accessibilityLabel={label}
         aria-haspopup="menu"
-        aria-expanded={open}
-        onPress={toggle}
+        aria-expanded={anchor !== null}
+        onPress={open}
         style={[styles.trigger, look === "pick" ? styles.pick : styles.sel]}
         testID={testID}
       >
@@ -64,65 +63,26 @@ export function TexSelect({
         </T>
         <Icon name="chevronDown" size={11} />
       </Pressable>
-      <Modal transparent visible={open} animationType="none" onRequestClose={() => setOpen(false)}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" testID={`${testID}-away`} />
-        <View
-          style={[styles.menu, anchor ? place(anchor, options.length, screen) : null]}
-          role="menu"
-          testID={`${testID}-menu`}
-        >
-          {options.map((o) => (
-            <Pressable
-              key={o.key}
-              role="menuitem"
-              aria-checked={o.key === selected}
-              onPress={() => {
-                setOpen(false);
-                if (o.key !== selected) onPick(o.key);
-              }}
-              style={styles.row}
-              testID={`${testID}-option-${o.key}`}
-            >
-              <T size={13} numberOfLines={1} style={{ flexShrink: 1 }}>
-                {o.label}
-              </T>
-              {o.key === selected ? <Icon name="check" size={13} /> : null}
-            </Pressable>
-          ))}
-        </View>
-      </Modal>
+      {anchor === null ? null : (
+        <Menu<string>
+          items={options.map((o) => ({ id: OPTION + o.key, label: o.label, checked: o.key === selected, testID: `${testID}-option-${o.key}` }))}
+          anchor={anchor}
+          title={label}
+          onSelect={(id) => {
+            const key = id.slice(OPTION.length);
+            if (key !== selected) onPick(key);
+          }}
+          onDismiss={() => setAnchor(null)}
+        />
+      )}
     </View>
   );
 }
 
-/** Under the control, its right edges lined up; above it when the list would run off the bottom of the screen. */
-function place(a: { x: number; y: number; w: number; h: number }, rows: number, screen: { width: number; height: number }) {
-  const right = Math.max(8, screen.width - a.x - a.w);
-  const tall = rows * ROW_HEIGHT + 10;
-  const below = a.y + a.h + 4;
-  return below + tall > screen.height && a.y - 4 - tall > 0 ? { right, top: a.y - 4 - tall } : { right, top: below };
-}
-
-/** One row's height: 13 px text at its line height, padded 8 above and below. */
-const ROW_HEIGHT = 34;
-
-const makeStyles = (colors: Colors, shadows: Shadows) =>
+const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     wrap: { position: "relative", alignSelf: "flex-start", flexShrink: 0 },
     trigger: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radii.control, borderWidth: 1, paddingVertical: 5, paddingHorizontal: 10 },
     sel: { borderColor: colors.lineStrong },
     pick: { backgroundColor: "transparent", borderColor: colors.lineStrong, maxWidth: 108 },
-    menu: {
-      position: "absolute",
-      top: 0,
-      right: 8,
-      minWidth: 170,
-      paddingVertical: 4,
-      borderRadius: radii.popup,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
-      boxShadow: shadows.floating,
-    },
-    row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
   });

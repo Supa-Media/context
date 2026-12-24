@@ -133,10 +133,11 @@ export function SyncSheet({
   }, [sections.length, downloads.length, onDismiss]);
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onDismiss}>
-      <Pressable style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
+    <Modal aria-label="Sync" transparent animationType="slide" visible onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close sync details" onPress={onDismiss}>
         {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessibilityLabel="Sync"

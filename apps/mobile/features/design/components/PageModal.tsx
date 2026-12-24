@@ -7,10 +7,10 @@ import { useReducedMotion } from "../useReducedMotion";
  * a phone, fades in on a computer, and simply appears with reduced motion. The
  * page inside draws its own ground, bar and safe edges (`features/flow/Flow`).
  */
-export function PageModal({ touch, onRequestClose, children }: { touch: boolean; onRequestClose: () => void; children: ReactNode }) {
+export function PageModal({ name, touch, onRequestClose, children }: { /** What a screen reader calls the page. */ name: string; touch: boolean; onRequestClose: () => void; children: ReactNode }) {
   const reduced = useReducedMotion();
   return (
-    <Modal visible animationType={reduced ? "none" : touch ? "slide" : "fade"} onRequestClose={onRequestClose}>
+    <Modal aria-label={name} visible animationType={reduced ? "none" : touch ? "slide" : "fade"} onRequestClose={onRequestClose}>
       {children}
     </Modal>
   );
