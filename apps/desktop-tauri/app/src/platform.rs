@@ -13,31 +13,34 @@ use crate::{calendar, dialogs};
 const FULL_DISK_ACCESS: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
 
+#[cfg(target_os = "macos")]
+const SPELLING_PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
+
 pub struct Platform(pub Arc<Shell>);
 
 #[async_trait]
 impl PlatformService for Platform {
     #[cfg(target_os = "macos")]
-    fn check_spelling(&self, word: &str) -> SpellingCheck {
-        let (send, answer) = std::sync::mpsc::channel();
+    async fn check_spelling(&self, word: &str) -> SpellingCheck {
+        let (send, answer) = tokio::sync::oneshot::channel();
         let word = word.to_owned();
         let asked = self.0.app.run_on_main_thread(move || {
             let _ = send.send(spelling::check(&word));
         });
-        // A main thread that is busy is a word that is not underlined.
-        asked
-            .ok()
-            .and_then(|()| {
-                answer
-                    .recv_timeout(std::time::Duration::from_millis(500))
-                    .ok()
-            })
-            .unwrap_or_default()
+        if asked.is_err() {
+            return SpellingCheck::default();
+        }
+        // The first word starts the system's spelling service, which takes a
+        // moment. A longer wait than this is a menu with no suggestions.
+        match tokio::time::timeout(SPELLING_PATIENCE, answer).await {
+            Ok(Ok(check)) => check,
+            _ => SpellingCheck::default(),
+        }
     }
 
     /// WebKitGTK underlines words itself and has no list to give.
     #[cfg(not(target_os = "macos"))]
-    fn check_spelling(&self, _word: &str) -> SpellingCheck {
+    async fn check_spelling(&self, _word: &str) -> SpellingCheck {
         SpellingCheck::default()
     }
 
