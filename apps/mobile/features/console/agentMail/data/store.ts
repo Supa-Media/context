@@ -5,8 +5,9 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import { moveLater, NOT_BACK, NOT_LATER } from "./later";
+import { moveLater, turnIn, NOT_BACK, NOT_LATER } from "./later";
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
+import { inTurn, notTheirs, refusedOf } from "./inTurn";
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
@@ -20,8 +21,6 @@ export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./hel
 
 /** How often the page asks when nothing pushes to it. */
 export const POLL_MS = 2 * 60_000;
-/** The most asks one call closes. */
-const AT_ONCE = 50;
 /** Notes whose chat is remembered. */
 const PLACES = 50;
 
@@ -639,18 +638,6 @@ export class MailStore {
     void this.readAsks();
     void this.readChats("inbox", { live: true });
   }
-  /** One act over many asks, fifty to a call: `otherwise` is what is said of one the answer leaves out. */
-  private async inTurn(asks: readonly string[], act: (some: string[]) => Promise<AsksDone>, otherwise: string): Promise<AskResult[]> {
-    const results: AskResult[] = [];
-    for (let from = 0; from < asks.length; from += AT_ONCE) {
-      const some = asks.slice(from, from + AT_ONCE);
-      const done = await act(some).catch((): AsksDone => ({ ok: false, problem: otherwise }));
-      // What was done before a call that failed stays done, so the rest are told apart from it.
-      const said = new Map(done.ok ? done.results.map((one) => [one.ask, one]) : []);
-      results.push(...some.map((ask): AskResult => said.get(ask) ?? { ask, outcome: "refused", ref: null, told: false, problem: done.ok ? otherwise : done.problem }));
-    }
-    return results;
-  }
   /** Closed for one reason. The rows go as it is asked for, and one that would not close comes back. */
   closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
     return this.goingFirst(asks, (some) => this.api.closeAsks(some, reason), NOT_CLOSED);
@@ -659,7 +646,7 @@ export class MailStore {
     const { asks: left, taken } = take(this.state.asks, new Set(asks));
     this.set({ asks: left });
     for (const ask of asks) this.leaving.add(ask);
-    const results = await this.inTurn(asks, act, otherwise);
+    const results = await inTurn(asks, act, otherwise);
     for (const ask of asks) this.leaving.delete(ask);
     this.set({ asks: putBack(this.state.asks, only(taken, refusedOf(results))) });
     return this.settled({ ok: true, results }, taken);
@@ -671,7 +658,7 @@ export class MailStore {
     this.returning = back;
     this.set({ asks: putBack(this.state.asks, back) });
     const askOf = new Map(closed.map((one) => [one.ref ?? one.ask, one.ask]));
-    const results = (await this.inTurn([...askOf.keys()], (some) => this.api.reopenAsks(some), NOT_REOPENED)).map((one) => ({ ...one, ask: askOf.get(one.ask)! }));
+    const results = (await inTurn([...askOf.keys()], (some) => this.api.reopenAsks(some), NOT_REOPENED)).map((one) => ({ ...one, ask: askOf.get(one.ask)! }));
     this.returning = NONE;
     this.set({ asks: take(this.state.asks, refusedOf(results)).asks });
     this.changed(rowsOf(back));
@@ -686,7 +673,7 @@ export class MailStore {
     const problem = await this.api.later([ask], until).catch(() => (until === null ? NOT_BACK : NOT_LATER));
     // Pressed again since: that press says how it ends.
     if (this.putting.get(ask) !== until) return problem;
-    if (problem === null) await Promise.all([this.readAsks(), this.readChats("inbox", { live: true })]);
+    if (problem === null) await this.backAgain();
     if (this.putting.get(ask) !== until) return problem;
     this.putting.delete(ask);
     if (problem !== null) this.set({ asks: moveLater(this.state.asks, ask, was === null ? null : Date.parse(was)) });
@@ -694,25 +681,17 @@ export class MailStore {
     return problem;
   }
   /** The time of one put off has come: the list and its chat's row are read again. */
-  async backAgain(): Promise<void> {
-    await Promise.all([this.readAsks(), this.readChats("inbox", { live: true })]);
-  }
+  readonly backAgain = () => Promise.all([this.readAsks(), this.readChats("inbox", { live: true })]);
   /** The chat of this ask says it is the reader's turn while any of its asks is. */
   private turnOf(ask: string): void {
-    const { sections } = this.state.asks;
-    const chat = [...(sections?.you ?? []), ...(sections?.later ?? [])].find((row) => row.ask === ask)?.chat ?? null;
-    if (chat !== null) this.recount(chat, (row) => ({ ...row, waiting_on_you: sections!.you.some((each) => each.chat === chat) }));
+    const turn = turnIn(this.state.asks, ask);
+    if (turn !== null) this.recount(turn.chat, (row) => ({ ...row, waiting_on_you: turn.mine }));
   }
   /** Answered where it sits. The row goes as it is sent, and comes back if it did not. */
   answerAsk(ask: string, text: string): Promise<AsksDone> {
     return this.goingFirst([ask], () => this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: MAY_HAVE_SENT })), NOT_SENT);
   }
 }
-
-const refusedOf = (results: readonly AskResult[]) => new Set(results.filter((one) => one.outcome === "refused").map((one) => one.ask));
-
-/** Whether a read was refused because there is no such thing for this reader (`NotMail`), not because it was not answered. */
-const notTheirs = (error: unknown): boolean => [403, 404].includes((error as { status?: number } | null)?.status ?? 0);
 
 export const NOT_CHANGED = "That didn’t change. Try again in a moment.";
 export const NOT_CLOSED = "That didn’t close. Try again in a moment.";

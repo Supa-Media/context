@@ -70,3 +70,9 @@ export function moveLater(asks: HeldAsks, ask: string, until: number | null): He
   const later = until === null ? others(sections.later) : [...others(sections.later), { ...row, back_at: new Date(until).toISOString() }];
   return { ...asks, sections: { ...sections, you, later }, counts: counts && { ...counts, you: Math.max(0, counts.you + you.length - sections.you.length) } };
 }
+
+/** The chat this ask of the reader's is in, and whether any ask in it is their turn; null for one in no chat. */
+export function turnIn({ sections }: HeldAsks, ask: string): { chat: string; mine: boolean } | null {
+  const chat = [...(sections?.you ?? []), ...(sections?.later ?? [])].find((row) => row.ask === ask)?.chat ?? null;
+  return chat === null ? null : { chat, mine: sections!.you.some((each) => each.chat === chat) };
+}
