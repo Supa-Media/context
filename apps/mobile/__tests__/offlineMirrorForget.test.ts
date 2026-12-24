@@ -18,6 +18,8 @@ let mockMirror: MirrorStore | null;
 
 jest.mock("../features/offline/store", () => ({ openStore: () => mockOpened }));
 jest.mock("../features/offline/mirrorStore", () => ({ openMirrorStore: async () => mockMirror }));
+let mockPages: KeyValueStore | null = null;
+jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async () => mockPages }));
 // The device search's in-memory copy of the bodies is its own module; each
 // ending must reach it too, and a spy is the only way to see a `Map` cleared.
 const mockForgetSearch = jest.fn();
@@ -64,6 +66,38 @@ beforeEach(async () => {
 });
 
 afterEach(() => warn.mockRestore());
+
+describe("the pages a browser opened go with every ending", () => {
+  const key = (workspaceId: string) => ({ workspaceId, scope: "private", folder: "projects/a" });
+  const kept = async () => {
+    const { getPageCopy } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    const held = await Promise.all(["w1", "w2"].map(async (id) => ((await getPageCopy(key(id))) === null ? null : id)));
+    return held.filter((id) => id !== null);
+  };
+
+  beforeEach(async () => {
+    mockPages = durable();
+    const { putPageCopy } = require("../features/offline/pageCopies") as typeof import("../features/offline/pageCopies");
+    for (const id of ["w1", "w2"]) await putPageCopy(key(id), { read: { notes: [], complete: true }, bodies: [] });
+  });
+
+  afterEach(() => void (mockPages = null));
+
+  test("sign-out takes them all, leaving takes one workspace's, a departed one goes by itself", async () => {
+    expect(await kept()).toEqual(["w1", "w2"]);
+    await forgetDepartedContexts(["w1"]);
+    expect(await kept()).toEqual(["w1"]);
+    await forgetContextCopies("w1");
+    expect(await kept()).toEqual([]);
+  });
+
+  test("sign-out clears every page, and one that will not clear is reported", async () => {
+    expect((await forgetLocalCopies()).verdict).toBe("cleared");
+    expect(await kept()).toEqual([]);
+    mockPages = { ...durable(), keys: async () => ['page.v1:["w1","private","projects/a"]'] };
+    expect((await forgetLocalCopies()).verdict).toBe("left-behind");
+  });
+});
 
 describe("the mirror goes with every ending", () => {
   test("sign-out takes the whole mirror, every scope and workspace", async () => {

@@ -6,6 +6,8 @@
 
 import { useEffect, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
+import { useBrowserCopy } from "../../../../offline/browserCopy";
+import { cachedOutside, rememberOutside } from "../pageCache";
 
 /** The least time between two reads. */
 export const AGAIN_AFTER = 30_000;
@@ -26,6 +28,7 @@ export function useOutsideProjectsState(
 ): { readonly notes: readonly ListNote[]; readonly known: boolean } {
   const [notes, setNotes] = useState<readonly ListNote[]>(NONE);
   const [answered, setAnswered] = useState<{ readonly load: unknown } | null>(null);
+  const browserCopy = useBrowserCopy();
   const load = on ? source?.loadProjects : undefined;
   useEffect(() => {
     if (load === undefined) {
@@ -38,7 +41,9 @@ export function useOutsideProjectsState(
       last = Date.now();
       void load()
         .then((found) => {
-          if (live && found !== null) setNotes(found);
+          if (!live || found === null) return;
+          setNotes(found);
+          if (source !== undefined) rememberOutside(source, found);
         })
         .catch(() => undefined)
         .finally(() => {
@@ -54,5 +59,8 @@ export function useOutsideProjectsState(
       unsubscribe?.();
     };
   }, [load, source]);
-  return { notes, known: load === undefined || answered?.load === load };
+  const known = load === undefined || answered?.load === load;
+  // Until the read answers, a page drawn from its saved copy has the ones the copy held (`savedPage.ts`).
+  const kept = browserCopy && !known ? cachedOutside(source) : undefined;
+  return kept === undefined ? { notes, known } : { notes: kept, known: true };
 }

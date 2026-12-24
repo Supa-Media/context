@@ -95,6 +95,7 @@ import {
   type FolderItem,
   type FolderPageView,
 } from "./model";
+import { useSavedPage } from "./savedPage";
 import { SETTLE_AFTER, useFolderNotes, type FolderPageHost } from "./useFolderPage";
 import {
   folderStatuses,
@@ -144,7 +145,8 @@ export function FolderPage({
   rows,
   listingLoading = false,
   aboutPath = null,
-  host,
+  host: given,
+  rowsSaved = false,
   fallbackTitle,
   workspaceName = "Areas",
   workspaceHandle,
@@ -167,6 +169,8 @@ export function FolderPage({
   /** The folder's about note as the listing names it (`aboutNoteOf`), which `rows` leaves out. */
   aboutPath?: string | null;
   host: FolderPageHost | undefined;
+  /** `rows` are this browser's saved copy of the listing, drawn until the listing lands (`savedPage.ts`). */
+  rowsSaved?: boolean;
   /** The folder's own name, for a folder no note names. */
   fallbackTitle: string;
   /** What the workspace is called ("Supa"): the top of the Areas folder's List and Chart. */
@@ -197,11 +201,17 @@ export function FolderPage({
   bare?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const loaded = useFolderNotes(host, folder);
+  const read = useFolderNotes(given, folder);
   const redesign = useProjectsRedesign();
   // What the List itself just wrote, drawn before the device's copy and the listing catch up.
-  const pending = usePendingNotes(folder, loaded.notes, rows);
+  const pending = usePendingNotes(folder, read.notes, rows);
   const notes = pending.notes;
+  // The bots folder beside the Areas folder, and each bot's folder in it, is drawn as the bots (`areas/useBotsFolder.ts`).
+  const botsShelf = given === undefined || given.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
+  const bots = useBotsFolderNotes(given?.source, areasFolderNow(), botsShelf !== null, notes, read.round);
+  const botsNotes = bots.notes;
+  // A page drawn from this browser's saved copy has nothing on it that writes until the current one lands.
+  const { host, loaded, cachedCopy } = useSavedPage(given, read, bots, rowsSaved);
   // How long the Areas folder waits, empty, for its notes before it draws the plain listing instead.
   const [gaveUp, setGaveUp] = useState<string | null>(null);
   useEffect(() => {
@@ -334,9 +344,6 @@ export function FolderPage({
   const me = isProjectsFolder(folder) ? host?.me : undefined;
   const ownerWords = useMemo(() => [...inUse, ...siblingsInUse, ...(me ?? [])], [inUse, siblingsInUse, me]);
   const resolved = useOwnerLabels(host?.source.resolveOwners, ownerWords);
-  // The bots folder beside the Areas folder, and each bot's folder in it, is drawn as the bots (`areas/useBotsFolder.ts`).
-  const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
-  const botsNotes = useBotsFolderNotes(host?.source, areasFolderNow(), botsShelf !== null, notes);
   // Agents are the workspace's own short list, and somebody may add to it here (`agents.ts`). The bots folder's page
   // reads and adds to the Areas folder's list, where every area's owner picker finds its bots.
   const agents = useAgents(loaded, botsShelf !== null ? areasFolderNow() : folder, botsShelf !== null ? botsNotes : notes, searchOwners);
@@ -714,7 +721,7 @@ export function FolderPage({
         }
         actions={
           <>
-            {host !== undefined && isWebsiteFolder(folder) ? <PublishWebsite workspaceId={host.workspaceId} /> : null}
+            {host !== undefined && !loaded.saved && isWebsiteFolder(folder) ? <PublishWebsite workspaceId={host.workspaceId} /> : null}
             {addProject === null || compact ? null : <Button kind="primary" size="md" label="New project" onPress={addProject} testID="projects-new-project" />}
             {titleActions}
           </>
@@ -766,6 +773,15 @@ export function FolderPage({
       </FolderHead>
       </View>
       )}
+      {/* Said only once the current page couldn't be read, as an open note says it; until then nothing marks the copy. */}
+      <Reveal open={cachedCopy}>
+        <View style={styles.cachedCopy} role="status" testID="folder-cached-copy">
+          <Text variant="treeMeta" style={styles.cachedWords}>
+            Cached copy. Read-only until it refreshes.
+          </Text>
+          <TextLink label="Try again" onPress={loaded.retry} testID="folder-cached-retry" style={{ minHeight: 44 }} />
+        </View>
+      </Reveal>
       {/* Lines that come and go above the list ease in and out rather than shoving it. */}
       <Reveal open={problem !== null || loaded.saving}>
       {problem !== null ? (
@@ -903,5 +919,7 @@ const makeStyles = (colors: Colors) =>
     waiting: { minHeight: 240 },
     aside: { paddingVertical: space.x2, color: colors.muted },
     problem: { marginTop: space.x2, color: colors.critText },
+    cachedCopy: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2, marginTop: space.x2 },
+    cachedWords: { color: colors.warnText },
     saving: { marginTop: space.x2, color: colors.muted },
   });

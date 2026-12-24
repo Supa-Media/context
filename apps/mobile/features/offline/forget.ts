@@ -22,6 +22,7 @@ import { forgetMirrorStatus } from "./mirrorStatus";
 import { forgetDownloadChoices } from "./downloadChoice";
 import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
+import { forgetPageCopies } from "./pageCopies";
 import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetTexPages } from "../tex/page/texPageMemory";
 import { forgetMirrorSearch } from "./mirrorSearch";
@@ -334,11 +335,13 @@ async function clearEverything(): Promise<ForgetResult> {
     forgetPageCache();
     forgetNoteLedes();
     forgetTexPages();
-    const mirrorRoots = await mirrorLeft(
+    // And the pages this browser opened, kept across a reload (`pageCopies.ts`).
+    const pages = await forgetPageCopies();
+    const mirrorRoots = pages + (await mirrorLeft(
       await openMirrorStore(),
       (mirror) => mirror.clearAll(),
       (roots) => roots.length,
-    );
+    ));
     // What cannot be re-counted without a durable store is the key-value half;
     // the audio spool and the mirror are measured on their own either way.
     if (!store.durable && mirrorRoots === 0 && audio.left === 0) return { verdict: "unmeasured" };
@@ -415,11 +418,12 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetTexPages();
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
-    const mirrorRoots = await mirrorLeft(
+    const pages = await forgetPageCopies((each) => each === workspaceId);
+    const mirrorRoots = pages + (await mirrorLeft(
       await openMirrorStore(),
       (mirror) => mirror.forgetWorkspace(workspaceId),
       (roots) => roots.filter((root) => root.workspaceId === workspaceId).length,
-    );
+    ));
     if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
     // The same set the clear took, through the same function. A verification
     // with its own idea of which keys belong to this context is a verification
@@ -507,7 +511,8 @@ async function clearDeparted(known: readonly string[]): Promise<ForgetResult> {
     const live = new Set(known);
     const departed = (roots: Awaited<ReturnType<MirrorStore["roots"]>>) =>
       roots.filter((root) => !live.has(root.workspaceId));
-    const mirrorRoots = await mirrorLeft(
+    const pages = await forgetPageCopies((each) => !live.has(each));
+    const mirrorRoots = pages + (await mirrorLeft(
       await openMirrorStore(),
       async (mirror) => {
         for (const root of departed(await mirror.roots())) {
@@ -518,7 +523,7 @@ async function clearDeparted(known: readonly string[]): Promise<ForgetResult> {
         }
       },
       (roots) => departed(roots).length,
-    );
+    ));
     if (!store.durable && mirrorRoots === 0) return { verdict: "unmeasured" };
     // Re-listed through the same selector that took them, for the reason
     // `clearContext` gives: a verification with its own idea of which keys were

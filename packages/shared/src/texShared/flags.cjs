@@ -247,12 +247,11 @@ const FLAGS = Object.freeze({
     defaultOn: true,
   },
   "app.browser-copy": {
-    label: "Browser copy of opened notes",
-    description: "A note this browser opened before shows at once, read-only and marked as a copy, while the current version is fetched; the copy is dropped when access is refused and at sign-out (SUPA-272 option C).",
+    label: "Browser copy of opened notes and pages",
+    description: "A note, project, bot or folder page this browser opened before shows at once, read-only, while the current version is fetched, and says it is a cached copy if that fails; copies are dropped when access is refused and at sign-out (SUPA-272 option C).",
     added: "2026-12-22",
     expires: "2026-12-29",
-    defaultOn: false,
-    staff: true,
+    defaultOn: true,
   },
 });
 

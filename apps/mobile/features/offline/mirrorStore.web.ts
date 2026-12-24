@@ -116,6 +116,7 @@ export function idbKeyValue(db: IDBDatabase): KeyValueStore {
 export async function openMirrorDatabase(
   factory: IDBFactory | undefined,
   deadlineMs: number = OPEN_DEADLINE_MS,
+  name: string = DB_NAME,
 ): Promise<IDBDatabase | null> {
   if (factory === undefined) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -123,7 +124,7 @@ export async function openMirrorDatabase(
     const opening = new Promise<IDBDatabase>((resolve, reject) => {
       // Property access and `open` both throw in some refusals; inside the
       // promise so either becomes a rejection.
-      const request = factory.open(DB_NAME, DB_VERSION);
+      const request = factory.open(name, DB_VERSION);
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(OBJECT_STORE)) {
           request.result.createObjectStore(OBJECT_STORE);
