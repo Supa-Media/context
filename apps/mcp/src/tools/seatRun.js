@@ -11,7 +11,7 @@
  *    carries granted names or `context:private`, or comes from any client but the texting one is an auth failure
  *    (`sessionPayload.js` `seatRunField`).
  *  - **Tools.** Only note reads (`SEAT_RUN_READS`) and one write: mail on the asking note, a plain note-kind line that
- *    replies into a thread (`reply_to`), with nothing else beside it. Every other write, send, share, link, job, vault,
+ *    replies (`reply_to`) to one of the asks its token names, with nothing else beside it; a reply to any other line on the note is mail to another thread and is refused. Every other write, send, share, link, job, vault,
  *    email, calendar, contacts, Slack or texts call is refused by name, so a tool added later is refused too.
  *  - **Tex's actions.** Only `tex_model` (a model call that reads nothing of the person's); the 1:1 ledger, Tex's
  *    state and notes, the vault, connectors and every other action are refused.
@@ -51,6 +51,8 @@ export function isSeatAnswer(seat, args) {
   if (Object.keys(mail).some((key) => !ANSWER_MAIL_KEYS.has(key))) return false;
   if (typeof mail.text !== "string" || mail.text.trim() === "") return false;
   if (typeof mail.reply_to !== "string" || mail.reply_to === "") return false;
+  // Only into a thread this run was woken for: a reply to any other line on the note is mail to another thread.
+  if (!Array.isArray(seat.asks) || !seat.asks.some((ask) => ask?.at === mail.reply_to)) return false;
   if (mail.kind !== undefined && mail.kind !== "note") return false;
   return true;
 }

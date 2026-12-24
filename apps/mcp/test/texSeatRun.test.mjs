@@ -197,6 +197,7 @@ test("a seat run is refused every other write: another note, mail to another thr
     ["a write to another note", "write_note", { path: "shared/zq-team.md", content: "# x" }],
     ["mail on another note", "write_note", { ...answer, path: "inbox/mail/direct/pos-11--pos-20.md" }],
     ["mail in no thread", "write_note", { path: PATH, mail: { text: "x", to: "steve-jobs" } }],
+    ["mail to another thread on the asking note", "write_note", { path: PATH, mail: { ...answer.mail, reply_to: "2026-12-24T20:00:00.000Z" } }],
     ["an ask of its own", "write_note", { path: PATH, mail: { ...answer.mail, kind: "ask" } }],
     ["an interrupt", "write_note", { path: PATH, mail: { ...answer.mail, kind: "interrupt" } }],
     ["a join", "write_note", { path: PATH, mail: { join: "tex" } }],
