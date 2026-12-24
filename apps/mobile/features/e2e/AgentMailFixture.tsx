@@ -12,6 +12,7 @@ import { FAKE_SIGNS, signThread } from "../console/agentMail/fake/signs";
 import { learnBot } from "../console/agentMail/data/botState";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
 import { ME, PEOPLE } from "../console/agentMail/fake/people";
+import { peopleMail } from "../console/agentMail/fake/pinned";
 import { clearBots, setBots } from "../console/faces/botIdentity";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import { TexChatView } from "../tex/chat/TexChatTab";
@@ -27,23 +28,27 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position.
  * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
  * `busy` is the whole app window over mail in the
- * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads.
+ * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
-  return at === "busy" ? <BusyWindow /> : <OnePage at={at} />;
+  if (at === "busy") return <InWindow mail={busyMail} cards={BUSY_CARDS} />;
+  const pins = /^pins(\d+)$/.exec(at ?? "");
+  return pins === null ? <OnePage at={at} /> : <InWindow mail={() => peopleMail(Number(pins[1]))} cards={[]} />;
 }
 
 const ROUTE = { open: true, workspaceId: "ws-fixture", slug: "harbor", me: "@ada", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} } as MailRoute;
 
-function BusyWindow() {
+const busyMail = () => fakeMail({ threads: BUSY_THREADS, named: BUSY_PEOPLE, directs: BUSY_DIRECTS, titles: BUSY_TITLES });
+
+function InWindow({ mail, cards }: { mail: () => FakeMail; cards: typeof BUSY_CARDS }) {
   const phone = densityFor(useWindowDimensions().width) === "compact";
-  const ports = useMemo(() => fakePorts(fakeMail({ threads: BUSY_THREADS, named: BUSY_PEOPLE, directs: BUSY_DIRECTS, titles: BUSY_TITLES }), { Tex: FakeTex }), []);
+  const ports = useMemo(() => fakePorts(mail(), { Tex: FakeTex }), []); // eslint-disable-line react-hooks/exhaustive-deps -- made once
   useEffect(() => {
     const { bram, juniper, quill, tansy } = fakeBots();
-    learnFakeBots({ "tide-keeper": quill!, "log-keeper": tansy!, "buoy-bot": juniper!, ledger: juniper!, "knot-checker": bram!, deckhand: quill!, "sail-worker": juniper! });
-    setBots(BUSY_CARDS.map((card) => ({ ...card, src: card.name === "Buoy" ? LOGOS["grok-bot"]! : card.name === "Ledger" ? LOGOS.finance! : null })));
+    learnFakeBots({ "tide-keeper": quill!, "log-keeper": tansy!, "buoy-bot": juniper!, ledger: juniper!, tansy: tansy!, bram: bram!, "knot-checker": bram!, deckhand: quill!, "sail-worker": juniper! });
+    setBots(cards.map((card) => ({ ...card, src: card.name === "Buoy" ? LOGOS["grok-bot"]! : card.name === "Ledger" ? LOGOS.finance! : null })));
     return clearBots;
-  }, []);
+  }, [cards]);
   const page = <MailApp ports={ports} onBack={() => {}} />;
   if (phone) return <View style={styles.page}>{page}</View>;
   return (

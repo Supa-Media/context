@@ -20,6 +20,7 @@ import {
 } from "./model";
 import { imageFilesFrom, pastedImagesFrom, planInsert } from "./planning";
 import { ImageRowWidget } from "./widget";
+import { hiddenEmbeds, inlineImages } from "./inline";
 
 /** The decoration a row becomes: a block widget over the whole line. */
 export function imageRowDecoration(
@@ -88,9 +89,10 @@ export function imageBlock(
     */
     EditorView.atomicRanges.of((view) =>
       RangeSet.of(
-        imageRows(view.state).map((row) => ({
-          from: row.from,
-          to: row.to,
+        // A picture beside words too: its hidden embed is stepped over, and deleted, whole.
+        [...imageRows(view.state), ...hiddenEmbeds(view.state, inlineImages(view.state))].map(({ from, to }) => ({
+          from,
+          to,
           value: Decoration.mark({}),
         })),
         true,

@@ -311,3 +311,16 @@ test("a step waiting on a person whose assistant is Tex is an ask on them, flagg
   save(sheet(`${step}Ada`));
   assert.deepEqual(open(), []);
 });
+
+test("a project moved to archive/ with an open step leaves its owner's queue, by the sheet's save or by a sweep", { skip }, () => {
+  for (const how of ["save", "sweep"]) {
+    const { inbox, watch, save, sql } = world();
+    save(sheet("qa,QA,verification,Steve Jobs,,,failed,,,,"));
+    assert.equal(inbox.check("steve-jobs").length, 1, "the open step is in the queue");
+    const moved = "archive/inbox-steps/lifecycle.csv";
+    sql.exec("UPDATE ws_rows SET path = ? WHERE path = ?", moved, SHEET);
+    if (how === "save") watch.saved({ path: moved, text: sheet("qa,QA,verification,Steve Jobs,,,skipped,,,,") });
+    else assert.deepEqual(watch.stale(), [], "an archived sheet is not read again");
+    assert.equal(inbox.check("steve-jobs").length, 0, `${how}: the archived project's row is gone`);
+  }
+});

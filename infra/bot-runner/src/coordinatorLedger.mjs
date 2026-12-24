@@ -94,6 +94,16 @@ function poolThreads(dir) {
   }
 }
 
+const gib = (mib) => (mib / 1024).toFixed(1) + " GiB";
+
+/** Why the pool stopped a thread for its memory, in a sentence: what it held and what it was running. */
+export function stoppedFor({ memoryMiB, running }) {
+  const held = Number.isFinite(memoryMiB) ? `It held ${gib(memoryMiB)} of memory, over one thread's limit` : "It went over one thread's memory limit";
+  if (!running?.command) return held + ".";
+  const inside = running.process && running.process !== running.command ? `, mostly in "${words(running.process, 120)}"` : "";
+  return `${held}, while running "${words(running.command, 120)}"${inside}${Number.isFinite(running.mib) ? ` (${gib(running.mib)})` : ""}.`;
+}
+
 /**
  * Every thread the coordinator has not settled: working ones, and ended ones with their report. States are the pool's
  * where it says one; `ended` is the result file's, so a thread is never shown as working after it stopped.
@@ -119,6 +129,7 @@ export function openThreads(dir, state, now = Date.now()) {
         ...(job.brief ? { brief: job.brief } : {}),
         ...(job.description ? { description: job.description } : {}),
         ...(result?.reason ? { reason: String(result.reason).slice(0, 40) } : {}),
+        ...(result?.reason === "killed-memory" ? { stopped: stoppedFor(result) } : {}),
         ...(typeof result?.report === "string" ? { report: result.report } : {}),
       });
     }

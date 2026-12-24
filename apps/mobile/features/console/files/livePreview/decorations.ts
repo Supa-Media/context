@@ -31,6 +31,7 @@ import {
   imageSelection,
   type ImageRow,
 } from "../imageBlock";
+import { hiddenEmbeds, inlineImageDecorations, inlineImages } from "../imageBlock/inline";
 import { CalloutArrowWidget, CalloutBadgeWidget, CalloutTitleWidget, callouts, plainQuotes } from "./callouts";
 import { CastWidget, castFences } from "./castBlock";
 import { JoinWidget, joinFences } from "./joinBlock";
@@ -312,6 +313,11 @@ export function decorationsFor(state: EditorState): DecorationSet {
     joins.some((join) => pos >= join.from && pos < join.to) ||
     insideGrid(pos);
 
+  // Pictures on a line that also has words: drawn under them, the embed's own text put away (`imageBlock/inline.ts`).
+  const inline = inlineImages(state, frontEnd).filter(({ row }) => !insidePreview(row.from));
+  const embedsAway = hiddenEmbeds(state, inline);
+  const insideEmbed = (pos: number): boolean => embedsAway.some((embed) => pos >= embed.from && pos < embed.to);
+
   /*
     THE MARKERS THIS PASS IS ACTUALLY REPLACING, and why the rest of the file
     has to keep out of them.
@@ -401,7 +407,10 @@ export function decorationsFor(state: EditorState): DecorationSet {
   })
     .filter(
       (range) =>
-        !insidePreview(range.from) && !insideMarker(range.from) && !insideEngagedHead(range.from),
+        !insidePreview(range.from) &&
+        !insideMarker(range.from) &&
+        !insideEmbed(range.from) &&
+        !insideEngagedHead(range.from),
     )
     .map((range) => hideMark.range(range.from, range.to));
 
@@ -491,6 +500,8 @@ export function decorationsFor(state: EditorState): DecorationSet {
       ).range(row.from, row.to),
     );
   }
+
+  hides.push(...inlineImageDecorations(state, inline, embedsAway));
 
   /*
     And the tables, by the same rule about the passes above keeping out of the

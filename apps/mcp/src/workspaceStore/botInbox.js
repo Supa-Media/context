@@ -420,6 +420,11 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       logCheck(sql, name, at);
       sql.exec("DELETE FROM ws_bot_checks WHERE bot NOT IN (SELECT bot FROM ws_bot_checks ORDER BY at DESC LIMIT ?)", MAX_CHECKS);
       prune(name, at);
+      return this.list(name, sees, at, work);
+    },
+    /** The same list without a check-in: nothing says the bot was here, so an idle bot's time is not moved (`workWake.js`). */
+    list(bot, sees = () => true, at = now(), work = false) {
+      const name = mailJoinName(bot);
       const items = [];
       for (const row of positionAsks(sql,directory(),sees,name,{orgCore:orgCore()})) {
         const note=pathOf(row);
