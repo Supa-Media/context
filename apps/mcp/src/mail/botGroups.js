@@ -45,6 +45,12 @@ export function groupSlug(name) {
   return slug === "" ? null : slug;
 }
 
+const folded = (name) => name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+/** Whether a name loses letters when it is made a note's name: one in another alphabet, whole or in part. */
+export const losesLetters = (name) => /[^\u0000-\u007f]/.test(folded(name).replace(/[^\p{L}\p{N}]/gu, ""));
+/** Whether two groups' names are one name. What the note's name keeps settles it, unless either loses letters there. */
+export const sameGroupName = (one, other) => (losesLetters(one) || losesLetters(other) ? folded(one) === folded(other) : groupSlug(one) === groupSlug(other));
+
 /** The group note for a slug. */
 export const groupPath = (slug) => `${GROUP_FOLDER}/${slug}.md`;
 

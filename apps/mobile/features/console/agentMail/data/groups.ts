@@ -48,11 +48,17 @@ export function nameFrom(parties: readonly MailParty[]): string {
   return cut().slice(0, GROUP_NAME_MOST);
 }
 
-/** Two names a group's note can't tell apart: "Regatta Week" and "regatta-week" (`groupSlug` in `botGroups.js`). */
-const noted = (name: string): string => name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || name.trim();
+const folded = (name: string): string => name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+/** Whether two groups' names are one to the server (`sameGroupName` in `botGroups.js`): "Regatta Week" and "regatta-week" are, and names in other alphabets are compared whole. */
+export function sameGroupName(one: string, other: string): boolean {
+  const [a, b] = [folded(one), folded(other)];
+  if ([a, b].some((each) => /[^\u0000-\u007f]/.test(each.replace(/[^\p{L}\p{N}]/gu, "")))) return a === b;
+  const noted = (name: string) => name.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return noted(a) === noted(b);
+}
 /** Why a group can't take this name, before anything is sent, or null. A group the page has not read is the server's to say. */
 export const nameProblem = (name: string, rows: readonly ChatRow[]): string | null =>
-  name.trim() !== "" && rows.some((row) => row.group !== undefined && newGroupOf(row.chat) === null && noted(row.title ?? "") === noted(name)) ? "There’s already a group with that name. Pick another name." : null;
+  name.trim() !== "" && rows.some((row) => row.group !== undefined && newGroupOf(row.chat) === null && sameGroupName(row.title ?? "", name)) ? "There’s already a group with that name. Pick another name." : null;
 
 /** A group nobody has written in yet, changed. `added` are those `add` names. */
 export function changedGroup(group: NewGroup, { name, remove = [] }: GroupChange, added: readonly MailParty[]): NewGroup {

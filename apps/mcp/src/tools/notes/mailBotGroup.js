@@ -15,7 +15,7 @@
  */
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { GROUP_FOLDER, GROUP_MAX, GROUP_MIN, GROUP_NAME_MAX, groupId, groupMember, groupMembers, groupMembersOf, groupNameFrom, groupNameOf, groupNoteText, groupPath, groupSlug, isGroupNote, isPersonMember } from "../../mail/botGroups.js";
+import { GROUP_FOLDER, GROUP_MAX, GROUP_MIN, GROUP_NAME_MAX, groupId, groupMember, groupMembers, groupMembersOf, groupNameFrom, groupNameOf, groupNoteText, groupPath, groupSlug, losesLetters, sameGroupName, isGroupNote, isPersonMember } from "../../mail/botGroups.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import { botCards, speakerOf, speakersOf } from "./botCards.js";
@@ -94,10 +94,9 @@ async function startGroup(store, scope, rules, overrides, request, { sender, per
       const text = parseRead(held)?.body ?? "";
       const now = groupMembersOf(text);
       const called = groupNameOf(text) ?? "";
-      const plain = said !== "" && groupSlug(said) === null;
-      if (now.join(",") === members.join(",") && (!plain || called === said)) return { path, sender, members, name, started: false };
+      if (now.join(",") === members.join(",") && (!losesLetters(said) || sameGroupName(called, said))) return { path, sender, members, name, started: false };
       // Someone picked this name, and a group has it. A name nobody picked, or one its group has since left, moves on.
-      if (said !== "" && (plain ? called === said : groupSlug(called) === slug)) return { error: `refused: a group named "${slug}" is already ${now.join(", ")}. Write in ${path} if you are one of them, or name this group something else` };
+      if (said !== "" && sameGroupName(called, said)) return { error: `refused: a group named "${slug}" is already ${now.join(", ")}. Write in ${path} if you are one of them, or name this group something else` };
       continue;
     }
     if (!/not found/i.test(textOf(held))) return { error: textOf(held) };

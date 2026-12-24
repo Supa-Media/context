@@ -48,12 +48,14 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
         placeholder={picked.length === 0 ? "Named after who is in it" : nameFrom(picked)}
         placeholderTextColor={colors.muted}
         style={[styles.name, look.compact && styles.nameTouch, fieldFont]}
+        aria-invalid={problem !== null}
         testID="agent-mail-group-name"
       />
+      {problem === null ? null : <Text variant="error" role="alert" style={[styles.problem, { fontSize: look.sub }]}>{problem}</Text>}
       <Text style={label}>Who is in it</Text>
       <PickPeople api={api} me={me} yours={yours} inIt={[]} picked={picked} onPicked={(next) => onGroup({ ...group, with: next })} most={GROUP_MOST - 1} onEscape={onBack} />
       <View style={styles.foot}>
-        {problem === null ? <Text style={[styles.muted, { fontSize: look.meta }]}>{TEAM_READS}</Text> : <Text variant="error" role="alert" style={[styles.problem, { fontSize: look.sub }]}>{problem}</Text>}
+        <Text style={[styles.muted, { fontSize: look.meta }]}>{TEAM_READS}</Text>
         <Button kind="primary" size={look.compact ? "lg" : "md"} label={all < GROUP_LEAST ? "Start group" : `Start group of ${all}`} disabled={all < GROUP_LEAST} onPress={() => setProblem(onStart({ name: name.trim(), with: picked }))} style={styles.wide} testID="agent-mail-group-start" />
       </View>
     </View>
@@ -69,7 +71,7 @@ const makeStyles = (colors: Colors) =>
     name: { height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3, paddingHorizontal: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, backgroundColor: colors.surface, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
     nameTouch: { height: 44 },
     muted: { color: colors.muted, textAlign: "center" },
-    problem: { textAlign: "center" },
+    problem: { marginHorizontal: space.x4, marginBottom: space.x3 },
     wide: { alignSelf: "stretch" },
     foot: { flexShrink: 0, gap: space.x2, padding: space.x3 },
   });

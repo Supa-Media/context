@@ -93,6 +93,12 @@ test("a person's group is named in any alphabet, and two of them are never taken
   assert.notEqual(crew.chat, boats.chat);
   const taken = await w.page("nora", start(["atlas", "@kim"], { group: { name: "船の週" } }));
   assert.match(taken.problem, /already a group/);
+  // Only the number is left of either in a note's name, and they are still two names.
+  const race = await w.page("nora", start(["atlas", "birch"], { group: { name: "Регата 2026" } }));
+  const meeting = await w.page("nora", start(["atlas", "birch"], { group: { name: "Встреча 2026" } }));
+  assert.deepEqual([race.status, meeting.status], [200, 200], JSON.stringify([race, meeting]));
+  assert.notEqual(race.chat, meeting.chat);
+  assert.match((await w.page("nora", start(["atlas", "@kim"], { group: { name: "регата  2026" } }))).problem, /already a group/);
 });
 
 test("a name another group has is refused, and so are too few, too many and strangers", async () => {

@@ -21,7 +21,7 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { addressOf } from "../../features/console/agentMail/data/address";
-import { boxName, groupKey, nameFrom, newGroupOf, pickable, TEAM_READS } from "../../features/console/agentMail/data/groups";
+import { boxName, groupKey, nameFrom, newGroupOf, pickable, sameGroupName, TEAM_READS } from "../../features/console/agentMail/data/groups";
 import { knowPeople } from "../../features/console/agentMail/data/names";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
 import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../../features/console/agentMail/fake/groups";
@@ -224,6 +224,14 @@ test("Space ticks a box, and at twelve the rest can't be ticked and the list say
   expect(find("agent-mail-group-full")!.textContent).toContain("12");
   expect(rows().filter((each) => each.getAttribute("aria-disabled") === "true").length).toBeGreaterThan(0);
   expect(find("agent-mail-pick-marlow")!.getAttribute("aria-disabled")).not.toBe("true");
+});
+
+test("two names are one only where the server takes them for one", () => {
+  expect(sameGroupName("Regatta Week", "regatta-week")).toBe(true);
+  expect(sameGroupName("Café crew", "cafe crew")).toBe(true);
+  expect(sameGroupName("Регата 2026", "Встреча 2026")).toBe(false);
+  expect(sameGroupName("Регата 2026", "регата  2026")).toBe(true);
+  expect(sameGroupName("2026", "Регата 2026")).toBe(false);
 });
 
 test("a long group name gives way to words that fit one line in the box", () => {
