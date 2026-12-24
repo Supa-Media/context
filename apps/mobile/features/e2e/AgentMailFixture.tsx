@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { LoadingGroup } from "../design/components/LoadingGroup";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { liveFiles } from "../console/agentMail/live/liveFiles";
 import { MailApp } from "../console/agentMail/MailApp";
 import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
@@ -80,7 +81,7 @@ function OnePage({ at }: { at?: string }) {
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
-    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
+    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "ios" ? { files: liveFiles({ url: "http://127.0.0.1:4777/files/attachment", token: async () => "made-up" }) } : {}), ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
   }, [at, sign]);
   return (
     <View style={styles.page}>
