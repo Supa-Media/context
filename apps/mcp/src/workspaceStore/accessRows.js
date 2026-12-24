@@ -46,6 +46,8 @@ const SCHEMA = [
 export const PENDING_TTL_MS = 60 * 60 * 1000;
 /** The most access rows one set carries: far past any real workspace, under the object's 10 GB. */
 export const MAX_ACCESS_ROWS = 100_000;
+/** The most records whose live paths are asked one at a time; past it, all of them are read in one statement. */
+const ONE_BY_ONE = 100;
 /** The most pending entries a set carries (`lib/nodes/pendingAccess.ts` `PENDING_MAX`). */
 const MAX_PENDING = 100;
 
@@ -261,17 +263,13 @@ export function workspaceAccess(sql) {
     };
   };
 
+  const recordOf = (row) => ({ token: row.token, kind: row.kind, path: row.path, base: row.base ?? null, grantees: JSON.parse(row.grantees) });
+
   const held = () => {
     const header = meta("access:set");
     if (header === null) return null;
     const { version, pending, accounts, sealsChats, moving, granters } = JSON.parse(header);
-    const rows = all(sql.exec("SELECT * FROM ws_access ORDER BY kind, token")).map((row) => ({
-      token: row.token,
-      kind: row.kind,
-      path: row.path,
-      base: row.base ?? null,
-      grantees: JSON.parse(row.grantees),
-    }));
+    const rows = all(sql.exec("SELECT * FROM ws_access ORDER BY kind, token")).map(recordOf);
     return { version, rows, pending, accounts, sealsChats, moving, granters: granters === true };
   };
 
@@ -388,6 +386,24 @@ export function workspaceAccess(sql) {
     judged(now = Date.now()) {
       const set = held();
       return set === null ? null : judgedAccessRows(set, livePaths(), now);
+    },
+    /**
+     * `judged`, for only the rows that can give the account `userId` a name: those whose grantees mention them or the
+     * workspace's members. Each row is judged on its own, so `accessNamesFor` for that account answers the same from
+     * these as from all of them. A mention check asks this for each person named, and building the whole set each time
+     * kept the object busy for as long as reading every record takes (SUPA-203). The text match only narrows what is
+     * read: who is granted is still `accessNamesFor`'s to say. Null with no set held.
+     */
+    judgedNaming(userId, now = Date.now()) {
+      const header = meta("access:set");
+      if (header === null) return null;
+      const { accounts } = JSON.parse(header);
+      const rows = all(
+        // full-scan-ok: one pass over the access rows, where `judged` read and parsed them all; only the matches are parsed
+        sql.exec("SELECT * FROM ws_access WHERE instr(grantees, ?) > 0 OR instr(grantees, ?) > 0", JSON.stringify(String(userId)), '"members"'),
+      ).map(recordOf);
+      // Pending paths carry no grantee, so they name nobody.
+      return judgedAccessRows({ rows, pending: [], accounts }, rows.length > ONE_BY_ONE ? livePaths() : livePath, now);
     },
     /** The rules one audience would be judged by, rendered here from `set` (the held one by default), or null with none. */
     render(audience, set = held(), now = Date.now()) {

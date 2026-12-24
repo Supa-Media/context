@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ScrollView, View, type LayoutChangeEvent } from "react-native";
+import { Linking, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../../design/components/Text";
 import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
@@ -19,6 +19,7 @@ import { wantThreadIn } from "../files/comments/wantedThread";
 import { useClosedAsks } from "./data/closed";
 import { useClosedShown } from "./data/closedShown";
 import { askOpen, showingOf, type AskedPage, type OpenThread, type Place } from "./data/address";
+import { NoteLinksContext } from "./data/noteLinks";
 import { foundHeld } from "./data/foundHeld";
 import { waitingId } from "./data/outgoing";
 import type { Prompt } from "./data/prompts";
@@ -66,7 +67,9 @@ export function MailApp(props: { ports: MailPorts; onBack: () => void }) {
   return (
     <FilesContext.Provider value={props.ports.files ?? null}>
       <KeyboardRoomMade.Provider value>
-        <Mail {...props} />
+        <NoteLinksContext.Provider value={props.ports.links ?? null}>
+          <Mail {...props} />
+        </NoteLinksContext.Provider>
       </KeyboardRoomMade.Provider>
     </FilesContext.Provider>
   );
@@ -203,6 +206,21 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     if (next.approval === null) return go({ kind: "tex" });
     see(null);
     prompts.press(next, !stacked);
+  };
+  /** What a link pressed in mail, or in a page beside it, opens: a page where `put` says, and a chat as itself. */
+  const openPage = (put: (page: PageLink) => void) => (page: PageLink) => {
+    if (page.address !== undefined && ports.address !== undefined) return ports.address.go(page.address, "push");
+    if (page.comment !== undefined) wantThreadIn(page.path, page.comment);
+    put(page);
+  };
+  const openFromTex = (href: string) => {
+    const page = ports.links?.read(href) ?? null;
+    if (page === null) return void Linking.openURL(href);
+    openPage((next) => {
+      // Tex has the middle whole, so its page opens beside the asks; Back returns to Tex.
+      go({ kind: "asks" });
+      setAsked({ ask: `page:${next.path}`, page: next });
+    })(page);
   };
   const openRule = (rule: PageLink) => {
     see(null);
@@ -384,7 +402,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const topicColumn = (
     <View {...DROP_AREA} style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
       {middleBar}
-      <ScrollView style={styles.grow} contentContainerStyle={split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch]} scrollEventThrottle={64} onScroll={(event) => {
+      <ScrollView style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} scrollEventThrottle={64} onScroll={(event) => {
         if (!nearEnd(event.nativeEvent)) return;
         if (place?.kind === "asks") void store.readAsks(true);
         else if (place?.kind === "closed") void readClosed(true);
@@ -424,7 +442,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =
     finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
-      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Back to Closed for you" : "Back to Asks"} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Back to Closed for you" : "Back to Asks"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane
         key={open.thread}
@@ -453,7 +471,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onOlder={() => void store.olderMail(open.thread)}
         onEnd={() => store.saw(open.thread)}
         onRetry={() => store.retryThread(open.thread)}
-        onPage={setPage}
+        onPage={(next) => (next === null ? setPage(null) : openPage(setPage)(next))}
         onFull={(each) => ports.openFull(each)}
         onClose={() => store.close(open.thread)}
         offline={ports.offline}
@@ -486,10 +504,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     ) : null;
   const filePane =
     file === null ? null : (
-      <FilePane file={file} Page={ports.Page} back={stacked ? `Back to ${namesOf(parties)}` : null} onFull={() => ports.openFull(file)} onClose={() => setFile(null)} />
+      <FilePane file={file} Page={ports.Page} back={stacked ? `Back to ${namesOf(parties)}` : null} onOpen={openPage((next) => setFile({ ...file, path: next.path, page: next }))} onFull={() => ports.openFull(file)} onClose={() => setFile(null)} />
     );
 
-  const texPane = ports.Tex === null ? null : <TexPane Tex={ports.Tex} back={stacked ? back : null} status={status} />;
+  const texPane = ports.Tex === null ? null : <TexPane Tex={ports.Tex} onOpen={openFromTex} back={stacked ? back : null} status={status} />;
   const middle =
     (fromAsks ? null : finding) ?? filePane ??
     (place?.kind === "tex" ? (

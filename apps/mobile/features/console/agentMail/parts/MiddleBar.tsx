@@ -33,7 +33,7 @@ export function ChatBar({ back, status, parties, title, info, onInfo }: BarProps
         <ChatFace parties={parties} size={look.face} ground={colors.noteSheet} />
         <View style={styles.whoLine}>
           <Named {...chatName(parties, title)} style={[styles.name, { fontSize: look.row }]} />
-          {seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, styles.position, { fontSize: compact ? look.sub : look.row }]}>{seat}</Text>}
+          {seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, styles.position, { fontSize: look.seat }]}>{seat}</Text>}
         </View>
       </PressRow>
       <View style={styles.grow} />

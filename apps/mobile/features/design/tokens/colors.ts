@@ -244,7 +244,7 @@ export const darkColors = {
    */
   chromeSurface: "#191715",
   pageSurface: "#100F0E",
-  /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22). Screens outside it keep `pageSurface`. */
+  /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22), and the one sign-in (Dev, 2026-12-24). Other screens outside it keep `pageSurface`. */
   noteSheet: "#1C1A17",
   /** Links to notes: regular weight, no underline at rest. */
   noteLink: "#657CE6",
@@ -535,7 +535,7 @@ export const lightColors: Colors = {
   /** Beige, a step darker than the page (Dev, 2026-12-22). Do not flatten it to the page's paper again. */
   chromeSurface: "#F4F1EA",
   pageSurface: "#FFFDF9",
-  /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22). Screens outside it keep `pageSurface`. */
+  /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22), and the one sign-in (Dev, 2026-12-24). Other screens outside it keep `pageSurface`. */
   noteSheet: "#FBF8F1",
   /** Links to notes: regular weight, no underline at rest. */
   noteLink: "#3B5BDB",

@@ -172,8 +172,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.level", { prefix: options.prefix, after: options.after ?? null, limit: options.limit ?? 1000 }),
       files: async (/** @type {{after?: string | null, limit?: number, root?: string | null, audience?: string, rulesOnly?: boolean, compact?: boolean}} */ options = {}) =>
         await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}) }),
-      manifest: async ({ folder = "", cursor = null, depth = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
-        await ask("ws.rows.manifest", { folder, ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
+      manifest: async ({ folder = "", cursor = null, depth = null, only = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
+        await ask("ws.rows.manifest", { folder, ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), ...(typeof only === "string" ? { only } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       tree: async ({ cursor = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>

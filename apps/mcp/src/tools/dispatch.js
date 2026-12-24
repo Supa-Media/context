@@ -188,9 +188,13 @@ export async function callTool(name, args, store, scope, options = {}) {
     const view = TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store;
     // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
     // what it remembers lives only as long as this call.
-    const oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
+    let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
     // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
+    if (name === "orient" && flagOn(options.session, "mcp.orient-parallel-binding")) {
+      oriented = Object.create(oriented);
+      oriented.orientParallelBinding = true;
+    }
     const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);

@@ -13,6 +13,8 @@ export const makeStyles = (colors: Colors) =>
     sheet: { backgroundColor: colors.noteSheet, minWidth: 0 },
     side: { flexShrink: 0, backgroundColor: colors.chromeSurface, borderLeftWidth: 1, borderLeftColor: colors.line },
     grow: { flex: 1 },
+    /** The asks list's first wait fills the column, so its Loading sits mid-height (SUPA-336). */
+    waitFill: { flexGrow: 1 },
     middle: { flex: 1, minHeight: 0, minWidth: 0 },
     middleBar: { paddingRight: space.x2 },
     split: { flex: 1, minHeight: 0, flexDirection: "row" },
