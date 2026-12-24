@@ -1,8 +1,8 @@
 import type { View } from "react-native";
 import { claimOf, follow } from "./drag";
-import { selecting } from "./leaveAlone";
+import { selecting } from "../files/leaveAlone";
 
-export { leaveAlone } from "./leaveAlone";
+export { leaveAlone } from "../files/leaveAlone";
 
 /** What is moved by a finger, and what happens when it lifts. Read at each touch, so it is never an old copy. */
 export interface Followed {

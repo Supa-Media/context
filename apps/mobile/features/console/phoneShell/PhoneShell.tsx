@@ -14,7 +14,7 @@ import { NoteLineProvider, noteLine } from "./noteLine";
 import { PhoneFiles } from "./PhoneFiles";
 import { PhoneShellProvider } from "./PhoneShellContext";
 import { PhoneTabBar, type NewKey, type PhoneTab } from "./PhoneTabBar";
-import { PhoneTools } from "./PhoneTools";
+import { PhoneTools } from "./PhoneToolsEntry";
 import { PhoneYou } from "./PhoneYou";
 import { useHardwareBack } from "./useHardwareBack";
 import type { PhoneShellState } from "./usePhoneShellState";

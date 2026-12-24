@@ -1,5 +1,5 @@
 import { ViewPlugin, type EditorView } from "@codemirror/view";
-import { leaveAlone, selecting } from "../../phoneShell/leaveAlone";
+import { leaveAlone, selecting } from "../leaveAlone";
 
 /**
  * Tells the app that the finger just put down is the note's own to drag: on a wide table, or at the end of a selection.
