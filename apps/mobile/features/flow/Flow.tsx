@@ -100,7 +100,7 @@ export function FlowModal({ bar = {}, onRequestClose, testID, ...body }: { bar?:
   const compact = useCompactSettings();
   const insets = useSafeAreaInsets();
   return (
-    <PageModal touch={compact} onRequestClose={onRequestClose}>
+    <PageModal name={typeof body.title === "string" ? body.title : "Setup"} touch={compact} onRequestClose={onRequestClose}>
       <View style={[styles.ground, { paddingTop: insets.top, paddingBottom: insets.bottom }]} testID={testID}>
         <ShellTitleBand color={colors.ground} />
         <FlowTop {...bar} />

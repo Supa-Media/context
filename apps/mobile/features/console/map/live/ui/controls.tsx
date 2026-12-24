@@ -32,7 +32,7 @@ export function Chip({
       onPress={onPress}
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={role === "radio" ? { checked: on } : { selected: on }}
+      accessibilityState={role === "radio" ? { checked: on } : { selected: on }} {...(role === "radio" ? { "aria-checked": on } : { "aria-pressed": on })}
       style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
         styles.chip,
         on ? styles.chipOn : hovered || pressed ? styles.chipHover : null,

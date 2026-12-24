@@ -121,6 +121,7 @@ export function Dialog({
   }, []);
   return (
     <Modal
+      aria-label={accessibleName ?? title}
       transparent
       // In a browser the dimming and the card's rise are the app's own (`arriving`), not the platform's fade.
       animationType={arriving === null ? "fade" : "none"}
@@ -132,6 +133,7 @@ export function Dialog({
     >
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.avoid}>
       <Pressable
+        tabIndex={-1}
         ref={scrim}
         style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim, !dimmed && moving?.scrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
