@@ -30,6 +30,7 @@ export function DocumentSurface({
   onSwipeHome,
   topPage = "",
   noteComing = null,
+  centred = false,
 }: {
   selected: ReturnType<typeof entryAt>;
   compact: boolean;
@@ -55,6 +56,8 @@ export function DocumentSurface({
    * top bar for the loading bars, which bring no scroller of their own; the slide counts it as the note's page already.
    */
   noteComing?: string | null;
+  /** A page of a few words in the middle of the pane (`DidntOpenNote`): it fills the region, with no scroller. */
+  centred?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   /**
@@ -155,7 +158,13 @@ export function DocumentSurface({
         */
         <EdgeSwipeHome onHome={onSwipeHome}>
           <PageSlide pageKey={pageKey} directionOf={slideDirection} testID="page-slide">
-            {selected !== null && selected.kind === "file" && noteComing === null ? (
+            {centred ? (
+              <ScreenViewport padding={padding} style={styles.statusBand}>
+                <View style={[styles.fill, { paddingTop: padding.content.top, paddingBottom: padding.content.bottom }]}>
+                  {openDocument}
+                </View>
+              </ScreenViewport>
+            ) : selected !== null && selected.kind === "file" && noteComing === null ? (
               openDocument
             ) : (
               /*
@@ -194,7 +203,7 @@ export function DocumentSurface({
             )}
           </PageSlide>
         </EdgeSwipeHome>
-      ) : documentOwnsScroller ? (
+      ) : centred || documentOwnsScroller ? (
         <>
           {notices}
           <View style={flush ? styles.bodyFlush : styles.body}>{openDocument}</View>
