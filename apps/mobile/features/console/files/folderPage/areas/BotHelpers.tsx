@@ -8,11 +8,12 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { layout, radii, space } from "../../../../design/tokens";
+import { densityFor } from "../../../../app/frame";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { HealthTone } from "./botHealth";
 import { endedLine, isLive, liveLine, statusWords, type Helper } from "./botHelpers";
@@ -22,8 +23,12 @@ export function healthTone(tone: HealthTone): StatusTone {
   return tone === "ok" ? "ok" : tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : "quiet";
 }
 
+/** The phone layout, where each line is a full touch target (UI guide 5). */
+const usePhone = () => densityFor(useWindowDimensions().width) === "compact";
+
 export function BotHelpers({ helpers, now, open }: { helpers: readonly Helper[]; now: number; open: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
+  const phone = usePhone();
   const [shown, setShown] = useState(false);
   const [showEnded, setShowEnded] = useState(false);
   if (helpers.length === 0) return null;
@@ -35,7 +40,7 @@ export function BotHelpers({ helpers, now, open }: { helpers: readonly Helper[];
         onPress={() => setShown((was) => !was)}
         accessibilityRole="button"
         aria-expanded={shown}
-        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.fold, hovered && styles.hover]}
+        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.fold, phone && styles.touch, hovered && styles.hover]}
         testID="bot-panel-helpers-toggle"
       >
         <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
@@ -49,7 +54,7 @@ export function BotHelpers({ helpers, now, open }: { helpers: readonly Helper[];
           onPress={() => setShowEnded((was) => !was)}
           accessibilityRole="button"
           aria-expanded={showEnded}
-          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.fold, hovered && styles.hover]}
+          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.fold, phone && styles.touch, hovered && styles.hover]}
           testID="bot-panel-helpers-ended"
         >
           <Text variant="treeMeta" style={styles.muted}>
@@ -65,13 +70,14 @@ export function BotHelpers({ helpers, now, open }: { helpers: readonly Helper[];
 
 function HelperRow({ helper, now, open }: { helper: Helper; now: number; open: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
+  const phone = usePhone();
   const status = statusWords(helper, now);
   return (
     <Pressable
       onPress={() => open(helper.path)}
       accessibilityRole="link"
       accessibilityLabel={`${helper.name} helper. ${helper.task}. ${status}.${helper.progress ? ` ${helper.progress}.` : ""} Open its thread`}
-      style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, hovered && styles.hover]}
+      style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, phone && styles.touch, hovered && styles.hover]}
       testID={`bot-panel-helper-${helper.path}`}
     >
       <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
@@ -92,6 +98,7 @@ const makeStyles = (colors: Colors) =>
       marginHorizontal: -space.x2,
       borderRadius: radii.sm,
     },
+    touch: { minHeight: layout.minTouchTarget },
     hover: { backgroundColor: colors.chipFill },
     fold: {
       flexDirection: "row",
