@@ -196,6 +196,7 @@ function SizedButton({
       onPress={onPress}
       // Every press target is 44 on touch; the drawing may be smaller (UI guide, 3-components).
       hitSlop={TOUCH_SLOP[drawn]}
+      {...ANSWERS_AT_ONCE}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -250,6 +251,12 @@ function SizedButton({
     </Pressable>
   );
 }
+
+/**
+ * A press shows the moment it lands. A browser's `Pressable` otherwise waits, which hides a quick tap altogether. The
+ * wait is there for a list that may be about to scroll, so rows keep it.
+ */
+const ANSWERS_AT_ONCE = Platform.OS === "web" ? ({ delayPressIn: 0 } as object) : null;
 
 const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   base: {

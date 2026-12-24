@@ -99,7 +99,7 @@ import { FolderPage, type FolderPageHost } from "./folderPage/FolderPageEntry";
 import { DataFolderPage, isDataPage } from "./data/DataFolderPageEntry";
 import { areaTitle } from "./folderPage/areas/seat";
 import { phoneSections, type PhoneRows } from "../home/folderRows";
-import { isCrossedOut } from "./crossedOut";
+import { isArchiving, isCrossedOut } from "./crossedOut";
 import { FolderRow } from "./FolderRow";
 import { NestedRows, useOpenRows, type RowNesting } from "./NestedRows";
 import { FolderSelectBar, useFolderSelection } from "./folderSelect";
@@ -505,7 +505,7 @@ export function FolderView({
                 )}
                 <View>
                   {group.rows.map((row) => (
-                    <Reveal key={row.path} open={!shown.leaving.has(row.path)} appear={arrived.has(row.path)} waits={shown.leaving.has(row.path) ? crossingMs(row) : 0}>
+                    <Reveal key={row.path} open={!shown.leaving.has(row.path)} appear={arrived.has(row.path)} waits={shown.leaving.has(row.path) ? crossingMs(row) : 0} slides={shown.leaving.has(row.path) && isArchiving(row.path)}>
                       <FolderRow
                         row={row}
                         crossed={shown.leaving.has(row.path) && isCrossedOut(row.path)}
