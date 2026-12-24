@@ -7,14 +7,13 @@
  * one at a time. Escape closes the topmost thing.
  */
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Linking, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../../design/components/Text";
 import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
-import { firstBack, turnsOf } from "./data/later";
 import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
 import { MAIL_HOME } from "../mailPage/mailAddress";
 import { wantThreadIn } from "../files/comments/wantedThread";
@@ -62,6 +61,7 @@ import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
+import { topicActs, useTurns } from "./parts/topicActs";
 import { usePromptAsks } from "./parts/usePromptAsks";
 import { useTopicPicks } from "./parts/useTopicPicks";
 import { DROP_AREA } from "./parts/useTakesFiles";
@@ -129,14 +129,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   });
   const { people } = state;
   const acts = useAskActs(store, state.asks, ports.now);
-  const turns = useMemo(() => turnsOf(state.asks), [state.asks]);
-  const backAt = firstBack(state.asks);
-  useEffect(() => {
-    if (backAt === null) return;
-    // A little after, so the server's clock says so too. A timer longer than this many milliseconds fires at once.
-    const timer = setTimeout(() => void store.backAgain(), Math.min(Math.max(backAt - (ports.now ?? Date.now)(), 0) + 1_000, 2_147_483_647));
-    return () => clearTimeout(timer);
-  }, [backAt, ports.now, store]);
+  const turns = useTurns(store, state.asks, ports.now);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
   useEffect(() => {
@@ -470,24 +463,9 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         closedShown={closedShown[place.chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true)}
         narrow={stacked}
         picks={topicPicks}
-        onDone={async (which) => {
-          const problems = (await Promise.all(which.map((thread) => store.close(thread)))).filter((each) => each !== null);
-          topicPicks.clear();
-          // A topic never opened names no chat to the store, so its list is read again here.
-          void store.readThreads(place.chat);
-          return problems.length === 0 ? null : which.length === 1 ? problems[0]! : `${problems.length} of ${which.length} were not marked done: ${problems[0]}`;
-        }}
-        onUnread={async (which) => {
-          topicPicks.clear();
-          return (await Promise.all(which.map((thread) => store.unread(place.chat, thread)))).find((each) => each !== null) ?? null;
-        }}
+        {...topicActs(store, acts, topicPicks, place.chat, turns)}
         turns={turns}
         clock={ports.now ?? Date.now}
-        onLater={(which, until) => {
-          topicPicks.clear();
-          const asks = which.flatMap((thread) => turns.get(thread) ?? []);
-          if (asks.length > 0) acts.later(asks, until, place.chat);
-        }}
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
         onExpect={(thread) => store.expect({ thread })}
         onClosed={() => {
