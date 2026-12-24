@@ -17,12 +17,16 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const quiet = Boolean(process.env.WHERE_PAGE);
 let ran = null;
+let started;
+let asked = [];
 const env = { ...process.env };
 if (quiet) {
   const server = createServer((request, response) => {
+    asked.push(`${Date.now() - started} ${request.url}`);
     if (request.url === "/ran") ran ??= Date.now();
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end('<!doctype html><title>Page</title><p>A page.<script>fetch("/ran")</script>');
+    const script = request.url === "/page.js";
+    response.writeHead(200, { "content-type": script ? "text/javascript" : "text/html; charset=utf-8", "cache-control": "must-revalidate, private, max-age=0" });
+    response.end(script ? 'fetch("/ran")' : '<!doctype html><html><head><title>Page</title></head><body><div id="root"><p>A page.</p></div><script src="/page.js"></script></body></html>');
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   server.unref();
@@ -37,7 +41,8 @@ for (let n = 0; n < Number(times); n += 1) {
   const watchers = n % 2 === 0 && !quiet ? [sample(basename(program), "app"), sample("com.apple.WebKit.WebContent", "page")] : [];
   await sleep(1500);
   ran = null;
-  const started = new Date();
+  asked = [];
+  started = new Date();
   const app = spawn(program, args, { stdio: "ignore", env });
   // Not waited for in one go: the page's server answers from this same thread.
   const window = await new Promise((done) => {
@@ -53,6 +58,6 @@ for (let n = 0; n < Number(times); n += 1) {
   const predicate = `process == "${basename(program)}" OR process == "com.apple.WebKit.WebContent" OR process == "com.apple.WebKit.Networking" OR (process == "WindowServer" AND eventMessage CONTAINS "${app.pid}") OR process == "syspolicyd" OR process BEGINSWITH "XProtect" OR (process == "runningboardd" AND eventMessage CONTAINS "WebContent")`;
   const log = execFileSync("sudo", ["log", "show", "--last", `${seconds}s`, "--info", "--debug", "--signpost", "--style", "compact", "--predicate", predicate], { encoding: "utf8", maxBuffer: 1 << 29 });
   writeFileSync(file("log"), `# started ${started.toISOString()} window ${Math.round(Number(window) - started)} ms\n${log}`);
-  console.log(`${name} ${n}: window at ${Math.round(Number(window) - started)} ms, ${quiet ? `page at ${ran && ran - started} ms, ` : ""}${log.split("\n").length} log lines`);
+  console.log(`${name} ${n}: window at ${Math.round(Number(window) - started)} ms, ${quiet ? `page at ${ran && ran - started} ms (${asked.join(", ")}), ` : ""}${log.split("\n").length} log lines`);
   await sleep(3000);
 }

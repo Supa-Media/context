@@ -82,20 +82,17 @@ jobs:
         with:
           name: desktop-where
           path: ${{ runner.temp }}/work/where
-      # The verify bench saw about half the launches take a second longer. Its app
-      # was marked as downloaded and ours was not, so try the same app both ways.
+      # The verify bench sees most launches take a second longer than the rest,
+      # with a page from a local server. With its own data folder, and as a person
+      # starts it.
       - name: Look for what a slow launch waits for
         env:
           WHERE_PAGE: "1"
         run: |
-          cd "$RUNNER_TEMP/work"
-          ditto "Context Preview.app" Marked.app
-          xattr -w com.apple.quarantine "0081;00000000;Safari;" Marked.app
-          name="$(defaults read "$PWD/Marked.app/Contents/Info" CFBundleExecutable)"
-          for turn in 1 2 3 4 5 6 7; do
-            node "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/where.mjs" "$PWD" "marked-$turn" 1 "$PWD/Marked.app/Contents/MacOS/$name" --fake-signals "--user-data-dir=$PWD/marked-data"
-            node "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/where.mjs" "$PWD" "plain-$turn" 1 "$PWD/Context Preview.app/Contents/MacOS/$name" --fake-signals "--user-data-dir=$PWD/plain-data"
-          done
+          work="$RUNNER_TEMP/work"
+          program="$work/Context Preview.app/Contents/MacOS/$(defaults read "$work/Context Preview.app/Contents/Info" CFBundleExecutable)"
+          node apps/desktop-tauri/bench/where.mjs "$work" folder 10 "$program" --fake-signals "--user-data-dir=$work/slow-data"
+          node apps/desktop-tauri/bench/where.mjs "$work" usual 10 "$program" --fake-signals
       - uses: actions/upload-artifact@v4
         if: always()
         with:
