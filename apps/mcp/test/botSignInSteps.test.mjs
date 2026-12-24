@@ -1,6 +1,6 @@
 /**
- * A bot's chain of sign-ins (`src/botRunner/signInSteps.js`, SUPA-300; Seyi, Dec 23, 2026: "as many backups as we have
- * accounts"): its environment's accounts, its own sign-in, then the next harness on its card. Driven
+ * A bot's chain of sign-ins (`src/botRunner/signInSteps.js`, SUPA-300: as many backups as there are
+ * accounts): its environment's accounts, its own sign-in, then the next harness on its card. Driven
  * through the real gate and a real vault, with synthetic values only.
  */
 import { test } from "node:test";
