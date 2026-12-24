@@ -12,7 +12,7 @@ import { Button, Text, leading, radii, space, useThemedStyles, type Colors } fro
 import { CheckBox } from "../design/components/CheckBox";
 import { pointerType } from "../design/tokens";
 import { useCompact, usePanelPad } from "./AdminKit";
-import { TableRow, type Column } from "./AdminTable";
+import { TableRow, type Column } from "../design/components/Table";
 import {
   editedAgo,
   highlightParts,

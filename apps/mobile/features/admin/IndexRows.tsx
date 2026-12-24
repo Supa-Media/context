@@ -10,7 +10,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, Dot, Text, space, useThemedStyles, type Colors, type DotTone } from "../design";
 import { useCompact } from "./AdminKit";
-import { TableHead, type Column } from "./AdminTable";
+import { TableHead, type Column } from "../design/components/Table";
 import { FileTreeDetail } from "./FileTreeDetail";
 import { whenLabel } from "./agent";
 import { canRestartMeaning } from "./meaningIndexes";
