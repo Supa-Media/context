@@ -7,21 +7,25 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use context_connection::TokenSource;
+use context_connection::{SecretStore, TokenSource};
 use context_desktop_bridge::services::{
     CaptureService, ImessageService, LocalAgentService, MachineService, MeetingsService,
-    Unavailable,
+    OfflineService, Unavailable,
 };
 use context_desktop_bridge::EventSink;
 use context_settings::SettingsStore;
 
-#[allow(dead_code)] // read by the services as they arrive
+use crate::machine::Machine;
+use crate::stores;
+
 pub struct Plumbing {
     /// The app's own folder. What the Electron app left is imported into it.
     pub data_dir: PathBuf,
     pub settings: Arc<SettingsStore>,
     /// The gateway's address and a token for it, renewed when needed.
     pub tokens: Arc<dyn TokenSource>,
+    /// Where this computer's own grant for Tex is kept, apart from the sign-in.
+    pub machine_grant: Arc<dyn SecretStore>,
     /// Tell the page, and the menu bar, what changed.
     pub events: Arc<dyn EventSink>,
 }
@@ -32,6 +36,8 @@ pub struct Native {
     pub imessage: Arc<dyn ImessageService>,
     pub machine: Arc<dyn MachineService>,
     pub local_agent: Arc<dyn LocalAgentService>,
+    /// `None` when it would not open.
+    pub offline: Option<Arc<dyn OfflineService>>,
 }
 
 /// Runs before settings, the outbox or the credential is opened, so a folder an
@@ -43,12 +49,19 @@ pub fn before_state(data_dir: &Path) -> Result<(), String> {
 
 /// Called on the main thread before the event loop. Start slow work on
 /// `tauri::async_runtime`, not here.
-pub fn native(_plumbing: Plumbing) -> Native {
+pub fn native(plumbing: Plumbing) -> Native {
     Native {
         capture: Arc::new(Unavailable),
         meetings: Arc::new(Unavailable),
         imessage: Arc::new(Unavailable),
-        machine: Arc::new(Unavailable),
+        machine: Arc::new(Machine::new(
+            &plumbing.data_dir,
+            plumbing.settings,
+            plumbing.tokens,
+            plumbing.machine_grant,
+            plumbing.events,
+        )),
         local_agent: Arc::new(Unavailable),
+        offline: stores::open(&plumbing.data_dir),
     }
 }

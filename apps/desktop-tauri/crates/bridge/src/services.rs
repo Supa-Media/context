@@ -87,6 +87,8 @@ pub trait MachineService: Send + Sync + 'static {
     fn status(&self) -> MachineRunStatus;
     async fn set_enabled(&self, enabled: bool) -> Answer<MachineRunStatus>;
     async fn id(&self) -> Option<String>;
+    /// The app has started and its sign-in is read: start what was left on.
+    async fn resume(&self) {}
     /// The app is quitting: stop the runner.
     async fn shutdown(&self);
 }

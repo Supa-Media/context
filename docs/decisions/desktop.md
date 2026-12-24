@@ -157,3 +157,16 @@ Moved to [System audio had never worked once, and the comment above it is why](.
 
 Tauri replaces Electron once it is proven, in `apps/desktop-tauri`. See
 [The Rust shell](./desktop/rust-shell.md).
+
+### The Rust app keeps the offline copy in a file of its own
+
+And a second copy of unsent typing. See
+[The Rust app keeps the offline copy in a file of its own](./desktop/offline-store.md).
+
+### The meeting queue in Rust, and where it differs from Electron's
+
+See [The meeting queue in Rust](./desktop/meeting-outbox.md).
+
+### The runner stays its own program
+
+See [The runner stays its own program](./desktop/machine-host.md).

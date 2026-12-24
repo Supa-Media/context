@@ -51,11 +51,14 @@ impl Shell {
     /// the network or the keychain: the window is up first.
     pub fn start(app: &AppHandle, flags: Flags) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
         let settings = Arc::new(SettingsStore::open(&flags.data_dir));
-        let store: Arc<dyn SecretStore> = if flags.fake {
-            Arc::new(MemoryStore::default())
-        } else {
-            Arc::new(KeychainStore::open(&keychain_account(&flags)))
+        let secret = |what| -> Arc<dyn SecretStore> {
+            if flags.fake {
+                Arc::new(MemoryStore::default())
+            } else {
+                Arc::new(KeychainStore::open(&keychain_account(what, &flags)))
+            }
         };
+        let (store, machine_grant) = (secret("connection"), secret("machine"));
         let revoked = app.clone();
         let connection = Arc::new(GatewayConnection::new(store, Connector::new(), move || {
             if let Some(shell) = Shell::of(&revoked) {
@@ -82,6 +85,7 @@ impl Shell {
             data_dir: shell.data_dir.clone(),
             settings,
             tokens: connection.clone(),
+            machine_grant,
             events: Arc::new(Events(shell.clone())),
         });
         let _ = shell.host.set(Host::new(Services {
@@ -108,6 +112,7 @@ impl Shell {
         tauri::async_runtime::spawn(async move {
             loading.connection.load().await;
             loading.connection_moved();
+            loading.services().machine.resume().await;
         });
         crate::calendar::tick(&shell);
         smoke::report(&shell);
@@ -177,15 +182,15 @@ impl Shell {
 }
 
 /// Two copies of the app with different folders never share a credential.
-fn keychain_account(flags: &Flags) -> String {
+fn keychain_account(what: &str, flags: &Flags) -> String {
     if !flags.custom_data_dir {
-        return "connection".to_owned();
+        return what.to_owned();
     }
     let name: String = folder_id(flags)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    format!("connection-{name}")
+    format!("{what}-{name}")
 }
 
 /// Sixteen bytes that name a data folder.
