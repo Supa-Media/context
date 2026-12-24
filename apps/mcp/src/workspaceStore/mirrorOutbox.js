@@ -15,8 +15,17 @@ const SCHEMA = [
     change TEXT NOT NULL,
     at INTEGER NOT NULL
   )`,
+  // Access changes the control plane has taken, kept a while for a push it read before it took them (`unseen`).
+  `CREATE TABLE IF NOT EXISTS ws_mirror_taken (seq INTEGER PRIMARY KEY, change TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ws_mirror_meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
 ];
+
+/** The changes that say who may see a note (`pushBehind.js` makes them again on a push that had not seen them). */
+const ACCESS_CHANGES = `('access', 'accessPending', 'adopt', 'narrowBases', 'dropGrantee')`;
+/** How long a taken access change is kept: far past the time a push is on its way. */
+const TAKEN_KEPT_MS = 10 * 60 * 1000;
+/** How far the control plane's clock may run ahead of this object's. */
+const CLOCK_MARGIN_MS = 1000;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -45,7 +54,26 @@ export function mirrorOutbox(sql) {
       }));
     },
 
-    /** Forget changes the mirror has applied (or refused for good). */
+    /** The mirror applied these: forgotten, but for the access changes a push may still arrive without. */
+    taken(seqs, now = Date.now()) {
+      for (const seq of seqs) {
+        sql.exec(`INSERT OR REPLACE INTO ws_mirror_taken (seq, change, at) SELECT seq, change, ? FROM ws_mirror WHERE seq = ? AND json_extract(change, '$.op') IN ${ACCESS_CHANGES}`, now, seq);
+      }
+      sql.exec("DELETE FROM ws_mirror_taken WHERE at < ?", now - TAKEN_KEPT_MS);
+      outbox.drop(seqs);
+    },
+
+    /** The access changes a push read at `readAt` may not have seen, oldest first: taken since then, or still queued. */
+    unseen(readAt) {
+      return all(
+        sql.exec(
+          `SELECT seq, change FROM ws_mirror_taken WHERE at >= ? UNION ALL SELECT seq, change FROM ws_mirror WHERE json_extract(change, '$.op') IN ${ACCESS_CHANGES} ORDER BY seq`,
+          readAt - CLOCK_MARGIN_MS,
+        ),
+      ).map((row) => JSON.parse(row.change));
+    },
+
+    /** Forget changes the mirror has refused for good. */
     drop(seqs) {
       for (const seq of seqs) sql.exec("DELETE FROM ws_mirror WHERE seq = ?", seq);
     },

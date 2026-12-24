@@ -14,10 +14,14 @@
  *   judges a read by them yet.
  */
 
+import { catchUpPush } from "./pushBehind.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 
-/** Keep a push's access set and record how its rendering compares with the push's rules. Inside the transaction. */
-export function applyAccess(store, set, rulesByAudience, now = Date.now()) {
+/**
+ * Keep a push's access set, record how its rendering compares with the push's rules, and lay over both what this object
+ * did that the push had not seen (`pushBehind.js`). `readAt`: when the control plane read it. Inside the transaction.
+ */
+export function applyAccess(store, set, rulesByAudience, now = Date.now(), readAt = 0) {
   if (!store.access) return { kept: false, refused: "this object keeps no access rows" };
   // Never refuses the push it rides on: the rows and rules it carries are what reads are judged by today, and a set
   // this object will not keep is a finding for the parity report, not a reason to leave the workspace behind.
@@ -31,8 +35,10 @@ export function applyAccess(store, set, rulesByAudience, now = Date.now()) {
     return refused;
   }
   if (!kept.kept) return kept;
-  const parity = store.access.check(set, rulesByAudience ?? {}, now);
+  // Compared at the paths it was sent with: where a row stands here now is this object's doing, not a difference.
+  const parity = store.access.check(set, rulesByAudience ?? {}, now, { asSent: true });
   store.access.recordParity(parity, now);
+  catchUpPush(store, parity, readAt, now);
   return { ...kept, parity };
 }
 

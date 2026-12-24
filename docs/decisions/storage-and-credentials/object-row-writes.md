@@ -142,6 +142,23 @@ move to the object. Tests: `apps/mcp/test/accessWrite.test.mjs`, `apps/mcp/test/
 `apps/convex/__tests__/objectAccessMirror.test.ts` ("a tier change from an object behind Convex keeps the list as
 Convex holds it").
 
+## A push that is behind the object (2026-12-24)
+
+A push is a copy of the control plane's rows from a moment before it lands. The object may have changed a note's place
+or access in between, so the push can be newer by its access version and older in what it says. The access version
+cannot tell the two apart, and refusing the push would lose the control plane's own change. So the object keeps the
+push's access set and lays its own unseen changes over it, in the same transaction
+(`apps/mcp/src/workspaceStore/pushBehind.js`): access changes still queued for the control plane, or taken by it only
+after the push was read (`at`), are made again on the set, and the rules are rendered from it with each row at the
+path it has now. Taken access changes are kept ten minutes for this (`ws_mirror_taken`).
+
+A push's rules are compared with the object's own rendering at the paths it was sent with, so a row the object has moved
+since is not a difference and the object goes on deciding access. Where the two renderings do differ, the rules sent are
+kept and each moved row's rule is added under its new path.
+
+What a simplification would cost: rules name notes by path, so a push kept as sent judges a moved note by its new
+folder instead of by its own access. Test: `apps/mcp/test/pushBehindObject.test.mjs`.
+
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 
 `ws.write.trash` and `ws.write.restore` (`apps/mcp/src/workspaceStore/treeWrites.js`) run `treeOps` in one object

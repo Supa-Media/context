@@ -525,7 +525,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           }
           // The access set the rules were rendered from, kept and checked against the rules now held (this push's, or
           // its first call's), in the same transaction.
-          const access = fields.access === undefined ? null : applyAccess(store, fields.access, { member: rows.rules("member"), guest: rows.rules("guest") });
+          const access = fields.access === undefined ? null : applyAccess(store, fields.access, { member: rows.rules("member"), guest: rows.rules("guest") }, Date.now(), Number(fields.at) || 0);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
