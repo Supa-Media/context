@@ -62,6 +62,7 @@ const FLAGS = Object.freeze({
   "mcp.orient-bound-held": { label: "Orient reuses a bot's recent binding", description: "A bot's check-in reuses the binding it read in the last minute (as fetch does) instead of asking the workspace object again. On for staff first; a binding changed in the last minute shows at the next check-in after it.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false, staff: true },
   "mcp.orient-check-once": { label: "Check-in looks each thing up once", description: "A bot's check-in looks up each note, the org chart and its projects once in the workspace, instead of again for every ask it lists. Off by default.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
   "mcp.orient-one-trip-check": { label: "Bot check-in in one trip", description: "A bot's check-in asks the workspace object once: it finds the binding, looks for unread lifecycle sheets and answers, where there were three trips. Off: the three trips.", added: "2026-12-24", expires: "2026-12-31", defaultOn: false },
+  "mcp.tree-changes": { label: "App asks only for changed files", description: "An open app asks the workspace for the files that changed since it last asked, instead of the whole file list. Off: whole lists, for apps already holding a marker too.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "mcp.orient-parallel-binding": { label: "Parallel orient binding", description: "Read the caller's own bot card alongside its binding during check-in. On for everyone; set its console row to off to read them one after the other.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
   "bots.grant-per-run": { label: "A sign-in for each bot run", description: "Each run of a cloud bot gets its own short sign-in to Context, and ending a run ends only its own. Judged for the bot's owner. Off: a bot has one, which its next run replaces and any run's end ends.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
@@ -300,6 +301,15 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
+  // One kind of bot (SUPA-367): off for everyone, on for staff. docs/decisions/app-and-console/one-kind-of-bot.md
+  "bots.engine-choice": { label: "Choose what answers", description: "A person or a bot picks the engine that answers (Claude Code, Codex, Antigravity or our models), on their own plan. Off: today's engine.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  // Off for staff too (Seyi, 2026-12-24: "Merge off now, QA before on"). `staff: true` only after QA passes the folder
+  // a colleague's bot is held in, and the screens score 85 or more against the design.
+  "bots.own-computers": { label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31" },
+  "bots.one-home": { label: "One home for Tex and bots", description: "Tex and the bots a person makes keep the same files in the same places. Off: each keeps today's.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "bots.on-tex": { label: "Bots on Tex's system", description: "A bot whose card says system: tex runs on Tex's graph, and the bots list and bot page show the new controls. Off: every bot stays on the bot runner, whatever its card says.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
+  "tex.no-group-lending": { label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

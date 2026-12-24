@@ -45,7 +45,8 @@ function disposition(kind, item, blocker) {
   // An ask another bot is late on is the asker's to move, until it writes in that thread after the due time
   // (`workspaceStore/asks/answerBy.js`). Every other ask it sent only waits.
   if (kind === "sent") return item.chase === true ? "actionable" : "waiting";
-  if (kind === "project" && /^(parked|deferred)$/i.test(String(item.status).trim())) return "info";
+  // Put off: by its status, or until the `look_again` day on a backlog project's page (`later`, `ownedProjects.js`).
+  if (kind === "project" && (item.later === true || /^(parked|deferred)$/i.test(String(item.status).trim()))) return "info";
   // The project's one holder acts on it: the ball is with this bot, whatever else the row says.
   if (item.holds === true && !blockedState(item.state)) return "actionable";
   if (item.holds === false) return "waiting";

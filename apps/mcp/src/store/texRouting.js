@@ -15,6 +15,11 @@
  *   control plane says has its home in this workspace (asked once per chat).
  *   A key naming any other owner is refused, so a row can never point one
  *   workspace's store at another's object.
+ * - A bot's store (`bot:<workspaceId>:<botId>`, `botStore.js`, SUPA-367) is
+ *   never opened by a key, its own workspace's included: tools take a path
+ *   from any member, and archiving one that was a bot's key reached the bot's
+ *   object. `botLedger` is the one way in, for this workspace's own bots only;
+ *   a group chat's own turn (a store built with `chats`) has none.
  * - Fails closed: with no way to reach the object (no binding, a control plane
  *   that cannot call the gateway), a Tex key is refused, never looked for in
  *   the bucket.
@@ -40,6 +45,7 @@ import {
   isAgentHomeKey,
   splitTexKey,
 } from "../../../../packages/shared/src/texContract/texKeys.cjs";
+import wire from "../../../../packages/shared/src/texContract/texStoreWire.cjs";
 
 // The key shapes are a pure contract Tex reads too (`packages/shared/src/texContract/texKeys.cjs`).
 export {
@@ -76,6 +82,9 @@ const STATE_SHAPED = /^tex\/[^/]*:[^/]*\/state(?:\/|$)/;
 export function withTexRouting(store, { workspaceId, chats = [], homeChat = null, texStore = null } = {}) {
   if (!store) return store;
   const allowed = new Set([`person:${workspaceId}`, ...chats.map((chat) => `chat:${chat}`)]);
+  const allows = (owner) => typeof workspaceId === "string" && workspaceId !== "" && allowed.has(owner);
+  /** One of this workspace's own bots (`botStore.js`), and never from a group chat's own turn. */
+  const ownBot = (owner) => typeof workspaceId === "string" && workspaceId !== "" && chats.length === 0 && wire.botOf(owner)?.workspaceId === workspaceId;
   const opened = new Map();
   /** Each chat's answer from `homeChat`, asked once; a failed ask is not kept, so the next call asks again. */
   const homed = new Map();
@@ -89,7 +98,7 @@ export function withTexRouting(store, { workspaceId, chats = [], homeChat = null
   /** The object's store and the key inside it, or `null` for a bucket key. */
   const route = async (key) => {
     const split = isAgentHomeKey(key) ? null : splitTexKey(key);
-    if (split !== null && !allowed.has(split.owner) && typeof workspaceId === "string" && workspaceId !== "" && (await homeAllows(split.owner))) allowed.add(split.owner);
+    if (split !== null && !allows(split.owner) && typeof workspaceId === "string" && workspaceId !== "" && (await homeAllows(split.owner))) allowed.add(split.owner);
     return routeKnown(key);
   };
 
@@ -100,7 +109,7 @@ export function withTexRouting(store, { workspaceId, chats = [], homeChat = null
       if (typeof key === "string" && STATE_SHAPED.test(key)) throw new TexStoreUnavailable("not a key a chat's state is kept at");
       return null;
     }
-    if (typeof workspaceId !== "string" || workspaceId === "" || !allowed.has(split.owner)) {
+    if (!allows(split.owner)) {
       throw new TexStoreUnavailable("a key that names another workspace's Tex");
     }
     if (!opened.has(split.owner)) opened.set(split.owner, typeof texStore === "function" ? texStore(split.owner) : null);
@@ -123,18 +132,17 @@ export function withTexRouting(store, { workspaceId, chats = [], homeChat = null
     writable: true,
     configurable: false,
   });
+  /** The ledger in `owner`'s object, or null: an owner this store may not reach, or an object that keeps none. */
+  const ledgerOf = (owner) => {
+    if (!allows(owner) && !ownBot(owner)) return null;
+    if (!opened.has(owner)) opened.set(owner, typeof texStore === "function" ? texStore(owner) : null);
+    return opened.get(owner)?.ledger ?? null;
+  };
+  const fixed = (value) => ({ value, enumerable: false, writable: false, configurable: false });
   // The chat's ledger (`texStore/ledger.js`): the person's own (`person:<workspaceId>`), or a group chat's this store was built for; null when the object has none.
-  Object.defineProperty(wrapped, "texLedger", {
-    value: (chat = null) => {
-      const owner = chat === null ? `person:${workspaceId}` : `chat:${chat}`;
-      if (typeof workspaceId !== "string" || workspaceId === "" || !allowed.has(owner)) return null;
-      if (!opened.has(owner)) opened.set(owner, typeof texStore === "function" ? texStore(owner) : null);
-      return opened.get(owner)?.ledger ?? null;
-    },
-    enumerable: false,
-    writable: false,
-    configurable: false,
-  });
+  Object.defineProperty(wrapped, "texLedger", fixed((chat = null) => ledgerOf(chat === null ? `person:${workspaceId}` : `chat:${chat}`)));
+  // One of this workspace's bots' own ledger (`botStore.js`), by the bot's id; null for another shape or with no binding. Who may use it is the caller's check.
+  Object.defineProperty(wrapped, "botLedger", fixed((botId) => ledgerOf(`bot:${workspaceId}:${botId}`)));
   // The bucket beneath, for the one move of the old bookkeeping into the object (`agent/agentHomeMove.js`) and nothing else.
   Object.defineProperty(wrapped, "agentHomeBucket", { value: store, enumerable: false, writable: false, configurable: false });
 
@@ -175,7 +183,7 @@ export function withTexRouting(store, { workspaceId, chats = [], homeChat = null
     wrapped.list = async (options = {}) => {
       const prefix = typeof options.prefix === "string" ? options.prefix : "";
       if (AGENT_HOME_PREFIX.test(prefix) && !prefix.includes("..")) return await listAgentHome(options, prefix);
-      const match = /^tex\/((?:person|chat):[A-Za-z0-9_-]{1,64})\/(.*)$/.exec(prefix);
+      const match = /^tex\/((?:person|chat):[A-Za-z0-9_-]{1,64}|bot:[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64})\/(.*)$/.exec(prefix);
       if (!match) return await store.list(options);
       const head = `tex/${match[1]}/`;
       const routed = await route(`${head}notes/00000000-0000-7000-8000-000000000000.md`);

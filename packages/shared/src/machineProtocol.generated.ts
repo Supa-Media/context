@@ -27,7 +27,7 @@ export type PermissionMode = "read" | "edits" | "full";
 export type MessageKind = "note" | "ask";
 
 /** Why the runner would not start or continue an assignment. Each names the local rule that held. */
-export type RefusalCode = "busy" | "folder" | "tool" | "not_ready" | "memory" | "limit_day" | "limit_week" | "limit_others" | "plan_limit" | "rule" | "unknown_run" | "bad_message";
+export type RefusalCode = "busy" | "folder" | "tool" | "not_ready" | "memory" | "limit_day" | "limit_week" | "limit_others" | "plan_limit" | "rule" | "unknown_run" | "bad_message" | "inUse";
 
 /** How a run ended. finished: the tool returned its answer. failed: it exited with an error. cancelled: the server cancelled it. limit: a time or usage limit killed it. lost: the runner restarted and could not find the process. */
 export type Outcome = "finished" | "failed" | "cancelled" | "limit" | "lost";
@@ -58,6 +58,10 @@ export type MachineFacts = {
   install?: Tool[];
   /** This runner takes an assignment's `settings` (model, wait after the answer, system prompt). An older runner refuses a field it does not know, so the gateway sends them only when this is true. */
   runSettings?: boolean;
+  /** This runner enforces `rules.when` (it can tell whether the computer is being used). An older runner refuses a field it does not know, so the gateway sends `when` only when this is true, and treats `away` as `never` for a runner without it. */
+  whenRule?: boolean;
+  /** This runner takes an assignment whose `kind` is `bot`. The gateway sends `kind` only when this is true, and refuses a bot run for a runner without it. */
+  botRuns?: boolean;
 };
 
 /** How the run's tool runs, from the gateway's production note, so it changes without a runner release. Each absent field keeps the runner's built-in value. */
@@ -106,6 +110,8 @@ export type Rules = {
   computerUse: boolean;
   /** No longer read: every run loads its folder's own .claude settings, as plain Claude Code does. Kept so older gateways' rules frames stay valid. */
   trustedRepos?: string[];
+  /** When work the owner did not ask for themselves (a bot run, somebody else's job) may start. never: nothing starts, the owner's own ask included. away: only while the computer is not being used (no keyboard or pointer input for five minutes, or no screen session at all), and never on battery; the runner refuses with `inUse` otherwise. always, or absent: any time. A limit only stops new work. */
+  when?: "never" | "away" | "always";
 };
 
 /** A grant minted for one job part, scoped to the job's own grant (the group's for a group's job), never carrying send actions. The runner writes it into a 0600 MCP config file, never argv or the environment, and deletes it when the part ends. */
@@ -146,6 +152,8 @@ export type Assign = {
   /** The chat the job belongs to, as shown to the owner. */
   chat?: string;
   settings?: RunSettings;
+  /** What this assignment is: a part of a job somebody asked Tex for, or a run of a workspace's bot. Absent means job. A bot run is governed by the rules' `when` whoever owns the bot, never by a chat's rule. */
+  kind?: "job" | "bot";
   /** Whether the run may reach the network. Off for others' runs unless the owner turned it on for that chat. */
   network: boolean;
   /** Whether the tool may start its own subagents inside the session. */

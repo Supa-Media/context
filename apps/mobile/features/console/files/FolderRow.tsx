@@ -5,6 +5,8 @@
  * row changed in the move; the reasons below are the ones it was written with.
  */
 
+import { CrossOut } from "../../design/components/CrossOut";
+import { motion } from "../../design/tokens/motion";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -15,6 +17,7 @@ import { Text } from "../../design/components/Text";
 import { EmojiGlyph } from "../emoji/EmojiGlyph";
 import { fonts, layout, pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useTurnedOn } from "../../design/useEased";
 import type { PhoneRowMeta } from "../home/folderRows";
 import type { DragModifier } from "./dnd";
 import type { FolderDrag, FolderMenu } from "./FolderView";
@@ -55,6 +58,7 @@ export function FolderRow({
   expanded = false,
   onToggle,
   opening = false,
+  crossed = false,
   trail,
   nameWidth,
   nameMinWidth,
@@ -72,6 +76,8 @@ export function FolderRow({
    * along its foot until the note opens (`RowOpening.tsx`).
    */
   opening?: boolean;
+  /** Just archived, on its way out of the list: its name is crossed out first. */
+  crossed?: boolean;
   /** How many folders in from the page's own this row sits, opened in place (`NestedRows.tsx`). */
   depth?: number;
   /** Whether this folder is open in place, its rows drawn under it. */
@@ -293,14 +299,14 @@ export function FolderRow({
         </View>
       )}
       {home === null ? (
-        titleAfter === undefined ? (
+        titleAfter === undefined && !crossed ? (
           <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }], done && styles.rowNameDone]} numberOfLines={nameLines}>
             {label}
           </Text>
         ) : (
           // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
-          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }]]}>
-            <Named here={here} seed={row.path}>
+          <View style={[styles.rowNameWith, titleAfter === undefined && styles.rowNameAlone, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }]]}>
+            <Named here={here} seed={row.path} crossed={crossed}>
               <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone, here && styles.rowNameHere]} numberOfLines={nameLines}>
                 {label}
               </Text>
@@ -314,9 +320,11 @@ export function FolderRow({
             {home.pinned ? (
               <Icon name="pin" size={13} />
             ) : null}
-            <Text style={[styles.homeName, done && styles.rowNameDone]} numberOfLines={1}>
-              {label}
-            </Text>
+            <Crossed on={crossed}>
+              <Text style={[styles.homeName, done && styles.rowNameDone]} numberOfLines={1}>
+                {label}
+              </Text>
+            </Crossed>
           </View>
           {home.sub === null ? null : (
             <Text variant="meta" numberOfLines={1} testID="folder-row-sub">
@@ -407,13 +415,25 @@ export function FolderRow({
   );
 }
 
+/** A name being archived, crossed out as its row goes; any other as it is. */
+function Crossed({ on, children }: { on: boolean; children: ReactNode }) {
+  if (!on) return children;
+  return (
+    <CrossOut on arrives ms={motion.quickMs} testID="folder-row-crossed">
+      {children}
+    </CrossOut>
+  );
+}
+
 /** The open row's name, on the highlighter. */
-function Named({ here, seed, children }: { here: boolean; seed: string; children: ReactNode }) {
+function Named({ here, seed, crossed, children: name }: { here: boolean; seed: string; crossed: boolean; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const justOpened = useTurnedOn(here);
+  const children = <Crossed on={crossed}>{name}</Crossed>;
   if (!here) return children;
   return (
-    <SketchBox look="pick" color={colors.pickWash} seed={`row:${seed}`} style={styles.rowPick}>
+    <SketchBox look="pick" color={colors.pickWash} seed={`row:${seed}`} arrives={justOpened} style={styles.rowPick}>
       {children}
     </SketchBox>
   );
@@ -564,6 +584,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // A name with words after it: the pair takes the row's room, the name shrinks first.
   // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
   rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
+  rowNameAlone: { paddingRight: 0 },
   // With a least width, the name (and any words after it) asks for no more than that and takes what the trail leaves:
   // asking for a long name's whole width made the trail shrink too, and cut "Not started" to "Not …" (A-H28).
   rowNameYields: { flexBasis: 0 },

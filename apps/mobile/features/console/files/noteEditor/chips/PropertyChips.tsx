@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
-import { pointerType, space } from "../../../../design/tokens";
+import { pointerType, space, touchType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menuItem";
 import type { FolderListSource } from "../../listBlock/model";
@@ -15,7 +15,6 @@ import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
 import { GAP } from "../../../../design/components/popoverPlacement";
-import { StatusIcon } from "../../../../design/components/StatusWords";
 import {
   CHIP_NAMES,
   chipWrite,
@@ -34,6 +33,7 @@ import { Properties } from "../Properties";
 import { LastChangeLine } from "./LastChangeLine";
 import type { LastChange } from "./placement";
 import { useStatusList } from "./useStatusList";
+import { useNoteLine } from "../../../phoneShell/noteLine";
 
 const NO_CHIPS: NoteChips = { set: [], unset: [], more: [] };
 
@@ -165,11 +165,15 @@ export function PropertyChips({
     else if (verb === "set") write(key as ChipKey, value);
   };
 
+  // The phone shell says where the note is kept and when it changed; who changed it, when it says that, is the better half.
+  const placed = useNoteLine();
+  const place = !touch || placed === null ? "" : lastChange == null ? placed : placed.split(" · ")[0]!;
   const shown = chips.set.slice(0, SHOWN);
   const rest = rows.filter((row) => !shown.some((chip) => chip.key === row.key)).length;
   const addable = writable && offers && !touch;
   const showAdd = addable && (fresh || revealed || open !== null);
   const items: ReactNode[] = [
+    ...(place === "" ? [] : [<Text key="place" numberOfLines={1} style={styles.place} testID="note-place">{place}</Text>]),
     ...shown.map((chip) => (
       <PropertyChip
         key={chip.key}
@@ -179,7 +183,8 @@ export function PropertyChips({
         status={chip.key === "status"}
         markColor={colors.text}
         label={chip.label}
-        lead={chip.key === "status" ? <StatusIcon tone={groupWordsTone(statusTone(chip, statuses))} /> : null}
+        lead={null}
+        {...(chip.key === "status" ? { tone: groupWordsTone(statusTone(chip, statuses)) } : {})}
         accessibilityLabel={writable ? `Change ${CHIP_NAMES[chip.key].toLowerCase()}, ${chip.label}` : `${CHIP_NAMES[chip.key]}, ${chip.label}`}
         onPress={writable ? (anchor) => choose(chip.key, anchor) : undefined}
         testID={`note-chip-${chip.key}`}
@@ -347,5 +352,6 @@ const makeStyles = (colors: Colors) =>
     item: { flexDirection: "row", alignItems: "center", maxWidth: "100%" },
     dot: { width: 20, textAlign: "center", lineHeight: 20, fontSize: pointerType.ui, color: colors.muted },
     dotHidden: { opacity: 0 },
+    place: { flexShrink: 1, fontSize: touchType.meta, lineHeight: 22, color: colors.muted },
     problem: { color: colors.critText },
   });
