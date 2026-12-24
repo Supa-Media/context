@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type JSX } from "react";
-import { Animated, Platform, StyleSheet, View } from "react-native";
-import { space } from "../tokens";
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
+import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
+import { arriveAlone, leaveBehind } from "../leaving";
+import { motion, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
-import { useReducedMotion } from "../useReducedMotion";
 import type { QuietIconName } from "./quietIcons";
+import { useSharedReducedMotion } from "./Reveal";
 import { UndoLine } from "./UndoLine";
 
 /**
@@ -108,7 +109,7 @@ function Toast({
   strip: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const reduced = useReducedMotion();
+  const reduced = useSharedReducedMotion();
   const [paused, setPaused] = useState(false);
 
   /**
@@ -133,23 +134,34 @@ function Toast({
   const opacity = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduced) {
-      // No fade, no travel — the toast is simply there. `useReducedMotion`
-      // starts `true`, so this is also the pre-resolution state and nothing
-      // animates before we know what the person asked for.
+      // No fade, no travel: the toast is simply there. The answer is the one
+      // the whole app shares, known before a toast is ever shown. Asked per
+      // toast it began at "reduced", which drew every toast whole on its
+      // first frame, so the arrival below never showed.
       opacity.setValue(1);
       return;
     }
     Animated.timing(opacity, {
       toValue: 1,
-      duration: 140,
+      duration: motion.layoutMs,
+      easing: Easing.bezier(...motion.easeBezier),
       useNativeDriver: Platform.OS !== "web",
     }).start();
   }, [reduced, opacity]);
+
+  // It leaves at the quick speed, in a browser, sinking the 8 it rose, while the app carries on (`leaveBehind`).
+  // A line arriving where one is still fading takes its place at once, so two are never drawn over each other.
+  const line = useRef<View>(null);
+  useLayoutEffect(() => {
+    arriveAlone("line");
+    return () => leaveBehind(line.current, { layer: "line", to: "translateY(8px)" });
+  }, []);
 
   const tone = toast.tone ?? "neutral";
 
   return (
     <Animated.View
+      ref={line}
       style={[
         styles.toast,
         strip && styles.strip,

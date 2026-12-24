@@ -1,12 +1,13 @@
 /** One thread: its subject, its messages, and the box to answer it. A page it links to opens over the messages. */
 
 import { useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Button } from "../../../design/components/Button";
+import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
-import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { botStateOf, troubleWords, useBotStates } from "../data/botState";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
@@ -16,6 +17,7 @@ import type { PageBody } from "../ports";
 import { BackKey, CloseKey } from "./Bits";
 import { BotLine } from "./BotLine";
 import { Composer, type Draft } from "./Composer";
+import { ChatFace } from "./Faces";
 import { NoteContext } from "./filesPort";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
@@ -85,6 +87,8 @@ export function ThreadPane({
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const colors = useColors();
+  const { width } = useWindowDimensions();
   const [closing, setClosing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const thread = held?.thread ?? null;
@@ -93,6 +97,8 @@ export function ThreadPane({
   const who = namesOf(parties, held?.thread?.title ?? null);
   const box = held?.thread?.title == null ? who : boxName(who, look.compact);
   const closed = thread?.state === "closed";
+  /** On a computer a topic in focus heads its page with one line: who it is with, then its subject. */
+  const line = alone && !look.compact && width >= ONE_LINE_FROM;
   const trouble = troubleWords(parties);
   const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${box}` : `Reply to ${box}`;
   /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
@@ -118,17 +124,19 @@ export function ThreadPane({
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
         <View style={[styles.head, alone && styles.headTouch]}>
           {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
-          <View style={styles.titles}>
+          <View style={[styles.titles, line && styles.titlesLine]}>
             {names || alone ? (
-              <PressRow accessibilityLabel={[who, trouble, "details"].filter(Boolean).join(", ")} onPress={onNames} hitSlop={8} style={styles.whoLine} testID="agent-mail-thread-who">
-                <Text numberOfLines={1} style={styles.names}>{who}</Text>
+              <PressRow accessibilityLabel={[who, trouble, "details"].filter(Boolean).join(", ")} onPress={onNames} hitSlop={8} style={[styles.whoLine, line && styles.whoFace]} testID="agent-mail-thread-who">
+                {line ? <ChatFace parties={parties} size={look.face} ground={colors.noteSheet} plain /> : null}
+                <Text numberOfLines={1} style={[styles.names, line && { fontSize: look.row, lineHeight: 24 }]}>{who}</Text>
                 <BotLine parties={parties} size={pointerType.meta} dotted="always" />
               </PressRow>
             ) : null}
-            <Text role="heading" aria-level={2} style={[styles.title, alone && styles.titleTouch, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
+            {line ? <View style={styles.rule} /> : null}
+            <Text role="heading" aria-level={2} numberOfLines={line ? 1 : undefined} style={[styles.title, alone && styles.titleTouch, line && styles.titleLine, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
-          {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : 7 }} testID="agent-mail-close" />}
+          {thread === null || closed || thread.may_close !== true ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={closing ? "Marking done" : "Mark done"} disabled={closing} onPress={() => void close()} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
@@ -161,6 +169,9 @@ export function WriteBox({ start = false, children }: { start?: boolean; childre
 }
 WriteBox.Composer = Composer;
 
+/** Narrower than this a computer's window stacks the name over the subject, as a phone does. */
+const ONE_LINE_FROM = 620;
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     pane: { flex: 1, minHeight: 0 },
@@ -171,7 +182,12 @@ const makeStyles = (colors: Colors) =>
     headTouch: { alignItems: "center", minHeight: 48, paddingVertical: space.x1, paddingLeft: space.x1, paddingRight: space.x4 },
     // Level with the first line of a title that takes two.
     hide: { alignSelf: "flex-start" },
+    done: { alignSelf: "center" },
     titles: { flex: 1, minWidth: 0 },
+    titlesLine: { flexDirection: "row", alignItems: "center", gap: space.x3 },
+    whoFace: { alignItems: "center", gap: space.x2, flexShrink: 0, maxWidth: "40%" },
+    rule: { width: StyleSheet.hairlineWidth, height: 16, backgroundColor: colors.lineStrong },
+    titleLine: { flex: 1, minWidth: 0 },
     whoLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
     title: { color: colors.text, fontWeight: "600", lineHeight: 24, paddingVertical: space.x1 },
     titleTouch: { paddingVertical: 0 },

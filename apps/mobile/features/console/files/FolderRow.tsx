@@ -193,6 +193,8 @@ export function FolderRow({
       style={isDropTarget ? [styles.rowDrop, card && styles.rowDropCard] : undefined}
     >
     <PressRow
+      // It opens a page, and it holds buttons (the arrow, the status, the owner), which a button may not.
+      role={picked === undefined ? "link" : "button"}
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
       style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
@@ -248,11 +250,12 @@ export function FolderRow({
           /*
             The arrow opens the folder in place, as the tree's does (the owner,
             2026-10-14: "the arrow isn't even clickable, which is stupid"); the
-            rest of the row still opens its page. Not a role: the row is the
-            button, and a <button> cannot hold another.
+            rest of the row still opens its page. A button of its own, which it
+            can be because the row is a link: a <button> cannot hold another.
           */
           <Pressable
             onPress={onToggle}
+            role="button"
             accessibilityLabel={expanded ? `Close ${label}` : `Open ${label} here`}
             aria-expanded={expanded}
             hitSlop={{ top: 8, bottom: 8, left: 6, right: 2 }}
@@ -562,7 +565,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // A name with words after it: the pair takes the row's room, the name shrinks first.
   // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
   rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
-  rowNameBeside: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
+  rowNameBeside: { flexGrow: 0, flexShrink: 1, minWidth: 0, maxWidth: "100%" },
 
   /**
    * The exception mark: a 7pt disc, not a word.

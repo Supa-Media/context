@@ -1,9 +1,8 @@
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { SideScroll } from "../../design/components/SideScroll";
-import { useColors, useThemedStyles } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
-import { texPageType } from "../../design/tokens";
-import { useWide, pageStyles, T } from "../page/TexPageParts";
+import { useThemedStyles } from "../../design/theme";
+import { TextField } from "../../design/components/Input";
+import { useWide, T } from "../page/TexPageParts";
 import { TexSelect } from "../page/TexSelect";
 import { DAY_LABEL, SHOW_LABEL, SHOWS, type DayChoice } from "./historyLines";
 import type { HistoryRead } from "./useHistoryRead";
@@ -18,14 +17,14 @@ const DAY_OPTIONS = (["today", "yesterday", "all", "pick"] as const).map((key) =
  */
 export function HistoryFilters({ history, slide = false }: { history: HistoryRead; /** The kinds slide sideways when the row is wider than a phone, the day menu staying put, so the row stays one line. */ slide?: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const page = pageStyles(useColors(), useWide());
-  const field = useFieldFont(texPageType.field);
+  const wide = useWide();
   const { day, setDay, picked, setPicked, shown, toggle } = history;
   const kinds = SHOWS.map((s) => (
     <Pressable
       key={s}
       accessibilityRole="button"
       accessibilityState={{ selected: shown[s] }}
+      aria-pressed={shown[s]}
       onPress={() => toggle(s)}
       style={styles.toggle}
       testID={`tex-history-show-${s}`}
@@ -47,12 +46,14 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
         </SideScroll>
       </View>
       {day === "pick" ? (
-        <TextInput
-          accessibilityLabel="Day, as YYYY-MM-DD"
+        <TextField
+          label="Day, as YYYY-MM-DD"
+          labelHidden
+          size={wide ? "md" : "lg"}
           value={picked}
           onChangeText={setPicked}
           placeholder="YYYY-MM-DD"
-          style={[page.input, styles.day, field]}
+          containerStyle={styles.day}
           testID="tex-history-day"
         />
       ) : null}

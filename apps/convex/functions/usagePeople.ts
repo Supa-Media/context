@@ -26,7 +26,7 @@ import { testUserIds } from "./lib/testAccounts";
 import { toolCallRowsSince, type ToolCallRow } from "./lib/adminFns/texToolCallRows";
 import { staffUserIds } from "./lib/staffAccounts";
 import { firstDayConnections, type FirstDayConnection } from "./lib/firstDayConnections";
-import { guestOwnChatWeeks, isOwnText, type GuestWeek } from "./lib/guestOwnChats";
+import { countCalls, guestOwnChatWeeks, isOwnText, type GuestWeek } from "./lib/guestOwnChats";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -136,6 +136,8 @@ export interface UsageExport {
    * null, nobody's number or id. Only when the run asked with `guestChats`.
    */
   guestChats?: GuestWeek[];
+  /** True when that count stopped at one of its limits; `cut` is the other lists' and does not say so. */
+  guestChatsCut?: boolean;
   /**
    * Every staff, test and synthetic account's id (`lib/staffAccounts.ts`; Sayo through Billy, 2026-12-08, SUPA-188).
    * Their rows stay: the run MACs these and marks every `activity.csv` row of theirs `staff`, so Active humans
@@ -160,7 +162,8 @@ export const MAX_TOOLS_DAYS = 8;
 /** Everything since `since` (ms), each list oldest first. */
 export const exportRows = internalQuery({
   args: { since: v.number(), bugsSince: v.optional(v.number()), toolsSince: v.optional(v.number()), guestChats: v.optional(v.boolean()), at: v.optional(v.number()) },
-  handler: async (ctx, args): Promise<UsageExport> => {
+  handler: async (plain, args): Promise<UsageExport> => {
+    const { ctx, made: callsMade } = countCalls(plain);
     const now = args.at ?? Date.now();
     const since = Math.max(args.since, now - MAX_EXPORT_DAYS * DAY_MS);
     // The bug sheet may be newer than the others, so its first run reaches back on its own (receipts keep 30 days).
@@ -257,11 +260,11 @@ export const exportRows = internalQuery({
 
     const firstDay = await firstDayConnections(ctx, now, isTest);
 
-    // Group-chat guests who start their own chat: worked out only when the run asks (its sheet is there).
-    const guests = args.guestChats === true ? await guestOwnChatWeeks(ctx, now, staff) : null;
-    if (guests?.cut === true) cut = true;
+    // Group-chat guests who start their own chat: worked out only when the run asks (its sheet is there), and last, on
+    // the calls the lists above left of the ones Convex allows this query.
+    const guests = args.guestChats === true ? await guestOwnChatWeeks(plain, now, staff, undefined, callsMade()) : null;
 
-    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks }), cut };
+    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks, guestChatsCut: guests.cut }), cut };
   },
 });
 

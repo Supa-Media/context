@@ -610,8 +610,9 @@ export function Palette({
   const { wide, reading } = previewPane(preview, width, matchItems, selected, words);
 
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={onDismiss}>
+    <Modal aria-label={placeholder} transparent animationType="fade" visible onRequestClose={onDismiss}>
       <Pressable
+        tabIndex={-1}
         style={[styles.scrim, { paddingTop: top }]}
         accessibilityLabel="Close"
         onPress={onDismiss}
@@ -619,6 +620,7 @@ export function Palette({
       >
         {/* Swallow presses inside the panel, so only the scrim dismisses. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.panel, wide && styles.panelWide]}
           onPress={() => {}}
           accessibilityLabel={placeholder}

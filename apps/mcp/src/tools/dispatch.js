@@ -199,6 +199,10 @@ export async function callTool(name, args, store, scope, options = {}) {
       oriented = Object.create(oriented);
       oriented.orientHeldBinding = true;
     }
+    if (name === "orient" && flagOn(options.session, "mcp.orient-one-trip-check")) {
+      oriented = Object.create(oriented);
+      oriented.orientOneTripCheck = true;
+    }
     const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);

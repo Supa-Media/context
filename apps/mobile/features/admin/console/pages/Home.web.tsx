@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@context/convex/_generated/api";
-import { esc, ic, kpi, panel, spark } from "../kit";
+import { esc, ic, kpi, panel, spark, waitBox } from "../kit";
 import { S } from "../state";
 import type { ConsolePage, Need } from "../types";
 import { useCosts } from "./Costs.web";
@@ -100,7 +100,7 @@ export function renderHome(data: HomeData | undefined): string {
     )
     .join("");
   const loading = data === undefined || (data.needsLoading && needs.length === 0);
-  const empty = loading ? '<div class="empty">Loading…</div>' : '<div class="empty">Nothing needs you.</div>';
+  const empty = loading ? waitBox() : '<div class="empty">Nothing needs you.</div>';
   return `<div class="kpis">${tiles.map(row).join("")}</div>` + panel("home-needs", "Needs you", loading ? "" : String(needs.length), `<div class="needs">${list || empty}</div>`);
 }
 

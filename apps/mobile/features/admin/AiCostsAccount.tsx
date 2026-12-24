@@ -160,7 +160,7 @@ function Figures({ account, compact }: { account: AccountRecord; compact: boolea
           />
         ))
       ) : (
-        <View>
+        <View role="table">
           <TableHead columns={columns} />
           {account.rows.map((row, index) => (
             <TableRow

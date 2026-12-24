@@ -14,14 +14,16 @@ import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
 import { obligationLog } from "./obligationLog.js";
 import { listedOnce } from "./asks/forPerson.js";
+import { sentNeedingLook } from "./asks/answerBy.js";
 import { finishedAsks } from "./asks/finishedAsks.js";
 import { unansweredFrom } from "./asks/rules.js";
+import { checkTry } from "./checkTries.js";
 
 const { mailJoinName } = areaBots;
 
 /**
  * @param {any} store the workspace object's store, with `areaRoutines.inbox`
- * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean}} fields
+ * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown}} fields `id`: this check-in's own, the same when it is asked again
  * @param {(path: string) => boolean} sees this reader's clearance
  * @param {{judge?: any}} options `judge`: the same clearance over rows, for a person's asks their assistant goes through
  */
@@ -32,7 +34,9 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   const name = mailJoinName(bot);
   const cursors = botCursor(store.sql, { rows: store.rows ?? null, now, ...(wait ? { wait } : {}) });
   const after = parseCursor(fields.after);
-  const previousAt = inbox.lastCheck(bot);
+  // The same check-in asked again, its answer lost, is answered from before the first try (`checkTries.js`).
+  const attempt = checkTry(store.sql, name, fields.id, now());
+  const previousAt = attempt?.first ? attempt.first.previousAt : inbox.lastCheck(bot);
   const waitMs = Number(fields.waitMs);
   const fullAfterMs = Number(fields.fullAfterMs);
   const fresh = previousAt === null || (Number.isFinite(fullAfterMs) && now() - previousAt > fullAfterMs);
@@ -57,20 +61,21 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   const block = fields.work === true && fields.block && typeof fields.block === "object" ? fields.block : null;
   const blocked = block === null ? null : inbox.block(bot, { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: Number(block.until) }, now()) === true;
   const blocks = fields.work === true ? inbox.taskBlocks?.(bot, now()) ?? [] : [];
+  attempt?.start(previousAt);
   const queued = inbox.check(bot, sees, undefined, fields.work === true);
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
   let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
   if (fields.work === true) markHolders(store, name, items);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
-  const handovers = store.areaRoutines.handover?.noticesFor(bot, sees) ?? [];
+  const handovers = store.areaRoutines.handover?.noticesFor(bot, sees, { again: attempt?.first?.told, onTold: attempt?.told }) ?? [];
   const cursor = cursors.cursor(name);
   const missed = after === null ? null : cursors.missed(name, after, sees, new Set(items.map((item) => item.note)));
   // What it holds for others (escalations to it as a delegate, dead letters it owns) and where its own asks stand,
   // each only in notes this reader may read (`askStates.js`, agent mail v2 changes 4-5).
   const states = inbox.states;
   const holding = states?.heldBy(bot, sees) ?? [];
-  const sent = states?.sentBy(bot, sees) ?? [];
+  const sent = sentNeedingLook(store, name, sees, now());
   // Every unfinished project it owns or builds, in every check-in, mail or none (`ownedProjects.js`, Seyi 2026-12-09).
   let projects = [];
   try {

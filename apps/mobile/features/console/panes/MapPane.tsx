@@ -1,6 +1,5 @@
 import { StyleSheet, View } from "react-native";
 import { AutoGrid } from "../../design/components/AutoGrid";
-import { Dot } from "../../design/components/Dot";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
 import { radii } from "../../design/tokens";
@@ -26,7 +25,7 @@ export function MapPane({ data }: { data: ConsoleData }) {
             connected" there is a count of a list nobody has fetched.
           */
           data.loading ? null : (
-            <Pill tone="ok" leading={<Dot tone="ok" />}>
+            <Pill tone="ok">
               {`${connected} connected`}
             </Pill>
           )

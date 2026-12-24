@@ -1,7 +1,7 @@
 /** What Agent Mail says and in what order (`agentMail/data/words.ts`). */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { answeredAt, closedWords, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage } from "../../features/console/agentMail/data/words";
+import { answeredAt, closedWords, doneGroup, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -18,6 +18,8 @@ describe("times", () => {
     expect([messageTime(at(1, 59), NOW), messageTime(at(20, 59, 1), NOW)]).toEqual(["1:59 AM", "Yesterday, 8:59 PM"]);
     expect(rowTime(new Date(2025, 11, 30, 9).toISOString(), NOW)).toBe("Dec 30, 2025");
     expect(rowTime("nonsense", NOW)).toBe("");
+    // What a done topic sits under: the last seven days, the rest of this month, a month by name, another year with it.
+    expect([doneGroup(at(20, 0, 1), NOW), doneGroup(new Date(2026, 5, 3, 9).toISOString(), NOW), doneGroup(new Date(2026, 3, 3, 9).toISOString(), NOW), doneGroup(new Date(2025, 11, 30, 9).toISOString(), NOW), doneGroup("nonsense", NOW)]).toEqual(["This week", "Earlier in June", "April", "December 2025", "Earlier"]);
   });
   test("a deadline in words", () => {
     expect([dueWords(at(12), NOW), dueWords(at(9), NOW), dueWords(at(9, 30), NOW), dueWords(at(9, 0, 1), NOW)]).toEqual(["Was due at noon", "Was due at 9 AM", "Was due at 9:30 AM", "Was due yesterday"]);
@@ -132,4 +134,15 @@ describe("a person's name", () => {
     knowPeople([{ handle: "ada", name: "Ada Reyes" }]);
     expect(shownName({ id: "@ada", name: "@ada", kind: "bot" })).toBe("@ada");
   });
+});
+
+test("a refused message gives the reason once, and only that it didn't go where there was none", () => {
+  expect(refusedWords("They aren't in this conversation any more.")).toBe("Didn’t send. They aren't in this conversation any more.");
+  expect(refusedWords(NOT_SENT)).toBe("Didn’t send.");
+  expect(refusedWords(NOT_SENT, true)).toBe("Didn’t send. Keep this tab open until you send it again.");
+});
+test("one only this tab holds says to keep the tab open, whether or not there is a network", () => {
+  expect(unsentWords(false)).toBe("Sending");
+  expect(unsentWords(false, true)).toBe("Sending. Keep this tab open until it goes.");
+  expect(unsentWords(true, true)).toBe("Waiting to send. Keep this tab open until it goes.");
 });

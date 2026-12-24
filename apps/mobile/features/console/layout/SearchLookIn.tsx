@@ -192,11 +192,12 @@ function Chip({
       {count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(count)}</Text>}
     </SketchBox>
   );
-  if (onPress === undefined) return <View accessibilityState={{ selected: on }} style={styles.target} testID={testID}>{drawn}</View>;
+  if (onPress === undefined) return <View accessibilityState={{ selected: on }} {...({ "aria-current": on } as object)} style={styles.target} testID={testID}>{drawn}</View>;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
+      aria-pressed={on}
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       style={styles.target}

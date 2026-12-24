@@ -336,6 +336,7 @@ function FileRow({
           agent,
         )}
         selected={row.selected}
+        ariaCurrent={row.selected}
         onPress={() => (row.kind === "folder" ? onToggle(row.path) : onSelect(row.path))}
         onIntent={row.kind === "file" && onIntent !== undefined ? () => onIntent(row.path) : undefined}
         radius={radii.sm}
@@ -505,7 +506,7 @@ function VisibilityMarker({ row }: { row: TreeRow }) {
   );
 
   return (
-    <View ref={ref} style={styles.marker} accessibilityLabel={describeVisibility(row)}>
+    <View ref={ref} role="img" style={styles.marker} accessibilityLabel={describeVisibility(row)}>
       {body}
     </View>
   );

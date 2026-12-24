@@ -158,6 +158,7 @@ export function TexRunCard({
         onPress={onToggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: showSteps, disabled: live }}
+        aria-expanded={showSteps}
         accessibilityLabel={head.label}
         testID={testID === undefined ? undefined : `${testID}-head`}
       >
