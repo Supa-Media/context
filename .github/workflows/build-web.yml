@@ -27,6 +27,10 @@ jobs:
       EXPO_PUBLIC_POSTHOG_KEY: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY || secrets.EXPO_PUBLIC_POSTHOG_KEY }}
       EXPO_PUBLIC_POSTHOG_HOST: ${{ vars.EXPO_PUBLIC_POSTHOG_HOST || secrets.EXPO_PUBLIC_POSTHOG_HOST }}
       EXPO_PUBLIC_POSTHOG_REPLAY_SAMPLE_RATE: "0.1"
+      # Web errors go to PostHog and, for the side-by-side run, Sentry too (SUPA-256, docs/observability.md). Repository
+      # variables: POSTHOG_ERRORS_ENABLED=false goes back to Sentry alone; SENTRY_WEB=off ends the Sentry copy.
+      EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED: ${{ vars.POSTHOG_ERRORS_ENABLED }}
+      EXPO_PUBLIC_SENTRY_WEB: ${{ vars.SENTRY_WEB }}
       EXPO_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.EXPO_PUBLIC_TURNSTILE_SITE_KEY || secrets.EXPO_PUBLIC_TURNSTILE_SITE_KEY }}
       # The split web build (SUPA-224): sign-in and the shell load first, the
       # folder and note views, Settings, the map, Share, Meetings and admin load
@@ -95,7 +99,33 @@ jobs:
 
       - name: Export web bundle
         working-directory: apps/mobile
-        run: npx expo export --platform web
+        env:
+          POSTHOG_WEB_SOURCEMAPS: ${{ vars.POSTHOG_WEB_SOURCEMAPS }}
+        run: |
+          if [ "$POSTHOG_WEB_SOURCEMAPS" = "0" ]; then
+            npx expo export --platform web
+          else
+            npx expo export --platform web --dump-sourcemap
+          fi
+
+      - name: Upload private PostHog source maps
+        if: ${{ vars.POSTHOG_WEB_SOURCEMAPS != '0' }}
+        # PostHog being down makes stacks unreadable for a build; it never holds a release.
+        continue-on-error: true
+        env:
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/posthog-tools" --no-save --no-audit --no-fund @posthog/cli@0.20.3
+          POSTHOG_CLI="$RUNNER_TEMP/posthog-tools/node_modules/.bin/posthog-cli" node scripts/posthog-web-sourcemaps.mjs
+
+      # Whatever the upload did: a source map is never published with the site.
+      - name: Remove source maps from the export
+        run: |
+          set -euo pipefail
+          find apps/mobile/dist -name '*.map' -type f -delete
+          test -z "$(find apps/mobile/dist -name '*.map' -print -quit)"
 
       - name: Keep the exact export for the router release
         uses: actions/upload-artifact@v4

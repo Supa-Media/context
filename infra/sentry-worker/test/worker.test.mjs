@@ -297,6 +297,42 @@ check("only POST reaches the webhook",
 check("no other path is the webhook",
   (await worker.fetch(new Request("https://worker.example.test/", { method: "POST", body: "{}" }), env)).status === 404);
 
+// PostHog's alerts, by the same rules: signed, one fixed note, nothing the vendor wrote.
+const posthogEnv = { ...env, POSTHOG_WEBHOOK_SECRET: "test-posthog-signing-secret-000", POSTHOG_PROJECT_ID: "12345" };
+const ISSUE = "0189abcd-0123-4567-89ab-0123456789ab";
+const alert = { event: "$error_tracking_issue_created", issue_id: ISSUE, environment: "production", severity: "error" };
+async function posthogRequest(body, { secret = posthogEnv.POSTHOG_WEBHOOK_SECRET, headers } = {}) {
+  const raw = typeof body === "string" ? body : JSON.stringify(body);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)));
+  const signature = `sha256=${[...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  return new Request("https://worker.example.test/posthog", { method: "POST", headers: headers ?? { "X-Hub-Signature-256": signature }, body: raw });
+}
+const send = async (body, options) => worker.fetch(await posthogRequest(body, options), posthogEnv);
+const beforePostHog = writes.length;
+check("a signed PostHog alert is accepted", (await send(alert)).status === 202 && writes.length === beforePostHog + 1);
+check("the PostHog note is named by its issue id, in the fixed folder", lastWrite().path === `${PREFIX}posthog-${ISSUE}.md`);
+check("the PostHog note links the issue's own page", lastWrite().content.includes(`PostHog: <https://us.posthog.com/project/12345/error_tracking/${ISSUE}>`));
+check("the PostHog note keeps the bounded environment and severity", lastWrite().content.includes('environment: "production"') && lastWrite().content.includes('severity: "error"'));
+await send({ ...alert, event: "$error_tracking_issue_reopened" });
+check("a reopened issue rewrites its own note", lastWrite().path === `${PREFIX}posthog-${ISSUE}.md` && lastWrite().content.includes("had been resolved"));
+await send({ ...alert, severity: "PRIVATE_NOTE_BODY_SENTINEL", name: "PRIVATE_NOTE_BODY_SENTINEL", description: "1-projects/private-plan.md", path: "../../credentials", project: "PRIVATE_NOTE_BODY_SENTINEL" });
+check("nothing PostHog was told about the error is copied", !JSON.stringify(lastWrite()).includes("PRIVATE_NOTE_BODY_SENTINEL") && !JSON.stringify(lastWrite()).includes("private-plan") && !lastWrite().path.includes("credentials"));
+await send({ ...alert, environment: null, severity: null });
+check("an alert with no environment still files", lastWrite().content.includes('severity: "error"') && !lastWrite().content.includes("environment:"));
+const settled = writes.length;
+check("a forged PostHog signature is refused", (await send(alert, { secret: "attacker-secret-000000000000" })).status === 401);
+check("Sentry's secret does not open the PostHog door", (await send(alert, { secret: env.SENTRY_WEBHOOK_CLIENT_SECRET })).status === 401);
+check("an unsigned PostHog alert is refused", (await send(alert, { headers: {} })).status === 401);
+check("a bare digest without its scheme is refused", (await send(alert, { headers: { "X-Hub-Signature-256": "a".repeat(64) } })).status === 401);
+check("an issue id that is not one is ignored", (await send({ ...alert, issue_id: "../../credentials" })).status === 202);
+check("CI's made-up errors file nothing", (await send({ ...alert, environment: "ci-check" })).status === 202);
+check("another PostHog event files nothing", (await send({ ...alert, event: "$error_tracking_issue_spiking" })).status === 202);
+check("none of those wrote", writes.length === settled);
+check("PostHog alerts are off until their secret is set", (await worker.fetch(await posthogRequest(alert), env)).status === 404);
+check("PostHog alerts need no Sentry settings",
+  (await worker.fetch(await posthogRequest(alert), { ...posthogEnv, SENTRY_WEBHOOK_CLIENT_SECRET: "", SENTRY_PROJECT_SLUG: "" })).status === 202);
+
 const unconfigured = await worker.fetch(await signedRequest(payload), { ...env, CONTEXT_MCP_REFRESH_TOKEN: "" });
 check("an unconfigured deployment is inert", unconfigured.status === 404);
 
@@ -325,6 +361,40 @@ globalThis.fetch = async (url, init) => {
 const firstToken = await broker.fetch(new Request("https://internal/token"));
 const secondToken = await broker.fetch(new Request("https://internal/token"));
 check("the rotating grant is persisted and reused", (await firstToken.json()).accessToken === "cat_rotated" && (await secondToken.json()).accessToken === "cat_rotated" && refreshes === 1 && tokenState.get("oauth")?.refreshToken === "crt_rotated");
+
+// Unexpected worker failures are reported only with fixed, scrubbed metadata.
+const captured = [];
+globalThis.fetch = async (url, init) => { captured.push({ url, body: JSON.parse(init.body) }); return new Response("ok"); };
+const pending = [];
+const badRequest = { get url() { throw new Error("Fictional private note title"); } };
+const failed = await worker.fetch(badRequest, { POSTHOG_ERRORS_ENABLED: "true", POSTHOG_PROJECT_TOKEN: "phc_fixture" }, { waitUntil: (promise) => pending.push(promise) });
+await Promise.all(pending);
+check("worker failures retain their retryable response", failed.status === 503);
+check("enabled worker telemetry reaches the fixed PostHog endpoint", captured.length === 1 && captured[0].url === "https://us.i.posthog.com/capture/" && captured[0].body.event === "$exception");
+check("worker telemetry excludes exception messages", !JSON.stringify(captured).includes("Fictional private note title"));
+const disabled = [];
+await worker.fetch(badRequest, { POSTHOG_ERRORS_ENABLED: "false", POSTHOG_PROJECT_TOKEN: "phc_fixture" }, { waitUntil: (promise) => disabled.push(promise) });
+await Promise.all(disabled);
+check("worker telemetry stops when switched off", captured.length === 1);
+
+const brokerPending = [];
+const failingBroker = new ContextTokenBroker({
+  storage: { get: async () => { throw new Error("Fictional private note title"); } },
+  waitUntil: (promise) => brokerPending.push(promise),
+}, { POSTHOG_ERRORS_ENABLED: "true", POSTHOG_PROJECT_TOKEN: "phc_fixture" });
+const brokerFailure = await failingBroker.fetch(new Request("https://internal/token"));
+await Promise.all(brokerPending);
+check("broker failures retain their retryable response", brokerFailure.status === 503);
+check("enabled broker telemetry reports its fixed source", captured.length === 2 && captured[1].body.properties.$exception_source === "incident-token-broker");
+check("broker telemetry excludes private error details", !JSON.stringify(captured).includes("Fictional private note title"));
+
+const disabledBroker = new ContextTokenBroker({
+  storage: { get: async () => { throw new Error("private"); } },
+  waitUntil: (promise) => disabled.push(promise),
+}, { POSTHOG_ERRORS_ENABLED: "false", POSTHOG_PROJECT_TOKEN: "phc_fixture" });
+await disabledBroker.fetch(new Request("https://internal/token"));
+await Promise.all(disabled);
+check("broker telemetry stops when switched off", captured.length === 2);
 
 if (failures) {
   console.error(`\n${failures} FAILURES`);
