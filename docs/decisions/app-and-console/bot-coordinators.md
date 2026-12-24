@@ -34,6 +34,12 @@ turning that off with the shell took away Context and the threads as well. The f
 (2026-12-24, 12:22 AM ET) said it could not reach its tools, did nothing and still ended clean. Code mode gives no shell:
 its scripts can call only the tools the run has. `test/coordinator.test.mjs` fails if it is turned off again.
 
+**A coordinator that reaches no tool has failed.** That first Codex run ended clean, so nothing tried again. A run in
+which no tool call was ever answered, and which failed or left work it was shown, now ends as `error_no_tools`: a failure
+with words of its own, its session dropped so the next one doesn't start by believing it has no tools, and the next runs
+are ordinary main sessions for three hours. The bot's model is not rested, because the way it ran was at fault.
+`test/coordinator.test.mjs` and `test/signals.test.mjs` fail if this is reversed.
+
 **A box is known by the image it started from.** On 2026-12-23 two bots' first coordinator runs ended at once: their
 runs had spanned the deploy, so their old boxes were kept under the new image's name and came back without the loop's
 files. The image is now noted when a box starts (`boxImage`), and a box is not kept or reused once a deploy has changed

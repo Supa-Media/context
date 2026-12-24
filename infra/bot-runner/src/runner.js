@@ -50,7 +50,7 @@ import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./re
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { logReplyEnds } from "./replyEndLog.js";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
-import { coordinatorOn, coordinatorSwitch, hasLoop } from "./coordinatorPlan.mjs";
+import { COORDINATOR_REST_MS, coordinatorOn, coordinatorSwitch, hasLoop, neverReached } from "./coordinatorPlan.mjs";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
@@ -374,7 +374,7 @@ export class BotRunner extends DurableObject {
     }
     const unified = run.unified ?? queue.some((item) => item.unified === "1");
     // SUPA-309: a person's lines run alone, scoped to their threads; the rest stays queued for the follow-up run.
-    run.coordinator = coordinatorOn(this.env.COORDINATOR, run, unified);
+    run.coordinator = coordinatorOn(this.env.COORDINATOR, run, unified) && !((await this.read("coordinatorRestUntil", 0)) > Date.now());
     const { asks: taken, scope } = fastPath(queue, { on: reliableAsksOn(this.env) && !run.coordinator, unified });
     queue = taken;
     const adapter = harnessOf(run.harness);
@@ -575,9 +575,12 @@ export class BotRunner extends DurableObject {
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     // Someone stopped it (`bot_run stop`): not a crash, so its health, its backup and its retries stay as they were.
     const stopped = exit === null && (await this.read("stoppedRun")) === run.startedAt;
+    // A coordinator that never reached its tools: the way it ran is at fault, not its model, so the next run is an ordinary one.
+    const blind = neverReached(run, result);
+    if (blind) await this.storage.put("coordinatorRestUntil", Date.now() + COORDINATOR_REST_MS);
     const lastError = stopped ? await this.read("lastError") : (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
     await this.endRun(await this.read("who"), { run, kept, result });
-    const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped });
+    const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped: stopped || blind });
     await this.#handoff(async () => {
       // SUPA-309 exit gate: person asks the final read still lists as waiting on the bot are owed, not finished.
       const owed = settleOwed({ on: reliableAsksOn(this.env), run, leftover, tries: await this.read("owedTries", {}), streak: await this.read("owedStreak", 0) });
@@ -628,7 +631,7 @@ export class BotRunner extends DurableObject {
         const due = queuedAt + await this.read("batchMs", BATCH_MS);
         const retry = retries > 1 || (retries === 1 && !urgent && (unreadable || exit !== 0 || result.is_error));
         const failOverPeer = movesOn(run, result);
-        await this.storage.setAlarm(failOverPeer ? now : result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent || signals.length > 0 || waiting.some((item) => item.soon === "1")) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
+        await this.storage.setAlarm(failOverPeer || (blind && retries < 2) ? now : result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent || signals.length > 0 || waiting.some((item) => item.soon === "1")) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
       }
     });
     log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
