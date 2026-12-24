@@ -393,6 +393,7 @@ jobs:
       - name: Releases require staging, deploy what changed, and cover everything Convex bundles
         run: |
           node --test scripts/production-release.test.mjs
+          node --test scripts/web-frame-policy.test.mjs
           node --test scripts/promote-production.test.mjs
           node --test scripts/egress-base-image.test.mjs
           node --test scripts/tex-folder-edit-grants.test.mjs
