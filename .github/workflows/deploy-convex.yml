@@ -54,10 +54,21 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # CI ran `convex typecheck` on this commit, and a release needs that run
-      # green (scripts/production-release.mjs). The CLI stops its own typecheck
-      # after about 95 seconds and the check takes 82 to 91, so repeating it
-      # here failed good deploys (runs 51418087400 and 51491325920).
+      # The Convex CLI stops its own typecheck after about 95 seconds, and this
+      # one takes 82 to 91, so good deploys failed (runs 51418087400 and
+      # 51491325920). It runs here first instead, with no such limit and from
+      # CI's saved result, and a type error still stops the deploy.
+      - name: Restore the Convex typecheck
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/convex/.tsbuildinfo
+          key: convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            convex-typecheck-${{ hashFiles('pnpm-lock.yaml', 'apps/convex/tsconfig.json') }}-
+
+      - name: Typecheck what the deploy pushes
+        run: pnpm exec tsc --project apps/convex
+
       - name: Deploy to Convex
         run: npx convex deploy --typecheck=disable
         env:
