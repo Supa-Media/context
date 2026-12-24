@@ -81,12 +81,10 @@ const SYSTEM = [
 ].join("\n");
 
 /**
- * Added to the instructions only when the caller says the action is a web
- * request made with a saved key (`savedKey`), so no sharing decision reads
- * them. The rules above speak of notes and people, and a yes to one site
- * that also allowed other uses of it was refused as wider than the action
- * (2026-12-24). No tool call passes `savedKey` yet: these are tried first by
- * `scripts/saved-key-judge-probe.mjs`, the only place that can ask the model.
+ * Added to the instructions only for a web request made with a saved key
+ * (`widening.js` `savedKey`), so no sharing decision reads them. The rules
+ * above speak of notes and people, and a yes to one site that also allowed
+ * other uses of it was refused as wider than the action (2026-12-24).
  */
 export const SAVED_KEY_RULES = [
   "This action is one web request to one site, made with a key the person saved. It shares no note: what the words must cover is using their saved key on that site.",
