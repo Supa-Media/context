@@ -2,6 +2,83 @@ import type * as Y from "yjs";
 
 export type TextEdit = { kind: "insert"; at: number; text: string } | { kind: "delete"; at: number; count: number };
 
+type Step = { kind: "equal" | "insert" | "delete"; text: string };
+
+/**
+ * The search costs the square of the edit, in time and in memory: two inserts
+ * of 4,000 characters ran the page out of memory. Past these it gives up for a
+ * coarser one, as the gateway's own diff does (`textDiff.js` in `@context/collaboration`).
+ */
+const CHAR_EDIT_LIMIT = 1_000;
+const LINE_EDIT_LIMIT = 1_000;
+
+function linesOf(points: string[]): string[] {
+  return points.join("").match(/[^\n]*\n|[^\n]+$/g) ?? [];
+}
+
+/** Myers' shortest edit script between two lists of tokens, or `null` when it is longer than `limit`. */
+function shortestScript(fromPoints: string[], toPoints: string[], limit: number): Step[] | null {
+  const n = fromPoints.length;
+  const m = toPoints.length;
+  const max = Math.min(n + m, limit);
+  let vector = new Map<number, number>([[1, 0]]);
+  const trace: Map<number, number>[] = [];
+  let endDepth = -1;
+  for (let depth = 0; depth <= max; depth += 1) {
+    trace.push(new Map(vector));
+    for (let diagonal = -depth; diagonal <= depth; diagonal += 2) {
+      const down = diagonal === -depth || (diagonal !== depth && (vector.get(diagonal - 1) ?? -1) < (vector.get(diagonal + 1) ?? -1));
+      let x = down ? (vector.get(diagonal + 1) ?? 0) : (vector.get(diagonal - 1) ?? 0) + 1;
+      let y = x - diagonal;
+      while (x < n && y < m && fromPoints[x] === toPoints[y]) {
+        x += 1;
+        y += 1;
+      }
+      vector.set(diagonal, x);
+      if (x >= n && y >= m) {
+        endDepth = depth;
+        break;
+      }
+    }
+    if (endDepth === depth) break;
+  }
+
+  if (endDepth === -1) return null;
+
+  const primitive: Step[] = [];
+  let x = n;
+  let y = m;
+  for (let depth = endDepth; depth > 0; depth -= 1) {
+    // trace[depth] is the frontier before this depth was expanded. The
+    // initial frontier is trace[0], and each later entry was captured at the
+    // start of that depth's iteration.
+    const previous = trace[depth];
+    const diagonal = x - y;
+    const down = diagonal === -depth || (diagonal !== depth && (previous.get(diagonal - 1) ?? -1) < (previous.get(diagonal + 1) ?? -1));
+    const previousDiagonal = down ? diagonal + 1 : diagonal - 1;
+    const previousX = previous.get(previousDiagonal) ?? 0;
+    const previousY = previousX - previousDiagonal;
+    while (x > previousX && y > previousY) {
+      primitive.push({ kind: "equal", text: fromPoints[x - 1] });
+      x -= 1;
+      y -= 1;
+    }
+    if (x === previousX) {
+      primitive.push({ kind: "insert", text: toPoints[previousY] ?? "" });
+    } else {
+      primitive.push({ kind: "delete", text: fromPoints[previousX] ?? "" });
+    }
+    x = previousX;
+    y = previousY;
+  }
+  while (x > 0 && y > 0) {
+    primitive.push({ kind: "equal", text: fromPoints[x - 1] });
+    x -= 1;
+    y -= 1;
+  }
+  return primitive.reverse();
+}
+
 /**
  * Compute an edit script against the exact text represented by a Yjs
  * snapshot. A common-prefix/suffix replacement is tempting here, but repeated
@@ -47,61 +124,10 @@ export function textEdits(from: string, to: string): TextEdit[] {
   // Only one side left: a plain insert or delete, with nothing to search.
   if (n === 0) return [{ kind: "insert", at: offset, text: toPoints.join("") }];
   if (m === 0) return [{ kind: "delete", at: offset, count: fromPoints.join("").length }];
-  const max = n + m;
-  let vector = new Map<number, number>([[1, 0]]);
-  const trace: Map<number, number>[] = [];
-  let endDepth = max;
-  for (let depth = 0; depth <= max; depth += 1) {
-    trace.push(new Map(vector));
-    for (let diagonal = -depth; diagonal <= depth; diagonal += 2) {
-      const down = diagonal === -depth || (diagonal !== depth && (vector.get(diagonal - 1) ?? -1) < (vector.get(diagonal + 1) ?? -1));
-      let x = down ? (vector.get(diagonal + 1) ?? 0) : (vector.get(diagonal - 1) ?? 0) + 1;
-      let y = x - diagonal;
-      while (x < n && y < m && fromPoints[x] === toPoints[y]) {
-        x += 1;
-        y += 1;
-      }
-      vector.set(diagonal, x);
-      if (x >= n && y >= m) {
-        endDepth = depth;
-        break;
-      }
-    }
-    if (endDepth === depth) break;
-  }
-
-  const primitive: ({ kind: "equal"; text: string } | { kind: "insert"; text: string } | { kind: "delete"; text: string })[] = [];
-  let x = n;
-  let y = m;
-  for (let depth = endDepth; depth > 0; depth -= 1) {
-    // trace[depth] is the frontier before this depth was expanded. The
-    // initial frontier is trace[0], and each later entry was captured at the
-    // start of that depth's iteration.
-    const previous = trace[depth];
-    const diagonal = x - y;
-    const down = diagonal === -depth || (diagonal !== depth && (previous.get(diagonal - 1) ?? -1) < (previous.get(diagonal + 1) ?? -1));
-    const previousDiagonal = down ? diagonal + 1 : diagonal - 1;
-    const previousX = previous.get(previousDiagonal) ?? 0;
-    const previousY = previousX - previousDiagonal;
-    while (x > previousX && y > previousY) {
-      primitive.push({ kind: "equal", text: fromPoints[x - 1] });
-      x -= 1;
-      y -= 1;
-    }
-    if (x === previousX) {
-      primitive.push({ kind: "insert", text: toPoints[previousY] ?? "" });
-    } else {
-      primitive.push({ kind: "delete", text: fromPoints[previousX] ?? "" });
-    }
-    x = previousX;
-    y = previousY;
-  }
-  while (x > 0 && y > 0) {
-    primitive.push({ kind: "equal", text: fromPoints[x - 1] });
-    x -= 1;
-    y -= 1;
-  }
-  primitive.reverse();
+  // Letters are what every ordinary edit is; lines are what a rewrite, or an hour's typing in several places, is.
+  const primitive = shortestScript(fromPoints, toPoints, CHAR_EDIT_LIMIT) ??
+    shortestScript(linesOf(fromPoints), linesOf(toPoints), LINE_EDIT_LIMIT) ??
+    [{ kind: "delete" as const, text: fromPoints.join("") }, { kind: "insert" as const, text: toPoints.join("") }];
 
   const edits: TextEdit[] = [];
   let at = offset;

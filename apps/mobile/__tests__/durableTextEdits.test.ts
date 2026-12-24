@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { textEdits } from "../features/console/collaboration/durable";
+import { mergeTyping } from "../features/console/collaboration/unseenWords";
 
 type Edit = ReturnType<typeof textEdits>[number];
 
@@ -55,5 +56,17 @@ describe("textEdits", () => {
     ]) {
       expect(apply(from, textEdits(from, to))).toBe(to);
     }
+  });
+
+  it("merges a long spell of typing in several places without holding the page, and keeps a peer's words", () => {
+    // Typing kept while sync was refused for an hour (SUPA-368): two inserts of 4,000 characters ran out of memory.
+    const words = (from: number) => Array.from({ length: 400 }, (_, i) => `Kept ${from + i} ${(i * 7919) % 997}.`).join("\n") + "\n";
+    const half = note.indexOf("Paragraph 150");
+    const typed = words(0) + note.slice(0, half) + words(5000) + note.slice(half);
+    const peer = note.replace("Paragraph 80 with", "Paragraph 80 PEER with");
+    const started = performance.now();
+    const merged = mergeTyping(note, peer, typed);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(merged).toBe(typed.replace("Paragraph 80 with", "Paragraph 80 PEER with"));
   });
 });
