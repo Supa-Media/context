@@ -13,6 +13,7 @@ import type { EditorView } from "@codemirror/view";
 import type { CellSpan, TableRegion } from "../tableEdit";
 import type { GridDialect } from "./gridDialect";
 import type { CellAlign, CellRun, TableGrid } from "./tableModel";
+import { typeMark } from "../csvEmbed/typeMark";
 
 /**
  * Where each drawn grid's own state lives between redraws.
@@ -77,10 +78,7 @@ export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: Ce
 
   // A csv block's header names its column's type the way the sheet does: `Aa`, `#`, `$`.
   if (glyph !== undefined) {
-    const mark = document.createElement("span");
-    mark.className = "cm-lp-csv-glyph";
-    mark.textContent = glyph;
-    cell.append(mark);
+    cell.append(typeMark(glyph));
   }
 
   for (const run of runs) {

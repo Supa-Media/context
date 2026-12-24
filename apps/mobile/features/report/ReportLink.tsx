@@ -3,34 +3,7 @@ import { Linking, type StyleProp, type TextStyle } from "react-native";
 import { useConvexAuth } from "convex/react";
 import { TextLink } from "../design/components/TextLink";
 import { ReportDialog } from "./ReportDialog";
-import { reportMailto, type ReportPerson, type ReportTarget } from "./model";
-
-/**
- * "Report or block" beside something another person sent you: a @shared row,
- * an open shared note, an invitation. Opens `ReportDialog`.
- */
-export function ReportLink({
-  target,
-  person,
-  label = person === null ? "Report" : "Report or block",
-  testID,
-  tone,
-}: {
-  target: ReportTarget;
-  person: ReportPerson | null;
-  label?: string;
-  testID?: string;
-  /** `quiet` for a report beside every row of a list, where a column of blue would shout (UI guide 3). */
-  tone?: "accent" | "quiet";
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <TextLink label={label} onPress={() => setOpen(true)} testID={testID} {...(tone === undefined ? {} : { tone })} />
-      {open ? <ReportDialog target={target} person={person} onClose={() => setOpen(false)} /> : null}
-    </>
-  );
-}
+import { reportMailto, type ReportTarget } from "./model";
 
 /**
  * The quiet "Report" under a public page — a share link or a website.

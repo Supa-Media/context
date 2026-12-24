@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Linking, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -206,7 +207,7 @@ export function GmailDoneView({
                   label="Add another Gmail"
                   variant="decision"
                   disabled={adding || !canAdd}
-                  leading={adding ? <ActivityIndicator color={colors.text} size="small" /> : <Icon name="plus" size={16} />}
+                  leading={adding ? <Busy /> : <Icon name="plus" size={16} />}
                   onPress={onAddAnother}
                   testID="gmail-done-another"
                 />
@@ -229,7 +230,7 @@ export function GmailDoneView({
             </>
           ) : (
             <View style={styles.waiting}>
-              <ActivityIndicator color={colors.text2} size="small" />
+              <Busy />
               <Text variant="rowSub" role="status">
                 Finishing up with Google…
               </Text>

@@ -8,32 +8,11 @@
  */
 
 import { isApplePlatform } from "../../../design/applePlatform";
-import { iconStrokes } from "../../../design/components/icons/strokes";
+import { drawnIcon, drawnStrokes } from "../drawnIcon";
 import { el } from "./dom";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-/** `strokeFor(16)`, the icons' own brush at this size (`design/components/Icon.tsx`, which is not importable outside React). */
-const BRUSH = 12;
 /** Tex's # with its two bars leaning, on a box of 100, at the icons' own weight. */
 const HASH = ["M40 12L30 88", "M70 12L60 88", "M14 36h74", "M10 66h74"];
-
-function drawn(paths: readonly { d: string; weight: number }[], className: string): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("class", className);
-  svg.setAttribute("viewBox", "0 0 100 100");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  for (const { d, weight } of paths) {
-    const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", d);
-    path.setAttribute("stroke-width", String(BRUSH * weight));
-    svg.append(path);
-  }
-  return svg;
-}
 
 export type BarTool = "comment" | "tex";
 
@@ -54,11 +33,11 @@ export function barButtons(run: (tool: BarTool) => void, { tex, shortcuts }: { t
     });
     return node;
   };
-  const nodes: HTMLElement[] = [button("comment", "Comment", "M", drawn(iconStrokes("chat"), "cm-seltool-icon"))];
+  const nodes: HTMLElement[] = [button("comment", "Comment", "M", drawnIcon("chat", "cm-seltool-icon"))];
   if (tex) {
     const line = el("span", "cm-seltool-line");
     line.setAttribute("aria-hidden", "true");
-    const hash = drawn(HASH.map((d) => ({ d, weight: 1 })), "cm-seltool-icon cm-texbtn");
+    const hash = drawnStrokes(HASH.map((d) => ({ d, weight: 1 })), "cm-seltool-icon cm-texbtn");
     nodes.push(line, button("tex", "Ask Tex", "L", hash));
   }
   return nodes;

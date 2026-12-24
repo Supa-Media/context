@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
@@ -29,7 +30,7 @@ export function PhoneSignInForm({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const { sentTo, submitting, error } = flow;
-  const spinner = submitting ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  const spinner = submitting ? <Busy color={colors.ink} /> : null;
 
   if (flow.waitlist !== null) {
     return (
@@ -122,7 +123,7 @@ export function PhoneSignInForm({
       ) : null}
       <View style={styles.primaryRow}>
         <Button
-          label="Continue →"
+          label="Continue"
           variant="accent"
           disabled={submitting || flow.code.length !== OTP_LENGTH}
           onPress={() => void flow.verify()}

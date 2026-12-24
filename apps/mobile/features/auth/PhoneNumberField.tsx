@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Icon } from "../design/components/Icon";
 import {
   FlatList,
   Modal,
@@ -88,7 +89,7 @@ export function PhoneNumberField({
         >
           <Text style={styles.flag}>{flagOf(country.iso)}</Text>
           <Text style={[styles.dial, fieldFont]}>+{country.dial}</Text>
-          <Text style={styles.caret}>▾</Text>
+          <Icon name="chevronDown" size={16} />
         </Pressable>
         <TextInput
           value={typed}
@@ -195,7 +196,6 @@ const makeStyles = (colors: Colors) =>
     },
     flag: { fontSize: t.h3 },
     dial: { fontSize: t.lede, fontFamily: fonts.body, color: colors.text },
-    caret: { color: colors.muted, fontSize: t.meta },
     input: {
       flex: 1,
       minWidth: 0,

@@ -6,6 +6,8 @@
  * its own.
  */
 
+import type { IconName } from "../../design/components/icons/names";
+import { Icon } from "../../design/components/Icon";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
@@ -43,7 +45,8 @@ export function FaceRow({
         const item = (
           <Item
             key={facet.key}
-            label={`${facet.label}${facet.subs.length > 0 ? (expanded ? " ▾" : " ▸") : ""}`}
+            label={facet.label}
+            twist={facet.subs.length === 0 ? undefined : expanded ? "chevronDown" : "chevronRight"}
             sub={view === "areas" ? `${facet.count} ${facet.count === 1 ? "chat" : "chats"}` : facetAge(facet.last, now)}
             live={live}
             on={picked === facet.key}
@@ -77,6 +80,7 @@ export function FaceRow({
 
 function Item({
   label,
+  twist,
   sub,
   live = false,
   on,
@@ -87,6 +91,8 @@ function Item({
   label: string;
   sub: string;
   live?: boolean;
+  /** The arrow of an area with areas inside it. */
+  twist?: IconName;
   on: boolean;
   onPress: () => void;
   testID: string;
@@ -98,14 +104,17 @@ function Item({
       onPress={onPress}
       accessibilityRole="button"
       aria-pressed={on}
-      accessibilityLabel={`${label.replace(/ [▸▾]$/, "")}, ${sub}`}
+      accessibilityLabel={`${label}, ${sub}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.item, (hovered || on) && styles.itemOn]}
       testID={testID}
     >
       {children}
-      <Text variant="treeMeta" numberOfLines={1} style={[styles.label, on && styles.labelOn]}>
-        {label}
-      </Text>
+      <View style={styles.name}>
+        <Text variant="treeMeta" numberOfLines={1} style={[styles.label, on && styles.labelOn]}>
+          {label}
+        </Text>
+        {twist === undefined ? null : <Icon name={twist} size={12} />}
+      </View>
       {live ? (
         <StatusWords tone="ok" testID={`${testID}-live`}>
           {sub}
@@ -128,7 +137,8 @@ const makeStyles = (colors: Colors) =>
     group: { flexDirection: "row", gap: 2, backgroundColor: colors.surface2, borderRadius: radii.card, alignItems: "flex-end" },
     item: { width: 68, alignItems: "center", gap: 2, paddingVertical: space.x1, borderRadius: radii.card },
     itemOn: { backgroundColor: colors.surface3 },
-    label: { color: colors.text, fontWeight: "600", maxWidth: 64 },
+    name: { flexDirection: "row", alignItems: "center", gap: 2, maxWidth: 64 },
+    label: { flexShrink: 1, color: colors.text, fontWeight: "600" },
     labelOn: { fontWeight: "700" },
     muted: { color: colors.muted, maxWidth: 64 },
   });

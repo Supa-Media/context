@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { Icon } from "../../design/components/Icon";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Pill } from "../../design/components/Pill";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { T, Twist } from "../page/TexPageParts";
 import { seconds, turnTimingView, type TimingRow, type TurnTimingSource, type TurnTimingView } from "./turnTiming";
 import { radii } from "../../design/tokens/radii";
@@ -35,6 +36,7 @@ export function timingFor(source: TurnTimingSource | undefined): TurnTimingView 
  */
 export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Look; id: string }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const phone = look === "phone";
   // Folded when another step plainly dominates, or on a phone: the slow step reads first.
   const [setupOpen, setSetupOpen] = useState(!phone && !view.rows.some((r) => r.slowest && r.kind !== "setup" && r.ms / Math.max(1, view.totalMs) > 0.6));
@@ -65,8 +67,8 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
       <View style={styles.row}>
         <Pressable disabled={!row.children} onPress={() => setSetupOpen((was) => !was)} style={[styles.label, { width: labelWidth }, inner ? styles.inner : null]} accessibilityRole={row.children ? "button" : undefined}>
           {row.children ? <Twist open={setupOpen} /> : null}
+          {row.failed ? <Icon name="close" size={12} color={colors.crit} /> : null}
           <T size={13} weight={row.slowest ? "600" : "400"} tone={row.failed ? "crit" : inner ? "text2" : "text"} numberOfLines={1}>
-            {row.failed ? "✕ " : ""}
             {row.label}
             {!phone && row.code && row.kind !== "tool" && row.code !== row.label ? (
               <T size={12} mono tone="muted">{` ${row.code}`}</T>

@@ -1,11 +1,12 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { Text } from "../design/components/Text";
 import { space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { joinScreenFor } from "./joinInvite";
 import { LoginScreen } from "./LoginScreen";
 
@@ -30,13 +31,12 @@ export function JoinScreen() {
 }
 
 function JoinLoading() {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.ground}>
       <CenteredScroll testID="join-loading">
         <View style={styles.row}>
-          <ActivityIndicator color={colors.text2} size="small" />
+          <Busy />
           <Text variant="rowSub">Checking this invite…</Text>
         </View>
       </CenteredScroll>

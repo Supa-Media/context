@@ -21,6 +21,7 @@
  * not the device. Arrows move, Enter chooses, Escape closes.
  */
 
+import { Icon } from "../../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type Role } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
@@ -249,9 +250,7 @@ export function OwnerPicker({
                   style={[styles.row, sheet && styles.rowTouch, choices[focus] === index && styles.rowLit]}
                   testID="owner-picker-option"
                 >
-                  <Text variant="tree" style={styles.check} aria-hidden>
-                    {row.checked ? "✓" : ""}
-                  </Text>
+                  <View style={styles.check}>{row.checked ? <Icon name="check" size={16} /> : null}</View>
                   <Text variant="tree" numberOfLines={1} style={[styles.label, row.value === null && styles.muted]}>
                     {row.value === null ? row.label : isolateForDisplay(row.label)}
                   </Text>
@@ -261,9 +260,7 @@ export function OwnerPicker({
                     </Text>
                   )}
                   {whose === null && row.agent !== undefined ? (
-                    <Text variant="tree" style={[styles.muted, row.detail === undefined && styles.push]} aria-hidden>
-                      ›
-                    </Text>
+                    <Icon name="chevronRight" size={16} style={row.detail === undefined ? styles.push : undefined} />
                   ) : null}
                 </Pressable>
               ),

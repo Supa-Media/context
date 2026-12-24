@@ -7,6 +7,7 @@ import { Icon } from "../../../design/components/Icon";
 import { ROW_FACE } from "../../../design/components/ListRow";
 import { PageTitle } from "../../../design/components/PageTitle";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { StatusWords, type StatusTone } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { fonts, leading, pointerType, settingsRowType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -107,6 +108,8 @@ export interface SettingsRowProps {
   title: string;
   /** The setting's value, one line: "3 people", never a sentence about the setting. */
   value?: string | null;
+  /** When the value is a state ("Connected"), the state it is: its drawn icon goes before the words. */
+  tone?: StatusTone;
   icon?: SettingsIconName;
   /** The icon in the value's grey: a row that differs from the ones around it (a time that is held). */
   iconMuted?: boolean;
@@ -139,6 +142,7 @@ export interface SettingsRowProps {
 export function SettingsRow({
   title,
   value,
+  tone,
   icon,
   iconMuted = false,
   logo,
@@ -175,7 +179,11 @@ export function SettingsRow({
       ) : (
         name
       )}
-      {value === undefined || value === null || value === "" ? null : (
+      {value === undefined || value === null || value === "" ? null : tone !== undefined ? (
+        <StatusWords tone={tone} testID={valueTestID}>
+          {value}
+        </StatusWords>
+      ) : (
         <Text style={styles.value} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
           {value}
         </Text>
@@ -272,7 +280,11 @@ export function RowButtons({ children, stack = false }: { children: ReactNode; s
 export function RowControls({ children }: { children: ReactNode }) {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
-  return <View style={compact ? styles.controlsStacked : styles.controls}>{children}</View>;
+  return (
+    <Stacked.Provider value={compact}>
+      <View style={compact ? styles.controlsStacked : styles.controls}>{children}</View>
+    </Stacked.Provider>
+  );
 }
 
 /** The words somebody has to read before a choice they are about to make. Never a description of a setting. */

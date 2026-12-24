@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, type TextInput } from "react-native";
+import { StyleSheet, View, type TextInput } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Button } from "../design/components/Button";
 import { FormError, TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
@@ -287,7 +288,7 @@ export function VaultAddForm({
         disabled={!ready || busy}
         accessibilityLabel={isCard ? "Save card" : secret ? "Save secret" : "Save login"}
         onPress={submit}
-        trailing={busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+        trailing={busy ? <Busy color={colors.ink} /> : null}
         testID="vault-save"
       />
       <Text variant="foot" style={styles.foot}>

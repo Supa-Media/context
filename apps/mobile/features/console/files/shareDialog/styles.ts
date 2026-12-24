@@ -100,8 +100,8 @@ export const makeStyles = (colors: Colors) =>
       paddingVertical: 6,
       borderRadius: radii.control,
       borderWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface,
+      borderColor: colors.controlLine,
+      backgroundColor: "transparent",
     },
     fieldCompact: { minHeight: 48 },
     // A plain box with a darker edge while it is typed into: no glow, no blue (blue is never focus-as-status).
@@ -175,37 +175,20 @@ export const makeStyles = (colors: Colors) =>
 
     /* ------------------------------ sections ------------------------------ */
     section: { gap: 4 },
-    sectionHead: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      marginBottom: 4,
-    },
-    // A small label, sentence case, muted (the UI guide's section label: 12, 600; no uppercase, no tracking).
-    sectionTitle: {
-      fontFamily: fonts.body,
-      fontSize: pointerType.meta,
-      lineHeight: leading(pointerType.meta, 1.55),
-      fontWeight: "600",
-      color: colors.muted,
-    },
-    sectionTitleCompact: { fontSize: pointerType.meta },
 
   /* -------------------------------- rows -------------------------------- */
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
   rowCompact: { minHeight: 54 },
-  rowTop: { alignItems: "flex-start", paddingTop: 4 },
   rowMain: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 1 },
   name: {
     fontFamily: fonts.body,
     fontSize: pointerType.ui,
     lineHeight: leading(pointerType.ui, 1.45),
-    fontWeight: "500",
     color: colors.text,
   },
   nameCompact: { fontSize: touchType.ui },
   meta: { color: colors.muted },
-  metaCompact: { fontSize: pointerType.ui },
+  metaCompact: { fontSize: pointerType.meta },
   role: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.muted },
   roleCompact: { fontSize: pointerType.lede },
   link: { color: colors.noteLink },
@@ -235,21 +218,11 @@ export const makeStyles = (colors: Colors) =>
       borderColor: "transparent",
     },
     dropdownOpen: { borderColor: colors.lineStrong },
-    dropdownText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "500", color: colors.text2 },
+    dropdownText: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text2 },
 
     /* --------------------------- general access --------------------------- */
-    tile: {
-      width: 36,
-      height: 36,
-      borderRadius: radii.control,
-      borderWidth: 1,
-      borderColor: colors.line,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "transparent",
-    },
-    tileCompact: { width: 40, height: 40 },
-    tileLive: { backgroundColor: "transparent" },
+    /* As wide as the faces above it, so the words of every row start on one edge. */
+    mark: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
     audienceTrigger: {
       alignSelf: "flex-start",
       flexDirection: "row",
@@ -264,7 +237,6 @@ export const makeStyles = (colors: Colors) =>
       fontFamily: fonts.body,
       fontSize: pointerType.ui,
       lineHeight: leading(pointerType.ui, 1.4),
-      fontWeight: "600",
       color: colors.text,
     },
     audienceLabelCompact: { fontSize: touchType.ui },

@@ -57,11 +57,12 @@ Loading,"A spinner and ""Loading"" hand-drawn per screen, pinned to one side of 
 
 ## Rules for every component
 
-- **States:** rest, hover (desktop), pressed (opacity 0.82), focused (a 2px ring outside the edge, keyboard only), disabled (opacity 0.45, never hidden without a reason), loading (the words stay; a quiet spinner replaces the icon).
+- **States:** rest, hover (desktop), pressed (opacity 0.82), focused (a 2px ring outside the edge, keyboard only), disabled (opacity 0.45, never hidden without a reason), loading (the words stay; `Busy`, the # writing itself, replaces the icon).
 - **Size goes with the place, not the importance.** A Cancel and a Delete side by side are the same size; the main one is the solid one.
 - **One solid button per view.** Two on one screen means no main action.
 - **Every press target is 44 on touch** (the drawing may be smaller, as the switch and icon buttons are). A phone's browser drops `hitSlop`, so a small control holds a `TouchSlop`; a row that scrolls sideways keeps 7 above and below its words, or it cuts it.
 - **A row that is one button says its whole line** to a screen reader: its name, its fact and what is on the right. Another control on the row sits beside that button, never inside it.
+- **A state on a row is its `tone`**: `SettingsRow` draws the tick or the clock before the value ("Connected"), never the word alone.
 - **What a row can do but rarely does goes in its •••** (`MoreMenu`): Remove, Report or block.
 - **Light, dark and phone are part of a component, not extras.** A component change ships with all three shot.
 

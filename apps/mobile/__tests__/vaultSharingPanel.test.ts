@@ -251,7 +251,7 @@ describe("the People section", () => {
     await flush();
     const tess = find("vault-person-user_tess")!;
     expect(tess.textContent).toContain("Tess Abbott");
-    expect(tess.textContent).toContain("Use only ▾");
+    expect(tess.textContent).toContain("Use only");
     expect(tess.textContent).toContain("Claude Code · Tess Abbott said yes 17 Oct · used 12 times");
     expect(find("vault-people")!.textContent).toContain("Has it through a group or everyone");
     expect(find("vault-person-user_me")!.textContent).not.toContain("Remove");

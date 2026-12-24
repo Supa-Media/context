@@ -86,7 +86,7 @@ export function WorkspaceMenu({
         const last = i === trail.length - 1;
         return (
           <View key={`${i}-${name}`} style={styles.crumbItem}>
-            <Text style={styles.crumbSep}>›</Text>
+            <Icon name="chevronRight" size={12} style={styles.crumbSep} />
             <Pressable
               onPress={() => (to === "scope" ? page.setScope("all") : page.engineRef.current?.zoomTo(to))}
               disabled={last}
@@ -253,8 +253,8 @@ const makeStyles = (colors: Colors) =>
       flexShrink: 0,
     },
     scopeText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text, flexShrink: 1 },
+    crumbSep: { marginHorizontal: 6 },
     crumbItem: { flexDirection: "row", alignItems: "center", minWidth: 0, flexShrink: 1 },
-    crumbSep: { color: colors.chromeMuted, marginHorizontal: 6, fontSize: pointerType.ui },
     crumb: { height: 28, borderRadius: radii.sm, paddingHorizontal: 6, justifyContent: "center", minWidth: 0 },
     crumbText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text2 },
     crumbHere: { color: colors.text },
