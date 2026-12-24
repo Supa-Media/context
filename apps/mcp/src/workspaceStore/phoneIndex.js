@@ -46,7 +46,7 @@ export function servePhoneIndex(sql, op, { hash, personalWorkspaceId }) {
   if (op !== PHONE_INDEX_OPS.GET) {
     if (typeof personalWorkspaceId !== "string" || !ID.test(personalWorkspaceId)) return refused("an index names one person object");
     // Only while it still names the account that is going: a phone somebody else has since stays theirs.
-    if (op === PHONE_INDEX_OPS.CLEAR) sql.exec(`DELETE FROM phone_index WHERE person = ?`, personalWorkspaceId);
+    if (op === PHONE_INDEX_OPS.CLEAR) sql.exec(`DELETE FROM phone_index WHERE id = 1 AND person = ?`, personalWorkspaceId);
     else sql.exec(`INSERT INTO phone_index (id, person) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET person = excluded.person`, personalWorkspaceId);
   }
   return Response.json({ personalWorkspaceId: sql.exec(`SELECT person FROM phone_index WHERE id = 1`).toArray()[0]?.person ?? null });
