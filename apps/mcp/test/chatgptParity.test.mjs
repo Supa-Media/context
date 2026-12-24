@@ -3,7 +3,11 @@ import { chatgptOperations, chatgptCoverage } from "../src/mcp/chatgpt/operation
 import { chatgptTools, operationSchema } from "../src/mcp/chatgpt/tools.js";
 import { directoryTools } from "../src/mcp/directoryTools.js";
 import { unsupportedKeywords } from "../src/toolArguments.js";
+import { answerInChatgptNames } from "../src/mcp/chatgpt/names.js";
 import { ACTIONS } from "../src/tools/v2/actions.js";
+import { toolAppRead } from "../src/tools/apps.js";
+import { toolError } from "../src/tools/results.js";
+import { toolVaultShareLink, toolVaultViewLink } from "../src/tools/vault.js";
 import { toolDefinitions } from "../src/tools/registry.js";
 import { readFileSync } from "node:fs";
 import { worker, env, accessTokenFor } from "./harness.mjs";
@@ -55,14 +59,76 @@ for (const t of definitions) {
 }
 // The ChatGPT build does not offer the form that collects logins, keys or cards.
 assert.equal(definitions.some(t => t.name === "vault_add_link"), false, "vault_add_link must not be offered to ChatGPT");
-// Descriptions must not point ChatGPT at tools or steps it does not have.
-for (const t of definitions) assert.doesNotMatch(JSON.stringify(t), /browse download|\bvault_list\b/, `${t.name} names an unavailable step`);
+/*
+  NOTHING CHATGPT IS SENT MAY NAME A TOOL IT DOES NOT HAVE.
+
+  OpenAI's review refused v1.1.1 for two such names (2026-12-16). This looked only for those two, so `vault_share_link`
+  went on naming `vault_add_link`. The names now come from the lists themselves: every tool any client is offered and
+  every action's own tool, less the operations here. `write`, `manage` and `send` are also plain English, so they count
+  only where they are used as calls ("manage connect_google", "with write").
+*/
+const offeredHere = new Set(chatgptOperations().map(op => op.name));
+const sixTools = (await rpc("tools/list", {}, "priv-token", "/mcp")).tools.map(t => t.name);
+const everyTool = new Set([...toolDefinitions().map(t => t.name), ...sixTools, ...Object.values(ACTIONS).flatMap(actions => Object.values(actions).map(a => a.tool))].filter(Boolean));
+const unavailable = [...everyTool].filter(name => !offeredHere.has(name));
+const families = Object.keys(ACTIONS);
+const wholeNames = new RegExp(`(?<!\\w)(?:${unavailable.filter(name => !families.includes(name)).join("|")})(?!\\w)`, "g");
+const familyCalls = new RegExp([
+  ...families.map(family => `(?<!\\w)\`?${family}\`? (?:with )?(?:action )?\`?(?:${Object.keys(ACTIONS[family]).filter(action => family === "manage" || action.includes("_")).join("|")})(?!\\w)`),
+  `(?<!\\w)(?:${families.join("|")}) action(?!\\w)`, `(?<!\\w)with (?:${families.join("|")})(?!\\w)`, "browse download",
+].join("|"), "g");
+const staleNames = value => { const words = typeof value === "string" ? value : JSON.stringify(value); return [...words.matchAll(wholeNames), ...words.matchAll(familyCalls)].map(m => m[0]); };
+for (const name of ["vault_add_link", "vault_list", "app_read", "write_note", "google_chat", "calendar_event"]) assert.ok(unavailable.includes(name), `${name} is not offered to ChatGPT, so the sweep must look for it`);
+// The sweep itself: it sees the wording OpenAI refused and the same fault since, and leaves plain English alone.
+for (const stale of ["(vault_add_link with context set to it)", "Pass an id from vault_list.", "app_read with no app lists the apps", "the link from manage connect_google", "change them with write, or"]) assert.ok(staleNames(stale).length, stale);
+for (const fine of ["read_google_chat", "never write the email out", "send an email", "a connected app"]) assert.deepEqual(staleNames(fine), [], fine);
+// Every operation, those behind the authority preview included, and what the live endpoint lists.
+const allTools = await chatgptTools({ scope: "private", scopes: ["context:read", "context:write", "context:private"], contexts: [] }, { env: { CONTEXT_AUTHORITY_PREVIEW: "on" } });
+assert.deepEqual(allTools.map(t => t.name).sort(), [...offeredHere].sort());
+const { tools: listed, instructions } = { ...(await rpc("tools/list")), ...(await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "parity", version: "1" } })) };
+assert.equal(typeof instructions, "string");
+assert.deepEqual(staleNames(instructions), [], "the server instructions");
+assert.deepEqual([...allTools, ...listed].flatMap(t => staleNames(t).map(name => `${t.name}: ${name}`)), []);
 assert.equal(definitions.find(t => t.name === "pair_device")?.annotations.destructiveHint, true, "pair_device.destructiveHint");
 const listing = await rpc("tools/list");
 assert.ok(listing.tools.some(t => t.name === "orient"));
 assert.equal((await rpc("tools/list", {}, "priv-token", "/mcp/chatgpt")).tools.length, 10, "Claude's frozen contract changed");
 assert.deepEqual((await rpc("tools/list", {}, "priv-token", "/mcp")).tools.map(t => t.name).sort(), ["fetch", "manage", "orient", "search", "send", "write"]);
+/*
+  WHAT A CALL ANSWERS IS SENT TO CHATGPT TOO.
+
+  Refusals and a few fixed answers are shared with every other client, and named its tools: an empty vault offered
+  `vault_add_link`, a held calendar change said to call `calendar_event` again. Live calls first, then the vault's own
+  handlers past what this harness can reach, then a refusal's quoted text, which is a person's and is never reworded.
+*/
+for (const [name, args] of [["list_saved_credentials", {}], ["vault_share_link", { entry: "x", with: "@sam" }], ["vault_view_link", { entry: "x" }], ["send_google_chat_message", { to: "sam@example.com", text: "sample" }], ["create_calendar_event", { title: "Sample", start: "2027-01-04T10:00:00-05:00" }]]) {
+  const answer = text(await call(name, args));
+  assert.ok(answer, name);
+  assert.deepEqual(staleNames(answer), [], `${name} answered: ${answer}`);
+}
+const asChatgpt = (name, result) => text(answerInChatgptNames(chatgptOperations().find(op => op.name === name), result, offeredHere));
+const vaultStore = { vaultLinks: { request: async () => null }, actor: { workspaceKind: "shared", workspaceId: "ws_sample" } };
+const entry = "a".repeat(32);
+for (const [name, run, store, args] of [
+  ["vault_share_link", toolVaultShareLink, { ...vaultStore, actor: { workspaceKind: "personal" } }, {}],
+  ["vault_share_link", toolVaultShareLink, vaultStore, { entry: "?" }],
+  ["vault_share_link", toolVaultShareLink, vaultStore, { entry, with: "@sam" }],
+  ["vault_view_link", toolVaultViewLink, vaultStore, { entry: "?" }],
+  ["vault_view_link", toolVaultViewLink, vaultStore, { entry }],
+  ["list_connected_apps", toolAppRead, { connectors: { apps: async () => [{ app: "slack", name: "Slack", via: "api", state: "not_connected", about: "Team chat." }, { app: "linear", name: "Linear", state: "reconnect", about: "Issues." }] } }, {}],
+]) {
+  const raw = await run(store, args);
+  assert.ok(staleNames(text(raw)).length, `${name}: other clients keep their own names`);
+  assert.deepEqual(staleNames(asChatgpt(name, raw)), [], asChatgpt(name, raw));
+}
+assert.match(asChatgpt("list_connected_apps", await toolAppRead({ connectors: { apps: async () => [{ app: "slack", name: "Slack", via: "api", state: "connected", account: "Sample", about: "Team chat." }] } }, {})), /- Slack \(app slack\): connected as Sample\. Team chat\.\nAn app listed here but not connected/);
+for (const [name, target] of [["edit_calendar_event", "calendar_event"], ["send_google_chat_message", "google_chat"], ["start_mail_forwarding", "forward_rule"]]) {
+  assert.equal(asChatgpt(name, toolError(`Once they have, call ${target} again with exactly the same arguments.`)), `Once they have, call ${name} again with exactly the same arguments.`);
+}
+assert.equal(asChatgpt("update_note", toolError("conflict: write_note again.\n\nOur vault_list notes")), "conflict: create_note or update_note again.\n\nOur vault_list notes");
+assert.equal(asChatgpt("read_note", { content: [{ type: "text", text: "# Our vault_list notes" }] }), "# Our vault_list notes");
 const orientation = await call("orient");
+assert.deepEqual(staleNames(text(orientation)), [], "orient");
 assert.ok(!orientation.isError, text(orientation));
 assert.match(text(orientation), /Workspaces|Folders/);
 assert.match(text(orientation), /orient_mark:/);
