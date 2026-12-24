@@ -8,15 +8,24 @@
  * SABOTAGE:
  *  - drop `org: undefined` from Agent Mail's, the map's or the trash's open and two pages are open at once;
  *  - drop `mail: undefined` from the chart's open, the same;
- *  - let `orgBlocks` place a reporting loop twice, or follow it forever, and "a loop draws once" fails or hangs;
- *  - draw an empty seat with no words and "an empty seat says Vacant" fails.
+ *  - let `orgTrees` place a reporting loop twice, or follow it forever, and "a loop draws once" fails or hangs;
+ *  - draw an empty seat with no words and "an empty seat says Vacant" fails;
+ *  - give an area with no `position:` to its owner's seat and "an area no position names is held by nobody" fails;
+ *  - keep an area's metrics after the first off the box and "further metrics fold" fails;
+ *  - ask the gateway for the first 40 metrics only and "every metric is asked for" (`areasGatewayReadings`) fails.
  */
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { act, createElement } from "react";
+import { act, createElement, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { orgFromQuery, routeOrg } from "../features/console/orgPage/OrgRouteContext";
-import { holderOf, orgBlocks, seatCounts, seatLabel } from "../features/console/orgPage/orgTree";
+import { holderOf, orgTrees, seatCounts, seatLabel, type OrgNode } from "../features/console/orgPage/orgTree";
 import { positionsFrom, type OrgChartState } from "../features/console/orgPage/useOrgChart";
+import { areasByPosition } from "../features/console/orgPage/orgAreas";
+import type { Seat } from "../features/console/files/folderPage/areas/seat";
+import { headlineOf } from "../features/console/files/folderPage/areas/headline";
+import { forgetFolds } from "../features/console/files/folderPage/areas/foldMemory";
+import type { ListNote, ListSource } from "../features/console/files/listBlock/model";
+import type { FolderPageHost } from "../features/console/files/folderPage/useFolderPage";
 import { OrgPage } from "../features/console/orgPage/OrgPage";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
@@ -83,27 +92,22 @@ describe("the address", () => {
 
 describe("the tree", () => {
   test("the top seat, one column per direct report, and everyone under a head by depth", () => {
-    const [block, ...rest] = orgBlocks(ORG);
+    const [top, ...rest] = orgTrees(ORG);
     expect(rest).toEqual([]);
-    expect(block.top.id).toBe("pos-1");
-    expect(block.columns.map((c) => c.head.id)).toEqual(["pos-3", "pos-2"]); // Devops lead, Head of product, by name
-    const product = block.columns[1];
-    expect(product.below.map((s) => [s.position.id, s.depth])).toEqual([
-      ["pos-4", 1],
-      ["pos-5", 2],
-      ["pos-6", 1],
-    ]);
+    const shape = (node: OrgNode): unknown => [node.position.id, ...node.reports.map(shape)];
+    // Devops lead before Head of product, by name.
+    expect(shape(top!)).toEqual(["pos-1", ["pos-3"], ["pos-2", ["pos-4", ["pos-5"]], ["pos-6"]]]);
   });
 
   test("a seat whose manager is not on the chart is a top seat of its own", () => {
-    const blocks = orgBlocks([seat("pos-1", "CEO", null, "@a"), seat("pos-9", "Orphan", "pos-404", "@b")]);
-    expect(blocks.map((b) => b.top.id)).toEqual(["pos-1", "pos-9"]);
+    const blocks = orgTrees([seat("pos-1", "CEO", null, "@a"), seat("pos-9", "Orphan", "pos-404", "@b")]);
+    expect(blocks.map((b) => b.position.id)).toEqual(["pos-1", "pos-9"]);
   });
 
   test("a loop draws once and ends", () => {
     const loop = [seat("pos-1", "A", "pos-2", "@a"), seat("pos-2", "B", "pos-1", "@b"), seat("pos-3", "C", "pos-2", null)];
-    const blocks = orgBlocks(loop);
-    const drawn = blocks.flatMap((b) => [b.top.id, ...b.columns.flatMap((c) => [c.head.id, ...c.below.map((s) => s.position.id)])]);
+    const blocks = orgTrees(loop);
+    const drawn = blocks.flatMap(function ids(node: OrgNode): string[] { return [node.position.id, ...node.reports.flatMap(ids)]; });
     expect(drawn.sort()).toEqual(["pos-1", "pos-2", "pos-3"]);
   });
 
@@ -135,18 +139,61 @@ describe("the gateway's answer", () => {
   });
 });
 
+const AREA_NOTES: ListNote[] = [
+  { path: "areas/about.md", properties: { owner: "@nora", metrics: ["Active people · target 100"] } },
+  { path: "areas/devops/about.md", properties: { owner: "Ledger", metrics: ["Weekly deploys · target at least 500", "Old bugs · target 0"] } },
+  { path: "areas/devops/Deploys/about.md", properties: { area: "true", metrics: ["Failed deploys · target at most 2"] } },
+  { path: "areas/devops/Folded/about.md", properties: { area: "false", metrics: ["Folded · target 1"] } },
+  { path: "areas/growth/about.md", properties: { owner: "@tess", metrics: ["New actives · target 10"] } },
+];
+const HELD = ORG.map((position) => (position.id === "pos-3" ? { ...position, areas: ["devops", "devops/Deploys", "devops/Folded"] } : position));
+
+describe("the areas under each position", () => {
+  test("a position holds the areas the chart gives it, and a folder that is not an area is on neither", () => {
+    const { heldBy } = areasByPosition(HELD, "areas", AREA_NOTES);
+    expect(heldBy.get("pos-3")!.map((area) => area.folder)).toEqual(["areas/devops", "areas/devops/Deploys"]);
+  });
+
+  test("an area below a folder marked `area: false`, and one with only a `position:` line, still reach their position", () => {
+    const notes: ListNote[] = [
+      { path: "areas/product/about.md", properties: { metrics: ["Returning · target 20"] } },
+      { path: "areas/product/bot/about.md", properties: { area: "false" } },
+      { path: "areas/product/bot/Search/about.md", properties: { area: "true", position: "pos-6" } },
+      { path: "areas/product/bot/New/about.md", properties: { position: "pos-6" } },
+    ];
+    const scout = ORG.map((position) => (position.id === "pos-6" ? { ...position, areas: ["product/bot", "product/bot/New", "product/bot/Search"] } : position));
+    const { heldBy, unheld } = areasByPosition(scout, "areas", notes);
+    expect(heldBy.get("pos-6")!.map((area) => area.folder)).toEqual(["areas/product/bot/New", "areas/product/bot/Search"]);
+    expect(unheld.map((area) => area.folder)).toEqual(["areas/product"]);
+  });
+
+  test("an area no position names is held by nobody, whoever its owner line says", () => {
+    const { heldBy, unheld } = areasByPosition(HELD, "areas", AREA_NOTES);
+    expect(unheld.map((area) => area.folder)).toEqual(["areas/growth"]);
+    expect(heldBy.get("pos-2")).toBeUndefined();
+  });
+
+  test("the workspace's own metric is the one top position's, and nobody's when there are two", () => {
+    expect(areasByPosition(HELD, "areas", AREA_NOTES).heldBy.get("pos-1")!.map((area) => area.folder)).toEqual(["areas"]);
+    const two = areasByPosition([...HELD, seat("pos-9", "Another top", null, "@b")], "areas", AREA_NOTES);
+    expect(two.unheld.map((area) => area.folder)).toEqual(["areas", "areas/growth"]);
+  });
+});
+
 const unmounts: (() => void)[] = [];
 afterEach(() => {
   while (unmounts.length > 0) unmounts.pop()!();
   document.body.innerHTML = "";
+  localStorage.clear();
+  forgetFolds();
 });
 
-function page(state: OrgChartState, onSeat = jest.fn<(position: Position) => void>()) {
+function page(state: OrgChartState, onSeat = jest.fn<(position: Position) => void>(), more: Partial<ComponentProps<typeof OrgPage>> = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const onClose = jest.fn();
-  act(() => root.render(createElement(OrgPage, { workspaceId: "w1", slug: "supa", compact: false, onClose, onSeat, state })));
+  act(() => root.render(createElement(OrgPage, { workspaceId: "w1", slug: "supa", compact: false, onClose, onSeat, state, ...more })));
   unmounts.push(() => {
     act(() => root.unmount());
     container.remove();
@@ -185,5 +232,62 @@ describe("the page", () => {
     const p = page({ kind: "loading" });
     expect(p.find("org-empty")).toBeNull();
     expect(p.find("org-chart")).toBeNull();
+  });
+
+  test("an area draws its metric under its position, opens its page, and further metrics fold", () => {
+    const onArea = jest.fn<(folder: string) => void>();
+    const areas = {
+      ...areasByPosition(HELD, "areas", AREA_NOTES),
+      headline: (area: Seat, metric: Seat["metrics"][number]) => headlineOf({ ...area, metrics: [metric] }, { value: "486", date: "", series: [486] }),
+    };
+    const p = page({ kind: "ready", positions: HELD, version: 1 }, undefined, { areas, onArea });
+    const devops = p.find("org-area-areas/devops")!;
+    expect(p.find("org-column-pos-3")!.contains(devops)).toBe(true);
+    expect(devops.textContent).toContain("Weekly deploys");
+    expect(devops.textContent).toContain("486");
+    expect(devops.textContent).not.toContain("Old bugs");
+    p.press("org-area-more-areas/devops");
+    expect(devops.textContent).toContain("Old bugs");
+    act(() => void devops.querySelector<HTMLElement>('[role="link"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(onArea).toHaveBeenCalledWith("areas/devops");
+    expect(p.onSeat).not.toHaveBeenCalled();
+    expect(p.find("org-unheld")!.textContent).toContain("Growth");
+  });
+
+  test("a position's reports fold away and stay folded for this viewer", () => {
+    const p = page({ kind: "ready", positions: ORG, version: 1 });
+    p.press("org-fold-pos-2");
+    expect(p.find("org-seat-pos-6")).toBeNull();
+    expect(page({ kind: "ready", positions: ORG, version: 1 }).find("org-seat-pos-6")).toBeNull();
+  });
+
+  test("on a phone only the top position starts open, and opening another is kept", () => {
+    const phone = { compact: true };
+    const p = page({ kind: "ready", positions: ORG, version: 1 }, undefined, phone);
+    expect(p.find("org-seat-pos-2")).not.toBeNull();
+    expect(p.find("org-seat-pos-6")).toBeNull();
+    p.press("org-fold-pos-2");
+    expect(p.find("org-seat-pos-6")).not.toBeNull();
+    expect(page({ kind: "ready", positions: ORG, version: 1 }, undefined, phone).find("org-seat-pos-6")).not.toBeNull();
+    // The phone's folds are its own: the wide chart keeps its default.
+    expect(page({ kind: "ready", positions: ORG, version: 1 }).find("org-seat-pos-6")).not.toBeNull();
+  });
+
+  test("the live page draws an area however deep it sits, waits for the areas, and says when they cannot be read", async () => {
+    const deep: ListNote = { path: "areas/a/b/c/d/about.md", properties: { position: "devops-lead", metrics: "Reply speed" }, heading: null, lede: null };
+    const positions = HELD.map((each) => (each.id === "pos-3" ? { ...each, areas: ["a/b/c/d"] } : each));
+    let answer: (list: ListSource | null) => void = () => {};
+    const load = jest.fn(async () => null);
+    const host = (loadAbouts: () => Promise<ListSource | null>) => ({ source: { load, loadAbouts }, workspaceId: "w1" }) as unknown as FolderPageHost;
+    const p = page({ kind: "ready", positions, version: 1 }, undefined, { host: host(() => new Promise((resolve) => (answer = resolve))) });
+    expect(p.find("org-chart")).toBeNull();
+    await act(async () => answer({ notes: [deep], complete: true }));
+    expect(p.find("org-column-pos-3")!.contains(p.find("org-area-areas/a/b/c/d"))).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+
+    const failed = page({ kind: "ready", positions, version: 1 }, undefined, { host: host(async () => Promise.reject(new Error("busy"))) });
+    await act(async () => {});
+    expect(failed.find("org-areas-failed")).not.toBeNull();
+    expect(failed.find("org-seat-pos-3")).not.toBeNull();
   });
 });
