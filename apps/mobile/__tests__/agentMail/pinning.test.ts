@@ -14,7 +14,9 @@
  *  5. `focusChat` dropped → "P" loses the keyboard;
  *  6. `setSaid` dropped → "says so";
  *  7. `state.pins` left out of `titleOf` → "named";
- *  8. `onTouchEnd` dropped from `ChatActs` → "holding a chat".
+ *  8. `onTouchEnd` dropped from `ChatActs` → "holding a chat";
+ *  9. a group given its first side's position in `rowSays` → "named and counted";
+ * 10. `menu.byKey` read as false → "the three dots".
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -82,6 +84,8 @@ test("your people are bosses, peers, then directs, each with a position, and oth
 test("a pinned chat is beside Tex and Asks, named and counted, and never listed twice", async () => {
   await show(2);
   expect(find("agent-mail-tex")!.parentElement!.textContent).toBe("Tex3AsksRegatta week3Marlow");
+  expect(find(`agent-mail-chat-${[ME, "marlow", "quill"].join("--")}`)!.getAttribute("aria-label")).toBe("Regatta week. 3 unread. Pinned");
+  expect(find(row("marlow"))!.getAttribute("aria-label")).toBe("Marlow. Shipwright lead. Pinned");
   expect(words()).not.toMatch(/Regatta week|Marlow/);
   expect(all(row("marlow"))).toHaveLength(1);
   await press("agent-mail-view-team");
@@ -120,6 +124,8 @@ test("the three dots open Pin to top, and Unpin on one pinned", async () => {
   expect(find("agent-mail-pin")!.textContent).toContain("Pin to top");
   await press("agent-mail-pin");
   expect(words()).not.toContain("Quill");
+  // Opened with the keyboard (a click that counts no presses), so the keyboard is on the chat where it went.
+  expect(document.activeElement).toBe(find(row("quill")));
   await press(`agent-mail-more-${chatOf("quill", ME)}`);
   expect(find("agent-mail-pin")!.textContent).toContain("Unpin");
 });

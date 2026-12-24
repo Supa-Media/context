@@ -31,7 +31,7 @@ export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
   chat: string;
   name: string;
   pinned: boolean;
-  /** `byKey`: pressed with P, so the keyboard is on the chat and goes with it to its new place. */
+  /** `byKey`: with P, or from a menu the keyboard opened, so the keyboard goes with the chat to its new place. */
   onPin: (byKey: boolean) => void;
   /** Where the three dots sit over what is drawn, and how big they are; null where there is no room for them. */
   dots: { top: number; right: number; size: number } | null;
@@ -43,7 +43,7 @@ export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
   const holder = useRef<View>(null);
   const [over, setOver] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [menu, setMenu] = useState<{ anchor: Anchor | undefined } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: Anchor | undefined; byKey: boolean } | null>(null);
   const pointer = !look.compact && pageOnComputer();
   const lit = over || menu !== null;
   const shown = pointer && dots !== null && (lit || focused);
@@ -54,7 +54,7 @@ export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
   const held = useRef(false);
   const hold = () => {
     held.current = true;
-    measureAnchor(holder.current, (anchor) => setMenu({ anchor }));
+    measureAnchor(holder.current, (anchor) => setMenu({ anchor, byKey: false }));
   };
   // Lifting the finger is a press to a phone's browser, which would close the menu the hold just opened; and the browser has a menu of its own.
   const touches = {
@@ -81,14 +81,14 @@ export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
       {!pointer || dots === null ? null : (
         // Always there for the keyboard, which shows them by reaching them.
         <View style={[styles.dots, { top: dots.top, right: dots.right }, shown ? null : styles.away]} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-          <Button kind="icon" size="sm" label={`More for ${name}`} hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={{ width: dots.size, height: dots.size }} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID={`agent-mail-more-${chat}`} />
+          <Button kind="icon" size="sm" label={`More for ${name}`} hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event), byKey: (event.nativeEvent as { detail?: number }).detail === 0 })} style={{ width: dots.size, height: dots.size }} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID={`agent-mail-more-${chat}`} />
         </View>
       )}
       {menu === null ? null : (
         <Menu<"pin">
           items={[{ id: "pin", label: pinned ? "Unpin" : "Pin to top", ...(pointer ? { shortcut: "P" } : {}), leading: <Icon name="pin" size={16} color={colors.accent} />, testID: "agent-mail-pin" }]}
           anchor={menu.anchor}
-          onSelect={() => act(false)}
+          onSelect={() => act(menu.byKey)}
           onDismiss={() => setMenu(null)}
         />
       )}
