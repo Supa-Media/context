@@ -69,10 +69,8 @@ export interface RewriteOptions {
   renames: ReadonlyMap<string, string>;
   /** Basename to every path carrying it, for bare links. See `indexByName`. */
   byName?: ReadonlyMap<string, string[]>;
-  /** Where a path `renames` does not name went in an earlier move, or the path itself. The caller judges who may read it. */
-  forwardTarget?: (path: string) => string;
-  /** Whether a file lives at a path now. With it, a link that already reaches a file from `toPath` is not sent to a path with none. */
-  exists?: (path: string) => boolean;
+  /** Whether a link may be rewritten, by the path it resolves to and how it is written. Every link may when it is left out. */
+  mayRewrite?: (resolved: string, style: LinkStyle) => boolean;
 }
 
 /* ------------------------------- scanning -------------------------------- */
@@ -503,11 +501,10 @@ export function expressLink(
     /*
       Two notes in the same folder produce a bare relative path, which would
       read as a *bare* link on the way back in and resolve by name instead of by
-      position. `./` is what keeps that round trip honest, and is also kept when
-      the person wrote one.
+      position, and one in a folder beside it (`sub/a.md`) would read as a path
+      from the root. `./` is what keeps that round trip honest.
     */
-    const needsDot = !relative.startsWith("..") && (!relative.includes("/") || written.startsWith("./"));
-    file = needsDot ? `./${relative}` : relative;
+    file = relative.startsWith("../") ? relative : `./${relative}`;
   }
 
   if (link.kind === "wiki") return `${file.replace(/\.md$/, "")}${anchor}`;
@@ -548,7 +545,7 @@ function encodeTarget(file: string): string {
  */
 export function rewriteLinks(
   text: string,
-  { fromPath, toPath, renames, byName, forwardTarget, exists }: RewriteOptions,
+  { fromPath, toPath, renames, byName, mayRewrite }: RewriteOptions,
 ): { text: string; changed: number } | null {
   const links = parseLinks(text);
   if (links.length === 0) return null;
@@ -560,15 +557,10 @@ export function rewriteLinks(
   for (const link of links) {
     const resolved = resolveLink(link, fromPath, byName, { strict: true });
     if (resolved === null) continue;
-    const moved = renames.get(resolved) ?? resolved;
-    const destination = forwardTarget?.(moved) ?? moved;
+    if (mayRewrite && !mayRewrite(resolved, styleOf(splitAnchor(link.target.trim()).file))) continue;
+    const destination = renames.get(resolved) ?? resolved;
     // The referrer stayed put and the target stayed put: nothing to say.
     if (destination === resolved && fromPath === toPath) continue;
-    // Moved away and straight back before the links were followed: they were written from here, not from `fromPath`.
-    if (exists !== undefined && fromPath !== toPath && !exists(destination)) {
-      const here = resolveLink(link, toPath, byName, { strict: true });
-      if (here !== null && exists(here)) continue;
-    }
     /*
       A bare name resolves by name wherever the referrer lives, so a target
       that stayed put needs nothing however far the referrer moved — and

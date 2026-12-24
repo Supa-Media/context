@@ -58,7 +58,7 @@ export const enqueue = internalMutation({
  */
 export const claim = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())) })),
+  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)) })),
   handler: async (ctx, { workspaceId, now }) => {
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
@@ -72,7 +72,12 @@ export const claim = internalMutation({
         continue;
       }
       await ctx.db.patch(entry._id, { leaseAt: now, attempts: entry.attempts + 1 });
-      return { id: entry._id, pairs: entry.pairs, ...(entry.only === undefined ? {} : { only: entry.only }) };
+      return {
+        id: entry._id,
+        pairs: entry.pairs,
+        ...(entry.only === undefined ? {} : { only: entry.only }),
+        ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
+      };
     }
     return null;
   },
@@ -115,7 +120,12 @@ export const repairWorkspace = internalAction({
         const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
           workspaceId,
           scope: "private",
-          operation: { kind: "repairLinks", pairs: entry.pairs, ...(entry.only === undefined ? {} : { only: entry.only }) },
+          operation: {
+            kind: "repairLinks",
+            pairs: entry.pairs,
+            ...(entry.only === undefined ? {} : { only: entry.only }),
+            ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
+          },
         })) as { kind: string; notes?: number; links?: number; capped?: boolean; failed?: string[] };
         if (result.kind !== "linksRepaired" || result.capped === true) {
           await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "REWRITE_CAPPED" });

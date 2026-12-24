@@ -8,7 +8,7 @@
 import { isEncryptedNote } from "../noteEncryption";
 import { canSee, effectiveVisibility, isPlumbing, narrowerVisibility } from "../privacy";
 import { type Clearance } from "../clearance";
-import { indexByName, rewriteLinks } from "@context/shared/src/links";
+import { indexByName, rewriteLinks, type LinkStyle } from "@context/shared/src/links";
 import {
   eligible as collaborationEligible,
   readDocument as readCollaborationDocument,
@@ -20,7 +20,7 @@ import type { PrivacyState } from "./privacyState";
 import type { TreeNames } from "./treeChecks";
 import { attachedTree, namesListing } from "./walk";
 import { bareNameOf } from "../../../../mcp/src/tree/links.js";
-import { forwardPath, readForwarding } from "../../../../mcp/src/forwarding.js";
+import { readForwarding } from "../../../../mcp/src/forwarding.js";
 import { areaLineCandidates, withAreaLine } from "../../../../mcp/src/moves/areaLines.js";
 
 /**
@@ -94,25 +94,26 @@ export async function rewriteReferences(
      * place, and after a rewrite they no longer are.
      */
     only?: readonly string[];
+    /** Rewrite the links to what moved and nothing else: a moved note's own links are left as written (`movedLinks`). */
+    inbound?: boolean;
   },
 ): Promise<ReferenceRewrite> {
   if (options.renames.size === 0) return { notes: 0, links: 0, capped: false, failed: [] };
 
-  let listed: { keys: string[]; files: ReadonlySet<string> } | null;
+  let keys: string[] | null;
   try {
-    listed = await visibleNoteKeys(store, options.clearance, options.state, options.renames);
+    keys = await visibleNoteKeys(store, options.clearance, options.state, options.renames, options.inbound);
   } catch {
     return { notes: 0, links: 0, capped: true, failed: [] };
   }
-  if (listed === null) return { notes: 0, links: 0, capped: true, failed: [] };
-  let keys = listed.keys;
+  if (keys === null) return { notes: 0, links: 0, capped: true, failed: [] };
   const wasAt = new Map<string, string>();
   for (const [source, destination] of options.renames) wasAt.set(destination, source);
   // Every visible note names what a bare link resolves against; only the ones that can hold a link to what
   // moved are read (`linkCandidates`), so the cap is on those, not on the workspace.
-  const byName = indexByName(keys.map((key) => wasAt.get(key) ?? key));
+  const byName = indexByName([...new Set(keys.map((key) => wasAt.get(key) ?? key))]);
   const only = options.only === undefined ? null : new Set(options.only);
-  const candidates = only === null ? await linkCandidates(store, options.renames) : null;
+  const candidates = only === null ? await linkCandidates(store, options.renames, options.inbound) : null;
   if (only !== null) {
     keys = keys.filter((key) => only.has(key));
   } else if (candidates !== null) {
@@ -131,8 +132,7 @@ export async function rewriteReferences(
   // was most of a rename's time. Writes stay one at a time, in order.
   const texts = readAhead(store, keys, REFERENCE_READ_AHEAD);
   const reachable = reachableRenames(options.renames, options.state);
-  const live = listed.files;
-  const forwarded = await forwardedTargets(store, options.clearance, options.state, live);
+  const knownIn = options.inbound === true ? await movedLinks(store, options.renames) : undefined;
   for (const key of keys) {
     // One note that cannot be read is that note's failure: thrown, it would send the whole move through again,
     // over notes already rewritten.
@@ -145,8 +145,9 @@ export async function rewriteReferences(
     }
     if (ahead === null) continue;
     const renames = reachable(key);
+    const fromPath = options.inbound === true ? key : (wasAt.get(key) ?? key);
     const linksOf = (text: string) =>
-      withAreaLine(rewriteLinks(text, { fromPath: wasAt.get(key) ?? key, toPath: key, renames, byName, forwardTarget: forwarded?.(key), exists: (path) => live.has(path) }), text, renames);
+      withAreaLine(rewriteLinks(text, { fromPath, toPath: key, renames, byName, mayRewrite: knownIn?.(key) }), text, renames);
     if (linksOf(ahead) === null) continue;
     // A note read ahead may have been edited since. Read it again before
     // writing, so a repair is never built on a version older than it was.
@@ -254,29 +255,25 @@ function reachableRenames(renames: ReadonlyMap<string, string>, state: PrivacySt
 }
 
 /**
- * Where a link's note went in a move other than this one, by the forwarding ledger, as the gateway's rewrite follows it
- * for an owner. Two linked notes moved one after the other are two entries (`linkRepairs.ts`): the second's `./one.md`,
- * read as written from the old folder, names a path the first already left, and without this it would be written out as
- * that old path. A path means what it says today, so one a file lives at is never forwarded; nor is a link sent to a
- * name narrower than its own note (`reachableRenames`).
+ * Which links an `inbound` rewrite may touch in the note at `key`: every one but a relative link whose meaning is not known.
+ *
+ * Reading a moved note's relative links as written from its old place is a guess about when its text was written, and
+ * any other move before the pass runs, there and straight back above all, makes the guess name the wrong note. An
+ * `inbound` pass never guesses: it reads each note where it is. That still leaves a note that arrived by a move, its
+ * relative links untouched: `./about.md` there may mean the folder it left. So a relative link in it is rewritten only
+ * when it stays inside what moved with it, and otherwise keeps its text, as if nothing had been queued. A rooted link
+ * and a bare name say the same thing from anywhere, so they always follow.
  */
-async function forwardedTargets(
+async function movedLinks(
   store: FileStore,
-  clearance: Clearance,
-  state: PrivacyState,
-  live: ReadonlySet<string>,
-): Promise<((key: string) => (path: string) => string) | undefined> {
-  if (clearance.scope !== "private") return undefined;
-  const ledger = await readForwarding(store);
-  if (ledger.entries.length === 0) return undefined;
+  renames: ReadonlyMap<string, string>,
+): Promise<(key: string) => (resolved: string, style: LinkStyle) => boolean> {
+  const arrivedAt = new Set(renames.values());
+  for (const { to } of (await readForwarding(store)).entries as { to: string | null }[]) if (to !== null) arrivedAt.add(to);
+  const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
   return (key) => {
-    const referrer = effectiveVisibility(key, state.rules, state.overrides);
-    return (path) => {
-      if (live.has(path)) return path;
-      const to = forwardPath(ledger, path);
-      if (to === null || to === path) return path;
-      return narrowerVisibility(referrer, effectiveVisibility(to, state.rules, state.overrides)) === referrer ? to : path;
-    };
+    const roots = [...arrivedAt].filter((root) => within(key, root));
+    return (resolved, style) => style !== "relative" || roots.every((root) => within(resolved, root));
   };
 }
 
@@ -293,25 +290,30 @@ const CANDIDATE_BATCH = 1_000;
  * note that holds links of its own (its relative links move with it). `null` where the facts cannot answer
  * (not whole yet), and every visible note is read as before.
  */
-async function linkCandidates(store: FileStore, renames: ReadonlyMap<string, string>): Promise<Set<string> | null> {
+async function linkCandidates(store: FileStore, renames: ReadonlyMap<string, string>, inbound = false): Promise<Set<string> | null> {
   const tree = attachedTree<TreeNames>(store);
   if (typeof tree.links !== "function" || typeof tree.linking !== "function") return null;
   const sources = [...renames.keys()];
   const names = [...new Set(sources.map((path) => bareNameOf(path) as string))];
   const found = new Set<string>();
+  const add = (path: string) => {
+    found.add(renames.get(path) ?? path);
+    // The note may have moved back since, as `visibleNoteKeys` says.
+    if (inbound) found.add(path);
+  };
   try {
     for (const [list, kind] of [[sources, "sources"], [names, "names"]] as const) {
       for (let at = 0; at < list.length; at += CANDIDATE_BATCH) {
         const batch = list.slice(at, at + CANDIDATE_BATCH);
         const answer = await tree.links(kind === "sources" ? { sources: batch, names: [] } : { sources: [], names: batch });
         if (answer === null) return null;
-        for (const path of [...answer.pointing, ...answer.unparsed]) found.add(renames.get(path) ?? path);
+        for (const path of [...answer.pointing, ...answer.unparsed]) add(path);
       }
     }
     // A moved note's own links are kept under either name, as far as the facts have followed the move.
     const ends = [...new Set([...renames.keys(), ...renames.values()])];
     for (let at = 0; at < ends.length; at += CANDIDATE_BATCH) {
-      for (const path of await tree.linking(ends.slice(at, at + CANDIDATE_BATCH))) found.add(renames.get(path) ?? path);
+      for (const path of await tree.linking(ends.slice(at, at + CANDIDATE_BATCH))) add(path);
     }
   } catch {
     return null;
@@ -353,8 +355,8 @@ function readAhead(store: FileStore, keys: readonly string[], depth: number) {
 }
 
 /**
- * Every note this caller can see, and every file listed, or `null` if the walk
- * ran out of pages before reaching the end.
+ * Every note this caller can see, or `null` if the walk ran out of pages
+ * before reaching the end.
  *
  * `null` rather than a short list, for the reason `keysUnder` gives about its
  * own `complete` flag: a truncated walk reads exactly like a finished one, and
@@ -363,14 +365,17 @@ function readAhead(store: FileStore, keys: readonly string[], depth: number) {
  * Listed from the Convex tree where it serves (`namesListing`), which may not
  * have heard of this move yet, so the renames are applied to what it lists:
  * an old name is dropped and its new one counted. Against a bucket that has
- * already moved, that changes nothing.
+ * already moved, that changes nothing. An `inbound` pass runs behind the tree,
+ * where a file at an old name is one that came back or took the name since, so
+ * it keeps both.
  */
 async function visibleNoteKeys(
   store: FileStore,
   clearance: Clearance,
   state: PrivacyState,
   renames: ReadonlyMap<string, string>,
-): Promise<{ keys: string[]; files: ReadonlySet<string> } | null> {
+  inbound = false,
+): Promise<string[] | null> {
   const found = new Set<string>();
   const names = namesListing(store);
   let cursor: string | undefined;
@@ -391,7 +396,7 @@ async function visibleNoteKeys(
   }
   if (!complete) return null;
   for (const [source, destination] of renames) {
-    found.delete(source);
+    if (!inbound) found.delete(source);
     found.add(destination);
   }
   const keys: string[] = [];
@@ -400,5 +405,5 @@ async function visibleNoteKeys(
     if (!canSee(key, clearance.scope, state.rules, state.overrides, clearance.names)) continue;
     keys.push(key);
   }
-  return { keys, files: found };
+  return keys;
 }

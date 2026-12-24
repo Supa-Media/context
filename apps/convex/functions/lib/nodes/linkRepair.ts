@@ -38,13 +38,14 @@ export async function repairLinks(
   clearance: Clearance,
   pairs: readonly { from: string; to: string }[],
   only?: readonly string[],
+  inbound?: boolean,
 ): Promise<LinkRepairResult> {
   attachTreeListing(ctx, workspaceId, store);
   const state = await loadPrivacyState(store);
   // Rules that do not read are no rules to judge a referrer's readers by: nothing is rewritten.
   if (state.invalid) return { kind: "linksRepaired", notes: 0, links: 0, capped: true, failed: [] };
   const renames = new Map(pairs.filter((pair) => pair.from !== pair.to).map((pair) => [pair.from, pair.to]));
-  const done = await rewriteReferences(store, { clearance, state, renames, only });
+  const done = await rewriteReferences(store, { clearance, state, renames, only, inbound });
   return { kind: "linksRepaired", notes: done.notes, links: done.links, capped: done.capped, failed: done.failed };
 }
 

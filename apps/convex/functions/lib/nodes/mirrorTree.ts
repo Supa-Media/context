@@ -303,8 +303,10 @@ async function followMove(
     const rows = [root, ...plan.beneath].filter((row) => row.kind === "file");
     const files = rows.map((row) => ({ from: row.path, to: `${move.to}${row.path.slice(move.from.length)}` }));
     await followMovedFiles(ctx, ws, files, trash, before);
-    // A trash leaves links where they were, for Restore, so a restore has none to follow either.
-    if (!trash) await queueFileLinks(ctx, ws, files.filter((pair) => !isPlumbing(pair.from) && !isPlumbing(pair.to)), at);
+    // Each note an AI client moves is a change, and so an entry, of its own, and more moves can land before its pass
+    // runs: only the links to a file are followed (`inbound`), since those mean the same whatever moved next. A trash
+    // leaves links where they were, for Restore, so a restore has none to follow either.
+    if (!trash) await queueFileLinks(ctx, ws, files.filter((pair) => !isPlumbing(pair.from) && !isPlumbing(pair.to)), at, true);
   } else {
     await countFolderMove(ctx, ws);
     // A trash leaves links where they were, for Restore.

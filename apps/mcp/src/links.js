@@ -554,11 +554,10 @@ export function expressLink(link, referrerPath, targetPath) {
     /*
       Two notes in the same folder produce a bare relative path, which would
       read as a *bare* link on the way back in and resolve by name instead of by
-      position. `./` is what keeps that round trip honest, and is also kept when
-      the person wrote one.
+      position, and one in a folder beside it (`sub/a.md`) would read as a path
+      from the root. `./` is what keeps that round trip honest.
     */
-    const needsDot = !relative.startsWith("..") && (!relative.includes("/") || written.startsWith("./"));
-    file = needsDot ? `./${relative}` : relative;
+    file = relative.startsWith("../") ? relative : `./${relative}`;
   }
 
   if (link.kind === "wiki") return `${file.replace(/\.md$/, "")}${anchor}`;

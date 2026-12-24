@@ -11,24 +11,27 @@
  *  - drop the attempts check from `claim`: an entry that never succeeds is retried for ever;
  *  - drop a `failed.push(key)` from `fileOps/references.ts`: the unsaved note's entry is finished, never retried;
  *  - ignore `only` there: the second pass breaks the links of a moved note the first one rewrote;
- *  - drop `forwardedTargets` there: a note moved after its sibling names the old folder;
- *  - drop its `live.has(path)` check: a link is sent past the note that lives at the path now;
- *  - drop `exists` there: a note moved away and straight back has its links sent to the folder it left;
- *  - drop its `narrowerVisibility` check: the team note names the private folder an earlier move filled;
  *  - drop `isPlumbing(from)` from `queueFolderLinks`: a restored folder queues its links;
+ *  - drop `inbound` from `claim`'s answer, from `repairWorkspace`'s operation or from the barrier's call: a moved
+ *    note's `./about.md` names the other folder's;
  *  - drop `withAreaLine` from `fileOps/references.ts`: a project keeps naming its area's old folder.
  */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { readDocument, replaceText } from "@context/collaboration";
-import { recordForwarding } from "../../../mcp/src/forwarding.js";
-import { queueFolderLinks } from "../../functions/lib/nodes/folderLinks";
+import { queueFileLinks, queueFolderLinks } from "../../functions/lib/nodes/folderLinks";
 import { repairLinks } from "../../functions/lib/nodes/linkRepair";
 import { REPAIR_ATTEMPTS, REPAIR_LEASE_MS, REPAIR_PAIRS } from "../../functions/linkRepairs";
 import { OWNER, fixture, start, type Fixture } from "./moveFixture.helpers";
 import { keyedFixture } from "./keyedFixture.helpers";
+import { migrate, pinnedWorld } from "../pinnedReaders.helpers";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 async function queued(f: Fixture) {
   return await f.t.run(async (ctx) =>
@@ -76,75 +79,6 @@ describe("a move's links follow behind it", () => {
 
     expect(done).toMatchObject({ kind: "linksRepaired", notes: 1, links: 1, capped: false });
     expect(await (await f.store.get("1-projects/launch/plan.md"))!.text()).toContain("[the brief](../../3-resources/brief.md)");
-  });
-
-  // Two notes moved one after the other are two entries, and both have moved by the time either pass runs.
-  test.each([["one", "two"], ["two", "one"]])("linked siblings moved as two entries still reach each other (%s first)", async (first, second) => {
-    const f = await fixture();
-    f.store.seed("3-resources/one.md", "# One\n\nSee [two](./two.md).\n");
-    f.store.seed("3-resources/two.md", "# Two\n\nSee [one](./one.md).\n");
-    const pair = (name: string) => ({ from: `1-projects/launch/${name}.md`, to: `3-resources/${name}.md` });
-    await recordForwarding(f.store, [first, second].map((name) => ({ ...pair(name), kind: "note" as const })));
-
-    await repairLinks(f.ctx, f.ws, f.store, OWNER, [pair(first)]);
-    await repairLinks(f.ctx, f.ws, f.store, OWNER, [pair(second)]);
-
-    expect(await (await f.store.get("3-resources/one.md"))!.text()).toMatch(/\[two\]\((\.\/)?two\.md\)/);
-    expect(await (await f.store.get("3-resources/two.md"))!.text()).toMatch(/\[one\]\((\.\/)?one\.md\)/);
-  });
-
-  // An AI client moves a note back within a second, before the first pass runs: both passes then find it where it began.
-  test("a note moved away and straight back keeps its links", async () => {
-    const f = await fixture();
-    f.store.seed("1-projects/launch/two.md", "# Two\n\nSee [the brief](./brief.md) and [deep](sub/deep.md).\n");
-    const there = { from: "1-projects/launch/two.md", to: "3-resources/two.md" };
-    const back = { from: there.to, to: there.from };
-    await recordForwarding(f.store, [there, back].map((pair) => ({ ...pair, kind: "note" as const })));
-
-    await repairLinks(f.ctx, f.ws, f.store, OWNER, [there]);
-    await repairLinks(f.ctx, f.ws, f.store, OWNER, [back]);
-
-    expect(await (await f.store.get("1-projects/launch/two.md"))!.text()).toContain("See [the brief](./brief.md) and [deep](sub/deep.md).");
-  });
-
-  test("an earlier move into a private folder is not spelled out in a team note", async () => {
-    const f = await fixture();
-    f.store.seed("1-projects/launch/two.md", "# Two\n\nSee [one](./one.md).\n");
-    await recordForwarding(f.store, [{ from: "1-projects/launch/sub/one.md", to: "1-projects/secret/one.md", kind: "note" }]);
-
-    await repairLinks(f.ctx, f.ws, f.store, OWNER, [{ from: "1-projects/launch/sub/two.md", to: "1-projects/launch/two.md" }]);
-
-    expect(await (await f.store.get("1-projects/launch/two.md"))!.text()).toContain("[one](./sub/one.md)");
-  });
-
-  test("a picture moved in an entry of its own is still found by the note moved after it", async () => {
-    const f = await fixture();
-    f.store.seed("3-resources/two.md", "# Two\n\n![plan](./plan.png)\n");
-    await recordForwarding(f.store, [{ from: "1-projects/launch/plan.png", to: "3-resources/plan.png", kind: "note" }]);
-
-    await repairLinks(f.ctx, f.ws, f.store, OWNER, [{ from: "1-projects/launch/two.md", to: "3-resources/two.md" }]);
-
-    expect(await (await f.store.get("3-resources/two.md"))!.text()).toMatch(/\((\.\/)?plan\.png\)/);
-  });
-
-  test("an earlier move is not followed past a note that lives at the path now", async () => {
-    const f = await fixture();
-    // `brief.md` lives in the launch folder, where another note of that name once moved away.
-    f.store.seed("3-resources/two.md", "# Two\n\nSee [the brief](./brief.md).\n");
-    await recordForwarding(f.store, [{ from: "1-projects/launch/brief.md", to: "3-resources/brief.md", kind: "note" }]);
-
-    await repairLinks(f.ctx, f.ws, f.store, OWNER, [{ from: "1-projects/launch/two.md", to: "3-resources/two.md" }]);
-
-    expect(await (await f.store.get("3-resources/two.md"))!.text()).toContain("[the brief](../1-projects/launch/brief.md)");
-  });
-
-  test("a folder restored from the trash queues nothing, however big", async () => {
-    const f = await fixture();
-    await f.t.run(async (ctx) => {
-      const root = (await ctx.db.query("nodes").collect()).find((row) => row.workspaceId === f.ws && row.kind === "folder")!;
-      await queueFolderLinks(ctx, f.ws, root._id, ".context/trash/s1/launch", 1);
-    });
-    expect(await queued(f)).toEqual([]);
   });
 
   // A project's `area:` line names its area's folder, which no link fact points at; the pass follows it when
@@ -201,6 +135,91 @@ describe("a move's links follow behind it", () => {
     const plan = await (await f.store.get("1-projects/launch/plan.md"))!.text();
     expect(plan).toContain("[the brief](./brief.md)");
     expect(plan).not.toContain("secret");
+  });
+});
+
+describe("the links to files an AI client moved, more moves landing before the pass", () => {
+  const A = "1-projects/launch";
+  const B = "3-resources";
+  const text = async (f: Fixture, key: string) => await (await f.store.get(key))!.text();
+
+  /** Queue each move as the tree mirror does, an entry of its own, then work the queue as `repairWorkspace` does. */
+  async function movedThenRepaired(f: Fixture, moves: { from: string; to: string }[]) {
+    for (const move of moves) await f.t.run(async (ctx) => await queueFileLinks(ctx, f.ws, [move], 1, true));
+    let passes = 0;
+    for (;;) {
+      const entry = await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: 1 });
+      if (entry === null) return passes;
+      const done = await repairLinks(f.ctx, f.ws, f.store, OWNER, entry.pairs, entry.only, entry.inbound);
+      expect(done).toMatchObject({ capped: false, failed: [] });
+      await f.t.mutation(internal.functions.linkRepairs.finish, { id: entry.id });
+      passes += 1;
+    }
+  }
+
+  test("a note moved there and back keeps its own links, though both folders hold an about.md", async () => {
+    const f = await fixture();
+    const own = "[about](./about.md) [[./about]] [up](../keep.md)\n";
+    f.store.seed(`${A}/x.md`, own);
+    f.store.seed(`${A}/about.md`, "A\n");
+    f.store.seed(`${B}/about.md`, "B\n");
+    expect(await movedThenRepaired(f, [{ from: `${A}/x.md`, to: `${B}/x.md` }, { from: `${B}/x.md`, to: `${A}/x.md` }])).toBe(2);
+    expect(await text(f, `${A}/x.md`)).toBe(own);
+  });
+
+  test("a note moved on to a third folder keeps its own links too", async () => {
+    const f = await fixture();
+    f.store.seed("1-projects/x.md", "[about](./about.md)\n");
+    f.store.seed(`${A}/about.md`, "A\n");
+    f.store.seed(`${B}/about.md`, "B\n");
+    await movedThenRepaired(f, [{ from: `${A}/x.md`, to: `${B}/x.md` }, { from: `${B}/x.md`, to: "1-projects/x.md" }]);
+    expect(await text(f, "1-projects/x.md")).toBe("[about](./about.md)\n");
+  });
+
+  test.each([["one", "two"], ["two", "one"]])("linked siblings moved one by one still reach each other (%s first)", async (first, second) => {
+    const f = await fixture();
+    f.store.seed(`${B}/one.md`, "See [two](./two.md).\n");
+    f.store.seed(`${B}/two.md`, "See [one](./one.md).\n");
+    await movedThenRepaired(f, [first, second].map((name) => ({ from: `${A}/${name}.md`, to: `${B}/${name}.md` })));
+    expect(await text(f, `${B}/one.md`)).toBe("See [two](./two.md).\n");
+    expect(await text(f, `${B}/two.md`)).toBe("See [one](./one.md).\n");
+  });
+
+  test("a link to the note follows, from the body and from front matter", async () => {
+    const f = await fixture();
+    await moveObject(f, `${A}/brief.md`, `${B}/brief.md`);
+    f.store.seed(`${A}/plan.md`, `---\nactor: "[[${A}/brief]]"\n---\nSee [the brief](./brief.md).\n`);
+    await movedThenRepaired(f, [{ from: `${A}/brief.md`, to: `${B}/brief.md` }]);
+    expect(await text(f, `${A}/plan.md`)).toBe(`---\nactor: "[[${B}/brief]]"\n---\nSee [the brief](../../3-resources/brief.md).\n`);
+  });
+
+  test("the real pass, through the file operation, leaves a moved note's own links as written", async () => {
+    const w = await pinnedWorld();
+    await migrate(w);
+    const operate = async (operation: Record<string, unknown>) =>
+      (await w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.pinned, scope: "private", operation: operation as never })) as { kind: string; text?: string };
+    const own = "[about](./about.md)\n";
+    for (const [path, body] of [[`${A}/about.md`, "A\n"], [`${B}/about.md`, "B\n"], [`${B}/x.md`, own]]) {
+      expect((await operate({ kind: "write", path, text: body })).kind).not.toBe("error");
+    }
+    const after = async (inbound: boolean) => {
+      await w.t.run(async (ctx) => await queueFileLinks(ctx, w.pinned, [{ from: `${A}/x.md`, to: `${B}/x.md` }], 1, inbound));
+      await w.t.action(internal.functions.linkRepairs.repairWorkspace, { workspaceId: w.pinned });
+      expect(await w.t.run(async (ctx) => await ctx.db.query("linkRepairs").collect())).toEqual([]);
+      return (await operate({ kind: "read", path: `${B}/x.md` })).text;
+    };
+    expect(await after(true)).toBe(own);
+    // The app's own move reads them from the old place, as before.
+    expect(await after(false)).toBe("[about](../1-projects/launch/about.md)\n");
+  }, 60_000);
+
+  test("a folder restored from the trash queues nothing, however big", async () => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      const root = (await ctx.db.query("nodes").collect()).find((row) => row.workspaceId === f.ws && row.kind === "folder")!;
+      await queueFolderLinks(ctx, f.ws, root._id, ".context/trash/s1/launch", 1);
+    });
+    expect(await queued(f)).toEqual([]);
   });
 });
 

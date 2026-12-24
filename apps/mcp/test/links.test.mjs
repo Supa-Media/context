@@ -252,6 +252,10 @@ export async function runLinkChecks(check) {
         "./sibling"
     );
     check(
+      "a note in a folder beside it gets `./` so it does not read as a path from the root",
+      expressLink({ kind: "inline", target: "../b.md" }, at, "1-projects/persistence/sub/b.md") === "./sub/b.md"
+    );
+    check(
       "a space in an inline target is encoded rather than ending the link",
       expressLink({ kind: "inline", target: "./a.md" }, at, "1-projects/persistence/a b.md") ===
         "./a%20b.md"

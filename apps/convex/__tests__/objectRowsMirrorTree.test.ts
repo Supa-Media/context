@@ -413,7 +413,8 @@ describe("objectRowsMirror.tree, a move into Archive", () => {
 describe("objectRowsMirror.tree, the links to what moved", () => {
   const linkEntries = (t: T) => t.run((ctx) => ctx.db.query("linkRepairs").collect());
 
-  // Sabotage, confirmed to fail: queue only a folder past `ROW_MOVE_MAX`, as it was until SUPA-346.
+  // Sabotage, each confirmed to fail: queue only a folder past `ROW_MOVE_MAX`, as it was until SUPA-346; drop
+  // `inbound` from the mirror's `queueFileLinks`.
   test("a moved note queues its links, and so does a small folder, file by file", async () => {
     const t = tester();
     const ws = await boundWorkspace(t, "tree-links");
@@ -432,6 +433,8 @@ describe("objectRowsMirror.tree, the links to what moved", () => {
       record: change({ moves: [{ id: projects, kind: "folder", from: "1-projects", to: "work", at: 200 }] }),
     });
     expect((await linkEntries(t)).map((entry) => entry.pairs)[1]).toEqual([{ from: "1-projects/next.md", to: "work/next.md" }]);
+    // Only the links to them: a moved note's own are never rewritten from where it was.
+    expect((await linkEntries(t)).map((entry) => entry.inbound)).toEqual([true, true]);
   });
 
   test("a trash and its restore queue nothing: the links never left", async () => {

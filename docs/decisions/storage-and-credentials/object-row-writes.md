@@ -287,7 +287,7 @@ to the control plane. `DEFER`, `UNKEYED`, an unreachable object or an unknown an
 done in the gateway: open editors are told, the change is recorded, and the forwarding ledger and folder icons follow
 behind the answer; links follow when the mirror takes the move, which queues the rewrite for a note and for a folder of any
 size (until 2026-12-24 only a folder past `ROW_MOVE_MAX` rows queued it, and every other link kept the old name;
-SUPA-346). The tests are `apps/mcp/test/objectMove.test.mjs` and `objectRowsMirrorTree.test.ts`. A
+SUPA-346). Up to `ROW_MOVE_MAX` rows, only the links *to* the files follow (`inbound`, `paths-on-read.md`). The tests are `apps/mcp/test/objectMove.test.mjs` and `objectRowsMirrorTree.test.ts`. A
 keyed `move_notes` batch takes it too, note by note (2026-11-09, `queuedFolder.js` `objectBatchMove`): sent to the
 control plane, its versions (the object's rows') never matched Convex's (the bucket's) and every batch was refused as
 changed. A batch whose first note defers goes to the control plane whole; one stopped part-way names what landed
