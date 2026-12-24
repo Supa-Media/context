@@ -25,7 +25,7 @@
     "covers": true,
     "host": "api.parcelbird.example",
     "method": "GET",
-    "words": "Yes, use my saved Parcelbird key to send read-only requests to api.parcelbird.example, to read Swiftpost rules and search Swiftpost parcels, up to $3 a day and $0.30 a call."
+    "words": "Yes, use my saved Parcelbird key to send read-only requests to api.parcelbird.example, up to $3 a day and $0.30 a call."
   },
   {
     "name": "any use, this site named by its service",
