@@ -12,6 +12,13 @@ import { Text } from "./Text";
 /** The drawing over the words. */
 const MARK = 40;
 
+export interface EmptyStateAction {
+  label: string;
+  onPress: () => void;
+  testID?: string;
+  accessibilityLabel?: string;
+}
+
 /**
  * An empty, not-found or failed page: a centred column with one drawing in
  * Context blue (the feature's own icon, or the # where a page has none), a short
@@ -25,8 +32,10 @@ const MARK = 40;
 export function EmptyState({
   icon,
   headline,
+  level = 2,
   detail,
   action,
+  second,
   children,
   testID,
 }: {
@@ -34,10 +43,14 @@ export function EmptyState({
   icon?: IconName;
   /** A few words. */
   headline: string;
-  /** One muted line, only when it helps the person act. */
+  /** The heading level a screen reader announces: 1 where this is the whole page. */
+  level?: 1 | 2;
+  /** One muted line, only when it helps the person act: words, or words with a `Text` among them. */
   detail?: ReactNode;
   /** The one next step, as an outline button. */
-  action?: { label: string; onPress: () => void; testID?: string; accessibilityLabel?: string };
+  action?: EmptyStateAction;
+  /** Where there are two ways on, the other one, beside the first and the same size. */
+  second?: EmptyStateAction;
   children?: ReactNode;
   testID?: string;
 }) {
@@ -48,12 +61,12 @@ export function EmptyState({
   return (
     <View style={styles.column} testID={testID}>
       <View aria-hidden>{icon === undefined ? <HashLoader size={MARK} still /> : <Icon name={icon} size={MARK} color={colors.accent} />}</View>
-      <Text role="heading" aria-level={2} style={[styles.headline, { fontSize: type.h3, lineHeight: leading(type.h3, 1.3) }]}>
+      <Text role="heading" aria-level={level} style={[styles.headline, { fontSize: type.h3, lineHeight: leading(type.h3, 1.3) }]}>
         {headline}
       </Text>
       {detail === undefined ? null : (
         <View style={styles.detail}>
-          {typeof detail === "string" ? (
+          {typeof detail === "string" || Array.isArray(detail) ? (
             <Text variant="paneSub" style={[styles.muted, { fontSize: type.ui, lineHeight: leading(type.ui, 1.5) }]}>
               {detail}
             </Text>
@@ -64,14 +77,17 @@ export function EmptyState({
       )}
       {action === undefined ? null : (
         <View style={styles.action}>
-          <Button
-            label={action.label}
-            kind="quiet"
-            size={density === "compact" ? "lg" : "md"}
-            onPress={action.onPress}
-            accessibilityLabel={action.accessibilityLabel}
-            testID={action.testID}
-          />
+          {[action, ...(second === undefined ? [] : [second])].map((one) => (
+            <Button
+              key={one.label}
+              label={one.label}
+              kind="quiet"
+              size={density === "compact" ? "lg" : "md"}
+              onPress={one.onPress}
+              accessibilityLabel={one.accessibilityLabel}
+              testID={one.testID}
+            />
+          ))}
         </View>
       )}
       {children === undefined ? null : <View style={styles.below}>{children}</View>}
@@ -88,7 +104,8 @@ const makeStyles = (colors: Colors) =>
     // `maxWidth` stays at the left edge, so on a wide page the line sat off to
     // the left of the mark it belongs under.
     detail: { width: "100%", maxWidth: 420, alignItems: "center" },
-    muted: { color: colors.muted, textAlign: "center" },
-    action: { marginTop: space.x3 },
+    // Balanced, so a line of two never leaves one word on the second. Web only, and not in React Native's types.
+    muted: { color: colors.muted, textAlign: "center", ...({ textWrap: "balance" } as object) },
+    action: { marginTop: space.x3, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.x2 },
     below: { alignSelf: "stretch", marginTop: space.x4 },
   });

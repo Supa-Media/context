@@ -281,6 +281,23 @@ test("metrics that share a sheet read it, and its source's about note, once betw
   assert.equal(count("ws.facts"), 2, "the metric notes in one read, the sources' about notes in another");
 });
 
+// SABOTAGE: drop `ctx.waitUntil` in `handleMetrics`, or key the shared sheets without their columns → these fail.
+test("an ask is finished behind an app that gave up on it", { skip }, async () => {
+  const w = await world();
+  const waits = [];
+  const request = new Request(`https://gateway.test/@alice${METRICS_PATH}`, { method: "POST", headers: { authorization: `Bearer ${w.alice.token}`, "content-type": "application/json" }, body: JSON.stringify(metrics("merged")) });
+  await worker.fetch(request, w.env, { ...createWorkerCtx(), waitUntil: (promise) => waits.push(promise) });
+  const settled = await Promise.all(waits);
+  assert.ok(settled.some((each) => each instanceof Response), "the answer itself is waited for");
+});
+
+test("a sheet kept for one ask's columns is never read as another's", { skip }, async () => {
+  const w = await world();
+  await ask(w, w.alice.token, metrics("secret")); // Reads only the pull requests' id.
+  const merged = byPath((await ask(w, w.alice.token, metrics("merged"))).body).get("merged"); // Needs their state too.
+  assert.ok(merged.periods.some((period) => period.status === "ok" && period.value === 5), JSON.stringify(merged));
+});
+
 // The route above runs on an object that also holds back what the reader may not see, so this checks the engine's own
 // gate alone: a store that hands over every sheet, and rules that hold one back.
 // SABOTAGE: drop the `canSee` line in `orient/areaMetrics.js` `sheetAt` → this fails.

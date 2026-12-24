@@ -21,13 +21,16 @@ Add `--only bridge,restart` for some of the checks, `--runs 0` to skip timing,
 | `bridge` | `window.desktop` passes the console's own check, every verb answers, bad requests are refused in a sentence |
 | `recording` | Nothing records on a machine that is not connected |
 | `isolation` | Frames and other sites get no bridge, no page can run a framework command, no redirect or link moves the window, no page gets the microphone |
+| `press` | On a Mac, a page that asks for the screen from a real press is refused, and the app stays open |
 | `address` | A console address that is not https or loopback is refused |
 | `restart` | A queued meeting and the page's own storage survive a quit, and the queue and IndexedDB survive a kill |
 | `connect` | A machine connects to a stand-in gateway, sends the meeting it had queued, in order and signed, keeps its credential to itself, and does not mistake a hotel's Wi-Fi page for the gateway |
 | `offline` | The copied console opens with no network, and a first launch without one says so |
 | `upgrade` | On Linux, an installed copy takes over the Electron app's unsent meeting and the page's localStorage. On a Mac both apps must be signed, so the signing workflow's `move-from-old.sh` asks instead |
 
-`--only none --runs 5` times it and checks nothing. To check a signed build before
+`--only none --runs 5` times it and checks nothing. To compare two apps, add
+`--beside other.app`: they take turns, because a cloud Mac's speed drifts by more
+than the two differ. To check a signed build before
 anybody installs it, run the "Desktop verify" workflow by hand with the run id of the
 "Deploy Desktop" run that made it.
 

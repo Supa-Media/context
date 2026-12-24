@@ -28,6 +28,7 @@ import {
 } from "../census";
 import { aiSpendByWorkspace } from "../jev/spend";
 import { managedBucketName } from "../managedStorage";
+import { activeOutsideGrants } from "../outsideGrants";
 import { activeEntitlements, type PlanStatus } from "../premium";
 import { clampReportDays, dayKey, dayRange } from "../usage";
 import { countedTotalValidator } from "./usage";
@@ -40,6 +41,7 @@ import {
   textingUsers,
   waitlistGrowthFunnelOf,
   type GrowthFacts,
+  type GrowthFloors,
 } from "./censusGrowth";
 import { archivedUserIds } from "./people";
 import { staffUserIds } from "../staffAccounts";
@@ -163,6 +165,8 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
     (row) => hiddenContexts.has(row.workspaceId),
   );
   const grantsPage = pageOf(await ctx.db.query("oauthGrants").take(take));
+  // Who connected an AI client is read on its own: the page above fills with Context's own grants.
+  const outsideGrants = await activeOutsideGrants(ctx);
   const clientsPage = pageOf(await ctx.db.query("oauthClients").take(take));
   const googlePage = pageOf(await ctx.db.query("googleConnections").take(take));
   const mailPage = pageOf(await ctx.db.query("ingestionSettings").take(take));
@@ -182,6 +186,7 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
     bindingsPage,
     plansPage,
     grantsPage,
+    outsideGrants,
     clientsPage,
     googlePage,
     mailPage,
@@ -289,7 +294,12 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
     lastUsedAt: number | null;
   }
   const byClient = new Map<string, ClientTally>();
-  const accountsWithClient = new Set<string>();
+  /** Each account's AI apps, by client id; an account with none has no entry. */
+  const outsideClients = new Map<string, Set<string>>();
+  for (const { userId, clientId } of outsideGrants.rows) {
+    const held = outsideClients.get(keyOf(userId)) ?? new Set<string>();
+    outsideClients.set(keyOf(userId), held.add(clientId));
+  }
   const lastSeenByAccount = new Map<string, number>();
 
   for (const grant of grantsPage.rows) {
@@ -309,7 +319,6 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
       tally.active += 1;
       tally.contexts.add(keyOf(grant.workspaceId));
       tally.accounts.add(keyOf(grant.userId));
-      accountsWithClient.add(keyOf(grant.userId));
     } else {
       tally.revoked += 1;
     }
@@ -408,14 +417,12 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
       connectedContexts.has(id),
     ).length;
     const isPaying = ownedKeys.some((id) => payingContexts.has(id));
-    const clientGrants = [...byClient.values()].filter((tally) =>
-      tally.accounts.has(key),
-    ).length;
+    const clientCount = outsideClients.get(key)?.size ?? 0;
 
     const accountFacts: AccountFacts = {
       hasContext: (membershipsByAccount.get(key) ?? 0) > 0,
       hasConnectedStorage: connectedStorage > 0,
-      hasActiveClient: accountsWithClient.has(key),
+      hasActiveClient: clientCount > 0,
       isPaying,
     };
     facts.push(accountFacts);
@@ -424,7 +431,7 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
     if (letInAt !== null) waitlistFacts.push(accountFacts);
     const growth: GrowthFacts = {
       textsTex: texting.keys.has(key),
-      hasActiveClient: accountsWithClient.has(key),
+      hasActiveClient: clientCount > 0,
       inSharedWorkspace: sharedAccounts.has(key),
       signsInWithPhone: account.phone !== undefined && account.phoneVerificationTime !== undefined,
     };
@@ -438,7 +445,7 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
         contexts: membershipsByAccount.get(key) ?? 0,
         owned: owned.length,
         connectedStorage,
-        clients: clientGrants,
+        clients: clientCount,
         plan: strongestPlan(
           ownedKeys.map((id) => planByContext.get(id) ?? "none"),
         ),
@@ -455,6 +462,13 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
   }
 
   const waitlist = waitlistSummary(admitted, accountEmails, waitlistFacts);
+  const floors: GrowthFloors = {
+    accounts: accountsPage.isFloor,
+    texting: texting.page.isFloor,
+    clients: outsideGrants.isFloor,
+    shared: membersPage.isFloor || contextsPage.isFloor,
+    letIn: admitted.page.isFloor,
+  };
 
   return {
     days,
@@ -531,12 +545,12 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number; 
       mailOpenSlugs: await openMailSlugs(ctx, mailPage.rows),
     },
     funnel: funnelOf(facts),
-    growthFunnel: growthFunnelOf(growthFacts),
-    texAccess: texAccessOf(growthFacts),
+    growthFunnel: growthFunnelOf(growthFacts, floors),
+    texAccess: texAccessOf(growthFacts, floors),
     roster,
     waitlist: {
       ...waitlist,
-      growthFunnel: waitlistGrowthFunnelOf(waitlist.letIn.count, waitlistGrowth),
+      growthFunnel: waitlistGrowthFunnelOf(waitlist.letIn.count, waitlistGrowth, floors),
     },
   };
 }

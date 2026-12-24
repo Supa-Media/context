@@ -142,6 +142,31 @@ move to the object. Tests: `apps/mcp/test/accessWrite.test.mjs`, `apps/mcp/test/
 `apps/convex/__tests__/objectAccessMirror.test.ts` ("a tier change from an object behind Convex keeps the list as
 Convex holds it").
 
+## Keeping a push in step with the object (2026-12-24)
+
+The object and the control plane each change access, and each hears of the other's changes a little later. The object
+keeps every push and then lays its own recent changes over it, in the same transaction
+(`apps/mcp/src/workspaceStore/pushBehind.js`). The rules it settled on:
+
+- **Laying over only takes access away.** A change made here is judged by its effect on who sees the row, for members
+  and for guests, not by its name: a return to `inherit` may narrow or widen. One that would show a row to anyone the
+  push does not is left out, and the control plane's setting stands.
+- **What is laid over** is every access change still queued for the control plane, and those it took since two seconds
+  before the push was read (its clock may run ahead, as a mark allows). Taken changes are kept ten minutes
+  (`ws_mirror_taken`). Only the last word on each row counts: one closed and opened again here is not closed by the first.
+- **A push is compared at the paths it was sent with**, so a row moved here is not a difference and the object goes on
+  deciding access. The rules are then rendered here, each row at its path now.
+- **Where the two renderings differ**, each path takes the narrower of the rules sent and the object's own rendering.
+  Where rules are kept without a set (a push in several calls sends its set last, and a set may be refused), only the
+  rows this object moved or closed are treated so.
+- **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
+  held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
+  control plane never holds. Five in a row at most, counted afresh once a push needed no other.
+
+What a simplification would cost: rules name rows by path, so a push kept as sent speaks of the paths of the moment it
+was read; and a change laid over by its name alone can undo a later one the control plane made. Tests:
+`apps/mcp/test/pushBehindObject.test.mjs`, and `objectAccessMirror.test.ts` for the ask.
+
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 
 `ws.write.trash` and `ws.write.restore` (`apps/mcp/src/workspaceStore/treeWrites.js`) run `treeOps` in one object
@@ -285,7 +310,9 @@ user id, and whether it may write), never by the tool call, and a caller that na
 to the control plane. `DEFER`, `UNKEYED`, an unreachable object or an unknown answer fall back to
 `/gateway/moves/start` unchanged; nothing moved in any of them. What the control plane's row move did beside the rows is
 done in the gateway: open editors are told, the change is recorded, and the forwarding ledger and folder icons follow
-behind the answer; links follow when the mirror takes the move. The tests are `apps/mcp/test/objectMove.test.mjs`. A
+behind the answer; links follow when the mirror takes the move, which queues the rewrite for a note and for a folder of any
+size (until 2026-12-24 only a folder past `ROW_MOVE_MAX` rows queued it, and every other link kept the old name;
+SUPA-346). Up to `ROW_MOVE_MAX` rows, only the links *to* the files follow (`inbound`, `paths-on-read.md`). The tests are `apps/mcp/test/objectMove.test.mjs` and `objectRowsMirrorTree.test.ts`. A
 keyed `move_notes` batch takes it too, note by note (2026-11-09, `queuedFolder.js` `objectBatchMove`): sent to the
 control plane, its versions (the object's rows') never matched Convex's (the bucket's) and every batch was refused as
 changed. A batch whose first note defers goes to the control plane whole; one stopped part-way names what landed

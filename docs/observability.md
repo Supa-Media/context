@@ -19,6 +19,9 @@ content.
 - Replay does not capture console logs or network telemetry.
 - Screen names replace context handles and invite/share capabilities with route
   parameters.
+- The phone app's PostHog events never carry the address that opened the app or
+  person fields. Events saved on the phone by an earlier version are cleaned
+  before they are sent.
 - Sentry does not send default PII. Its final event and breadcrumb processors
   redact authorization, cookie, secret, token, note-content, OAuth-code, and AWS
   access-key shaped values.
@@ -35,6 +38,12 @@ then restores only that one top-level field from `EXPO_PUBLIC_POSTHOG_KEY`.
 Never preserve the event's incoming value, and never exempt nested `token`
 fields from redaction: without the routing key PostHog silently drops the
 event, while a broader exemption could leak a real credential.
+
+The web transport builds each PostHog event from four top-level fields: `uuid`,
+`event`, `properties` and `timestamp`. The SDK's person fields (`$set`,
+`$set_once`, `$unset`) are never sent, and neither is the browser tab's title.
+The SDK's feature flag requests are off: we use no flags, and those requests do
+not pass through the event filter.
 
 ## Feedback reports and the Privacy & feedback switches
 

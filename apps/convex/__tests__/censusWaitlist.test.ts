@@ -164,10 +164,10 @@ describe("the census's waitlist slice", () => {
 
     const census = await report(t);
     expect(census.waitlist.growthFunnel).toEqual([
-      { step: "let-in", count: 3 },
-      { step: "signed-up", count: 2 },
-      { step: "texted-tex", count: 1 },
-      { step: "connected-a-client", count: 1 },
+      { step: "let-in", count: 3, isFloor: false },
+      { step: "signed-up", count: 2, isFloor: false },
+      { step: "texted-tex", count: 1, isFloor: false },
+      { step: "connected-a-client", count: 1, isFloor: false },
     ]);
   });
 

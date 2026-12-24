@@ -24,7 +24,8 @@ and the app's panel all need to know what each helper is doing, so the pool says
   An Antigravity helper runs as another user the pool can't stop, so it has only the second.
 - **A typecheck or a precheck waits for what it grows to.** The build lock (`heavy-lock.sh`) starts one only with 4.5 GiB
   free, or all but 2 GiB of a smaller box, and counts it at that while it runs, so two never start together on 8 GiB.
-  After 5 minutes it starts on the ordinary 1.5 GiB, so threads that wait on one another's memory never wait for good.
+  File cache the kernel can drop counts as free: until 2026-12-24 it counted as used, and a check waited on 3.4 GiB
+  "free" when 7.1 GiB was there. After 5 minutes it starts on the ordinary 1.5 GiB, so threads that wait on one another's memory never wait for good.
 - **A memory stop says what was running.** The pool names the largest process and the command that started it before it
   stops them ("pnpm precheck", mostly "tsc --noEmit"), scrubbed, in the thread's result file only, never in the run's
   log. The coordinator reads it on its next wake, and `restart_thread` and `resume_thread` put it in the new brief with

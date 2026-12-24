@@ -178,6 +178,7 @@ import { isBotPair } from "../mail/botPairs.js";
 import { TO_GROUP } from "./botInbox.js";
 import { GROUP_FOLDER, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
 import { obligations } from "./obligations.js";
+import { answerBy } from "./asks/answerBy.js";
 import { seatActorAt } from "./orgChart.js";
 import { isPositionFolder, positionHolderBot } from "./positionRoutines.js";
 
@@ -302,9 +303,11 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake, members = null }) {
     // The bots its positions reach: one per position it is owed by (`[also: …]` names more than its `to`).
-    const recipients = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person: takePersonLine(sql, noteId, line) });
-    const writer = line.from.toLowerCase();
     const at = Date.parse(line.at);
+    const person = takePersonLine(sql, noteId, line);
+    const due = answerBy(facts, line, at, person);
+    const recipients = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person, due });
+    const writer = line.from.toLowerCase();
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
     const ask = deliveredKind(line.mailKind) === "ask";
     // Whom the line went to, for Billy's request rule (`botEvents.js`): one named reader, or everyone.
@@ -328,7 +331,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     // An ask from one bot to the other is owed by that bot until it answers in the thread, or the thread is closed
     // (`obligations.js`: every line's receipt is written in `indexPositionLine` above), so it shows in the Owed view.
     if ((pair || (group && members.includes(line.to))) && ask && typeof line.to === "string" && line.to !== writer && !line.to.startsWith("role:") && line.to !== mail.EVERYONE && bots.cardOfMail(line.to) !== null && Number.isSafeInteger(at)) {
-      obligations(sql).open({ source: "mail", noteId, thread: line.thread, owedBy: line.to, at });
+      obligations(sql).open({ source: "mail", noteId, thread: line.thread, owedBy: line.to, at, due });
     }
     // A helper's note is never an ask: its lines reach the bot (`tell`), and the inbox refuses them (`isOwedAsk`).
     const helper = helperOfNote(row.path) !== null;
