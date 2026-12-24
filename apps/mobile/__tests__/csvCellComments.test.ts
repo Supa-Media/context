@@ -160,7 +160,9 @@ describe("on a wide pane", () => {
     focus(cell);
     const bar = view.scrollDOM.querySelector<HTMLElement>(".cm-lp-csv-bar")!;
     expect(bar.hidden).toBe(false);
-    expect(bar.textContent).toContain("M");
+    expect(bar.textContent).toBe("Comment");
+    // Over a cell the shortcut is in the hover tip only, so the bar stays short.
+    expect(bar.querySelector("button")!.title).toMatch(/^Comment \(.+M\)$/);
     cell.dispatchEvent(new window.Event("input", { bubbles: true }));
     expect(view.scrollDOM.querySelector(".cm-lp-csv-bar")).toBeNull();
   });
