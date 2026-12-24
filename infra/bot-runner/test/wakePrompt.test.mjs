@@ -13,12 +13,14 @@ test("the prompt says why, and gives advice only for the kinds of row there are"
   const text = wakePromptOf({ decision: kind(row({ step: "brief", on: "@ada" })), verify: kind(row({ due: Date.UTC(2027, 0, 5) })) });
   assert.match(text, /^Why you are awake: nothing new came/);
   assert.match(text, /two eligible bots approve it/);
-  assert.match(text, /ask their executive assistant/);
+  assert.match(text, /read the mail on it, because a project note is often behind/);
+  assert.match(text, /nobody has been asked: send one to their executive assistant/);
+  assert.match(text, /an earlier test of the same thing/);
   assert.match(text, /simulate the time passing/);
   assert.match(text, /pull request preview or staging/);
   assert.match(text, /"waitsOn":"@ada"/);
   assert.match(text, /"due":"2027-01-05T00:00Z"/);
-  assert.doesNotMatch(text, /send the CTO one ask|kind "ask"|set the project to finished/);
+  assert.doesNotMatch(text, /send the CTO one ask|the person you assist|set the project to finished/);
   const rest = wakePromptOf({ bot: kind(row()), code: kind(row()), close: kind(row()) });
   assert.match(rest, /kind "ask"/);
   assert.match(rest, /send the CTO one ask/);
@@ -51,7 +53,7 @@ test("the runner takes a plan of known kinds and short rows, on a timed wake onl
   const plan = { decision: kind(row({ on: "@ada", due: 1, step: "brief", thread: "t_1" })) };
   assert.deepEqual(asked({ type: "work", unified: "1", plan }).item.plan, plan);
   const longest = Array(6).fill(row({ id: "a".repeat(24), note: "n".repeat(300), thread: "t".repeat(80), step: "s".repeat(40), on: "o".repeat(80), due: 1.7e12 }));
-  assert.ok(asked({ type: "work", unified: "1", plan: Object.fromEntries(["yours", "decision", "bot", "code", "verify", "close"].map((each) => [each, kind(...longest)])) }), "every kind full, at its longest");
+  assert.ok(asked({ type: "work", unified: "1", plan: Object.fromEntries(["yours", "decision", "assist", "bot", "code", "verify", "close"].map((each) => [each, kind(...longest)])) }), "every kind full, at its longest");
   assert.equal(asked({ type: "mail", note: "a.md", plan }), null);
   for (const bad of [[], "x", { other: kind(row()) }, { code: { count: 0, rows: [] } }, { code: kind(row({ text: "words" })) }, { code: kind(row({ note: "a".repeat(301) })) }, { code: kind(row({ due: "soon" })) }, { code: { count: 20, rows: Array(11).fill(row()) } }]) {
     assert.equal(asked({ type: "work", unified: "1", plan: bad }), null, JSON.stringify(bad).slice(0, 80));

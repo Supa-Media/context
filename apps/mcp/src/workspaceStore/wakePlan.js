@@ -8,6 +8,7 @@
  *
  *   yours     a row the bot can act on now
  *   decision  a yes or an answer it needs: a brief's approval, or anything that waits on a person
+ *   assist    an ask or approval on the person this bot assists: it waits on this bot, not on them
  *   bot       an answer or a review it needs from another bot, or its own review step
  *   code      a code step, or work waiting on a pull request
  *   verify    a live step, or a wait for a date
@@ -18,7 +19,7 @@
 
 import { foldStatus } from "../lists/statuses.js";
 
-export const PLAN_KINDS = Object.freeze(["yours", "decision", "bot", "code", "verify", "close"]);
+export const PLAN_KINDS = Object.freeze(["yours", "decision", "assist", "bot", "code", "verify", "close"]);
 /** Rows of one kind named in the prompt; the rest are counted. */
 export const MAX_ROWS = 6;
 /** Work nobody means to do now: an owner is not asked about it. */
@@ -31,6 +32,7 @@ const person = (name) => typeof name === "string" && name.startsWith("@");
 /** The kind a task of the work list is of, or null for one there is nothing to do about. */
 export function kindOf(task) {
   if (task.disposition === "info" || task.kind === "held") return null;
+  if (task.kind === "for_person" || task.via?.length > 0) return "assist";
   const step = task.step === undefined ? undefined : STEPS[String(task.step).toLowerCase()];
   if (task.kind === "doc" && step !== undefined) return step;
   if (task.kind === "project") {
@@ -40,7 +42,6 @@ export function kindOf(task) {
     // Its open step has a row of its own.
     return task.step || task.due ? null : "close";
   }
-  if (task.kind === "for_person" || task.via?.length > 0) return "decision";
   if (task.kind === "sent") return "bot";
   if (task.disposition !== "waiting") return "yours";
   if (person(task.blocker?.owner)) return "decision";

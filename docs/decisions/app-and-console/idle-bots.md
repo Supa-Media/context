@@ -15,10 +15,11 @@ minutes while they have work they can move?", Seyi said "Yes, build it".
 - **So does a row that has waited 30 minutes**, for the bot to unblock: one try, then the rest below. Seyi, 2026-12-24,
   1:38 AM ET: "lets be sure to tell them why they were woken up, and prompt them how to unblock things".
 - **The run is told why it was woken and what to do about each kind of row.** The object sorts the open rows by what they
-  wait on (`workspaceStore/wakePlan.js`): the bot itself, a decision, another bot or a review, code, a date or a real
+  wait on (`workspaceStore/wakePlan.js`): the bot itself, a decision, the person it assists, another bot or a review, code, a date or a real
   case, or only the closing. The runner writes the prompt from the kinds that are there
   (`infra/bot-runner/src/wakePrompt.js`), so advice for a kind is said only when there is a row of it. It sends the bot
-  to the organization's own policies and grants nothing: a hold, a failed check and a named person's approval stand.
+  to the mail before the project note, because that night half the projects noted as waiting on a person had their answer
+  already, or had never been asked. It sends the bot to the organization's own policies and grants nothing: a hold, a failed check and a named person's approval stand.
 - **The plan holds ids, paths, names and times,** never a subject or a line of mail, and the runner refuses any other
   shape. The simulator found the runner refusing the plan before it was taught it: the wake then counts as not taken.
 - **Mail about finished projects wakes nobody** (`asks/finishedWork.js`): every project the topic names is finished, and
