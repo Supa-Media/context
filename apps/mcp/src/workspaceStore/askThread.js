@@ -34,9 +34,20 @@ function rowsReady(sql, noteId) {
 
 /**
  * Whether a note's rows hold all the mail it has now: made from the version stored, or no rows because it has no mail.
- * One too large to read, one whose rows failed and one saved while the rows were off all answer false.
+ * One too large to read, one whose read throws, one whose rows failed and one saved while the rows were off all answer
+ * false.
  */
 function wholeNote(sql, objects, noteId) {
+  try {
+    return matchesStored(sql, objects, noteId);
+  } catch (error) {
+    // One note that can't be read keeps its own asks, and never fails a bot's check-in or the alarm for the rest.
+    console.log(JSON.stringify({ event: "ask_thread_unread", noteId, reason: String(error?.name ?? "Error") }));
+    return false;
+  }
+}
+
+function matchesStored(sql, objects, noteId) {
   const key = `notes/${noteId}.md`;
   const head = objects?.head?.(key) ?? null;
   if (head === null || head.size > MAX_NOTE_BYTES) return false;
@@ -64,14 +75,24 @@ function lineOf(sql, { thread, sender, at, names }, own) {
   return lines.find((line) => line.archived === null) ?? lines[0];
 }
 
+/**
+ * Whether the ask's line is in another thread of its own note: two threads there can share a short id, and once both
+ * are in one archive copy only the older one keeps it (`mail.cjs`), so the row would be judged by the wrong thread.
+ */
+const inAnother = (sql, { noteId, sender, at }, own) =>
+  text(sender) && Number.isSafeInteger(at) && all(sql.exec(`SELECT thread FROM ${T.messages} WHERE sender = ? AND seq >= ? AND seq < ? AND at = ? AND note_id = ?`, sender, seqOf(at), seqOf(at + 1), at, noteId)).some((line) => line.thread !== own.id);
+
 const nameOf = (name) => (text(name) ? name.toLowerCase() : "");
 
 /**
- * Whether anyone still owes an answer in a thread, each name's asks kept apart: a line that names a reader asks that
- * reader, and only that reader's own later line answers it. A plain line that answers its reader's ask asks nothing
- * back. An ack answers nothing, and a close ends every ask. Read for everyone and not only the ask's bot, because its
- * row can't say who the line first named: an area's holder and a backup keep asks sent to another. A position's asks
- * have a list of their own (`positionMail.js`) and are never kept in a bot's queue.
+ * Whether anyone still owes an answer in a thread, each asker and reader kept apart: a line that names a reader asks
+ * that reader, and only that reader's own later line back to the asker answers it. A question back answers nothing: the
+ * work it asks about is still to do. Nor does a line to a third name, or one to everyone from a name that owes several.
+ * A plain line that answers its reader's ask asks nothing back. An ack answers nothing, and a close ends every ask.
+ *
+ * Read for everyone and not only the ask's bot, because its row can't say who the line first named: an area's holder
+ * and a backup keep asks sent to another. A position's asks have a list of their own (`positionMail.js`) and are never
+ * kept in a bot's queue.
  */
 function owedIn(sql, id) {
   const owed = new Map(); // who owes → whom
@@ -79,12 +100,19 @@ function owedIn(sql, id) {
     if (line.kind === "close") owed.clear();
     if (mail.SILENT_KINDS.includes(line.kind)) continue;
     const [from, to] = [nameOf(line.sender), nameOf(line.recipient)];
-    const answers = owed.get(from)?.has(to) === true && deliveredKind(line.mail_kind) !== "ask";
-    owed.delete(from);
+    const asks = deliveredKind(line.mail_kind) === "ask";
+    const answers = !asks && owed.get(from)?.has(to) === true;
+    if (!asks) settle(owed.get(from), to);
     if (answers || to === "" || to === from || to === mail.EVERYONE || to.startsWith("role:")) continue;
     owed.set(to, (owed.get(to) ?? new Set()).add(from));
   }
-  return owed.size > 0;
+  return [...owed.values()].some((askers) => askers.size > 0);
+}
+
+/** What a line that is no question answers of what its sender owes: its reader's asks, or the only asker's when to all. */
+function settle(askers, to) {
+  if (to !== "" && to !== mail.EVERYONE) askers?.delete(to);
+  else if (askers?.size === 1) askers.clear();
 }
 
 /**
@@ -98,6 +126,7 @@ export function threadPlace(sql, objects, { noteId, thread, sender, at, names },
   const own = byId(`${noteId}:${thread}`);
   if (own !== null && own.archived === null) return null;
   const line = lineOf(sql, { thread, sender, at, names: names.filter(text).map(nameOf) }, own);
+  if (own !== null && line === null && inAnother(sql, { noteId, sender, at }, own)) return null;
   // A live copy of the line wins over the archive's: the thread went on there.
   const found = line !== null && (own === null || line.archived === null) ? byId(line.thread) : own;
   if (found === null) return null;
