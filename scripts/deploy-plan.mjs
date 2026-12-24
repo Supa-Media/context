@@ -165,14 +165,14 @@ export const TARGETS = {
     workflow: "deploy-production.yml",
     components: {
       convex: { packages: ["@context/convex"], importOnly: IMPORT_ONLY, files: ["convex.json", workflow("deploy-convex")] },
-      gateway: { packages: ["@context/mcp", "@context/site-shots", "@context/bot-runner", "@context/workspace-store"], files: [workflow("deploy-mcp"), WORKER_SECRETS] },
+      gateway: { packages: ["@context/mcp", "@context/site-shots", "@context/bot-runner", "@context/workspace-store"], files: [workflow("deploy-mcp"), workflow("upload-server-source-map"), WORKER_SECRETS] },
       // Not a job of its own: it switches the bot runner's step inside the gateway's job. Every build of its image is a new
       // image, even from the same files, and a bot whose run spans one loses its work folder (2026-12-24, SUPA-325).
       bot_runner: { packages: ["@context/bot-runner"], files: [workflow("deploy-mcp")] },
       email: { packages: ["@context/email-worker"], files: [workflow("deploy-email-worker")] },
       transcribe: { packages: ["@context/transcribe-worker"], files: [workflow("deploy-transcribe-worker")] },
       egress: { packages: ["@context/egress-service"], files: [workflow("deploy-egress-service")] },
-      sentry: { packages: ["@context/sentry-worker"], files: [workflow("deploy-sentry-worker")] },
+      sentry: { packages: ["@context/sentry-worker"], files: [workflow("deploy-sentry-worker"), workflow("upload-server-source-map")] },
       embed: { packages: ["@context/embed-sandbox"], files: [workflow("deploy-embed-sandbox")] },
       // The router publishes the web export as one Worker version. Either
       // half changing must rebuild and deploy both halves of that version.

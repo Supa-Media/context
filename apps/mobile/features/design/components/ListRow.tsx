@@ -7,6 +7,7 @@ import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons/names";
 import { SketchBox } from "./sketch/SketchBox";
+import { StatusSizeContext } from "./StatusWords";
 import { Text } from "./Text";
 
 /** The words in what a row draws, for a screen reader: a string, or what a `RowFact` or a status holds. */
@@ -20,8 +21,12 @@ function wordsOf(node: ReactNode): string {
 const REACH = 12;
 const GAP = 14;
 /** A person's or a workspace's round picture at the start of a row. */
-export const ROW_FACE = 36;
-const ROW_ICON = 22;
+export const ROW_FACE = 26;
+/** An icon's column is a face's, so the names in a list line up whichever a row has. */
+const ROW_ICON = ROW_FACE;
+
+/** A row's quiet words, and a status beside them. */
+const FACT = { fontSize: pointerType.meta, lineHeight: 17 } as const;
 
 export interface ListRowProps {
   title: string;
@@ -68,7 +73,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
     </Text>
   );
   const body = (
-    <>
+    <StatusSizeContext.Provider value={FACT}>
       <View style={[styles.line, { left: REACH + start }]} pointerEvents="none" />
       {face !== undefined ? (
         <View style={styles.face} aria-hidden>
@@ -76,7 +81,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
         </View>
       ) : icon !== undefined ? (
         <View style={styles.icon} aria-hidden>
-          <Icon name={icon} size={20} />
+          <Icon name={icon} size={touch ? 20 : 18} />
         </View>
       ) : null}
       <View style={[styles.words, idle && styles.idle]}>
@@ -91,9 +96,10 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       </View>
       {side === undefined || side === null ? null : <View style={styles.end}>{typeof side === "string" ? <RowFact>{side}</RowFact> : side}</View>}
       {expanded === undefined ? null : <Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} />}
-    </>
+    </StatusSizeContext.Provider>
   );
-  const shape = [styles.row, sub === undefined || sub === null ? styles.short : null];
+  const short = sub === undefined || sub === null;
+  const shape = [styles.row, touch && styles.rowTouch, short && (touch ? styles.shortTouch : styles.short)];
   if (onPress === undefined) {
     return (
       <View style={shape} testID={testID}>
@@ -145,7 +151,7 @@ export function ListGroup({ title, aside, children, testID }: { title?: string; 
   );
 }
 
-/** A group's heading in a list or a table: 15 bold in ink (16 on a phone), never grey and never small. */
+/** A group's heading in a list or a table: 13 bold in ink (16 on a phone), never grey and never small. */
 export function GroupHeading({ children, aside, testID }: { children: ReactNode; aside?: ReactNode; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
   const touch = densityFor(useWindowDimensions().width) === "compact";
@@ -163,8 +169,10 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     clip: { overflow: "hidden", marginHorizontal: -REACH },
     up: { marginTop: -1 },
-    row: { flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 64, paddingVertical: space.x3 - 2, paddingHorizontal: REACH, borderRadius: radii.control, outlineStyle: "none" } as never,
-    short: { minHeight: 54 },
+    row: { flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 52, paddingVertical: 6, paddingHorizontal: REACH, borderRadius: radii.control, outlineStyle: "none" } as never,
+    short: { minHeight: 40 },
+    rowTouch: { minHeight: 60 },
+    shortTouch: { minHeight: 48 },
     line: { position: "absolute", top: 0, right: REACH, height: 1, backgroundColor: colors.line },
     hover: { backgroundColor: colors.chipFill },
     pressed: { opacity: 0.7 },
@@ -172,7 +180,7 @@ const makeStyles = (colors: Colors) =>
     icon: { width: ROW_ICON, alignItems: "center", flexShrink: 0 },
     words: { flex: 1, minWidth: 0, gap: 1 },
     idle: { opacity: 0.45 },
-    name: { fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
+    name: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
     nameTouch: { fontSize: touchType.ui, lineHeight: 22 },
     fresh: { fontWeight: "600" },
     picked: { fontWeight: "600", color: colors.pickInk },
@@ -180,9 +188,9 @@ const makeStyles = (colors: Colors) =>
     pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
     // A one-line name is cut to the row, and the swipe with it.
     pickFits: { maxWidth: "100%" },
-    fact: { fontSize: pointerType.meta, lineHeight: 19, color: colors.muted, fontVariant: ["tabular-nums"] },
+    fact: { ...FACT, color: colors.muted, fontVariant: ["tabular-nums"] },
     end: { flexShrink: 0, maxWidth: "45%", alignItems: "flex-end", gap: 1 },
     heading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.x3, marginBottom: space.x1 },
-    headingWords: { fontSize: pointerType.ui, lineHeight: 22, fontWeight: "600", color: colors.text, flexShrink: 1 },
-    headingTouch: { fontSize: touchType.ui },
+    headingWords: { fontSize: pointerType.ui, lineHeight: 20, fontWeight: "600", color: colors.text, flexShrink: 1 },
+    headingTouch: { fontSize: touchType.ui, lineHeight: 22 },
   });

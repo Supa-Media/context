@@ -143,7 +143,7 @@ export function Menu<Id extends string = MenuActionId>({
           accessibilityLabel={title ?? "Actions"}
           testID="menu-root"
         >
-          {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} /> : null}
+          {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} touch /> : null}
 
           {parent === null ? (sheet?.header ?? header ?? null) : null}
 
