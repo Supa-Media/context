@@ -13,7 +13,6 @@
  */
 import { HOUR, sampleLatency } from "../../../apps/mcp/src/projects/orgSim/engine.js";
 import { luckOf } from "./clock.mjs";
-import { ASSUMED } from "./org.mjs";
 
 const NAMED = /\bp\d+\b/;
 const APPROVAL = /^(Brief for|Fields for|Vote on|Escalated)/;
@@ -27,12 +26,12 @@ const wait = (random, { medianHours, p90Hours }) => sampleLatency(random, { medi
  * One project's own waits, in milliseconds. Drawn from the seed and its name, each kind from a stream of its own, so
  * the same project meets the same luck before and after a change.
  */
-function waitsOf(name, { briefsLate, asksLate, betweenPulls, closing }, scope) {
+function waitsOf(name, { briefsLate, asksLate, betweenPulls, closing }, pulls) {
   const drawn = (kind) => luckOf(`${name} ${kind}`).next;
   return {
     late: drawn("brief")() < briefsLate,
     ask: wait(drawn("ask"), asksLate),
-    pulls: (ASSUMED.pulls[scope] - 1) * wait(drawn("pulls"), betweenPulls),
+    pulls: (pulls - 1) * wait(drawn("pulls"), betweenPulls),
     closing: wait(drawn("closing"), closing),
   };
 }
@@ -54,7 +53,7 @@ export function asPractised(run, practice) {
   const projects = run.projects.map((project) => {
     const { build, live } = marks.get(project.id) ?? {};
     if (project.shippedAt === null || build === undefined || live === undefined) return { ...project, shippedAt: null };
-    const waits = waitsOf(`${run.seed} ${project.id}`, practice, project.scope);
+    const waits = waitsOf(`${run.seed} ${project.id}`, practice, project.pulls);
     const approving = build - project.arriveAt;
     const started = waits.late ? project.arriveAt : build;
     const mergedAt = started + (live - build) + waits.pulls;
