@@ -17,10 +17,9 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalQuery, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { expandFolder } from "./lib/nodes/folderLinks";
+import { expandFolder, queueFileLinks, REPAIR_PAIRS } from "./lib/nodes/folderLinks";
 
-/** Files one entry carries: a page of a move, well inside one rewrite's reach. */
-export const REPAIR_PAIRS = 200;
+export { REPAIR_PAIRS };
 /** Passes one entry gets before it is dropped. */
 export const REPAIR_ATTEMPTS = 5;
 /** A pass holds its workspace's queue this long; one that stopped is taken over after it. */
@@ -48,12 +47,7 @@ export const enqueue = internalMutation({
   args: { workspaceId: v.id("workspaces"), pairs: v.array(pair), now: v.number() },
   returns: v.null(),
   handler: async (ctx, { workspaceId, pairs, now }) => {
-    const moved = pairs.filter((entry) => entry.from !== entry.to);
-    if (moved.length === 0) return null;
-    for (let at = 0; at < moved.length; at += REPAIR_PAIRS) {
-      await ctx.db.insert("linkRepairs", { workspaceId, pairs: moved.slice(at, at + REPAIR_PAIRS), attempts: 0, createdAt: now });
-    }
-    await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
+    await queueFileLinks(ctx, workspaceId, pairs, now);
     return null;
   },
 });
