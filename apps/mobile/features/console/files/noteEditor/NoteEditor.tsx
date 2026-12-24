@@ -179,6 +179,8 @@ export function NoteEditor({
   const durableReady = presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true;
   const editable =
     canEdit &&
+    // No note is open (its read failed): words typed here belong to nothing and would be dropped.
+    state.path !== null &&
     durableReady &&
     !state.readOnly &&
     !reading &&
