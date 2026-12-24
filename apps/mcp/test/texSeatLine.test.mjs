@@ -5,6 +5,7 @@
 //  1. `texSeatLine` returning "" → "says so first" and "about org" fail.
 //  2. `canSee` dropped → "a note it can't open" fails.
 //  3. `speakerOf(store)` replaced by "@ana" → "only its own person" fails.
+//  4. The position read only when `texSeated` is true → "whoever the delegate setting names" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
@@ -20,13 +21,13 @@ const rules = (hidden = false) =>
       "```\n\n<!-- END BRAIN PRIVACY RULES -->\n",
   );
 
-async function world({ as = "@ana", holder = "tex" } = {}) {
+async function world({ as = "@ana", holder = "tex", seats = "on", card = "" } = {}) {
   const base = createMemoryStore();
   await base.put("areas/shop/about.md", '---\nowner: "@ana"\n---\n\n# Shop\n');
-  await base.put("areas/people/ana.md", '---\nkind: person\nholder: "@ana"\n---\n\n# Ana\n');
+  await base.put("areas/people/ana.md", `---\nkind: person\nholder: "@ana"\n${card}---\n\n# Ana\n`);
   const store = withServedTree(base);
   store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Tex", grantId: "grant-1", name: as, role: "editor" };
-  Object.defineProperty(store, "env", { value: { CONTEXT_DELEGATE_SEAT: "on", CONTEXT_ORG_CORE: "on" }, configurable: true });
+  Object.defineProperty(store, "env", { value: { CONTEXT_DELEGATE_SEAT: seats, CONTEXT_ORG_CORE: "on" }, configurable: true });
   store.treeEntries = async () => ["areas/shop/about.md", "areas/people/ana.md"].map((key) => ({ key, uploaded: new Date(0) }));
   const served = store.treeFacts;
   store.treeFacts = async (request) =>
@@ -67,4 +68,15 @@ test("only its own person hears it, and only while Tex holds the position", asyn
     assert.doesNotMatch(await orient(await world(options), "roster"), /Tex is/);
     assert.match(await orient(await world(options), "org"), /No position note seats/);
   }
+});
+
+test("the position counts whoever the delegate setting names, as it does for their asks", async () => {
+  assert.match(await orient(await world({ seats: "@someone" }), "org"), /^Tex is @ana's executive assistant in this workspace, in the position/);
+  assert.match(await orient(await world({ seats: "" }), "roster"), /^Tex is @ana's executive assistant in this workspace, in the position/);
+});
+
+test("a card that says delegate: Tex counts with no position, while the setting covers its person", async () => {
+  const card = { holder: "rex", card: "delegate: Tex\n" };
+  assert.match(await orient(await world(card), "org"), /^Tex is @ana's executive assistant in this workspace\./);
+  assert.doesNotMatch(await orient(await world({ ...card, seats: "@someone" }), "org"), /Tex is/);
 });
