@@ -34,9 +34,9 @@ func keep(_ image: CGImage, at: Double) {
   lock.lock(); shots.append(shot); lock.unlock()
 }
 
-func differing(_ a: Shot, _ b: Shot) -> Int {
+func differing(_ a: Shot, _ b: Shot, by least: Int = 24) -> Int {
   var count = 0
-  for i in (rows.lowerBound * width)..<(rows.upperBound * width) where abs(Int(a.gray[i]) - Int(b.gray[i])) > 24 { count += 1 }
+  for i in (rows.lowerBound * width)..<(rows.upperBound * width) where abs(Int(a.gray[i]) - Int(b.gray[i])) > least { count += 1 }
   return count
 }
 
@@ -100,7 +100,8 @@ do { try await record() } catch {
 guard let first = shots.first, let last = shots.last else { print("{}"); exit(1) }
 // A blinking caret is a few pixels. A line of words is hundreds.
 let settled = (shots.lastIndex { differing($0, last) > 120 }).map { shots[min($0 + 1, shots.count - 1)] } ?? first
-let changed = shots.first { differing($0, first) > 2000 }
+// Both apps open on a window of nearly black, and the runner's desktop is black.
+let changed = shots.first { differing($0, first, by: 6) > 2000 }
 save(last, "last.png")
 save(settled, "settled.png")
 print("{\"changed\":\(changed?.at ?? 0),\"settled\":\(settled.at),\"frames\":\(shots.count),\"how\":\"\(how)\"}")

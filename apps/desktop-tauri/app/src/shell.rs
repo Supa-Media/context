@@ -22,10 +22,13 @@ use crate::page::Page;
 use crate::platform::Platform;
 use crate::services::{self, Plumbing};
 use crate::updates::{UpdateService, Updates};
-use crate::{menu, notices, smoke, tray, window};
+use crate::{menu, notices, picture, smoke, tray, window};
 
 /// How long quitting waits for a recording to be closed and the runner to stop.
 const STOP_PATIENCE: Duration = Duration::from_secs(10);
+/// How long the menu bar icon and the sign-in wait for the first screen.
+const FIRST_SCREEN: Duration = Duration::from_millis(1_500);
+const LOOK_EVERY: Duration = Duration::from_millis(25);
 
 pub struct Shell {
     pub app: AppHandle,
@@ -54,7 +57,8 @@ impl Shell {
     }
 
     /// Runs on the main thread, before the event loop. Nothing here may wait on
-    /// the network or the keychain: the window is up first.
+    /// the network or the keychain, and the window is not made here: it waits for
+    /// the event loop to turn, in `finish_starting`.
     pub fn start(
         app: &AppHandle,
         flags: Flags,
@@ -118,25 +122,59 @@ impl Shell {
         }));
         app.manage(shell.clone());
 
-        window::create(&shell)?;
-        menu::install(&shell)?;
-        tray::create(&shell);
+        // Before the launch is over, or a press on a notification that started
+        // the app is lost.
         notices::prepare(&shell);
-        if let Some(link) = &shell.flags.link {
-            window::open_link(&shell, link);
-        }
-
-        let loading = shell.clone();
-        tauri::async_runtime::spawn(async move {
-            loading.connection.load().await;
-            loading.connection_moved();
-            loading.services().machine.resume().await;
-        });
-        crate::calendar::tick(&shell);
-        shell.updates.start(&shell);
-        shell.moved.say(&shell);
-        smoke::report(&shell);
+        tauri::async_runtime::spawn(shell.clone().finish_starting());
         Ok(shell)
+    }
+
+    /// One piece to a turn of the event loop. WebKit's process can only be told
+    /// what to do, and the window can only draw, between turns.
+    async fn finish_starting(self: Arc<Self>) {
+        self.on_main(|shell| {
+            if let Err(why) = window::create(shell) {
+                eprintln!("[desktop] there is no window: {why}");
+                std::process::exit(1);
+            }
+            if let Some(link) = &shell.flags.link {
+                window::open_link(shell, link);
+            }
+        })
+        .await;
+        // Everything from here on, the first screen does not need.
+        self.on_main(|shell| {
+            if let Err(why) = menu::install(shell) {
+                eprintln!("[desktop] no menu: {why}");
+            }
+        })
+        .await;
+        for _ in 0..FIRST_SCREEN.as_millis() / LOOK_EVERY.as_millis() {
+            if self.page.console_is_up() {
+                break;
+            }
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+        self.on_main(tray::create).await;
+        crate::calendar::tick(&self);
+        self.updates.start(&self);
+        self.on_main(|shell| shell.moved.say(shell)).await;
+        smoke::report(&self);
+        self.connection.load().await;
+        self.connection_moved();
+        self.services().machine.resume().await;
+    }
+
+    async fn on_main(self: &Arc<Self>, work: fn(&Arc<Self>)) {
+        let (done, finished) = tokio::sync::oneshot::channel();
+        let shell = self.clone();
+        let asked = self.app.run_on_main_thread(move || {
+            work(&shell);
+            let _ = done.send(());
+        });
+        if asked.is_ok() {
+            let _ = finished.await;
+        }
     }
 
     pub fn host(&self) -> &Host {
@@ -177,7 +215,7 @@ impl Shell {
         }
         let shell = self.clone();
         tauri::async_runtime::spawn(async move {
-            shell.stop_work().await;
+            tokio::join!(shell.stop_work(), picture::keep(shell.clone()));
             shell.app.exit(0);
         });
     }
@@ -186,6 +224,7 @@ impl Shell {
     /// recording that `quit` never saw.
     pub fn stop_now(self: &Arc<Self>) {
         if !self.stopping.swap(true, Ordering::SeqCst) {
+            picture::forget_if_left(self);
             tauri::async_runtime::block_on(self.stop_work());
         }
     }

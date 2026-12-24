@@ -15,6 +15,7 @@ use url::Url;
 
 use crate::launch;
 use crate::offline;
+use crate::picture;
 use crate::shell::Shell;
 
 pub const LABEL: &str = "console";
@@ -96,7 +97,13 @@ fn console_pattern(live: &Url) -> String {
 
 pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
     allow_console(shell)?;
-    let (width, height) = sizes::DEFAULT_SIZE;
+    let picture = picture::last(shell);
+    // At the size it had, or the last screen would not be the last screen.
+    let (width, height) = picture
+        .as_ref()
+        .map(|last| (last.width, last.height))
+        .filter(|size| fits_screen(shell, *size))
+        .unwrap_or(sizes::DEFAULT_SIZE);
     let (min_width, min_height) = sizes::minimum_size(1.0);
     let (red, green, blue) = sizes::BACKGROUND;
 
@@ -122,7 +129,9 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(x, y));
-        if shell.flags.custom_data_dir {
+        if let Some(begun) = crate::head_start::take() {
+            builder = builder.with_webview_configuration(begun);
+        } else if shell.flags.custom_data_dir {
             builder = builder.profile_identifier(crate::shell::folder_id(&shell.flags));
         }
     }
@@ -166,6 +175,10 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
             _ => true,
         })
         .build()?;
+    // Only over a page that is on its way from this disk.
+    if let Some(picture) = picture.filter(|_| kept.is_some()) {
+        picture::cover(&window, picture);
+    }
     if let Some(html) = kept {
         if !launch::show(&window, html, &shell.live) {
             window.navigate(shell.live.clone())?;
@@ -173,17 +186,31 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let closing = shell.clone();
-    window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
+    window.on_window_event(move |event| match event {
+        WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             hide(&closing);
         }
+        // Somebody turned to something else. That is also how closing looks.
+        WindowEvent::Focused(false) if closing.page.console_is_up() => {
+            tauri::async_runtime::spawn(picture::keep(closing.clone()));
+        }
+        _ => {}
     });
     watch_first_load(shell);
     keep_newest(shell);
     #[cfg(debug_assertions)]
     report_page(&window);
     Ok(())
+}
+
+/// Whether a window this big is on the main screen whole.
+fn fits_screen(shell: &Shell, (width, height): (f64, f64)) -> bool {
+    let Ok(Some(screen)) = shell.app.primary_monitor() else {
+        return false;
+    };
+    let size = screen.size().to_logical::<f64>(screen.scale_factor());
+    width <= size.width && height <= size.height
 }
 
 pub fn get(shell: &Shell) -> Option<WebviewWindow> {

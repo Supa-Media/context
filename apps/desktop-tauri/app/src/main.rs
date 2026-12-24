@@ -8,6 +8,7 @@ mod calendar;
 mod connect;
 mod dialogs;
 mod flags;
+mod head_start;
 mod instance;
 mod ipc;
 mod launch;
@@ -18,6 +19,7 @@ mod moving;
 mod notices;
 mod offline;
 mod page;
+mod picture;
 mod platform;
 mod services;
 mod shell;
@@ -83,6 +85,8 @@ fn main() -> ExitCode {
     // After the claim: a second copy must not touch what the first is using.
     let moved = moving::bring(&flags);
 
+    #[cfg(target_os = "macos")]
+    let asked = flags.clone();
     let app = tauri::Builder::default()
         .register_uri_scheme_protocol(
             context_desktop_bridge::origin::MIRROR_SCHEME,
@@ -95,6 +99,8 @@ fn main() -> ExitCode {
                 )
             },
         )
+        // Ours is made a moment later, in `Shell::finish_starting`.
+        .enable_macos_default_menu(false)
         .invoke_handler(tauri::generate_handler![
             ipc::bridge,
             ipc::bridge_listen,
@@ -114,6 +120,8 @@ fn main() -> ExitCode {
         }
     };
 
+    #[cfg(target_os = "macos")]
+    head_start::begin(&asked);
     app.run(|app, event| {
         let Some(shell) = Shell::of(app) else { return };
         on_run_event(&shell, event);

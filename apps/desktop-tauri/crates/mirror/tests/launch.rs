@@ -1,3 +1,5 @@
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use context_mirror::{Fetch, Fetched, Mirror, Refreshed, Saved};
 use std::collections::HashMap;
 use std::fs;
@@ -37,7 +39,7 @@ impl Fetch for Site {
 fn build(entry: &str) -> Site {
     let mut site = Site::default();
     let html = format!(
-        r#"<html><head><link rel="stylesheet" href="/fonts.css"></head><body><script src="/_expo/static/js/web/{entry}.js" defer></script></body></html>"#
+        r#"<html><head><link rel="manifest" href="/m.webmanifest" /><link rel="preload" href="/a.woff2" as="font" crossorigin="anonymous" /><link rel="stylesheet" href="/fonts.css"><link rel="icon" href="/favicon.ico" /></head><body><script src="/_expo/static/js/web/{entry}.js" defer></script></body></html>"#
     );
     site.put("/console", "text/html", &html);
     site.put(
@@ -45,6 +47,8 @@ fn build(entry: &str) -> Site {
         "text/css",
         r#"a{src:url("/a.woff2")}b{src:url(/b.woff2)}"#,
     );
+    site.put("/a.woff2", "font/woff2", "FIRST");
+    site.put("/b.woff2", "font/woff2", "SECOND");
     let code = r#"load("/_expo/static/js/web/Later-2.js")"#;
     site.put(
         &format!("/_expo/static/js/web/{entry}.js"),
@@ -86,6 +90,26 @@ async fn a_launch_names_the_kept_scripts_and_carries_none_of_their_bytes() {
     }
 }
 
+/// WebKit holds the first paint for a font it was told to load early, and asks
+/// the console's service worker for it, which has to start first.
+#[tokio::test]
+async fn a_launch_asks_the_network_for_nothing_before_it_draws() {
+    let dir = tempdir().unwrap();
+    let mirror = Mirror::open(dir.path(), LIVE, "1").unwrap();
+    mirror.snapshot(&build("entry-1"), LIVE, &[]).await;
+    let html = mirror.launch_document().unwrap();
+    assert!(!html.contains("<link rel=\"preload\""), "{html}");
+    assert!(!html.contains("manifest") && !html.contains("favicon"));
+
+    let (_, style) = html.split_once("href=\"data:text/css;base64,").unwrap();
+    let style = STANDARD.decode(style.split('"').next().unwrap()).unwrap();
+    let style = String::from_utf8(style).unwrap();
+    let first = STANDARD.encode("FIRST");
+    assert!(style.contains(&format!("url(\"data:font/woff2;base64,{first}\")")));
+    // The one nobody asked for early stays where it was, and out of the document.
+    assert!(style.contains("url(https://context.lc/b.woff2)"));
+}
+
 #[tokio::test]
 async fn an_unchanged_console_costs_one_request() {
     let dir = tempdir().unwrap();
@@ -114,7 +138,7 @@ async fn a_new_build_is_what_the_next_launch_opens_and_downloads_only_what_chang
     let newer = build("entry-9");
     assert!(matches!(
         mirror.refresh(&newer).await,
-        Refreshed::Fetched(Saved::Copy { files: 4, .. })
+        Refreshed::Fetched(Saved::Copy { files: 6, .. })
     ));
     let asked = newer.asked();
     assert!(

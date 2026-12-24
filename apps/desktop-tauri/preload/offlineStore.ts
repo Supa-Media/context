@@ -26,5 +26,6 @@ export function offlineStoreOver(send: Send): Readonly<OfflineStoreBridge> {
     roots: () => call("roots"),
     forgetWorkspace: (workspaceId) => call("forgetWorkspace", { workspaceId }),
     clearAll: () => call("clearAll"),
+    forgetPicture: () => call("forgetPicture"),
   });
 }

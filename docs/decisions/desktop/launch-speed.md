@@ -23,6 +23,12 @@ If a kept script does not run, or nothing is drawn after ten seconds, the page
 loads the hosted console once. A page with no network is left alone, because a
 reload would only take away what it has.
 
+The fonts the document asks for early are written into it. WebKit does not
+draw until a font it was told to preload arrives, and at `https://context.lc`
+the request goes through the console's service worker, which has to start first:
+about 0.8 s on the test Mac, with the page's scripts already here. `launch.rs`
+fails if the launch document asks the network for anything before it draws.
+
 ### The console is not packed into the installer
 
 It would add 3.3 MB to a download of about 3 MB, and be out of date within
@@ -56,6 +62,63 @@ fails for each bound that is removed.
 
 Opening a note asked for the list of every note first. The app's store answers
 for one note, and the page asks it that way (`mirrorQuickRead.ts`).
+
+### WebKit's own process starts first, not last
+
+The window was up in under a second and stayed blank for more than another. None
+of that was this app. A page is drawn by a process WebKit starts, which took
+0.4 s to appear and up to 0.7 s to get ready on the test Mac, the same for a bare
+web view with none of this app around it. WebKit starts it at the first
+navigation, which has to wait for AppKit and the window.
+
+`head_start.rs` asks for that process before AppKit begins launching, and the
+window is built with the same configuration so it gets that one. The request is
+a private WebKit call, asked for by name before it is sent: without it the app
+starts as it did before.
+
+The application menu, the menu bar icon and the sign-in wait until the window is
+up. `Shell::finish_starting` does one piece to a turn of the event loop,
+the window included. A process that has started does nothing until the app's main
+thread is free to tell it what to do, so a launch done in one go hands back most
+of the head start. Notifications are the exception: macOS delivers the press that started the app only to a
+delegate set before launching ends.
+
+### The window opens on a picture of the last screen
+
+The console still takes a second to run. Until it has drawn, the window shows a
+picture of what it last showed (`picture.rs`), and does not take clicks. The
+picture goes when the page says it has drawn, and after four seconds whatever it
+says.
+
+It is off in the builds people get, behind the `last-look` feature, until the
+rules below have been tried by somebody who did not write them.
+
+A picture is a copy of somebody's notes outside the store they live in, so:
+
+- **The page has to say yes, and says no by default.** `lastLook.ts` allows a
+  saved note or a folder with nothing over it. An encrypted note, unsaved typing,
+  mail, chats, the vault and anything in the right panel are never pictured, nor
+  is a kind of page nobody has added. `lastLook.test.ts` has a row for each.
+- The app asks on both sides of the snapshot and keeps it only if the page gave
+  the same answer twice, so a screen that changed in between is not kept.
+- The first no deletes the picture. So does forgetting a workspace, and so does
+  nobody being signed in, however that came about: the root layout says so for a
+  sign-out, a switch of account and a session ended elsewhere alike. One that is
+  being taken at that moment is not written. Nobody is shown the last person's.
+- One picture, in the offline notes' own folder, which only this Mac account can
+  open.
+  Unlike them it is left out of backups, because a backup would keep it after it
+  was deleted here. If it cannot be left out it is not kept. No log names it.
+
+It is shown only at the same size and in the same light or dark setting. The
+window opens at the picture's size if that fits the screen.
+
+The app cannot ask the server who is signed in before the window opens, and
+neither can the console when it draws notes from this disk. Both go by the same
+fact: the page has not said that nobody is signed in.
+
+The time to the picture is not the time to the console. They are reported apart,
+and only the second is compared with the Electron app.
 
 ### Measuring it
 

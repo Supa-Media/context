@@ -27,7 +27,7 @@ jobs:
     name: Launch, memory and size on a Mac
     if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'desktop-speed')
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -62,10 +62,21 @@ jobs:
             echo "dmg bytes: electron $(stat -f %z electron.dmg), rust $(stat -f %z signed/*.dmg)"
             echo "zip bytes: electron $(stat -f %z electron.zip), rust $(stat -f %z signed/*.zip)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      # This branch's program inside the signed app's bundle, so only the program
+      # differs. The debug assertions are what let the bench turn parts of it off.
+      - name: Build this branch
+        working-directory: apps/desktop-tauri
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+        run: |
+          cargo build --release -p context-desktop --features last-look
+          cd "$RUNNER_TEMP/work"
+          ditto "Context Preview.app" Branch.app
+          cp "$GITHUB_WORKSPACE/apps/desktop-tauri/target/release/context-desktop" "Branch.app/Contents/MacOS/$(defaults read "$PWD/Branch.app/Contents/Info" CFBundleExecutable)"
+          codesign --force --sign - Branch.app
       - name: See where a launch spends its time
         run: |
-          node apps/desktop-tauri/bench/where.mjs "$RUNNER_TEMP/work" signed 4 "$RUNNER_TEMP/work/Context Preview.app/Contents/MacOS/Context" --fake-signals "--user-data-dir=$RUNNER_TEMP/work/signed-data"
-          node apps/desktop-tauri/bench/where.mjs "$RUNNER_TEMP/work" probe 3 "$RUNNER_TEMP/work/probe" hosted "$RUNNER_TEMP/work/console" "$PWD/apps/desktop-tauri/bench/marks.js" 4 --hold
+          CONTEXT_DESKTOP_UI_URL=https://context.lc/console node apps/desktop-tauri/bench/where.mjs "$RUNNER_TEMP/work" branch 4 "$RUNNER_TEMP/work/Branch.app/Contents/MacOS/Context" --fake-signals "--user-data-dir=$RUNNER_TEMP/work/where-data"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,12 +85,16 @@ jobs:
       - name: Measure
         run: |
           echo >> "$GITHUB_STEP_SUMMARY"
-          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 6 electron-plain signed electron | tee -a "$GITHUB_STEP_SUMMARY"
+          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 10 electron-plain signed branch-plain branch | tee -a "$GITHUB_STEP_SUMMARY"
+          mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/console.json"
+          echo "Until the picture of the last screen, which is not the console:" >> "$GITHUB_STEP_SUMMARY"
+          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 5 branch-look | tee -a "$GITHUB_STEP_SUMMARY"
           ls "$RUNNER_TEMP/work/signed-data" "$RUNNER_TEMP/work/signed-data/mirror" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: desktop-speed
           path: |
+            ${{ runner.temp }}/work/console.json
             ${{ runner.temp }}/work/launches.json
             ${{ runner.temp }}/work/pictures
