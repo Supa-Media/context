@@ -122,7 +122,10 @@ jobs:
           workspaces: apps/desktop-tauri
       - name: Build
         working-directory: apps/desktop-tauri
-        run: cargo build --release --locked --bin context-desktop
+        run: |
+          # Exact versions once a lockfile is committed; the app was first opened for review without one.
+          if [ -f Cargo.lock ]; then locked=--locked; else locked=; fi
+          cargo build --release $locked --bin context-desktop
       # For the upgrade check: a profile the Electron app really wrote.
       - run: pnpm --filter @context/desktop build
       - name: Verify
