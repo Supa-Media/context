@@ -73,7 +73,7 @@ test('only a Claude Code helper note is live and carries a seen line', async () 
   }
 });
 
-test('a helper\'s checklist and status are saved to its note, at most every 20 seconds, and the end replaces either status', async () => {
+test('a helper\'s checklist and status are saved to its note, at most once a minute, and the end replaces either status', async () => {
   let content = '', at = Date.parse('2026-12-23T10:00:00.000Z'), writes = 0;
   // Applies edits as the gateway does: each `old` must be there, or nothing is saved.
   const request = async (_url, init) => {
@@ -96,13 +96,17 @@ test('a helper\'s checklist and status are saved to its note, at most every 20 s
   note.update({ steps, state: 'working' });
   await settle();
   assert.equal(writes, 1, 'too soon after the note was made');
-  at += 20_000;
+  at += 59_000;
+  note.update({ steps, state: 'working' });
+  await settle();
+  assert.equal(writes, 1, 'still inside the minute');
+  at += 1_000;
   note.update({ steps, state: 'waiting' });
   await settle();
   assert.match(content, /^status: waiting$/m);
   assert.match(content, /^progress: "Write the fix"$/m);
   assert.match(content, /## Progress\n\n- \[x\] Read the brief\n- \[ \] Write the fix\n/);
-  at += 20_000;
+  at += 60_000;
   note.update({ steps, state: 'waiting' });
   await settle();
   assert.equal(writes, 2, 'nothing changed, nothing saved');
@@ -111,6 +115,33 @@ test('a helper\'s checklist and status are saved to its note, at most every 20 s
   assert.match(content, /- \[x\] Write the fix/);
   assert.match(content, /^status: done$/m);
   assert.doesNotMatch(content, /status: waiting/);
+});
+
+test('a thread that goes quiet after a report still shows it once the minute is up, and nothing is saved after its end', async () => {
+  let at = Date.parse('2026-12-23T10:00:00.000Z');
+  const saves = [], timers = [];
+  const request = async (_url, init) => { saves.push(JSON.parse(init.body).params.arguments); return { ok: true, text: async () => '{"result":{}}' }; };
+  const later = (run, ms) => { timers.push({ run, ms }); return timers.length; };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const note = await helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request, now: () => new Date(at), later }).start({ group: 1, tasks: [] });
+  at += 10_000;
+  note.update({ steps: [{ text: 'First', state: 'doing' }], state: 'working' });
+  note.update({ steps: [{ text: 'Second', state: 'doing' }], state: 'waiting' });
+  assert.deepEqual(timers.map(({ ms }) => ms), [50_000], 'one wait, for the rest of the minute');
+  at += 50_000;
+  timers[0].run();
+  await settle();
+  assert.equal(saves.length, 2);
+  assert.match(JSON.stringify(saves[1]), /status: waiting.*Second/);
+  assert.doesNotMatch(JSON.stringify(saves[1]), /First/);
+  note.update({ steps: [{ text: 'Third', state: 'done' }], state: 'working' });
+  await note.finish({ status: 'done' });
+  assert.equal(saves.length, 4, 'the last list, then the end');
+  assert.match(JSON.stringify(saves[2]), /Third/);
+  at += 60_000;
+  timers[1].run();
+  await settle();
+  assert.equal(saves.length, 4);
 });
 
 test('a note its helper edited by hand still ends, and only its status line changes', async () => {
