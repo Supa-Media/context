@@ -123,7 +123,12 @@ pub async fn no_sandbox() -> Option<String> {
     if crate::facts::which("socat").is_none() {
         return Some("needs socat installed".into());
     }
-    // Installed is not enough: some systems forbid the namespaces it needs.
+    // Installed is not enough: some systems forbid the namespaces it needs. One inside another, as Claude Code does:
+    // Ubuntu's own AppArmor profile for `bwrap` allows the outer one and refuses the inner.
+    let Some(bwrap) = crate::facts::which("bwrap") else {
+        return Some("needs a working bubblewrap (bwrap)".into());
+    };
+    let inner = bwrap.display().to_string();
     let probe = [
         "--ro-bind",
         "/",
@@ -132,11 +137,16 @@ pub async fn no_sandbox() -> Option<String> {
         "--unshare-net",
         "--proc",
         "/proc",
+        &inner,
+        "--unshare-user",
+        "--ro-bind",
+        "/",
+        "/",
         "true",
     ];
-    match crate::facts::which("bwrap") {
-        Some(bwrap) if output(&bwrap, &probe).await.is_some() => None,
-        _ => Some("needs a working bubblewrap (bwrap)".into()),
+    match output(&bwrap, &probe).await {
+        Some(_) => None,
+        None => Some("needs a working bubblewrap (bwrap)".into()),
     }
 }
 
@@ -376,6 +386,13 @@ mod tests {
             "deadline": 1, "fromOwner": from_owner, "network": true, "helpers": false, "computerUse": false, "kind": kind
         }))
         .unwrap()
+    }
+
+    /// Run by CI on Ubuntu before it lifts the profile named in `no_sandbox`; true of no other computer.
+    #[tokio::test]
+    #[ignore]
+    async fn ubuntus_own_bwrap_profile_counts_as_no_sandbox() {
+        assert!(no_sandbox().await.is_some());
     }
 
     #[test]

@@ -173,7 +173,8 @@ The gateway checks the rules too, but the runner never trusts it to: every
   folder of its own (`src/confine.rs`): its shell runs in the system's
   sandbox with the owner's files hidden, nothing outside the folder writable
   and no network, and its file tools are held to the same folder. It needs
-  Claude Code 2.1.341 or newer, and `bwrap` and `socat` on Linux; a computer
+  Claude Code 2.1.341 or newer, and `bwrap` and `socat` on Linux (Ubuntu's
+  `bwrap-userns-restrict` AppArmor profile stops `bwrap` working here); a computer
   without them refuses it (`not_ready`) rather than running it plainly. Codex
   is refused (`tool`), because its sandbox reads the whole disk.
 - **Owner only.** Computer use. Full permission and the folder's own
