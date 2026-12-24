@@ -1,7 +1,7 @@
 /** The first column: Tex and Asks pinned, then the chats of Inbox or Team. */
 
 import { memo, useRef, type ReactNode } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import { ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
@@ -14,7 +14,8 @@ import { chatName, isDirect, namesOf, peopleKnown, seatLine, sharedNames, useBot
 import { useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { nameOf, NOT_GONE, unreadWords } from "../data/words";
-import { Bar, DidNotLoad, Head, Key, Named, Waiting, Working } from "./Bits";
+import { Loading } from "../../../design/components/Loading";
+import { Bar, DidNotLoad, Head, Key, Named, Waiting, listInset } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
 import { asksWords, FaceKeys, FacePins, FaceTile, StripKey, texWords } from "./FaceStrip";
 import { useMailLook } from "./look";
@@ -178,8 +179,8 @@ export function MailList({
         ) : (
           <>
             {list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} /> : null}
-            {list.loading && list.rows === null ? <Working words="Loading your mail" /> : null}
-            {list.loading && list.rows !== null && list.next !== null ? <Working words="Loading more" testID="agent-mail-more" /> : null}
+            {list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null}
+            {list.loading && list.rows !== null && list.next !== null ? <Loading style={listInset} words="Loading more" testID="agent-mail-more" /> : null}
             {list.rows?.length === 0 && !list.loading ? <Text style={[styles.muted, { fontSize: look.sub }]}>No mail yet</Text> : null}
           </>
         )}
@@ -197,9 +198,8 @@ export function MailList({
 
 /** What the list says about itself, in a column too narrow for its words. */
 function StripState({ list, onRetry }: { list: Listed<ChatRow>; onRetry: () => void }) {
-  const colors = useColors();
   if (list.failed) return <View style={bottom.state} role="alert"><StripKey icon="undo" label={`${list.rows === null ? "Your mail" : "The rest"} didn’t load. Try again`} onPress={onRetry} testID="agent-mail-strip-retry" /></View>;
-  return list.loading && (list.rows === null || list.next !== null) ? <View style={bottom.state} role="status" aria-label="Loading your mail"><ActivityIndicator size="small" color={colors.accent} /></View> : null;
+  return list.loading && (list.rows === null || list.next !== null) ? <Loading words="Loading your mail" wordless style={bottom.state} /> : null;
 }
 
 function BottomKey({ icon, label, onPress, color }: { icon: "search" | "compose"; label: string; onPress: () => void; color: string }) {
