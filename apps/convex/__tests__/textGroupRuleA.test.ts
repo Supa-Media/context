@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 import { liveReach, ownerRoomNames } from "../functions/lib/textGroupReach";
-import type { TestConvex } from "./fixtures.helpers";
-import type { Id } from "../_generated/dataModel";
 
 /**
  * RULE A, CONTROL-PLANE HALF (signed 2026-12-11; `docs/decisions/texting-assistant/group-rule-a.md`).
