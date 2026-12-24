@@ -163,7 +163,7 @@ describe("console Growth page", () => {
   it("draws dashes and loading panels while the reports are still loading", () => {
     const html = render(undefined);
     expect(html.match(/<div class="v">—<\/div>/g)).toHaveLength(4);
-    expect(html.match(/<div class="empty">Loading…<\/div>/g)).toHaveLength(3);
+    expect(html.match(/aria-label="Loading"/g)).toHaveLength(3);
   });
 
   it("leaves staff out of the lists and says so, only when the census left them out", () => {
@@ -181,7 +181,7 @@ describe("console Growth page", () => {
   it("holds the lists until the census says whether staff are left out", () => {
     const html = render({ census: undefined, usage, people: [{ ...maya, staff: true }] });
     expect(html).not.toContain('data-id="u3"');
-    expect(html.match(/<div class="empty">Loading…<\/div>/g)).toHaveLength(3);
+    expect(html.match(/aria-label="Loading"/g)).toHaveLength(3);
   });
 
   it("is not windowed and owns the aud filter", () => {

@@ -94,18 +94,18 @@ describe("Storage render", () => {
   it("draws the encryption rollout: pill, key, files done, the failed workspace's Retry", () => {
     const html = page.render!(data());
     expect(html).toContain("Backup encryption");
-    expect(html).toMatch(/<span class="stw warn"><svg class="mk mk-underline"[\s\S]*?<\/svg><span class="w">Paused<\/span><\/span>/);
+    expect(html).toMatch(/<span class="stw warn"><svg class="i si"[\s\S]*?<\/svg><span class="w">Paused<\/span><\/span>/);
     expect(html).toContain("Encrypted 1");
     expect(html).toContain("Needs attention 1");
     expect(html).toContain("2,404 of 3,880");
-    expect(html).toMatch(/<div class="banner"[^>]*><span class="tx">@studio-ops: <span class="stw bad"><svg class="mk mk-marker"[\s\S]*?<\/svg><span class="w">Kept stopping partway\. Retry picks up where it left off<\/span><\/span><\/span>/);
+    expect(html).toMatch(/<div class="banner"[^>]*><span class="tx">@studio-ops: <span class="stw bad"><svg class="i si"[\s\S]*?<\/svg><span class="w">Kept stopping partway\. Retry picks up where it left off<\/span><\/span><\/span>/);
     expect(html).toContain('data-act="retry" data-id="w3">Retry');
     expect(html).toContain('data-act="resume">Resume');
   });
 
   it("shows Loading in both panels until the queries answer", () => {
     const html = page.render!(data({ report: undefined, rollout: undefined }));
-    expect(html.match(/Loading…/g)).toHaveLength(2);
+    expect(html.match(/aria-label="Loading"/g)).toHaveLength(2);
     expect(html).toContain('<div class="v">…</div>');
   });
 });
