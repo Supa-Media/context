@@ -9,7 +9,9 @@ import { Text } from "../../../design/components/Text";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { useHoverTitle } from "../../../design/useHoverTitle";
+import { Waiting } from "./Bits";
 import { TexFace } from "./Faces";
+import { useMailLook } from "./look";
 import type { TexTile } from "./MailList";
 
 const FACE = 40;
@@ -50,6 +52,41 @@ export function FacePins({ tex, texOpen, onTex, asks, asksOpen, onAsks }: { tex:
   );
 }
 
+/** The first line of the list: Tex, Asks, and what is pinned, four across. */
+export function PinRow({ children }: { children: ReactNode }) {
+  return <View style={PIN_ROW.row}>{children}</View>;
+}
+
+/** One of them: a face over a short name. */
+export function PinTile({ label, words, on, waits = false, onPress, children, testID }: { label: string; words: string; on: boolean; waits?: boolean; onPress: () => void; children: ReactNode; testID: string }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  return (
+    <PressRow accessibilityLabel={label} onPress={onPress} selected={on} radius={radii.card} style={[PIN_ROW.tile, look.compact && PIN_ROW.tileTouch]} hoverStyle={styles.hover} selectedStyle={styles.on} testID={testID}>
+      {children}
+      {waits ? <Waiting words={words} size={look.meta} style={PIN_ROW.middle} /> : <Text numberOfLines={1} style={[styles.word, { fontSize: look.meta, lineHeight: look.compact ? 18 : 16 }]}>{words}</Text>}
+    </PressRow>
+  );
+}
+
+/** How many asks wait, in a ring the size of a face. */
+export function AsksRing({ asks }: { asks: number | null }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  return (
+    <View style={[styles.count, { width: look.face, height: look.face }]}>
+      <Text style={[styles.number, { fontSize: look.compact ? pointerType.lede : pointerType.meta }]}>{asks === null ? "" : asks}</Text>
+    </View>
+  );
+}
+
+const PIN_ROW = StyleSheet.create({
+  row: { flexDirection: "row", gap: space.x1, flexShrink: 0, paddingHorizontal: space.x2, paddingBottom: space.x1 },
+  tile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, maxWidth: "25%", minWidth: 0, alignItems: "center", gap: 2, paddingTop: 5, paddingBottom: space.x1, paddingHorizontal: space.x1, borderRadius: radii.card },
+  tileTouch: { paddingVertical: 6 },
+  middle: { alignSelf: "center" },
+});
+
 export const texWords = (tex: TexTile) => (tex.waiting ? "Tex, waiting on you" : tex.working ? "Tex is working" : "Tex");
 export const asksWords = (asks: number | null) => (asks === null ? "Asks" : `Asks, ${asks} waiting on you`);
 
@@ -81,12 +118,13 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     slot: { alignSelf: "center" },
     tile: { width: 52, height: 52, alignItems: "center", justifyContent: "center", borderRadius: radii.card },
-    hover: { backgroundColor: colors.surface2 },
-    on: { backgroundColor: colors.surface3 },
+    hover: { backgroundColor: colors.rowSelected },
+    on: { backgroundColor: colors.rowSelected },
     face: { paddingBottom: 3 },
     pins: { gap: space.x1, paddingBottom: space.x2, marginBottom: space.x2, marginHorizontal: space.x2, borderBottomWidth: 1, borderBottomColor: colors.line },
     count: { width: FACE, height: FACE, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.text },
     number: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text, fontVariant: ["tabular-nums"] },
+    word: { maxWidth: "100%", color: colors.text },
     keys: { alignItems: "center", gap: 2, paddingVertical: space.x2, marginHorizontal: space.x2, borderTopWidth: 1, borderTopColor: colors.line },
     key: { width: 36, height: 32, alignItems: "center", justifyContent: "center", borderRadius: radii.control },
   });

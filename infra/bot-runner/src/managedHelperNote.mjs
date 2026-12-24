@@ -55,6 +55,9 @@ export function managedHelperEnd(outcome) {
  */
 export const NOTE_EVERY_MS = 60_000;
 
+/** How long a refused end waits before each new try: a busy workspace says to try again in a few seconds. */
+export const END_RETRY_MS = [5_000, 20_000];
+
 /** The lines of the note a report changes: its status, its one progress line, and its Progress list. */
 export function progressLines({ steps, state }) {
   const current = steps.find((step) => step.state === 'doing')?.text ?? steps.at(-1)?.text ?? 'Starting';
@@ -137,19 +140,29 @@ export function helperNotes({ url, folder, bot, harness = 'claude-code', request
           pending = null;
           clearTimeout(timer);
           await saving;
-          pending = last;
-          await save();
           const end = managedHelperEnd(outcome);
           const ended = `status: ${end.status}\nended: ${now().toISOString()}\noutcome: ${quoted(end.progress)}`;
-          try {
-            await call({ path, args: { edits: [{ old: `status: ${shown.status}`, new: ended }] } });
-          } catch {
-            // A helper may have edited its own note ("status: Done"), so the line isn't the one written here: end the
-            // line that is there now, or the panel shows the helper working until its run's time is up.
+          // A busy workspace refuses a save (seen live 2026-12-24), and a note never ended shows its
+          // helper working until the run's time is up. So a refused end is tried again.
+          for (const wait of [0, ...END_RETRY_MS]) {
+            if (wait > 0) await new Promise((resolve) => { later(resolve, wait); });
+            pending = last;
+            await save();
             try {
-              const line = /^status: .*$/m.exec(await call({ id: path }, 'fetch'))?.[0];
-              if (line) await call({ path, args: { edits: [{ old: `\n${line}\n`, new: `\n${ended}\n` }] } });
-            } catch { /* the note keeps its status until its ends: time */ }
+              await call({ path, args: { edits: [{ old: `status: ${shown.status}`, new: ended }] } });
+              return;
+            } catch {
+              // A helper may have edited its own note ("status: Done"), so the line isn't the one written here: end the
+              // line that is there now.
+              try {
+                const note = await call({ id: path }, 'fetch');
+                if (/^ended: /m.test(note)) return;
+                const line = /^status: .*$/m.exec(note)?.[0];
+                if (!line) return;
+                await call({ path, args: { edits: [{ old: `\n${line}\n`, new: `\n${ended}\n` }] } });
+                return;
+              } catch { /* tried again, then the note keeps its status until its ends: time */ }
+            }
           }
         },
       };

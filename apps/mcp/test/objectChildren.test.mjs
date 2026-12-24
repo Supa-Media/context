@@ -101,6 +101,62 @@ test("the object hands one key per child the reader may see; held, hidden and pl
   assert.ok(grouped.folders["1-projects"].includes("1-projects/group.md"));
 });
 
+test("a level is read without walking its subtrees, and the answer is the same as a whole walk's", { skip }, async () => {
+  const sql = durableSql();
+  const reads = [];
+  const exec = sql.exec.bind(sql);
+  sql.exec = (query, ...binds) => {
+    const out = exec(query, ...binds);
+    if (/FROM ws_rows INDEXED BY ws_rows_live_files/.test(query)) reads.push(out.toArray().length);
+    return out;
+  };
+  const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql) };
+  const ws = workspaceClient({ WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } }, "ws_big");
+  const rows = [];
+  let n = 100;
+  const file = (path) => rows.push({ id: `n${(n += 1)}`, noteId: ID(n), path, kind: "file", etag: `e${n}`, at: 10 });
+  // Ten folders of 300 notes each, names that sort around "/" and "0", a held note first in one folder, a folder
+  // nobody at team scope sees, and a file whose name is a folder's plus "0".
+  for (const top of ["a", "a-b", "a.b", "a0", "b", "c", "d", "e", "f", "hidden"]) {
+    for (let i = 0; i < 300; i += 1) file(`${top}/sub${i % 7}/n${String(i).padStart(3, "0")}.md`);
+  }
+  for (const name of ["a.md", "a0.md", "b0", "z.md", "c/0first.md", "e\u00e9/x.md", "e\u{1F600}/x.md"]) file(name);
+  for (let at = 0; at < rows.length; at += 500) await ws.rows.put(rows.slice(at, at + 500));
+  await ws.rules.put({
+    etag: "m.1",
+    accessVersion: 1,
+    folders: [...["a", "a-b", "a.b", "a0", "b", "c", "d", "e", "f"].map((prefix) => ({ prefix, visibility: "team" })), { prefix: "hidden", visibility: "private" }],
+    notes: [{ path: "c/0first.md", visibility: "private" }],
+  });
+
+  /** What a walk of every key answers: the first visible key per child. */
+  const whole = async (folder, scope) => {
+    const prefix = folder === "" ? "" : `${folder}/`;
+    const first = new Map();
+    for (const { path } of (await ws.rows.manifest({ folder, scope })).entries) {
+      const rest = path.slice(prefix.length);
+      const child = rest.includes("/") ? `d:${rest.slice(0, rest.indexOf("/"))}` : `f:${rest}`;
+      if (!first.has(child)) first.set(child, path);
+    }
+    return [...first.values()];
+  };
+  for (const scope of ["team", "private"]) {
+    for (const folder of ["", "a", "c", "a/sub3", "hidden", "nowhere"]) {
+      const expected = await whole(folder, scope);
+      reads.length = 0;
+      const answer = await ws.rows.children({ folders: [folder], scope });
+      assert.deepEqual(answer.folders[folder], expected, `${scope} ${folder || "root"}`);
+      const read = reads.reduce((sum, count) => sum + count, 0);
+      // The hidden folder at team scope is walked whole from the root (each note is judged); nothing else is.
+      if (!(scope === "team" && folder === "")) assert.ok(read < 400, `${scope} ${folder || "root"} read ${read} rows`);
+    }
+  }
+  const team = (await ws.rows.children({ folders: [""], scope: "team" })).folders[""];
+  assert.ok(!team.some((key) => key.startsWith("hidden/")) && team.includes("c/sub0/n000.md"), JSON.stringify(team));
+  const owner = (await ws.rows.children({ folders: [""], scope: "private" })).folders[""];
+  for (const key of ["hidden/sub0/n000.md", "c/0first.md", "b0", "a0.md", "a0/sub0/n000.md", "a/sub0/n000.md"]) assert.ok(owner.includes(key), key);
+});
+
 test("no rules held, a malformed folder, or too many folders: not served", { skip }, async () => {
   assert.deepEqual(await (await seeded({ rules: false })).rows.children({ folders: [""], scope: "private" }), { served: false });
   const ws = await seeded();

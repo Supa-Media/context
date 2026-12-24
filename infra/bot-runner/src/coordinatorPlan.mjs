@@ -12,6 +12,11 @@ export function coordinatorOn(value, run, unified) {
   return coordinatorSwitch(value) && run?.coordinator === true && unified === true && ["claude-code", "codex"].includes(run.harness ?? "claude-code");
 }
 
+/** How long a bot's runs are ordinary main sessions after a coordinator run that never reached its tools. */
+export const COORDINATOR_REST_MS = 3 * 60 * 60 * 1000;
+/** Whether a finished run was such a run (`unreached` in coordinatorWake.mjs). */
+export const neverReached = (run, result) => run?.coordinator === true && result?.subtype === "error_no_tools";
+
 /** Whether the box has the coordinator's loop. An answer that never came counts as yes: the run itself then says so. */
 export async function hasLoop(container) {
   try {

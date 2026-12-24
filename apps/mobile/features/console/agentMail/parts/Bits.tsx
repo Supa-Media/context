@@ -66,7 +66,7 @@ export function Head({ words, first = false, inset = 0, end = null }: { words: s
 }
 
 /** A loading line's inset at a list's foot, so the kit's `Loading` lines up with the rows above it. */
-export const listInset = { paddingHorizontal: 10 } as const;
+export const listInset = { paddingHorizontal: space.x2 } as const;
 
 /** A read that did not answer, and the way to ask again. */
 export function DidNotLoad({ what, retry }: { what: string; retry: () => void }) {
@@ -81,8 +81,8 @@ export function DidNotLoad({ what, retry }: { what: string; retry: () => void })
 }
 
 const bits = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", height: 48, flexShrink: 0, paddingHorizontal: space.x3, gap: space.x1 },
-  barTouch: { height: 52, paddingLeft: space.x1, paddingRight: 6 },
+  bar: { flexDirection: "row", alignItems: "center", height: 44, flexShrink: 0, paddingHorizontal: space.x2, gap: space.x1 },
+  barTouch: { height: 48, paddingHorizontal: space.x1 },
   waiting: { alignSelf: "flex-start", maxWidth: "100%", flexShrink: 1 },
   named: { flexDirection: "row", flexShrink: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
@@ -97,5 +97,5 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ink: { color: colors.text },
     muted: { color: colors.muted },
-    head: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginTop: space.x5, marginBottom: space.x1 },
+    head: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginTop: space.x3, marginBottom: space.x1 },
   });

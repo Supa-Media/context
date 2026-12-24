@@ -295,8 +295,9 @@ test("a coordinator takes bot mail and a person's line in its one inbox, however
 
 test("a start: the card's coordinator takes its whole queue unscoped, and the kill switch starts an ordinary fast run", async (t) => {
   const start = { coordinator: true, unified: true, harness: "claude-code", model: "fixture-model", limitUsd: 50, env: {}, mcpUrl: "https://fixture.invalid/mcp", environment: { network: "full" } };
-  const begin = async (env, noLoop = false) => {
+  const begin = async (env, noLoop = false, restUntil = 0) => {
     const bot = live(t, { env, start, noLoop });
+    bot.data.set("coordinatorRestUntil", restUntil);
     bot.data.delete("run");
     bot.data.set("workspace", { snapshot: { id: "fixture" }, image: "fixture", at: 1 });
     bot.data.set("state", "waiting");
@@ -317,6 +318,9 @@ test("a start: the card's coordinator takes its whole queue unscoped, and the ki
   assert.equal(off.coordinator, undefined);
   assert.equal(off.asks.length, 1);
   assert.ok(off.scope);
+  // So does a bot whose last coordinator run never reached its tools, until that is over.
+  const resting = await begin({}, false, Date.now() + 60_000);
+  assert.deepEqual([resting.coordinator, resting.launched.COORDINATOR], [undefined, "0"]);
   // A box restored without the loop's file runs the ordinary main session, not a command that ends at once.
   const old = await begin({}, true);
   assert.equal(old.coordinator, undefined);
@@ -379,5 +383,19 @@ test("an ask that lands as a coordinator's run ends starts the next run now", as
   bot.data.set("queuedAt", Date.now());
   writeFileSync(join(bot.dir, "exit"), "0");
   await bot.poll();
+  assert.ok(bot.alarm() <= Date.now());
+});
+
+test("a coordinator that never reached its tools: a failure, its next run ordinary at once, its model not rested", async (t) => {
+  const bot = live(t, { run: { backup: true, step: "own/claude-code", more: true, asks: [{ type: "mail", note: "a.md", unified: "1" }] } });
+  bot.threads([]);
+  writeFileSync(join(bot.dir, "out.jsonl"), JSON.stringify({ type: "result", subtype: "error_no_tools", is_error: true, num_turns: 2, result: "2 wakes", usage: {} }) + "\n");
+  writeFileSync(join(bot.dir, "exit"), "1");
+  await bot.poll();
+  assert.ok(bot.data.get("coordinatorRestUntil") > Date.now());
+  assert.equal(bot.data.get("failStreak"), 1);
+  assert.match(bot.data.get("lastError"), /could not reach its tools/);
+  assert.deepEqual([bot.data.get("fallbackUntil"), bot.data.get("rests")], [undefined, undefined], "nothing was wrong with its model");
+  assert.equal(bot.data.get("queue").length, 1);
   assert.ok(bot.alarm() <= Date.now());
 });
