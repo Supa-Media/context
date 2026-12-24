@@ -7,6 +7,7 @@ import { SupaConvexProvider } from "@supa-media/core/providers";
 import { ErrorBoundary } from "../features/app/ErrorBoundary";
 import { Observability } from "../features/observability/Observability";
 import { noteNobodySignedIn } from "../features/observability/client";
+import { timeConvex } from "../features/observability/timing/requests";
 import { RootShellTitleBand } from "../features/app/ShellTitleBandView";
 import { holdSplash, releaseSplash } from "../features/app/splash";
 import { shouldHandleCodeHere } from "../features/auth/handleCode";
@@ -18,7 +19,7 @@ import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
 import { keepAppShellOffline } from "../features/offline/appShell";
 import { useColors, useScheme } from "../features/design/theme";
-import { useConvexAuth } from "convex/react";
+import { useConvex, useConvexAuth } from "convex/react";
 import { useEffect, useState } from "react";
 import { appearanceLoaded } from "../features/design/appearance";
 import { useAccountAppearanceSync } from "../features/design/useAccountAppearanceSync";
@@ -121,6 +122,9 @@ export default function RootLayout() {
 function AppGround() {
   const colors = useColors();
   const scheme = useScheme();
+  const client = useConvex();
+  // Before any route draws, so its first calls are timed; a client is only ever timed once.
+  useState(() => timeConvex(client));
   useAccountAppearanceSync();
   useSignInDevice(); // which device this session signed in from (sign-in alerts, SUPA-5)
   // The note editor's spelling settings and added words, from the account.
