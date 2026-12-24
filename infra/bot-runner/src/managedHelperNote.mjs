@@ -73,17 +73,18 @@ export function helperFolder(cardPath) {
  */
 export function helperNotes({ url, folder, bot, harness = 'claude-code', request = fetch, now = () => new Date(), runEndsMs }) {
   if (!url || !folder) return null;
-  const call = async (args) => {
+  const call = async (args, tool = 'write') => {
     const response = await request(url, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
       headers: { Authorization: 'Bearer placeholder-injected', 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'write', arguments: args } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
     });
     if (!response.ok) throw new Error('write failed');
     const body = await response.text();
     const data = body.startsWith('data:') ? body.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('\n') : body;
     const result = JSON.parse(data);
-    if (result.error || result.result?.isError) throw new Error('write failed');
+    if (result.error || result.result?.isError) throw new Error(tool + ' failed');
+    return (Array.isArray(result.result?.content) ? result.result.content : []).map((part) => part?.text ?? '').join('\n');
   };
   return {
     async start({ group, model, tasks }) {
@@ -121,9 +122,17 @@ export function helperNotes({ url, folder, bot, harness = 'claude-code', request
           await saving;
           await save();
           const end = managedHelperEnd(outcome);
-          try { await call({ path, args: { edits: [
-            { old: `status: ${shown.status}`, new: `status: ${end.status}\nended: ${now().toISOString()}\noutcome: ${quoted(end.progress)}` },
-          ] } }); } catch { /* the note keeps its status until its ends: time */ }
+          const ended = `status: ${end.status}\nended: ${now().toISOString()}\noutcome: ${quoted(end.progress)}`;
+          try {
+            await call({ path, args: { edits: [{ old: `status: ${shown.status}`, new: ended }] } });
+          } catch {
+            // A helper may have edited its own note ("status: Done"), so the line isn't the one written here: end the
+            // line that is there now, or the panel shows the helper working until its run's time is up.
+            try {
+              const line = /^status: .*$/m.exec(await call({ id: path }, 'fetch'))?.[0];
+              if (line) await call({ path, args: { edits: [{ old: `\n${line}\n`, new: `\n${ended}\n` }] } });
+            } catch { /* the note keeps its status until its ends: time */ }
+          }
         },
       };
     },
