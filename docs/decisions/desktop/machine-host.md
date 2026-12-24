@@ -20,6 +20,15 @@ grant is kept in the keychain, written to a 0600 file in a new folder, and
 deleted once the runner has said something that shows it was read. Electron
 deleted it at the runner's first line, which is printed before the read.
 
+### It ends with the app, however the app ends
+
+A force quit gives the app no chance to stop anything, and Tex would go on
+working on that computer with no switch to turn it off. So the app holds the
+runner's stdin open and passes `--stop-with-stdin`. The system closes that pipe
+when the app dies, and a Mac has no other signal for it. It is a flag because a
+runner started from a terminal or as a service has no app to end with. Held by
+`the_runner_and_its_job_end_with_the_app`.
+
 ### How it ends says what to do next
 
 The runner's exit code is part of its interface:
