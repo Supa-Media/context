@@ -28,6 +28,7 @@ import { orgCoreOn } from "./projects/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
+import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
@@ -333,6 +334,8 @@ export class WorkspaceStore {
         botwake: { wake: () => store.botWake?.wake() ?? null },
         // Idle managed bots with work they can move, one looked at each time (`workspaceStore/workWake.js`).
         workwake: { wake: () => store.workWake?.wake() ?? null },
+        // Messages waiting to go to a bot on Tex's system together (`workspaceStore/texBatch.js`).
+        texbatch: { wake: () => store.texBatch?.wake() ?? null },
         personwake: { gap: PERSON_WAKE_GAP_MS, wake: () => store.personWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
@@ -368,9 +371,12 @@ export class WorkspaceStore {
           workspaceId: () => rows.workspaceId(),
           cardOfMail: runnerCards,
           clear: (message) => clearForHook(message, reads),
-          sent: (_message, answer) => {
+          batch: () => store.texBatch,
+          sent: (message, answer) => {
             store.botWake?.told();
             this.state.waitUntil?.(answer);
+            // One Tex took a message for is looked at for open work, as the box's are.
+            this.state.waitUntil?.(answer.then((said) => said?.ok === true && store.texBatch?.onTex(runnerCards(message.bot)) && store.workWake?.noted(message.bot)));
           },
         },
         today,
@@ -399,6 +405,7 @@ export class WorkspaceStore {
       return sent;
     });
     store.tellTexAgain = tellBot;
+    store.texBatch = texBatchHere(store, { tell: tellBot, arm: () => this.armFor("texbatch") });
     routines = areaRoutinesWatch(sql, {
       rows,
       objects,
@@ -719,6 +726,7 @@ export class WorkspaceStore {
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
     await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
+    await runIfDue("texbatch", "tex_batch_failed", () => store.texBatch.run());
     await runIfDue("workwake", "work_wake_failed", () => store.workWake.run());
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
