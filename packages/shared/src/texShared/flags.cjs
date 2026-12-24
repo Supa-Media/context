@@ -282,9 +282,10 @@ const FLAGS = Object.freeze({
   },
   "notes.editor-ux-web": {
     label: "Highlight and links that make the note, web only",
-    description: "The same controls as notes.editor-ux, on the web and in the desktop app only; the iPhone app ignores this one (SUPA-341). Off for everyone until QA passes.",
+    description: "The same controls as notes.editor-ux, on the web and in the desktop app only; the iPhone app ignores this one (SUPA-341).",
     added: "2026-12-24",
     expires: "2026-12-31",
+    defaultOn: true,
   },
   "app.instant-pages": {
     label: "Instant pages",
