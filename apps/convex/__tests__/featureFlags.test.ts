@@ -49,6 +49,12 @@ describe("the list of flags", () => {
     expect(real.flagProblems(real.FLAGS, real.todayOf())).toEqual([]);
   });
 
+  test("the flags nobody could read in production outlast their dates until they are launched or removed", async () => {
+    // SUPA-369: without `longLived` these fail main from 2026-12-29 (UTC) on.
+    const real = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
+    expect(real.flagProblems(real.FLAGS, "2026-12-31").filter((line) => /(2026-12-28|2026-12-29)\./.test(line))).toEqual([]);
+  });
+
   test("every flag the code reads is in the list", async () => {
     // A check on an id not in the list is always off, so a typo or a launched flag left behind would silently never
     // run. Every `flagOn`, `useFlag`, `flagOnFor`, `peopleWithFlag` and `flagMode` naming a literal id is checked.

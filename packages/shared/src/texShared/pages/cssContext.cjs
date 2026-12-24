@@ -30,7 +30,7 @@
 /** The app's palettes, the part a page uses. Light is Paper, dark is Graphite. */
 const CONTEXT_LIGHT = {
   ground: "#FFFDF9", surface2: "#F7F4ED", surface3: "#F0ECE3", text: "#1A1714", text2: "#4A443C", muted: "#635C52",
-  chromeMuted: "#756E60", line: "rgba(26,23,20,0.09)", lineStrong: "rgba(26,23,20,0.18)", well: "#EDE9E1",
+  chromeMuted: "#7A7264", line: "rgba(26,23,20,0.09)", lineStrong: "rgba(26,23,20,0.18)", well: "#EDE9E1",
   accent: "#2A45CF", accentText: "#2A45CF", hintWash: "rgba(42,69,207,0.06)", hintBorder: "rgba(42,69,207,0.22)",
   ok: "#3E7A4E", okText: "#2C5C39", okWash: "rgba(62,122,78,0.10)", okBorder: "rgba(62,122,78,0.28)",
   warn: "#96600A", warnText: "#7A4E08", warnWash: "rgba(150,96,10,0.12)", warnBorder: "rgba(150,96,10,0.30)",

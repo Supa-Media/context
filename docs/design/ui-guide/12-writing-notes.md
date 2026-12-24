@@ -35,7 +35,7 @@ Phone toolbar,"Never covers the line being typed (section 11)"
 Part,Rule
 The bar,"48 tall on the page's own colour: ‹ › and the folders on the left; who is here, Share (outline) and ••• on the right. Everything else is a row in •••"
 What it says,"Nothing when all is well. Otherwise one line of plain words: 'Offline' with an amber mark, 'Tex is writing', or 'You can read this. Alpha Morgan can let you edit.' (on a phone, 'View only')"
-On a phone,"One bar, 52 tall, at the top: ‹ and the folder, Share, •••. Nothing at the bottom while reading; New note is the first row of •••. Lists keep their bottom bar (section 5)"
+On a phone,"One bar, 52 tall, at the top: ‹ and the folder, Share, •••. Nothing at the bottom while reading; New note is the first row of •••, and Search the second. Lists keep their bottom bar (section 5)"
 Writing on a phone,"A 48 row over the keyboard, flush, with a hairline on top: tasks, list, Aa, microphone, Done"
 While typing,"On desktop the file tree, tabs, rail and bar fade to 35%. They return when the pointer moves, the caret leaves the note, or 4 seconds after the last key"
 ```

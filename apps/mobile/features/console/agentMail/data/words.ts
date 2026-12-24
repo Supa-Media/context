@@ -148,8 +148,8 @@ export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: b
 }
 
 export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: string, people: PeopleMap): string {
-  if (row.closed_by === null) return "Closed after a quiet day";
-  return `Closed by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
+  if (row.closed_by === null) return "Done after a quiet day";
+  return `Marked done by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
 }
 
 /** What a close line says for its reason, or null: with none given, the line is the word "closed" (`mailThread.js`). */
@@ -244,12 +244,8 @@ export function answerWords(messages: readonly MessageRow[], me: string, now: nu
   return Object.fromEntries(Object.keys(all).map((id) => [id, gone[id] === undefined ? (offline ? "Your answer is waiting to send" : "Sending your answer") : `You answered at ${messageTime(gone[id]!, now)}`]));
 }
 
-/** Why Send did nothing, and which field needs words. */
+/** Why Send did nothing, and which field needs words. A subject is the writer's to give or leave (Dev, 2026-12-24). */
 export function missing(mail: { subject: string | null; words: string }): { field: "subject" | "words"; say: string } | null {
-  const words = mail.words.trim() !== "";
-  if (mail.subject === null) return words ? null : { field: "words", say: "" };
-  const subject = mail.subject.trim() !== "";
-  if (subject && words) return null;
-  if (!subject && !words) return { field: "subject", say: "" };
-  return subject ? { field: "words", say: "Write a message to send this." } : { field: "subject", say: "Add a subject to send this." };
+  if (mail.words.trim() !== "") return null;
+  return { field: "words", say: mail.subject !== null && mail.subject.trim() !== "" ? "Write a message to send this." : "" };
 }

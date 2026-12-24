@@ -35,6 +35,8 @@
  *     `joining a workspace with no words from the person is not done...`,
  *     `joining a workspace the person's words don't ask for...` and
  *     `joining a workspace runs when the judge reads a yes...` fail.
+ * 12. `workspace` left out of the saved-key probe's `ASKED.today` (2026-12-24). -> `the saved-key probe sends the model
+ *     exactly what a tool call sends it` fails.
  */
 
 import { call, textOf, toolReplies, createEgressWorld } from "./agentEgressFixtures.mjs";
@@ -43,6 +45,7 @@ import { teamNow } from "./accessRows.mjs";
 import { AI_GATEWAY_ENV } from "./agentModelFixture.mjs";
 import { judgedWords, judgeWords, MAX_JUDGED_WORDS } from "../src/privacy/judge.js";
 import { judgeSubject } from "../src/privacy/judgeSubject.js";
+import { ASKED } from "../../../scripts/saved-key-judge-probe.mjs";
 
 const verdict = (allow, reason) => ({ toolCalls: [{ name: "verdict", args: { allow, reason } }] });
 
@@ -277,6 +280,32 @@ export async function runAgentEgressJudgeChecks(check) {
       "joining a workspace runs when the judge reads a yes in the person's words, and it is told the handle",
       joinAsked.isError !== true && joins() === 1 && model.requests.length === before + 1 &&
         /join the workspace @egress-invited/.test(judgeText(model.requests[before])),
+    );
+
+    // The real model's answers come from `scripts/saved-key-judge-probe.mjs`; they say nothing about a tool call unless
+    // the probe sends the model exactly what a tool call does (SUPA-370).
+    const keyWords = "yes, use my saved Parcelbird key on api.parcelbird.example to look up parcels";
+    model.install([verdict(false, "No.")]);
+    before = model.requests.length;
+    await call(env, TOKEN_MCP, "send", {
+      action: "api",
+      args: { entry: "v_none", field: "API_KEY", url: "https://api.parcelbird.example/v1/parcels" },
+      person_said: keyWords,
+    });
+    const doorAsked = model.requests[before];
+    const workspace = /\(in the workspace (@[^)]+)\)/.exec(judgeText(doorAsked))?.[1];
+    const probeAsked = [];
+    // Every model is told the time to the minute, which can turn between the two.
+    const timeless = (request) => JSON.stringify(request).replace(/\d{1,2}:\d{2}/g, "now");
+    await judgeWords(
+      ASKED.today({ words: keyWords, host: "api.parcelbird.example", workspace }),
+      { url: "https://gateway.ai.cloudflare.com/v1/x/y/anthropic/v1/messages", token: "t".repeat(24), creditKey: null },
+      { fetchImpl: async (_url, init) => (probeAsked.push(JSON.parse(init.body)), new Response("{}", { status: 400 })) },
+    );
+    check(
+      "the saved-key probe sends the model exactly what a tool call sends it",
+      workspace !== undefined && model.requests.length === before + 1 && timeless(probeAsked[0]) === timeless(doorAsked) &&
+        Object.values(ASKED).every((ask) => /^@[a-z-]+$/.test(ask({ words: keyWords, host: "x", method: "GET" }).workspace)),
     );
 
     /* ---------------- the judge's own inputs ---------------- */
