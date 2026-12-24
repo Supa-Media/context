@@ -148,3 +148,36 @@ test("a move cannot ask for a hidden move or name the caller", async () => {
   }
   assert.equal(calls.length, 0);
 });
+
+for (const [role, told] of [["owner", /^The original page is still private\. To share it, open archive\/pages\/plans\/a\.page\.md$/], ["editor", /^The original page is still private\. An owner can share it\.$/]]) {
+  test(`a restore tells ${role === "owner" ? "an owner" : "an editor"} the note's original is still private`, async () => {
+    const { store } = storeWith({ ok: true, count: 1, at: 5 });
+    const asked = [];
+    store.objectReading.client.originalsDue = () => false;
+    store.objectReading.client.write.originals = async (body) => (asked.push(body), { ok: true, closed: ["archive/pages/plans/a.page.md"] });
+    const response = await handleFileOp(post("/files/restore", { from: ".context/trash/s/plans/a.md", to: "plans/a.md" }), "/files/restore", store, { ...session, role });
+    const { said } = await response.json();
+    assert.deepEqual(asked, [{ note: "plans/a.md" }]);
+    assert.match(said, told);
+    if (role !== "owner") assert.doesNotMatch(said, /archive\//, "its name is an owner's to know");
+  });
+}
+
+test("a trash or move says where an original stayed open, and says nothing where none did", async () => {
+  for (const due of [true, false]) {
+    const { store } = storeWith({ ok: true, to: ".context/trash/s/plans/a.md", count: 1, at: 5 });
+    store.objectReading.client.originalsDue = () => due;
+    store.objectReading.client.write.originals = async () => ({ ok: true, originals: 1, paths: ["archive/pages/plans/a.page.md"] });
+    const { said } = await (await handleFileOp(post("/files/trash", { path: "plans/a.md" }), "/files/trash", store, { ...session, role: "owner" })).json();
+    if (due) assert.match(said, /couldn't be made private with its note\. Make it private: archive/);
+    else assert.equal(said, undefined);
+  }
+});
+
+test("a restore stands where its original could not be asked after", async () => {
+  const { store } = storeWith({ ok: true, count: 1, at: 5 });
+  store.objectReading.client.write.originals = async () => { throw new Error("busy"); };
+  const response = await handleFileOp(post("/files/restore", { from: ".context/trash/s/plans/a.md", to: "plans/a.md" }), "/files/restore", store, session);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).said, undefined);
+});

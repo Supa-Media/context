@@ -45,3 +45,38 @@ export async function withOriginalsTold(name, result, store) {
   }
   return line === null ? result : { ...result, content: [...result.content, { type: "text", text: line }] };
 }
+
+/** The app's line for an original that stayed open after a change: what happened and what to do (`docs/design/ui-guide/8-copy.md`). */
+function openInApp({ open, paths }, owner) {
+  if (open === 0) return null;
+  const one = open === 1;
+  const lead = one ? "An original page couldn't be made private with its note." : `${open} original pages couldn't be made private with their notes.`;
+  if (!owner) return `${lead} Ask an owner to make ${one ? "it" : "them"} private.`;
+  return one && paths.length > 0 ? `${lead} Make it private: ${paths[0]}` : `${lead} Make ${one ? "it" : "them"} private in the archive, under pages.`;
+}
+
+/** The app's line after a restore, for a note whose original stays closed to people the note is open to. */
+function closedInApp({ closed }, owner) {
+  if (closed.length === 0) return null;
+  return owner ? `The original page is still private. To share it, open ${closed[0]}` : "The original page is still private. An owner can share it.";
+}
+
+/**
+ * The same for the app (`live/fileOpsRoute.js`, `live/noteVisibilityRoute.js`), as `{said}` for its answer, or nothing:
+ * the originals left open by a change just made, or, for `restored`, the note at that path brought back.
+ */
+export async function originalsSaid(store, session, restored) {
+  const client = store?.objectReading?.client;
+  const owner = session?.role === "owner";
+  try {
+    const due = client?.originalsDue?.() === true;
+    if (!due && restored === undefined) return {};
+    const told = await originalsOf(store, restored);
+    if (told === null) return {};
+    const lines = [due ? openInApp(told, owner) : null, restored === undefined ? null : closedInApp(told, owner)].filter((line) => line !== null);
+    return lines.length === 0 ? {} : { said: lines.join(" ") };
+  } catch {
+    // The change itself landed: its answer stands without this.
+    return {};
+  }
+}

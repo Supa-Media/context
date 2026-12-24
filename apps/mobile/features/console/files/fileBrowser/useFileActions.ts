@@ -160,7 +160,10 @@ export function useFileActions(deps: FileActionsDeps) {
   // Trash, restore and moves go to the workspace's object when it serves the tree (`useObjectMoves`).
   // Each file operation is addressed to its workspace by name, where that is the workspace on screen.
   const slugOf = useCallback((id: string) => (id === workspaceId ? slug : null), [workspaceId, slug]);
-  const objectMoves = useObjectMoves(slugOf);
+  // What the gateway added for the person to the last change's answer: `useRunOperation` shows it and takes it away.
+  const saidRef = useRef<string | null>(null);
+  const onSaid = useCallback((line: string) => { saidRef.current = line; }, []);
+  const objectMoves = useObjectMoves(slugOf, onSaid);
   const moveEntryAction = useAction(api.functions.files.moveEntry);
   const moveEntry = useCallback<typeof moveEntryAction>(
     async (args) => {
@@ -259,7 +262,7 @@ export function useFileActions(deps: FileActionsDeps) {
   const updateStorageLayoutAction = useAction(api.functions.files.updateStorageLayout);
 
   return {
-    workspaceId, workspaceGenerationRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
+    workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
     listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,

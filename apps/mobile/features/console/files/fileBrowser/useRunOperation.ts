@@ -38,7 +38,7 @@ interface RunOptions {
 }
 type RunOperationDeps =
   & { options: FileBrowserOptions }
-  & Pick<FileActionsValues, "workspaceId" | "workspaceGenerationRef">
+  & Pick<FileActionsValues, "saidRef" | "workspaceId" | "workspaceGenerationRef">
   & Pick<BrowserStateValues, "nextToastId" | "operationRun" | "setBusy" | "setNotice" | "setToasts">
   & Pick<OfflineQueueValues, "listingsRef" | "offlineRef">
   & Pick<ListingsValues, "refresh">;
@@ -52,7 +52,7 @@ export const LISTING_REFRESH_TIMEOUT_MS = 10_000;
  */
 export function useRunOperation(deps: RunOperationDeps) {
   const {
-    options, listingsRef, nextToastId, offlineRef, operationRun, refresh, setBusy, setNotice,
+    options, listingsRef, nextToastId, offlineRef, operationRun, refresh, saidRef, setBusy, setNotice,
     setToasts, workspaceId, workspaceGenerationRef,
   } = deps;
   // Context identity alone cannot invalidate work when the whole browser is
@@ -91,6 +91,7 @@ export function useRunOperation(deps: RunOperationDeps) {
     const currentContext = () => lifetime.current.mounted &&
       lifetime.current.generation === generation && workspaceGenerationRef.current.epoch === epoch;
     const mine = ++operationRun.current;
+    saidRef.current = null;
     const ownsChrome = () => currentContext() && operationRun.current === mine;
     setBusy(true);
     setNotice(null);
@@ -130,6 +131,8 @@ export function useRunOperation(deps: RunOperationDeps) {
       return false;
     }
     const result = settled.value;
+    const said = saidRef.current;
+    saidRef.current = null;
     onCommitted?.();
     if (ownsChrome()) setBusy(false);
     // Follow editor identity on commit. Confirmation is bounded background
@@ -145,7 +148,7 @@ export function useRunOperation(deps: RunOperationDeps) {
       });
       if (!ownsChrome()) return;
       const stale = reloaded.kind !== "value" || reloaded.value.servedFromCache;
-      setNotice(result.problem ?? (stale && result.drawn !== true ? STALE_LISTING_MESSAGE : null));
+      setNotice(result.problem ?? said ?? (stale && result.drawn !== true ? STALE_LISTING_MESSAGE : null));
       if (result.message !== undefined && (!stale || result.drawn === true)) {
         nextToastId.current += 1;
         setToasts([{
@@ -157,7 +160,7 @@ export function useRunOperation(deps: RunOperationDeps) {
     })();
     return true;
   }, [epoch, options.canEdit, refresh, workspaceId, workspaceGenerationRef, listingsRef, nextToastId,
-    offlineRef, operationRun, setBusy, setNotice, setToasts]);
+    offlineRef, operationRun, saidRef, setBusy, setNotice, setToasts]);
   return { run };
 }
 export type RunOperationValues = ReturnType<typeof useRunOperation>;
