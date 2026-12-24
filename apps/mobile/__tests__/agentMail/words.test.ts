@@ -71,6 +71,7 @@ describe("a thread's line", () => {
     expect(line({ waiting_on: "ada" })).toBe("Waiting on you");
     expect(line({ waiting_on: "bram" })).toBe("Waiting on Bram");
     expect(line({ waiting_on: "bram", progress: true })).toBe("Bram replied, not done yet");
+    expect(line({ waiting_on: "pos-9", progress: true })).toBe("Someone replied, not done yet");
     expect(line({ waiting_on: "ada", progress: true })).toBe("Waiting on you");
     expect(line({})).toBe("It came.");
     expect(line({}, true)).toBe("Marlow: It came.");

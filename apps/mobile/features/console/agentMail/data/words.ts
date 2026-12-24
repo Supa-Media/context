@@ -154,7 +154,10 @@ export const askedWords = ({ from, title, excerpt = "" }: AskRow, people: People
   `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${questionOf(excerpt)}`;
 
 /** Whoever is waited on has sent an update, and still owes the answer (Dev, 2026-12-24). */
-const updatedWords = (id: string, people: PeopleMap): string => `${nameOf(id, people)} replied, not done yet`;
+function updatedWords(id: string, people: PeopleMap): string {
+  const name = nameOf(id, people);
+  return `${name === "someone" ? "Someone" : name} replied, not done yet`;
+}
 
 /** "Marlow owes Juniper an answer", for an ask on somebody else. */
 export function owesWords({ from, waiting_on, progress }: AskRow, me: string, people: PeopleMap): string {
