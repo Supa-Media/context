@@ -31,7 +31,7 @@ function copyIn(wasm, bytes) {
  * One pattern, compiled: `lines(text, limit)` answers the text's matching lines as `{index, column}` (the line's index
  * from 0, the byte in that line where the match starts), at most `limit`. `release()` frees it.
  *
- * @returns {{lines: (text: string, limit?: number) => {index: number, column: number}[], release: () => void} | null}
+ * @returns {{lines: (text: string | Uint8Array, limit?: number) => {index: number, column: number}[], release: () => void} | null}
  *   null for a pattern the engine refuses
  */
 export function compilePattern(pattern, { regex = false, caseSensitive = false } = {}) {
@@ -47,7 +47,8 @@ export function compilePattern(pattern, { regex = false, caseSensitive = false }
       if (!live) throw new Error("released");
       const cap = Math.max(0, Math.min(limit, MAX_LINES_PER_TEXT));
       if (cap === 0) return [];
-      const bytes = encoder.encode(text);
+      // A text already in UTF-8 is matched as it is, with nothing decoded.
+      const bytes = typeof text === "string" ? encoder.encode(text) : text;
       const textPtr = copyIn(wasm, bytes);
       const outBytes = cap * 8;
       const outPtr = wasm.alloc(outBytes);
@@ -67,6 +68,26 @@ export function compilePattern(pattern, { regex = false, caseSensitive = false }
       live = false;
     },
   };
+}
+
+/**
+ * What a trigram index (`workspaceStore/grepIndex.js`) can be asked for a pattern: `match` is the FTS5 expression every
+ * matching text satisfies, empty where the pattern names nothing the index holds; `crosses` is whether one match can
+ * take in several lines, or asks where the whole text starts or ends. `null` for a pattern that does not parse.
+ *
+ * @returns {{match: string, crosses: boolean} | null}
+ */
+export function planPattern(pattern, { regex = false, caseSensitive = false } = {}) {
+  const wasm = engine();
+  const source = encoder.encode(pattern);
+  const ptr = copyIn(wasm, source);
+  const at = wasm.plan(ptr, source.length, (caseSensitive ? 0 : IGNORE_CASE) | (regex ? 0 : LITERAL));
+  wasm.dealloc(ptr, source.length);
+  if (at === 0) return null;
+  const length = new DataView(wasm.memory.buffer).getUint32(at, true);
+  const text = decoder.decode(new Uint8Array(wasm.memory.buffer, at + 4, length));
+  wasm.dealloc(at, length + 4);
+  return { crosses: text[0] === "1", match: text.slice(1) };
 }
 
 /** The characters of a line before byte `column`: where a match starts, as a JavaScript string index. */

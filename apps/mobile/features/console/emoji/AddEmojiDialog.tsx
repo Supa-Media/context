@@ -163,6 +163,7 @@ export function AddEmojiDialog({
       ) : (
         <View style={styles.searchBox}>
           <TextField
+            size="md"
             label="Search Slackmojis"
             labelHidden
             value={query}
@@ -207,6 +208,7 @@ export function AddEmojiDialog({
         <View style={styles.nameField}>
           <Text variant="mono" style={styles.colon}>:</Text>
           <TextField
+            size="md"
             label="Emoji name"
             labelHidden
             containerStyle={styles.flex}

@@ -202,7 +202,7 @@ export function AskRows({
       <>
         {first === null ? null : mineHead()}
         {first}
-        {asks.failed ? <DidNotLoad place="pane" what="Asks" retry={onRetry} /> : <Loading words="Loading asks" place="pane" />}
+        {asks.failed ? <DidNotLoad place="pane" what="What needs you" retry={onRetry} /> : <Loading words="Loading" place="pane" />}
       </>
     );
   }

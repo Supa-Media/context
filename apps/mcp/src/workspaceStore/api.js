@@ -117,7 +117,7 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.listing({path, scope, groups, audience})` → `{served, listing, behind?}`: one folder at a clearance the control plane resolved
  * - `grants.view({userId, emails, blocked?, noteId|path, list?})` → `{served: false}` | `{served: true, view: null | {path, kind,
  *   noteId, names, mayEdit, entries?, more?}}`: an outsider's grant judged here from this object's own grant rows and
- *   guest rules (`grantView.js`), for the gateway's `/files/granted-read` and `/files/granted-list`
+ *   guest rules (`grantView.js`), for the granted read through Convex (`lib/grants/fromObject.ts`)
  * - `rules.put(heldRules, audience)`, `rules.get(audience)`
  * - `apply({rows, removed, at, rules: {member?, guest?}})`: rows, removals and rules in one storage transaction
  * - `state()` → `{home, backfilledAt, encryption, rows, objects, accessVersion, members: {home, members, invites, reachPending}}`; `setHome(home)`; `setEncryption("none"|"keyed")`; `markBackfilled(at)`
@@ -273,12 +273,12 @@ export function workspaceClient(env, workspaceId, slug = null) {
     orgLive: async ({ scope, groups = [], audience = "member", userId = null, from = null, to = null }) => await ask("ws.org.live", { scope, groups, audience, ...(userId ? { userId } : {}), ...(from !== null && to !== null ? { from, to } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     // `waitMs` holds it until something new is owed, `after` is the cursor an earlier answer carried (`serveBotCheck.js`).
-    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, scope, groups = [], audience = "member", userId = null }) =>
-      await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), ...(id !== null ? { id } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // The same check-in with its binding found there, in one trip (`serveBotCheckIn.js`): `asked` is the name it gave,
     // `grantId`, `clientId` and `names` the connection's own, as the gateway resolved them.
-    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, scope, groups = [], audience = "member", userId = null }) =>
-      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(id !== null ? { id } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, once = false, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // Position mail (`workspaceStore/positionConversations.js`, SUPA-234): `action` is acts, inbox, candidates,
     // answerable or settle; every path judged at that same clearance.
     botsPosition: async ({ action, by, as = null, to = null, ref = null, human = false, scope, groups = [], audience = "member", userId = null }) =>

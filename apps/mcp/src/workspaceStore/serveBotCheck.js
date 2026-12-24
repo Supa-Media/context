@@ -18,12 +18,16 @@ import { sentNeedingLook } from "./asks/answerBy.js";
 import { finishedAsks } from "./asks/finishedAsks.js";
 import { unansweredFrom } from "./asks/rules.js";
 import { checkTry } from "./checkTries.js";
+import { readingOnce } from "./readOnce.js";
 
 const { mailJoinName } = areaBots;
 
+/** `answer` with when the call began here, so the gateway can tell its waiting from its work (`store/objectBots.js`). */
+export const withArrival = (answer, { arrived }) => (Number.isFinite(arrived) ? { ...answer, arrived } : answer);
+
 /**
  * @param {any} store the workspace object's store, with `areaRoutines.inbox`
- * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown}} fields `id`: this check-in's own, the same when it is asked again
+ * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown, once?: boolean}} fields `id`: this check-in's own, the same when it is asked again
  * @param {(path: string) => boolean} sees this reader's clearance
  * @param {{judge?: any}} options `judge`: the same clearance over rows, for a person's asks their assistant goes through
  */
@@ -51,6 +55,14 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
       : () => cursors.newSince(name, base, sees) || botCommentItems(store, bot, sees).some((item) => Number(item.at) > start);
     ({ held } = await cursors.hold(ready, waitMs));
   }
+  const answer = () => checkNow(store, fields, sees, { bot, name, cursors, after, attempt, previousAt, held, now, judge });
+  // Nothing below waits, so what it looks up can be looked up once (`readOnce.js`, flag `mcp.orient-check-once`).
+  return fields.once === true ? readingOnce(store.sql, answer) : answer();
+}
+
+/** The check-in itself, once any wait is over. Not async: `readingOnce` holds only for code that never waits. */
+function checkNow(store, fields, sees, { bot, name, cursors, after, attempt, previousAt, held, now, judge }) {
+  const inbox = store.areaRoutines.inbox;
   // Asks whose bot is offline or was replaced move to a same-owner bot before this check reads them (`botHandover.js`).
   try {
     store.areaRoutines.handover?.sweep();

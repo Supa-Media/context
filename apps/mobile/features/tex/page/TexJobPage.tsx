@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Image, Linking, Pressable, StyleSheet, Text as RNText, View } from "react-native";
 import { router } from "expo-router";
 import { fonts, texPageType } from "../../design/tokens";
-import { TextField, useFieldSize } from "../../design/components/Input";
+import { INPUT_HEIGHT, TextField, useFieldSize } from "../../design/components/Input";
 import { onSite } from "./texPageFormat";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { Frame } from "../texComputer";
@@ -219,8 +219,8 @@ export function TexJobPage(props: TexJobPageProps) {
               containerStyle={styles.input}
               testID="tex-steer-input"
             />
-            <Button label="Send" kind="quiet" size={steerSize} style={{ alignSelf: "center" }} onPress={send} disabled={!canSend} testID="tex-steer-send" />
-            <Button label="Stop" kind="quiet" size={steerSize} style={{ alignSelf: "center" }} onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
+            <Button label="Send" kind="quiet" size={steerSize} style={{ alignSelf: "center", height: INPUT_HEIGHT[steerSize] }} onPress={send} disabled={!canSend} testID="tex-steer-send" />
+            <Button label="Stop" kind="quiet" size={steerSize} style={{ alignSelf: "center", height: INPUT_HEIGHT[steerSize] }} onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
           </View>
         ) : null}
 

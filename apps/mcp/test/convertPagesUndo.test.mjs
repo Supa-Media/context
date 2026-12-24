@@ -23,19 +23,23 @@ import { copyAt, DINNER, noteAt, page, world } from "./convertPagesWorld.mjs";
 
 const LUNCH = "areas/plans/lunch.page.md";
 const DD = "projects/x/dd.md";
+const MOVED = "projects/y/dd.md";
 const REAL = { dry_run: false };
 const UNDO = { undo: true, dry_run: false };
 const LINKED = page("Lunch", `\nSee the [plan](/${DD}).\n`);
 
-/** Lunch converted by a rename the object deferred, and its links repaired behind it. */
+/** Lunch converted by a rename the object deferred, then the note it links to moved, and its link repaired behind that. */
 async function deferred(text = LINKED) {
   const w = await world({ [LUNCH]: text, [DD]: "# Plan\n" });
   w.deferRenames();
   const said = await w.convert(REAL);
   assert.equal(said.totals.pages, 1, said.text);
   assert.equal(w.team.repairs.length, 1, "the rename went the control plane's way");
-  assert.equal(await w.repair(), 1);
-  assert.match(w.textAt(noteAt(LUNCH)), /\[plan\]\(projects\/x\/dd\.md\)/, "the repair took the slash off the link");
+  assert.equal(await w.repair(), 0, "its own rename changes no link in it");
+  const moved = await w.tool("nora", "move_note", { source: DD, destination: MOVED });
+  assert.equal(moved.isError, false, moved.text);
+  assert.equal(await w.repair(), 2, "the note, and its original in the archive");
+  assert.ok(w.textAt(noteAt(LUNCH)).includes(`[plan](/${MOVED})`), "the link followed");
   return w;
 }
 
@@ -55,12 +59,12 @@ test("undo leaves a note a person edited alone, a repaired one too", async () =>
   const repaired = w.textAt(noteAt(LUNCH));
   const edits = {
     "words added": `${repaired}\nLin is coming too.\n`,
-    "a link to another note": repaired.replace("projects/x/dd.md", "archive/old-plan.md"),
-    "a link to another place in the note": repaired.replace("projects/x/dd.md", "projects/x/dd.md#costs"),
+    "a link to another note": repaired.replace("projects/y/dd.md", "archive/old-plan.md"),
+    "a link to another place in the note": repaired.replace("projects/y/dd.md", "projects/y/dd.md#costs"),
     "a link's words": repaired.replace("[plan]", "[the plan]"),
     "a link added": `${repaired}\n[old](archive/old-plan.md)\n`,
-    "a link taken out": repaired.replace("[plan](projects/x/dd.md)", "plan"),
-    "the same note named another way": repaired.replace("projects/x/dd.md", "../../projects/x/dd.md"),
+    "a link taken out": repaired.replace("[plan](/projects/y/dd.md)", "plan"),
+    "the same note named another way": repaired.replace("/projects/y/dd.md", "../../projects/y/dd.md"),
   };
   for (const [name, text] of Object.entries(edits)) {
     assert.notEqual(text, repaired, name);

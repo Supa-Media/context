@@ -367,6 +367,7 @@ test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
 test/errorCapture.test.mjs
+test/incidentInboxRepeat.test.mjs
 test/dueTimes.test.mjs
 test/rowVersions.test.mjs
 test/treeFilesCache.test.mjs
@@ -492,6 +493,9 @@ test/botInbox.test.mjs
 test/botWake.test.mjs
 test/principals.test.mjs
 test/askStates.test.mjs
+test/askStatesArchived.test.mjs
+test/askThreadOwed.test.mjs
+test/askQueueArchived.test.mjs
 test/botEvents.test.mjs
 test/botScorecard.test.mjs
 test/blankFields.test.mjs
@@ -555,7 +559,6 @@ test/texModelReadOnly.test.mjs
 test/texMcpCreated.test.mjs
 test/texDoorPreview.test.mjs
 test/grantView.test.mjs
-test/grantReadRoute.test.mjs
 test/benchOidc.test.mjs
 test/benchRoute.test.mjs
 test/searchTryout.test.mjs
@@ -653,10 +656,15 @@ test/botEnvironmentMultiAccount.test.mjs
 test/botSignInSteps.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
+test/grepConcurrency.test.mjs
 test/grepFolderScope.test.mjs
 test/grepGlob.test.mjs
+test/grepIndex.test.mjs
+test/grepIndexAccess.test.mjs
+test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
+test/grepWaitAccess.test.mjs
 test/groupRuleARoom.test.mjs
 test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
@@ -762,6 +770,8 @@ test/mailWaitingOn.test.mjs
 test/checkInTimes.test.mjs
 test/objectReadCost.test.mjs
 test/mailSendCost.test.mjs
+test/rowNames.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
+test/checkInReadsOnce.test.mjs

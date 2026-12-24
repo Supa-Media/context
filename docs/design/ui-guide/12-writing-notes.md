@@ -13,7 +13,7 @@ Title,"Libron 600, 32/40 (28/34 on a phone) (call 10b); its lines balance. A not
 Details line,"One line under the title, 13 in Instrument Sans, muted: owner, date and status first, three values at most, then '3 more'. The status is plain words with its mark (section 7). 'Add a property' shows on a new note, and under the pointer on any other; on a phone it is in •••"
 Body,"Libron 16/24 (17/26 on a phone); paragraphs 16 apart; one column 640 wide at most, gutters 20 on a phone"
 Headings,"Libron semibold. H2 23/32 (22 on a phone), 32 above, 16 below; H3 24 above, 8 below; headings stay serif on the phone"
-Links to notes that exist,"Link blue words, #3B5BDB in light and #657CE6 in dark, regular weight, no underline. The underline shows only on hover or keyboard focus, because underlines now mean status (call 10c)"
+Links to notes that exist,"Link blue words, #3B5BDB in light and #657CE6 in dark, regular weight, no underline. The underline shows only on hover or keyboard focus (call 10c)"
 Links to notes that don't exist,"The same blue, faded: 55% in light, 75% in dark so it stays readable. Pressing one makes the note"
 Tex blue,"Stays for buttons, highlights and the logo; never for link text"
 Tasks,"A checkbox only, no bullet; done tasks at 50% with a line through"
@@ -35,7 +35,7 @@ Phone toolbar,"Never covers the line being typed (section 11)"
 Part,Rule
 The bar,"48 tall on the page's own colour: ‹ › and the folders on the left; who is here, Share (outline) and ••• on the right. Everything else is a row in •••"
 What it says,"Nothing when all is well. Otherwise one line of plain words: 'Offline' with an amber mark, 'Tex is writing', or 'You can read this. Alpha Morgan can let you edit.' (on a phone, 'View only')"
-On a phone,"One bar, 52 tall, at the top: ‹ and the folder, Share, •••. Nothing at the bottom while reading; New note is the first row of •••. Lists keep their bottom bar (section 5)"
+On a phone,"One bar, 52 tall, at the top: ‹ and the folder, Share, •••. Nothing at the bottom while reading; New note is the first row of •••, and Search the second. Lists keep their bottom bar (section 5)"
 Writing on a phone,"A 48 row over the keyboard, flush, with a hairline on top: tasks, list, Aa, microphone, Done"
 While typing,"On desktop the file tree, tabs, rail and bar fade to 35%. They return when the pointer moves, the caret leaves the note, or 4 seconds after the last key"
 ```

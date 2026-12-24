@@ -204,9 +204,22 @@ jobs:
         working-directory: infra/site-shots
         run: npx tsc --noEmit
 
+      # For src/readingInChromium.test.ts: what a page reading numbers depends on a real layout.
+      # As in deploy-preview.yml: Playwright 1.56 does not know the runner's newer Ubuntu, so it fetches the 24.04
+      # build, and no --with-deps, since the runner image already carries Chrome's libraries.
+      - name: Install Chromium (Site Shots Worker)
+        if: ${{ !cancelled() && steps.siteshots.outputs.affected == 'true' }}
+        working-directory: infra/site-shots
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+        run: npx playwright-core install --only-shell chromium
+
       - name: Site shots tests
         if: ${{ !cancelled() && steps.siteshots.outputs.affected == 'true' }}
         working-directory: infra/site-shots
+        env:
+          READING_IN_CHROMIUM: "1"
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
         run: npx vitest run
 
   # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and

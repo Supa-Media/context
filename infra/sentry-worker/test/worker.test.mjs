@@ -375,8 +375,12 @@ await outcomeOf(await posthogRequest({ ...alert, environment: "ci-check", name: 
 check("an ignored alert logs that it was ignored", logged("posthog", 202, "ignored"));
 await outcomeOf(await signedRequest(payload, { secret: "attacker-secret" }), written);
 check("a forged delivery logs that it was refused", logged("sentry", 401, "refused"));
+const refusedAs = (text) => Response.json({ result: { isError: true, content: [{ type: "text", text }, { type: "text", text: '\noutcome: {"applied":false,"error":"CONFLICT"}' }] } });
 for (const [label, answer, word] of [
-  ["a tool refusal", () => Response.json({ result: { isError: true, content: [{ type: "text", text: SECRET_TEXT }] } }), "context_write_refused"],
+  ["a tool refusal", () => Response.json({ result: { isError: true, content: [{ type: "text", text: SECRET_TEXT }] } }), "context_write_refused_UNKNOWN"],
+  ["a refusal with a reason", () => Response.json({ result: { isError: true, content: [{ type: "text", text: SECRET_TEXT }, { type: "text", text: '\noutcome: {"applied":false,"error":"FORBIDDEN"}' }] } }), "context_write_refused_FORBIDDEN"],
+  ["a conflict that names no version", () => refusedAs(`conflict: ${SECRET_TEXT}`), "context_write_refused_CONFLICT"],
+  ["a refusal quoting a conflict", () => Response.json({ result: { isError: true, content: [{ type: "text", text: `${SECRET_TEXT}\nconflict: x (current etag e1)\noutcome: {"error":"CONFLICT"}` }] } }), "context_write_refused_UNKNOWN"],
   ["a protocol error", () => Response.json({ error: { code: -32602, message: SECRET_TEXT } }), "context_rpc_error"],
   ["a refused token", () => new Response(SECRET_TEXT, { status: 401 }), "context_http_401"],
   ["an unreadable answer", () => new Response(SECRET_TEXT), "context_answer_unreadable"],
@@ -385,6 +389,21 @@ for (const [label, answer, word] of [
   check(`${label} asks for a retry, is logged by name and is reported`, status === 503 && lines.length === 1 && lines[0] === `sentry_inbox_failed ${word}` && reported.length === 1);
   check(`${label} never passes on what Context said`, !JSON.stringify([lines, reported]).includes(SECRET_TEXT));
 }
+
+// The same alert delivered again: its note is there, so the sender is told so and nothing is reported or rewritten.
+const there = () => refusedAs(`conflict: a collaboratively edited note already exists at x.md (current etag v7). Merge your change.\n\n${SECRET_TEXT}`);
+let calls = 0;
+const again = await outcomeOf(await posthogRequest(alert), () => { calls += 1; return there(); });
+check("a second delivery of an alert already filed is accepted, and saves nothing", again === 202 && calls === 1);
+check("it is logged as already filed and not reported", logged("posthog", 202, "already_filed") && reported.length === 0);
+// One that came back rewrites its note, over the version Context named; a second refusal is still a failure.
+const reopenedAlert = { ...alert, event: "$error_tracking_issue_reopened" };
+calls = 0;
+const reopened = await outcomeOf(await posthogRequest(reopenedAlert), () => (calls++ === 0 ? there() : written()));
+check("a reopened issue rewrites the note that is there", reopened === 202 && calls === 2 && logged("posthog", 202, "filed"));
+const lost = await outcomeOf(await posthogRequest(reopenedAlert), there);
+check("a reopened issue that still can't be saved asks for a retry and is reported", lost === 503 && reported.length === 1 && lines[0] === "sentry_inbox_failed context_write_refused_CONFLICT");
+check("neither passes on what the note says", !JSON.stringify([lines, reported]).includes(SECRET_TEXT));
 
 const tokenState = new Map();
 const broker = new ContextTokenBroker({ storage: {
@@ -437,6 +456,35 @@ const disabledBroker = new ContextTokenBroker({
 await disabledBroker.fetch(new Request("https://internal/token"));
 await Promise.all(disabled);
 check("broker telemetry stops when switched off", captured.length === 2);
+
+// Where a failure was thrown, once the deploy has said which lines are ours: never its message, even one that spans
+// lines and imitates a frame.
+const MAP_ID = "01234567-89ab-cdef-0123-456789abcdef";
+const LURE = "Fictional private note title\n    at secretNoteTitle (worker.js:7:7)\nFictional private note title";
+const mapped = { ...posthogEnv, POSTHOG_PROJECT_TOKEN: "phc_fixture", ERROR_SOURCE_MAP: `worker.js/${MAP_ID}/1-9999` };
+const located = [];
+const framesAfter = async (run) => {
+  const waits = [];
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith("https://us.i.posthog.com/")) throw new Error(LURE);
+    located.push(JSON.parse(init.body));
+    return new Response("ok");
+  };
+  await run((promise) => waits.push(promise));
+  await Promise.all(waits);
+  return located.at(-1).properties.$exception_list[0].stacktrace?.frames;
+};
+const refusing = { ...mapped, CONTEXT_TOKEN_BROKER: { idFromName: () => "id", get: () => ({ fetch: async () => new Response("no", { status: 503 }) }) } };
+const inboxFrames = await framesAfter(async (waitUntil) => worker.fetch(await posthogRequest(alert), refusing, { waitUntil }));
+check("an inbox failure names our function and line", inboxFrames?.at(-1).function === "contextAccessToken" && inboxFrames.at(-1).lineno > 0);
+check("a frame holds only our file, function, line, column and the map's id", inboxFrames.every((frame) =>
+  Object.keys(frame).sort().join() === "chunk_id,colno,filename,function,in_app,lineno,platform" && frame.filename === "worker.js" && frame.chunk_id === MAP_ID));
+const broken = (settings) => new ContextTokenBroker({ storage: { get: async () => undefined }, waitUntil: settings.waitUntil }, { ...mapped, ...settings.env });
+const brokerFrames = await framesAfter((waitUntil) => broken({ waitUntil, env: { CONTEXT_MCP_ENDPOINT: LURE } }).fetch(new Request("https://internal/token")));
+check("a broker failure names our function and line", brokerFrames?.at(-1).function === "refresh");
+check("no message or imitated frame leaves", !/Fictional|secretNoteTitle/.test(JSON.stringify(located)) && !JSON.stringify(located).includes(process.cwd()));
+check("without the deploy's line list there are no frames",
+  (await framesAfter((waitUntil) => broken({ waitUntil, env: { CONTEXT_MCP_ENDPOINT: LURE, ERROR_SOURCE_MAP: "" } }).fetch(new Request("https://internal/token")))) === undefined);
 
 if (failures) {
   console.error(`\n${failures} FAILURES`);

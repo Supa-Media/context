@@ -5,7 +5,6 @@
  * row changed in the move; the reasons below are the ones it was written with.
  */
 
-import { TABLE_ROW } from "../../design/components/Table";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -295,12 +294,12 @@ export function FolderRow({
       )}
       {home === null ? (
         titleAfter === undefined ? (
-          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
+          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }], done && styles.rowNameDone]} numberOfLines={nameLines}>
             {label}
           </Text>
         ) : (
           // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
-          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }]}>
+          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }]]}>
             <Named here={here} seed={row.path}>
               <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone, here && styles.rowNameHere]} numberOfLines={nameLines}>
                 {label}
@@ -494,7 +493,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** A projects List row on a pointer: the Areas list's 40-high row (`AreasList.areaRow`), 8 between its marks. */
   rowRoomy: { height: 40, gap: 8 },
   // A ranked project row: a table's row (`Table`), one line, its hairline under it.
-  rowDense: { height: TABLE_ROW, paddingRight: 0 },
+  rowDense: { height: 36, paddingRight: 0 },
   /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
   /**
@@ -557,7 +556,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** The Areas list's name: 13 semibold. */
   rowNameRoomy: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600" },
   /** A ranked project's name: a table's first column. */
-  rowNameDense: { fontWeight: "400", lineHeight: 21 },
+  rowNameDense: { fontWeight: "400", lineHeight: 18 },
   rowNameHere: { fontWeight: "600", color: colors.pickInk },
   rowPick: { flexShrink: 1, minWidth: 0, marginLeft: -5, paddingHorizontal: 5 },
   /** A finished task, in the List: still there, quieter. */
@@ -565,6 +564,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // A name with words after it: the pair takes the row's room, the name shrinks first.
   // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
   rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
+  // With a least width, the name (and any words after it) asks for no more than that and takes what the trail leaves:
+  // asking for a long name's whole width made the trail shrink too, and cut "Not started" to "Not …" (A-H28).
+  rowNameYields: { flexBasis: 0 },
   rowNameBeside: { flexGrow: 0, flexShrink: 1, minWidth: 0, maxWidth: "100%" },
 
   /**
