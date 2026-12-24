@@ -14,7 +14,7 @@ import { useFlagWhereConnected } from "../../flags/useFlag";
 import type { FileBrowser } from "./browser";
 import type { NoteLinkOpen } from "./noteLinks";
 import { NOTE_UX_FLAG } from "./noteUx";
-import { baseName, displayName } from "./paths";
+import { baseName, displayName, isMarkdown } from "./paths";
 import { planLinkedNote } from "./linkedNote";
 import { findEntry } from "./tree";
 
@@ -118,7 +118,7 @@ export function followOrMake(
 ): typeof follow {
   if (follow === undefined || press === undefined) return follow;
   return (path, mode, anchor) => {
-    const missing = files.notePathsIndexed === true && files.linkPaths.length > 0 && path.endsWith(".md") && !files.linkPaths.includes(path);
+    const missing = files.notePathsIndexed === true && files.linkPaths.length > 0 && isMarkdown(path) && !files.linkPaths.includes(path);
     // Rooted, so a note at the top of the workspace is not read as a bare name.
     if (missing && mode === "foreground" && path.includes("/")) press(path, anchor);
     else follow(path, mode, anchor);

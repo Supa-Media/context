@@ -31,7 +31,7 @@ import { NoteLoading } from "./NoteLoading";
 import { preloadFronts } from "../../files/folderPage/pageCache";
 import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/projects/useProjectCommentsHost";
 import { noteNameEdit } from "./nameEdit";
-import { opensAsDocument, parentPath } from "../../files/paths";
+import { isMarkdown, opensAsDocument, parentPath } from "../../files/paths";
 import type { BrowsePaneProps } from "./props";
 import type { BrowseEncryption } from "./useBrowseEncryption";
 import type { BrowseNoticeState } from "./useBrowseNotices";
@@ -447,7 +447,7 @@ export function BrowseDocument({
     ) : notFound !== null ? (
       // With no entry for it, the surface draws the band and path itself (`DocumentSurface`); passing them too doubled them.
       <NotFoundPage path={notFound} files={files} slug={current?.slug} contextLabel={contextLabel} compact={compact} nav={nav}
-        onCreate={linked.press !== undefined && notFound.endsWith(".md") ? () => linked.press?.(notFound.includes("/") ? notFound : `./${notFound}`) : undefined}
+        onCreate={linked.press !== undefined && isMarkdown(notFound) ? () => linked.press?.(notFound.includes("/") ? notFound : `./${notFound}`) : undefined}
         onNavigate={onNavigate} notices={compact && selected !== null ? notices : null} />
     ) : selected === null ? (
       /*

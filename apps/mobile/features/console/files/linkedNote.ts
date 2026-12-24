@@ -10,7 +10,7 @@
  */
 
 import { dirOf, indexByName, looseName, normalizeSegments, resolveLink, styleOf } from "@context/shared/src/links";
-import { baseName, describeNameProblem, displayName, folderLabel, joinPath } from "./paths";
+import { baseName, describeNameProblem, displayName, folderLabel, isMarkdown, joinPath } from "./paths";
 
 export type LinkedNotePlan =
   | { kind: "open"; path: string }
@@ -21,6 +21,9 @@ export type LinkedNotePlan =
 
 /** A file that is not a note, by its ending: a link to one never makes a note. */
 const NOT_A_NOTE = /\.(?:png|jpe?g|gif|webp|svg|heic|pdf|csv|xlsx?|docx?|pptx?|html?|mp[34]|m4a|mov|wav|zip)$/i;
+
+/** A note's name without its ending; any other name as it is. */
+const stem = (name: string): string => (isMarkdown(name) ? name.slice(0, -3) : name);
 
 const refuse = (message: string): LinkedNotePlan => ({ kind: "refuse", message });
 
@@ -59,10 +62,10 @@ export function planLinkedNote({
     folder = segments.slice(0, -1).join("/");
   }
 
-  const plain = name.replace(/\.md$/i, "").trim();
+  const plain = stem(name).trim();
   const wanted = looseName(plain);
   const same = paths.filter(
-    (path) => (style === "bare" || dirOf(path) === folder) && looseName(baseName(path).replace(/\.md$/, "")) === wanted,
+    (path) => (style === "bare" || dirOf(path) === folder) && isMarkdown(path) && looseName(stem(baseName(path))) === wanted,
   );
   const exact = joinPath(folder, `${plain}.md`);
   if (style !== "bare" && same.includes(exact)) return { kind: "open", path: exact };
