@@ -83,6 +83,13 @@ export function objectFirstComments(options, { resolveHandles = null } = {}) {
       return await ask("answer", { reader: who, path, ...(thread ? { thread } : {}) });
     },
     /**
+     * The bot `who` is bound as looked at a comment, up to the one written `at`, and has nothing to say to it:
+     * `{found, answered}`, or null. `answered` is 0 for a person's comment, which only a reply settles.
+     */
+    async settle(who, path, thread, at) {
+      return await ask("answer", { reader: who, path, thread, settledAt: at });
+    },
+    /**
      * Who made the mocks of the note at `path`, from the gateway's own save (`tools/notes/mockMaker.js`): `fences`
      * are new versions of its inline mocks, and with none a `.html` note was created. `{found, ok}`, or null.
      */

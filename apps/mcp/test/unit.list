@@ -10,6 +10,7 @@ test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
 test/workWake.test.mjs
 test/finishedAsks.test.mjs
+test/settleComment.test.mjs
 test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs

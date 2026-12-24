@@ -57,7 +57,7 @@ export function coreToolDefinitions() {
           work: { type: "boolean", description: "With for and check, return this bot's work as JSON. Follow nextPage with workPage. Fetch each note before acting." },
           workPage: { type: "string", description: "With work, pass nextPage to continue the same snapshot." },
           workSnapshot: { type: "string", description: "With work, pass the last complete snapshot and cursor for a short unchanged reply." },
-          block: { type: "object", description: "With work: park a task on who it waits on.", properties: { id: { type: "string" }, version: { type: "string" }, on: { type: "string" }, until: { type: "number" } }, additionalProperties: false },
+          block: { type: "object", description: "With work: park a task on who it waits on, or done: true for a comment that needs no reply.", properties: { id: { type: "string" }, version: { type: "string" }, on: { type: "string" }, until: { type: "number" }, done: { type: "boolean" } }, additionalProperties: false },
           wait: {
             type: "number",
             description:
