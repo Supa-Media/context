@@ -16,7 +16,7 @@
 import { boundAs } from "../orient/boundAs.js";
 import { mailBots } from "./mailBots.js";
 import { waitForMarks } from "./marks.js";
-import { serveBotCheck } from "./serveBotCheck.js";
+import { serveBotCheck, withArrival } from "./serveBotCheck.js";
 
 /** The lifecycle sheets `sees` lets this reader open whose newest save this object has not read (`lifecycleAsks.js`). */
 export function staleSheets(store, sees) {
@@ -47,11 +47,12 @@ async function botOf(store, fields, factsOf) {
 
 /**
  * @param {any} store the workspace object's store
- * @param {{asked?: unknown, grantId?: unknown, clientId?: unknown, names?: unknown, after?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown}} fields
+ * @param {{asked?: unknown, grantId?: unknown, clientId?: unknown, names?: unknown, after?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown, once?: boolean}} fields
  * @param {() => {sees: (row: {path: string}) => boolean}} judgeOf this reader's clearance, as the rules stand when asked
  * @param {(request: object) => object} factsOf a note facts ask, judged for this reader (`serve.js` `answerFacts`)
+ * @param {{arrived?: number}} timing when the call began here. Only a recorded check-in is timed: a refusal says no more than it did
  */
-export async function serveBotCheckIn(store, fields, judgeOf, factsOf) {
+export async function serveBotCheckIn(store, fields, judgeOf, factsOf, timing = {}) {
   // A change still on its way here may narrow what this reader sees, so it is waited for before anything is judged.
   if (await waitForMarks(store.marks ?? null)) return { served: false };
   const judge = judgeOf();
@@ -60,6 +61,6 @@ export async function serveBotCheckIn(store, fields, judgeOf, factsOf) {
   const sees = (path) => judge.sees({ path });
   const stale = store.lifecycleAsks === undefined ? [] : staleSheets(store, sees);
   if (stale.length > 0) return { served: true, bot, stale };
-  const { after, fullAfterMs, work, id } = fields;
-  return { served: true, bot, check: await serveBotCheck(store, { bot, after, fullAfterMs, work, id }, sees, { judge }) };
+  const { after, fullAfterMs, work, id, once } = fields;
+  return withArrival({ served: true, bot, check: await serveBotCheck(store, { bot, after, fullAfterMs, work, id, once }, sees, { judge }) }, timing);
 }

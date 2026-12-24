@@ -289,6 +289,7 @@ jobs:
           - 'apps/mcp/src/workspacePath.js'
           - 'apps/mcp/src/workspaceStore/**'
           - 'apps/mcp/test/attachmentsCore.test.mjs'
+          - 'apps/mcp/test/durableSqlite.mjs'
           - 'packages/**'
           - 'infra/**'
           - 'plugins/context/**'
@@ -873,6 +874,7 @@ jobs:
             apps/mcp/src/workspacePath.js
             apps/mcp/src/workspaceStore/**
             apps/mcp/test/attachmentsCore.test.mjs
+            apps/mcp/test/durableSqlite.mjs
             packages/**
             .github/workflows/ci.yml
 

@@ -13,6 +13,7 @@ import { firstParam } from "../../invite/invite";
 import { normalizeGroupWords, resolveTexGroupPage, resolveTexPage, texHref } from "../texComputer";
 import { useTexComputer } from "../useTexComputer";
 import { TexComputerBody } from "../TexComputerScreen";
+import { LoadingGroup } from "../../design/components/LoadingGroup";
 import { TexPageBody, type Place } from "./TexPageBody";
 import { gatewaySource, type TexPageSource } from "./texPageSource";
 import { withGatewayMachines } from "./texMachineSource";
@@ -137,16 +138,18 @@ export function TexPageScreen() {
   }
   return (
     <Screen testID="tex-page-screen">
-      <TexPageBody
-        source={source}
-        page={page}
-        place={place}
-        go={go}
-        computer={showsComputer ? computer : null}
-        openComputer={() => go({ chat: place.chat, view: "computer", full: true })}
-        exit={exit}
-        openNote={(context, path) => router.push(noteHref(context, path) as never)}
-      />
+      <LoadingGroup>
+        <TexPageBody
+          source={source}
+          page={page}
+          place={place}
+          go={go}
+          computer={showsComputer ? computer : null}
+          openComputer={() => go({ chat: place.chat, view: "computer", full: true })}
+          exit={exit}
+          openNote={(context, path) => router.push(noteHref(context, path) as never)}
+        />
+      </LoadingGroup>
     </Screen>
   );
 }

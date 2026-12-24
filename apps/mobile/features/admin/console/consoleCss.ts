@@ -19,6 +19,7 @@
  */
 import { iconPaths } from "./icons";
 import { darkColors, darkSeriesColors, lightColors, lightSeriesColors, type Colors } from "../../design/tokens/colors";
+import { motion } from "../../design/tokens/motion";
 import { radii } from "../../design/tokens/radii";
 import { darkShadows, lightShadows, type Shadows } from "../../design/tokens/shadows";
 import { pointerType as t } from "../../design/tokens/typography";
@@ -335,12 +336,17 @@ ${ROOT_VARS}
 .sc input[type=checkbox]{appearance:none;width:22px;height:22px;margin:0;flex:none;display:inline-grid;place-content:center;vertical-align:middle;border:1.5px solid var(--control);border-radius:6px;background:none;cursor:pointer}
 .sc input[type=checkbox]:checked{background:var(--sw-on);border-color:var(--sw-on)}
 .sc input[type=checkbox]:checked::after{content:"";width:11px;height:6px;margin-top:-3px;border:solid var(--sw-knob);border-width:0 0 2px 2px;transform:rotate(-45deg)}
-.sc .hash{display:block;width:28px;height:28px;margin:0 auto}
-.sc .hash svg{display:block;width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:9;stroke-linecap:round;animation:hash-rest 3s linear infinite}
-.sc .hash path{stroke-dasharray:84;stroke-dashoffset:84;animation:hash-write 3s linear infinite}
-.sc .hash path:nth-child(2){animation-delay:.24s}.sc .hash path:nth-child(3){animation-delay:.48s}.sc .hash path:nth-child(4){animation-delay:.72s}
-.sc .sub .hash,.sc .ppb .hash{width:18px;height:18px;margin:0}
-@keyframes hash-write{0%{stroke-dashoffset:84}9%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:0}}
+.sc .hash{display:none}
+.sc .hash.on{--at:calc(${motion.loadingQuietMs}ms + var(--since,0ms));display:block;width:28px;height:28px;margin:0 auto;opacity:0;animation:hash-show .2s linear var(--at) forwards}
+.sc .hash svg{display:block;width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:9;stroke-linecap:round;animation:hash-rest 3s linear var(--at) infinite}
+.sc .hash path{stroke-dasharray:90 110;stroke-dashoffset:100;animation:hash-write 3s linear var(--at) infinite both}
+.sc .hash path:nth-child(2){animation-name:hash-write2}.sc .hash path:nth-child(3){animation-name:hash-write3}.sc .hash path:nth-child(4){animation-name:hash-write4}
+.sc .sub .hash.on,.sc .ppb .hash.on{width:18px;height:18px;margin:0}
+@keyframes hash-show{to{opacity:1}}
+@keyframes hash-write{0%{stroke-dashoffset:100}9%,100%{stroke-dashoffset:0}}
+@keyframes hash-write2{0%,8%{stroke-dashoffset:100}17%,100%{stroke-dashoffset:0}}
+@keyframes hash-write3{0%,16%{stroke-dashoffset:100}25%,100%{stroke-dashoffset:0}}
+@keyframes hash-write4{0%,24%{stroke-dashoffset:100}33%,100%{stroke-dashoffset:0}}
 @keyframes hash-rest{0%,80%{opacity:1}96%,100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.sc .hash svg,.sc .hash path{animation:none}.sc .hash path{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){.sc *{transition:none!important}}

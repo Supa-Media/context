@@ -19,6 +19,7 @@ import { applyRemove } from "../optimistic";
 import { withoutRemoved } from "../paths";
 import { useOnlineMoves } from "./useOnlineMoves";
 import { createSaveLedger, type SaveLedger } from "./saveLedger";
+import { movePage } from "../../home/phoneHistory";
 import type { UnsentCreates } from "./unsentNotes";
 import type { Listings } from "./types";
 
@@ -101,6 +102,8 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
    */
   const [renamed, setRenamed] = useState<NoteRename | null>(null);
   const noteRenamed = useCallback((from: string, to: string) => {
+    // Before the server answers, and offline, where it answers much later.
+    movePage(from, to);
     setRenamed((last) => ({ id: (last?.id ?? 0) + 1, from, to }));
   }, []);
   /*

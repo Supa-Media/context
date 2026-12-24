@@ -21,10 +21,10 @@
  * object answers 409 `not_object`, and the app works the metric out as before. Parsed sheets are kept between requests
  * by their etags (`data/sheetCache.js`), with no time limit; the logs carry counts and timing only.
  *
- * Metrics that read the same sheet are worked out one after another, and a sheet is let go once the last of them is
- * done: a few synced sheets are too large for that cache, and holding them all at once took about 117 MB for one ask
- * of a large workspace, most of what an isolate has. Only the columns those metrics name are kept of each
- * (`data/narrowSheet.js`).
+ * Metrics that read the same sheet are worked out one after another, `SHEETS_AT_ONCE` such groups at a time (most of
+ * an ask is waiting on the workspace's object), and a sheet is let go once the last of them is done: a few synced
+ * sheets are too large for that cache, and holding them all at once took about 117 MB for one ask of a large
+ * workspace, most of what an isolate has. Only the columns those metrics name are kept of each (`data/narrowSheet.js`).
  */
 
 import { canSee } from "../privacy/engine.js";
@@ -46,6 +46,9 @@ export const MAX_METRICS = 40;
 export const METRIC_PERIODS = 7;
 /** The largest answer: a reading is a few hundred bytes, so this holds every metric asked with room to spare. */
 export const MAX_ANSWER_BYTES = 96 * 1024;
+
+/** Groups of metrics worked out at once: each holds its own sheets, so this bounds the memory of one ask. */
+export const SHEETS_AT_ONCE = 4;
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_PATH = 1024;
@@ -100,28 +103,41 @@ export function readingOf(path, worked) {
   return { path, found: true, latest, now: worked.latest?.now === true, periods, newest: Number.isFinite(worked.newest) ? worked.newest : null };
 }
 
-/** The notes in an order that keeps those reading the same sheets together. */
+/** The notes in groups that read the same sheets. */
 function bySheet(notes, sheets) {
-  const keyOf = ({ note }) => [...sheets.get(note.path)].sort().join("\n");
-  return notes.map((each) => ({ each, key: keyOf(each) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ each }) => each);
+  const groups = new Map();
+  for (const each of notes) {
+    const key = [...sheets.get(each.note.path)].sort().join("\n");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(each);
+  }
+  return [...groups.values()];
 }
 
 /**
  * One ask's sheets, each read once and held only until the last metric that names it is `done`, over `shared`. A sheet
- * is kept there with the columns it was read for, since another ask may name others. `chars` counts the text read.
+ * is kept there with the columns it was read for, since another ask may name others. `chars` counts the text read,
+ * and each sheet read is a `step`.
  */
-function askCache(shared, sheets, columns) {
+function askCache(shared, sheets, columns, step) {
   const kept = (path) => (columns.has(path) ? `${path}\u0000${[...columns.get(path)].sort().join("\u0000")}` : path);
   let chars = 0;
+  let read = 0;
   const left = new Map();
   for (const paths of sheets.values()) for (const path of paths) left.set(path, (left.get(path) ?? 0) + 1);
   const holding = new Map();
+  const reading = new Map();
   const hold = (path, sheet) => {
     if (left.get(path) > 0) holding.set(path, sheet);
     return sheet;
   };
   return {
     held: (path) => holding.get(path),
+    has: (path) => shared.has(kept(path)),
+    once: (path, read) => {
+      if (!reading.has(path)) reading.set(path, read().finally(() => reading.delete(path)));
+      return reading.get(path);
+    },
     chars: () => chars,
     get: (path, etag) => {
       const sheet = shared.get(kept(path), etag);
@@ -129,6 +145,7 @@ function askCache(shared, sheets, columns) {
     },
     set: (path, etag, sheet, size) => {
       chars += size;
+      step("sheet", { n: (read += 1), chars: size });
       hold(path, sheet);
       shared.set(kept(path), etag, sheet, size);
     },
@@ -146,7 +163,8 @@ function askCache(shared, sheets, columns) {
  * Serves the readings for `session` on `store` and logs how it went: counts and timing, never a path or a value. The
  * line as it starts is what shows an ask that never finished: one the app gave up on, or one that ran out of memory,
  * leaves no other (Dev, 2026-12-24: five stretches of production had no finished read at all). An ask the app gave up
- * on is still finished behind it, so its line says how long it took.
+ * on is still finished behind it, so its line says how long it took. The steps between (Dev, 2026-12-24: two more
+ * asks that never finished, after two fixes) say how far one that died had got.
  */
 export function handleMetrics(request, store, session, ctx) {
   const answer = answerMetrics(request, store, session);
@@ -157,9 +175,10 @@ export function handleMetrics(request, store, session, ctx) {
 async function answerMetrics(request, store, session) {
   const started = Date.now();
   console.log(JSON.stringify({ event: "metric_readings_started" }));
+  const step = (name, counts = {}) => console.log(JSON.stringify({ event: "metric_readings_step", step: name, ...counts, ms: Date.now() - started }));
   let outcome;
   try {
-    outcome = await serveMetrics(request, store, session);
+    outcome = await serveMetrics(request, store, session, step);
   } catch (error) {
     console.log(JSON.stringify({ event: "metric_readings", status: 500, ms: Date.now() - started }));
     throw error;
@@ -168,7 +187,7 @@ async function answerMetrics(request, store, session) {
   return outcome.response;
 }
 
-async function serveMetrics(request, store, session) {
+async function serveMetrics(request, store, session, step) {
   const done = (response, counts = {}) => ({ response, counts });
   if (request.method !== "POST") return done(json({ error: "method_not_allowed" }, 405));
   if (!hasScope(session, SCOPE_READ)) return done(json({ error: "forbidden" }, 403));
@@ -178,10 +197,12 @@ async function serveMetrics(request, store, session) {
   if (objectReader(store?.objectReading ?? {}) === null) return done(notServed());
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return done(json({ error: "unavailable" }, 503));
+  step("session");
   const { rules, overrides } = privacy;
   const seen = paths.filter((path) => METRIC_NOTE.test(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups));
   const props = seen.length === 0 ? new Map() : await factProps(store, seen);
   if (props === null) return done(notServed());
+  step("props", { n: props.size });
 
   const at = Date.now();
   const notes = [];
@@ -191,14 +212,20 @@ async function serveMetrics(request, store, session) {
   }
   const groups = session.grantedGroups;
   const { links, sheets, columns } = await metricInputs(store, session.scope, rules, overrides, notes, { groups });
-  const cache = askCache(sheetCacheFor(session.workspaceId), sheets, columns);
+  step("inputs", { n: columns.size });
+  const cache = askCache(sheetCacheFor(session.workspaceId), sheets, columns, step);
   const dates = new WeakMap();
   const worked = new Map();
-  for (const { note, dataFolder } of bySheet(notes, sheets)) {
+  const work = async ({ note, dataFolder }) => {
     const each = await workMetric(store, session.scope, rules, overrides, note, dataFolder, { at, periods: METRIC_PERIODS, groups, cache, links, columns, dates }).catch(() => null);
     worked.set(note.path, each === null ? { path: note.path, found: true, latest: { value: null, status: "error" }, now: false, periods: [], newest: null } : readingOf(note.path, each));
     cache.done(note.path);
-  }
+  };
+  const waiting = bySheet(notes, sheets).values();
+  await Promise.all(Array.from({ length: SHEETS_AT_ONCE }, async () => {
+    for (const group of waiting) for (const each of group) await work(each);
+  }));
+  step("worked", { n: worked.size });
 
   const readings = [];
   let bytes = 0;

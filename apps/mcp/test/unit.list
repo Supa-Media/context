@@ -311,10 +311,14 @@ test/shareReads.test.mjs
 test/shareTokensInObjects.test.mjs
 test/accessWrite.test.mjs
 test/noteVisibilityOp.test.mjs
+test/tierWrite.test.mjs
 test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
+test/trashKeepsAccess.test.mjs
+test/accessBetweenCalls.test.mjs
+test/trashOwnName.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
@@ -366,6 +370,7 @@ test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
 test/errorCapture.test.mjs
+test/incidentInboxRepeat.test.mjs
 test/dueTimes.test.mjs
 test/rowVersions.test.mjs
 test/treeFilesCache.test.mjs
@@ -383,6 +388,7 @@ test/objectProjectIds.test.mjs
 test/projectIndex.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
+test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
 test/lifecycleOnCreate.test.mjs
@@ -557,7 +563,6 @@ test/texModelReadOnly.test.mjs
 test/texMcpCreated.test.mjs
 test/texDoorPreview.test.mjs
 test/grantView.test.mjs
-test/grantReadRoute.test.mjs
 test/benchOidc.test.mjs
 test/benchRoute.test.mjs
 test/searchTryout.test.mjs
@@ -633,6 +638,7 @@ test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
 test/delegateSeat.test.mjs
 test/delegateBar.test.mjs
+test/texSeatLine.test.mjs
 test/seatInObject.test.mjs
 test/bindingRefresh.test.mjs
 test/mailRedeliver.test.mjs
@@ -655,6 +661,9 @@ test/siteMap.test.mjs
 test/grepConcurrency.test.mjs
 test/grepFolderScope.test.mjs
 test/grepGlob.test.mjs
+test/grepIndex.test.mjs
+test/grepIndexAccess.test.mjs
+test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
 test/grepWaitAccess.test.mjs
@@ -763,6 +772,9 @@ test/mailWaitingOn.test.mjs
 test/checkInTimes.test.mjs
 test/objectReadCost.test.mjs
 test/mailSendCost.test.mjs
+test/rowNames.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
+test/checkInReadsOnce.test.mjs
+test/texSeatGrant.test.mjs

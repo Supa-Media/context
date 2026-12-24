@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { layout } from "../tokens/layout";
 import { motion } from "../tokens/motion";
@@ -17,6 +17,9 @@ export function pageArrival(width: number): { travel: number; ms: number } {
   return width < layout.narrowBreakpoint ? { travel: width / 3, ms: motion.crossMs } : { travel: PAGE_NUDGE, ms: motion.layoutMs };
 }
 
+/** The page that slides, for what is on it: a page pushed over it brings it back (`usePushedOver`). */
+export const SlidingPage = createContext<RefObject<View | null> | null>(null);
+
 /**
  * A page that slides in when it changes, the way Apple Notes moves between a
  * folder and a note (owner, 2026-10-01: *"we could benefit from adding
@@ -34,12 +37,25 @@ export function pageArrival(width: number): { travel: number; ms: number } {
  * from being drawn twice while it travels.
  *
  * Reduced motion draws the page where it belongs, at once. The first page is
- * never animated: arriving in the app is not a navigation.
+ * never animated (unless it came `after` another): arriving in the app is not a navigation.
+ *
+ * In a browser the browser moves the page itself (`arriveFrom`), for two
+ * reasons found by filming it (Dec 24, 2026):
+ *
+ *  - Its clock starts when the page is painted. A note that is slow to draw
+ *    used to lose the first half of a 280 ms slide: the JavaScript clock had
+ *    started before the first frame, which was drawn at the start and the
+ *    second already half way across.
+ *  - Nothing is left on the page afterwards. A transform that stayed, even
+ *    one that moves nothing, would make the page the box that everything
+ *    `position: fixed` inside a note is placed against: a picture opened to
+ *    fill the window would fill the note's pane instead.
  */
 export function PageSlide({
   pageKey,
   directionOf,
   enabled = true,
+  after,
   children,
   testID,
 }: {
@@ -48,14 +64,27 @@ export function PageSlide({
   /** Which way the change from one key to the next goes. */
   directionOf: (from: string, to: string) => SlideDirection;
   enabled?: boolean;
+  /** The page that was on the screen before this slide was drawn, when there was one: the first page then arrives too. */
+  after?: string;
   children: ReactNode;
   testID?: string;
 }) {
   const reduced = useSharedReducedMotion();
   const { width } = useWindowDimensions();
-  const { travel, ms } = pageArrival(width);
+  const arrival = pageArrival(width);
   const progress = useRef(new Animated.Value(1)).current;
-  const shown = useRef(pageKey);
+  const page = useRef<View | null>(null);
+  // Kept while it is drawn again. An animated view lets go of its ref on every render and takes it back only after what
+  // is inside it has run its own effects, and one of those may be asking for this page (`usePushedOver`).
+  const hold = useCallback((node: View | null) => {
+    if (node !== null) page.current = node;
+  }, []);
+  const byBrowser = Platform.OS === "web";
+  // Read when a page arrives, not watched: turning a phone or dragging a window wider is not a navigation.
+  const arrivalNow = useRef(arrival);
+  arrivalNow.current = arrival;
+  const arrived = useRef(after ?? pageKey);
+  const shown = useRef(after ?? pageKey);
   const direction = useRef<SlideDirection>("none");
   if (shown.current !== pageKey) {
     direction.current = directionOf(shown.current, pageKey);
@@ -64,9 +93,16 @@ export function PageSlide({
 
   // Before paint, so the new page is never drawn in place for a frame and then jumps away to slide in.
   useLayoutEffect(() => {
-    if (!enabled || reduced || direction.current === "none") {
+    const opened = arrived.current !== pageKey;
+    arrived.current = pageKey;
+    if (!opened || !enabled || reduced || direction.current === "none") {
       progress.setValue(1);
       return;
+    }
+    const { travel, ms } = arrivalNow.current;
+    if (byBrowser) {
+      progress.setValue(1);
+      return arriveFrom(page.current, direction.current === "back" ? -travel : travel, ms);
     }
     progress.setValue(0);
     const run = Animated.timing(progress, {
@@ -77,25 +113,42 @@ export function PageSlide({
     });
     run.start();
     return () => run.stop();
-  }, [pageKey, enabled, reduced, progress, ms]);
+  }, [pageKey, enabled, reduced, progress, byBrowser]);
 
-  const from = direction.current === "back" ? -travel : travel;
+  const from = direction.current === "back" ? -arrival.travel : arrival.travel;
   return (
     <View style={styles.clip}>
       <Animated.View
+        ref={hold}
         style={[
           styles.page,
-          {
-            opacity: progress,
-            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }],
-          },
+          byBrowser
+            ? null
+            : {
+                opacity: progress,
+                transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }],
+              },
         ]}
         testID={testID}
       >
-        {children}
+        <SlidingPage.Provider value={page}>{children}</SlidingPage.Provider>
       </Animated.View>
     </View>
   );
+}
+
+/** The browser's own animation, which takes its transform away again when it ends or is stopped. Nothing off the web. */
+export function arriveFrom(node: unknown, from: number, ms: number): (() => void) | undefined {
+  const page = node as { animate?: (frames: object[], timing: object) => { cancel: () => void } } | null;
+  if (page === null || typeof page.animate !== "function") return undefined;
+  const run = page.animate(
+    [
+      { opacity: 0, transform: `translateX(${from}px)` },
+      { opacity: 1, transform: "none" },
+    ],
+    { duration: ms, easing: motion.ease },
+  );
+  return () => run.cancel();
 }
 
 /*
@@ -107,6 +160,6 @@ export function PageSlide({
   scroll container that focusing something inside can scroll; a `clip` one
   is not.
 */
-const CLIP: ViewStyle = Platform.OS === "web" ? ({ overflow: "clip" } as unknown as ViewStyle) : { overflow: "hidden" };
+export const CLIP: ViewStyle = Platform.OS === "web" ? ({ overflow: "clip" } as unknown as ViewStyle) : { overflow: "hidden" };
 
 const styles = StyleSheet.create({ clip: { flex: 1, ...CLIP }, page: { flex: 1 } });

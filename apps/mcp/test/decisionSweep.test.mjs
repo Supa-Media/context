@@ -28,7 +28,7 @@ function fixture() {
       assert.equal(usedStore, store);
       assert.equal(action, "retry");
       attempts.push(id);
-      if (id === "one") throw new Error("refused");
+      if (id === "one") throw new Error("private storage details");
     },
   };
   return { tasks, attempts, options, store, session };
@@ -44,7 +44,7 @@ test("a bound runner queues one bounded background sweep and retries past a refu
   assert.equal(await f.tasks[0](), undefined);
   assert.deepEqual(f.attempts, ["one", "two", "three"]);
   assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args.map(JSON.parse)), [
-    [{ event: "authority_runner_failed", operation: "retry_decision" }],
+    [{ event: "authority_runner_failed", operation: "retry_decision", reason: "other", decision: "one" }],
   ]);
 });
 

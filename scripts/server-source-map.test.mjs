@@ -123,6 +123,26 @@ for (const works of [true, false]) {
   });
 }
 
+// An `if:` of `vars.SERVER_SOURCE_MAPS != '0'` skipped the upload whenever the variable was unset, because GitHub
+// compares null equal to '0'. So the switch is read in the shell, and this runs that shell.
+test("the upload runs unless the variable is 0, so also when nobody set it", () => {
+  const workflow = read("upload-server-source-map.yml");
+  assert.ok(!/if:.*vars\./.test(workflow), "no if: on a repository variable");
+  const { script } = stepOf(workflow, "Is this turned on");
+  const on = (value) => {
+    const output = join(mkdtempSync(join(tmpdir(), "server-map-switch-")), "output");
+    writeFileSync(output, "");
+    execFileSync("bash", ["-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...value }, stdio: "pipe" });
+    return readFileSync(output, "utf8") === "on=true\n";
+  };
+  assert.equal(on({}), true, "not set");
+  assert.equal(on({ SERVER_SOURCE_MAPS: "" }), true, "empty, as GitHub passes an unset variable");
+  assert.equal(on({ SERVER_SOURCE_MAPS: "1" }), true);
+  assert.equal(on({ SERVER_SOURCE_MAPS: "0" }), false);
+  const after = workflow.slice(workflow.indexOf("      - uses: actions/checkout"));
+  assert.equal(after.match(/^ {6}- /gm).length, after.match(/^ {8}if: steps\.switch\.outputs\.on == 'true'$/gm).length, "every later step waits for the switch");
+});
+
 test("the upload job holds PostHog's key and no other secret, and its failure is not the run's", () => {
   const workflow = read("upload-server-source-map.yml");
   const secrets = new Set([...workflow.matchAll(/secrets\.(\w+)/g)].map(([, name]) => name));

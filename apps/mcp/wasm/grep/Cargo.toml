@@ -13,7 +13,9 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+memchr = { version = "2", default-features = false, features = ["std"] }
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+regex-syntax = { version = "0.8", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }
 
 [profile.release]
 opt-level = "s"

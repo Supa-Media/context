@@ -67,6 +67,27 @@ export function leavePage(toNotes: boolean): void {
   else replacing = pages.length > 0;
 }
 
+/**
+ * A note or folder moved: every page at its old path is now at its new one.
+ * The history outlives each page, so a path left behind put the old name on ‹,
+ * and pressing it asked for a page that no longer exists and stayed where it
+ * was. `workspace` is whose file moved, where the caller knows: a move that
+ * lands after switching must not rename a page of the workspace switched to.
+ */
+export function movePage(from: string, to: string, workspace?: string | null): void {
+  if (workspace !== undefined && workspace !== scope) return;
+  const within = `${from}/`;
+  const next: string[] = [];
+  for (const page of pages) {
+    const at = page === from ? to : page.startsWith(within) ? to + page.slice(from.length) : page;
+    // The new path may already have been shown on top of the old one: one page, not two.
+    if (next[next.length - 1] !== at) next.push(at);
+  }
+  if (next.length === pages.length && next.every((page, index) => page === pages[index])) return;
+  pages = next;
+  notify();
+}
+
 /** Forget every page: a new console, or a test. */
 export function resetPhoneHistory(): void {
   pages = [];
@@ -77,17 +98,28 @@ export function resetPhoneHistory(): void {
 
 /**
  * Record `key` whenever it changes; `null` records nothing (a pointer layout,
- * the map). The history is the mounted page's: it starts empty and is
- * forgotten when the page goes, so one console never inherits another's.
+ * the map).
+ *
+ * Mounting and unmounting say nothing about the history. Every address is a
+ * route of its own, so opening a note from Notes mounts a new page: a history
+ * that started over with each one never held two pages, and ‹ always went up a
+ * level, to a "Folders" nobody had opened (SUPA-343, fix 2). The console around
+ * the pages is what stays, and it ends the history (`usePhoneHistoryEnd`).
  */
 export function usePhoneHistory(key: string | null, workspace: string | null): void {
   useEffect(() => {
-    resetPhoneHistory();
-    return resetPhoneHistory;
-  }, []);
-  useEffect(() => {
     if (key !== null) visitPage(key, workspace);
   }, [key, workspace]);
+}
+
+/**
+ * Forget the pages when the console goes: signing out, or leaving for another
+ * part of the app. One console never inherits another's history, which would
+ * put the name of the last person's note on ‹. On leaving only, because a
+ * page's first visit is recorded before the console's own effects run.
+ */
+export function usePhoneHistoryEnd(): void {
+  useEffect(() => resetPhoneHistory, []);
 }
 
 /** `previousPage()`, re-read whenever the history moves. */

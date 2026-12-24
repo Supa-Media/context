@@ -121,6 +121,9 @@ async function initSentry(): Promise<void> {
   for (const item of pendingErrors.splice(0)) sendErrorToSentry(item.error, item.context);
 }
 
+/** Set by a page that must never be recorded (`stopRecordingForVisit`). */
+let recordingStopped = false;
+
 function initPostHog(): Promise<void> {
   if (analyticsStarting !== null) return analyticsStarting;
   analyticsStarting = startPostHog().finally(() => { analyticsStarting = null; });
@@ -134,7 +137,7 @@ async function startPostHog(): Promise<void> {
   const client = await createAnalyticsClient({
     apiKey: posthogKey,
     host: posthogHost,
-    replaySampleRate: prefs.recordings
+    replaySampleRate: prefs.recordings && !recordingStopped
       ? sampleRate(process.env.EXPO_PUBLIC_POSTHOG_REPLAY_SAMPLE_RATE, __DEV__ ? 1 : 0.1)
       : 0,
   });
@@ -160,7 +163,7 @@ async function startPostHog(): Promise<void> {
   if (webPostHogErrors) client.setCapturing(true);
   if (webPostHogErrors) flushWebErrors();
   if (currentUserId !== null) client.identify(currentUserId);
-  if (!preferences().recordings) client.stopRecording();
+  if (!preferences().recordings || recordingStopped) client.stopRecording();
   for (const item of pendingAnalytics.splice(0)) {
     if (item.kind === "screen") client.screen(item.name);
     else client.capture(item.name, item.properties);
@@ -190,6 +193,15 @@ onPreferencesChange((next) => {
   }
   if (!next.recordings) posthog?.stopRecording();
 });
+
+/**
+ * For a page that must never be recorded. It stays off until the next visit, like a recording switched off in Settings,
+ * and also when the page opens before the SDK is ready. Events are still counted.
+ */
+export function stopRecordingForVisit(): void {
+  recordingStopped = true;
+  posthog?.stopRecording();
+}
 
 /** Idempotent and deliberately non-fatal: telemetry can never stop the app. */
 export function initObservability(): Promise<void> {

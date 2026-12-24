@@ -100,8 +100,10 @@ open, and one added there is missing.
    was written by one of them (a grant with no writer is kept), as `blockedGrantNames` does. The control plane's
    reader answer (`/gateway/grant-reader`) names who the caller blocked, so a reader with blocks is judged by the
    object instead of sent back to Convex; a held set without `granters` is not served to such a reader, and the
-   gateway asks Convex as before. Still behind `shares.granted-in-objects`. Tests:
-   `apps/mcp/test/grantView.test.mjs`, `apps/mcp/test/grantReadRoute.test.mjs`, `apps/convex/__tests__/grantReader.test.ts`.
+   gateway asks Convex as before. The gateway routes that first asked this way (`/files/granted-read`, `/files/granted-list`,
+   behind `shares.granted-in-objects`) had no caller and were removed with their flag (SUPA-369); the granted read
+   through Convex asks the object now, behind `shares.grants-from-object`. Tests:
+   `apps/mcp/test/grantView.test.mjs`, `apps/convex/__tests__/grantReader.test.ts`.
 4. **The rules do not change.** Guests never see `team`; a listed row opens only through its token; an edit grant
    adds the edit name; the reviewer account reaches nothing; a member never takes this path. Same engine, different
    source.

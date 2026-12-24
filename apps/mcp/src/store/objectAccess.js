@@ -27,9 +27,9 @@ const REFUSED = new Set(["CONFLICT", "FORBIDDEN", "NOT_FOUND", "INVALID", "PENDI
 
 /**
  * @param {(change: object) => Promise<object>} controlSetAccess
- * @param {{client: object|null, home?: string|null, role: string, userId?: string|null, clientId?: string|null, canWrite: boolean, workspaceId: string, log?: (event: string, fields: object) => void}} options
+ * @param {{client: object|null, home?: string|null, role: string, userId?: string|null, clientId?: string|null, canWrite: boolean, workspaceId: string, workspaceKind?: string|null, log?: (event: string, fields: object) => void}} options
  */
-export function objectFirstSetAccess(controlSetAccess, { client = null, home = null, role, userId = null, clientId = null, canWrite, workspaceId, log = () => {} }) {
+export function objectFirstSetAccess(controlSetAccess, { client = null, home = null, role, userId = null, clientId = null, canWrite, workspaceId, workspaceKind = null, log = () => {} }) {
   if (!client || typeof client.write?.access !== "function" || home !== HOMES.OBJECT) return controlSetAccess;
   return async (change) => {
     if (!canWrite || Array.isArray(change.grantees)) return await controlSetAccess(change);
@@ -38,7 +38,9 @@ export function objectFirstSetAccess(controlSetAccess, { client = null, home = n
     try {
       answer = await client.write.access({
         path: change.path,
+        ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}),
         ...(change.base !== undefined ? { base: change.base } : {}),
+        ...(change.tier !== undefined ? { tier: change.tier } : {}),
         ...(change.kind !== undefined ? { kind: change.kind } : {}),
         ...(typeof change.expectedVersion === "number" ? { expectedVersion: change.expectedVersion } : {}),
         ...(typeof change.expectedRow === "string" ? { expectedRow: change.expectedRow } : {}),
