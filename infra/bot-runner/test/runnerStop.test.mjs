@@ -99,3 +99,19 @@ test("stop with no run going changes nothing", async () => {
   assert.equal(bot.alarm(), 123);
   assert.equal(bot.data.get("queue").length, 1);
 });
+
+test("a stopped run does not rest the bot's own harness; a box that died by itself does", async () => {
+  for (const stopped of [true, false]) {
+    const bot = fake();
+    bot.data.set("who", WHO);
+    bot.data.set("state", "running");
+    bot.data.set("run", { startedAt: Date.now(), secretsAt: Date.now(), model: "claude-opus-5-6", harness: "claude-code", backup: true, unified: true, asks: [] });
+    bot.container.running = true;
+    if (stopped) await bot.runner.stop();
+    else bot.container.running = false;
+    await bot.runner.alarm();
+    await bot.settle();
+    assert.notEqual(bot.data.get("state"), "running", "the run ended");
+    assert.equal(bot.data.get("fallbackUntil") > Date.now(), !stopped, stopped ? "stopped" : "died");
+  }
+});

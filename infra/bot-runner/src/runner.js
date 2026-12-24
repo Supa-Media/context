@@ -289,6 +289,7 @@ export class BotRunner extends DurableObject {
       return { ok: true, stopped: false, state };
     }
     const running = this.ctx.container.running;
+    await this.storage.put("stoppedRun", (await this.read("run"))?.startedAt ?? null);
     if (running) await within(this.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
     await this.storage.setAlarm(Date.now());
     log({ event: "run_stop", stopped: true, state, containerRunning: running });
@@ -574,7 +575,7 @@ export class BotRunner extends DurableObject {
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
     await this.endRun(await this.read("who"), { run, kept, result });
-    const handedOff = await restAfterRun(this.storage, run, { exit, result });
+    const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped: exit === null && (await this.read("stoppedRun")) === run.startedAt });
     await this.#handoff(async () => {
       // SUPA-309 exit gate: person asks the final read still lists as waiting on the bot are owed, not finished.
       const owed = settleOwed({ on: reliableAsksOn(this.env), run, leftover, tries: await this.read("owedTries", {}), streak: await this.read("owedStreak", 0) });
