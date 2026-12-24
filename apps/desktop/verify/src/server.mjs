@@ -76,7 +76,7 @@ export class Origin {
 
   #answer(request, response) {
     const url = new URL(request.url, this.url);
-    this.requests.push(url.pathname);
+    this.requests.push(url.pathname + url.search);
     if (url.pathname === "/__report") {
       let text = "";
       request.on("data", (chunk) => (text += chunk));
