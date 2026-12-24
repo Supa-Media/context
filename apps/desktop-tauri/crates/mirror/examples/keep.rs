@@ -19,7 +19,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let path = &rest[..rest.find('"').unwrap_or(rest.len())];
         if path.ends_with(".js") {
             let started = Instant::now();
-            let body = mirror.respond(&format!("app://console{path}"), "*/*", "").body;
+            let body = mirror
+                .respond(&format!("app://console{path}"), "*/*", "")
+                .body;
             if body.len() > 2_000_000 {
                 println!("{path} {} bytes in {:?}", body.len(), started.elapsed());
             }
