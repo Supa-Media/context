@@ -113,11 +113,32 @@ export function runAskRulesBehind(store, session, { person, asks }) {
 
 /**
  * The same behind a bot's check-in: the asks of each person it assists (`workspaceStore/asks/forPerson.js`), by their
- * rules, then what the bot itself asked that nobody answered for days (`workspaceStore/asks/unanswered.js`).
+ * rules, then what is left of finished projects (`workspaceStore/asks/finishedAsks.js`), then what the bot itself asked
+ * that nobody answered for days (`workspaceStore/asks/unanswered.js`).
  */
-export function settleAsksOfCheck(store, session, { forPeople, unanswered }, { bot, wake }) {
+export function settleAsksOfCheck(store, session, { forPeople, unanswered, finished }, { bot, wake }) {
   for (const { whose, asks } of Array.isArray(forPeople) ? forPeople : []) runAskRulesBehind(store, session, { person: whose, asks });
+  if (Array.isArray(finished) && finished.length > 0) closeFinishedBehind(store, session, finished, bot);
   if (Array.isArray(unanswered?.asks)) closeUnansweredBehind(store, session, unanswered, { bot, wake });
+}
+
+/** Asks about finished projects that wait on this bot or that it asked, closed by it. Nobody is woken: nothing is left to do. */
+function closeFinishedBehind(store, session, finished, bot) {
+  if (!mayRunBehind(store, session) || typeof bot !== "string") return;
+  behind(store, `finished:${bot}`, "asks_finished", async () => {
+    const done = { closed: 0, refused: 0 };
+    const reasons = new Map();
+    for (const { ask, projects } of finished) {
+      const reason = `${projects.slice(0, 3).join(" and ")} ${projects.length === 1 ? "is" : "are"} finished. Reopen this if it's still needed.`;
+      reasons.set(reason, [...(reasons.get(reason) ?? []), ask]);
+    }
+    for (const [reason, asks] of reasons) {
+      const { results = [] } = await closeAsks(store, session, { asks, reason, acting: { bot }, quiet: true });
+      done.closed += results.filter((each) => each.outcome === "closed").length;
+      done.refused += asks.length - results.filter((each) => each.outcome !== "refused").length;
+    }
+    return done;
+  });
 }
 
 /** A bot's own unanswered asks, closed by it for want of a reply. `closeAsks` reads the workspace's setting and the ask again first. */

@@ -177,16 +177,18 @@ export function NoteEditor({
   */
   // An offline draft takes typing before the shared document is here (`offlineDraft.ts`).
   const durableReady = presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true;
-  const editable =
+  const mayType =
     canEdit &&
     // No note is open (its read failed): words typed here belong to nothing and would be dropped.
     state.path !== null &&
-    durableReady &&
     !state.readOnly &&
     !reading &&
     // A note in the trash is read where it is; Restore is the way back to typing.
     trashed === undefined &&
     !(state.path === ACTIVITY_PATH && !activityEditable);
+  const editable = mayType && durableReady;
+  // Theirs to type in once the shared document is here, so drawn that way from the start (`livePreview/typingSoon.ts`).
+  const typingSoon = mayType && !durableReady;
   /*
     A passphrase note is `state.encrypted` exactly as a workspace-encrypted
     one is — the flag does not (and must not) say which recipient locked it,
@@ -511,7 +513,7 @@ export function NoteEditor({
     onUpdateFormResponse, onRetractFormResponse, onLoadImage, onStoreImage, onImageProblem,
     folderLists, people, onTitleCaret, titleNote, nameEdit, encryption, activity, activityShared, activityEditable, onOpenNote, trashed,
     // Derived above, in the order the hooks require.
-    styles, editable, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
+    styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
     setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,

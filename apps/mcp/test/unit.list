@@ -8,6 +8,8 @@ test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
+test/workWake.test.mjs
+test/finishedAsks.test.mjs
 test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
@@ -722,6 +724,8 @@ test/mailRowsReads.test.mjs
 test/mailRowsReach.test.mjs
 test/mailRowsLive.test.mjs
 test/mailRowsSeen.test.mjs
+test/mailRowsPins.test.mjs
+test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
 test/closeAsks.test.mjs

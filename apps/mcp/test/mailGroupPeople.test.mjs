@@ -211,6 +211,17 @@ test("a group's name is the one it goes by now, for a rename and for a new group
   assert.notEqual(kims.chat, quiet.chat);
 });
 
+test("a group is pinned like any chat, and stays a group there once only the reader and one other are left", async () => {
+  const w = await actWorld();
+  const { chat } = await w.page("nora", start(["atlas", "birch"]));
+  assert.equal((await w.page("nora", { pin: { chat, on: true } })).status, 200);
+  const pinned = async (who) => ((await w.page(who, { ask: "chats", view: "inbox" })).pinned ?? []).map(({ title, group, section }) => ({ title, group, section }));
+  assert.deepEqual(await pinned("nora"), [{ title: "Regatta week", group: { in: true }, section: "others" }]);
+  assert.deepEqual(await pinned("kim"), []);
+  await w.page("nora", { group: { chat, remove: ["birch"], name: "Race week" } });
+  assert.deepEqual(await pinned("nora"), [{ title: "Race week", group: { in: true }, section: "others" }]);
+});
+
 test("an AI client changes a group through the same tool", async () => {
   const w = await actWorld();
   await w.page("nora", start(["atlas", "birch"]));

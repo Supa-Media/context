@@ -11,6 +11,7 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { seatOf } from "../positionMail.js";
 import { mailBots } from "../mailBots.js";
 import { reach } from "../owedList.js";
+import { yourPeople } from "./yourPeople.js";
 import { cardsOf, handlesKept, sameChats, seatHeldBy, seatsOf } from "./sameChat.js";
 
 const text = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
@@ -36,6 +37,7 @@ export function mailReader(store, fields, judge) {
   const { mine, team } = reach(seats, actors);
   const directs = new Set(seats.filter((seat) => team.has(seat.id) && mine.has(seat.parent)).map((seat) => seat.id));
   const held = seats.filter((seat) => mine.has(seat.id));
+  const yours = yourPeople(seats, mine, directs);
 
   let known = null;
   const cards = () => (known ??= cardsOf(store));
@@ -111,7 +113,7 @@ export function mailReader(store, fields, judge) {
   const me = [...new Set([...(person === null ? bots : handles), ...mine])];
   /** Which chat each note is shown in, the reader's own handles known as well as those kept here. */
   const chats = sameChats(store, { seats, cards, people: person === null ? people : [...people, ...handles.map((handle) => ({ handle, account: person }))] });
-  return { person, actors, chats, seats, mine, team, directs, forms, me, titled, isMe, isApp, idOf, seatFor, botAt, botNamed, handlesOf, describe };
+  return { person, actors, chats, seats, mine, team, directs, yours, forms, me, titled, isMe, isApp, idOf, seatFor, botAt, botNamed, handlesOf, describe };
 }
 
 /** The people an answer names, gathered as it is made: `{ id: { id, name, seat, kind } }`. */

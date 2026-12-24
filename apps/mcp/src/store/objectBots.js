@@ -48,7 +48,9 @@ export function objectFirstBots(options) {
         const unanswered = Array.isArray(answer.unanswered?.asks) ? { unanswered: answer.unanswered } : {};
         // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
         const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...forPeople, ...unanswered, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
+        // Asks about finished projects that this check-in closes (`workspaceStore/asks/finishedAsks.js`).
+        const finished = Array.isArray(answer.finished) && answer.finished.length > 0 ? { finished: answer.finished } : {};
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...forPeople, ...unanswered, ...finished, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

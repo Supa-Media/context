@@ -11,6 +11,7 @@ import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead"
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { learnBot } from "./botState";
 import { sameSides } from "./names";
+import { NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
 import { join, keepOrder, orderChats } from "./words";
 
 export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./held";
@@ -51,6 +52,11 @@ export class MailStore {
   /** What the last close took out, and what an undo has put back while it is on its way. */
   private undoable: Taken = NONE;
   private returning: Taken = NONE;
+  /** The pins as the last read had them, and those pressed that no read has shown yet (`pins.ts`). */
+  private saidPins: readonly ChatRow[] = [];
+  private readonly pressed = new Map<string, ChatRow | null>();
+  /** One pin is told at a time, so the last press is the one the server ends on. */
+  private telling: Promise<unknown> = Promise.resolve();
   private view: MailView = "inbox";
   /** Someone's pointer or scroll is on the list, so its rows keep their places. */
   private held = false;
@@ -76,13 +82,16 @@ export class MailStore {
     const held = saved?.held() ?? null;
     if (held !== null) {
       this.state = resting(held);
+      this.saidPins = this.state.pins;
       return;
     }
     const kept = saved?.read() ?? null;
+    this.saidPins = kept?.pins ?? [];
     const from = <T>(rows: T[] | undefined): Listed<T> => ({ ...nothing<T>(), rows: rows ?? null });
     this.state = {
       people: kept?.people ?? {},
       chats: { inbox: from(kept?.chats.inbox), team: from(kept?.chats.team) },
+      pins: this.saidPins,
       asks: {
         ...nothing<AskRow>(),
         sections: kept?.asks === undefined ? null : { you: kept.asks.you, directs: kept.asks.directs, team: kept.asks.team },
@@ -160,10 +169,11 @@ export class MailStore {
   }
 
   private keep(): void {
-    const { chats, asks, people, places } = this.state;
+    const { chats, pins, asks, people, places } = this.state;
     if (chats.inbox.failed || chats.inbox.loading || asks.failed || asks.loading) return;
     this.saved?.keep({
       chats: { inbox: chats.inbox.rows ?? undefined, team: chats.team.rows ?? undefined },
+      pins: [...pins],
       asks: asks.sections === null || asks.counts === null ? undefined : { ...asks.sections, counts: asks.counts },
       people,
       places,
@@ -282,6 +292,7 @@ export class MailStore {
     }
     else if (frame.t === "not_served") this.pollInstead();
     else if (this.isAway) this.missedAway = true;
+    else if (frame.t === "pins") void this.joined("inbox", () => this.readChats("inbox", { live: true }));
     else if (frame.what === "read") {
       // Only what is drawn under a message moved: no list says when a bot read one.
       const { thread } = frame;
@@ -333,16 +344,40 @@ export class MailStore {
       const fresh = orderChats(page.chats);
       // Rows past the first page were read by scrolling; the first page alone must not take them away.
       const deeper = had !== null && had.length > page.chats.length && page.next !== null;
-      // Every report with no mail yet comes with the first page, so one that isn't there now has mail.
+      // Each of their people with no mail yet comes with the first page, so one that isn't there now has mail.
       const all = deeper ? join(fresh, had.filter((each) => each.last_at !== ""), chatKey) : fresh;
       const rows = had === null || (live && !this.held) ? (live && deeper ? orderChats(all) : all) : keepOrder(had, all, chatKey);
       if (live && this.held) this.behind = true;
       this.set({ people: this.meet(page.people) });
+      if (page.pinned !== undefined) this.setPins(page.pinned);
       this.setChats(view, { rows, next: deeper ? this.state.chats[view].next : page.next, loading: false });
       this.keep();
     } catch {
       if (current()) this.setChats(view, { loading: false, failed: true });
     }
+  }
+
+  private setPins(said: readonly ChatRow[]): void {
+    this.saidPins = said;
+    this.set({ pins: pinsWith(said, this.pressed) });
+  }
+  /** Pinned, or unpinned, as it is pressed; put back, with why, where the server would not. */
+  async pin(row: ChatRow, on: boolean): Promise<string | null> {
+    const press = on ? row : null;
+    this.pressed.set(row.chat, press);
+    this.setPins(this.saidPins);
+    const told = this.telling.then(() => this.api.pin(row.chat, on)).catch(() => (on ? NOT_PINNED : NOT_UNPINNED));
+    this.telling = told;
+    const problem = await told;
+    // Pressed again since: that press says how it ends.
+    if (!this.pressed.has(row.chat) || this.pressed.get(row.chat) !== press) return problem;
+    if (problem === null) await this.readChats("inbox", { live: true });
+    if (this.pressed.get(row.chat) !== press) return problem;
+    // Kept as pressed where that read did not land.
+    const said = problem === null ? pinsWith(this.saidPins, new Map([[row.chat, press]])) : this.saidPins;
+    this.pressed.delete(row.chat);
+    this.setPins(said);
+    return problem;
   }
 
   async moreChats(view: MailView): Promise<void> {
@@ -515,10 +550,12 @@ export class MailStore {
     if (held.thread.state === "closed") return;
     // Without a count, a chat is read once every open thread in it is.
     const allRead = rows !== undefined && rows.open.next === null && !open.some((each) => each.unread);
+    const less = (each: ChatRow) => (each.chat === chat ? lessOne(each, allRead) : each);
     for (const view of ["inbox", "team"] as const) {
       const list = this.state.chats[view].rows;
-      if (list !== null) this.setChats(view, { rows: list.map((each) => (each.chat === chat ? lessOne(each, allRead) : each)) });
+      if (list !== null) this.setChats(view, { rows: list.map(less) });
     }
+    if (this.saidPins.some((each) => each.chat === chat)) this.setPins(this.saidPins.map(less));
   }
 
   private async after(sent: Sent): Promise<Sent> {

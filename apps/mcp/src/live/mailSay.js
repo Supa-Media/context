@@ -19,6 +19,7 @@ export const SAY = {
   missing: "That conversation isn't here any more, or you can't open it.",
   readOnly: "You can read this mail but not write in it.",
   busy: "That didn't go through. Try again in a moment.",
+  pinsFull: "You've pinned 50 chats. Unpin one first.",
   nobody: "Pick a position or a bot to write to.",
   noSeat: "You hold no position in the org chart, so write to the bot instead.",
   badSeat: "That position can't take mail right now. Check the org chart.",

@@ -31,7 +31,7 @@ import { useEscape } from "./data/useEscape";
 import { useMailAddress } from "./data/useMailAddress";
 import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
-import { isDirect, namesOf, reachWords, shownName, shownSides, useBotCards } from "./data/names";
+import { isYours, namesOf, reachWords, shownName, shownSides, useBotCards } from "./data/names";
 import { makeStyles } from "./parts/appStyles";
 import { AskFoot } from "./parts/AskFoot";
 import { Key, Waiting } from "./parts/Bits";
@@ -137,7 +137,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const chat = place?.kind === "chat" ? place.chat : null;
   const { closed, read: readClosed, reopen, picks } = useClosedAsks(ports.api, place?.kind === "closed", state.asks.counts, () => void store.readAsks());
   const rows = [...(state.chats.inbox.rows ?? []), ...(state.chats.team.rows ?? [])];
-  const chatRow = (key: string | null) => rows.find((each) => each.chat === key);
+  const chatRow = (key: string | null) => [...rows, ...state.pins].find((each) => each.chat === key);
   /** The group the open chat is, who is in it as the last read said. */
   const groupRow = chatRow(chat ?? open?.chat ?? null);
   const group = groupRow?.group;
@@ -339,7 +339,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
   const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
   const asksShown = asksNow === 0 && (state.asks.counts === null || state.updating || state.asks.failed || ports.offline) ? null : asksNow;
-  const yours = new Set((state.chats.inbox.rows ?? []).filter(isDirect).map((each) => each.with[0]!.id));
+  const yours = new Set((state.chats.inbox.rows ?? []).filter(isYours).map((each) => each.with[0]!.id));
   const listColumn =
     mode === "group" ? (
       <NewGroup api={ports.api} me={ports.me} yours={yours} group={making} onGroup={setMaking} onBack={() => setMode("new")} onStart={(picked) => {
@@ -363,6 +363,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         view={view}
         onView={changeView}
         list={state.chats[view]}
+        pins={state.pins}
         people={people}
         open={chat}
         asksOpen={fromAsks}
@@ -375,6 +376,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onTex={() => go({ kind: "tex" })}
         onChat={(row) => openChat(row.chat, row.with)}
         onExpect={(row) => store.expect({ chat: row.chat })}
+        onPin={(row, on) => store.pin(row, on)}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}

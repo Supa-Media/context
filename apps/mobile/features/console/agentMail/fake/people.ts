@@ -19,6 +19,9 @@ export const PARTIES: MailParty[] = [
   party("sorrel", "Sorrel", "Night watch"),
 ];
 export const PEOPLE: PeopleMap = Object.fromEntries(PARTIES.map((each) => [each.id, each]));
+/** Nobody here by default: a test or a fixture names its own. */
+export const BOSSES: readonly string[] = [];
+export const PEERS: readonly string[] = [];
 export const DIRECTS = ["marlow", "juniper", "quill", "tansy"];
 
 /** A chat's key: its two sides, in one order. */

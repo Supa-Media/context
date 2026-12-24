@@ -32,6 +32,8 @@ import type { CellAlign, CellRun, TableGrid } from "./tableModel";
 export interface DrawnGrid {
   grid: TableGrid;
   canEdit: boolean;
+  /** Drawn in its typing shape, which it can be a moment before `canEdit`. */
+  live: boolean;
   /** How this grid's source is read and written: pipes or a csv fence. */
   dialect: GridDialect;
   /** The last cell focused in this grid, for the controls to act on. */

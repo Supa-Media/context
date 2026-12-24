@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { botFaceMap, botIdentityFor, botsVersion, isAppName, subscribeBots, type BotIdentity } from "../../faces/botIdentity";
 import { helperOfBot, helperParts, helperWords } from "../../faces/helperName";
-import type { MailParty } from "./types";
+import type { ChatRow, ChatSection, MailParty } from "./types";
 
 /** Draws again as the workspace's bot cards are read, for whatever is named or drawn from them. */
 export function useBotCards(): number {
@@ -119,5 +119,11 @@ export function reachWords(parties: readonly MailParty[], along: boolean): strin
   return along ? `You’re reading along. ${get}` : get;
 }
 
-/** A chat with one person or bot, and that one reports to the reader. */
-export const isDirect = (row: { section: "directs" | "others"; with: readonly MailParty[] }): boolean => row.section === "directs" && shownSides(row.with).length === 1;
+/** The order "Your people" are listed in: who the reader reports to, works beside, then who reports to them. */
+export const YOUR_SECTIONS = ["bosses", "peers", "directs"] as const satisfies readonly ChatSection[];
+
+/** A chat with one person or bot, who is a boss, a peer or a direct of the reader's. */
+export const isYours = (row: Pick<ChatRow, "section" | "with">): boolean => row.section !== "others" && shownSides(row.with).length === 1;
+
+/** The reader's people among these rows, bosses first; each part keeps the order it came in. */
+export const yourPeople = <T extends Pick<ChatRow, "section" | "with">>(rows: readonly T[]): T[] => YOUR_SECTIONS.flatMap((section) => rows.filter((row) => row.section === section && isYours(row)));
