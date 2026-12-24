@@ -16,7 +16,8 @@ const STATE_FILE: &str = "import.json";
 /// ever: each ask can be a password prompt.
 const KEYCHAIN_TRIES: u8 = 3;
 
-/// How many launches may hand the old window's storage over before it stops.
+/// How many times the new window may answer that it could not take everything.
+/// A launch where the console never opened, with no network say, is not a try.
 const CONSOLE_TRIES: u8 = 5;
 
 /// How much to bring.
@@ -98,7 +99,7 @@ pub struct Outcome {
     /// Set when the old window's storage still has to be handed over.
     pub console: Option<ConsoleImport>,
     /// The old app is open. Nothing that belongs to an account was brought
-    /// over; ask the person to quit it, then call [`import`] again.
+    /// over; ask the person to quit it and open this app again.
     pub old_app_open: bool,
     /// What went wrong, in words safe to log. An import never stops a launch.
     pub problems: Vec<String>,
@@ -106,7 +107,9 @@ pub struct Outcome {
 
 /// Bring over whatever has not been brought over yet.
 ///
-/// Call it before anything reads or writes the new folder. After the first
+/// Call it before anything reads or writes the new folder, because it may add to
+/// the queue of meetings that is already there. When it answers `old_app_open`,
+/// the next call belongs at the next launch, not in the middle of this one. After the first
 /// finished import it reads one small file and returns.
 ///
 /// `key` is a function because reading the keychain can put up a prompt, and it
@@ -158,7 +161,16 @@ fn bring_account(
     outcome: &mut Outcome,
 ) {
     if state.account == Step::Waiting {
-        state.account = copy_all(old, new_dir, files::ACCOUNT, &mut outcome.problems);
+        state.account = Step::Done;
+        if let Err(reason) = crate::meetings::bring(
+            &old.dir().join(crate::meetings::FILE),
+            &new_dir.join(crate::meetings::FILE),
+        ) {
+            outcome
+                .problems
+                .push(format!("meetings not yet sent did not come over: {reason}"));
+            state.account = Step::Waiting;
+        }
         if let Err(error) = files::copy_dir(
             &old.dir().join(files::MACHINE),
             &new_dir.join(files::MACHINE),
@@ -177,28 +189,35 @@ fn bring_account(
         }
     }
     if state.console == Step::Waiting {
-        state.console_tries = state.console_tries.saturating_add(1);
         match ConsoleImport::read(&old.local_storage(), console_origin) {
             Ok(found) if found.is_empty() => state.console = Step::Done,
-            Ok(found) => outcome.console = Some(found),
+            Ok(found) => {
+                if found.clashes() > 0 {
+                    outcome.problems.push(format!(
+                        "{} unsent changes from the offline page clash with newer ones and stay in the old app's folder",
+                        found.clashes()
+                    ));
+                }
+                outcome.console = Some(found);
+            }
             Err(error) => outcome
                 .problems
                 .push(format!("the old window's storage did not open: {error}")),
-        }
-        if state.console_tries >= CONSOLE_TRIES {
-            state.console = Step::Done;
         }
     }
 }
 
 /// Record what the new window answered to [`crate::console::MARK_EXPRESSION`].
-/// Anything but a finished import is tried again at the next launch.
+///
+/// `None` means the console did not open, and changes nothing. A mark with keys
+/// left in it is tried again at the next launch, a few times.
 pub fn console_answered(new_dir: &Path, mark: Option<&str>) -> io::Result<()> {
-    if mark != Some(FINISHED) {
-        return Ok(());
-    }
+    let Some(mark) = mark else { return Ok(()) };
     let mut state = read_state(new_dir);
-    state.console = Step::Done;
+    state.console_tries = state.console_tries.saturating_add(1);
+    if mark == FINISHED || state.console_tries >= CONSOLE_TRIES {
+        state.console = Step::Done;
+    }
     write_state(new_dir, &state)
 }
 

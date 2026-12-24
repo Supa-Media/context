@@ -39,15 +39,16 @@ impl OldKey {
     #[cfg(target_os = "macos")]
     pub fn from_keychain(old: &OldApp) -> Result<Self, KeyError> {
         const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
-        security_framework::passwords::get_generic_password(
-            &format!("{} Safe Storage", old.name()),
-            old.name(),
-        )
-        .map(Self)
-        .map_err(|error| match error.code() {
-            ERR_SEC_ITEM_NOT_FOUND => KeyError::Missing,
-            _ => KeyError::Refused,
-        })
+        let service = format!("{} Safe Storage", old.name());
+        // The first is what v0.1.79 made on a Mac; older Electrons left out `Key`.
+        for account in [format!("{} Key", old.name()), old.name().to_owned()] {
+            match security_framework::passwords::get_generic_password(&service, &account) {
+                Ok(password) => return Ok(Self(password)),
+                Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => {}
+                Err(_) => return Err(KeyError::Refused),
+            }
+        }
+        Err(KeyError::Missing)
     }
 
     /// Linux keeps the key in whichever desktop keyring is running. Reading it

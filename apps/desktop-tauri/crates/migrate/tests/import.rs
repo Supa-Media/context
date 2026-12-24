@@ -25,6 +25,8 @@ const PASSWORD: &str = "a fake keychain password";
 const CONNECTION: &str = r#"{"refreshToken":"fake-grant"}"#;
 const MACHINE: &str = "wss://gateway.example.test/socket\nmachine-1\nfake-machine-grant";
 
+const OLD_QUEUE: &str = r#"{"version":1,"entries":[{"id":"m1:notes","body":{"text":"old"}},{"id":"m2:finalize","body":{}}]}"#;
+
 #[derive(Default)]
 struct Sink {
     kept: RefCell<Vec<(Credential, String)>>,
@@ -68,8 +70,7 @@ impl Computer {
             r#"{"version":1,"blocklist":["signal"]}"#,
         )
         .unwrap();
-        fs::write(old.join("outbox.json"), r#"{"entries":["a meeting"]}"#).unwrap();
-        fs::write(old.join("imessage-cursor.json"), "{}").unwrap();
+        fs::write(old.join("outbox.json"), OLD_QUEUE).unwrap();
         fs::create_dir_all(old.join("machine/grant-abc")).unwrap();
         fs::write(old.join("machine/key.json"), "fake key").unwrap();
         fs::write(old.join("machine/grant-abc/grant"), "plain text").unwrap();
@@ -232,16 +233,18 @@ fn a_first_launch_brings_everything_and_leaves_the_old_folder_alone() {
     let sink = Sink::default();
     let outcome = computer.import(Scope::Everything, &sink);
 
-    assert_eq!(outcome.problems, Vec::<String>::new());
+    assert_eq!(
+        outcome.problems.len(),
+        1,
+        "only the clashes the fixture has: {:?}",
+        outcome.problems
+    );
     assert!(!outcome.old_app_open);
     assert_eq!(
         computer.new_file("settings.json").unwrap(),
         r#"{"version":1,"blocklist":["signal"]}"#
     );
-    assert_eq!(
-        computer.new_file("outbox.json").unwrap(),
-        r#"{"entries":["a meeting"]}"#
-    );
+    assert_eq!(computer.new_file("outbox.json").unwrap(), OLD_QUEUE);
     assert_eq!(computer.new_file("machine/key.json").unwrap(), "fake key");
     assert_eq!(
         computer.new_file("machine/grant-abc/grant"),
@@ -296,13 +299,13 @@ fn copies_are_readable_by_their_owner_only() {
 fn what_the_new_app_already_has_is_kept() {
     let computer = Computer::with_old_app();
     fs::create_dir_all(&computer.new).unwrap();
-    fs::write(computer.new.join("outbox.json"), "newer").unwrap();
+    fs::write(computer.new.join("settings.json"), "newer").unwrap();
     let sink = Sink {
         already: vec![Credential::Connection],
         ..Sink::default()
     };
     let _ = computer.import(Scope::Everything, &sink);
-    assert_eq!(computer.new_file("outbox.json").unwrap(), "newer");
+    assert_eq!(computer.new_file("settings.json").unwrap(), "newer");
     assert_eq!(
         *sink.kept.borrow(),
         [(Credential::Machine, MACHINE.to_owned())]
@@ -397,7 +400,11 @@ fn the_wrong_key_stores_nothing_and_says_nothing_secret() {
         Ok(OldKey::from_password("wrong"))
     });
     assert!(sink.kept.borrow().is_empty());
-    assert_eq!(outcome.problems.len(), 2);
+    let unread = outcome
+        .problems
+        .iter()
+        .filter(|line| line.contains(".enc could not be read"));
+    assert_eq!(unread.count(), 2);
     assert!(outcome
         .problems
         .iter()
@@ -567,4 +574,85 @@ fn the_folder_the_app_really_used_comes_first() {
         fs::write(root.path().join(name).join("outbox.json"), "{}").unwrap();
         assert_eq!(OldApp::find_in(root.path()).unwrap().name(), name);
     }
+}
+
+#[test]
+fn unsent_meetings_join_a_queue_that_is_already_there() {
+    let computer = Computer::with_old_app();
+    fs::create_dir_all(&computer.new).unwrap();
+    let mine = r#"{"version":1,"entries":[{"id":"m1:notes","body":{"text":"newer"}},{"id":"m3:notes","body":{}}]}"#;
+    for (already, wanted) in [
+        (
+            r#"{"version":1,"entries":[]}"#,
+            vec!["m1:notes", "m2:finalize"],
+        ),
+        (mine, vec!["m2:finalize", "m1:notes", "m3:notes"]),
+    ] {
+        fs::write(computer.new.join("outbox.json"), already).unwrap();
+        let _ = fs::remove_file(computer.new.join("import.json"));
+        let _ = computer.import(Scope::Everything, &Sink::default());
+        let queue: serde_json::Value =
+            serde_json::from_str(&computer.new_file("outbox.json").unwrap()).unwrap();
+        let ids: Vec<_> = queue["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, wanted);
+        assert!(!queue.to_string().contains("\"old\"") || wanted.len() == 2);
+    }
+}
+
+#[test]
+fn a_queue_that_cannot_be_read_is_reported_and_tried_again() {
+    let computer = Computer::with_old_app();
+    fs::create_dir_all(&computer.new).unwrap();
+    fs::write(computer.new.join("outbox.json"), "{half").unwrap();
+    let outcome = computer.import(Scope::Everything, &Sink::default());
+    assert!(outcome
+        .problems
+        .iter()
+        .any(|line| line.contains("meetings")));
+    assert_eq!(computer.new_file("outbox.json").unwrap(), "{half");
+    fs::remove_file(computer.new.join("outbox.json")).unwrap();
+    let _ = computer.import(Scope::Everything, &Sink::default());
+    assert_eq!(computer.new_file("outbox.json").unwrap(), OLD_QUEUE);
+}
+
+#[test]
+fn launches_with_no_network_do_not_use_up_the_tries() {
+    let computer = Computer::with_old_app();
+    let sink = Sink::default();
+    for _ in 0..20 {
+        assert!(computer.import(Scope::Everything, &sink).console.is_some());
+        console_answered(&computer.new, None).unwrap();
+    }
+    // A window that really cannot take it is not asked for ever.
+    for _ in 0..5 {
+        console_answered(&computer.new, Some("[\"x\"]")).unwrap();
+    }
+    assert!(computer.import(Scope::Everything, &sink).console.is_none());
+}
+
+#[test]
+fn the_offline_pages_queue_joins_the_live_one_and_a_clash_is_said() {
+    let import = console::ConsoleImport::read(&profile(), ORIGIN).unwrap();
+    // The same note in both queues, and the same draft in both places.
+    assert_eq!(import.clashes(), 2);
+    let after = run_script(&import.script(), ORIGIN, true, "{}", 99);
+    let queue = after["context.lc.offline\u{1f}v2\u{1f}outbox\u{1f}ws1\u{1f}"]
+        .as_str()
+        .unwrap();
+    assert!(
+        queue.contains("unsent </script>")
+            && queue.contains("queued offline")
+            && !queue.contains("clashes")
+    );
+
+    let outcome = Computer::with_old_app().import(Scope::Everything, &Sink::default());
+    assert!(outcome
+        .problems
+        .iter()
+        .any(|line| line.contains("2 unsent changes")));
 }

@@ -7,6 +7,7 @@
 //! read to [`crate::console_answered`].
 
 use crate::local_storage;
+use serde_json::{Map, Value};
 use std::io;
 use std::path::Path;
 
@@ -40,10 +41,13 @@ const CACHES: [&str; 2] = [
 /// page is a different origin with its own storage.
 const OFFLINE_ORIGIN: &str = "app://console";
 
+/// One record for a whole workspace, so two of them have to be joined.
+const QUEUE: &str = "context.lc.offline\u{1f}v2\u{1f}outbox\u{1f}";
+
 /// The rows worth taking from there: a person's own unsent work, and nothing
 /// that says who is signed in or where they were.
 const UNSENT: [&str; 5] = [
-    "context.lc.offline\u{1f}v2\u{1f}outbox\u{1f}",
+    QUEUE,
     "context.lc.offline\u{1f}v2\u{1f}draft\u{1f}",
     "context.lc.offline\u{1f}v2\u{1f}mail\u{1f}",
     "context.lc.offline\u{1f}v2\u{1f}collaboration\u{1f}",
@@ -54,16 +58,23 @@ const UNSENT: [&str; 5] = [
 pub struct ConsoleImport {
     origin: String,
     rows: Vec<(String, String)>,
+    clashes: usize,
 }
 
 impl ConsoleImport {
     pub fn read(folder: &Path, origin: &str) -> io::Result<Self> {
         let mut rows = local_storage::read(folder, origin)?;
         rows.retain(|(key, _)| !CACHES.iter().any(|cache| key.starts_with(cache)));
-        for (key, value) in local_storage::read(folder, OFFLINE_ORIGIN)? {
-            let unsent = UNSENT.iter().any(|kind| key.starts_with(kind));
-            if unsent && !rows.iter().any(|(taken, _)| *taken == key) {
-                rows.push((key, value));
+        let mut clashes = 0;
+        for (key, offline) in local_storage::read(folder, OFFLINE_ORIGIN)? {
+            if !UNSENT.iter().any(|kind| key.starts_with(kind)) {
+                continue;
+            }
+            match rows.iter_mut().find(|(taken, _)| *taken == key) {
+                None => rows.push((key, offline)),
+                Some((_, live)) if *live == offline => {}
+                Some((_, live)) if key.starts_with(QUEUE) => clashes += join_queues(live, &offline),
+                Some(_) => clashes += 1,
             }
         }
         // First, so a full storage can never be the reason somebody is signed out.
@@ -71,7 +82,14 @@ impl ConsoleImport {
         Ok(Self {
             origin: origin.to_owned(),
             rows,
+            clashes,
         })
+    }
+
+    /// Unsent changes to the same note on the live page and the offline one,
+    /// where only the live page's could be taken.
+    pub fn clashes(&self) -> usize {
+        self.clashes
     }
 
     pub fn is_empty(&self) -> bool {
@@ -115,6 +133,43 @@ impl ConsoleImport {
             rows = js(&self.rows),
         )
     }
+}
+
+/// Add the offline page's queue (`apps/mobile/features/offline/outbox.ts`) to the
+/// live page's, and answer how many changes could not go in: a note can wait in
+/// a queue once, so a second change to it has no place there.
+fn join_queues(live: &mut String, offline: &str) -> usize {
+    let parse = |text: &str| serde_json::from_str::<Map<String, Value>>(text).ok();
+    let (Some(mut queue), Some(mut other)) = (parse(live), parse(offline)) else {
+        return 1;
+    };
+    if queue.get("version") != other.get("version") {
+        return 1;
+    }
+    let mut clashes = 0;
+    for list in ["writes", "ops"] {
+        let Some(Value::Array(extra)) = other.remove(list) else {
+            continue;
+        };
+        let Value::Array(waiting) = queue
+            .entry(list)
+            .or_insert_with(|| Value::Array(Vec::new()))
+        else {
+            return 1;
+        };
+        for change in extra {
+            let same_note =
+                |mine: &&Value| list == "writes" && mine.get("path") == change.get("path");
+            match waiting.iter().find(same_note) {
+                _ if waiting.contains(&change) => {}
+                Some(mine) if mine.get("text") == change.get("text") => {}
+                Some(_) => clashes += 1,
+                None => waiting.push(change),
+            }
+        }
+    }
+    *live = js(&queue);
+    clashes
 }
 
 /// JSON is also a JavaScript literal, so nothing in a value can end the string

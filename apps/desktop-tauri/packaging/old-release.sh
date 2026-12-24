@@ -20,8 +20,13 @@ echo "New in Application Support:"
 ls "$support" | sort | comm -13 "$work/before" - | while read -r name; do
   (cd "$support" && find "$name" -maxdepth 2)
 done
-echo "Keychain entries with 'Safe Storage':"
-security dump-keychain 2>/dev/null | grep -E '"(svce|acct)".*(Safe Storage|[Cc]ontext)' || echo "none"
+entries="$(security dump-keychain 2>/dev/null | grep -E '"(svce|acct)"<blob>="@context/desktop' || true)"
+echo "In the keychain:"
+echo "${entries:-nothing}"
 expected="$support/@context/desktop"
 [ -f "$expected/outbox.json" ] || { echo "::error::v$version did not use $expected"; exit 1; }
-echo "v$version keeps its files in the folder crates/migrate looks in."
+# The names crates/migrate/src/safe_storage.rs asks for.
+for name in '"svce"<blob>="@context/desktop Safe Storage"' '"acct"<blob>="@context/desktop Key"'; do
+  grep -qF "$name" <<<"$entries" || { echo "::error::v$version made no keychain entry with $name"; exit 1; }
+done
+echo "v$version keeps its files and its key where crates/migrate looks."

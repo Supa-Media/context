@@ -14,10 +14,12 @@ const ORIGIN = "https://console.example.test";
 const US = "\u001f";
 const offline = (kind, ...rest) => ["context.lc.offline", "v2", kind, ...rest].join(US);
 
+const queue = (...writes) => JSON.stringify({ version: 1, workspaceId: "ws1", writes });
+
 const ROWS = {
   __convexAuthJWT_ns: "fake-jwt",
   __convexAuthRefreshToken_ns: "fake-refresh",
-  [offline("outbox", "ws1", "")]: JSON.stringify([{ path: "a.md", text: "unsent </script> \u2028 \"edit\"" }]),
+  [offline("outbox", "ws1", "")]: queue({ path: "a.md", text: "unsent </script> \u2028 \"edit\"" }),
   [offline("draft", "ws1", "b.md")]: "héllo ✓ 日本",
   [offline("note", "team", "ws1", "c.md")]: "cached ".repeat(200),
 };
@@ -25,6 +27,7 @@ const ROWS = {
 /** What the saved console left behind when it was used with no network. */
 const OFFLINE_ROWS = {
   __convexAuthJWT_ns: "not from here",
+  [offline("outbox", "ws1", "")]: queue({ path: "a.md", text: "clashes" }, { path: "z.md", text: "queued offline" }),
   [offline("draft", "ws1", "offline.md")]: "typed with no network",
   [offline("draft", "ws1", "b.md")]: "an older draft",
   "context.lc.place": "not from here",

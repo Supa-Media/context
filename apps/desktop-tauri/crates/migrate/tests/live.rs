@@ -1,23 +1,23 @@
 //! The same move against an Electron running on this machine.
 //!
 //! Skipped unless `CONTEXT_OLD_ELECTRON` names an Electron binary. CI runs it on
-//! a Mac and on Linux with the Electron that `apps/desktop` ships. On a Mac it
-//! also needs the keychain entry to exist and be readable by any program, which
-//! the workflow makes on its throwaway runner first:
+//! a Mac with the Electron that `apps/desktop` ships.
 //!
-//! ```sh
-//! security add-generic-password -A -s "@context/desktop Safe Storage" -a "@context/desktop" -w <fake>
-//! ```
-//!
-//! That Electron then finds and uses that entry is the check that the names in
-//! `safe_storage.rs` are the names Electron uses.
+//! macOS asks the person before one program reads a keychain entry another made,
+//! unless one Apple team signed both, which no test build can be. So the two
+//! halves are checked apart: Electron encrypts with its test password
+//! (`--use-mock-keychain`) and this crate decrypts that; and this crate reads an
+//! entry it made itself under the name `packaging/old-release.sh` saw v0.1.79 use.
 
+use context_migrate::safe_storage::OldKey;
 use context_migrate::{import, Credential, CredentialSink, OldApp, Scope};
 use std::cell::RefCell;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+/// What Chromium's `MockAppleKeychain` answers.
+const MOCK_PASSWORD: &str = "mock_password";
 const ORIGIN: &str = "https://console.example.test";
 
 #[derive(Default)]
@@ -49,6 +49,7 @@ fn start(electron: &str, home: &Path) -> OldElectron {
     }
     let mut child = command
         .arg(app)
+        .arg("--use-mock-keychain")
         .arg(format!(
             "--user-data-dir={}",
             home.join("@context/desktop").display()
@@ -98,7 +99,7 @@ fn a_real_old_app_is_waited_for_and_then_brought_over() {
             &new,
             Scope::Everything,
             ORIGIN,
-            context_migrate::safe_storage::OldKey::from_keychain,
+            |_: &OldApp| Ok(OldKey::from_password(MOCK_PASSWORD)),
             &sink,
         )
     };
@@ -125,4 +126,33 @@ fn a_real_old_app_is_waited_for_and_then_brought_over() {
             after.problems
         );
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_key_is_read_from_the_entry_the_old_app_made() {
+    use context_migrate::safe_storage::KeyError;
+    use security_framework::passwords::{delete_generic_password, set_generic_password};
+    if std::env::var_os("CONTEXT_TEST_KEYCHAIN").is_none() {
+        eprintln!("skipped: CONTEXT_TEST_KEYCHAIN is not set");
+        return;
+    }
+    let (service, account) = ("@context/desktop Safe Storage", "@context/desktop Key");
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("@context/desktop/Partitions/console")).unwrap();
+    let old = OldApp::find_in(root.path()).unwrap();
+
+    // Another program's entry, from running the old release, would ask first.
+    let _ = delete_generic_password(service, account);
+    assert_eq!(OldKey::from_keychain(&old).err(), Some(KeyError::Missing));
+    set_generic_password(service, account, b"peanuts").unwrap();
+    // `v10` and "it opens", made with that password by OpenSSL.
+    let stored = [
+        118, 49, 48, 123, 22, 86, 138, 35, 22, 203, 143, 29, 82, 117, 100, 26, 142, 47, 148,
+    ];
+    let text = OldKey::from_keychain(&old)
+        .ok()
+        .and_then(|key| key.decrypt(&stored));
+    delete_generic_password(service, account).unwrap();
+    assert_eq!(text.as_deref(), Some("it opens"));
 }
