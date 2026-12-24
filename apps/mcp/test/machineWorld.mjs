@@ -77,6 +77,8 @@ export function machineWorld({ workspaceId = "ws_a", clock = { at: 1_793_770_000
   const world = {
     workspaceId,
     clock,
+    /** The object's SQLite itself, for a test that writes a row as an older build left it. */
+    sql,
     machines,
     sockets,
     events,

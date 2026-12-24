@@ -9,8 +9,13 @@
  *   its name, system, owner and whether it is online.
  * - `POST /machines/app/set` `{ workspaceId, machineId, patch }` → `{ ok,
  *   machine }`: change its settings (name, folders, tools, limits, computer
- *   use, trusted repos, chat rules, what it is good at). The object refuses an
- *   unknown key, and tells the runner the new rules at once.
+ *   use, trusted repos, chat rules, what it is good at, and `when` bots and
+ *   other people's jobs may start: `never`, `away`, `always`). The object
+ *   refuses an unknown key or value, and tells the runner the new rules at
+ *   once. `bots` (`none`, `mine`, `workspace`: whose bots may run on it) is
+ *   its own owner's alone: the workspace's owner is refused (`not_allowed`).
+ *   A computer listed in full carries `when`, `bots`, and `canAway` and
+ *   `canBots`: whether its runner can tell it is away, and takes a bot's run.
  * - `POST /machines/app/disconnect` `{ workspaceId, machineId }` → `{ ok,
  *   ended }`: the control plane revokes its grant (and its run grants), then
  *   the object says goodbye on its socket and ends its live runs, so it stops
@@ -156,7 +161,11 @@ async function set(env, session, body) {
   if (body.patch === null || typeof body.patch !== "object" || Array.isArray(body.patch)) return invalid("patch");
   const found = await runnable(env, session, body);
   if (found === null) return refused("unknown_machine");
-  const answer = await call(env, found.row.workspaceId, "ws.machine.set", { id: found.machine.id, patch: body.patch });
+  // Whose bots may use a computer is its own owner's yes alone: a workspace's owner runs it, and still may not lend
+  // it, and its owner's model sign-in, to other people's bots (docs/decisions/app-and-console/computers.md).
+  if (Object.hasOwn(body.patch, "bots") && found.machine.ownerId !== session.actorUserId) return refused("not_allowed");
+  // The object checks the same again, from who is acting.
+  const answer = await call(env, found.row.workspaceId, "ws.machine.set", { id: found.machine.id, patch: body.patch, by: session.actorUserId });
   return answer?.ok === true ? json({ ok: true, machine: { ...answer.machine, runs: true } }) : refused(answer?.code ?? "server_error");
 }
 
