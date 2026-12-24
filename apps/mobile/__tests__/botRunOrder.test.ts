@@ -55,6 +55,8 @@ async function rows(answers: { order: unknown | (() => unknown); save?: { status
   const writes: unknown[] = [];
   const io = botRunIOOver(async (body) => {
     asks.push(body);
+    // A browser takes the focus off a button as it goes off or away; jsdom leaves it there.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (body.op === "secrets") return { status: 200, body: { secrets: [] } };
     if (body.op === "order-save") return answers.save ?? { status: 200, body: { on: true, ok: true, dropped: [], order: gateway(body.backups as Id[]) } };
     const said = typeof answers.order === "function" ? (answers.order as (ask: unknown) => unknown)(body) : answers.order;
@@ -156,7 +158,7 @@ describe("ranking", () => {
     await page.press("bot-run-order-up-google");
     await page.press("bot-run-order-save");
     expect(page.asks.at(-1)).toEqual({ op: "order-save", bot: "ledger", backups: ["google", "codex"], revision: "r-codex-google" });
-    expect([page.text("bot-run-order-changed"), page.text("bot-run-value-order")]).toEqual(["No changes", "Claude, Google, Codex"]);
+    expect([page.text("bot-run-order-changed"), page.text("bot-run-value-order")]).toEqual(["Saved", "Claude, Google, Codex"]);
     expect(page.writes).toEqual([]);
   });
 
@@ -191,6 +193,8 @@ describe("the other states", () => {
   test("a backup with no login is named before the save that drops it", async () => {
     const page = await opened({ order: gateway(["codex"], { available: [], drops: [{ id: "google", name: "Google" }] }) });
     expect(page.list()).toEqual(["claude", "codex"]);
+    expect(page.text("bot-run-order-drops")).toBe("Google has no login in bot-dev, so it is never tried.");
+    await page.press("bot-run-order-use-codex");
     expect(page.text("bot-run-order-drops")).toBe("Saving removes Google: it has no login in bot-dev.");
   });
 
@@ -198,16 +202,20 @@ describe("the other states", () => {
     const page = await opened({ order: gateway([], { main: row("claude", null, "no login in bot-dev"), available: [], sharedLogins: 0 }) });
     expect(page.find("bot-run-order-list")).toBeNull();
     expect(page.text("bot-run-order-empty")).toBe("No logins in bot-dev yet. Add one in the environment to set a run order.");
-    expect(page.off("bot-run-order-save")).toBe(true);
+    expect([page.off("bot-run-order-save"), page.text("bot-run-value-order")]).toEqual([true, "No logins"]);
+    expect(page.page.textContent).not.toContain("Applies on next run");
   });
 
   test("couldn't load: Retry asks again", async () => {
     let up = false;
     const page = await opened({ order: () => (up ? gateway(["codex"]) : null) });
     expect(page.text("bot-run-order-failed")).toBe("Couldn’t load logins. Try again.");
+    await page.press("bot-run-order-retry");
+    expect(document.activeElement).toBe(page.find("bot-run-order-retry"));
     up = true;
     await page.press("bot-run-order-retry");
     expect(page.list()).toEqual(["claude", "codex"]);
+    expect(document.activeElement).toBe(page.find("bot-run-order-use-codex"));
   });
 
   test("a save that fails keeps the edits; one refused as stale offers Reload instead of trying again", async () => {
@@ -216,13 +224,17 @@ describe("the other states", () => {
     await failed.press("bot-run-order-save");
     expect(failed.text("bot-run-order-problem")).toBe("Couldn’t save. Your changes are still here.");
     expect([failed.list(), failed.text("bot-run-order-save"), failed.off("bot-run-order-save")]).toEqual([["claude", "google", "codex"], "Try again", false]);
+    expect(document.activeElement).toBe(failed.find("bot-run-order-save"));
 
     const stale = await opened({ order: gateway(["codex", "google"]), save: { status: 409, body: { error: "refused", message: "This bot's setup changed since you opened it. Reload to see it now.", stale: true } } });
     await stale.press("bot-run-order-up-google");
     await stale.press("bot-run-order-save");
     expect(stale.find("bot-run-order-save")).toBeNull();
+    expect(stale.text("bot-run-order-problem")).toBe("This bot’s setup changed since you opened it. Reload to see it now. Your changes here will be lost.");
+    expect(document.activeElement).toBe(stale.find("bot-run-order-reload"));
     await stale.press("bot-run-order-reload");
     expect(stale.list()).toEqual(["claude", "codex", "google"]);
+    expect(document.activeElement).toBe(stale.find("bot-run-order-use-codex"));
   });
 
   test("picking an environment that would lose a backup says which, before it is saved", async () => {

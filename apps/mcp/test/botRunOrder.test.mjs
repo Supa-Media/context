@@ -5,6 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import flagList from "../../../packages/shared/src/texShared/flags.cjs";
 import { saveCredential } from "../src/botRunner/credential.js";
 import { connect } from "../src/botRunner/codexVault.js";
 import { restEnvironmentAccount, saveEnvironmentAntigravity, saveEnvironmentClaude, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
@@ -16,6 +17,7 @@ import { callTool } from "../src/tools/dispatch.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
+const { FLAGS } = flagList;
 const WS = "ws-test";
 const PATH = "bots/nora/ledger/about.md";
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
@@ -297,9 +299,19 @@ test("Codex is not offered to a bot that coordinates threads, and stays where a 
 });
 
 test("the flag off refuses both operations, and every other bot_run ask still reaches the runner's handler", async () => {
-  const { app, call } = await world({ flags: [] });
-  assert.match((await app({ op: "order", bot: "ledger" })).body.message, /isn't switched on/);
-  assert.match(said(await call({ op: "order-save", bot: "ledger", backups: [], revision: "x" })), /isn't switched on/);
+  const { app, call, text } = await world({ flags: [] });
+  // Off is what everyone has until somebody turns it on: no default, for staff either.
+  assert.deepEqual([FLAGS["bots.run-order"].defaultOn, FLAGS["bots.run-order"].staff ?? false], [false, false]);
+  const before = await text();
+  // The revision a switched-on reader has: the refusal is the flag's, not a stale save's.
+  const { revision } = (await (await world()).app({ op: "order", bot: "ledger" })).body;
+  for (const ask of [{ op: "order", bot: "ledger" }, { op: "order-save", bot: "ledger", backups: ["google"], revision }]) {
+    const refused = await app(ask);
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.message, /isn't switched on/);
+    assert.match(said(await call(ask)), /isn't switched on/);
+  }
+  assert.equal(await text(), before);
   assert.equal((await app({ op: "secrets", bot: "ledger", environment: "web" })).status, 200);
   assert.equal((await app({ op: "nonsense", bot: "ledger" })).status, 400);
 });
