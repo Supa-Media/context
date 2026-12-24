@@ -14,6 +14,7 @@ import { GatewayConnection } from "../core/sync/connection.ts";
 import { run as runCommand } from "../platform/exec.ts";
 import { browserlessRefresher } from "./connect.ts";
 import { sweepAbandonedRuns } from "./localAgent.ts";
+import { readLoginPath } from "./machine.ts";
 import { DesktopStore } from "./store.ts";
 import { keychainTokenStore } from "./tokenStore.ts";
 import { FAKE } from "./launchFlags.ts";
@@ -26,9 +27,23 @@ export interface PreparedLaunch {
   connection: GatewayConnection;
   /** The `claude` found at startup, or `null`. Final once this resolves. */
   claudeBinary: string | null;
+  /** The login shell's PATH for the machine runner, still being read or already read. Never rejects. */
+  loginPath: Promise<string | null>;
 }
 
 export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
+  /*
+    The two login shells first, and together.
+
+    Each sources the person's whole profile, which on a Mac with a version
+    manager or two in `.zshrc` is the slowest thing a launch does. They used to
+    run one after the other, each with the rest of the launch waiting behind
+    it. Started here they run beside each other and beside the reads below, so
+    a launch waits for the slower of the two rather than for both. Each is
+    read where it always was; neither can reject.
+  */
+  const claudeProbe = findClaude();
+  const loginPath = readLoginPath();
 
   const store = new DesktopStore(app.getPath("userData"));
   ctx.settings = await store.readSettings();
@@ -89,17 +104,7 @@ export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
     argument is a constant — there is no interpolation here and nothing
     attacker-controlled reaches it.
   */
-  let claudeBinary: string | null = null;
-  if (!FAKE) {
-    try {
-      const found = await runCommand("/bin/sh", ["-lc", "command -v claude"], { timeoutMs: 5_000 });
-      const line = found.trim().split("\n")[0] ?? "";
-      claudeBinary = line.startsWith("/") ? line : null;
-    } catch {
-      // Not installed, which is the ordinary case and never an error.
-      claudeBinary = null;
-    }
-  }
+  const claudeBinary = await claudeProbe;
 
   /*
     Anything a previous run left behind, before this one starts making more.
@@ -115,5 +120,18 @@ export async function prepareLaunch(ctx: MainContext): Promise<PreparedLaunch> {
   */
   void sweepAbandonedRuns(app.getPath("userData"));
 
-  return { store, tokens, connection, claudeBinary };
+  return { store, tokens, connection, claudeBinary, loginPath };
+}
+
+/** `claude` on the login shell's PATH, or null. See the note where it is read. Never rejects. */
+async function findClaude(): Promise<string | null> {
+  if (FAKE) return null;
+  try {
+    const found = await runCommand("/bin/sh", ["-lc", "command -v claude"], { timeoutMs: 5_000 });
+    const line = found.trim().split("\n")[0] ?? "";
+    return line.startsWith("/") ? line : null;
+  } catch {
+    // Not installed, which is the ordinary case and never an error.
+    return null;
+  }
 }
