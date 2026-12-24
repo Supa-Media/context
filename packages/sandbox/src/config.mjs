@@ -395,7 +395,7 @@ export function denyList(env = process.env) {
  * keys, escaped strings, multiline values, and inline tables.
  */
 function gatewayTomlProblems(text) {
-  if (text.split(/\r?\n/).some(line => !line.trimStart().startsWith("#") && /\b(?:POOL_AUTH|POOL_CONVERTED|PREVIEW_POOL|PREVIEW_PRESENCE|PREVIEW_OBJECTS|PreviewObjects)\b/.test(line))) {
+  if (text.split(/\r?\n/).some(line => !line.trimStart().startsWith("#") && /\b(?:POOL_AUTH|POOL_CONVERTED|PREVIEW_POOL|PREVIEW_PRESENCE|PREVIEW_OBJECTS|PreviewObjects|PreviewAllObjects)\b/.test(line))) {
     return ["preview pool markers are reserved for the trusted deploy"];
   }
   const header = /^\[(?:[\w-]+(?:\.[\w-]+)*|\[[\w-]+(?:\.[\w-]+)*\])\]$/;

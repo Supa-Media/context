@@ -1,10 +1,10 @@
 // Only preview-build bundles this entry. On isolated previews use the native
 // namespaces. On pooled previews also adapt locally hosted object constructors.
-// Where the trusted deploy bound the preview's own four classes to one
+// Where the trusted deploy bound the preview's own classes to one
 // (PREVIEW_OBJECTS, objects.mjs), each of their bindings reaches its own kind.
 import * as gateway from "../../../../apps/mcp/src/index.js";
 import { pooledEnv, wrap as wrapWith } from "./adapter.mjs";
-import { objectsEnv, previewObjectsClass } from "./objects.mjs";
+import { OBJECTS_VERSIONS, objectsEnv, previewObjectsClass } from "./objects.mjs";
 const previewEnv = (env) => objectsEnv(pooledEnv(env));
 const wrap = (worker) => wrapWith(worker, previewEnv);
 const local = (Base) => class extends Base {
@@ -35,16 +35,15 @@ export const WorkspaceStore = local(gateway.WorkspaceStore);
 export const SearchBench = local(gateway.SearchBench);
 export const DataSync = local(gateway.DataSync);
 export const TexStore = local(gateway.TexStore);
-// The one class a preview made after this binds instead of the four above. A preview made before keeps the four:
-// the same bundle serves both, and which one runs is the trusted deploy's config, never this file.
-export const PreviewObjects = previewObjectsClass({
-  WorkspaceStore: gateway.WorkspaceStore,
-  TexStore: gateway.TexStore,
-  DataSync: gateway.DataSync,
-  SearchBench: gateway.SearchBench,
-}, previewEnv);
-// These five run here only on a preview off the shared host. They get the same env as everything else, so one that
-// reaches a workspace's object does so by its kind.
+// The one class a new preview binds instead of every class here. A preview made before keeps what it was made
+// with (the four in PreviewObjects, or a class each): the same bundle serves all three, and which one runs is the
+// trusted deploy's config, never this file.
+// A layout's kind the gateway does not export stops the bundle at load.
+const classesOf = (version) => Object.fromEntries(Object.values(OBJECTS_VERSIONS[version].kinds).map((kind) => [kind, gateway[kind]]));
+export const PreviewObjects = previewObjectsClass(classesOf("v1"), previewEnv);
+export const PreviewAllObjects = previewObjectsClass(classesOf("v2"), previewEnv);
+// These five run here only on a preview made with a class each and off the shared host. They get the same env as
+// everything else, so one that reaches a workspace's object does so by its kind.
 export const LiveTicket = local(gateway.LiveTicket);
 export const SearchQualityKey = local(gateway.SearchQualityKey);
 export const GmailPushMailbox = local(gateway.GmailPushMailbox);
