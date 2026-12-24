@@ -56,7 +56,7 @@
   "apps/mobile/features/console/ConsoleShell.tsx": {"colour":5,"radius":1,"shadow":1,"pill":2},
   "apps/mobile/features/console/ContextStrip.tsx": {"pill":4,"icon":2},
   "apps/mobile/features/console/files/ChatServiceMark.tsx": {"colour":2},
-  "apps/mobile/features/console/files/comments/popoverStyles.ts": {"type":3,"colour":6,"shadow":3},
+  "apps/mobile/features/console/files/comments/popoverStyles.ts": {"type":3,"colour":4,"shadow":2},
   "apps/mobile/features/console/files/comments/styles.ts": {"colour":5,"radius":2,"shadow":4},
   "apps/mobile/features/console/files/comments/tex/pending.ts": {"radius":3},
   "apps/mobile/features/console/files/csvEmbed/styles.ts": {"colour":1,"shadow":1},

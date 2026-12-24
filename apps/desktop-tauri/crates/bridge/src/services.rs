@@ -71,14 +71,20 @@ pub trait MeetingsService: Send + Sync + 'static {
     fn drain(&self);
 }
 
-/// The Messages backup.
+/// This Mac's Messages.
 #[async_trait]
 pub trait ImessageService: Send + Sync + 'static {
     fn status(&self) -> ImessageStatus;
+    /// Texting from this Mac. A shell that can't leaves `status().sending` out, and the page never asks.
+    async fn set_sending(&self, _enabled: bool) -> Answer<()> {
+        Err(NOT_HERE.into())
+    }
     async fn set_enabled(&self, enabled: bool) -> Answer<()>;
     async fn set_files(&self, choice: MessagesBackupFilesChoice) -> Answer<()>;
     async fn download(&self) -> Answer<MessagesBackupDownload>;
     async fn forget(&self) -> Answer<()>;
+    /// This machine was connected, disconnected, or its grant ended.
+    fn connection_moved(&self) {}
 }
 
 /// "Let Tex use this Mac": the context-machine runner.

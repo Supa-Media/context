@@ -1,0 +1,26 @@
+[package]
+name = "context-messages-service"
+description = "Messages in the desktop app: the switch, what the page is told, and the line it is asked over"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+context-connection.workspace = true
+context-desktop-bridge.workspace = true
+context-mac-link.workspace = true
+context-messages.workspace = true
+context-messages-send.workspace = true
+context-settings.workspace = true
+rand.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }

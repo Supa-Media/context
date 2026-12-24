@@ -7,12 +7,18 @@
  * (No backticks in the CSS comments: this is a template literal.)
  */
 
+import type { Colors } from "../../../design/theme";
 import type { CommentPalette } from "./styles";
 import { MARGIN_CARD_PX as CARD, MARGIN_PX as MARGIN } from "./model";
 import { radii } from "../../../design/tokens/radii";
+import { darkShadows, lightShadows } from "../../../design/tokens/shadows";
+import { themeOfGround } from "../mockFrame/host";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
-export function popoverStyles(colors: CommentPalette, font: string | undefined): string {
+/** What the wide pane adds to the marks' palette: the menus' paper, for the selection bar. */
+export type PopoverPalette = CommentPalette & Pick<Colors, "menuSurface">;
+
+export function popoverStyles(colors: PopoverPalette, font: string | undefined): string {
   return `
 .cm-cw, .cm-seltool { font-family: ${font}; text-align: left; }
 .cm-cw {
@@ -172,20 +178,23 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cmt-point { color: ${colors.accent}; cursor: pointer; user-select: none; }
 .cm-seltool {
   position: absolute; z-index: 20; box-sizing: border-box;
-  display: flex; gap: 2px; padding: 3px;
-  background: ${colors.text}; color: ${colors.surface};
-  border-radius: ${radii.card}px; box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
-  font-size: ${typeScale.meta}px; animation: cm-pop 140ms ease-out;
+  display: flex; align-items: center; padding: 4px; white-space: nowrap;
+  background: ${colors.menuSurface}; color: ${colors.text};
+  border-radius: ${radii.control}px; box-shadow: ${(themeOfGround(colors.menuSurface) === "dark" ? darkShadows : lightShadows).bubble};
+  font-size: ${typeScale.ui}px; line-height: 20px; animation: cm-pop 140ms ease-out;
 }
+/* Over a cell: about one row tall, so it covers one row and not two. */
+.cm-seltool-cell { padding: 2px; }
 .cm-seltool[hidden] { display: none; }
 .cm-seltool-btn {
-  height: 30px; padding: 0 8px; border: 0; border-radius: ${radii.sm}px; cursor: pointer;
-  display: flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 10px; border: 0; border-radius: ${radii.sm}px; cursor: pointer;
+  display: flex; align-items: center; gap: 8px;
   background: transparent; color: inherit; font: inherit;
 }
-.cm-seltool-btn:hover { background: ${colors.muted}; }
-.cm-seltool-btn svg { width: 16px; height: 16px; }
-.cm-seltool kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: ${typeScale.label}px; opacity: 0.6; }
+.cm-seltool-btn:hover { background: ${colors.chipFill}; }
+.cm-seltool-icon { width: 16px; height: 16px; flex: none; color: ${colors.accent}; }
+.cm-seltool-line { width: 1px; height: 16px; margin: 0 2px; background: ${colors.line}; }
+.cm-seltool kbd { font: inherit; font-size: ${typeScale.meta}px; color: ${colors.muted}; }
 .cm-texbtn { display: inline-flex; }
 @keyframes cm-spin { to { transform: rotate(360deg); } }
 @keyframes cm-sh { to { background-position: -200% 0; } }
