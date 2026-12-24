@@ -222,6 +222,14 @@ of those 7 is not shown).
     back over a push keep the writer and the date. A set says whether its rows carry dates, as `granters` does for
     writers. Every object-home workspace must hold a dated set before the copy stops, because only Convex has the dates
     of older grants.
+    - *A dated set arrives at a higher version.* The object refuses a push at a version it minted itself, so a dated
+      push at that version would never be kept. The dates step rebuilds each workspace's snapshot, which raises its
+      access version, and then pushes it. It reports how many workspaces are still undated, by count only, and the
+      backfill waits for a workspace until it has a dated set.
+    - *An unchanged grant keeps its sharer and date.* A grant that a list change leaves as it was keeps both, on both
+      sides. A new grant, or one given another role, takes the editor and the time of that change. The mirror carries
+      both for each `user` and `email` grant it changes, and Convex's writer keeps both for the grants it does not
+      change. This is live before the dated sets are pushed.
 11. **An open list follows.** An entry kept or removed in the person's object tells the app the list changed, as a
     `sharedToMe` change does today, so a new grant shows without a reload. An address entry has no such signal; it shows
     the next time the list is read.
@@ -278,7 +286,8 @@ removal. Trusting an entry without asking the workspace object would show a gran
 - *Stale entries.* One opens nothing and is not listed, including for a blocked sharer or a removed grant, and for a
   note whose own grant was removed while its folder is still shared.
 - *Sharer and date.* Both match today's list, for a grant from a push and for one the object made. A set without dates
-  is not backfilled.
+  is not backfilled. A dated push reaches a workspace whose last access change was its own. Adding one person leaves the
+  others' sharer and date unchanged on both sides, including after the next push.
 - *A member's names.* An add, a removal and a role change each bring them up to date, through an account, `group`,
   `members` and `email` grant and a group change, in either order of arrival. A member who confirms an address gains its
   names, and loses them on giving it up. A new member gets the names from `members` grants. A membership write leaves
