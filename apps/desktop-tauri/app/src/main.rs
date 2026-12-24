@@ -32,6 +32,8 @@ mod stores;
 mod tray;
 mod updates;
 mod window;
+#[cfg(target_os = "macos")]
+mod window_buttons;
 
 use std::process::ExitCode;
 use std::sync::Arc;
