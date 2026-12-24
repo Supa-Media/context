@@ -13,7 +13,7 @@ import { canBeWritten, namesOf, peopleKnown } from "../data/names";
 import { everyone } from "../data/ahead";
 import { join, marked, rowTime } from "../data/words";
 import { Loading } from "../../../design/components/Loading";
-import { Bar, DidNotLoad, Head, Key, listInset } from "./Bits";
+import { BackKey, Bar, DidNotLoad, Head, listInset } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
 import { useMailLook } from "./look";
 import { ChatLine, nearEnd } from "./MailList";
@@ -119,7 +119,7 @@ export function FindList({
   return (
     <View style={[styles.column, look.compact && styles.columnTouch]} testID={`agent-mail-${mode}`}>
       <Bar>
-        <Key icon="chevronLeft" label="Close" onPress={onClose} testID="agent-mail-find-close" />
+        <BackKey to="the chats" onPress={onClose} testID="agent-mail-find-close" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>
           {mode === "new" ? "New message" : "Search"}
         </Text>

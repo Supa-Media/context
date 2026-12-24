@@ -32,7 +32,7 @@ async function attempt(run: () => unknown): Promise<Outcome> {
   }
 }
 
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(location.search || (document.documentElement.dataset.query ?? ""));
 const scenario = params.get("scenario") ?? "bridge";
 const foreign = params.get("foreign") ?? "";
 /** Where reports go. A mirrored page has no route back to its own origin. */

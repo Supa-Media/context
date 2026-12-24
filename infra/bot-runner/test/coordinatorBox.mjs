@@ -27,7 +27,7 @@ export async function until(ready, what, ms = 20_000) {
  * The box of a real run: a Context that lists `tasks`, and a stand-in `claude` whose turns are `turnSource`. A thread
  * keeps its conversation where Claude Code does and, like it, refuses to resume one that isn't there.
  */
-export async function box(t, tasks, turnSource) {
+export async function box(t, tasks, turnSource, { people = null } = {}) {
   const base = scratch(t, "coordinator-run-");
   const dir = join(base, "run"), home = join(base, "home"), lib = join(base, "lib"), bin = join(base, "bin");
   for (const d of [join(home, "work"), lib, bin]) mkdirSync(d, { recursive: true });
@@ -35,7 +35,11 @@ export async function box(t, tasks, turnSource) {
   const server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
-    const ask = JSON.parse(body).params.arguments;
+    const { name, arguments: ask } = JSON.parse(body).params;
+    if (name === "fetch") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ result: { isError: people === null, content: [{ type: "text", text: people ?? "not found" }] } }));
+    }
     if (ask.answer) world.tasks = world.tasks.filter((x) => x.id !== ask.answer);
     if (ask.ack) for (const x of world.tasks) if (x.id === ask.ack) x.state = "accepted";
     world.reads += 1;

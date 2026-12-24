@@ -324,6 +324,7 @@ export class Box {
     let child = null;
     this.main.onDie = () => child?.die("SIGKILL");
     const { failed } = await this.code.coordinator.coordinate({
+      readNote: async () => "",
       dir: this.dir, env: this.run.env, lib: this.dir,
       emit: (text) => appendFileSync(this.path("out.jsonl"), text),
       onChild: (next) => { child = next; },

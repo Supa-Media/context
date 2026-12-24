@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { ListRow as KitRow, RowFact } from "../../design/components/ListRow";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { More, SectionHead, T, useNow } from "../page/TexPageParts";
+import { ListBox, More, SectionHead, T, useNow } from "../page/TexPageParts";
 import { ago } from "../page/texPageFormat";
 import { dayKey, dayTitle, timeOf } from "../history/historyLines";
 import type { Read, TexPageSource } from "../page/texPageSource";
@@ -69,14 +70,14 @@ export function ConversationsList({
   if (loaded.kind === "loading") return <Loading words="Loading conversations" testID={`${testID}-wait`} />;
   if (loaded.kind !== "ok") {
     return (
-      <T size={14} tone="muted" testID={`${testID}-failed`}>
+      <T tone="muted" testID={`${testID}-failed`}>
         {loaded.kind === "notYours" ? "This chat's conversations open for the people in it, from their own Tex." : "Couldn't read the conversations just now."}
       </T>
     );
   }
   if (loaded.list.length === 0) {
     return (
-      <T size={14} tone="muted" testID={`${testID}-empty`}>
+      <T tone="muted" testID={`${testID}-empty`}>
         No conversations yet. Tex sorts each new text into one as it comes.
       </T>
     );
@@ -101,13 +102,13 @@ export function ConversationsList({
       {opened.length > 0 ? (
         <View>
           <SectionHead>{`Open · ${opened.length}`}</SectionHead>
-          <ListTop>{opened.map(row)}</ListTop>
+          <ListBox>{opened.map(row)}</ListBox>
         </View>
       ) : null}
       {finished.length > 0 ? (
         <View>
           <SectionHead>{`Finished · ${finished.length}`}</SectionHead>
-          <ListTop>{shownFinished.map(row)}</ListTop>
+          <ListBox>{shownFinished.map(row)}</ListBox>
           {finished.length > shownFinished.length ? (
             <More onPress={() => setAllFinished(true)} testID={`${testID}-all-finished`}>
               {`Show all ${finished.length} finished`}
@@ -117,11 +118,6 @@ export function ConversationsList({
       ) : null}
     </View>
   );
-}
-
-function ListTop({ children }: { children: React.ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  return <View style={styles.list}>{children}</View>;
 }
 
 /** `.li`: a conversation's title and where it stands; tapped, its lines below it. */
@@ -142,35 +138,23 @@ export function ConversationRow({
   group: boolean;
   phone: boolean;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const now = useNow();
   return (
-    <View style={styles.item}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel={`${c.title}. ${c.description}`}
+    <View>
+      <KitRow
+        title={c.title}
+        {...(c.description ? { sub: <RowFact wrap>{c.description}</RowFact> } : {})}
+        side={
+          <>
+            <RowFact>{ago(c.last, now)}</RowFact>
+            <RowFact>{`${c.texts} ${c.texts === 1 ? "text" : "texts"}`}</RowFact>
+          </>
+        }
+        expanded={expanded}
+        label={`${c.title}. ${c.description}`}
         onPress={onToggle}
-        style={styles.li}
         testID={`tex-conversation-${c.id}`}
-      >
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T size={14} weight="500">{`${expanded ? "▾" : "▸"} ${c.title}`}</T>
-          {c.description ? (
-            <T size={13} tone="muted">
-              {c.description}
-            </T>
-          ) : null}
-        </View>
-        <View style={styles.right}>
-          <T size={13} tone="text2" numberOfLines={1}>
-            {ago(c.last, now)}
-          </T>
-          <T size={12} tone="muted" numberOfLines={1}>
-            {`${c.texts} ${c.texts === 1 ? "text" : "texts"}`}
-          </T>
-        </View>
-      </Pressable>
+      />
       {expanded ? <ConversationLines source={source} chat={chat} id={c.id} group={group} phone={phone} /> : null}
     </View>
   );
@@ -240,7 +224,7 @@ function ConversationLines({ source, chat, id, group, phone }: { source: TexPage
                     {timeOf(line.at)}
                   </T>
                 </View>
-                <T size={15} line={1.45}>
+                <T line={1.45}>
                   {line.text}
                 </T>
               </View>
@@ -249,10 +233,10 @@ function ConversationLines({ source, chat, id, group, phone }: { source: TexPage
                 <T size={13} tone="muted" style={styles.time}>
                   {timeOf(line.at)}
                 </T>
-                <T size={13} weight="500" tone={line.who === "tex" ? "accent" : "text"} style={styles.who} numberOfLines={1}>
+                <T size={13} tone={line.who === "tex" ? "accent" : "text"} style={styles.who} numberOfLines={1}>
                   {who}
                 </T>
-                <T size={15} line={1.45} style={{ flex: 1, minWidth: 0 }}>
+                <T line={1.45} style={{ flex: 1, minWidth: 0 }}>
                   {line.text}
                 </T>
               </View>
@@ -266,13 +250,9 @@ function ConversationLines({ source, chat, id, group, phone }: { source: TexPage
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    list: { borderTopWidth: 1, borderTopColor: colors.line },
-    item: { borderBottomWidth: 1, borderBottomColor: colors.line },
-    li: { flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 11 },
-    right: { alignItems: "flex-end", gap: 2 },
-    wait: { alignSelf: "flex-start", marginBottom: 12 },
+    wait: { alignSelf: "flex-start", marginBottom: 12, marginLeft: 12 },
     // The history file's quote rule: a conversation's lines sit under its row, a hairline to their left.
-    lines: { borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 12, marginBottom: 12, marginLeft: 4 },
+    lines: { borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 12, marginBottom: 12, marginLeft: 12, marginRight: 12 },
     day: { paddingTop: 8, paddingBottom: 2 },
     line: { flexDirection: "row", gap: 12, alignItems: "baseline", paddingVertical: 4 },
     time: { width: 72 },

@@ -58,7 +58,7 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   assert.deepEqual({ ...byId.get(`2026-11-25:${bea}`) }, { id: `2026-11-25:${bea}`, day: "2026-11-25", person: bea, texted: "1", wrote: "0", called: "0", active: "1", returning: "0", staff: "0" });
   assert.deepEqual({ ...byId.get("2026-11-25:aaaaaaaaaaaaaaaa") }, { id: "2026-11-25:aaaaaaaaaaaaaaaa", day: "2026-11-25", person: "aaaaaaaaaaaaaaaa", texted: "0", wrote: "0", called: "1", active: "0", returning: "0", staff: "0" });
   const signups = await w.usage.sheet("signups");
-  assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1", ref: "" }]);
+  assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1", ref: "", ai_day1: "", ai_minutes: "", staff: "0" }]);
   const replies = await w.usage.sheet("replies");
   assert.deepEqual(replies.rows.map((row) => [row.kind, row.seconds, row.answered]).sort(), [["one", "", "0"], ["one", "4.2", "1"]]);
   const calls = await w.usage.sheet("calls");
@@ -403,7 +403,7 @@ test("returning means active on another day in the 7 before; a day-1 mark is nev
   assert.ok(today.filter((row) => row.returning === "1").length <= today.filter((row) => row.active === "1").length);
   assert.equal(rows.activity.some((row) => row.person === "not-a-mac"), false);
   const old = await usageRows({ signups: [{ at: Date.parse("2026-01-01T10:00:00Z"), userId: "uOld" }] }, { key: KEY, held: { activity: new Map(), signups: new Map([[await usagePersonId(KEY, "uOld"), { day1_active: "1", channel: "invite" }]]) }, now: NOW });
-  assert.deepEqual({ ...old.signups[0], person: "x" }, { person: "x", day: "2026-01-01", channel: "invite", day1_active: "1", ref: "" });
+  assert.deepEqual({ ...old.signups[0], person: "x" }, { person: "x", day: "2026-01-01", channel: "invite", day1_active: "1", ref: "", ai_day1: "", ai_minutes: "", staff: "0" });
 });
 
 test("a person id is a MAC under its own key, never the search log's, and never the account", async () => {
@@ -539,7 +539,7 @@ test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is k
   for (const who of ["uUrl", "uQuery", "uSpace"]) assert.equal(byPerson.get(await usagePersonId(KEY, who)).ref, "", who);
   assert.equal(JSON.stringify(rows.signups).includes("evil"), false);
   assert.ok(USAGE_SHEETS.signups.columns.some((column) => column.name === "ref"));
-  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref"]);
+  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref", "ai_day1", "ai_minutes", "staff"]);
 });
 
 test("the gateway's ref token is the shared cleaner's", () => {
@@ -555,7 +555,7 @@ test("a sign-ups sheet made before the ref column gains it: the tagged account's
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
   const signups = await w.usage.sheet("signups");
-  assert.deepEqual(signups.columns.map((column) => column.name), ["person", "day", "channel", "day1_active", "ref"]);
+  assert.deepEqual(signups.columns.map((column) => column.name), ["person", "day", "channel", "day1_active", "ref", "ai_day1", "ai_minutes", "staff"]);
   const bea = await usagePersonId(KEY, "uBea");
   const byPerson = new Map(signups.rows.map((row) => [row.person, row]));
   assert.deepEqual([byPerson.get(bea).channel, byPerson.get(bea).ref], ["other", "x-contextdotlc"]);

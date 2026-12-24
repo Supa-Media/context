@@ -3,8 +3,8 @@ import { StyleSheet, View } from "react-native";
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
+import { BackButton } from "../../design/components/BackButton";
 import { PressRow } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
@@ -12,13 +12,14 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { editorReducer, emptyEditor } from "../files/editor";
 import { NoteEditor } from "../files/NoteEditor";
 import { PersonFace } from "../faces/PersonFace";
-import { ReportLink } from "../../report/ReportLink";
+import { ReportMenu } from "../../report/ReportMenu";
 import type { GrantEditing } from "./useGrantEditor";
 import {
   itemTitle,
   reportPersonOf,
   reportTargetOf,
   sharedLinkHref,
+  placeLabel,
   sharerFace,
   sharerLabel,
   shortWhen,
@@ -138,20 +139,13 @@ export function SharedNoteShown({
 
   const title = item === null ? null : itemTitle(item);
   const who = item === null ? null : sharerLabel(item);
+  const place = item === null ? null : placeLabel(item);
   const when = item === null ? null : shortWhen(item.createdAt, now).replace(/^Just now$/, "just now");
 
   const path = (
     <View style={[styles.pathRow, phone && styles.pathRowPhone]}>
       {phone ? (
-        <PressRow
-          accessibilityLabel="Back to Shared with me"
-          onPress={onList}
-          radius={radii.pill}
-          style={styles.back}
-          testID="shared-note-back"
-        >
-          <Icon name="chevronLeft" size={16} />
-        </PressRow>
+        <BackButton to="Shared with me" onPress={onList} touch testID="shared-note-back" />
       ) : (
         <View style={styles.crumbs} role="navigation" aria-label="Path">
           <PressRow accessibilityLabel="Shared with me" onPress={onList} radius={radii.sm} style={styles.crumb} testID="shared-crumb-root">
@@ -175,8 +169,9 @@ export function SharedNoteShown({
           )}
         </View>
       )}
-      <Pill>{canEdit ? "Can edit" : "Can read"}</Pill>
-      {phone ? <View style={styles.backSpacer} /> : null}
+      <View style={styles.push} />
+      <Pill style={styles.can}>{canEdit ? "Can edit" : "Can read"}</Pill>
+      {item === null ? null : <ReportMenu target={reportTargetOf(item)} person={reportPersonOf(item)} touch={phone} testID="shared-note-more" />}
     </View>
   );
 
@@ -188,9 +183,8 @@ export function SharedNoteShown({
           <Text variant="rowSub" style={styles.who}>
             {who}
           </Text>
-          {` shared this with you · ${when}`}
+          {` shared this with you${place === null ? "" : ` in ${place}`} · ${when}`}
         </Text>
-        <ReportLink target={reportTargetOf(item)} person={reportPersonOf(item)} testID="shared-note-report" />
       </View>
     );
 
@@ -263,21 +257,12 @@ const makeStyles = (colors: Colors) =>
       paddingTop: space.x3,
       paddingBottom: space.x2,
     },
-    pathRowPhone: { justifyContent: "space-between", paddingHorizontal: space.x6 },
+    push: { flexGrow: 1 },
+    can: { alignSelf: "center" },
+    pathRowPhone: { paddingHorizontal: space.x6 },
     crumbs: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minWidth: 0 },
     crumb: { paddingHorizontal: 2 },
     leaf: { color: colors.text, flexShrink: 1 },
-    back: {
-      width: 36,
-      height: 36,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-    },
-    backSpacer: { width: 36 },
     byline: {
       flexDirection: "row",
       alignItems: "center",

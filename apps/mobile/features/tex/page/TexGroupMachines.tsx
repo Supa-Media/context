@@ -1,16 +1,18 @@
 import { StyleSheet, View } from "react-native";
 import { Switch } from "../../design/components/Switch";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
-import { Button, DotLine, Glyph, GlyphSquare, RowLink, Stepper, type MachineGlyph } from "./TexMachineParts";
-import { ListBox, SectionHead, T } from "./TexPageParts";
+import { Button, DotLine, machineIcon, Stepper } from "./TexMachineParts";
+import { Icon } from "../../design/components/Icon";
+import { ListRow as KitRow } from "../../design/components/ListRow";
+import { Ghost, InList, ListBox, ListRow, SectionHead, T } from "./TexPageParts";
 import { TexSelect, type SelectOption } from "./TexSelect";
 import { useTexList, useTexMachines } from "./useTexPage";
 import { dotOf, hereOf, whoLabel } from "./texMachineFormat";
 import type { Machine, MachineChat, MachineState, MachineWho } from "./texMachineTypes";
 
 /** The indent of a machine's own settings, under its header row, on every width. */
-const NEST_INDENT = 38;
+const NEST_INDENT = 36;
 const PERSON = "person:";
 
 /**
@@ -55,28 +57,19 @@ function MachineBlock({
   people: string[];
   indent: number;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const base = `tex-group-machine-${m.id}`;
   const c = m.chats.find((x) => x.key === chat);
-  const glyph: MachineGlyph = m.kind === "mac" ? "laptop" : "terminal";
   const sub = `Yours · ${stateWord(m.state)}${c ? ` · ${m.running.length} of ${m.slots} busy` : " · not in this chat"}`;
 
   return (
     <>
-      <View style={styles.row} testID={base}>
-        <GlyphSquare glyph={glyph} />
-        <View style={styles.body}>
-          <T size={14} weight="500">
-            {m.name}
-          </T>
-          <DotLine tone={dotOf(m.state)} size={13}>
-            {sub}
-          </DotLine>
-        </View>
-        {c ? null : (
-          <Button label="Add to this chat" look="outline" onPress={() => void page.act({ type: "machine.chat.add", id: m.id, chat })} testID={`${base}-add`} />
-        )}
-      </View>
+      <KitRow
+        title={m.name}
+        sub={<DotLine tone={dotOf(m.state)}>{sub}</DotLine>}
+        icon={machineIcon("machine")}
+        {...(c ? {} : { side: <Button label="Add to this chat" look="outline" onPress={() => void page.act({ type: "machine.chat.add", id: m.id, chat })} testID={`${base}-add`} /> })}
+        testID={base}
+      />
       {c ? <ChatSettings m={m} c={c} base={base} chat={chat} page={page} people={people} indent={indent} /> : null}
     </>
   );
@@ -101,7 +94,6 @@ function ChatSettings({
   indent: number;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const save = (values: { who?: MachineWho; askFirst?: boolean; slots?: number }) => void page.act({ type: "machine.chat", id: m.id, chat, values });
   const whoOptions: SelectOption[] = [
     { key: "me", label: "Only you" },
@@ -114,60 +106,47 @@ function ChatSettings({
 
   return (
     <>
-      <View style={[styles.nested, { paddingLeft: indent }]} testID={`${base}-who-row`}>
-        <View style={styles.body}>
-          <T size={14} weight="500">
-            Who can send it work
-          </T>
-          <T size={13} tone="muted">
-            Besides you
-          </T>
-        </View>
-        <View style={{ alignSelf: "center" }}>
-          <TexSelect
-            look="sel"
-            label="Who can send it work"
-            options={whoOptions}
-            selected={selected}
-            onPick={(pick) => save({ who: pick === "me" || pick === "everyone" ? pick : [pick.slice(PERSON.length)] })}
-            testID={`${base}-who`}
+      <View style={{ paddingLeft: indent }}>
+        <ListRow
+          title="Who can send it work"
+          sub="Besides you"
+          testID={`${base}-who-row`}
+          right={
+            <TexSelect
+              look="sel"
+              label="Who can send it work"
+              options={whoOptions}
+              selected={selected}
+              onPick={(pick) => save({ who: pick === "me" || pick === "everyone" ? pick : [pick.slice(PERSON.length)] })}
+              testID={`${base}-who`}
+            />
+          }
+        />
+        {c.who !== "me" ? (
+          <ListRow
+            title="Ask me first"
+            sub="When someone else sends it work"
+            testID={`${base}-ask-row`}
+            right={<Switch label="Ask me first" value={c.askFirst} onValueChange={(askFirst) => save({ askFirst })} style={{ alignSelf: "center" }} testID={`${base}-ask`} />}
           />
-        </View>
-      </View>
-      {c.who !== "me" ? (
-        <View style={[styles.nested, { paddingLeft: indent }]} testID={`${base}-ask-row`}>
-          <View style={styles.body}>
-            <T size={14} weight="500">
-              Ask me first
-            </T>
-            <T size={13} tone="muted">
-              When someone else sends it work
+        ) : null}
+        <ListRow
+          title="Slots for this chat"
+          sub={`Of the ${m.slots} on ${hereOf(m)}`}
+          testID={`${base}-slots-row`}
+          right={<Stepper value={c.slots} min={1} max={m.slots} label="slots for this chat" onChange={(slots) => save({ slots })} testID={`${base}-slots`} />}
+        />
+        <InList testID={`${base}-lock-row`}>
+          <View style={styles.lock}>
+            <View style={styles.lockIcon}>
+              <Icon name="lock" size={16} />
+            </View>
+            <T size={13} tone="muted" style={{ flexShrink: 1 }} testID={`${base}-lock`}>
+              {`Others' jobs stay in ${lockFor} chosen folders. Computer use is only for your own asks.`}
             </T>
           </View>
-          <Switch label="Ask me first" value={c.askFirst} onValueChange={(askFirst) => save({ askFirst })} style={{ alignSelf: "center" }} testID={`${base}-ask`} />
-        </View>
-      ) : null}
-      <View style={[styles.nested, { paddingLeft: indent }]} testID={`${base}-slots-row`}>
-        <View style={styles.body}>
-          <T size={14} weight="500">
-            Slots for this chat
-          </T>
-          <T size={13} tone="muted">
-            {`Of the ${m.slots} on ${hereOf(m)}`}
-          </T>
-        </View>
-        <Stepper value={c.slots} min={1} max={m.slots} label="slots for this chat" onChange={(slots) => save({ slots })} testID={`${base}-slots`} />
-      </View>
-      <View style={[styles.note, { paddingLeft: indent }]} testID={`${base}-lock-row`}>
-        <View style={styles.lock}>
-          <View style={{ marginTop: 3 }}>
-            <Glyph glyph="lock" color={colors.muted} size={14} />
-          </View>
-          <T size={13} tone="muted" style={{ flexShrink: 1 }} testID={`${base}-lock`}>
-            {`Others' jobs stay in ${lockFor} chosen folders. Computer use is only for your own asks.`}
-          </T>
-        </View>
-        <RowLink label="Remove from this chat" tone="crit" onPress={() => void page.act({ type: "machine.chat.remove", id: m.id, chat })} testID={`${base}-remove`} />
+          <Ghost label="Remove from this chat" danger onPress={() => void page.act({ type: "machine.chat.remove", id: m.id, chat })} testID={`${base}-remove`} />
+        </InList>
       </View>
     </>
   );
@@ -181,30 +160,8 @@ function stateWord(state: MachineState): string {
   return "Not ready";
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
-    row: {
-      flexDirection: "row",
-      gap: 12,
-      alignItems: "center",
-      paddingVertical: 11,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-    },
-    nested: {
-      flexDirection: "row",
-      gap: 12,
-      alignItems: "center",
-      paddingVertical: 11,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-    },
-    note: {
-      gap: 8,
-      paddingVertical: 11,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-    },
     lock: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
-    body: { flex: 1, minWidth: 0 },
+    lockIcon: { marginTop: 3 },
   });

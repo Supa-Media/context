@@ -2,7 +2,9 @@
 
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { BackButton } from "../../../design/components/BackButton";
 import { Button } from "../../../design/components/Button";
+import { CloseButton } from "../../../design/components/CloseButton";
 import { Icon, type IconName } from "../../../design/components/Icon";
 import { StatusIcon } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
@@ -25,6 +27,16 @@ export function Key({ icon, label, onPress, testID }: { icon: IconName; label: s
       testID={testID}
     />
   );
+}
+
+/** The app's one Back, as the chevron alone: a bar here has a face and a name straight after it. */
+export function BackKey({ to, onPress, testID }: { to: string; onPress: () => void; testID?: string }) {
+  return <BackButton bare to={to} onPress={onPress} touch={useMailLook().compact} testID={testID} />;
+}
+
+/** The app's one Close, at the size this window needs. */
+export function CloseKey({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  return <CloseButton label={label} onPress={onPress} touch={useMailLook().compact} testID={testID} />;
 }
 
 export function Bar({ children, style }: { children: ReactNode; style?: ViewStyle }) {

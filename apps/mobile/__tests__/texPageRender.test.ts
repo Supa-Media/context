@@ -99,12 +99,12 @@ describe("the Tex page", () => {
       "3 on · next 8:00",
       "History",
       "Standup at 10 and the dentist at 3.",
-      "Open full history ›",
+      "Open full history",
       "Minions · 2 of 3 busy",
       "3 steps didn't work",
       "Needs your sign-in code",
       "Ready for the next job",
-      "Done · 20 min ago ›",
+      "Done · 20 min ago",
       "Show all 7 from this week",
       "Helped twice today · last: what to compare on maritime.sh",
       "Checked 3 emails today · 1 waiting for your yes",
@@ -117,7 +117,7 @@ describe("the Tex page", () => {
   test("the first screen has a way out", async () => {
     exits = 0;
     await render(fixtureSource());
-    expect(byTestId("tex-exit")?.textContent).toBe("‹ Notes");
+    expect(byTestId("tex-exit")?.textContent).toBe("Notes");
     await press("tex-exit");
     expect(exits).toBe(1);
   });
@@ -162,7 +162,7 @@ describe("the Tex page", () => {
   test("a connected machine's heading opens its settings; Tex's cloud's does not", async () => {
     await render(machineFixtureSource("full"));
     expect(byTestId("tex-pool-settings-cloud")).toBeNull();
-    expect(byTestId("tex-pool-settings-m-mbp")?.textContent).toContain("Settings ›");
+    expect(byTestId("tex-pool-settings-m-mbp")?.textContent).toContain("Settings");
     await press("tex-pool-settings-m-mbp");
     expect(byTestId("tex-pool")).toBeNull();
     expect(text()).toContain("Your machines");

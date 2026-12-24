@@ -11,7 +11,7 @@
  * newest let in first.
  */
 
-import type { SortDirection } from "./AdminTable";
+import type { SortDirection } from "../design/components/Table";
 import type { RosterEntry, RosterRow } from "./growth";
 
 export type RosterSortKey = "account" | "joined" | "seen" | "workspaces" | "clients" | "ai" | "plan" | "tex";

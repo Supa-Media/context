@@ -4,6 +4,7 @@ import { leading as lineHeightOf } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { SketchBox } from "./sketch/SketchBox";
 import { Text } from "./Text";
+import { TouchSlop } from "./TouchSlop";
 
 /**
  * One of a few views, or one answer of two or three: the words in a row, the
@@ -126,6 +127,7 @@ function SwitchWord<T extends string>({
       ]}
       testID={testID}
     >
+      <TouchSlop y={minHeight === undefined ? 10 : 0} x={6} />
       {/* The word is measured by its box, and the highlighter is drawn behind the chosen one only (as `SwipeChoice` does). */}
       <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={option.label} style={styles.wordBox} testID={testID === undefined ? undefined : `${testID}-word`}>
         {option.leading}

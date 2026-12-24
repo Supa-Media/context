@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { layout, radii, space } from "../../design/tokens";
@@ -119,7 +118,7 @@ export function OrgSidePanelView({
         ) : null}
         {kind === "bot" && member !== null ? <BotState status={member.status} /> : null}
       </View>
-      <Button kind="icon" label="Close" onPress={onClose} icon={({ size, color }) => <Icon name="close" size={size} color={color} />} testID="org-panel-close" />
+      <CloseButton onPress={onClose} testID="org-panel-close" />
     </View>
   );
 
