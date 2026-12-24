@@ -22,6 +22,13 @@ asking a model (`infra/bot-runner/src/signals.js`).
 - **Cost.** Heartbeats and quiet timers are never stored. The last state seen of each thread is on the run's own row
   (`run.signals`), written only when a thread changes, so a restarted object neither repeats nor forgets one.
 
+- **An ask starts an idle coordinator now.** Bot mail that is an ask, or an answer in a thread after the bot's own ask
+  (`botMail.js` `awaited`), skips the batch window for a card that says `coordinator: on`. It ranks as any mail does,
+  opens no exemption from the daily limit, and a bot whose runs are failing keeps its retry time.
+- **Each model's tokens at its own price.** A coordinator run spans models, so its cost is summed per model
+  (`ledger.js` `runCost`); tokens with no model we know are priced at the run's own, never free. Every other run is
+  priced as before.
+
 Known gap: pull requests are read only while the box is up. A pull request that merges or turns red after the run ended
 makes no signal until a gateway webhook does it.
 

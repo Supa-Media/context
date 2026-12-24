@@ -300,3 +300,39 @@ test("the chat ticket is refused to an agent's connection, a read-only grant, an
     assert.deepEqual(staged, []);
   }
 });
+
+test("SUPA-325: an ask, or an answer to the bot's own ask, is awaited; other bot mail is not", { skip }, () => {
+  const clock = { now: Date.now() };
+  const w = world({ clock });
+  const line = (from, to, mailKind, replyTo) => {
+    clock.now += 1000;
+    w.body = withMail(w.body ?? "", { from, to, text: replyTo ? "words" : "[topic: Hi] words", mailKind, at: new Date(clock.now).toISOString(), ...(replyTo ? { replyTo } : {}) });
+    w.told.length = 0;
+    w.save("n1", path, w.body);
+    return w.told.find((message) => message.bot === "finance");
+  };
+  const asked = line("birch", "finance", "ask");
+  assert.equal(asked.awaited, true);
+  assert.equal(asked.urgent, undefined, "sooner, never urgent");
+  assert.equal(line("birch", "finance", "note", new Date(clock.now).toISOString()).awaited, undefined, "a further note on birch's own ask");
+  assert.equal(line("birch", "finance", "note").awaited, undefined);
+  line("finance", "birch", "ask");
+  assert.equal(line("birch", "finance", "note", new Date(clock.now).toISOString()).awaited, true);
+});
+
+test("SUPA-325: awaited mail starts a coordinator's run now, and only a coordinator's", async () => {
+  const sent = [];
+  const env = { CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (_url, init) => (sent.push(JSON.parse(init.body)), Response.json({ ok: true })) } };
+  const card = (extra) => ({ path: "bots/nora/ledger/about.md", props: { harness: "claude-code", billing: "api", runs_on: "cloudflare", holder: "Ledger", belongs_to: "@nora", ...extra } });
+  const send = async (message, extra = { coordinator: "on" }) => {
+    await viaRunner(env, "ws_1", { bot: "ledger", note: "n.md", from: "birch", ...message }, () => card(extra), "supa");
+    return sent.at(-1);
+  };
+  const now = await send({ awaited: true });
+  assert.equal(now.soon, true);
+  assert.equal(now.urgent, false);
+  assert.equal("awaited" in now.item, false);
+  assert.equal("soon" in await send({}), false);
+  assert.equal("soon" in await send({ awaited: true }, {}), false);
+  assert.equal("soon" in await send({ awaited: true, from: "@nora", hold: "coalesced" }), false);
+});

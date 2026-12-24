@@ -66,6 +66,9 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
     if (urgent && message.human === true) item.human = "1";
     if (word(message.version)) item.version = word(message.version);
   }
+  // SUPA-325: a coordinator is always free to answer, so an ask, or an answer it waits for, starts its run now. Only the
+  // start is sooner: the item ranks as any mail does, and the daily limit applies.
+  const soon = unified && !urgent && !held && message.awaited === true && card.props.coordinator === "on";
   return callRunner(env, "/deliver", {
     workspaceId,
     bot: message.bot,
@@ -73,6 +76,7 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
     botName: cardName(card) || message.bot,
     item,
     urgent,
+    ...(soon ? { soon } : {}),
     batchMinutes: held ? 1 : runSettings(card.props).batchMinutes,
   }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
 }

@@ -291,6 +291,12 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     }
   }
 
+  /** A line `recipient` has to act on or was waiting for: an ask, or anyone's answer in a thread after its own ask. */
+  function awaited(lines, line, recipient, ask) {
+    return ask || (Boolean(line.thread) && lines.slice(0, lines.indexOf(line)).some((each) =>
+      each.thread === line.thread && String(each.from).toLowerCase() === recipient && deliveredKind(each.mailKind) === "ask"));
+  }
+
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake, members = null }) {
     // The bots its positions reach: one per position it is owed by (`[also: …]` names more than its `to`).
@@ -337,7 +343,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
       // A person's second line within a minute (`mailUrgency.js` `humanWake`) is held: no start of its own. One past the
       // day's 30 starts a run now, but without the `human` flag that would let it go past the bot's daily spend limit.
       const flags = urgent === null ? {} : urgent.wake === "coalesced" ? { hold: urgent.wake } : { urgent: true, ...(urgent.human && urgent.wake === "wake" ? { human: true } : {}) };
-      wake({ ...message, version: line.at, ...flags });
+      wake({ ...message, version: line.at, ...flags, ...(!helper && awaited(lines, line, recipient, ask) ? { awaited: true } : {}) });
     };
     if (line.to?.startsWith("role:")) {
       for (const recipient of recipients) if (recipient !== writer) notify(recipient);

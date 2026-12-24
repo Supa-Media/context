@@ -78,7 +78,8 @@ export class Context {
     const person = thread.from.startsWith("@");
     const bound = person ? this.gateway.mailUrgency.humanWake(this.sql, thread.from, thread.to, world.clock.now) : null;
     const flags = bound === null ? {} : bound === "wake" ? { urgent: true, human: true } : { hold: bound };
-    const message = { bot: thread.to, area: null, note: thread.note, from: thread.from, thread: thread.id, version: new Date(thread.at).toISOString(), ...flags };
+    // Every line sent here owes an answer, so a bot's is one its reader is awaited on (`botMail.js` `awaited`).
+    const message = { bot: thread.to, area: null, note: thread.note, from: thread.from, thread: thread.id, version: new Date(thread.at).toISOString(), ...flags, ...(person ? {} : { awaited: true }) };
     this.#tell(message);
     if (world.takeFault("duplicate", world.host(thread.to))) world.clock.after(20_000, () => this.#tell(message));
   }
