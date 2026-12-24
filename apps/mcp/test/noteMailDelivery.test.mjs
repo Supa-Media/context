@@ -53,6 +53,25 @@ test("twenty lines to one agent an hour, then no more until the hour passes", ()
   assert.equal(mailGuard({ ...line, to: "c", events, now: NOW }), null, "per pair, not per sender");
 });
 
+test("a reply to a person goes past the hourly count, three lines for each line they write, and agents alone never do", () => {
+  const opened = { kind: "mail", mailKind: "note", at: at(-5), from: "a", to: "@nora", text: "Plan", replyTo: null, thread: "t_aa11" };
+  const sent = [opened, ...Array.from({ length: 20 }, (_, i) => ({ kind: "mail", mailKind: "note", at: at(i), from: "a", to: "everyone", text: `${i}`, replyTo: at(-5) }))];
+  const person = (minute, extra = {}) => ({ kind: "mail", mailKind: "note", at: at(minute), from: "@nora", to: "a", text: "why?", replyTo: at(-5), ...extra });
+  const mine = (minute) => ({ kind: "mail", mailKind: "note", at: at(minute), from: "a", to: "everyone", text: "because", replyTo: at(-5) });
+  const line = { from: "a", to: "everyone", mailKind: "note", role: null, now: NOW, replyTo: at(-5) };
+  const refused = /already sent 20 messages to everyone/;
+  assert.equal(mailGuard({ ...line, events: [...sent, person(21)] }), null, "the person's newest line has no answer yet");
+  assert.equal(mailGuard({ ...line, events: [...sent, person(21)], replyTo: at(21) }), null, "answering the line itself is the same thread");
+  assert.equal(mailGuard({ ...line, events: [...sent, person(21)], replyTo: "t_aa11" }), null, "and so is naming the thread");
+  assert.equal(mailGuard({ ...line, events: [...sent, person(21), mine(22), mine(23)] }), null, "a quick reply and its answer leave room for one more");
+  assert.match(mailGuard({ ...line, events: [...sent, person(21), mine(22), mine(23), mine(24)] }), refused, "then the count holds again");
+  assert.equal(mailGuard({ ...line, events: [...sent, person(21), mine(22), mine(23), mine(24), person(25)] }), null, "until the person writes again");
+  assert.match(mailGuard({ ...line, events: [...sent, person(21, { from: "b" })] }), refused, "an agent's line opens nothing");
+  assert.match(mailGuard({ ...line, events: [...sent, person(21, { replyTo: at(-9) })] }), refused, "nor does a person's line in another thread");
+  assert.match(mailGuard({ ...line, events: [...sent, person(21, { mailKind: "close" })] }), refused, "nor their closing it");
+  assert.match(mailGuard({ ...line, events: [...sent, person(21)], replyTo: null }), refused, "nor a line that answers nothing");
+});
+
 test("asks go three deep and no deeper", () => {
   const ask = (minute, from, to) => ({ kind: "mail", mailKind: "ask", at: at(minute), from, to, text: "?" });
   const events = [ask(1, "a", "b"), ask(2, "b", "c"), ask(3, "c", "d")];

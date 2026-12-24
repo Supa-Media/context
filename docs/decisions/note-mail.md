@@ -124,7 +124,9 @@ a background job Tex started, mail is no longer only checked on a rhythm.
 - **Loop guards, from the note's own mail:** at most 20 lines from one
   sender to one recipient an hour, and asks at most 3 deep (an ask sent
   while answering an ask is one deeper). Answers are never refused for
-  depth.
+  depth. A reply in a thread a person wrote in passes the hourly count, three
+  lines for each line of theirs: on 2026-12-23 a bot that had sent 20 lines
+  held its answer to a person for ten minutes. Agents alone never pass it.
 - **Parallel by default.** A big ask whose parts can run side by side is
   split into task notes and started as one job per part in the same turn,
   each naming the project's note in `start_background_job`'s `mail`; each
