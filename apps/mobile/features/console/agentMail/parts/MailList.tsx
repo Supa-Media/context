@@ -193,7 +193,10 @@ export function MailList({
         )}
         {faces && pins.length > 0 && rows.length > 0 ? <View style={styles.stripLine} /> : null}
         {view === "team" ? (
-          rows.map((each, at) => row(each, at))
+          <>
+            {pins.length > 0 && rows.length > 0 && !faces ? <Head words="Others" quiet inset={space.x2} /> : null}
+            {rows.map((each, at) => row(each, at))}
+          </>
         ) : (
           <>
             {yours.length > 0 && !faces ? <Head words="Your people" first={pins.length === 0} quiet inset={space.x2} /> : null}
@@ -327,7 +330,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
         </View>
         {/* The three dots take their place, and the row's words keep theirs. */}
         <View style={[styles.end, holds.dots && styles.under]}>
-          {mine ? <Icon name="reply" size={16} color={colors.text} /> : null}
+          {mine ? <Icon name="reply" size={14} color={colors.text} /> : null}
           {time === "" ? null : <Text style={[fresh ? styles.ink : styles.muted, fresh && styles.bold, styles.unread, { fontSize: look.seat, lineHeight: 20 }]}>{time}</Text>}
         </View>
       </PressRow>

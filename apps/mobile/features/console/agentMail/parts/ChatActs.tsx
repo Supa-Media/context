@@ -12,6 +12,7 @@ import { Menu } from "../../../design/components/Menu";
 import { anchorFromEvent, measureAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { useColors } from "../../../design/theme";
+import { space } from "../../../design/tokens";
 import { LONG_PRESS_MS } from "../../files/rowInteractionContract";
 import { useMailLook } from "./look";
 
@@ -97,4 +98,4 @@ export function ChatActs({ chat, name, pinned, onPin, dots, children }: {
 
 /** Holding a chat is for its menu, so a phone's browser must not start picking its words. */
 const NO_SELECT = (Platform.OS === "web" ? { userSelect: "none", WebkitTouchCallout: "none" } : {}) as ViewStyle;
-const styles = StyleSheet.create({ dots: { position: "absolute", top: 0, bottom: 0, justifyContent: "center" }, away: { opacity: 0, pointerEvents: "none" } });
+const styles = StyleSheet.create({ dots: { position: "absolute", top: space.x1, bottom: 0, justifyContent: "center" }, away: { opacity: 0, pointerEvents: "none" } });

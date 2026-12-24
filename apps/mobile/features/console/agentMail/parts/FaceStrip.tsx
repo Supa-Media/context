@@ -81,7 +81,7 @@ export function Tile({ label, words, on, waits = false, onPress, children, testI
         <Mark mark={waits ? "yours" : null} testID={testID} />
       </View>
       <PickedName on={on} seed={`pin:${words}`} whole>
-        <Text numberOfLines={1} style={[styles.word, { fontSize: look.meta, lineHeight: look.compact ? 18 : 16 }, on && styles.openWord]}>{words}</Text>
+        <Text numberOfLines={1} style={[styles.word, { fontSize: look.sub, lineHeight: 18 }, on && styles.openWord]}>{words}</Text>
       </PickedName>
     </PressRow>
   );
@@ -100,7 +100,7 @@ export function AsksRing({ asks }: { asks: number | null }) {
 const TILES = StyleSheet.create({
   // Tex's face stands on the edge the rows' faces do.
   row: { flexDirection: "row", gap: space.x2, flexShrink: 0, paddingHorizontal: space.x2, paddingBottom: space.x2 },
-  tile: { alignItems: "center", gap: space.x1, padding: space.x2, borderRadius: radii.card },
+  tile: { alignItems: "center", gap: space.x2, padding: space.x2, borderRadius: radii.card },
 });
 
 export const texWords = (tex: TexTile) => (tex.waiting ? "Tex, waiting on you" : tex.working ? "Tex is working" : "Tex");
