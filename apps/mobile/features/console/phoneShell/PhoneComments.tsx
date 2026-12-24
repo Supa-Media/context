@@ -27,18 +27,49 @@ export function PhoneComments({
 }) {
   const styles = useThemedStyles(makeStyles);
   const list = useRef<ScrollView>(null);
-  const tops = useRef(new Map<string, number>());
+  const boxes = useRef(new Map<string, { top: number; height: number }>());
+  // What of the list can be seen: how tall, and how far down it is scrolled.
+  const seen = useRef({ height: 0, y: 0 });
   // One reply at a time, so one Send on the page; what was typed in another is kept for when it is opened again.
   const [replying, setReplying] = useState<string | null>(null);
+  const open = useRef(replying);
+  open.current = replying;
   useEffect(() => {
-    const top = wanted === null ? undefined : tops.current.get(wanted);
+    const top = wanted === null ? undefined : boxes.current.get(wanted)?.top;
     if (top !== undefined) list.current?.scrollTo({ y: Math.max(0, top - space.x2), animated: false });
   }, [wanted]);
+  // The thread being replied to is kept whole above the foot of the list, which a keyboard raises: its box and its Send.
+  const keepReply = () => {
+    const box = open.current === null ? undefined : boxes.current.get(open.current);
+    if (box === undefined || seen.current.height === 0) return;
+    const short = box.top + box.height + space.x3 - (seen.current.y + seen.current.height);
+    if (short > 0) list.current?.scrollTo({ y: seen.current.y + short, animated: false });
+  };
   return (
-    <ScrollView ref={list} style={styles.root} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="phone-comments">
+    <ScrollView
+      ref={list}
+      style={styles.root}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      onLayout={(event) => {
+        seen.current.height = event.nativeEvent.layout.height;
+        keepReply();
+      }}
+      onScroll={(event) => {
+        seen.current.y = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
+      testID="phone-comments"
+    >
       {threads.length === 0 ? <Text style={styles.none}>No comments yet. Select words in the note to leave one.</Text> : null}
       {threads.map((thread) => (
-        <View key={thread.id} onLayout={(event) => tops.current.set(thread.id, event.nativeEvent.layout.y)}>
+        <View
+          key={thread.id}
+          onLayout={(event) => {
+            boxes.current.set(thread.id, { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height });
+            if (thread.id === open.current) keepReply();
+          }}
+        >
           <Thread thread={thread} onReply={onReply} onResolve={onResolve} replying={replying === thread.id} onReplying={(on) => setReplying(on ? thread.id : null)} />
         </View>
       ))}
@@ -92,7 +123,7 @@ function Thread({
         </View>
       ))}
       {!replying ? (
-        <View style={styles.acts}>
+        <View style={[styles.acts, styles.links]}>
           {onReply === undefined ? null : <TextLink label="Reply" onPress={() => onReplying(true)} style={styles.act} testID={`phone-reply-${thread.id}`} />}
           {onResolve === undefined ? null : <TextLink label="Resolve" onPress={() => setProblem(onResolve(thread.id))} style={styles.act} testID={`phone-resolve-${thread.id}`} />}
         </View>
@@ -124,6 +155,8 @@ const makeStyles = (colors: Colors) =>
     when: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted },
     words: { fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 23, color: colors.text },
     acts: { flexDirection: "row", gap: space.x5 },
+    // The words are a finger tall; the air round them is the card's own, not that and the card's as well.
+    links: { marginVertical: -space.x2 },
     act: { minWidth: layout.minTouchTarget, fontSize: touchType.ui, lineHeight: layout.minTouchTarget, fontWeight: "600" },
     reply: { gap: space.x2 },
     problem: { color: colors.crit },

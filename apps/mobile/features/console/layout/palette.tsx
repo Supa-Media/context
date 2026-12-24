@@ -13,6 +13,18 @@ import { showTagOnHome } from "../home/homeTag";
 import { NotePreview } from "./NotePreview";
 import { narrowTree, treeListening } from "../files/treeFilter";
 
+/** One list's rows with their folders written as the phone's note line writes them, kept so a list is made once. */
+const spacedLists = new WeakMap<object, unknown>();
+
+/** "projects/harbor-refit" as "projects / harbor-refit": on a phone the folder is a line of its own under the name. */
+function spaced<T extends { detail?: string }>(rows: T[]): T[] {
+  const had = spacedLists.get(rows);
+  if (had !== undefined) return had as T[];
+  const made = rows.map((row) => (row.detail === undefined || !row.detail.includes("/") ? row : { ...row, detail: row.detail.split("/").join(" / ") }));
+  spacedLists.set(rows, made);
+  return made;
+}
+
 /**
  * ⌘K, while it is open, with its handoff to the search page.
  *
@@ -66,8 +78,8 @@ export function consolePalette({
         reachability={data.files.sync?.reachability ?? "unknown"}
         render={({ search: asked, accessory, bar, everywhere, read }) => (
       <Palette
-        items={loadedInScope(paletteItems, everywhere?.narrowed ?? null, current?.slug ?? null)}
-        recent={recent}
+        items={loadedInScope(findOrCreate === undefined ? paletteItems : spaced(paletteItems), everywhere?.narrowed ?? null, current?.slug ?? null)}
+        recent={findOrCreate === undefined ? recent : spaced(recent)}
         /* No heading over the guesses: the bar lists them and says nothing about them (owner, 2026-11-04). */
         findOrCreate={findOrCreate}
         emptyHeading={findOrCreate === undefined ? undefined : "Recent"}

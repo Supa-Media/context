@@ -39,6 +39,11 @@ below it, the phone's Comment chip is held back, and closing it leaves no match 
 A tab is 76 wide wherever there is room and gives way only on the narrowest phone. Every page that is not a note is on
 the ground, chats included, and a page's keys sit in one place.
 
+**What the third found (2026-12-24), now rules.** A thread being replied to is kept whole above the foot of the comments,
+which a keyboard raises. In the three tabs an unread chat is its bold name alone, in Mail's search as in its list. On a
+phone the Tex message box's own edge is its focus mark and its keys take a thumb past their edges. Search writes a
+note's folder as the note's own line does.
+
 **How it is built.** `features/console/phoneShell/` goes around the console's own frame and swaps three of its slots (the
 top left, the top right and the bottom bar). Every page is still drawn by what drew it before, so a note, a chat and
 Settings are not forked. The swipe's rules are numbers in `drag.ts`, shared by the browser (touch events writing

@@ -598,6 +598,9 @@ const underTheme = EditorView.theme({
   [`&.${UNDER} .cm-ctx-find-sep, &.${UNDER} .cm-ctx-find-option`]: { display: "none" },
   [`&.${UNDER} .cm-ctx-find-button`]: { minWidth: "44px", height: "44px" },
   [`&.${UNDER} .cm-ctx-find-button svg`]: { width: "18px", height: "18px" },
+  // A finger does not hover: the shade a pointer leaves would stay on the key last pressed.
+  [`&.${UNDER} .cm-ctx-find-button:hover`]: { background: "transparent", color: "var(--lp-muted)" },
+  [`&.${UNDER} .cm-ctx-find-button:active`]: { background: "var(--lp-code-bg)", color: "var(--lp-heading)" },
   // The bar's own height and a little air.
   [`&.${FINDING}`]: { paddingTop: "52px" },
   // Stepping through matches selects each one, and a selection is what the phone's Comment chip answers.
