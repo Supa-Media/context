@@ -47,7 +47,8 @@ import type { Id } from "../_generated/dataModel";
 import { action } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { insertBlock } from "./lib/blocks";
-import { deliverFeedback, feedbackTarget } from "./lib/feedback/deliver";
+import { deliverFeedback } from "./lib/feedback/deliver";
+import { feedbackRoute } from "./lib/feedback/route";
 import type { FeedbackReport } from "./lib/feedback/report";
 import { reportTargetValidator, resolveReportTarget, type ReportTarget } from "./lib/reports/target";
 
@@ -114,8 +115,8 @@ export const submitReport = action({
     if (userId === null) {
       throw new ConvexError({ code: "REPORT_UNAUTHENTICATED", message: "Sign in to send a report." });
     }
-    const sentry = feedbackTarget();
-    if (sentry === null) {
+    const route = await feedbackRoute(ctx, userId);
+    if (route === null) {
       throw new ConvexError({ code: "FEEDBACK_NOT_CONFIGURED", message: "This deployment takes no reports." });
     }
 
@@ -144,7 +145,7 @@ export const submitReport = action({
       resolved: resolved.resolved,
       ids: resolved.ids,
     });
-    const sent = await deliverFeedback(ctx, { sentry, userId, report });
+    const sent = await deliverFeedback(ctx, { ...route(report), userId, report });
     // Kept for the console's Reports tab and mailed to support
     // (`contentReports.ts`). Same receipt either way.
     await ctx.runMutation(internal.functions.contentReports.recordContentReport, {

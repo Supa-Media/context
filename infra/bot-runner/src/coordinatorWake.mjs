@@ -94,7 +94,7 @@ export function addUsage(total, usage) {
 const LIMIT = /\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\b/i;
 
 const NO_CHANGE = new Set([...["orient", "search", "fetch"].map((name) => "mcp__context__" + name),
-  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
+  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "find_threads", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
 /**
  * Whether the work list has to be read again after a tool call. Settling a row does: the next read is what checks that
  * its answer was really sent (`deliveryReviews` in `work.mjs`). So does a call this doesn't know.

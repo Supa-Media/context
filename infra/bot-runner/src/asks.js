@@ -18,6 +18,7 @@ const KEYS = {
   "/probe": ["workspaceId", "bot", "model", "secret", "env", "harness"],
   "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "soon", "batchMinutes"],
   "/next-run": ["workspaceId","bot"],
+  "/signed-in": ["workspaceId", "bot"],
   "/status": ["workspaceId", "bot"],
   "/live": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],

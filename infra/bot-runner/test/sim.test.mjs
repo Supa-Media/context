@@ -72,6 +72,13 @@ test("the other known failures play to the end with something to score", async (
   }
 });
 
+test("a thread from before a deploy is reopened with its conversation, and without THREAD_RESUME it is a named gap", async () => {
+  const now = await named("old-thread");
+  assert.deepEqual([now.facts.stalls, now.parts.stalls], [1, 1]);
+  const without = await named("old-thread", { switches: { THREAD_RESUME: "0" } });
+  assert.match(words(without), /harbor's old thread went silent and nothing noticed/);
+});
+
 test("the money is split over what it bought, and many days are added up before they are scored", async () => {
   const [fine, hung] = [await named("mid-run"), await named("hung")];
   assert.equal(fine.counts.usd.retried, 0);
@@ -152,7 +159,7 @@ const states = {
   preparing: { preparing: "" },
   running: { preparing: "", launched: "", prepare: "ok", "helper-stats.json": stats, "out.jsonl": '{"type":"system"}\n' },
   "ended well": { launched: "", exit: "0\n", prepare: "ok", "model-exit": "0\n", "helper-stats.json": stats, "out.jsonl": '{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":3}}}\n{"type":"result","subtype":"success","is_error":false,"num_turns":4,"result":"done","usage":{"input_tokens":9,"output_tokens":2}}\n' },
-  "ended badly": { exit: "75\n", "pool-failed": "", "inbox-stage": "end", "inbox-error": "timeout", continue: "", cutoff: "", owed: `${mail}\n`, "inbox/1.json": mail, "human-inbox/1.json": mail, "human-active/1.json": mail, "steers/1.json": '{"type":"steer"}', "steers/2.json": '{"type":"steer","carried":true}' },
+  "ended badly": { exit: "75\n", "pool-failed": "", "inbox-stage": "end", "inbox-error": "timeout", continue: "", cutoff: "", owed: `${mail}\n`, "inbox/1.json": mail, "human-inbox/1.json": mail, "human-active/1.json": mail, "tasks.json": '{"jobs":{"c1":{"status":"claimed","group":"g1","route":{"note":"a/mail/ada.md","thread":"t_1"}}}}', "threads.json": '{"threads":[{"id":"t-g1","steps":[{"text":"Reading","state":"doing"}]}]}', "steers/1.json": '{"type":"steer"}', "steers/2.json": '{"type":"steer","carried":true}' },
   "hit the provider's limit": { exit: "1\n", "out.jsonl": '{"type":"result","is_error":true,"result":"You\'ve hit your session limit"}\n' },
 };
 
@@ -160,7 +167,7 @@ test("the box's fast copies answer as the real scripts do", async () => {
   for (const [name, files] of Object.entries(states)) {
     lay(files);
     const [poll, realPoll] = await asked(pollCommand(true));
-    assert.equal(parseExit(poll.text), parseExit(realPoll.text), `${name}: exit`);
+    assert.equal(parseExit(poll.text.split("\n")[0]), parseExit(realPoll.text.split("\n")[0]), `${name}: exit`);
     assert.deepEqual(poll.text.split("\n").filter((line) => !line.startsWith("probe")), realPoll.text.split("\n").filter((line) => !line.startsWith("probe")), `${name}: poll`);
     const [left, realLeft] = await asked(leftoverCommand());
     assert.deepEqual(itemsOf(left.text), itemsOf(realLeft.text), `${name}: leftover`);
