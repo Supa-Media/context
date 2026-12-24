@@ -84,7 +84,7 @@ assignment: tool, `@work` folder, brief, system prompt, a deadline, and a grant.
   owner may run it. A runner is never trusted with ids it was handed.
 
 What the gateway builds for it, and what it leaves out, is in
-[bot-runner](./bot-runner.md#a-bot-can-run-on-a-lent-computer-instead-supa-316-seyi-2026-12-24). Three things
+[computer-runs](./computer-runs.md). Three things
 there are narrower than this page first said, each for a reason:
 
 - **A run lasts one hour at most, not two.** The bot's run grant lives 60 minutes and nothing renews it on a
@@ -113,8 +113,8 @@ row is. A bot that waited ten minutes says so in its status ("Waiting for a comp
 
 Said plainly on the panel and the bot card rather than hidden:
 
-- no helper pool: a bot on a computer runs as one session (its own subagents if the chat
-  rule allows helpers);
+- no helper pool: a bot on a computer runs as one session (its own subagents only on a computer
+  its own person owns);
 - no spend ledger: the model use is the computer owner's own plan;
 - one workspace per runner: a computer serves the workspace it was paired into.
 

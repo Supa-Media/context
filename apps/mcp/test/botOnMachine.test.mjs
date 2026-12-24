@@ -4,19 +4,10 @@
  * and validator, an in-memory SQLite, a fake runner that records every frame it is sent, and a fake control plane.
  * Fake values throughout.
  *
- * Sabotage record (each applied alone, this file run, the named tests observed failing, reverted):
- *  1. `startComputerRun` not refusing on `environmentNeedsSecrets` → "a bot whose environment holds a secret is
- *     refused needsSecrets ..." and "what counts as needing secrets ...".
- *  2. `startComputerRun` naming the computer's owner as the bot's owner instead of the grant's person → "another
- *     person's bot is refused on a computer lent only to its owner's own". (`place` listing every machine instead of
- *     the ones `machinesForBot` admits fails "a named computer is the only one tried ..."; the `bots` refusal itself
- *     then still holds, because `ws.machine.assign` admits again: `machineBots.test.mjs` holds that one.)
- *  3. `routeMachineEvent` sending every event to Tex → "Tex receives no event for a bot's run ..." and "in the real
- *     workspace object, a bot's run is never handed to Tex ...".
- *  4. `viaRunner` without the computer branch → every dispatch test here.
- *  5. `finishRun` not calling `finish` → "the result writes the transcript beside the card and ends the grant".
- *  6. `place` letting an assignment's own fields come after the bot's (`kind`, `folder`, `computerUse`, `machineId`)
- *     → "another person's bot is refused ..." (its check that nothing turns a bot's run into a job).
+ * Sabotage record (each applied alone, the named tests observed failing, reverted): no `needsSecrets` refusal; the
+ * computer's owner named as the bot's owner; every event sent to Tex; no computer branch in `viaRunner`; `finishRun`
+ * not calling `finish`; an assignment's own fields placed after the bot's. The `bots` refusal itself is held by
+ * `machineBots.test.mjs`, because `ws.machine.assign` admits again.
  */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
