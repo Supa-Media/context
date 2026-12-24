@@ -82,7 +82,8 @@ export function EmptyState({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { alignItems: "center", alignSelf: "stretch", paddingVertical: space.x6, paddingHorizontal: space.x4, gap: space.x2 },
-    headline: { fontFamily: fonts.reading, fontWeight: "600", color: colors.text, textAlign: "center", marginTop: space.x2 },
+    // Held to the column, so a long name with no spaces breaks instead of running off a phone.
+    headline: { maxWidth: "100%", fontFamily: fonts.reading, fontWeight: "600", color: colors.text, textAlign: "center", marginTop: space.x2 },
     // `width` and not `alignSelf: "stretch"`: a stretched box that stops at its
     // `maxWidth` stays at the left edge, so on a wide page the line sat off to
     // the left of the mark it belongs under.
