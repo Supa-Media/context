@@ -15,6 +15,11 @@
  * it, and someone removed from the workspace has their socket closed. A `seen` change goes only to the person who read
  * it: nobody else is told.
  *
+ * ## One frame says something itself
+ *
+ * How a bot is doing (`botChanged`): the sign a read would give this same reader (`../botStates.js`), made for each when
+ * it is sent and left out where it is what they were last told.
+ *
  * Where mail is not served live (the switch is off, `store.mailRows` is null, or the notes are not in this object) a socket
  * is answered `not_served` and closed, and the page goes back to asking every 2 minutes.
  */
@@ -25,6 +30,7 @@ import {
   MAIL_CLOSE_REAUTH,
   MAIL_SOCKET_MAX_MS,
   mailAsksFrame,
+  mailBotFrame,
   mailChangeFrame,
   mailNotServedFrame,
   mailPongFrame,
@@ -33,7 +39,7 @@ import { HOMES } from "../api.js";
 import { judgeFor } from "../serve.js";
 import { readerOf } from "../treeSockets.js";
 import { askCounts } from "./reads.js";
-import { handlesKept, sameChats } from "./sameChat.js";
+import { cardsOf, handlesKept, sameChats, seatsOf } from "./sameChat.js";
 
 /** The object path a mail socket connects to, beside the tree's. */
 export const MAIL_SOCKET_PATH = "/mail";
@@ -78,6 +84,9 @@ export function mailSockets(state, sql, store, deps = {}) {
   /** Changes waiting to be told, the newest of each kind per thread (and per person, for `seen`). */
   let pending = new Map();
   let asksPending = false;
+  /** Bots that changed, by mail name, and cards that were saved, by path; and what each socket was last told of a bot. */
+  let bots = { names: new Set(), paths: new Set() };
+  const told = new WeakMap();
 
   const served = () => (store.mailRows ?? null) !== null && store.rows.home() === HOMES.OBJECT;
   /** The reader judged now, or null for someone who is not a member here (or where no rules are held to judge by). */
@@ -156,6 +165,32 @@ export function mailSockets(state, sql, store, deps = {}) {
     }
   };
 
+  const flushBots = () => {
+    const { names, paths } = bots;
+    bots = { names: new Set(), paths: new Set() };
+    const open = openSockets();
+    if (open.length === 0 || (names.size === 0 && paths.size === 0)) return;
+    // A card saved a moment ago is not the one remembered.
+    if (paths.size > 0) store.areaRoutines?.bots?.forget?.();
+    const changed = [...cardsOf(store).byMail].filter(([name, card]) => names.has(name) || paths.has(card.path));
+    if (changed.length === 0) return;
+    const [seats, people] = [seatsOf(sql), handlesKept(sql)];
+    for (const ws of open) {
+      const socket = standing(ws);
+      if (socket === null || !socket.watching) continue;
+      const handles = [...(socket.reader.handles ?? []), ...people.filter((each) => each.account === socket.reader.userId).map((each) => each.handle)];
+      if (!told.has(ws)) told.set(ws, new Map());
+      for (const [name, card] of changed) {
+        const sign = store.botStates.signOf(card, { judge: socket.judge, handles });
+        // Named every way a chat's side can be: the bot itself, and each position it holds.
+        const frame = sign === null ? null : mailBotFrame({ ids: [name, ...seats.filter((seat) => seat.actor === name).map((seat) => seat.id)], bot: sign });
+        if (frame === null || told.get(ws).get(name) === frame) continue;
+        told.get(ws).set(name, frame);
+        send(ws, frame);
+      }
+    }
+  };
+
   const flushAsks = () => {
     asksPending = false;
     for (const ws of openSockets()) {
@@ -230,6 +265,13 @@ export function mailSockets(state, sql, store, deps = {}) {
       if (what !== "seen") countAsksSoon();
     },
 
+    /** How a bot is doing changed (`{bot}`, its mail name), or a note that may be its card was saved (`{path}`). */
+    botChanged({ bot = null, path = null } = {}) {
+      if (bots.names.size === 0 && bots.paths.size === 0) schedule(flushBots, MAIL_GATHER_MS);
+      if (bot !== null) bots.names.add(bot);
+      if (path !== null) bots.paths.add(path);
+    },
+
     /** Rules, members, rows or the switch changed: every socket is judged again now, and its asks counted again. */
     recheck() {
       for (const ws of openSockets()) standing(ws);
@@ -238,6 +280,7 @@ export function mailSockets(state, sql, store, deps = {}) {
 
     /** For tests: run a gathered pass now. */
     flush,
+    flushBots,
     flushAsks,
   };
 }

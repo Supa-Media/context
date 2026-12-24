@@ -35,7 +35,7 @@ import {
   prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand,
 } from "./scripts.js";
 import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
-import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
+import { SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
@@ -51,6 +51,7 @@ import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { logReplyEnds } from "./replyEndLog.js";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
 import { coordinatorOn, coordinatorSwitch, hasLoop } from "./coordinatorPlan.mjs";
+import { sendState } from "./botState.js";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
@@ -111,10 +112,11 @@ export class BotRunner extends DurableObject {
       await this.storage.put({
         who: { workspaceId, bot, owner, botName }, batchMs, queue,
         ...(was.length === 0 ? { queuedAt: now } : {}),
-        ...(state === "idle" ? { state: "waiting" } : {}),
+        ...(state === "idle" ? { state: "waiting", retrying: false } : {}),
       });
       const current = await this.storage.getAlarm();
-      const next = nextAlarm({ now, urgent: urgent === true || prompt, human: signal.human === "1", current, state: state === "idle" ? "waiting" : state, batchMs });
+      // An idle bot's alarm only renews what it said of itself (`botState.js`): mail never waits for that one.
+      const next = nextAlarm({ now, urgent: urgent === true || prompt, human: signal.human === "1", current: state === "idle" ? null : current, state: state === "idle" ? "waiting" : state, batchMs });
       if (next !== null && next !== current) await this.storage.setAlarm(next);
       await this.heal();
       this.ctx.waitUntil(this.checkHealth().catch(() => null));
@@ -126,11 +128,27 @@ export class BotRunner extends DurableObject {
     });
   }
 
+  #reports = Promise.resolve();
+
+  /** Tells the workspace how the bot is, when that changed (`botState.js`): one at a time, so an older word never lands last. */
+  report(what) {
+    this.#reports = this.#reports.then(() => sendState(this, what)).catch(() => log({ event: "state_failed" }));
+    return this.#reports;
+  }
+
+  /** Its person signed it in again, so what the last start said of its sign-in no longer holds. */
+  async signedIn() {
+    if (SIGN_IN_SKIPS[await this.read("lastSkip")] !== undefined) await this.storage.put({ lastSkip: null, failStreak: 0, lastError: null });
+    this.ctx.waitUntil(this.report());
+    return { ok: true };
+  }
+
   // Signal a settings change even if a box is still starting. New mail belongs
   // to the next launch. Existing asks can finish in the original box.
   nextRun() {
     return this.#handoff(async () => {
       await this.storage.put("generation", crypto.randomUUID());
+      await this.signedIn();
       if (await this.read("state") === "waiting") await this.storage.setAlarm(Date.now());
       return { ok: true };
     });
@@ -250,6 +268,7 @@ export class BotRunner extends DurableObject {
    * never answered is put back, so the next check tries again.
    */
   async checkHealth() {
+    this.ctx.waitUntil(this.report());
     const now = Date.now();
     const health = await this.healthNow(now);
     const before = await this.read("health", { ok: true });
@@ -273,7 +292,7 @@ export class BotRunner extends DurableObject {
   async failedStart(lastError) {
     const failStreak = (await this.read("failStreak", 0)) + 1;
     const waiting = (await this.read("queue", [])).length > 0;
-    await this.storage.put({ state: waiting ? "waiting" : "idle", lastError, lastSkip: null, failStreak });
+    await this.storage.put({ state: waiting ? "waiting" : "idle", lastError, lastSkip: null, failStreak, handedOff: false, retrying: true });
     if (waiting) await this.storage.setAlarm(Date.now() + retryMs(failStreak));
   }
 
@@ -312,6 +331,7 @@ export class BotRunner extends DurableObject {
       await this.storage.put("state", waiting ? "waiting" : "idle");
       if (waiting) await this.storage.setAlarm(Date.now());
     }
+    this.ctx.waitUntil(this.report());
     return { raisedUsd: ledger.raisedUsd };
   }
 
@@ -327,6 +347,7 @@ export class BotRunner extends DurableObject {
     const queue = await this.read("queue", []);
     if (who === null || queue.length === 0) {
       await this.storage.put("state", "idle");
+      await this.report();
       return;
     }
     await this.startRun(who, queue);
@@ -499,6 +520,7 @@ export class BotRunner extends DurableObject {
         await logReplyEnds({ container, storage: this.storage, run, log });
         if (refreshDue(run)) await this.refreshCredentials(run).catch(() => null);
         await this.storage.setAlarm(Date.now() + POLL_MS);
+        this.ctx.waitUntil(this.report());
         return;
       }
     }
@@ -621,7 +643,7 @@ export class BotRunner extends DurableObject {
       // A fast run's follow-up takes the background and bot work it left out; owed asks run even on a parked inbox.
       const waiting = [...owed.items, ...(parked ? [] : [...[...queue, ...pending].map((item) => (reliableAsksOn(this.env) ? missedRun(item) : item)), ...signals, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
       const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
-      await this.storage.put({ ledger, queue: waiting, queuedAt, lastError: error, failStreak, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
+      await this.storage.put({ ledger, queue: waiting, queuedAt, lastError: error, failStreak, handedOff, retrying: true, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
       await this.storage.delete("run");
       if (waiting.length) {
         const urgent = waiting.some((item) => item.urgency === "urgent");
