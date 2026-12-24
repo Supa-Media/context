@@ -21,7 +21,6 @@ export function Message({
   message,
   me,
   people,
-  two,
   now,
   sentNow,
   read,
@@ -34,8 +33,6 @@ export function Message({
   message: MessageRow;
   me: string;
   people: PeopleMap;
-  /** A chat between two others: each message says whose it is. */
-  two: boolean;
   now: number;
   /** It was just sent from here, and to whom. */
   sentNow: string | null;
