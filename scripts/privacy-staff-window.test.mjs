@@ -83,7 +83,7 @@ test("too many members is out of range even when all are staff", () => {
 test("a console row of off turns it off for staff; a named person counts as on", () => {
   const off = base();
   off.flagRows = [{ flagId: FLAG, mode: "off" }, { flagId: "other.flag", mode: "everyone" }];
-  assert.deepEqual(judge(["ws_staff"], off), { flagRow: "off", named: 0, groups: 0, words: ["not_all_staff"] });
+  assert.deepEqual(judge(["ws_staff"], off), { flagRow: "off", named: 0, groups: 0, words: ["not_all_staff"], namedShares: 0 });
   const people = base();
   people.flagRows = [{ flagId: FLAG, mode: "people" }];
   people.flagPeople = [{ flagId: FLAG, userId: "u_person" }, { flagId: "other.flag", userId: "u_unverified" }];
@@ -114,8 +114,26 @@ test("readConvex reads existing tables only and refuses a table one read may hav
     "convex data featureFlags",
     "convex data featureFlagPeople",
     "convex data featureFlagGroups",
+    "convex data noteShares",
   ]);
   const full = (args) => (args[1] === "env" ? "" : '{"a":1}\n'.repeat(31999));
   assert.throws(() => readConvex({}, full), /too many rows for one read/);
   assert.throws(() => readConvex({}, () => { throw new Error("secret one@example.test"); }), (error) => !error.message.includes("example"));
+});
+
+test("only staff_judged workspaces with a named reader's link live in the window are counted", () => {
+  const tables = { ...base(), from: 1000 };
+  tables.members.push({ workspaceId: "ws_staff_b", userId: "u_staff2" }, { workspaceId: "ws_staff_c", userId: "u_staff1" });
+  tables.homes.push({ workspaceId: "ws_staff_b", home: "object" }, { workspaceId: "ws_staff_c", home: "object" });
+  tables.shares = [
+    { workspaceId: "ws_staff", recipientKind: "email", status: "active" },
+    { workspaceId: "ws_staff_b", recipientKind: "anyone", status: "active" },
+    { workspaceId: "ws_staff_b", recipientKind: "name", status: "revoked", revokedAt: 999 },
+    { workspaceId: "ws_staff_c", recipientKind: "name", status: "revoked", revokedAt: 1000 },
+    { workspaceId: "ws_mixed", recipientKind: "name", status: "active" },
+  ];
+  const answer = judge(["ws_staff", "ws_staff_b", "ws_staff_c", "ws_mixed"], tables);
+  assert.deepEqual(answer.words, ["staff_judged", "staff_judged", "staff_judged", "not_all_staff"]);
+  assert.equal(answer.namedShares, 2);
+  assert.ok(table(new Map([["a", 1], ["b", 1], ["c", 1], ["d", 1]]), answer).includes("live in the window: 2"));
 });

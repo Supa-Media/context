@@ -98,6 +98,8 @@ export function table(opens, answer) {
     "| --- | ---: | ---: |",
     ...rows,
     `| all | ${ids.length} | ${total} |`,
+    "",
+    `Of the staff_judged workspaces, with a share link to a named reader live in the window: ${Number.isInteger(answer.namedShares) ? answer.namedShares : "not read"}`,
   ].join("\n");
 }
 
@@ -115,7 +117,7 @@ export function parseAdminEmails(raw) {
  * for every member. Groups named on the flag are counted in the table, not followed, so a nonzero group count means
  * `not_all_staff` may be short by those members.
  */
-export function judge(workspaceIds, { homes, members, users, flagRows, flagPeople, flagGroups, adminEmails }) {
+export function judge(workspaceIds, { homes, members, users, flagRows, flagPeople, flagGroups, adminEmails, shares = [], from = 0 }) {
   const flagRow = flagRows.find((row) => row.flagId === FLAG) ?? null;
   const named = new Set(flagPeople.filter((row) => row.flagId === FLAG).map((row) => row.userId));
   const groups = flagGroups.filter((row) => row.flagId === FLAG).length;
@@ -140,7 +142,16 @@ export function judge(workspaceIds, { homes, members, users, flagRows, flagPeopl
     if (mode === "everyone") return "staff_judged";
     return people.every((userId) => staff(userId) || (mode === "people" && named.has(userId))) ? "staff_judged" : "not_all_staff";
   });
-  return { flagRow: flagRow?.mode ?? null, named: named.size, groups, words };
+  // The one way an object's rules came out other than Convex's in the window (#1395): an object access write took a
+  // share link's named reader off a row Convex still kept. Only a workspace with such a link, live at some point in
+  // the window, could have had it.
+  const withNamed = new Set(
+    shares
+      .filter((row) => (row.recipientKind === "name" || row.recipientKind === "email") && (row.status === "active" || (typeof row.revokedAt === "number" && row.revokedAt >= from)))
+      .map((row) => row.workspaceId),
+  );
+  const namedShares = workspaceIds.filter((id, i) => words[i] === "staff_judged" && withNamed.has(id)).length;
+  return { flagRow: flagRow?.mode ?? null, named: named.size, groups, words, namedShares };
 }
 
 // Convex refuses a page over 32,000 items and the CLI asks for --limit + 1 (reserved-names-occupancy.yml), so a
@@ -185,6 +196,7 @@ export function readConvex(env, run = (args) => npx(args, env)) {
     flagRows: read("featureFlags"),
     flagPeople: read("featureFlagPeople"),
     flagGroups: read("featureFlagGroups"),
+    shares: read("noteShares"),
     adminEmails: parseAdminEmails(raw),
   };
 }
@@ -192,7 +204,7 @@ export function readConvex(env, run = (args) => npx(args, env)) {
 async function main(env) {
   const stretch = windowOf(env.FROM, Number(env.MINUTES));
   const { opens, whole } = await readOpens({ ...stretch, accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN });
-  const answer = judge([...opens.keys()], readConvex(env));
+  const answer = judge([...opens.keys()], { ...readConvex(env), from: stretch.from });
   const out = `### none_kept binding opens, by whether files.privacy-from-object was on for their workspace${whole ? "" : " (cut short: too many lines)"}\n\nMembership and homes as read now, not as they were in the window.\n\n${table(opens, answer)}\n`;
   console.log(out);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, out);
