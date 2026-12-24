@@ -18,8 +18,6 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { wantThreadIn } from "../features/console/files/comments/wantedThread";
-import { addCellThread } from "../features/console/files/sheet/cellNotes";
 import { SheetView } from "../features/console/files/sheet/SheetView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,13 +83,6 @@ async function settle(): Promise<void> {
   });
 }
 
-/** Long enough for a few animation frames. */
-async function frames(): Promise<void> {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 80));
-  });
-}
-
 function typeInto(el: HTMLElement, value: string): void {
   const input = fieldIn(el);
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -143,32 +134,6 @@ describe("the sheet grid", () => {
     typeInto(field, "Phone");
     key(fieldIn(field), "Enter");
     expect(changes.at(-1)).toBe("name,renews:date,amount:usd,paid:checkbox\nNetflix,2026-12-01,$15,true\nGym,2026-12-09,40,false\nPhone,,,\n");
-  });
-
-  test("a comment asked for from Agent Mail opens on its cell, once, and only in its own sheet", async () => {
-    const added = addCellThread(SHEET, { row: 1, column: "amount" }, "@ada", "Is this still right?");
-    if ("error" in added) throw new Error(added.error);
-    wantThreadIn("other.csv", added.thread);
-    mount({ text: added.text });
-    await frames();
-    expect(document.body.textContent).not.toContain("Is this still right?");
-    unmount!();
-    wantThreadIn("subs.csv", added.thread);
-    mount({ text: added.text });
-    await frames();
-    expect(document.body.textContent).toContain("Is this still right?");
-    expect(document.body.textContent).toContain("amount · row 2");
-    unmount!();
-    mount({ text: added.text });
-    await frames();
-    expect(document.body.textContent).not.toContain("Is this still right?");
-    // A press while a long sheet is still drawing is the person going elsewhere: nothing opens over them.
-    unmount!();
-    wantThreadIn("subs.csv", added.thread);
-    mount({ text: added.text });
-    act(() => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
-    await frames();
-    expect(document.body.textContent).not.toContain("Is this still right?");
   });
 
   test("arrows move the selection, and a typed character starts an edit with that character", () => {

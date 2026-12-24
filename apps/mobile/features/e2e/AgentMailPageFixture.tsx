@@ -16,25 +16,28 @@ import { useFileBrowser } from "../console/files/useFileBrowser";
  * `/e2e-fixture?screen=agent-mail-page`: a page with pictures open in Agent Mail over another note, through the app's
  * own file browser and editor. Only the server is made up, and it keeps the real one's rule: a picture is handed over
  * only for a note that names it (`readNoteImageHandler`). `&open=sheet` opens a sheet instead, from an ask made in a
- * comment on the last column of a row far down.
+ * comment far down one of its middle columns, its rows wrapping; `&open=sheet-long` one with 300 short rows, on its last.
  */
 
 const UNDER = "projects/slipway/log.md";
-const SHEET = "projects/slipway/lifecycle.csv";
 const COLUMNS = ["step", "type", "owner", "approvers", "template", "done when", "prompt", "due:date", "by", "at", "link", "state"];
 const STEPS = ["Write the brief", "Planning", "Code complete", "UX review", "QA", "Live"];
-const COMMENTED = addCellThread(
-  [COLUMNS.join(","), ...Array.from({ length: 80 }, (_, row) => `${STEPS[row % STEPS.length]!},blocking,Grace,Ada,,it is done,,2027-01-05,,,,waiting`), ""].join("\n"),
-  { row: 70, column: "state" },
-  "@grace",
-  "Can this wait until early January?",
-);
-const SHEET_THREAD = "error" in COMMENTED ? null : COMMENTED;
+const DONE = "every approver has said yes in their own words, and the link to each answer is written in this row";
+function commented(path: string, rows: number, done: string, at: { row: number; column: string }) {
+  const lines = Array.from({ length: rows }, (_, row) => `${STEPS[row % STEPS.length]!},blocking,Grace,Ada,,"${done}",ask Ada,2027-01-05,,,,waiting`);
+  const added = addCellThread([COLUMNS.join(","), ...lines, ""].join("\n"), at, "@grace", "Can this wait until early January?");
+  return { path, ...("error" in added ? { text: "", thread: "" } : added) };
+}
+const SHEETS = {
+  sheet: commented("projects/slipway/lifecycle.csv", 80, DONE, { row: 70, column: "prompt" }),
+  "sheet-long": commented("projects/slipway/parts.csv", 300, "it is done", { row: 250, column: "state" }),
+};
+export type FixtureSheet = keyof typeof SHEETS;
 const PAGE = "projects/slipway/mocks.md";
 /** Each picture's height. */
 const PICTURES = { "upload-dark.png": 180, "upload-light.png": 120 };
 const NOTES: Record<string, string> = {
-  [SHEET]: SHEET_THREAD?.text ?? "",
+  ...Object.fromEntries(Object.values(SHEETS).map((sheet) => [sheet.path, sheet.text])),
   [UNDER]: "# Slipway log\n\nNo pictures here.\n",
   [PAGE]: "# Slipway mocks\n\nDark:\n\n![[upload-dark.png|320]]\n\nLight:\n\n![[upload-light.png|320]]\n",
 };
@@ -71,26 +74,26 @@ const client = {
 
 const Page: PageBody = (props) => <LivePage {...props} presence={undefined} />;
 
-export function AgentMailPageFixture({ sheet = false }: { sheet?: boolean }) {
+export function AgentMailPageFixture({ sheet }: { sheet?: FixtureSheet | undefined }) {
   return (
     <ConvexProvider client={client}>
-      <OverANote sheet={sheet} />
+      <OverANote sheet={sheet === undefined ? null : SHEETS[sheet]} />
     </ConvexProvider>
   );
 }
 
-function OverANote({ sheet }: { sheet: boolean }) {
+function OverANote({ sheet }: { sheet: (typeof SHEETS)[FixtureSheet] | null }) {
   const files = useFileBrowser({ workspaceId: "ws_fixture", canEdit: true, tier: "team", conditionalWrite: true });
   const { select, selectedPath } = files;
   useEffect(() => {
-    if (sheet && SHEET_THREAD !== null) wantThreadIn(SHEET, SHEET_THREAD.thread);
+    if (sheet !== null) wantThreadIn(sheet.path, sheet.thread);
     select(UNDER);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the console opens on it
   const data = useMemo(() => ({ contexts: [{ id: "ws_fixture", slug: "harbor", role: "owner" }], selectedContextId: "ws_fixture", files }) as unknown as ConsoleData, [files]);
   return (
     <ConsoleDataProvider value={data}>
       <View style={styles.page}>
-        {selectedPath === UNDER ? <PagePane page={sheet ? { path: SHEET, href: "", title: "Lifecycle.csv" } : { path: PAGE, href: "", title: "Slipway mocks" }} Page={Page} onBack={() => {}} onOpen={() => {}} onFull={() => {}} onClose={() => {}} /> : null}
+        {selectedPath === UNDER ? <PagePane page={sheet !== null ? { path: sheet.path, href: "", title: "Lifecycle.csv" } : { path: PAGE, href: "", title: "Slipway mocks" }} Page={Page} onBack={() => {}} onOpen={() => {}} onFull={() => {}} onClose={() => {}} /> : null}
       </View>
     </ConsoleDataProvider>
   );
