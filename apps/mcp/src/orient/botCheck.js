@@ -51,6 +51,15 @@ function handoverLine(notice) {
   return `- your ask in ${notice.note}${thread} passed from ${notice.from} to ${notice.to}: ${why}`;
 }
 
+/** The handovers a check-in told this bot of, as lines, or none. */
+const handoverLines = (answer) => (Array.isArray(answer?.handovers) ? answer.handovers : []).filter((notice) => notice && typeof notice.note === "string").map(handoverLine);
+
+/**
+ * The full orient with the handover lines the check-in behind it read. Reading a notice marks it told
+ * (`botHandover.js` `noticesFor`), so an answer that leaves it out loses it for good.
+ */
+export const withHandovers = (result, lines) => withLine(result, lines.length > 0 ? ["Asks of yours handed to another bot:", ...lines].join("\n") : null);
+
 /** One item as a line: paths, names and times only, whatever else the item carries. */
 function itemLine(item, now = Date.now()) {
   const [first, ...rest] = baseItemLine(item, now).split("\n");
@@ -374,25 +383,27 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
   const forPeople = forPeopleLines(answer, now);
   const owned = [...forPeople, ...unansweredLines(answer), ...ownedLines(answer, now)];
-  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
+  // A handed-over ask is told in whichever answer this is (`withHandovers`).
+  const handovers = handoverLines(answer);
+  const inFull = async () => withLine(withHandovers(await full(answer.previousAt ?? null), handovers), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
+  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return await inFull();
   // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
   const org = await phase(store, "check_org", () => orgCheckIn(store, boundMail, answer.previousAt ?? null, everything));
-  if (full !== null && org.refresh) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
+  if (full !== null && org.refresh) return await inFull();
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
-  // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
-  const handovers = (Array.isArray(answer.handovers) ? answer.handovers : []).filter((notice) => notice && typeof notice.note === "string");
   // Asks held for others and this bot's own asks needing a look (`askStates.js`).
   const states = askStateLines(answer);
   // A seat taken or the decision grants changed since the last check-in, in one line pointing at the full orient (`orgGuide.js`).
   if (org.line !== null) owned.unshift(org.line);
+  // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : forPeople.length > 0 ? "Nothing new of your own. Check again in 15 minutes." : "Nothing new. Check again in 15 minutes.";
     return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));
   }
   return toolText(
     [
-      ...(items.length + handovers.length ? [`${items.length + handovers.length} new for ${bot}:`, ...handovers.map(handoverLine), ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
+      ...(items.length + handovers.length ? [`${items.length + handovers.length} new for ${bot}:`, ...handovers, ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
       ...missed,
       ...states,
       ...owned,
@@ -416,17 +427,18 @@ export async function recordCheckIn(store, rawBot, boundOf = boundBotsOf) {
 
 /**
  * `recordCheckIn`, also saying when the bot last checked in before this one (`previousAt`, ms, or null for never or
- * unknown), so its full orient can say what changed in the org since then (`orgGuide.js`).
+ * unknown), so its full orient can say what changed in the org since then (`orgGuide.js`), and the `handovers` it was told
+ * of, as lines that orient must show (`withHandovers`).
  */
 export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
-  const none = { recorded: false, previousAt: null };
+  const none = { recorded: false, previousAt: null, handovers: [] };
   if (typeof store?.objectBots?.check !== "function") return none;
   const boundMail = await boundAs(store, rawBot, boundOf);
   if (typeof boundMail !== "string") return none;
   try {
     const answer = await store.objectBots.check(boundMail);
     const previousAt = typeof answer?.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
-    return { recorded: true, previousAt };
+    return { recorded: true, previousAt, handovers: handoverLines(answer) };
   } catch {
     return none;
   }
