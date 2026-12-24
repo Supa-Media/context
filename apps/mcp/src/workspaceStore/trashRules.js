@@ -11,17 +11,11 @@
  */
 
 import { effectiveVisibility, narrowerVisibility, PrivacyOverrides } from "../privacy/engine.js";
-import { judgingSet, keepRules } from "./accessWrite.js";
+import { keepRules } from "./accessWrite.js";
 
 const AUDIENCES = ["member", "guest"];
 
-/** What `judgingSet` answers, or null where the rules held are newer (a push in several calls sends its set last). */
-export function currentSet(ctx) {
-  const set = judgingSet(ctx);
-  return set !== null && set.version < (ctx.rows.rules("member")?.accessVersion ?? 0) ? null : set;
-}
-
-/** `rows`: the rows at the names they now have; `set`: what `currentSet` answers. Returns whether any rules were kept. Inside the restore's transaction. */
+/** `rows`: the rows at the names they now have; `set`: what `judgingSet` answers. Returns whether any rules were kept. Inside the restore's transaction. */
 export function keepRulesOfRestored(ctx, { from, to, rows }, set) {
   if (set !== null) {
     keepRules(ctx, set.version);

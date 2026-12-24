@@ -159,6 +159,9 @@ keeps every push and then lays its own recent changes over it, in the same trans
 - **Where the two renderings differ**, each path takes the narrower of the rules sent and the object's own rendering.
   Where rules are kept without a set (a push in several calls sends its set last, and a set may be refused), only the
   rows this object moved or closed are treated so.
+- **Until a push's set lands, the object does not decide access.** While the rules held are newer than the set, access
+  changes and moves go to the control plane, as they do after a refused set: a rendering from the older set would be
+  refused, or would undo what those rules say. A restore works on the rules held.
 - **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
   held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
   control plane never holds. Five in a row at most, counted afresh once a push needed no other.
