@@ -93,14 +93,11 @@ describe("group-chat guests who start their own chat", () => {
     expect((await weeksAt(t))[0]!.ownChat).toBe(5);
   });
 
-  test("the 7 days run from the first tag of the week, whichever chat it was in", async () => {
+  test.each([[0, 5], [5, 0]])("the 7 days run from the first tag of the week, whichever chat it was in (days %i and %i)", async (first, second) => {
     const t = setupTest();
     const phones = range(0, 6).map(phoneOf);
-    // Chats are read in the order they were made: the earlier tag is in the first, then in the second.
-    for (const [first, second] of [[0, 5], [5, 0]] as const) {
-      await tags(t, await newChat(t, `chat-${first}`), phones, first);
-      await tags(t, await newChat(t, `chat-${first}-too`), phones, second);
-    }
+    await tags(t, await newChat(t, "chat-one"), phones, first);
+    await tags(t, await newChat(t, "chat-two"), phones, second);
     for (const n of range(0, 6)) await starts(t, n, 10);
     expect((await weeksAt(t))[0]).toMatchObject({ guests: 6, ownChat: null });
   });
