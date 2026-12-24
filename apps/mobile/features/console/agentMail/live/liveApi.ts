@@ -68,7 +68,7 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     if (answer?.status === 200 && said.ok) return said;
     const problem = unheard !== null && unknown(answer) ? unheard : said.ok ? otherwise : said.problem;
     if (!unsettled(answer?.status)) return { ok: false as const, problem };
-    return { ok: false as const, problem, lost: true as const, ...(answer === null ? {} : { answered: true as const }) };
+    return { ok: false as const, problem, lost: true as const };
   };
   /** The same, for asks settled from the list. */
   const settle = async (body: Record<string, unknown>, otherwise: string, unheard: string | null = null) => {

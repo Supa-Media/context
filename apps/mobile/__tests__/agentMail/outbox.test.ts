@@ -15,12 +15,13 @@ import { MailStore } from "../../features/console/agentMail/data/store";
 import { answerWords, threadLine } from "../../features/console/agentMail/data/words";
 import { liveOutbox } from "../../features/console/agentMail/live/liveOutbox";
 import { mailSender } from "../../features/console/agentMail/live/mailSender";
-import { newChatWith, NotMail } from "../../features/console/agentMail/live/wire";
+import { liveApi } from "../../features/console/agentMail/live/liveApi";
+import { newChatWith, NotMail, Wire } from "../../features/console/agentMail/live/wire";
 import { waitingOnDevice } from "../../features/offline/cache";
 import { endSession } from "../../features/offline/epoch";
 import { forgetLocalCopies } from "../../features/offline/forget";
 import { isOwnTyping } from "../../features/offline/keys";
-import { BUSY_SETTLE_MS, dropMail, keepMail, onMailOutbox, retryMail, sendWaitingMail, SETTLE_MS, waitingMail, type MailSender } from "../../features/offline/mailOutbox";
+import { dropMail, keepMail, onMailOutbox, retryMail, sendWaitingMail, SETTLE_MS, waitingMail, type MailSender } from "../../features/offline/mailOutbox";
 import { openMailStore } from "../../features/offline/mailStore";
 import { memoryStore } from "../../features/offline/memory";
 import { MAIL_ACT_TIMEOUT_MS } from "../../features/console/mailPage/useMailNotes";
@@ -272,16 +273,21 @@ test("a send is not looked for, or sent again, while it may still be waited for"
   expect(SETTLE_MS).toBeGreaterThanOrEqual(MAIL_ACT_TIMEOUT_MS);
 });
 
-test("one the server answered it was too busy for is looked for sooner than one with no answer", async () => {
+test("a server that failed may still be saving: a reply that lands 31 seconds later is not sent again", async () => {
   const store = memoryStore();
   const at = server();
+  const began = clock;
+  const api = { ...fakeMail().api, ...liveApi(async () => ({ status: 503, body: { problem: "Busy." } }), new Wire(ME)) };
   await keepMail(W, ME, reply("one"), store);
-  at.send.mockResolvedValueOnce({ ok: false, problem: "Busy.", lost: true, answered: true });
-  expect(await sendWaitingMail(() => at, { store, now })).toBe(true);
-  clock += BUSY_SETTLE_MS;
-  expect(await sendWaitingMail(() => at, { store, now })).toBe(false);
-  expect(at.send).toHaveBeenCalledTimes(2);
+  at.send.mockImplementationOnce((mail) => mailSender(api, ME).send(mail));
+  for (const seconds of [1, 16, 30, 46, 61, 90]) {
+    clock = began + seconds * 1000;
+    if (seconds > 31 && at.has.length === 0) at.has.push({ id: "late", thread: "t1", text: "one" });
+    await sendWaitingMail(() => at, { store, now });
+  }
+  expect(at.send).toHaveBeenCalledTimes(1);
   expect(at.has).toHaveLength(1);
+  expect(await store.keys()).toEqual([]);
 });
 
 describe("finding one that may have gone", () => {
