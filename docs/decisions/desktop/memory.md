@@ -68,3 +68,20 @@ keeps much of the room they pass through.
 What is handed out is shared, so nothing may change it: `updateIndex` hands out
 a draft. `offlineMirrorHeld.test.ts` and `offlineMirrorSameList.test.ts` hold
 these rules.
+
+## What is left with the window open
+
+Not fixed, 24 December 2026, all from single runs on the same Mac.
+
+- **About 360 MB is in use.** With WebKit told to collect once a minute, the app
+  fell back to 343 to 360 MB each time, some 280 of it the page. Everything above that is
+  leftovers, up to 210 MB in a minute. Collecting more often cannot go lower.
+- **The jumps are whole file lists.** A pass follows each change in a workspace,
+  at most once a minute, and the gateway's walk has no change log to answer
+  from. So one changed note in a workspace of 16,000 files loads and compares
+  all of them. The next step is to compare the list in Rust, against the rows it
+  already stores, and hand the page only what changed.
+- An unchanged list is put down unread, but a busy workspace's never is the
+  same, and one longer than a page (10,000 entries) carries no mark. The newest
+  build was no better for it: 474 MB after six minutes and 930 MB at the highest,
+  while the Mac was in use.
