@@ -68,7 +68,7 @@ export function GroupDetails(props: Props) {
       </Bar>
       <ScrollView style={styles.grow} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.who}>
-          <ChatFace parties={parties} size={72} ground={colors.surface} />
+          <ChatFace parties={parties} size={72} ground={look.compact ? colors.noteSheet : colors.chromeSurface} />
           {doing === "rename" ? (
             <Rename title={title} busy={busy} onRename={(name) => void change({ name })} onCancel={() => to(null)} />
           ) : (
@@ -88,7 +88,7 @@ export function GroupDetails(props: Props) {
         ))}
         {may && count < GROUP_MOST ? (
           <PressRow accessibilityLabel="Add someone" onPress={() => to("add")} style={row} hoverStyle={styles.hover} testID="agent-mail-group-add">
-            <View style={[styles.plus, { width: look.compact ? 32 : 24 }]}><Icon name="plus" size={16} color={colors.accentText} /></View>
+            <View style={[styles.plus, { width: look.face }]}><Icon name="plus" size={16} color={colors.accentText} /></View>
             <Text style={[styles.add, { fontSize: look.row }]}>Add someone</Text>
           </PressRow>
         ) : null}
@@ -156,13 +156,13 @@ const makeStyles = (colors: Colors) =>
     name: { marginTop: space.x3, fontSize: pointerType.h3, lineHeight: 28, fontWeight: "600", color: colors.text, textAlign: "center" },
     problem: { textAlign: "center" },
     head: { color: colors.muted, fontWeight: "600", lineHeight: 18, paddingHorizontal: space.x5, paddingBottom: space.x1 },
-    row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 36, paddingHorizontal: space.x5 },
-    rowTouch: { minHeight: 48 },
-    hover: { backgroundColor: colors.surface2 },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36, paddingHorizontal: space.x5 },
+    rowTouch: { minHeight: 48, gap: space.x3 },
+    hover: { backgroundColor: colors.rowSelected },
     plus: { alignItems: "center" },
     add: { color: colors.accentText },
     rename: { alignSelf: "stretch", gap: space.x3, marginTop: space.x3 },
-    field: { height: 36, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
+    field: { height: 36, paddingHorizontal: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, backgroundColor: colors.surface, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
     fieldTouch: { height: 44 },
     keys: { flexDirection: "row", justifyContent: "center", gap: space.x2 },
     muted: { color: colors.muted, textAlign: "center" },

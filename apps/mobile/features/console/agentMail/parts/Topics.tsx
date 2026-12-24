@@ -81,7 +81,7 @@ export function TopicRows({
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
   return (
     <>
-      {threads.length === 0 ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}
+      {threads.length === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}
       {chat?.open.loading && chat.open.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
       {count === 0 ? null : (
         <PressRow accessibilityLabel={`${count} closed`} ariaExpanded={closedShown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
@@ -175,8 +175,10 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     muted: { color: colors.muted },
     none: { textAlign: "center" },
+    nothing: { paddingVertical: space.x2 },
+    nothingNarrow: { paddingHorizontal: space.x2 },
     inset: { paddingHorizontal: space.x3 },
-    fold: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x1, height: 36, marginTop: space.x2 },
-    foldTouch: { height: 48 },
-    foldNarrow: { marginTop: space.x1, paddingHorizontal: space.x3 },
+    fold: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x1, height: 32 },
+    foldTouch: { height: 44 },
+    foldNarrow: { paddingHorizontal: space.x2 },
   });

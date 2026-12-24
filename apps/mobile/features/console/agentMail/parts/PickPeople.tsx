@@ -105,9 +105,9 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
           <Text style={[styles.none, { fontSize: look.sub }]}>{words === "" ? "Everyone is in it already." : `Nobody called “${words}”`}</Text>
         ) : (
           <>
-            {lists.yours.length > 0 ? <Head words="Your people" first inset={10} /> : null}
+            {lists.yours.length > 0 ? <Head words="Your people" first inset={space.x2} /> : null}
             {rows(lists.yours)}
-            {lists.yours.length > 0 && lists.others.length > 0 ? <Head words="Everyone else" inset={10} /> : null}
+            {lists.yours.length > 0 && lists.others.length > 0 ? <Head words="Everyone else" inset={space.x2} /> : null}
             {rows(lists.others)}
           </>
         )}
@@ -119,10 +119,10 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     grow: { flex: 1 },
-    field: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3, paddingLeft: 10, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control },
+    field: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3, paddingLeft: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, backgroundColor: colors.surface },
     fieldTouch: { height: 44 },
     input: { flex: 1, height: "100%", minWidth: 0, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
-    rows: { paddingHorizontal: 10, paddingBottom: space.x4 },
-    full: { color: colors.muted, marginHorizontal: space.x5, marginBottom: space.x2 },
-    none: { color: colors.muted, paddingHorizontal: 10 },
+    rows: { paddingHorizontal: space.x2, paddingBottom: space.x4 },
+    full: { color: colors.muted, marginHorizontal: space.x4, marginBottom: space.x2 },
+    none: { color: colors.muted, paddingHorizontal: space.x2 },
   });

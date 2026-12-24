@@ -39,7 +39,7 @@ export function PartyWords({ party, name, end = null }: { party: MailParty; name
   const look = useMailLook();
   return (
     <>
-      <MailFace party={party} size={look.compact ? 32 : 24} />
+      <MailFace party={party} size={look.face} />
       <Text numberOfLines={1} style={[styles.name, { fontSize: look.row }]}>{name ?? shownName(party)}</Text>
       <Text numberOfLines={1} style={[styles.seat, { fontSize: look.sub }]}>{seatLine(party)}</Text>
       {end}
@@ -49,10 +49,10 @@ export function PartyWords({ party, name, end = null }: { party: MailParty; name
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    row: { flexDirection: "row", alignItems: "center", gap: 10, height: 36, paddingHorizontal: 10, borderRadius: radii.card },
-    rowTouch: { height: 48 },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, paddingHorizontal: space.x2, borderRadius: radii.control },
+    rowTouch: { height: 48, gap: space.x3, borderRadius: radii.card },
     off: { opacity: 0.5 },
-    hover: { backgroundColor: colors.surface2 },
+    hover: { backgroundColor: colors.rowSelected },
     box: { width: 18, height: 18, borderRadius: radii.xs, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center", marginRight: space.x1 },
     full: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
     name: { color: colors.text, flexShrink: 1 },

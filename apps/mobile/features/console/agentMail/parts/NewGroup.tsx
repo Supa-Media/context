@@ -33,7 +33,7 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
   const all = picked.length + 1;
   const label = [styles.label, { fontSize: look.meta }];
   return (
-    <View style={styles.column} testID="agent-mail-new-group">
+    <View style={[styles.column, look.compact && styles.columnTouch]} testID="agent-mail-new-group">
       <Bar>
         <Key icon="chevronLeft" label="Back to New message" onPress={onBack} testID="agent-mail-group-back" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>New group</Text>
@@ -62,10 +62,11 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    column: { flex: 1, minHeight: 0, backgroundColor: colors.surface },
+    column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
+    columnTouch: { backgroundColor: colors.noteSheet },
     title: { color: colors.text, fontWeight: "600", paddingLeft: space.x1 },
-    label: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginHorizontal: space.x5, marginBottom: 6 },
-    name: { height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
+    label: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginHorizontal: space.x4, marginBottom: 6 },
+    name: { height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3, paddingHorizontal: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, backgroundColor: colors.surface, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
     nameTouch: { height: 44 },
     muted: { color: colors.muted, textAlign: "center" },
     problem: { textAlign: "center" },

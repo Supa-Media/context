@@ -20,7 +20,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fromPerson } from "./personFirst.mjs";
 import { humanReplyModel } from "./humanReplyPlan.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
-import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, noUsage, wakeText } from "./coordinatorWake.mjs";
+import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
 export const TIMES = Object.freeze({
@@ -108,7 +108,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const ends = new Set(); // threads whose end a turn has seen
   const told = new Set(); // messages between threads a turn has seen
   const asked = new Map(); // how many turns were shown each unanswered message
-  let steers = [], turns = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
+  let steers = [], turns = 0, calls = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
   let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
 
   const program = (command, args, options) => runProgram(command, args, { env, killMs: times.kill, onChild, ...options });
@@ -161,6 +161,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       emit(result.stdout.endsWith("\n") || !result.stdout ? result.stdout : result.stdout + "\n");
       const outcome = models.outcome(result, prepared, session);
       addUsage(usage, outcome.usage);
+      calls += outcome.calls;
       if (outcome.acted) Object.assign(session, { id: outcome.sessionId ?? id, context: outcome.context, total: outcome.total ?? null });
       return { ...outcome, resume };
     };
@@ -245,8 +246,11 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle });
     idle = after.moved !== before.moved ? 0 : idle + 1;
   }
-  const failed = fails > 0;
-  emit(JSON.stringify({ type: "result", subtype: failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
+  const blind = unreached({ turns, calls, failed: fails > 0, limited: last.limited, snapshot: now });
+  // A session that says it has no tools would go on believing it.
+  if (blind) { if (session.id) models.drop(session.id, prepared, env); Object.assign(session, { id: null, context: 0, total: null, recaps: [] }); saveSession(); }
+  const failed = fails > 0 || blind;
+  emit(JSON.stringify({ type: "result", subtype: blind ? "error_no_tools" : failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
   return { turns, failed, usage };
 }
 

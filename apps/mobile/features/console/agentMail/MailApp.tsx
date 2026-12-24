@@ -396,9 +396,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       />
     ) : null;
   const toClosed = <ToClosed fresh={state.asks.counts?.closed_new ?? 0} onPress={() => go({ kind: "closed" })} />;
+  const inIt = newGroupOf(chat ?? "") !== null || group?.in === true ? parties.length + 1 : group !== undefined ? parties.length : null;
   const middleBar =
     place?.kind === "chat" ? (
-      <ChatBar back={stacked ? back : null} parties={parties} title={titleOf(place.chat)} info={info} onInfo={toggleInfo} status={compact ? status : null} />
+      <ChatBar back={stacked ? back : null} parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} status={compact ? status : null} />
     ) : place?.kind === "asks" ? (
       <AsksBar back={stacked ? back : null} status={compact ? status : null}>{toClosed}</AsksBar>
     ) : place?.kind === "closed" ? (

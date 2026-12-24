@@ -116,10 +116,10 @@ export function ThreadPane({
                 <Text numberOfLines={1} style={styles.names}>{who}</Text>
               </PressRow>
             ) : null}
-            <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
+            <Text role="heading" aria-level={2} style={[styles.title, alone && styles.titleTouch, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
-          {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : space.x1 }} testID="agent-mail-close" />}
+          {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : 7 }} testID="agent-mail-close" />}
           {alone ? null : <View style={styles.hide}><Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
@@ -158,15 +158,16 @@ const makeStyles = (colors: Colors) =>
     // Still laid out, so it keeps its scroll; on the web it also leaves the tab order.
     under: { opacity: 0, pointerEvents: "none", visibility: "hidden" } as never,
     over: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-    head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, flexShrink: 0, paddingTop: 11, paddingBottom: space.x2, paddingLeft: space.x6, paddingRight: space.x2 },
-    headTouch: { alignItems: "center", gap: space.x2, paddingTop: 6, paddingLeft: space.x1, paddingRight: space.x4 },
+    head: { flexDirection: "row", alignItems: "flex-start", gap: space.x2, flexShrink: 0, minHeight: 44, paddingVertical: 6, paddingLeft: space.x6, paddingRight: space.x2 },
+    headTouch: { alignItems: "center", minHeight: 48, paddingVertical: space.x1, paddingLeft: space.x1, paddingRight: space.x4 },
     // Level with the first line of a title that takes two.
     hide: { alignSelf: "flex-start" },
     titles: { flex: 1, minWidth: 0 },
-    title: { color: colors.text, fontWeight: "600", lineHeight: 26 },
-    names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 18, borderRadius: radii.sm },
+    title: { color: colors.text, fontWeight: "600", lineHeight: 24, paddingVertical: space.x1 },
+    titleTouch: { paddingVertical: 0 },
+    names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 16, borderRadius: radii.sm },
     problem: { color: colors.warnText, fontSize: pointerType.ui, paddingHorizontal: space.x6 },
-    write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x4 },
+    write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x3 },
     writeStart: { alignSelf: "flex-start" },
     writeTouch: { paddingHorizontal: space.x3, paddingBottom: space.x3 },
   });

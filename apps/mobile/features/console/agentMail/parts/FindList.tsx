@@ -117,7 +117,7 @@ export function FindList({
   const hits = mode === "find" ? (shown?.hits ?? []) : [];
   const tex = onTex !== null && "tex".includes(words.toLowerCase());
   return (
-    <View style={styles.column} testID={`agent-mail-${mode}`}>
+    <View style={[styles.column, look.compact && styles.columnTouch]} testID={`agent-mail-${mode}`}>
       <Bar>
         <Key icon="chevronLeft" label="Close" onPress={onClose} testID="agent-mail-find-close" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>
@@ -143,7 +143,7 @@ export function FindList({
       <ScrollView style={styles.grow} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => nearEnd(event.nativeEvent) && more()}>
         {!asks ? (
           <>
-            {recent.length > 0 ? <Head words="Recent" first inset={10} /> : null}
+            {recent.length > 0 ? <Head words="Recent" first inset={space.x2} /> : null}
             {recent.map((row) => (
               <ChatLine key={row.chat} row={row} people={people} known={peopleKnown()} seat={false} on={false} onChat={onChat} />
             ))}
@@ -152,32 +152,32 @@ export function FindList({
           <DidNotLoad what="That search" retry={() => setAgain((n) => n + 1)} />
         ) : (
           <>
-            {mode === "find" && (tex || found.length > 0) ? <Head words="People and bots" first inset={10} /> : null}
+            {mode === "find" && (tex || found.length > 0) ? <Head words="People and bots" first inset={space.x2} /> : null}
             {tex ? (
-              <PressRow accessibilityLabel="Tex" onPress={onTex!} radius={radii.card} style={[styles.short, look.compact && styles.shortTouch]} hoverStyle={styles.hover} testID="agent-mail-to-tex">
-                <TexFace size={look.compact ? 32 : 24} />
+              <PressRow accessibilityLabel="Tex" onPress={onTex!} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID="agent-mail-to-tex">
+                <TexFace size={look.face} />
                 <Text style={[styles.ink, { fontSize: look.row }]}>Tex</Text>
               </PressRow>
             ) : null}
             {onGroup !== null && mode === "new" && words === "" ? (
-              <PressRow accessibilityLabel="New group" onPress={onGroup} radius={radii.card} style={[styles.short, look.compact && styles.shortTouch]} hoverStyle={styles.hover} testID="agent-mail-new-group-key">
-                <View style={[styles.icon, { width: look.compact ? 32 : 24 }]}><Icon name="people" size={look.icon} color={colors.text} /></View>
+              <PressRow accessibilityLabel="New group" onPress={onGroup} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID="agent-mail-new-group-key">
+                <View style={[styles.icon, { width: look.face }]}><Icon name="people" size={look.icon} color={colors.text} /></View>
                 <Text style={[styles.ink, { fontSize: look.row }]}>New group</Text>
               </PressRow>
             ) : null}
-            {mine.length > 0 ? <Head words="Your people" inset={10} /> : null}
+            {mine.length > 0 ? <Head words="Your people" inset={space.x2} /> : null}
             {[mine, rest].map((parties, index) => (
               <Fragment key={index}>
-                {index === 1 && mine.length > 0 && rest.length > 0 ? <Head words="Everyone else" inset={10} /> : null}
+                {index === 1 && mine.length > 0 && rest.length > 0 ? <Head words="Everyone else" inset={space.x2} /> : null}
                 {parties.map((party) => <PartyRow key={party.id} party={party} onPress={() => onPerson(party)} testID={`agent-mail-to-${party.id}`} />)}
               </Fragment>
             ))}
-            {hits.length > 0 ? <Head words="In Inbox and Team" first={found.length === 0} inset={10} /> : null}
+            {hits.length > 0 ? <Head words="In Inbox and Team" first={found.length === 0} inset={space.x2} /> : null}
             {hits.map((hit) => {
               const parties = hit.with ?? sides(hit.chat, all);
               return <HitLine key={`${hit.message}:${hit.thread}`} hit={hit} q={words} parties={parties} now={now} onPress={() => onHit(hit, parties)} />;
             })}
-            {settled && found.length + hits.length === 0 && !tex ? <Head words={mode === "new" ? `Nobody called “${words}”` : `Nothing holds “${words}”`} first inset={10} /> : null}
+            {settled && found.length + hits.length === 0 && !tex ? <Head words={mode === "new" ? `Nobody called “${words}”` : `Nothing holds “${words}”`} first inset={space.x2} /> : null}
             {answer === null || early !== null ? <Loading style={listInset} words="Looking" /> : null}
           </>
         )}
@@ -196,8 +196,8 @@ function HitLine({ hit, q, parties, now, onPress }: { hit: SearchHit; q: string;
   const topic = marked(hit.topic, q);
   const words = said.hit === "" && topic.hit !== "" ? topic : said;
   return (
-    <PressRow accessibilityLabel={`${names}, ${hit.topic}. ${hit.snippet}`} onPress={onPress} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-hit-${hit.message}`}>
-      <ChatFace parties={parties} size={look.compact ? 48 : 36} ground={colors.surface} />
+    <PressRow accessibilityLabel={`${names}, ${hit.topic}. ${hit.snippet}`} onPress={onPress} radius={radii.card} style={[styles.row, styles.hit, look.compact && styles.rowTouch, look.compact && styles.hitTouch]} hoverStyle={styles.hover} testID={`agent-mail-hit-${hit.message}`}>
+      <ChatFace parties={parties} size={look.compact ? 40 : 32} ground={look.compact ? colors.noteSheet : colors.chromeSurface} />
       <View style={styles.words}>
         <View style={styles.line}>
           <Text numberOfLines={1} style={[styles.ink, styles.shrink, { fontSize: look.row, lineHeight: 20 }]}>{names}</Text>
@@ -216,22 +216,26 @@ function HitLine({ hit, q, parties, now, onPress }: { hit: SearchHit; q: string;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    column: { flex: 1, minHeight: 0, backgroundColor: colors.surface },
+    column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
+    columnTouch: { backgroundColor: colors.noteSheet },
     grow: { flex: 1 },
     shrink: { flexShrink: 1 },
     whole: { flexShrink: 0 },
     title: { color: colors.text, fontWeight: "600", paddingLeft: space.x1 },
-    field: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, flexShrink: 0, marginTop: space.x1, marginHorizontal: space.x4, marginBottom: space.x3, paddingLeft: 10, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control },
+    field: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x2, paddingLeft: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card, backgroundColor: colors.surface },
     fieldTouch: { height: 44 },
     input: { flex: 1, height: "100%", minWidth: 0, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
-    rows: { paddingHorizontal: 10, paddingBottom: space.x4 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, height: 56, paddingHorizontal: 10, borderRadius: radii.card },
-    rowTouch: { height: 68 },
-    short: { flexDirection: "row", alignItems: "center", gap: 10, height: 36, paddingHorizontal: 10, borderRadius: radii.card },
-    shortTouch: { height: 48 },
+    rows: { paddingHorizontal: space.x2, paddingBottom: space.x3 },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, paddingHorizontal: space.x2, borderRadius: radii.control },
+    rowTouch: { height: 48, gap: space.x3, borderRadius: radii.card },
+    // Mail that was found says two lines: whose it is, and the words.
+    hit: { height: 52 },
+    hitTouch: { height: 60 },
     icon: { alignItems: "center" },
     line: { flexDirection: "row", alignItems: "baseline", gap: 6 },
-    hover: { backgroundColor: colors.surface2 },
+    hover: { backgroundColor: colors.rowSelected },
+    beside: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
+    seat: { flex: 1, flexShrink: 100 },
     words: { flex: 1, minWidth: 0 },
     ink: { color: colors.text },
     muted: { color: colors.muted },

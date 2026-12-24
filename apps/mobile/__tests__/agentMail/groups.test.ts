@@ -118,7 +118,7 @@ test("whoever is in a group renames it, takes someone out and adds someone, and 
   await type("agent-mail-group-name", "Race week");
   await press("agent-mail-group-save");
   expect(panel()).toMatch(/Race week.*4 in it/);
-  expect(find("agent-mail-who")!.textContent).toContain("Race week");
+  expect(find("agent-mail-who")!.textContent).toBe("Race week4 in it");
 });
 
 test("a change the server refuses says so where it was asked, and changes nothing", async () => {

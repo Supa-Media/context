@@ -81,6 +81,7 @@ const usage = { input_tokens: 10, output_tokens: 1 };
   fs.appendFileSync(base + "/wakes", JSON.stringify({ input, model: args[args.indexOf("--model") + 1], resumed: args.includes("--resume") }) + "\\n");
   emit({ type: "system", subtype: "init", session_id: args[args.indexOf(args.includes("--resume") ? "--resume" : "--session-id") + 1] });
   emit({ type: "assistant", message: { id: "m" + Date.now(), content: [{ type: "text", text: "ok" }], usage } });
+  emit({ type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } });
   ${turnSource}
   server.kill();
   emit({ type: "result", result: "Answered.", is_error: false, usage });
@@ -203,7 +204,8 @@ const fs = require("node:fs"), args = process.argv.slice(2), input = fs.readFile
 const count = fs.existsSync(dir + "/turns") ? fs.readFileSync(dir + "/turns", "utf8").trim().split("\\n").length : 0;
 fs.appendFileSync(dir + "/turns", JSON.stringify({ args, input }) + "\\n");
 const emit = (row) => fs.writeSync(1, JSON.stringify(row) + "\\n");
-const say = (text, size = 100) => { emit({ type: "assistant", message: { id: "m" + count, content: [], usage: { input_tokens: size, output_tokens: 1 } } }); emit({ type: "result", result: text, is_error: false, usage: { input_tokens: size, output_tokens: 1 } }); };
+const used = () => emit({ type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } });
+const say = (text, size = 100) => { used(); emit({ type: "assistant", message: { id: "m" + count, content: [], usage: { input_tokens: size, output_tokens: 1 } } }); emit({ type: "result", result: text, is_error: false, usage: { input_tokens: size, output_tokens: 1 } }); };
 ${claude}
 `, { mode: 0o755 });
   const out = [];
@@ -352,6 +354,8 @@ test("a Codex bot's session goes on across runs, in a home of its own, and each 
 
 test("Codex's own tools are off, its sandbox read-only, and no call waits for an approval nobody can give", () => {
   const config = codexConfig({ prompt: 'Say "hi"\nthen stop', servers: { context: { url: "https://context.invalid/mcp" }, threads: { command: "node", args: ["/x.mjs"], env: { A: "b\"c" } } } });
+  // GPT-6 models reach Context and the threads only through it: off, Anvil's first run had no tools and did nothing.
+  assert.doesNotMatch(config, /code_mode/);
   for (const line of ['sandbox_mode = "read-only"', 'approval_policy = "never"', "shell_tool = false", "unified_exec = false", "enabled = false", 'web_search = "disabled"', 'developer_instructions = "Say \\"hi\\"\\nthen stop"', 'A = "b\\"c"', 'bearer_token_env_var = "CONTEXT_TOKEN"'])
     assert.ok(config.split("\n").includes(line), line);
   assert.equal(config.match(/default_tools_approval_mode = "approve"/g).length, 2);
@@ -444,4 +448,21 @@ test("the thread tools pass each argument whole, never through a shell, and answ
   assert.equal(await respond({ method: "notifications/initialized" }, { dir }), null);
   assert.equal((await respond({ id: 1, method: "tools/list" }, { dir })).result.tools, TOOLS);
   assert.equal((await respond({ id: 2, method: "tools/call", params: { name: "bash" } }, { dir, work })).result.isError, true);
+});
+
+test("a run that never reached its tools ends as a failure and forgets its session; a quiet one does not", linux, async (t) => {
+  const work = [{ key: "x:1", kind: "row" }];
+  const mute = (text) => `emit({ type: "result", result: ${JSON.stringify(text)}, is_error: false, usage: {} });`;
+  const blind = loop(t, { snapshots: [{ work }], claude: mute("I could not reach my tools.") });
+  assert.equal((await blind.run()).failed, true);
+  const end = JSON.parse(blind.out.at(-1));
+  assert.deepEqual([end.subtype, end.is_error], ["error_no_tools", true]);
+  assert.deepEqual([loadSession(blind.home).id, loadSession(blind.home).recaps.length], [null, 0], "the next one does not start by believing it");
+  // Every call refused is the same as none.
+  const refused = loop(t, { snapshots: [{ work }], claude: 'emit({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "no" }] } });' + mute("No.") });
+  assert.equal((await refused.run()).failed, true);
+  assert.equal((await loop(t, { snapshots: [{}], claude: mute("Nothing to do.") }).run()).failed, false);
+  assert.equal((await loop(t, { snapshots: [{ work }], claude: 'say("Left it for later.");' }).run()).failed, false);
+  const call = (status) => JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", status, error: status === "failed" ? { message: "no" } : null } });
+  assert.deepEqual(["completed", "failed"].map((status) => codexOutcome({ stdout: call(status) }, null, null).calls), [1, 0]);
 });

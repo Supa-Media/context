@@ -539,11 +539,12 @@ export function workspaceRows(sql) {
     },
     /**
      * Every live file row under `prefix` (`""`: the whole tree) whose path sorts after `after`, for a listing
-     * (`manifest.js`), carrying what `shape` names (`FILE_SHAPES`). The caller judges and orders them.
+     * (`manifest.js`), carrying what `shape` names (`FILE_SHAPES`). The caller judges and orders them. `fromHere`
+     * starts at `after` itself instead of past it, for a walk that jumps over a subfolder (`manifest.js` `childrenPage`).
      */
-    filesUnder(prefix = "", after = null, limit = null, shape = FILE_SHAPES.WHOLE) {
+    filesUnder(prefix = "", after = null, limit = null, shape = FILE_SHAPES.WHOLE, fromHere = false) {
       const from = typeof after === "string" && after > prefix ? after : prefix;
-      const inclusive = from === prefix;
+      const inclusive = from === prefix || fromHere === true;
       // `prefix` ends in "/", so every path under it sorts before the same prefix ending in "0" (the byte after "/").
       const end = prefix === "" ? null : `${prefix.slice(0, -1)}0`;
       // With `limit`: one page in path order, so a caller can read a big tree a page at a time (`grepHere.js`).

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
-import { pointerType, radii } from "../../../design/tokens";
+import { radii } from "../../../design/tokens";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import { chatName, namesOf, seatLine, shownSides } from "../data/names";
 import type { MailParty } from "../data/types";
@@ -19,21 +19,21 @@ interface BarProps {
   status: ReactNode;
 }
 
-export function ChatBar({ back, status, parties, title, info, onInfo }: BarProps & { parties: MailParty[]; title: string | null; info: boolean; onInfo: () => void }) {
+export function ChatBar({ back, status, parties, title, count = null, info, onInfo }: BarProps & { parties: MailParty[]; title: string | null; /** How many are in a group, the reader counted; null for any other chat. */ count?: number | null; info: boolean; onInfo: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
   const { compact } = look;
   const shown = shownSides(parties);
-  const seat = shown.length > 1 ? "" : seatLine(shown[0]!);
+  const seat = count !== null ? `${count} in it` : shown.length > 1 ? "" : seatLine(shown[0]!);
   return (
     <Bar style={styles.middleBar}>
       {back}
       <PressRow accessibilityLabel={`${title ?? namesOf(parties)}, details`} ariaExpanded={info} onPress={onInfo} radius={radii.card} style={[styles.who, compact && styles.whoTouch]} hoverStyle={styles.hover} testID="agent-mail-who">
-        <ChatFace parties={parties} size={compact ? 32 : 26} ground={colors.noteSheet} />
-        <View style={compact ? styles.whoStack : styles.whoLine}>
+        <ChatFace parties={parties} size={look.face} ground={colors.noteSheet} />
+        <View style={styles.whoLine}>
           <Named {...chatName(parties, title)} style={[styles.name, { fontSize: look.row }]} />
-          {seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: compact ? pointerType.meta : look.row }]}>{seat}</Text>}
+          {seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, styles.position, { fontSize: compact ? look.sub : look.row }]}>{seat}</Text>}
         </View>
       </PressRow>
       <View style={styles.grow} />
