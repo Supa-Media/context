@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { fonts, texPageType } from "../../design/tokens";
 import { TextField } from "../../design/components/Input";
 import { onSite } from "./texPageFormat";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import type { Frame } from "../texComputer";
 import { MAX_TYPED } from "../texComputer";
 import type { TexComputerState } from "../useTexComputer";
@@ -67,7 +67,6 @@ function openHref(href: string): void {
  */
 export function TexJobPage(props: TexJobPageProps) {
   const { id, computer, openComputer, source, chat, page } = props;
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const now = useNow();
   const wide = useWide();
