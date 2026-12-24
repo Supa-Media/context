@@ -46,7 +46,7 @@ function dice(seed) {
   return { below, chance: (p) => roll() < p, pick: (list) => list[below(list.length)] };
 }
 
-const WORDS = ["Dinner", "at 4?", "rice", "é☕", "👩‍👩‍👧", "“quoted”", '"', "\\", "\n", "\t", "\u007f", "\u0085", "\u00a0", "\ufeff", "\u2028", "\u202e", "  ", "'); DROP TABLE chat;--", "ﬁ", "𝔘"];
+const WORDS = ["Dinner", "at 4?", "rice", "é☕", "👩\u200d👩\u200d👧", "“quoted”", '"', "\\", "\n", "\t", "\u007f", "\u0085", "\u00a0", "\ufeff", "\u2028", "\u202e", "  ", "'); DROP TABLE chat;--", "ﬁ", "𝔘"];
 // No other control characters, and no bytes that are not UTF-8: sqlite3 3.45's -json garbles both, and the
 // Electron app sends what it writes. This app reads them right (`library_tests.rs`).
 const words = (d, most = 6) => Array.from({ length: d.below(most) }, () => d.pick(WORDS)).join(d.pick(["", " "]));
