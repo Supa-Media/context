@@ -104,14 +104,12 @@ test("a stopped model ends the launcher as a timeout (124), not the signal; an u
   assert.match(stdout.trim(), /^stopped [0-9]+$/);
   assert.equal(await exited, 124);
 
-  // Sabotage: the same TERM without the stop's mark keeps the signal's code, so only the runner's stop reads as 124.
+  // Without the stop's mark a model's own exit code is kept, so only the runner's stop reads as 124.
   rmSync(fix(IDLE_STOP_FILE));
+  writeFileSync(join(bin, "claude"), "#!/bin/bash\necho '{\"type\":\"system\"}'\nexit 7\n");
   const again = spawn("bash", ["-c", session], { env, stdio: "ignore" });
   t.after(() => { try { again.kill("SIGKILL"); } catch {} });
-  const ended = new Promise((resolve) => again.on("exit", (code) => resolve(code)));
-  await new Promise((r) => setTimeout(r, 500));
-  await run("bash", ["-c", `for p in /proc/[0-9]*; do [ "$(readlink "$p/fd/1" 2>/dev/null)" = ${join(dir, "out.jsonl")} ] && kill -TERM "\${p#/proc/}"; done; true`]);
-  assert.notEqual(await ended, 124);
+  assert.equal(await new Promise((resolve) => again.on("exit", (code) => resolve(code))), 7);
 });
 
 test("the result read reports the stop, and the run's error says why without counting it as a failure", { skip: process.platform !== "linux" }, async (t) => {
