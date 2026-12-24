@@ -38,6 +38,7 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
   return (
     <>
       <TextField
+        size="md"
         label={label}
         hint={hint}
         error={problem ?? undefined}
