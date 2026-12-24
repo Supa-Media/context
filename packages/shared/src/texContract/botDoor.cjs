@@ -20,6 +20,21 @@
  *
  * `op` is one of `BOT_WORK_OPS`, `id` a thread of the list (`workList.cjs` `THREAD_ID`), `list` the list after it.
  *
+ * CONTEXT TELLS TEX TO FORGET A BOT, with the RPC method `BOT_FORGET_METHOD` on the `TEXTING` binding, when its card or its
+ * workspace is deleted for good. Asked again until Tex says it did, so it must be safe to repeat:
+ *
+ *   botForget({ workspaceId, botId }) → { ok: true }
+ *
+ * OVER THE LIMIT. A bot's turn on our models (`tex_model`, purpose `bot-run`) refused because a day's limit is reached
+ * says so in one fixed shape, so its work can wait until then and the person be told once. `BOT_OVER_LIMIT` is its
+ * person's own allowance, `BOT_OVER_OWN_LIMIT` the `daily_limit` on the bot's card:
+ *
+ *   op "start" → { allowed: false, reason, until }
+ *   op "round" → isError, with structuredContent { refused: reason, until }
+ *
+ * `until` is when that limit lifts, in milliseconds: midnight UTC for the allowance, midnight Eastern for the card's. Any other refusal, and a meter
+ * that could not be reached, carries neither, so it is never read as over the limit.
+ *
  * Pure, with no imports.
  */
 "use strict";
@@ -33,5 +48,8 @@ const BOT_WORK_METHOD = "botWork";
 const BOT_WORK_OPS = Object.freeze(["list", "stop", "restart", "answer", "approve"]);
 const BOT_WORK_WHYS = Object.freeze(["no such thread", "not possible now", "busy"]);
 const MAX_WORK_TEXT = 4000;
+const BOT_FORGET_METHOD = "botForget";
+const BOT_OVER_LIMIT = "daily_cap";
+const BOT_OVER_OWN_LIMIT = "bot_limit";
 
-module.exports = { BOT_ACTION, BOT_ACTION_OPS, MAX_ENDED_GRANTS, BOT_WORK_METHOD, BOT_WORK_OPS, BOT_WORK_WHYS, MAX_WORK_TEXT };
+module.exports = { BOT_ACTION, BOT_ACTION_OPS, MAX_ENDED_GRANTS, BOT_WORK_METHOD, BOT_WORK_OPS, BOT_WORK_WHYS, MAX_WORK_TEXT, BOT_FORGET_METHOD, BOT_OVER_LIMIT, BOT_OVER_OWN_LIMIT };

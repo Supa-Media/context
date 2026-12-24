@@ -18,7 +18,9 @@
  */
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import { BOT_FORGET_METHOD } from "../../../../packages/shared/src/texContract/botDoor.cjs";
 import { HOMES } from "./api.js";
+import { dropBotSpend } from "./botSpend.js";
 import { sendBackoff } from "./sendBackoff.js";
 import { callTexStore, texStoreStub } from "../texStore/wire.js";
 
@@ -45,7 +47,8 @@ function cardsOf(store, handles) {
   return (store.areaRoutines?.bots?.cards?.() ?? []).filter((card) => mine.has(plain(cardOwner(card))));
 }
 
-function openStore(store, { bot, handles }, judge) {
+/** `{bot, props}` for the person's own bot that signs `bot`, its row written down; null for anything else. */
+export function openStore(store, { bot, handles }, judge) {
   const card = typeof bot === "string" && bot !== "" ? cardByMailName(cardsOf(store, handles), bot) : null;
   const row = card === null ? null : store.rows.byPath(card.path);
   if (row === null || !judge.sees(row) || !BOT_ID.test(row.noteId ?? "")) return null;
@@ -54,7 +57,7 @@ function openStore(store, { bot, handles }, judge) {
   if (all(store.sql.exec("SELECT name FROM ws_bot_stores WHERE bot = ?", row.noteId))[0]?.name !== name) {
     store.sql.exec("INSERT INTO ws_bot_stores (bot, name, at) VALUES (?, ?, ?) ON CONFLICT (bot) DO UPDATE SET name = excluded.name", row.noteId, name, Date.now());
   }
-  return row.noteId;
+  return { bot: row.noteId, props: card.props ?? {} };
 }
 
 function listStores(store, { handles }, judge) {
@@ -71,12 +74,24 @@ function listStores(store, { handles }, judge) {
 /** One of the two ops. Only a member's call, and only where the notes live in this object, so a card is read as it is now. */
 export function serveBotStores(store, op, fields, judge) {
   if (store.rows.home() !== HOMES.OBJECT || fields.audience !== "member" || judge.clearance === null) return { served: false };
-  return op === OPEN ? { served: true, bot: openStore(store, fields, judge) } : { served: true, bots: listStores(store, fields, judge) };
+  return op === OPEN ? { served: true, bot: openStore(store, fields, judge)?.bot ?? null } : { served: true, bots: listStores(store, fields, judge) };
 }
 
-/** Empty one bot's store and take it off the list; throws, leaving it listed, when it could not be. */
+/**
+ * Tex forgets the bot: its work list, run records and helpers' reports (`botDoor.cjs` `BOT_FORGET_METHOD`). Throws unless
+ * Tex says it did, so the bot stays listed and is asked about again. A deployment with no Tex has nothing to forget.
+ */
+async function forgetInTex(env, workspaceId, bot) {
+  if (env?.TEXTING === undefined || env.TEXTING === null) return;
+  const answer = await env.TEXTING[BOT_FORGET_METHOD]({ workspaceId, botId: bot });
+  if (answer?.ok !== true) throw new Error("not forgotten");
+}
+
+/** Empty one bot's store, have Tex forget it, and take it off the list; throws, leaving it listed, when either could not be done. */
 async function emptyStore(sql, env, workspaceId, bot) {
   await callTexStore(texStoreStub(env, { bot: `${workspaceId}:${bot}` }), "wipe");
+  await forgetInTex(env, workspaceId, bot);
+  dropBotSpend(sql, bot);
   sql.exec("DELETE FROM ws_bot_stores WHERE bot = ?", bot);
 }
 

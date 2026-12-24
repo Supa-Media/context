@@ -206,6 +206,11 @@ export function workspaceClient(env, workspaceId, slug = null) {
       open: async ({ bot, handles, ...reader }) => await ask("ws.botstore.open", { bot, handles, ...reader }),
       list: async ({ handles, ...reader }) => await ask("ws.botstore.list", { handles, ...reader }),
     },
+    // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
+    botSpend: {
+      check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
+      add: async ({ bot, handles, microUsd, key, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...reader }),
+    },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
       route: async (body) => await ask("ws.bugs.route", body),

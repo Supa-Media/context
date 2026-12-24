@@ -58,6 +58,28 @@ the refusal says the act may have been done.
 A person with no bot signs an environment in as `bot: "tex"`, in their own personal workspace, for the environment
 sign-in ops and nothing else.
 
+## What a bot spends in a day
+
+A bot's card has a `daily_limit`. The box counts its own runs against it; a run on Tex spends through the gateway, so the
+gateway counts it (`workspaceStore/botSpend.js`), in the workspace's own object, by the card's note id and the Eastern
+day, with the box's prices and weights. A model with no list price is counted as Opus, never as free.
+
+- **Read before each round, written after it.** A count that can't be read runs nothing. A round whose cost can't be
+  written is not handed back. The person's plan counts too, at list price; that answer streams, so a count that fails
+  there is said in the log and missed.
+- **Two limits, told apart.** `daily_cap` is the person's own allowance, `bot_limit` the card's. Each refusal says when it
+  lifts. Anything else that goes wrong carries neither, so it is never read as over the limit.
+- **A helper in the bot's box joins the same count** through `countBotSpend` (`botRunner/spend.js`), on the bot and never
+  its person. Each report has a key, so one sent twice counts once.
+- **Not counted:** a helper on its person's own computer, which their own plan pays for.
+
+## Deleting a bot reaches Tex
+
+A bot's first model start or round here writes it down in the workspace's object, chat or no chat. When its card is
+deleted for good, or its workspace is, the object empties the bot's store and calls Tex's `botForget`, and drops the row
+only when Tex says it is done. The object's alarm asks again for a card, and the control plane for a workspace
+(`texStoreWipe.ts`), which no longer gives up after a day.
+
 ## Known limits
 
 Both were weighed in review and accepted for the staff stage.
@@ -69,5 +91,5 @@ Both were weighed in review and accepted for the staff stage.
 read. Ending grants without naming them would cut off the slow run that is still working. Keeping what a card says would
 let a paused or handed-over bot act for minutes more.
 
-Tests: `texBotDoor`, `planModelDoor`, `botMoveWork` and `botRunOnTex` (`apps/mcp/test`), and
+Tests: `texBotDoor`, `planModelDoor`, `botMoveWork`, `botRunOnTex` and `botSpend` (`apps/mcp/test`), and
 `apps/convex/__tests__/builtinModelBotRun.test.ts`.
