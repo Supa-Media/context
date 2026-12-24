@@ -40,7 +40,8 @@ export interface BotFile {
 
 /** One bot's settings, as the panel draws them. */
 export interface BotView {
-  status: { tone: StatusTone; words: string; more?: string } | null;
+  /** `first`: said before what its chat says it is doing (which computer it is on, or waits for). */
+  status: { tone: StatusTone; words: string; more?: string; first?: true } | null;
   /** What is wrong and its fix, in place of the status, where the panel can fix it. */
   trouble?: ReactNode;
   /** Its mail waits until it is resumed. */

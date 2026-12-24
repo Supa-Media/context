@@ -30,8 +30,11 @@ const TEX_FACTS = "_tex";
  */
 const NO_GROUP_LENDING_FLAG = "tex.no-group-lending";
 
-const COMPUTER_DOES = Object.freeze(["list", "setup_prompt", "pair", "lend", "unlend", "rename", "limits", "more_time", "install", "sign_in", "sign_in_code", "disconnect"]);
+const COMPUTER_DOES = Object.freeze(["list", "setup_prompt", "pair", "lend", "unlend", "rename", "limits", "more_time", "bots", "install", "sign_in", "sign_in_code", "disconnect"]);
 const SETUP_SYSTEMS = Object.freeze(["mac", "linux", "headless"]);
+/** When bots and other people's jobs may start on a computer, and whose bots may run there (`do: "bots"`). */
+const COMPUTER_WHEN = Object.freeze(["never", "away", "always"]);
+const COMPUTER_BOTS = Object.freeze(["none", "mine", "workspace"]);
 const CODING_TOOLS = Object.freeze({ claude: "Claude Code", codex: "Codex" });
 const CHAT_KEY = /^[0-9a-f]{64}$/;
 
@@ -41,6 +44,13 @@ const LENDING_ARGS = Object.freeze(["who", "ask_first"]);
 const LENDING_WORDS =
   "lend / unlend (lend it to this group chat or take it back, who: everyone, me, or @handles, ask_first true or false; a group only), ";
 
+/** What bots on people's own computers add to it, left out while `bots.own-computers` is off for the person. */
+const BOTS_DOES = Object.freeze(["bots"]);
+const BOTS_ARGS = Object.freeze(["when", "bots"]);
+const BOTS_WORDS =
+  "bots (when bots and other people's jobs may start on it: when never, away (only while they are not using it) or always; " +
+  "and whose bots may run on it: bots none, mine (their own) or workspace (every bot of its workspace)), ";
+
 const COMPUTER_TOOL_DEFINITION = Object.freeze({
   name: COMPUTER_TOOL,
   description:
@@ -49,7 +59,9 @@ const COMPUTER_TOOL_DEFINITION = Object.freeze({
     "pair (approve the code its runner shows, passed exactly as they texted it; their own texts only), " +
     LENDING_WORDS +
     "rename (name), limits (slots, day_hours, week_hours, others_day_hours), " +
-    "more_time (hours, today only), install (tool claude or codex), sign_in (tool; texts them the link; their own texts only), sign_in_code (code they texted back), disconnect. " +
+    "more_time (hours, today only), " +
+    BOTS_WORDS +
+    "install (tool claude or codex), sign_in (tool; texts them the link; their own texts only), sign_in_code (code they texted back), disconnect. " +
     "computer names one of theirs; leave it out when they have one. What only they can do: paste the prompt into their agent (or run it), sign in to their own account on the page " +
     "the link opens, and text you the code. Say just that, and do the rest.",
   inputSchema: {
@@ -68,20 +80,28 @@ const COMPUTER_TOOL_DEFINITION = Object.freeze({
       day_hours: { type: "number" },
       week_hours: { type: "number" },
       others_day_hours: { type: "number" },
+      when: { type: "string", enum: COMPUTER_WHEN },
+      bots: { type: "string", enum: COMPUTER_BOTS },
     },
     required: ["do"],
   },
 });
 
-/** The tool as a turn is offered it: whole, or without lending where `tex.no-group-lending` is on (`lending: false`). */
-function computerToolDefinition({ lending = true } = {}) {
-  if (lending) return COMPUTER_TOOL_DEFINITION;
+/**
+ * The tool as a turn is offered it: whole, or without lending where `tex.no-group-lending` is on (`lending: false`),
+ * and without whose bots may use a computer where `bots.own-computers` is off (`bots: false`).
+ */
+function computerToolDefinition({ lending = true, bots = true } = {}) {
+  if (lending && bots) return COMPUTER_TOOL_DEFINITION;
+  const gone = [...(lending ? [] : [[LENDING_DOES, LENDING_ARGS, LENDING_WORDS]]), ...(bots ? [] : [[BOTS_DOES, BOTS_ARGS, BOTS_WORDS]])];
+  const does = gone.flatMap(([each]) => each);
+  const args = gone.flatMap(([, each]) => each);
   const { properties, ...schema } = COMPUTER_TOOL_DEFINITION.inputSchema;
-  const kept = Object.fromEntries(Object.entries(properties).filter(([name]) => !LENDING_ARGS.includes(name)));
+  const kept = Object.fromEntries(Object.entries(properties).filter(([name]) => !args.includes(name)));
   return {
     ...COMPUTER_TOOL_DEFINITION,
-    description: COMPUTER_TOOL_DEFINITION.description.replace(LENDING_WORDS, ""),
-    inputSchema: { ...schema, properties: { ...kept, do: { ...properties.do, enum: COMPUTER_DOES.filter((does) => !LENDING_DOES.includes(does)) } } },
+    description: gone.reduce((words, [, , each]) => words.replace(each, ""), COMPUTER_TOOL_DEFINITION.description),
+    inputSchema: { ...schema, properties: { ...kept, do: { ...properties.do, enum: COMPUTER_DOES.filter((each) => !does.includes(each)) } } },
   };
 }
 
@@ -125,6 +145,8 @@ module.exports = {
   TEX_FACTS,
   NO_GROUP_LENDING_FLAG,
   COMPUTER_DOES,
+  COMPUTER_WHEN,
+  COMPUTER_BOTS,
   SETUP_SYSTEMS,
   CODING_TOOLS,
   CHAT_KEY,

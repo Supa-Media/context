@@ -212,6 +212,7 @@ export function consoleAsidePanel({
         warmTex={warmTex}
         vault={vaultIn === null || data.demo ? null : { workspaceId: vaultIn }}
         vaultAt={vaultAt}
+        computers={computersTarget(data, (href) => router.push(href))}
         texAt={texAt}
         /*
           The homepage's visitor and the demo get the Meetings tab alone:
@@ -371,6 +372,19 @@ export function consoleBottomBar({
       />
     ) : undefined
   );
+}
+
+/**
+ * The person's own personal workspace, for the rail's Computers panel: offered exactly where their Tex chat is
+ * (`texChatTarget`), with the handle its computers' full pages are addressed by.
+ */
+export function computersTarget(
+  data: Pick<ConsoleData, "demo" | "contexts" | "endpoint">,
+  open: (href: string) => void,
+): { workspaceId: string; handle: string; endpoint: string; open: (href: string) => void } | null {
+  const tex = texChatTarget(data);
+  const own = ownPersonalContext(data.contexts);
+  return tex !== null && own !== null ? { ...tex, handle: own.slug, open } : null;
 }
 
 /** The person's own Tex chat, whichever workspace is open; null on the demo or with no personal workspace. */
