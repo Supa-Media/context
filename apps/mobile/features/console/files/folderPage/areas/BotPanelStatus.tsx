@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
-import { Button } from "../../../../design/components/Button";
+import { StandingButton } from "../../../../design/components/SolidButton";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
@@ -145,11 +145,11 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
         <RowText style={styles.muted}>{`${bot.whose || "Its person"} sets it up.`}</RowText>
       ) : poke ? (
         <View style={styles.actions}>
-          <Button label="Add Poke key" kind="primary" size={variant === "treeTouch" ? "lg" : "sm"} onPress={showSetup} testID="bot-panel-add-key" />
+          <StandingButton label="Add Poke key" size={variant === "treeTouch" ? "lg" : "sm"} onPress={showSetup} testID="bot-panel-add-key" />
         </View>
       ) : (
         <View style={styles.actions}>
-          <Button label={copied ?? "Copy setup prompt"} kind="primary" size={variant === "treeTouch" ? "lg" : "sm"} onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="bot-panel-copy-prompt" />
+          <StandingButton label={copied ?? "Copy setup prompt"} size={variant === "treeTouch" ? "lg" : "sm"} onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="bot-panel-copy-prompt" />
           <TextLink style={link} label="Show it" onPress={showSteps} testID="bot-panel-show-steps" />
         </View>
       )}
