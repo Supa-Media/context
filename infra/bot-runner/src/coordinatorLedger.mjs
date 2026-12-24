@@ -2,11 +2,12 @@
  * The coordinator's side of the work ledger (SUPA-325; `work.mjs` runs it, the box only). A thread is a dispatched
  * group with a name: `t-3` is group 3. Here are its id, the snapshot every wake starts from, the tasks a coordinator
  * makes itself, and the stop and nudge files the helper pool reads (`helperPool.mjs`, `helperMessages.mjs`).
- * Copied into the box beside `work.mjs` (`Dockerfile`), so it imports nothing but Node.
+ * Copied into the box beside `work.mjs` (`Dockerfile`), so it imports only Node and other files copied there.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { messagesOf } from "./threadMessages.mjs";
 
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const keyOf = (task) => task.id + ":" + task.version;
@@ -136,7 +137,7 @@ export function snapshotOf(dir, state, { rows, people, limit, late, max = 20 }) 
   const running = threads.filter((t) => !t.ended).length;
   return {
     people: people.map(compact), threads, work: work.slice(0, max).map((t) => ({ ...compact(t), ...(state.jobs[keyOf(t)]?.remains ? { remains: state.jobs[keyOf(t)].remains } : {}) })), moreWork: Math.max(0, work.length - max),
-    running, free: Math.max(0, limit - running), late,
+    running, free: Math.max(0, limit - running), late, messages: messagesOf(dir),
     moved: Object.entries(state.jobs).map(([claim, job]) => claim + job.status + (job.group ?? "")).sort().join("|") + "#" + Object.keys(state.forms).length,
   };
 }

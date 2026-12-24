@@ -149,6 +149,24 @@ export function stagehands(world) {
     return 0;
   }
 
+  /** A thread's messages between two turns: it reads what came, and sends one to each other thread when the day says so. */
+  function messages(box, group) {
+    const { threadMessages, helperMessages } = world.code;
+    if (!threadMessages) return;
+    seenIn(helperMessages.takeNudges(box.dir, group), "its thread read it");
+    if (!world.takeFault("message", box.host)) return;
+    for (const [, to] of threadMessages.otherThreads(box.dir, `t-${group}`).matchAll(/^(t-\d+) /gm)) {
+      const words = `Scripted message from t-${group} to ${to}.`;
+      const sent = world.stalled(box.host, `message to ${to}`);
+      sent.words = words;
+      threadMessages.sendMessage(box.dir, `t-${group}`, to, words, clock.now);
+    }
+  }
+  /** Marks the messages whose words are in `text` as having arrived. */
+  function seenIn(text, how) {
+    for (const stall of world.stalls) if (stall.words && String(text).includes(stall.words)) stall.noticed(how);
+  }
+
   async function helper(box, child, input) {
     const { host } = box;
     const model = session(world, host, "helper", (event) => child.say(event), child.scope.env.MODEL);
@@ -168,6 +186,7 @@ export function stagehands(world) {
         continue;
       }
       while (thread.left > 0) {
+        messages(box, group);
         if (world.takeFault("hang", host)) {
           const stall = world.stalled(host, `helper ${group}`);
           child.silent = true;
@@ -230,6 +249,7 @@ export function stagehands(world) {
     const rows = (text) => text.split("\n").filter((line) => line.startsWith("- {")).map((line) => JSON.parse(line.slice(2)));
     const tries = (box.host.tries ??= new Map());
 
+    seenIn(input, "its coordinator read it");
     await model.turn(4, 9);
     for (const row of rows(people)) {
       context.read(row.thread);

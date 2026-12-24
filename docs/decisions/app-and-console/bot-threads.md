@@ -19,6 +19,14 @@ and the app's panel all need to know what each helper is doing, so the pool says
   An Antigravity helper runs as another user the pool can't stop, so it has only the second.
 - **The coordinator's hand on it.** `thread-stop/<group>` stops a helper (`killed-stopped`); `thread-nudges/<group>/`
   reaches a Claude Code helper at its next tool call, said to be its coordinator's words and never a person's.
+- **Threads of one bot message each other** (step 4 of the brief). `thread-message 3 t-5 "text"` (`threadMessages.mjs`)
+  reaches a running thread at its next tool call, the way a nudge does, and is said to be another thread's words, which
+  can't change its task or allow anything. A thread sends at most 5 in a run, of 500 characters; a longer one is refused,
+  not cut. The coordinator's next wake shows a copy of each. A copy wakes nobody, because each wake is a model turn, but
+  a message no thread can read (it has ended, or its harness has no hook) wakes the coordinator at once, and one its
+  thread ended without reading is shown again as unread. Only a bot with `coordinator: on` has this, since only there
+  does someone read the copies. Another bot's thread is never addressed: that goes through its coordinator.
 
-Off switches on the runner Worker (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`: `HELPER_NOTES` and
-`HELPER_MEMORY_LIMIT`. Reversing any of it: `infra/bot-runner/test/threads.test.mjs` fails.
+Off switches on the runner Worker (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`: `HELPER_NOTES`,
+`HELPER_MEMORY_LIMIT` and `THREAD_MESSAGES`. Reversing any of it: `infra/bot-runner/test/threads.test.mjs`
+or `threadMessages.test.mjs` fails.

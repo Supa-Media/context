@@ -226,6 +226,8 @@ export function runEnvOf(run, extra, worker) {
     HELPER_CLASSES: helperClassesOf(worker, run),
     // Each helper's own memory limit (`threads.mjs` `threadMemoryLimit`), on unless "0" or "off".
     HELPER_MEMORY_LIMIT: restartRetryOf(worker?.HELPER_MEMORY_LIMIT),
+    // Whether a coordinator's threads may message each other (`threadMessages.mjs`), on unless "0" or "off".
+    THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,

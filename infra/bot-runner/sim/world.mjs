@@ -29,7 +29,7 @@ export async function loadCode(root) {
     ["index.js", "scripts.js", "harnesses.js", "ledger.js", "work.mjs", "helperPool.mjs", "humanReply.mjs", "streamUsage.js", "transcript.js"].map((file) => from(`${runner}/${file}`)),
   );
   // Files an older or newer checkout may not have.
-  const [plan, signals, coordinator, coordinatorTools] = await Promise.all(["humanReplyPlan.mjs", "signals.js", "coordinator.mjs", "coordinatorTools.mjs"].map((file) => (has(`${runner}/${file}`) ? from(`${runner}/${file}`) : null)));
+  const [plan, signals, coordinator, coordinatorTools, threadMessages, helperMessages] = await Promise.all(["humanReplyPlan.mjs", "signals.js", "coordinator.mjs", "coordinatorTools.mjs", "threadMessages.mjs", "helperMessages.mjs"].map((file) => (has(`${runner}/${file}`) ? from(`${runner}/${file}`) : null)));
   const [deliver, gate, workList, mailUrgency, botWake, hookClearance, mail, privacy, engine, folders] = await Promise.all([
     "botRunner/deliver.js", "botRunner/gate.js", "orient/workList.js", "workspaceStore/mailUrgency.js", "workspaceStore/botWake.js",
     "workspaceStore/hookClearance.js", "tools/notes/mail.js", "store/privacyAuthority.js", "privacy/engine.js",
@@ -46,7 +46,7 @@ export async function loadCode(root) {
   // Until the helper pool writes `threads.json` itself, the box writes it for the bots whose card asks for threads.
   const poolWritesThreads = readFileSync(join(root, runner, "helperPool.mjs"), "utf8").includes("threads.json");
   return {
-    poolWritesThreads, coordinator, coordinatorTools,
+    poolWritesThreads, coordinator, coordinatorTools, threadMessages, helperMessages,
     worker, harnesses, ledger, work, helperPool, humanReply, plan, commands, streamUsage: stream.streamUsage,
     boxes: botRunner.default.BOXES,
     gateway: { deliver, gate, workList, mailUrgency, botWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
@@ -323,6 +323,7 @@ export class World {
       rename: () => { host.cardPath = `bots/${host.bot.owner.slice(1)}/${host.bot.mail}-renamed/about.md`; },
       "no-start": () => { host.brokenStarts = 2; },
       hang: () => { fault.ready = true; },
+      message: () => { fault.ready = true; },
       "hang-main": () => { fault.ready = true; },
       duplicate: () => { fault.ready = true; },
     }[fault.kind];

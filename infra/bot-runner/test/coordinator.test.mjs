@@ -109,6 +109,7 @@ test("a person who writes while a thread works is answered at once, and the run 
   b.shell(runCommand());
   await until(() => existsSync(join(b.base, "thread-input")), "the thread");
   assert.match(readFileSync(join(b.base, "thread-input"), "utf8"), /"name":"Fix the export","brief":"Fix it and reply to @ada\."/);
+  assert.match(readFileSync(join(b.base, "thread-input"), "utf8"), /thread-message 1 lists them/, "a coordinator's thread can message the others");
   await sleep(600);
   const quiet = b.wakes().length;
   await sleep(600);

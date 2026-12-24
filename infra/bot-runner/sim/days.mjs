@@ -149,6 +149,16 @@ export const SCENARIOS = Object.freeze({
       for (const minute of [12, 35]) world.clock.after(minute * 60_000, () => message(world, "@nora", "harbor"));
     },
   }),
+  "thread-message": small({
+    about: "A thread messages one thread that works and one that has ended: the first reads it, the coordinator hears of the other",
+    minutes: 120,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
+      for (const minutes of [5, 50, 50]) world.context.send({ from: LEAD, to: "harbor", kind: "work", size: "large", minutes });
+      world.fault(30, "message", "harbor");
+    },
+  }),
   restart: small({
     about: "A deploy restarts the runner mid-run, just as a person writes",
     minutes: 90,
