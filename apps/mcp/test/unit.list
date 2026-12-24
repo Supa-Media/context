@@ -20,6 +20,7 @@ test/homeRoutines.test.mjs
 test/historyFile.test.mjs
 test/conversationsView.test.mjs
 test/historyRead.test.mjs
+test/capturedPrompt.test.mjs
 test/groupSetupReach.test.mjs
 test/groupTaggerStaff.test.mjs
 test/pathAddressLinks.test.mjs
