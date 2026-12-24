@@ -183,6 +183,19 @@ the fields it changed (`own_at`, `own_fields`); a push that disagrees with a cla
 releases it, a row the object retired stays retired, and a snapshot never drops a row with a live claim
 (`rows.js`, tested in `workspaceRowsOwnership.test.mjs`). Dropping any of these lets a stale push undo a move.
 
+## What comes back from the trash keeps its access (2026-12-24)
+
+A trashed row keeps its access record, and rules name rows by path. So a restore judges the caller by the rules as they
+stood when the row was trashed (`rulesAsTrashed`, which the Trash list already used), and keeps the rules again once the
+row is back, in the same transaction (`apps/mcp/src/workspaceStore/trashRules.js`): rendered from the access set, or,
+where this object does not render its own, the rules held with each trash name's rule at the name it returned to. A row
+with an access record and no rule is private until the next push. The caller is judged once more by those rules before
+the restore commits.
+
+A folder with an access setting stays when its last note is trashed, though a move or trash otherwise removes a folder
+it empties: the setting is what that note comes back to. The cost is an empty folder left in the tree for its owner.
+Test: `apps/mcp/test/trashKeepsAccess.test.mjs`.
+
 ## The app trashes and restores through the object (2026-11-03)
 
 For a workspace its object serves, the app sends trash and restore to the gateway (`POST /files/trash`,
