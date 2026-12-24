@@ -25,6 +25,11 @@ idle Mac costs next to nothing.
   write and has private access, with the token in the header. The same rule
   as posting a backup. A socket lasts 15 minutes and is opened again under a
   fresh check; revoking the grant closes it at once.
+  Nothing ties the route to the desktop app: any app the person gave write and
+  private access can connect and pose as their Mac. It cannot make the real Mac
+  read or send, but it can answer a search with made-up texts, and once sending
+  exists it can receive a text meant to be sent and claim that it was. That is the
+  trust the backup route already gives such an app.
 - **Who may ask:** whoever could read the backup, by the same check
   (`textsCleared`): the owner on a private connection, never a group chat,
   never another workspace. Everyone else gets the answer they would get with no
@@ -47,9 +52,11 @@ after 8 seconds and says how far back it got.
 
 **The person's switch** is the one that turned the backup off, so a person who
 said no before has still said no. It is read again for every ask. macOS also
-has to be given Full Disk Access. Settings › Messages says which Mac, whose
-texts, and what is in the way; a Mac app reports this as `live` in place of
-`backup` (`packages/desktop-bridge/src/messagesBackup.ts`).
+has to be given Full Disk Access. A Mac app reports which Mac, whose texts and
+what is in the way as `live`, in place of `backup`
+(`packages/desktop-bridge/src/messagesBackup.ts`). Settings › Messages does not
+read `live` yet: that change needs an approved mock first, and until it lands
+the page asks for an update and offers no switch.
 
 **When the Mac cannot answer**, the tools say why. If there is a backup, they
 answer from it and say that it is an older copy. A person who has only ever had
