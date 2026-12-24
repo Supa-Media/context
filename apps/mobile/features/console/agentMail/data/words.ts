@@ -26,6 +26,19 @@ export function rowTime(at: string, now: number): string {
   return day === "Today" ? clockOf(date) : day;
 }
 
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The heading a done topic sits under: this week, earlier this month, or the month it was last written in. */
+export function doneGroup(at: string, now: number): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "Earlier";
+  const today = new Date(now);
+  if (now - date.getTime() < 7 * 24 * 60 * 60 * 1000) return "This week";
+  const month = MONTH_NAMES[date.getMonth()]!;
+  if (date.getFullYear() !== today.getFullYear()) return `${month} ${date.getFullYear()}`;
+  return date.getMonth() === today.getMonth() ? `Earlier in ${month}` : month;
+}
+
 /** Over a message: the clock today, else the day and the clock. */
 export function messageTime(at: string, now: number): string {
   const date = new Date(at);
@@ -211,9 +224,18 @@ export function answeredAt(messages: readonly MessageRow[], me: string): Record<
 
 /** On a thread or a chat holding something the server would not take. */
 export const NOT_GONE = "Didn’t send";
+/** What is said of a send that gave no reason of its own. */
+export const NOT_SENT = "Couldn’t send. Try again in a moment.";
+/** What is said when no answer came: it may have gone, so it is never called unsent. */
+export const MAY_HAVE_SENT = "We can’t tell if that sent. Check the thread before you try again.";
+/** What is said offline when the device has no room to keep a message until it can go. */
+export const OFFLINE_AND_FULL = "You’re offline and this device is full. Send this when you’re back online.";
+/** Under a message the server refused: why, or only that it did not go where it gave no reason. */
+export const refusedWords = (problem: string, tabOnly = false): string => `${problem === NOT_SENT ? `${NOT_GONE}.` : `${NOT_GONE}. ${problem}`}${tabOnly ? " Keep this tab open until you send it again." : ""}`;
 
 /** Under a message that has not gone yet. It is only "sending" once there is something to send it over. */
-export const unsentWords = (offline: boolean): string => (offline ? "Waiting to send. It goes when you’re back online." : "Sending");
+export const unsentWords = (offline: boolean, tabOnly = false): string =>
+  tabOnly ? `${offline ? "Waiting to send" : "Sending"}. Keep this tab open until it goes.` : offline ? "Waiting to send. It goes when you’re back online." : "Sending";
 
 /** Under each question the reader has answered: when, or that the answer has not gone yet. */
 export function answerWords(messages: readonly MessageRow[], me: string, now: number, offline = true): Record<string, string> {

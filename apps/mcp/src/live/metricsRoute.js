@@ -23,7 +23,8 @@
  *
  * Metrics that read the same sheet are worked out one after another, and a sheet is let go once the last of them is
  * done: a few synced sheets are too large for that cache, and holding them all at once took about 117 MB for one ask
- * of a large workspace, most of what an isolate has.
+ * of a large workspace, most of what an isolate has. Only the columns those metrics name are kept of each
+ * (`data/narrowSheet.js`).
  */
 
 import { canSee } from "../privacy/engine.js";
@@ -105,8 +106,13 @@ function bySheet(notes, sheets) {
   return notes.map((each) => ({ each, key: keyOf(each) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ each }) => each);
 }
 
-/** One ask's sheets, each read once and held only until the last metric that names it is `done`, over `shared`. */
-function askCache(shared, sheets) {
+/**
+ * One ask's sheets, each read once and held only until the last metric that names it is `done`, over `shared`. A sheet
+ * is kept there with the columns it was read for, since another ask may name others. `chars` counts the text read.
+ */
+function askCache(shared, sheets, columns) {
+  const kept = (path) => (columns.has(path) ? `${path}\u0000${[...columns.get(path)].sort().join("\u0000")}` : path);
+  let chars = 0;
   const left = new Map();
   for (const paths of sheets.values()) for (const path of paths) left.set(path, (left.get(path) ?? 0) + 1);
   const holding = new Map();
@@ -116,13 +122,15 @@ function askCache(shared, sheets) {
   };
   return {
     held: (path) => holding.get(path),
+    chars: () => chars,
     get: (path, etag) => {
-      const sheet = shared.get(path, etag);
+      const sheet = shared.get(kept(path), etag);
       return sheet === undefined ? undefined : hold(path, sheet);
     },
     set: (path, etag, sheet, size) => {
+      chars += size;
       hold(path, sheet);
-      shared.set(path, etag, sheet, size);
+      shared.set(kept(path), etag, sheet, size);
     },
     missing: (path) => hold(path, null),
     done: (note) => {
@@ -137,12 +145,25 @@ function askCache(shared, sheets) {
 /**
  * Serves the readings for `session` on `store` and logs how it went: counts and timing, never a path or a value. The
  * line as it starts is what shows an ask that never finished: one the app gave up on, or one that ran out of memory,
- * leaves no other (Dev, 2026-12-24: five stretches of production had no finished read at all).
+ * leaves no other (Dev, 2026-12-24: five stretches of production had no finished read at all). An ask the app gave up
+ * on is still finished behind it, so its line says how long it took.
  */
-export async function handleMetrics(request, store, session) {
+export function handleMetrics(request, store, session, ctx) {
+  const answer = answerMetrics(request, store, session);
+  ctx?.waitUntil?.(answer.catch(() => null));
+  return answer;
+}
+
+async function answerMetrics(request, store, session) {
   const started = Date.now();
   console.log(JSON.stringify({ event: "metric_readings_started" }));
-  const outcome = await serveMetrics(request, store, session);
+  let outcome;
+  try {
+    outcome = await serveMetrics(request, store, session);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "metric_readings", status: 500, ms: Date.now() - started }));
+    throw error;
+  }
   console.log(JSON.stringify({ event: "metric_readings", status: outcome.response.status, ...outcome.counts, ms: Date.now() - started }));
   return outcome.response;
 }
@@ -169,12 +190,12 @@ async function serveMetrics(request, store, session) {
     if (properties && typeof properties === "object") notes.push({ note: { path, properties }, dataFolder: METRIC_NOTE.exec(path)[1] });
   }
   const groups = session.grantedGroups;
-  const { links, sheets } = await metricInputs(store, session.scope, rules, overrides, notes, { groups });
-  const cache = askCache(sheetCacheFor(session.workspaceId), sheets);
+  const { links, sheets, columns } = await metricInputs(store, session.scope, rules, overrides, notes, { groups });
+  const cache = askCache(sheetCacheFor(session.workspaceId), sheets, columns);
   const dates = new WeakMap();
   const worked = new Map();
   for (const { note, dataFolder } of bySheet(notes, sheets)) {
-    const each = await workMetric(store, session.scope, rules, overrides, note, dataFolder, { at, periods: METRIC_PERIODS, groups, cache, links, dates }).catch(() => null);
+    const each = await workMetric(store, session.scope, rules, overrides, note, dataFolder, { at, periods: METRIC_PERIODS, groups, cache, links, columns, dates }).catch(() => null);
     worked.set(note.path, each === null ? { path: note.path, found: true, latest: { value: null, status: "error" }, now: false, periods: [], newest: null } : readingOf(note.path, each));
     cache.done(note.path);
   }
@@ -194,5 +215,5 @@ async function serveMetrics(request, store, session) {
     if (reading.latest?.status === "hidden") hidden += 1;
     readings.push(reading);
   }
-  return done(json({ kind: "metricReadings", version: METRICS_VERSION, readings, complete }), { asked: paths.length, served: readings.length, hidden, complete });
+  return done(json({ kind: "metricReadings", version: METRICS_VERSION, readings, complete }), { asked: paths.length, served: readings.length, hidden, complete, chars: cache.chars() });
 }

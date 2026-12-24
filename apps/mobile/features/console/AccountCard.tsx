@@ -121,8 +121,9 @@ export function AccountCard({
   const box = cardPlacement(anchor, view);
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onDismiss}>
+    <Modal aria-label="Account" transparent visible animationType="none" onRequestClose={onDismiss}>
       <Pressable
+        tabIndex={-1}
         style={StyleSheet.absoluteFill}
         onPress={onDismiss}
         accessibilityLabel="Close account menu"

@@ -53,6 +53,7 @@ import { MESSAGES_BACKUP_ROUTE, parseFileRoute } from "../../../../packages/comm
 import { handleTexComputer, TEX_COMPUTER_PATHS } from "./texComputer.js";
 import { handleTexPage, TEX_PAGE_PATHS } from "./texPage/serve.js";
 import { APP_SEARCH_PATH, handleAppSearch } from "./appSearch.js";
+import { APP_TIMINGS_PATH, handleAppTimings } from "../observability/appTimings.js";
 import { handleTexPageLive, TEX_PAGE_SOCKET_PATH } from "./texPage/live.js";
 import { ACCESS_SOCKET_PATH, handleAccess, handleAgentActivity, handlePresence, handleTree, TREE_SOCKET_PATH } from "../live/presenceRoute.js";
 import { handleCollaboration } from "../live/collaborationRoute.js";
@@ -334,6 +335,7 @@ export async function route(request, env, ctx) {
       path === "/agent/try" ||
       path === FEEDBACK_SHARING_PATH ||
       path === APP_SEARCH_PATH ||
+      path === APP_TIMINGS_PATH ||
       MACHINE_JOB_PATHS.has(path) ||
       MACHINE_APP_PATHS.has(path) ||
       path === "/collaboration" ||
@@ -423,6 +425,9 @@ export async function route(request, env, ctx) {
         if (refusal) return refusal;
       }
 
+      // How long the app made people wait (`observability/appTimings.js`): no note is read, so no store is opened.
+      if (path === APP_TIMINGS_PATH) return handleAppTimings(request, env, session);
+
       // A grant is judged by the granting workspace's object, not this session's own store, so none is opened.
       if (grantRoute) return handleGrantRoute(request, path, session, { env, controlPlane });
 
@@ -487,7 +492,7 @@ export async function route(request, env, ctx) {
         return answer;
       }
       if (attachmentRoute) return handleAttachment(request, store, session);
-      if (metricsRoute) return handleMetrics(request, store, session);
+      if (metricsRoute) return handleMetrics(request, store, session, ctx);
       if (seatRoute) {
         // The seat is the session's own person's (`personSeat.js` reads who from the actor).
         store.actor = actorFor(session);

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { View } from "react-native";
 import { AdminChrome } from "../admin/AdminPane";
 import { AiTab } from "../admin/AiSection";
 import { ConsoleHeader } from "../admin/ConsoleHeader";
@@ -287,15 +288,17 @@ export function AiLibraryFixture({ at }: { at?: string }) {
     <AiNoteIoContext.Provider value={io}>
       <AdminChrome wide>
         <ConsoleHeader tab="ai" onTab={() => {}} days={30} onDays={() => {}} unsetCount={1} />
-        <AiTab
-          workspaceId={"fixture" as never}
-          catalog={catalog}
-          me="Fixture Person"
-          place={place}
-          onPlace={(sub) => setPlace(parseAiPlace(sub) ?? DEFAULT_AI_PLACE)}
-          reload={() => {}}
-          days={30}
-        />
+        <View style={{ marginTop: 24 }}>
+          <AiTab
+            workspaceId={"fixture" as never}
+            catalog={catalog}
+            me="Fixture Person"
+            place={place}
+            onPlace={(sub) => setPlace(parseAiPlace(sub) ?? DEFAULT_AI_PLACE)}
+            reload={() => {}}
+            days={30}
+          />
+        </View>
       </AdminChrome>
     </AiNoteIoContext.Provider>
   );

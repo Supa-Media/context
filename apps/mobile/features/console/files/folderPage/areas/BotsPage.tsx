@@ -312,19 +312,19 @@ export function BotsPage(props: BotsPageProps) {
   );
   const phonePage =
     onPanel !== undefined || listOnly !== undefined || panel === null ? null : envProps !== null ? (
-      <PushedPage onBack={envProps.onClose} testID="bots-phone-page">
+      <PushedPage name="Environment" onBack={envProps.onClose} testID="bots-phone-page">
         {phonePanel(<AnyEnvironmentPanel {...envProps} width={phoneWidth} />)}
       </PushedPage>
     ) : addProps !== null ? (
-      <PushedPage onBack={addProps.onClose} testID="bots-phone-page">
+      <PushedPage name="Add a bot" onBack={addProps.onClose} testID="bots-phone-page">
         {phonePanel(<AddBotPanel {...addProps} width={phoneWidth} />)}
       </PushedPage>
     ) : chatProps !== null ? (
-      <PushedPage onBack={chatProps.onBack ?? (() => setChatting(null))} testID="bots-phone-page">
+      <PushedPage name="Chat" onBack={chatProps.onBack ?? (() => setChatting(null))} testID="bots-phone-page">
         <BotChatScreen {...chatProps} />
       </PushedPage>
     ) : bot !== undefined && "bot" in panel ? (
-      <PushedPage onBack={panel.onClose} testID="bots-phone-page">
+      <PushedPage name="Bot settings" onBack={panel.onClose} testID="bots-phone-page">
         {phonePanel(<AnyBotPanel {...panel} width={phoneWidth} />)}
       </PushedPage>
     ) : null;

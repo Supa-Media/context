@@ -236,6 +236,7 @@ export function SettingsOverlay({
 
   return (
     <Overlay
+      name="Settings"
       /*
         On the home, the page's own "Settings." is the title, drawn in the
         brand's serif, so the bar carries none. On a section the panel below

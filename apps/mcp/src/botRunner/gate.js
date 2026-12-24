@@ -113,8 +113,31 @@ function secretsOf(list) {
   return list.filter((entry) => entry && typeof entry === "object" && typeof entry.host === "string" && SECRET_HOST.test(entry.host) && typeof entry.header === "string" && entry.header !== "" && typeof entry.value === "string" && entry.value !== "");
 }
 
+/** Pauses between bind tries (`BIND_RETRY_MS`). */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits before the second and third bind tries. A busy workspace object answers a bind with "could not be reached";
+ * on a credential refresh that refusal ended the grant just minted, and minting had already replaced the running
+ * token on its one row, so the run lost Context mid-way (Forge, 2026-12-24 15:12Z, HTTP 401 for the rest of its run).
+ */
+export const BIND_RETRY_MS = [500, 1500];
+
+/** Binds as the bot, trying again only while the workspace could not be reached (or the call threw). */
+export async function bindRetried(once, wait = sleep) {
+  let bound = { error: "unbound" };
+  for (let attempt = 0; attempt <= BIND_RETRY_MS.length; attempt += 1) {
+    if (attempt > 0) await wait(BIND_RETRY_MS[attempt - 1]);
+    bound = await Promise.resolve().then(once).catch(() => ({ error: "could not be reached", threw: true }));
+    if (bound?.ok === true) return bound;
+    const transient = bound?.threw === true || (typeof bound?.error === "string" && bound.error.includes("could not be reached"));
+    if (!transient) return bound ?? { error: "unbound" };
+  }
+  return bound;
+}
+
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, wait = sleep } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -193,7 +216,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const { settings, adapter, credential, signIn, step, more } = chosen;
   const fellBack = settings !== primary;
   // What this run writes is signed as the bot, not as its person's app.
-  const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
+  const bound = await bindRetried(() => bind(store, { bot: body.bot, name: card.name }), wait);
   if (bound.ok !== true) return end("not bound", { limitUsd });
 
   const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);

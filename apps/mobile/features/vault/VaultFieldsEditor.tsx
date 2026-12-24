@@ -5,7 +5,6 @@ import { TextField } from "../design/components/Input";
 import { Switch } from "../design/components/Switch";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
-import { radii } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { SecretInput } from "./SecretInput";
 import {
@@ -115,7 +114,7 @@ function FieldRow({
   const called = field.name.trim() || `Field ${index + 1}`;
 
   return (
-    <View style={styles.row} testID={id}>
+    <View style={[styles.row, index > 0 ? styles.rowNext : null]} testID={id}>
       <Text variant="eyebrow" style={styles.eyebrowTight}>
         Field name
       </Text>
@@ -248,15 +247,10 @@ function ValueInput({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    list: { gap: 12 },
-    row: {
-      gap: 12,
-      padding: 14,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-    },
+    list: { gap: 16 },
+    row: { gap: 12 },
+    // A hairline between one field and the next, never a box around each.
+    rowNext: { paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
     nameRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
     name: { flex: 1, minWidth: 0 },
     // Centred on the input's 48pt well: the bin is 36.

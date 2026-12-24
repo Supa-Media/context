@@ -37,5 +37,7 @@ export async function gatewayUsageExportHandler(ctx: ActionCtx, body: Record<str
       callsSince,
     ),
   ]);
-  return json({ ...rows, cut: rows.cut || vitals.cut, vitals: vitals.vitals, calls: timings.calls.filter((call) => call.at >= callsSince), connectors: timings.connectors.filter((c) => c.at >= callsSince), replies: timings.replies, timingsError: timings.error });
+  // `cut` is any list's, `listsCut` any but the guest count's: only those are read on from where they stopped.
+  const listsCut = rows.cut || vitals.cut;
+  return json({ ...rows, cut: listsCut || rows.guestChatsCut === true, ...(rows.guestChatsCut === undefined ? {} : { listsCut }), vitals: vitals.vitals, calls: timings.calls.filter((call) => call.at >= callsSince), connectors: timings.connectors.filter((c) => c.at >= callsSince), replies: timings.replies, timingsError: timings.error });
 }

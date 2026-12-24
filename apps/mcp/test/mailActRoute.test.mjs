@@ -24,6 +24,7 @@ import { test } from "node:test";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { sayRefusal } from "../src/live/mailActRoute.js";
+import { resolveRole } from "../src/tools/notes/mailRoleTo.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
@@ -256,6 +257,14 @@ test("a refusal never shows a person the mail tool's own words, which are for an
     assert.doesNotMatch(words, /refused|mail\.|conflict:|reply_to|args/);
     assert.ok(status >= 400);
   }
+});
+
+test("a reply caught by an org chart that can't be read now is one to try again, not a position that takes no mail", async () => {
+  // 2026-12-24: three of Dev's replies were refused for good this way while the workspace object was restarting.
+  const { error } = await resolveRole({ mailPositionChart: async () => { throw new Error("reset"); } }, "pos-2");
+  const [words, status] = sayRefusal(error);
+  assert.equal(status, 503);
+  assert.match(words, /Try again/);
 });
 
 /** What the objects tell the control plane while `run` goes, for `/gateway/bots/mail` only. */

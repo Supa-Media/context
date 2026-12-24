@@ -434,10 +434,9 @@ const makeStyles = (colors: Colors) =>
       gap: 2,
       paddingVertical: space.x3,
       paddingHorizontal: space.x4,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
     },
     // A red edge, not a red fill: the console draws no tinted boxes.
     tileCrit: { borderColor: colors.critBorder },

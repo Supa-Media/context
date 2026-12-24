@@ -106,7 +106,7 @@ test("with no flags in code, the tab says where one is added", () => {
   expect(container.textContent).toContain("Dogfood");
 });
 
-test("with no groups, the groups section is one line, and its field opens only on + New group", async () => {
+test("with no groups, the groups section is one line, and its field opens only on New group", async () => {
   mockListed = { ...LISTED, groups: [] };
   act(() => root.render(createElement(FeaturesSection)));
   expect(container.querySelector('[data-testid="admin-groups-empty"]')).not.toBeNull();

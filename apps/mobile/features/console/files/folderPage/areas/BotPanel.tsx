@@ -370,7 +370,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             activity.map(({ each, last }) => {
               const who = last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail";
               return (
-                <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line} accessibilityLabel={`${who} in ${each.placeTitle}: ${last?.text ?? ""}`}>
+                <Pressable key={each.path} role="button" onPress={() => openMail(each.path)} style={styles.line} accessibilityLabel={`${who} in ${each.placeTitle}: ${last?.text ?? ""}`}>
                   <Text variant="treeMeta" style={styles.when}>{last ? agoLabel(last.at) : ""}</Text>
                   <Text variant="tree" style={styles.lineText} numberOfLines={1}>
                     {`${who} in ${each.placeTitle}`}
@@ -409,7 +409,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
               const last = threads.get(each.path)?.last;
               const helper = each.mine ? null : helperName(each.sender);
               return (
-                <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line} testID={`bot-panel-mail-${each.path}`}>
+                <Pressable key={each.path} role="button" onPress={() => openMail(each.path)} style={styles.line} testID={`bot-panel-mail-${each.path}`}>
                   <OwnerFace face={each.mine ? { kind: "person", name: "You" } : helper !== null ? { kind: "helper", helper: helper.split(" ")[0]!, via: faceOf(bot.name) } : faceOf(each.sender)} size={18} />
                   <View style={styles.lineText}>
                     <Text variant="tree" style={styles.strong} numberOfLines={1}>{`${each.mine ? "You" : (helper ?? each.sender)} ↔ ${each.with === null ? "nobody" : label(each.with)}`}</Text>

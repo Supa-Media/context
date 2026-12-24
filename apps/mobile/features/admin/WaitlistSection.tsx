@@ -192,7 +192,7 @@ export function WaitlistSection(props: { view?: WaitlistView; onView?: (view: Wa
 
       {outcome ? (
         <Notice tone={outcome.tone} testID="admin-waitlist-outcome">
-          <NoticeLine mark={outcome.tone === "ok" ? "✓" : "!"} tone={outcome.tone}>
+          <NoticeLine tone={outcome.tone}>
             {outcome.sentence}
             {outcome.invalid.length > 0
               ? ` Not an email or a phone with its country code, so skipped: ${outcome.invalid.join(", ")}.`
@@ -351,10 +351,9 @@ const makeStyles = (colors: Colors) =>
       gap: space.x3,
       paddingVertical: space.x2,
       paddingHorizontal: space.x4,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
     },
     bulkCompact: { flexWrap: "wrap" },
     bulkCount: {

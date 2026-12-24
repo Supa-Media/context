@@ -367,6 +367,47 @@ test("an exclusive holder of heavy.lock and slot holders never overlap, either w
   await Promise.all(four.map((r) => r.done));
 });
 
+test("file cache the kernel can drop is free memory, so a typecheck does not wait for it", async (t) => {
+  const b = box(t, { available: 7900 });
+  const MiB = 1024 ** 2;
+  const stat = (values) => Object.entries(values).map(([k, v]) => `${k} ${v * MiB}`).join("\n") + "\n";
+  // A real box, 2026-12-24, whose MemAvailable was 7,234 MiB: 8 GiB, 730 MiB in programs, 3,504 MiB of file cache and 502 MiB of kernel cache.
+  writeFileSync(join(b.cgroup, "memory.max"), String(8192 * MiB));
+  writeFileSync(join(b.cgroup, "memory.current"), String(4768 * MiB));
+  const real = { anon: 730, file: 3504, active_file: 1500, inactive_file: 2004, slab_reclaimable: 502, file_dirty: 4, file_writeback: 0, file_mapped: 100 };
+  // Without memory.stat every used page counts as used, as before.
+  assert.equal(b.status().free_mib, 3424);
+  writeFileSync(join(b.cgroup, "memory.stat"), stat(real));
+  assert.equal(b.status().free_mib, 3424 + 3504 + 502 - 4 - 100);
+  const check = b.run(["pnpm", "typecheck"], { FAKE_ID: "check" });
+  await until(() => b.started("check"));
+  await check.done;
+  // Programs' own memory, dirty pages and mapped files are not free: such a box still makes a typecheck wait.
+  writeFileSync(join(b.cgroup, "memory.stat"), stat({ anon: 4000, active_file: 300, inactive_file: 300, slab_reclaimable: 0, file_dirty: 500, file_writeback: 0, file_mapped: 50 }));
+  assert.equal(b.status().free_mib, 3424 + 50);
+  const waits = b.run(["pnpm", "typecheck"], { FAKE_ID: "waits" });
+  await until(() => /only 3\.4 GiB memory free/.test(waits.stderr()));
+  assert.equal(b.started("waits"), false);
+  waits.kill();
+  // Still never more than MemAvailable, and never more than the whole box.
+  b.memory(8192, 2000);
+  writeFileSync(join(b.cgroup, "memory.stat"), stat(real));
+  assert.equal(b.status().free_mib, 2000);
+  b.memory(8192, 20000);
+  writeFileSync(join(b.cgroup, "memory.stat"), stat({ active_file: 9000, inactive_file: 9000 }));
+  assert.equal(b.status().free_mib, 8192);
+  // A file that can't be parsed counts no cache.
+  writeFileSync(join(b.cgroup, "memory.stat"), "garbage\n");
+  assert.equal(b.status().free_mib, 3424);
+  // cgroup v1 reads its hierarchy totals.
+  rmSync(join(b.cgroup, "memory.max"));
+  mkdirSync(join(b.cgroup, "memory"));
+  writeFileSync(join(b.cgroup, "memory", "memory.limit_in_bytes"), String(8192 * MiB));
+  writeFileSync(join(b.cgroup, "memory", "memory.usage_in_bytes"), String(4768 * MiB));
+  writeFileSync(join(b.cgroup, "memory", "memory.stat"), stat({ active_file: 1, inactive_file: 1, total_active_file: 1000, total_inactive_file: 2000, total_dirty: 10, total_writeback: 0, total_mapped_file: 90 }));
+  assert.equal(b.status().free_mib, 3424 + 2900);
+});
+
 test("live memory: a heavy command waits while MemAvailable or the cgroup's room is too low, then runs", async (t) => {
   const b = box(t, { memory: 8 * GiB, available: 900 });
   const heavy = b.run(["pnpm", "build"], { FAKE_ID: "a" });

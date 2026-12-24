@@ -182,11 +182,13 @@ function AreaRow({
   return (
     <View ref={menuClick.ref as never}>
       <Pressable
+        // It holds buttons (the arrow, the menu), which a button may not.
+        role="link"
         onPress={(event: GestureResponderEvent) => (root && !shared.rootPeeks ? openMenu(pressPoint(event)) : shared.onArea(seat.folder))}
         accessibilityLabel={root ? `${folderLabel(seat.name)}, seat` : `${folderLabel(seat.name)}, area`}
         testID={root ? "area-row-root" : `area-row-${seat.folder}`}
         {...depthProps(depth)}
-        aria-selected={shared.selected === seat.folder}
+        {...({ "aria-current": shared.selected === seat.folder } as object)}
         style={({ hovered }: HoverState) => [
           styles.areaRow,
           { paddingLeft: depth * INDENT + 4 },
@@ -215,6 +217,8 @@ function AreaRow({
                 row (the owner, 2026-11-24: "remove the deadspace"). The top row's own press opens the menu. */}
             {root ? null : (
               <Pressable
+                role="button"
+                aria-haspopup="menu"
                 onPress={(event: GestureResponderEvent) => openMenu(pressPoint(event))}
                 accessibilityLabel={`Options for ${folderLabel(seat.name)}`}
                 hitSlop={6}
@@ -238,6 +242,7 @@ function PhoneHead({ seat, title, shared }: { seat: Seat; title: string; shared:
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
+      role="button"
       onPress={(event: GestureResponderEvent) => shared.onMenu(seat, pressPoint(event))}
       onLongPress={(event: GestureResponderEvent) => shared.onMenu(seat, pressPoint(event))}
       accessibilityLabel={`${folderLabel(seat.name)}, seat`}
@@ -265,6 +270,7 @@ function PhoneBranch({ node, depth, shared }: { node: AreaNode; depth: number; s
     <>
       <Pressable
         // The area's panel, full width (`FolderPage.tsx`), where the page draws one; else its page, as before.
+        role="link"
         onPress={() => shared.onArea(seat.folder)}
         onLongPress={openMenu}
         accessibilityLabel={`${folderLabel(seat.name)}, area`}
@@ -300,6 +306,7 @@ function Chevron({ node, open, size, shared, phone = false }: { node: AreaNode; 
   if (node.areas.length === 0) return <View style={{ width: phone ? 18 : size, flexShrink: 0 }} />;
   return (
     <Pressable
+      role="button"
       onPress={() => shared.toggle(seat.folder)}
       accessibilityLabel={open ? `Hide areas in ${folderLabel(seat.name)}` : `Show areas in ${folderLabel(seat.name)}`}
       aria-expanded={open}
@@ -321,6 +328,7 @@ function OwnerMark({ owner, size, shared }: { owner: string | null; size: number
       : {};
   return (
     <View
+      role="img"
       accessibilityLabel={owner === null ? "No owner" : shared.label(owner)}
       accessibilityHint={hint === "" ? undefined : hint}
       testID="area-owner"

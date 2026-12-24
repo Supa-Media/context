@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, type StyleProp, type TextStyle } from "react-native";
+import { listenForLinkKeys } from "../linkKeys";
 import { pointerType as t } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { Text } from "./Text";
+
+listenForLinkKeys();
 
 /**
  * A secondary action drawn as words: link blue (#3B5BDB on paper, #657CE6 on
@@ -77,12 +80,6 @@ export function TextLink({
         onMouseLeave: () => setHovered(false),
         onFocus: () => setFocused(true),
         onBlur: () => setFocused(false),
-        // It takes keyboard focus, so Enter presses it; a Text's `onPress` hears a pointer only.
-        onKeyDown: (event: { key: string; preventDefault: () => void }) => {
-          if (event.key !== "Enter" || disabled) return;
-          event.preventDefault();
-          onPress();
-        },
       } as object)}
       style={[styles.link, (hovered || focused) && !disabled && styles.linkHover, disabled && styles.disabled, style]}
       testID={testID}

@@ -1,8 +1,10 @@
 /**
  * `search` with `grep` falls back to the gateway's own grep (`src/tools/grepNotes.js`) whenever the workspace's object
- * does not answer: its call fails, it says it did not serve the request, or it is behind a change
+ * does not serve one: it says it did not serve the request, or it is behind a change
  * (`src/store/objectLookup.js` `objectFirstGrep` answers `null`). The gateway's grep is the same one a workspace not yet
  * on its object uses, so the fallback still hides a private note from a team reader (SUPA-213, Steve Jobs, t_if5l).
+ * A call that throws does not fall back (2026-12-24): the notes the gateway would read are in that same object, up to
+ * 250 calls for each grep, and @supa's object was kept overloaded by exactly that.
  *
  * Sabotage record: with `toolGrepNotes` answering an error when `store.objectGrep` gives `null`, instead of falling
  * through to the gateway's grep, every test here fails. Shown failing in CI on the PR that added this file.
@@ -61,9 +63,6 @@ const run = (objectGrep, scope, args) =>
 const text = (result) => result.content.map((part) => part.text).join("\n");
 
 const MISSES = {
-  "fails (the call throws)": () => {
-    throw new Error("object unreachable");
-  },
   "says it did not serve": () => ({ served: false }),
   "is behind a change": () => ({ behind: true }),
 };
@@ -79,11 +78,27 @@ for (const [how, answer] of Object.entries(MISSES)) {
   });
 }
 
+test("an object whose call throws is not asked for its notes one by one: the agent is told to try again", async () => {
+  const object = objectGrepThat(() => {
+    throw new Error("Durable Object's isolate exceeded its memory limit and was reset.");
+  });
+  const store = workspaceStore(NOTES, RULES, { objectGrep: object.grep("private") });
+  let reads = 0;
+  const get = store.get.bind(store);
+  store.get = (key) => ((reads += Object.hasOwn(NOTES, key) ? 1 : 0), get(key));
+  const result = await callToolForSession({ name: "search_notes", arguments: { grep: "todo" } }, store, { scope: "private", workspaceId: "ws-own", actorClientId: "some-client" });
+  assert.equal(result.isError, true);
+  assert.match(text(result), /busy.*try again/);
+  assert.doesNotMatch(text(result), /kiln|no lines match/, "never read as a final no");
+  assert.deepEqual(object.logged, ["workspace_object_grep_failed"]);
+  assert.equal(reads, 0, "no note was read from the object that just failed");
+});
+
 test("the gateway's fallback still hides a private note from a team reader", async () => {
-  const object = objectGrepThat(MISSES["fails (the call throws)"]);
+  const object = objectGrepThat(MISSES["is behind a change"]);
   const out = text(await run(object.grep("team"), "team", { grep: "todo" }));
   assert.equal(object.asked.count, 1);
-  assert.deepEqual(object.logged, ["workspace_object_grep_failed"]);
+  assert.deepEqual(object.logged, ["workspace_object_behind"]);
   assert.match(out, /projects\/kiln\/status\.md/, out);
   assert.doesNotMatch(out, /diary|secret/, out);
   assert.match(out, /of 2 notes/, out);
