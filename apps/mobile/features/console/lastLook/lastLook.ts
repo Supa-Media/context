@@ -23,7 +23,11 @@ export interface OnScreen {
   aside: boolean;
 }
 
+/** Agent mail is kept as notes in a `mail` folder, which the pages for email and chats do not know about. */
+const isMail = (path: string) => /(^|\/)mail\//i.test(path);
+
 export function mayPicture({ selected, opening, editor, comms, aside }: OnScreen): boolean {
   if (selected === null || opening !== null || comms || aside || editor.encrypted) return false;
+  if (isMail(selected.path)) return false;
   return selected.kind === "file" && editor.path === selected.path && ["clean", "saved"].includes(editor.status);
 }

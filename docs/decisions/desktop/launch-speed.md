@@ -100,7 +100,7 @@ A picture is a copy of somebody's notes outside the store they live in, so:
   saved note with nothing over it and no words in a text box. A folder's page is
   a no: it can hold a note open at its side, an area's mail and text boxes no
   save covers. An encrypted note, unsaved typing,
-  mail, chats, the vault and anything in the right panel are never pictured, nor
+  mail (notes in a `mail` folder included), chats, the vault and anything in the right panel are never pictured, nor
   is a kind of page nobody has added. `lastLook.test.ts` has a row for each.
 - The app asks on both sides of the snapshot and keeps it only if the page gave
   the same answer twice, so a screen that changed in between is not kept.
