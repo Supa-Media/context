@@ -455,6 +455,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Bots share their environment's model sign-ins](./app-and-console/bot-runner.md#bots-share-their-environments-model-sign-ins-supa-300-2026-12-23) (2026-12-23)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
+- [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [Test users are marked, never deleted, and kept out of the figures and the mail](./app-and-console/test-users.md#test-users-are-marked-never-deleted-and-kept-out-of-the-figures-and-the-mail-2026-12-07) (2026-12-07)
 - [A seat's settings are notes and the chart, changed in one side panel](./app-and-console/seat-settings.md#a-seats-settings-are-notes-and-the-chart-changed-in-one-side-panel-dev2-2026-12-16) (2026-12-16)

@@ -155,14 +155,16 @@ test("a sign-in's object is kept in memory while the person signs in", async () 
   const { readFile } = await import("node:fs/promises");
   const config = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(config, /"compatibility_flags": \[[^\]]*"durable_object_io_tasks_prevent_eviction"/, "without it a pending monitor() does not keep the object in memory");
-  const source = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
-  const start = source.slice(source.indexOf("async loginStart()"), source.indexOf("async loginFinish("));
+  const source = await readFile(new URL("../src/claudeLogin.js", import.meta.url), "utf8");
+  const start = source.slice(source.indexOf("function startClaudeLogin("), source.indexOf("function finishClaudeLogin("));
   assert.match(start, /waitUntil\(container\.monitor\(\)/);
   assert.match(start, /setInactivityTimeout\(keepAliveMs\("login"\)\)/);
   // An older sign-in's finish never ends a newer one: every end names its own sign-in.
-  const finish = source.slice(source.indexOf("async loginFinish("), source.indexOf("/** Ids and counts only"));
-  assert.doesNotMatch(finish, /this\.endLogin\(\)/);
-  assert.match(finish, /async endLogin\(loginId\) \{\n\s+if \(loginId !== undefined && \(await this\.read\("login"\)\)\?\.loginId !== loginId\) return;/);
+  const finish = source.slice(source.indexOf("function finishClaudeLogin("));
+  assert.match(finish, /runner\.endLogin\(loginId\)/);
+  assert.doesNotMatch(finish, /runner\.endLogin\(\)/);
+  const runner = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
+  assert.match(runner, /async endLogin\(loginId\) \{\n\s+if \(loginId !== undefined && \(await this\.read\("login"\)\)\?\.loginId !== loginId\) return;/);
 });
 
 test("sign-in: the code is never written to a pipe nobody reads, and the log names only what the screen shows", async () => {

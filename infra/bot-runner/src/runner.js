@@ -19,19 +19,19 @@
  */
 
 import { observe, sampleFor } from "./progress.js";
-import { HEARTBEAT_MS, LIVE_MS, liveCommand, parseLive, parseProbe } from "./live.js";
+import { HEARTBEAT_MS, heartbeatOf, liveOf, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
 import {
-  BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, loginRefusal, LOGIN_FINISH_MS, LOGIN_MS, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
+  BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
   charge, coversSignal, urgentAsk, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, statusOf, usageCost,
 } from "./ledger.js";
 import { agyAction } from "./agy-box.js";
+import { finishClaudeLogin, startClaudeLogin } from "./claudeLogin.js";
 import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER, CLONE_SECONDS, SETUP_SECONDS, HOME, gitEnvOf, PATH, RUN_SECRETS, orchestrationEnv, inboxCommand,
-  itemsOf, leftoverCommand, loginCodeCommand, loginFailedOf, loginMarksOf, loginScreenCommand,
-  loginStartCommand, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, pollCommand,
+  itemsOf, leftoverCommand, loginScreenCommand, mcpConfigOf, parseExit, parseResult, pollCommand,
   prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand,
 } from "./scripts.js";
 import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
@@ -49,12 +49,13 @@ import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWor
 import { FOLLOW_UP, fastPath, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
+import { coordinatorOn } from "./coordinatorPlan.mjs";
+import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
 const ROOT = "0:0";
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const decode = (buffer) => new TextDecoder().decode(buffer);
 
 export class BotRunner extends DurableObject {
@@ -82,6 +83,7 @@ export class BotRunner extends DurableObject {
   #tail = Promise.resolve();
   #phase = null; // Suppress repeated progress logs across polls. Never used for control flow.
   #lastHeartbeatAt = 0; // Rate-limit periodic mid-run heartbeat logs across polls.
+  #pullsAt = 0; // Rate-limit reading the threads' pull requests across polls.
 
   #handoff(work) {
     const done = this.#tail.then(work);
@@ -137,8 +139,9 @@ export class BotRunner extends DurableObject {
     let asks = run.asks ?? [];
     const pending = [];
     // Past its short-run cutoff a run takes only a person's message; the rest starts the next run (`personFirst.mjs`).
-    const short = personFirstOn(this.env.PERSON_FIRST) && Date.now() > (Number(run.startedAt) || Infinity) + SHORT_RUN_MS;
-    const useHumanSlot = humanReplySlotOn(this.env.HUMAN_REPLY_SLOT) && Boolean(humanReplyCommandOf(run.harness));
+    // A coordinator (`coordinatorPlan.mjs`) is always free: it takes everything, in its one inbox.
+    const short = !run.coordinator && personFirstOn(this.env.PERSON_FIRST) && Date.now() > (Number(run.startedAt) || Infinity) + SHORT_RUN_MS;
+    const useHumanSlot = !run.coordinator && humanReplySlotOn(this.env.HUMAN_REPLY_SLOT) && Boolean(humanReplyCommandOf(run.harness));
     for (const item of queue) {
       if (item.version && coversSignal(asks, item)) continue;
       if (short && !fromPerson(item)) {
@@ -173,6 +176,26 @@ export class BotRunner extends DurableObject {
     return pending.length === 0;
   }
 
+  /** Tells a coordinator run what changed in its threads (`signals.js`); a failure is only logged, and the next poll tries again. */
+  async signal(run) {
+    if (!run.coordinator || !signalsOn(this.env.COORDINATOR_SIGNALS)) return;
+    const checkPulls = Date.now() - this.#pullsAt >= PULLS_MS;
+    if (checkPulls) this.#pullsAt = Date.now();
+    try {
+      const sent = await sendSignals(this, run, { checkPulls });
+      if (sent.length) log({ event: "signals", sent: sent.length, kinds: [...new Set(sent.map((item) => item.signal))] });
+    } catch {
+      log({ event: "signals_failed" });
+    }
+  }
+
+  saveSignals(run, signals) {
+    return this.#handoff(async () => {
+      const live = await this.read("run");
+      if (live?.startedAt === run.startedAt) await this.storage.put("run", { ...live, signals });
+    });
+  }
+
   async status() {
     await this.heal();
     const health = await this.healthNow();
@@ -192,41 +215,8 @@ export class BotRunner extends DurableObject {
     return summary.state === "running" && live ? { ...summary, active: { harness: live.harness, model: live.model } } : summary;
   }
 
-  /** Bounded mid-run inspection of the active container: recent events, stderr/setup tails, helpers, processes. */
-  async live() {
-    const state = await this.read("state", "idle");
-    const run = await this.read("run");
-    const lastRunAt = await this.read("lastRunAt");
-    const queue = await this.read("queue", []);
-    const queueLength = Array.isArray(queue) ? queue.length : 0;
-    if (!this.ctx.container.running || (state !== "running" && state !== "finishing")) {
-      return { running: false, state, lastRunAt, elapsedMs: null, queueLength, active: null };
-    }
-    const now = Date.now();
-    try {
-      const out = await within(this.ctx.container.exec(liveCommand(run?.harness), { stderr: "ignore" }).then((p) => p.output()), LIVE_MS, "live");
-      const snapshot = parseLive(decode(out.stdout), { state, run, queueLength, now: Date.now() });
-      if (!snapshot.error) await this.storage.put("liveSnapshot", { startedAt: run?.startedAt ?? null, snapshot });
-      return snapshot;
-    } catch {
-      const startedAt = Number.isFinite(run?.startedAt) ? run.startedAt : null;
-      const previous = await this.read("liveSnapshot");
-      if (previous?.snapshot && previous.startedAt === startedAt) {
-        return { ...previous.snapshot, state, queueLength, stale: true, error: "live_probe_timeout", timedOutStep: "container.exec live probe (10s bound)" };
-      }
-      return {
-        running: true,
-        state,
-        harness: typeof run?.harness === "string" ? run.harness : null,
-        model: typeof run?.model === "string" ? run.model : null,
-        startedAt,
-        elapsedMs: startedAt !== null ? Math.max(0, now - startedAt) : null,
-        queueLength,
-        error: "live_probe_timeout",
-        timedOutStep: "container.exec live probe (10s bound)",
-      };
-    }
-  }
+  /** Bounded mid-run inspection of the active container (`live.js`). */
+  live() { return liveOf(this); }
 
   /** The watchdog: a queue, a run or a pause is never left without an alarm, nor with one long past (`health.js`). */
   async heal() {
@@ -379,7 +369,8 @@ export class BotRunner extends DurableObject {
     }
     const unified = run.unified ?? queue.some((item) => item.unified === "1");
     // SUPA-309: a person's lines run alone, scoped to their threads; the rest stays queued for the follow-up run.
-    const { asks: taken, scope } = fastPath(queue, { on: reliableAsksOn(this.env), unified });
+    run.coordinator = coordinatorOn(this.env.COORDINATOR, run, unified);
+    const { asks: taken, scope } = fastPath(queue, { on: reliableAsksOn(this.env) && !run.coordinator, unified });
     queue = taken;
     const adapter = harnessOf(run.harness);
     if (!adapter) {
@@ -453,7 +444,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+    const kept = { generation, unified, ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
@@ -485,28 +476,13 @@ export class BotRunner extends DurableObject {
         const now = Date.now();
         if (exit === null && run.startedAt > 0 && now - this.#lastHeartbeatAt >= HEARTBEAT_MS) {
           this.#lastHeartbeatAt = now;
-          const probe = parseProbe(rawPoll);
-          const who = await this.read("who");
-          const helpers = await sampleFor(this.storage, run.startedAt);
-          log({
-            event: "run_heartbeat",
-            ...(who?.bot ? { bot: who.bot } : {}),
-            harness: run.harness,
-            model: run.model,
-            phase: status || "running",
-            elapsedSec: Math.max(0, Math.round((now - run.startedAt) / 1000)),
-            ...(probe ? {
-              outBytes: probe.outBytes,
-              errBytes: probe.errBytes,
-              idleSec: probe.outMtimeMs > 0 ? Math.max(0, Math.round((now - probe.outMtimeMs) / 1000)) : null,
-            } : {}),
-            ...(helpers ? { helpersRunning: helpers.running, helpersStarted: helpers.started, helpersFailed: helpers.failed } : {}),
-          });
+          log(heartbeatOf({ run, who: await this.read("who"), status, helpers: await sampleFor(this.storage, run.startedAt), probe: parseProbe(rawPoll), now }));
         }
       } catch {
         exit = null;
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
+        await this.signal(run);
         if (refreshDue(run)) await this.refreshCredentials(run).catch(() => null);
         await this.storage.setAlarm(Date.now() + POLL_MS);
         return;
@@ -532,6 +508,11 @@ export class BotRunner extends DurableObject {
         leftover = [];
       }
     }
+    const { signals: untaken, rest } = splitSignals(leftover, run, exit === 0);
+    leftover = rest;
+    // Read before the box is swept; a coordinator's next run starts with what this one never told it.
+    const signals = run.coordinator && signalsOn(this.env.COORDINATOR_SIGNALS) ? [...untaken, ...await lastSignals(this, run, { clean: exit === 0 })] : [];
+    if (signals.length) log({ event: "signals_queued", queued: signals.length });
     let preparation = "";
     if (container.running) {
       try {
@@ -621,7 +602,7 @@ export class BotRunner extends DurableObject {
         queue.push({ type: "continuation", unified: "1", ...(urgent ? { urgency: "urgent" } : {}) });
       }
       // A fast run's follow-up takes the background and bot work it left out; owed asks run even on a parked inbox.
-      const waiting = [...owed.items, ...(parked ? [] : [...queue, ...pending, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
+      const waiting = [...owed.items, ...(parked ? [] : [...queue, ...pending, ...signals, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
       const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
       await this.storage.put({ ledger, queue: waiting, queuedAt, lastError: error, failStreak, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
       await this.storage.delete("run");
@@ -630,7 +611,7 @@ export class BotRunner extends DurableObject {
         const due = queuedAt + await this.read("batchMs", BATCH_MS);
         const retry = retries > 1 || (retries === 1 && !urgent && (unreadable || exit !== 0 || result.is_error));
         const failOverPeer = run.environmentHealthyPeers === true && (result?.limited === true || result?.codexFailure === "rate");
-        await this.storage.setAlarm(failOverPeer ? now : result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
+        await this.storage.setAlarm(failOverPeer ? now : result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent || signals.length > 0) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
       }
     });
     log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
@@ -752,73 +733,9 @@ export class BotRunner extends DurableObject {
     return decode(out.stdout);
   }
 
-  async loginStart() {
-    await this.storage.put("kind", "login");
-    const container = this.ctx.container;
-    try {
-      if (container.running) await container.destroy();
-      container.start(freshOptions(container, { enableInternet: true }));
-      await container.setInactivityTimeout(keepAliveMs("login"));
-      // A pending monitor() keeps this object in memory (up to 15 minutes, `durable_object_io_tasks_prevent_eviction`),
-      // so the container never counts as idle while the person signs in (Dev, 2026-12-11: every code came back too late).
-      this.ctx.waitUntil(container.monitor().catch(() => null));
-      await (await container.exec(loginStartCommand(), { user: BOT_USER, cwd: HOME, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" })).exitCode;
-      for (let i = 0; i < 60; i += 1) {
-        const url = loginUrlOf(await this.screen());
-        if (url !== null) {
-          const loginId = crypto.randomUUID().replace(/-/g, "");
-          await this.storage.put("login", { loginId, expires: Date.now() + LOGIN_MS });
-          await this.storage.setAlarm(Date.now() + LOGIN_MS);
-          return { loginId, url };
-        }
-        await sleep(1000);
-      }
-    } catch {
-      // Falls through to the answer below.
-    }
-    await this.endLogin();
-    return { error: "Claude's sign-in couldn't be started. Try again, or paste a token from claude setup-token." };
-  }
+  loginStart() { return startClaudeLogin(this); }
 
-  async loginFinish({ loginId, code }) {
-    const login = await this.read("login");
-    const refused = loginRefusal({ login, loginId, now: Date.now(), running: this.ctx.container.running });
-    if (refused !== null) {
-      log({ event: "login_refused", ...refused });
-      await this.endLogin(loginId);
-      return { error: "That sign-in has ended. Start it again." };
-    }
-    // Within the gateway's wait (90 s), so the answer it gets is this one.
-    const deadline = Date.now() + LOGIN_FINISH_MS;
-    try {
-      // Only what the sign-in prints after the code counts: the screen before it holds no answer.
-      const before = (await this.screen()).length;
-      const wrote = await (await this.ctx.container.exec(loginCodeCommand(), { user: BOT_USER, env: { PATH, HOME, CODE: code }, stdout: "ignore", stderr: "ignore" })).exitCode;
-      if (wrote !== 0) {
-        log({ event: "login_code_unwritten", exit: wrote, running: this.ctx.container.running });
-        await this.endLogin(loginId);
-        return { error: "Claude's sign-in stopped before the code arrived. Start it again." };
-      }
-      while (Date.now() < deadline) {
-        await sleep(1000);
-        // A newer sign-in took this object over: this one has nothing left to end (Dev, 2026-12-11: an old finish
-        // ending its wait closed the sign-in started after it).
-        if ((await this.read("login"))?.loginId !== loginId) return { error: "That sign-in has ended. Start it again." };
-        const after = (await this.screen()).slice(before);
-        const token = loginTokenOf(after);
-        if (token !== null) {
-          await this.endLogin(loginId);
-          return { token };
-        }
-        if (loginFailedOf(after)) break;
-      }
-      log({ event: "login_no_token", ...loginMarksOf((await this.screen()).slice(before)) });
-    } catch {
-      // Falls through to the answer below.
-    }
-    await this.endLogin(loginId);
-    return { error: "That code didn't work. Start the sign-in again." };
-  }
+  loginFinish(ask) { return finishClaudeLogin(this, ask); }
 
   /** Ends the sign-in `loginId` names, or whichever is open when none is named (its alarm); never a newer one. */
   async endLogin(loginId) {
