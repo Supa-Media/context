@@ -1,0 +1,29 @@
+/** What a chat says of itself wherever it is drawn: its row in the list, its face in the narrow column, its place at the top. */
+
+import { chatName, namesOf, seatLine } from "./names";
+import type { ChatRow, PeopleMap } from "./types";
+import { nameOf, NOT_GONE, unreadWords } from "./words";
+
+export interface RowSays {
+  /** Its whole name. */
+  name: string;
+  /** The name cut to what a row has room for, with "+9" kept apart. */
+  shown: { words: string; more: string | null };
+  /** The position of whoever it is with, or "". */
+  seat: string;
+  /** Why it is marked, or null. */
+  waits: string | null;
+  unread: string | null;
+  /** All of that, read out. */
+  label: string;
+}
+
+/** `seat`: whether its position is said. */
+export function rowSays(row: ChatRow, people: PeopleMap, seat: boolean): RowSays {
+  const name = row.title ?? namesOf(row.with);
+  const waits = row.refused === true ? NOT_GONE : row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
+  const title = seat && row.with[0] !== undefined ? seatLine(row.with[0]) : "";
+  const unread = unreadWords(row);
+  const label = [name, title === "" ? null : title, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null].filter(Boolean).join(". ");
+  return { name, shown: chatName(row.with, row.title), seat: title, waits, unread, label };
+}
