@@ -415,7 +415,7 @@ function StepLine({
   const due = paused ? null : dueWords(step, now);
   return (
     <View style={styles.step} testID={`lifecycle-step-${step.id}`}>
-      <Pressable onPress={onToggle} role="button" accessibilityLabel={failed ? `${step.step}, failed` : undefined} accessibilityState={{ expanded }} style={[styles.line, phone && styles.lineTap]}>
+      <Pressable onPress={onToggle} role="button" accessibilityLabel={failed ? `${step.step}, failed` : undefined} accessibilityState={{ expanded }} aria-expanded={expanded} style={[styles.line, phone && styles.lineTap]}>
         {step.state === "blocked" || failed ? (
           <StatusWords tone="blocked" numberOfLines={failed ? 2 : 1} style={styles.blockedName} testID={`lifecycle-step-${step.id}-${step.state}`}>
             {failed ? `${step.step} failed` : step.step}

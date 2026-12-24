@@ -1,13 +1,14 @@
 /** What is going with a reply, over its words: the quotes added to it, and its pictures and files. Each has a way out. */
 
 import { useEffect, useReducer } from "react";
-import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from "react-native";
+import { Image, ScrollView, StyleSheet, View } from "react-native";
+import { Busy } from "../../../design/components/Busy";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { FILE_SAY, type Upload } from "../data/attachments";
 import type { Quote } from "../data/compose";
 import { useMailLook } from "./look";
@@ -29,7 +30,6 @@ export function Shelf({ quotes, files, onDropQuote, onDropFile, locked }: { quot
 }
 
 function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null }) {
-  const colors = useColors();
   const [, drawn] = useReducer((n: number) => n + 1, 0);
   useEffect(() => file.onChange(drawn), [file]);
   const { state } = file;
@@ -39,7 +39,7 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
       <Line words={file.name} />
       {state.is === "sending" ? (
         <View style={FIXED.how} role="status">
-          <ActivityIndicator size="small" color={colors.muted} style={FIXED.spin} />
+          <Busy size={12} />
           <Line words="Uploading" quiet />
         </View>
       ) : state.is === "failed" ? (
@@ -81,7 +81,6 @@ const FIXED = StyleSheet.create({
   shelf: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingTop: space.x2, paddingHorizontal: space.x2 },
   words: { flexShrink: 1, minWidth: 0, justifyContent: "center" },
   how: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-  spin: { transform: [{ scale: 0.6 }], width: 12 },
   thumb: { width: 36, height: 36, borderRadius: radii.xs, flexShrink: 0 },
   mark: { width: 24, alignItems: "center", flexShrink: 0 },
   out: { width: 28, height: 28, flexShrink: 0, alignSelf: "center" },

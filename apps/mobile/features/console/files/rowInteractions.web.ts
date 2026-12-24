@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { AUTO_EXPAND_MS, type DragModifier } from "./dnd";
 import { isApplePlatform } from "../../design/applePlatform";
+import { liftDragged } from "../../design/dragLift";
+import { useTheme } from "../../design/theme";
 import { anchorUnder, isMenuKey } from "./menuKey";
-import type { RowInteractionOptions, RowInteractions } from "./rowInteractionContract";
+import { IN_ROW, type DropAt, type RowInteractionOptions, type RowInteractions } from "./rowInteractionContract";
 import type { PickGesture } from "./selection";
 
 export type { RowInteractionOptions, RowInteractions } from "./rowInteractionContract";
@@ -127,6 +129,9 @@ export function useRowInteractions(options: RowInteractionOptions): RowInteracti
   // re-renders on every keystroke in the filter box.
   const latest = useRef(options);
   latest.current = options;
+  const theme = useTheme();
+  const themeNow = useRef(theme);
+  themeNow.current = theme;
 
   /**
    * `dragenter`/`dragleave` fire for descendant nodes as well as the row, so a
@@ -135,7 +140,7 @@ export function useRowInteractions(options: RowInteractionOptions): RowInteracti
    */
   const depth = useRef(0);
   /** Where in the row the pointer last was (`fractionDown`), for the timer below. */
-  const lastAt = useRef<number | undefined>(undefined);
+  const lastAt = useRef<DropAt | undefined>(undefined);
   const expandTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** The node this hook is currently attached to, or null between attachments. */
@@ -251,6 +256,7 @@ export function useRowInteractions(options: RowInteractionOptions): RowInteracti
           // or address, so a row let go over a note or another app still puts nothing there.
           event.dataTransfer.setData(DRAG_TYPE, current.path);
         }
+        liftDragged(event, element, themeNow.current);
         current.onDragStart(current.path);
       };
 
@@ -258,6 +264,9 @@ export function useRowInteractions(options: RowInteractionOptions): RowInteracti
         const current = latest.current;
         depth.current += 1;
         if (!current.canDrop) return;
+        // Permits the drop from here on, before the first `dragover`: a row making way changes what is under a still
+        // pointer, and letting go at that moment dropped nothing.
+        event.preventDefault();
         lastAt.current = fractionDown(event, element);
         current.onDragOver(current.path, modifiersOf(event), lastAt.current);
 
@@ -378,11 +387,14 @@ function pickGestureOf(event: MouseEvent): PickGesture | null {
   return null;
 }
 
-/** How far down `element` the pointer is: `0` its top edge, `1` its bottom; absent for a row with no height. */
-function fractionDown(event: DragEvent, element: HTMLElement): number | undefined {
+/** How far down the row the pointer is, where the row is seen: its insides may have moved (`DropAt`). Absent for a row with no height. */
+function fractionDown(event: DragEvent, element: HTMLElement): DropAt | undefined {
   if (typeof element.getBoundingClientRect !== "function") return undefined;
-  const box = element.getBoundingClientRect();
-  return box.height > 0 ? (event.clientY - box.top) / box.height : undefined;
+  const seen = element.querySelector?.(`:scope > [${IN_ROW}]`) ?? element;
+  const box = seen.getBoundingClientRect();
+  if (!(box.height > 0)) return undefined;
+  const at = (event.clientY - box.top) / box.height;
+  return seen !== element && (at < 0 || at > 1) ? "gap" : at;
 }
 
 /**

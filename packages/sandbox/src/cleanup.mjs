@@ -14,8 +14,8 @@
  * `delete` (manual dispatch, the deploy run's own last step) always deletes.
  *
  * A preview is four Workers on workers.dev (`context-router-pr<N>`,
- * `context-agent-pr<N>`, `context-mcp-pr<N>`, `context-emulators-pr<N>`), two Workflows (`group-turn-pr<N>`,
- * `job-run-pr<N>`), and storage its Convex deployment created, named with the
+ * `context-agent-pr<N>`, `context-mcp-pr<N>`, `context-emulators-pr<N>`), three Workflows (`group-turn-pr<N>`,
+ * `job-run-pr<N>`, `tex-helper-run-pr<N>`), and storage its Convex deployment created, named with the
  * prefix `pr<N>-`: R2 buckets, D1 databases and Vectorize indexes, plus one
  * bucket-scoped R2 token per bucket (`Context — pr<N>-ctx-<id>`) and the Convex
  * preview deployment `pr<N>` itself. Buckets are emptied before they are
@@ -40,8 +40,8 @@ import { deleteConvexPreview, emptyAndDeleteBucket, listAccountTokens, previewTo
 const PREVIEW_WORKER = /^context-(mcp|agent|router|emulators)-pr([1-9][0-9]{0,6})(?:-preview)?$/;
 const RESOURCE_PREFIX = /^pr([1-9][0-9]{0,6})-/;
 // The texting Worker no longer makes these (deleted 2026-11-22); kept so previews deployed before then are cleaned up.
-export const PREVIEW_WORKFLOWS = ["group-turn", "job-run"];
-const WORKFLOW_PREVIEW = /^(group-turn|job-run)-pr([1-9][0-9]{0,6})$/;
+export const PREVIEW_WORKFLOWS = ["group-turn", "job-run", "tex-helper-run"];
+const WORKFLOW_PREVIEW = /^(group-turn|job-run|tex-helper-run)-pr([1-9][0-9]{0,6})$/;
 /** Pages read from a paginated list before the sweep gives up rather than guess. */
 const MAX_PAGES = 100;
 const PAGE_SIZE = 100;
@@ -74,7 +74,7 @@ export function workerPullRequest(name) {
   return match ? match[2] : null;
 }
 
-/** The pull request number a preview Workflow (`group-turn-pr<N>`, `job-run-pr<N>`) belongs to, or null. */
+/** The pull request number a preview Workflow (`group-turn-pr<N>`, `job-run-pr<N>`, `tex-helper-run-pr<N>`) belongs to, or null. */
 export function workflowPullRequest(name) {
   const match = WORKFLOW_PREVIEW.exec(name);
   return match ? match[2] : null;

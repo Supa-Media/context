@@ -52,6 +52,7 @@ import { noteLinks, type NoteLinkRef } from "./noteLinks";
 import { titleLock } from "./titleLock";
 import { emojiHost, type EmojiHostRef } from "./emoji/host";
 import { emojiInline } from "./emoji/emojiInline";
+import { editorName } from "./editorName";
 import { emojiTyping } from "./emoji/emojiComplete";
 import { wrapOnType } from "./wrapOnType";
 import { dictationExtension, insertDictated } from "./dictate";
@@ -772,6 +773,8 @@ export function editorExtensions(options: {
     // A web starter note's empty item, with its hint drawn in (SUPA-205). See `starterItemHint.ts`.
     starterItemHint(),
     lineStateReporter(options.handlers),
+    // The text box says which note it holds (`editorName.ts`).
+    editorName(),
     /*
       P1 in the sweep. CodeMirror's own default is `spellcheck="false"` on the
       content DOM — right for a code editor and wrong here: this note was

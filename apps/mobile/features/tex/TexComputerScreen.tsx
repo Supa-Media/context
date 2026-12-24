@@ -1,10 +1,12 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
+import { EmptyState } from "../design/components/EmptyState";
 import { Text } from "../design/components/Text";
-import { leading, pointerType as t, radii } from "../design/tokens";
+import { radii } from "../design/tokens";
 import { ThemeProvider, useColors, useThemedStyles, type Colors } from "../design/theme";
 import { dismissKeyboard } from "../design/keyboardSticky";
 import { Screen } from "../app/Screen";
@@ -108,12 +110,12 @@ function TexComputerPage({ view, computer }: { view: TexPageView; computer: TexC
   const frame = computer.frame?.running ? computer.frame : null;
   const status =
     frame !== null && handBack === "back"
-      ? { tone: "ok" as const, label: "Tex is driving", where: hostOf(frame.url) || null }
+      ? { tone: "track" as const, label: "Tex is driving", where: hostOf(frame.url) || null }
       : frame !== null
-      ? { tone: control ? ("warn" as const) : ("ok" as const), label: control ? "You're in control" : "Live", where: hostOf(frame.url) || null }
+      ? { tone: control ? ("yours" as const) : ("ok" as const), label: control ? "You're in control" : "Live", where: hostOf(frame.url) || null }
       : computer.phase === "loading"
-        ? { tone: "neutral" as const, label: "Looking for Tex's browser", where: null }
-        : { tone: "neutral" as const, label: computer.phase === "failed" ? "Can't reach it" : "Not running", where: null };
+        ? { tone: "quiet" as const, label: "Looking for Tex's browser", where: null }
+        : { tone: "quiet" as const, label: computer.phase === "failed" ? "Can't reach it" : "Not running", where: null };
 
   const onMenu = (id: TexMenuId) => {
     setControl(false);
@@ -152,7 +154,7 @@ function TexComputerPage({ view, computer }: { view: TexPageView; computer: TexC
         </View>
       ) : computer.phase === "loading" ? (
         <View style={styles.centre}>
-          <ActivityIndicator size="small" />
+          <Busy />
         </View>
       ) : (
         <Off failed={computer.phase === "failed"} notice={notice} />
@@ -182,14 +184,7 @@ function Message({ title, body, testID }: { title: string; body: string; testID?
   const styles = useThemedStyles(makeStyles);
   return (
     <Screen style={[styles.ground, styles.centre]} testID={testID}>
-      <View style={styles.message}>
-        <Text variant="rowTitle" style={styles.messageTitle}>
-          {title}
-        </Text>
-        <Text variant="heroSub" style={styles.messageBody}>
-          {body}
-        </Text>
-      </View>
+      <EmptyState icon="laptop" headline={title} level={1} detail={body} />
     </Screen>
   );
 }
@@ -212,9 +207,6 @@ const makeStyles = (colors: Colors) =>
     ground: { flex: 1, backgroundColor: colors.ground },
     body: { flex: 1 },
     centre: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
-    message: { maxWidth: 420, gap: 10 },
-    messageTitle: { color: colors.text, textAlign: "center" },
-    messageBody: { color: colors.text2, textAlign: "center", fontSize: t.body, lineHeight: leading(t.body, 1.55) },
     noticeRow: { pointerEvents: "none", position: "absolute", top: 12, left: 0, right: 0, alignItems: "center", paddingHorizontal: 16 },
     notice: {
       paddingHorizontal: 14,

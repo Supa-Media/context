@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("expo-router", () => ({
   Redirect: () => null,
   Stack: () => null,
@@ -126,7 +127,7 @@ describe("who can use a login saved from a chat", () => {
     press("vault-who-workspace");
     expect(checked("vault-who-workspace")).toBe("true");
     const members = find("vault-who-members")?.textContent ?? "";
-    expect(members).toContain("Segun✓ In workspace");
+    expect(members).toContain("SegunIn workspace");
     expect(members).toContain("MomNot in workspace");
     expect(find("vault-who-add-segun")).toBeNull();
     // Nothing is sent by opening the list.

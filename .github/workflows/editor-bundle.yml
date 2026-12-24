@@ -61,8 +61,12 @@ jobs:
             apps/mobile/features/chaos/figureGeometry.ts
             apps/mobile/features/chaos/texMarkDom.ts
             apps/mobile/features/engine/composing.ts
+            apps/mobile/features/console/settings/rows/settingsDrawings.ts
+            apps/mobile/features/design/components/icons/**
+            apps/mobile/features/design/components/quietIcons.ts
             apps/mobile/features/design/tokens/colors.ts
             apps/mobile/features/design/tokens/landingColors.ts
+            apps/mobile/features/design/tokens/motion.ts
             apps/mobile/features/design/tokens/radii.ts
             apps/mobile/features/design/tokens/typeScale.ts
             apps/mobile/features/voice/**

@@ -8,13 +8,14 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { fonts, leading as lineHeightFor, pointerType as t, radii, touchType } from "../tokens";
+import { fonts, leading as lineHeightFor, pointerType as t, radii } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { useFieldFont } from "../fieldFont";
 import { densityFor } from "../../app/frame";
 import { FocusRing } from "./FocusRing";
 import { CheckBox } from "./CheckBox";
 import { SketchBox } from "./sketch/SketchBox";
+import { Reveal } from "./Reveal";
 import { Text } from "./Text";
 
 /**
@@ -48,11 +49,11 @@ export interface TextFieldProps extends TextInputProps {
   /**
    * The box's height, the same three as `Button` so a field and the button
    * beside it line up: `sm` 28 in a toolbar or a row, `md` 36 in a dialog or a
-   * panel, `lg` 44 for a form and a phone (the default). The corner follows
+   * panel, `lg` 48 for a form and a phone (the default). The corner follows
    * Button's: the inner 6 at 28 and 36, the container 10 at 44. A multiline
-   * field takes the height as its least and grows. On a phone `md` is drawn
-   * at 44, as a dialog's buttons are on a sheet, so a field is never shorter
-   * than the button under it.
+   * field takes the height as its least and grows. On a phone and a tablet
+   * held in the hand `md` is drawn at 48 (`useFieldSize`), so a field is never
+   * shorter than the button under it.
    */
   size?: InputSize;
   /** The type size of the label and the line under the box, where a page of rows sets its own; the shared one otherwise. */
@@ -72,6 +73,16 @@ export type InputSize = "sm" | "md" | "lg";
  */
 export const INPUT_HEIGHT: Record<InputSize, number> = { sm: 28, md: 36, lg: 48 };
 
+/**
+ * The size a field asked for is drawn at: under 880 wide on a touch screen is the phone layout, where an `md` field is
+ * the 48 form box. A button in the same row as a field takes its size and its height (`INPUT_HEIGHT`) from here, so the
+ * two stay one height: a large button on its own is 44.
+ */
+export function useFieldSize(asked: InputSize): InputSize {
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  return asked === "md" && compact ? "lg" : asked;
+}
+
 export function TextField({
   label,
   hint,
@@ -86,8 +97,7 @@ export function TextField({
   trailing,
   ...props
 }: TextFieldProps) {
-  const compact = densityFor(useWindowDimensions().width) === "compact";
-  const size: InputSize = asked === "md" && compact ? "lg" : asked;
+  const size = useFieldSize(asked);
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
@@ -97,7 +107,7 @@ export function TextField({
   const describedBy = testID && (hint || error) ? `${testID}-note` : undefined;
   // 16px on a phone, whatever size the caller set, so focusing it never zooms.
   const own = (StyleSheet.flatten([styles[size], props.style]) as { fontSize?: number }).fontSize;
-  const fieldFont = useFieldFont(typeof own === "number" ? own : size === "lg" ? touchType.ui : t.ui);
+  const fieldFont = useFieldFont(typeof own === "number" ? own : size === "lg" ? t.lede : t.ui);
 
   return (
     <View style={containerStyle}>
@@ -174,11 +184,15 @@ export function TextField({
         </View>
       ) : null}
       </View>
-      {error !== undefined ? (
-        <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, styles.errorNote, words]}>
-          {error}
-        </Text>
-      ) : hint ? (
+      {/* What went wrong makes its own room, unless it takes the hint's. */}
+      <Reveal open={error !== undefined}>
+        {error !== undefined ? (
+          <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, styles.errorNote, words]}>
+            {error}
+          </Text>
+        ) : null}
+      </Reveal>
+      {error === undefined && hint ? (
         <Text variant="rowSub" nativeID={describedBy} style={[styles.note, words]}>
           {hint}
         </Text>
@@ -527,7 +541,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   */
   sm: { borderRadius: radii.control, paddingHorizontal: 8, fontSize: t.ui },
   md: { borderRadius: radii.control, paddingHorizontal: 10, fontSize: t.ui },
-  lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: touchType.ui },
+  lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: t.lede },
   smOne: { height: INPUT_HEIGHT.sm },
   mdOne: { height: INPUT_HEIGHT.md },
   lgOne: { height: INPUT_HEIGHT.lg },
@@ -558,8 +572,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    minHeight: 56,
-    paddingVertical: 10,
+    minHeight: 44,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },

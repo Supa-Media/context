@@ -108,8 +108,30 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      # Somebody else's bot, held to its folder, against the real Claude Code and each system's own sandbox
+      # (tests/real/confined.rs). The version is pinned: it is what the test proves, and no model is called.
+      - name: Install Claude Code
+        run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+
+      - name: Install the Linux sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap socat
+
+      # As Ubuntu ships it, its AppArmor profile for bubblewrap refuses the inner namespace Claude Code makes. The
+      # runner has to notice that and take no such run, so that is checked first; then the profile is replaced, by the
+      # steps the README gives a person ("On Ubuntu").
+      - name: A computer whose sandbox can't work is noticed
+        if: runner.os == 'Linux'
+        run: |
+          if sudo grep -q unpriv_bwrap /sys/kernel/security/apparmor/profiles; then
+            cargo test --bins -- --ignored --exact confine::tests::ubuntus_own_bwrap_profile_counts_as_no_sandbox
+          fi
+          sed -n "/^### On Ubuntu/,/^##/{/^    /s/^    //p}" README.md | bash -eux
+
       - name: Test
-        run: cargo test
+        run: CONTEXT_TEST_CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" cargo test
 
   # The real runner binary against the gateway's real machine routes, pair_device tool, mail delivery and workspace
   # object sockets: a Claude Code cloud VM pairing as a mail-only device and the session seeing its mail

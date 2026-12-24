@@ -25,6 +25,7 @@
  * writes that did not (`workspaceObjectMarks.report`) was empty before this went.
  */
 
+import { GREP_BUSY } from "../workspaceStore/grepConcurrency.js";
 import { narrowNote } from "../controlPlane/noteIds.js";
 import { isPlumbing, READS_AS_CHAT, READS_AS_GUEST } from "../privacy/engine.js";
 import { HOMES } from "../workspaceStore/api.js";
@@ -64,6 +65,8 @@ function entryOf(row) {
   const entry = narrowNote({ state: "keyed", key: row.key, etag: row.etag, ...(typeof row.noteId === "string" ? { noteId: row.noteId } : {}) });
   // The note's Markdown, where an edit's lookup asked for it (`workspaceStore/lookupBody.js`): only ever for this key.
   const body = row.body;
+  // Its stored version and size, where a metrics ask's lookup asked for them (`withSheets`).
+  if (entry !== null && typeof row.stored?.etag === "string" && Number.isFinite(row.stored.size)) entry.stored = { etag: row.stored.etag, size: row.stored.size };
   if (entry === null || !body || typeof body.text !== "string" || body.meta?.key !== entry.key || typeof body.meta.etag !== "string") return entry;
   return { ...entry, body: { meta: body.meta, text: body.text } };
 }
@@ -333,10 +336,10 @@ export function objectFirstHooks(hooks, options) {
    * reader, as the control plane would say (no row, gone, hidden from them), so it is not asked. A new note's Tex home
    * (`texHomes`) matters only to a write, which keeps `lookup`. A notes-home object is keyed by its own layout.
    */
-  const lookupRead = async (paths) => {
+  const lookupRead = async (paths, { withSheets = false } = {}) => {
     let answer;
     try {
-      answer = await client.rows.lookup({ paths, ...judged, ...place });
+      answer = await client.rows.lookup({ paths, ...judged, ...place, ...(withSheets === true ? { withSheets: true } : {}) });
     } catch (error) {
       log("workspace_object_lookup_failed", { workspaceId, error: String(error?.message ?? error) });
       throw new WorkspaceBusy("lookup failed");
@@ -383,11 +386,15 @@ export function objectFirstHooks(hooks, options) {
   return { ...hooks, lookup, lookupRead, resolve, wrote, adopt };
 }
 
+/** Said when a grep's call to the object threw. Never read as "nothing matches". */
+const GREP_CUT_OFF = "this workspace is busy, so the search did not finish. Pass prefix with a smaller folder, or try again in a few seconds.";
+
 /**
  * `search` with `grep`, answered in the workspace's object for this session's reader (`ws.grep`,
  * `workspaceStore/grepHere.js`), or `null` where this session does not read the object and the gateway greps as before
  * (`tools/grepNotes.js`). The function answers the object's answer, or `null` for one it did not serve (no rules held,
- * a failure, the object behind), and the gateway greps then.
+ * the object behind), and the gateway greps then. A call that throws answers `{ error }` instead: the gateway's grep
+ * reads up to 250 notes one by one from the same object, which is what kept an overloaded one down (2026-12-24).
  *
  * @param {Parameters<typeof objectReader>[0]} options
  * @returns {((request: object) => Promise<object|null>) | null}
@@ -403,11 +410,11 @@ export function objectFirstGrep(options) {
       answer = await client.grep({ ...request, ...judged });
     } catch (error) {
       log("workspace_object_grep_failed", { workspaceId, error: String(error?.message ?? error) });
-      return null;
+      return { error: GREP_CUT_OFF };
     }
     if (settledBehind(answer)) return null;
     const served = answer?.served === true;
-    log("workspace_object_grep", { workspaceId, served, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ms: Date.now() - started });
+    log("workspace_object_grep", { workspaceId, served, indexed: served && answer.indexed === true, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ...(answer?.error === GREP_BUSY ? { busy: true } : {}), ms: Date.now() - started });
     return served ? answer : null;
   };
 }

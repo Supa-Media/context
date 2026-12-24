@@ -150,6 +150,7 @@ describe("accounts", () => {
       joinedAt: expect.any(Number),
       archived: false,
       test: false,
+      staff: false,
       from: "direct",
       invitedBy: null,
       workspaces: expect.any(Array),
@@ -333,7 +334,7 @@ describe("usage", () => {
     expect(usage.clients.find((row) => row.userId === kayla)).toEqual({
       userId: kayla,
       lastSeenAt: BASE + 5 * MINUTE,
-      clients: [{ name: "Claude Desktop", lastUsedAt: BASE + MINUTE }],
+      clients: [{ name: "Claude Desktop", lastUsedAt: BASE + MINUTE, own: false }],
     });
     const spent = usage.spend.find((row) => row.userId === kayla);
     expect(spent).toMatchObject({ aiUsd: 3.5 });
@@ -372,8 +373,8 @@ describe("usage", () => {
     await grant(t, space, boss, "shared-client", "active", BASE + MINUTE);
 
     const usage = await usageOf(t, staff);
-    expect(usage.clients.find((row) => row.userId === boss)!.clients).toEqual([{ name: "Shared Client", lastUsedAt: BASE + MINUTE }]);
-    expect(usage.clients.find((row) => row.userId === kayla)!.clients).toEqual([{ name: "Shared Client", lastUsedAt: BASE }]);
+    expect(usage.clients.find((row) => row.userId === boss)!.clients).toEqual([{ name: "Shared Client", lastUsedAt: BASE + MINUTE, own: false }]);
+    expect(usage.clients.find((row) => row.userId === kayla)!.clients).toEqual([{ name: "Shared Client", lastUsedAt: BASE, own: false }]);
   });
 });
 

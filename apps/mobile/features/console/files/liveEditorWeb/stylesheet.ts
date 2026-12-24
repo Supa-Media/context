@@ -6,6 +6,7 @@ import { popoverStyles } from "../comments/popoverStyles";
 import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
 import { fonts, layout, touchType } from "../../../design/tokens";
+import { motion } from "../../../design/tokens/motion";
 import type { Colors } from "../../../design/theme";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
@@ -89,7 +90,7 @@ export function liveEditorCss(colors: Colors): string {
   const dark = themeOfGround(colors.ground) === "dark";
   return `
 /* Everything round the page steps back while somebody types in it; see design/typingDim.web.ts. */
-[data-steps-back] { transition: opacity 0.2s ease-out; }
+[data-steps-back] { transition: opacity ${motion.layoutMs}ms ${motion.ease}; }
 html[data-typing] [data-steps-back] { opacity: 0.35; }
 @media (prefers-reduced-motion: reduce) { [data-steps-back] { transition: none; } }
 .cm-lp-root {
@@ -316,6 +317,13 @@ html[data-typing] [data-steps-back] { opacity: 0.35; }
   .cm-lp-root .cm-lp-property-slot-untitled { padding: 0 0 32px; }
   .cm-lp-root .cm-lp-property-slot-untitled > * { top: 0; }
 }
+/*
+  Nothing drawn in the box, so no room for it: a note just made on a phone (PropertyChips.tsx, keepsRoom). What stays
+  is the 16 between a title and its text, where the text brings none of its own (propertySlot.ts, spacedBelow).
+*/
+.cm-lp-root .cm-lp-property-slot:has(> :empty) { padding: 0 0 16px; }
+.cm-lp-root .cm-lp-property-slot-spaced:has(> :empty),
+.cm-lp-root .cm-lp-property-slot-untitled:has(> :empty) { padding: 0; }
 ${livePreviewStyles}
 ${commentStyles(colors, fonts.body)}
 ${mockPinStyles(colors, fonts.body)}

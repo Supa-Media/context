@@ -71,7 +71,7 @@ async function assertStoredCiphertext(page: Page): Promise<string> {
 /** The plaintext note's own CodeMirror buffer — only meaningful before the
  * first lock and after a full removal, when this note is an ordinary one. */
 async function editorText(page: Page): Promise<string> {
-  return (await page.locator('[aria-label="1-projects/e2e-secret.md markdown"]').innerText()).trim();
+  return (await page.locator('[role="textbox"][aria-label="e2e-secret, note"]').innerText()).trim();
 }
 
 /**

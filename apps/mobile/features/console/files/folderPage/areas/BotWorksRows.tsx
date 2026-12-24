@@ -10,6 +10,7 @@ import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowGroup, RowText } from "./RowText";
 import type { Bot } from "./bots";
 import { SetupRow } from "./SetupRow";
 
@@ -29,7 +30,7 @@ export function BotWorksRows({ bot, routines, editsCaps, setCap, open, lead }: B
   const areas = bot.areas.length;
   return (
     <View testID="bot-works-rows">
-      <Text variant="treeMeta" style={styles.group}>Where it works</Text>
+      <RowGroup>Where it works</RowGroup>
       {lead}
       <SetupRow label="Works in" value={areas === 0 ? "No area yet" : areas === 1 ? bot.areas[0]!.title : `${areas} areas`} testID="bot-panel-tab-works">
         <View style={styles.list}>
@@ -37,7 +38,7 @@ export function BotWorksRows({ bot, routines, editsCaps, setCap, open, lead }: B
           {bot.areas.map((area) => (
             <View key={area.folder} style={styles.item} testID={`bot-panel-area-${area.folder}`}>
               <View style={styles.itemText}>
-                <Text variant="tree" style={styles.strong} numberOfLines={1}>{area.title}</Text>
+                <RowText style={styles.strong} numberOfLines={1}>{area.title}</RowText>
                 <Text variant="treeMeta" style={styles.muted}>{area.role === "owner" ? "Owns it" : area.assistant ? "Executive assistant to its owner" : "Acts for its owner"}</Text>
               </View>
               {editsCaps ? (
@@ -54,8 +55,8 @@ export function BotWorksRows({ bot, routines, editsCaps, setCap, open, lead }: B
         <View style={styles.list}>
           {routines.length === 0 ? <Text variant="treeMeta" style={styles.muted}>A routine is a note in an area’s routines/ folder.</Text> : null}
           {routines.map((routine) => (
-            <Pressable key={routine.path} onPress={() => open(routine.path)} style={styles.item} testID={`bot-panel-routine-${routine.path}`}>
-              <Text variant="tree" style={[styles.itemText, styles.strong]} numberOfLines={1}>{routine.name}</Text>
+            <Pressable key={routine.path} role="button" onPress={() => open(routine.path)} style={styles.item} testID={`bot-panel-routine-${routine.path}`}>
+              <RowText style={[styles.itemText, styles.strong]} numberOfLines={1}>{routine.name}</RowText>
               <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{routine.how}</Text>
             </Pressable>
           ))}
@@ -78,9 +79,8 @@ function CapField({ value, label, onCommit }: { value: number | null; label: str
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
     list: { gap: space.x1 },
-    item: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
+    item: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36 },
     itemText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     strong: { color: colors.text },
     muted: { color: colors.muted },

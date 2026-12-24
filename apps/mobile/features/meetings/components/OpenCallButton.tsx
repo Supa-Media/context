@@ -20,7 +20,7 @@ export function OpenCallButton({
   testID,
 }: {
   session: MeetingSession;
-  /** Drawn as an accent link ("Google Meet ↗") in a line of text, for the side panel. */
+  /** Drawn as an accent link ("Google Meet") in a line of text, for the side panel. */
   link?: boolean;
   testID?: string;
 }) {
@@ -29,7 +29,7 @@ export function OpenCallButton({
   if (link) {
     return (
       <TextLink
-        label={`${callName(url) ?? "Open the call"} ↗`}
+        label={callName(url) ?? "Open the call"}
         accessibilityLabel={openCallLabel(url)}
         onPress={() => void Linking.openURL(url).catch(() => {})}
         testID={testID}
@@ -38,7 +38,7 @@ export function OpenCallButton({
   }
   return (
     <Button
-      label={`${openCallLabel(url)} ↗`}
+      label={openCallLabel(url)}
       kind="primary"
       onPress={() => void Linking.openURL(url).catch(() => {})}
       testID={testID}

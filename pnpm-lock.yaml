@@ -595,6 +595,9 @@ importers:
       fake-indexeddb:
         specifier: 6.0.1
         version: 6.0.1
+      playwright-core:
+        specifier: 1.56.1
+        version: 1.56.1
       typescript:
         specifier: ~5.9.2
         version: 5.9.3

@@ -49,6 +49,9 @@
  * this session and asked of the control plane again at `start` (`startBuiltinTurn` with `tryIt`, which decides from the
  * grant). Its spend is metered as a try (`tryIt: true`), with the router's decision tokens, as the gateway metered it.
  *
+ * `bot-run` is a turn of a bot that runs on Tex (SUPA-367), on that one run's own grant (`context_bot_runner_<bot>`),
+ * counted once and metered on the bot's person: `start`, `round`, `meter` and `share`.
+ *
  * Who pays is the session's own person, never anything in the arguments: `session.accessToken` and
  * `session.workspaceId`, the grant this call came with. Only the grant each purpose runs on, with write scope, reaches
  * it: Tex's texting grants for a job's check, the person's own texting grant for a mail run, and the console's for a
@@ -61,6 +64,8 @@ import { hasScope, SCOPE_WRITE } from "../session.js";
 import { askModel, EFFORTS, isGatewayModel, MAX_OUTPUT_TOKENS, modelConfig, sendModelBody } from "../models/client.js";
 import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
 import { DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID, HOUSEKEEPING_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
+import { botOfRun } from "../botRunner/texBotCard.js";
+import { flagOn } from "../flags.js";
 import { toolError } from "./results.js";
 import { editsPinnedContext } from "../context/identity.js";
 import { ROUTINES_CLIENT_ID } from "./texTurn.js";
@@ -75,6 +80,7 @@ const CONSOLE_CLIENT_ID = "context_console";
  * run, as `noteRun.js` meters it in-process. No purpose is off the cap or unmetered (Finance): a purpose is a
  * string the caller sends, so it can never buy an exemption on its own.
  */
+const BOT_RUN_PURPOSE = "bot-run";
 const PURPOSES = Object.freeze({
   "job-check": { background: true, clients: [TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID] },
   "mail-run": { noteRun: true, clients: [TEXTS_CLIENT_ID] },
@@ -89,6 +95,8 @@ const PURPOSES = Object.freeze({
   // A finished conversation's self-review (`selfReviewHere.js`), on the conversation's own texting grant: counted on
   // the cap and metered on that grant's person, as a mail run is (any texting grant can send this purpose).
   "self-review": { review: true, clients: [TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID] },
+  // A turn of a bot that runs on Tex, on that run's own grant (`botRunRefusal`): counted once on the bot's person.
+  [BOT_RUN_PURPOSE]: { bot: true, clients: [] },
 });
 const ALL_CLIENTS = new Set(Object.values(PURPOSES).flatMap((purpose) => purpose.clients));
 /**
@@ -99,6 +107,21 @@ const ALL_CLIENTS = new Set(Object.values(PURPOSES).flatMap((purpose) => purpose
  * control plane believes its `labRun` flag only for a Tex developer's grant (`builtinModel.ts` `chargedWorkspace`).
  */
 const LAB_PURPOSE = "lab-note-run";
+
+/** What a bot's turn asks of its meter: no `ask`, whose one-shot rounds are Tex's own checks. */
+const BOT_RUN_OPS = new Set(["start", "round", "meter", "share"]);
+
+/**
+ * `purpose: "bot-run"` runs on a bot's own live run grant and nothing else, for a person with `bots.on-tex` and
+ * `bots.grant-per-run` on: without a grant for each run, a counted run's token is replaced under it. Whose spend it is
+ * comes from the grant (`builtinModel.ts` `chargedWorkspace`: the bot's person's personal workspace), never the call.
+ * Null for every other purpose, whose own check already refuses a bot's grant.
+ */
+function botRunRefusal(args, session) {
+  if (args?.purpose !== BOT_RUN_PURPOSE) return null;
+  if (botOfRun(session) === null || !flagOn(session, "bots.on-tex") || !flagOn(session, "bots.grant-per-run")) return toolError("That purpose is a bot's own run on Tex. Use that run's grant, then try again.");
+  return BOT_RUN_OPS.has(args.op) ? null : toolError("A bot's run only starts, rounds, meters and shares here. Pass one of those.");
+}
 
 /** The top-level keys Tex's road writes into a round's body (`aiGateway.js` `gatewayBody`), and no others. */
 const ROUND_KEYS = new Set(["model", "max_tokens", "messages", "system", "tools", "tool_choice", "output_config", "thinking", "context_management"]);
@@ -149,14 +172,17 @@ function briefOf(messages) {
 export async function texModelAction(args, session, { env = null, controlPlane = null, ask = askModel, send = sendModelBody, now = Date.now } = {}) {
   if (env === null || controlPlane === null || typeof controlPlane.recordBuiltinUsage !== "function") return toolError("No model door here. Call it over the TexMcp binding instead.");
   if (args?.purpose === LAB_PURPOSE) return labAction(args, session, { env, controlPlane, ask, send, now });
-  if (!ALL_CLIENTS.has(session?.actorClientId) || !(hasScope(session, SCOPE_WRITE) || readOnlyTurnSpend(args, session))) return toolError("Only Tex's own texting grants and the app's ask for a model round. Use one of those grants, then try again.");
+  const botRefused = botRunRefusal(args, session);
+  if (botRefused !== null) return botRefused;
+  const botRun = args?.purpose === BOT_RUN_PURPOSE;
+  if (!(botRun || ALL_CLIENTS.has(session?.actorClientId)) || !(hasScope(session, SCOPE_WRITE) || readOnlyTurnSpend(args, session))) return toolError("Only Tex's own texting grants and the app's ask for a model round. Use one of those grants, then try again.");
   if (typeof session.accessToken !== "string" || session.accessToken === "" || typeof session.workspaceId !== "string") return toolError("No grant to meter on. Pass a texting grant, then try again.");
   const a = args !== null && typeof args === "object" && !Array.isArray(args) ? args : {};
   const purpose = typeof a.purpose === "string" && Object.hasOwn(PURPOSES, a.purpose) ? a.purpose : null;
   if (purpose === null) return toolError("Pass a known purpose.");
   // Each purpose on its own grant: a mail run on the person's own texting grant (`http/mailRunDoor.js`), never a group
   // chat's; a note's comments on the console's (`http/noteRunDoor.js`); a job's check on Tex's texting grants.
-  if (!PURPOSES[purpose].clients.includes(session.actorClientId)) return toolError("That purpose is not this grant's. Use the grant it runs on, then try again.");
+  if (!botRun && !PURPOSES[purpose].clients.includes(session.actorClientId)) return toolError("That purpose is not this grant's. Use the grant it runs on, then try again.");
   // A try is for the people who edit `@context-lc`, asked of this session on every call (the control plane again at start).
   if (PURPOSES[purpose].tryIt === true && !editsPinnedContext(session)) return toolError("Try it is for the people who can edit @context-lc. Ask for edit access there, then try again.");
   // A texted turn's job part or report is never on the cap (`texted-turn`); every other purpose's own setting stands.
@@ -371,7 +397,8 @@ async function startAction(session, { purpose, controlPlane, background }) {
   if (PURPOSES[purpose].tryIt === true) return tryStart(session, controlPlane);
   if (PURPOSES[purpose].noteRun === true) return countedStart(session, controlPlane, { noteRun: true });
   // A self-review counts as a mail run does, on the texting grant's own person.
-  if (PURPOSES[purpose].review === true) return countedStart(session, controlPlane, {});
+  // So does a bot's run, on the bot's person.
+  if (PURPOSES[purpose].review === true || PURPOSES[purpose].bot === true) return countedStart(session, controlPlane, {});
   // A job's check takes no start: each of its rounds is counted as a background turn (`roundGate`).
   return toolError("That purpose takes no start: its rounds are counted as they run. Ask for a round instead.");
 }

@@ -64,8 +64,9 @@ function rail() {
     container.remove();
   });
   const strip = container.querySelector<HTMLElement>('[data-testid="aside-strip"]')!;
+  // The panel tabs are in a tab list of their own, which draws no box.
   // The calendar button sits in its own anchor box (for the next-up card), so its test id is one level down there.
-  const order = Array.from(strip.children).map(
+  const order = Array.from(strip.children).flatMap((c) => (c.getAttribute("data-testid") === "aside-tablist" ? Array.from(c.children) : [c])).map(
     (c) => c.getAttribute("data-testid") ?? c.querySelector(":scope > [data-testid]")?.getAttribute("data-testid") ?? "",
   );
   const press = (id: string) =>

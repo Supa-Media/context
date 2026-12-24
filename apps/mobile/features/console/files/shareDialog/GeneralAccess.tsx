@@ -4,8 +4,9 @@ import { Pressable, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import type { IconName } from "../../../design/components/icons/names";
+import { GroupHeading } from "../../../design/components/ListRow";
 import { Text } from "../../../design/components/Text";
-import { useColors, useThemedStyles } from "../../../design/theme";
+import { useThemedStyles } from "../../../design/theme";
 import { audienceName, contextHandle, type AudienceContext } from "../../privacy/audience";
 import type { AccessRow } from "../access";
 import { baseName, folderLabel } from "../paths";
@@ -99,7 +100,6 @@ export function GeneralAccess({
   children?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [showMembers, setShowMembers] = useState(false);
   const triggerRef = useRef<View>(null);
   const labels = scopeLabels(context);
@@ -112,8 +112,6 @@ export function GeneralAccess({
   */
   const memberCount = access.members?.length;
   const shown: NoteScope = confirming ?? scope;
-  // The "reaches past this workspace" look: a link, and All Context users in the pinned workspace.
-  const wide = shown === "anyone" || (shown === "team" && offersAllUsers);
   const line = (position: NoteScope) =>
     scopeLine(position, context, { kind: entryKind, memberCount, people });
 
@@ -153,24 +151,13 @@ export function GeneralAccess({
 
   return (
     <View style={styles.section} testID="share-access">
-      <View style={styles.sectionHead}>
-        <Text role="heading" aria-level={3} style={[styles.sectionTitle, compact && styles.sectionTitleCompact]}>
-          General access
-        </Text>
-      </View>
+      <GroupHeading>General access</GroupHeading>
 
-      <View style={[styles.row, styles.rowTop]}>
-        <View
-          style={[
-            styles.tile,
-            compact && styles.tileCompact,
-            wide && styles.tileLive,
-          ]}
-        >
+      <View style={styles.row}>
+        <View style={styles.mark}>
           <Icon
             name={group ? "lock" : shown === "team" && offersAllUsers ? "group" : SCOPE_ICON[shown]}
-            size={18}
-            color={colors.accent}
+            size={20}
           />
         </View>
         <View style={styles.rowMain}>
@@ -183,6 +170,7 @@ export function GeneralAccess({
           ) : (
             <Pressable
               ref={triggerRef}
+              role="button"
               style={[styles.audienceTrigger, menuId === "audience" && styles.dropdownOpen]}
               accessibilityLabel={`Who can open it: ${labels[shown].label}`}
               aria-haspopup="menu"

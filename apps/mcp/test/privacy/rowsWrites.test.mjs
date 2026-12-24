@@ -120,7 +120,7 @@ test("rows mode: a note's tier is one setAccess from the held version, and the b
 
   assert.deepEqual(authority.calls.write, [], "rules are never written in rows mode");
   assert.deepEqual(memory.puts, [], "the bucket's file is not written either");
-  assert.deepEqual(authority.calls.setAccess, [{ path: "1-projects/a.md", base: "private", expectedVersion: 7 }]);
+  assert.deepEqual(authority.calls.setAccess, [{ path: "1-projects/a.md", base: "private", tier: "private", expectedVersion: 7 }]);
 });
 
 test("rows mode: a tier equal to what the note inherits is the row's inherit, not a second copy of the folder", async () => {
@@ -198,7 +198,7 @@ test("rows mode: a private new note asks for its tier before its row exists, and
   const path = "1-projects/brand-new.md";
   await persistExactVisibility(store, path, "private", (await loadPrivacyState(store)).rules);
 
-  assert.deepEqual(authority.calls.setAccess, [{ path, base: "private", expectedVersion: 7 }]);
+  assert.deepEqual(authority.calls.setAccess, [{ path, base: "private", tier: "private", expectedVersion: 7 }]);
   assert.equal((await loadPrivacyState(store)).overrides.get(path), "private", "held for the rest of the request");
 });
 
@@ -208,7 +208,7 @@ test("rows mode: a folder's tier with no row says it is a folder, so its pending
   const authority = rowsAuthority();
   const store = withPrivacyAuthority(memory, authority);
   await store.rowAccess.setTier("3-site", "team", { folder: true });
-  assert.deepEqual(authority.calls.setAccess, [{ path: "3-site", base: "team", expectedVersion: 7, kind: "folder" }]);
+  assert.deepEqual(authority.calls.setAccess, [{ path: "3-site", base: "team", tier: "team", expectedVersion: 7, kind: "folder" }]);
 });
 
 test("rows mode: a waiting list that is full is refused with its code", async () => {
@@ -260,5 +260,5 @@ test("rows mode: set_folder_visibility sets the folder's own row and writes no r
   assert.deepEqual(authority.calls.write, []);
   assert.deepEqual(memory.puts.filter((key) => key === PRIVACY_KEY), []);
   // A folder says so: a path with no row takes its pending access as the folder's row.
-  assert.deepEqual(authority.calls.setAccess, [{ path: "2-areas", base: "private", expectedVersion: 7, kind: "folder" }]);
+  assert.deepEqual(authority.calls.setAccess, [{ path: "2-areas", base: "private", tier: "private", expectedVersion: 7, kind: "folder" }]);
 });

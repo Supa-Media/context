@@ -104,6 +104,8 @@ export function scoreOf(world) {
       runs: world.hosts.reduce((sum, host) => sum + host.runs, 0), tokens: Math.round(spent), tokensPerTask: finished.length ? Math.round(spent / finished.length) : null,
       helpersPeak: Math.max(0, ...world.samples.map((sample) => sample.helpers)), stalls: caught.length, helpersMean: Math.round((working / Math.max(1, world.samples.length)) * 100) / 100, waitedMinutes: idle,
     },
+    pastLimit: world.pastLimit,
+    flaws: world.flaws,
     counts: countsOf(world),
     errors: world.errors,
   };

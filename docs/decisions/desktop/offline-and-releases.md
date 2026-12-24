@@ -298,3 +298,15 @@ on, and it is the union of what the capture changes and step 6 each left open:
 - **The panel and the notepad still come back** with
   `CONTEXT_DESKTOP_UI=renderer`, because that is the fallback step 5 is about to
   remove.
+
+### The saved copy is the app, and only the last resort (2026-12-24)
+
+`siteHostname()` took `console`, the host of `app://console`, for a customer's
+domain, so the saved copy drew an empty website instead of the app. An `app:`
+page is now always the app (`apps/mobile/__tests__/siteHost.test.ts`).
+
+Measured in Electron on Linux: from the second launch on, the page's own service
+worker answers an offline launch at the live address, which is where the
+person's session and notes are kept, and the saved copy is never asked for. The saved copy is reached only
+when there is no service worker. It has its own browser storage, so it opens
+signed out and holds no notes.

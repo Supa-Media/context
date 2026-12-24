@@ -21,6 +21,7 @@
  * not the device. Arrows move, Enter chooses, Escape closes.
  */
 
+import { Icon } from "../../../design/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type Role } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
@@ -159,9 +160,10 @@ export function OwnerPicker({
   const placeholder = whose === null ? "Search people and agents" : "Search people";
 
   return (
-    <Modal transparent visible animationType={sheet ? "slide" : "none"} onRequestClose={onDismiss}>
-      <Pressable style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close owner picker" onPress={onDismiss}>
+    <Modal aria-label="Owner" transparent visible animationType={sheet ? "slide" : "none"} onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close owner picker" onPress={onDismiss}>
         <Pressable
+          tabIndex={-1}
           onPress={() => {}}
           style={sheet ? styles.sheet : [styles.popover, box === null ? null : { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
           accessibilityLabel="Owner"
@@ -249,9 +251,7 @@ export function OwnerPicker({
                   style={[styles.row, sheet && styles.rowTouch, choices[focus] === index && styles.rowLit]}
                   testID="owner-picker-option"
                 >
-                  <Text variant="tree" style={styles.check} aria-hidden>
-                    {row.checked ? "✓" : ""}
-                  </Text>
+                  <View style={styles.check}>{row.checked ? <Icon name="check" size={16} /> : null}</View>
                   <Text variant="tree" numberOfLines={1} style={[styles.label, row.value === null && styles.muted]}>
                     {row.value === null ? row.label : isolateForDisplay(row.label)}
                   </Text>
@@ -261,9 +261,7 @@ export function OwnerPicker({
                     </Text>
                   )}
                   {whose === null && row.agent !== undefined ? (
-                    <Text variant="tree" style={[styles.muted, row.detail === undefined && styles.push]} aria-hidden>
-                      ›
-                    </Text>
+                    <Icon name="chevronRight" size={16} style={row.detail === undefined ? styles.push : undefined} />
                   ) : null}
                 </Pressable>
               ),

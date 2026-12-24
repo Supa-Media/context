@@ -148,24 +148,24 @@ describe("how many asks wait", () => {
     const saved = fakeSaved();
     saved.keep(slow.saved());
     await draw(fakePorts(slow, { saved }));
-    expect(said()).toBe("Asks");
+    expect(said()).toBe("Needs you");
   });
   test("offline with a saved 0 says no number", async () => {
     const mail = fakeMail({ threads: none, wait: 60_000 });
     const saved = fakeSaved();
     saved.keep(mail.saved());
     await draw(fakePorts(mail, { saved, offline: true }));
-    expect(said()).toBe("Asks");
+    expect(said()).toBe("Needs you");
   });
   test("a saved number stays up while it updates", async () => {
     const slow = fakeMail({ wait: 60_000 });
     const saved = fakeSaved();
     saved.keep(slow.saved());
     await draw(fakePorts(slow, { saved }));
-    expect(said()).toMatch(/^Asks, [1-9]\d* waiting on you$/);
+    expect(said()).toMatch(/^Needs you, [1-9]\d* waiting on you$/);
   });
   test("read, and nothing waits: then it says 0", async () => {
     await draw(fakePorts(fakeMail({ threads: none })));
-    expect(said()).toBe("Asks, 0 waiting on you");
+    expect(said()).toBe("Needs you, 0 waiting on you");
   });
 });

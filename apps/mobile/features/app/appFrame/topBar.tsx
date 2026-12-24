@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Animated, View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { space } from "../../design/tokens";
 import { STEPS_BACK } from "../../design/typingDim";
 import { topBarLeadFor, type Density, type Regions } from "../frame";
 import { ColumnToolsOutlet, type ColumnToolsSlot } from "./columnTools";
 import type { FrameApi } from "./context";
+import { CardTop } from "./SideRoom";
 import { FrameIconButton, SearchTrigger } from "./controls";
 import type { FrameStyles } from "./styles";
 import { NOT_A_HANDLE } from "../../engine/dragHandle";
@@ -39,6 +40,7 @@ export function frameTopBar({
   columnTools,
   explorerWidth,
   toggleExplorer,
+  pulled = null,
 }: {
   styles: FrameStyles;
   compact: boolean;
@@ -60,6 +62,8 @@ export function frameTopBar({
   columnTools: ColumnToolsSlot | null;
   explorerWidth: number;
   toggleExplorer: () => void;
+  /** How far a finger has pulled the phone's page, and this bar with it, to the right (`PageSwipe`); `null` at rest. */
+  pulled?: Animated.Value | null;
 }) {
   /*
     THE FILE TREE'S OWN TITLE ROW.
@@ -131,7 +135,7 @@ export function frameTopBar({
   );
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.topBar,
         compact && styles.topBarCompact,
@@ -160,6 +164,7 @@ export function frameTopBar({
         // The column's head starts at the window's own edge and carries the
         // buttons' room itself.
         columnHead && { paddingLeft: 0 },
+        pulled === null ? null : { transform: [{ translateX: pulled }] },
       ]}
       testID="app-top-bar"
     >
@@ -253,7 +258,7 @@ export function frameTopBar({
         one card on the chrome rather than tabs hanging from a bar that spans the window.
       */}
       {compact ? null : (
-        <View style={styles.topCard} {...NOT_A_HANDLE} testID="frame-note-card-top">
+        <CardTop {...NOT_A_HANDLE} open={columnHead} sideWidth={explorerWidth} style={styles.topCard} testID="frame-note-card-top">
           <View style={styles.topCardRule} />
           {tabs == null ? (
             <View style={styles.topCardFill} />
@@ -263,7 +268,7 @@ export function frameTopBar({
             </View>
           )}
           {trailing}
-        </View>
+        </CardTop>
       )}
 
       {/*
@@ -309,6 +314,6 @@ export function frameTopBar({
         the mistake the search comment below records once already.
       */}
       {compact ? trailing : null}
-    </View>
+    </Animated.View>
   );
 }

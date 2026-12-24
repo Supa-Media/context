@@ -10,6 +10,7 @@
 import { v } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import { clampReportDays, dayKey, dayRange, USAGE_METRICS } from "../usage";
+import { staffUserIds } from "../staffAccounts";
 import { testUserIds, workspacesMadeBy } from "../testAccounts";
 
 /**
@@ -49,9 +50,9 @@ export async function countUpTo(
     : { count: rows.length, isFloor: false };
 }
 
-/** A total less the test users' rows in it; a floor stays a floor. */
-function without(total: CountedTotal, test: number): CountedTotal {
-  return total.isFloor ? total : { count: Math.max(0, total.count - test), isFloor: false };
+/** A total less the left-out rows in it; a floor stays a floor. */
+function without(total: CountedTotal, leftOut: number): CountedTotal {
+  return total.isFloor ? total : { count: Math.max(0, total.count - leftOut), isFloor: false };
 }
 
 export interface MetricSeries {
@@ -72,7 +73,7 @@ export interface MetricSeries {
  */
 export async function usageReportHandler(
   ctx: QueryCtx,
-  args: { days?: number },
+  args: { days?: number; leaveOutStaff?: boolean },
 ): Promise<{
   days: number;
   window: string[];
@@ -83,9 +84,11 @@ export async function usageReportHandler(
   const days = clampReportDays(args.days);
   const window = dayRange(dayKey(Date.now()), days);
   const inWindow = new Set(window);
-  // Test users (`lib/testAccounts.ts`) and the workspaces they made are left out of every figure here.
-  const testUsers = await testUserIds(ctx);
-  const testWorkspaces = await workspacesMadeBy(ctx, testUsers);
+  // Test users (`lib/testAccounts.ts`) and the workspaces they made are left out of every figure here;
+  // for the Growth page (`leaveOutStaff`), so are staff and synthetic accounts, which `staffUserIds` lists with them.
+  // A workspace deleted since has nobody left to judge, so its days stay counted until they leave the window.
+  const leftOut = args.leaveOutStaff === true ? await staffUserIds(ctx) : await testUserIds(ctx);
+  const leftOutWorkspaces = await workspacesMadeBy(ctx, leftOut);
 
   const series: MetricSeries[] = [];
   for (const metric of USAGE_METRICS) {
@@ -101,7 +104,7 @@ export async function usageReportHandler(
       .collect();
     for (const row of rows) {
       if (!inWindow.has(row.day)) continue;
-      if (row.workspaceId !== undefined && testWorkspaces.has(row.workspaceId)) continue;
+      if (row.workspaceId !== undefined && leftOutWorkspaces.has(row.workspaceId)) continue;
       counts.set(row.day, (counts.get(row.day) ?? 0) + row.count);
     }
     const points = window.map((day) => ({ day, count: counts.get(day) ?? 0 }));
@@ -126,7 +129,7 @@ export async function usageReportHandler(
       .withIndex("by_day", (q) => q.eq("day", day))
       .collect();
     for (const row of rows) {
-      if (testWorkspaces.has(row.workspaceId)) continue;
+      if (leftOutWorkspaces.has(row.workspaceId)) continue;
       activeByDay.get(day)?.add(row.workspaceId);
       activeInWindow.add(row.workspaceId);
     }
@@ -153,8 +156,8 @@ export async function usageReportHandler(
     // takes one page and says honestly when it filled it, which is the same
     // floor language `noteCount` and the census already use.
     totals: {
-      workspaces: without(await countUpTo(ctx, "workspaces"), testWorkspaces.size),
-      users: without(await countUpTo(ctx, "users"), testUsers.size),
+      workspaces: without(await countUpTo(ctx, "workspaces"), leftOutWorkspaces.size),
+      users: without(await countUpTo(ctx, "users"), leftOut.size),
     },
   };
 }

@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { askReadings, METRICS_VERSION, readingsAnswer, workedOf } from "../features/console/files/folderPage/areas/gatewayReadings";
+import { askEveryReading, askReadings, MAX_METRICS, METRICS_VERSION, readingsAnswer, workedOf } from "../features/console/files/folderPage/areas/gatewayReadings";
 import { metricOf } from "../features/console/files/data/metrics";
 import type { ListNote } from "../features/console/files/listBlock/model";
 
@@ -32,6 +32,23 @@ describe("the gateway's metric readings", () => {
     expect(workedOf(REVENUE, readings.get("data/metrics/held.md")!).shown).toBe("Hidden");
     expect(readings.get("data/metrics/gone.md")).toBeNull();
     expect(workedOf(REVENUE, null).latest.status).toBe("hidden");
+  });
+
+  test("every metric is asked for, however many there are, and none where one batch does not come", async () => {
+    const paths = Array.from({ length: MAX_METRICS + 16 }, (_, n) => `data/metrics/m${n}.md`);
+    const asked: number[] = [];
+    let refuse = false;
+    const fetchImpl = (async (_url: string, init: { body: string }) => {
+      const { metrics } = JSON.parse(init.body) as { metrics: string[] };
+      asked.push(metrics.length);
+      if (refuse && metrics.length < MAX_METRICS) return { status: 503, json: async () => ({}) };
+      return { status: 200, json: async () => ({ ...answer, readings: metrics.map((path) => ({ path, found: false })) }) };
+    }) as unknown as typeof fetch;
+    const ask = () => askEveryReading({ url: "https://gateway.test/files/metrics", paths, token: async () => "t", fetchImpl });
+    expect([...((await ask()) as Map<string, unknown>).keys()]).toEqual(paths);
+    expect(asked).toEqual([MAX_METRICS, 16]);
+    refuse = true;
+    expect(await ask()).toBeNull();
   });
 
   test("another version is not read", () => {

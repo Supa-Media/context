@@ -27,7 +27,7 @@ async function rowsOf(exported, { held = [], staff = [] } = {}) {
 }
 const cells = (row) => [row.ai_day1, row.ai_minutes, row.staff];
 
-test("1 with the minutes for a connection inside 24 hours, 0 once they passed without one, empty while they run", async () => {
+test("1 with the minutes for a connection inside 24 hours, 0 without one, both empty until the 24 hours are over", async () => {
   const entries = [
     { userId: "uIn", at: NOW - 3 * DAY, aiAt: NOW - 2 * DAY - MINUTE },
     { userId: "uLate", at: NOW - 3 * DAY, aiAt: NOW - 2 * DAY + MINUTE },
@@ -41,7 +41,7 @@ test("1 with the minutes for a connection inside 24 hours, 0 once they passed wi
   assert.deepEqual(cells(rows.get(await id("uLate"))), ["0", "", "0"]);
   assert.deepEqual(cells(rows.get(await id("uTexOnly"))), ["0", "", "0"]);
   assert.deepEqual(cells(rows.get(await id("uToday"))), ["", "", "0"]);
-  assert.deepEqual(cells(rows.get(await id("uTodayIn"))), ["1", "12", "0"]);
+  assert.deepEqual(cells(rows.get(await id("uTodayIn"))), ["", "", "0"]);
   assert.deepEqual(cells(rows.get(await id("uStaff"))), ["1", "1", "1"]);
 });
 
@@ -78,4 +78,24 @@ test("a sheet made before gains the columns, and the share leaves out staff, fir
   assert.equal(merged.rows, 5);
   assert.equal(read("count(usage/sign-ups.person where ai_day1 = 1 and staff = 0) / count(usage/sign-ups.person where ai_day1 >= 0 and staff = 0)", merged.text), 0.5);
   assert.equal(read("median(usage/sign-ups.ai_minutes where ai_day1 = 1 and staff = 0)", merged.text), 10);
+});
+
+test("accounts still in their first 24 hours are in neither half of the share, connected or not", async () => {
+  const done = Array.from({ length: 9 }, (_, n) => ({ userId: `uDone${n}`, at: NOW - (n + 2) * DAY }));
+  const early = { userId: "uEarly", at: NOW - 60 * MINUTE, aiAt: NOW - 48 * MINUTE };
+  const entries = [...done, early, { userId: "uWaiting", at: NOW - 60 * MINUTE }];
+  const incoming = [...(await rowsOf({ signups: entries, firstDay: entries })).values()];
+  const merged = mergeSynced({ path: "sign-ups.csv", sheet: { columns: SPEC.columns, rows: [] }, columns: SPEC.columns, incoming, key: SPEC.key, dateColumn: SPEC.date, now: NOW, keepDays: SPEC.keepDays, addedColumns: SPEC.added });
+  assert.equal(merged.ok, true);
+  assert.equal(merged.rows, 11);
+  assert.equal(read("count(usage/sign-ups.person where ai_day1 = 1 and staff = 0) / count(usage/sign-ups.person where ai_day1 >= 0 and staff = 0)", merged.text), 0);
+});
+
+test("a 1 written during the first day before this rule is emptied, and is back once the day is over", async () => {
+  const person = await id("uEarly");
+  const row = { person, day: "2026-12-24", channel: "tex", day1_active: "0", ref: "", ai_day1: "1", ai_minutes: "12", staff: "0" };
+  const early = { userId: "uEarly", at: NOW - 60 * MINUTE, aiAt: NOW - 48 * MINUTE };
+  assert.deepEqual(cells((await rowsOf({ signups: [early], firstDay: [early] }, { held: [row] })).get(person)), ["", "", "0"]);
+  const over = { userId: "uEarly", at: early.at - DAY, aiAt: early.aiAt - DAY };
+  assert.deepEqual(cells((await rowsOf({ signups: [over], firstDay: [over] }, { held: [{ ...row, ai_day1: "", ai_minutes: "" }] })).get(person)), ["1", "12", "0"]);
 });

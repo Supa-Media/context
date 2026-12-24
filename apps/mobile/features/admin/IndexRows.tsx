@@ -8,9 +8,11 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button, Dot, Text, space, useThemedStyles, type Colors, type DotTone } from "../design";
+import { Button, Text, space, useThemedStyles, type Colors } from "../design";
+import { StatusIcon, type StatusTone } from "../design/components/StatusWords";
 import { useCompact } from "./AdminKit";
-import { TableHead, type Column } from "../design/components/Table";
+import { Icon } from "../design/components/Icon";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { FileTreeDetail } from "./FileTreeDetail";
 import { whenLabel } from "./agent";
 import { canRestartMeaning } from "./meaningIndexes";
@@ -42,7 +44,7 @@ export function IndexRows({ rows, actions }: { rows: readonly WorkspaceIndexes[]
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (id: string) => setOpen((was) => (was === id ? null : id));
   return (
-    <>
+    <View {...(compact ? {} : { role: "table" as const })}>
       {compact ? null : <TableHead columns={COLUMNS} />}
       {rows.map((row, index) => (
         <Row
@@ -54,7 +56,7 @@ export function IndexRows({ rows, actions }: { rows: readonly WorkspaceIndexes[]
           actions={actions}
         />
       ))}
-    </>
+    </View>
   );
 }
 
@@ -75,62 +77,55 @@ function Row({
   const compact = useCompact();
   const now = Date.now();
   const id = row.slug ?? row.workspaceId;
+  const spoken = `${name(row)}, ${open ? "hide" : "show"} details`;
   return (
     <View style={[!first && styles.ruled, open && styles.openRow]} testID={`admin-indexes-row-${id}`}>
-      <Pressable
-        onPress={onToggle}
-        role="button"
-        aria-expanded={open}
-        aria-label={`${name(row)}, ${open ? "hide" : "show"} details`}
-        style={compact ? styles.compactHead : styles.tr}
-        testID={`admin-indexes-open-${id}`}
-      >
-        {compact ? (
-          <>
-            <View style={styles.compactTop}>
-              <Text variant="rowTitle" numberOfLines={1} style={styles.grow}>
-                {name(row)}
-              </Text>
-              <View style={styles.dots} aria-label="File tree, fast search, search by meaning">
-                <Dot tone={healthTone(row.files.health)} />
-                <Dot tone={healthTone(row.fast.health)} />
-                <Dot tone={healthTone(row.meaning.health)} />
-              </View>
-            </View>
-            <Text variant="meta">{compactLine(row)}</Text>
-          </>
-        ) : (
-          <>
-            <View style={[styles.td, { flex: 1.1 }]}>
-              <Text variant="rowTitle" numberOfLines={1}>
-                {name(row)}
-              </Text>
-            </View>
-            <CellView cell={row.files} flex={1.8} />
-            <CellView cell={row.fast} flex={1.5} />
-            <CellView cell={row.meaning} flex={1.8} />
-            <View style={[styles.td, { flex: 0.8 }]}>
-              <Text variant="rowSub">{row.changedAt === null ? "—" : whenLabel(row.changedAt, now)}</Text>
-            </View>
-            <View style={[styles.td, styles.chevBox]}>
-              <Text variant="meta" aria-hidden>
-                {open ? "▴" : "▾"}
-              </Text>
-            </View>
-          </>
-        )}
-      </Pressable>
+      {compact ? (
+        <Pressable
+          onPress={onToggle}
+          role="button"
+          aria-expanded={open}
+          aria-label={spoken}
+          style={styles.compactHead}
+          testID={`admin-indexes-open-${id}`}
+        >
+          <View style={styles.compactTop}>
+            <Text variant="rowTitle" numberOfLines={1} style={styles.grow}>
+              {name(row)}
+            </Text>
+          </View>
+          <Text variant="meta">{compactLine(row)}</Text>
+        </Pressable>
+      ) : (
+        // The line between workspaces is the wrapper's, so an open one's detail sits under its row with none.
+        <TableRow
+          columns={COLUMNS}
+          last
+          onPress={onToggle}
+          expanded={open}
+          label={spoken}
+          testID={`admin-indexes-open-${id}`}
+          cells={[
+            name(row),
+            <CellView key="files" cell={row.files} />,
+            <CellView key="fast" cell={row.fast} />,
+            <CellView key="meaning" cell={row.meaning} />,
+            row.changedAt === null ? "—" : whenLabel(row.changedAt, now),
+            <Icon key="open" name={open ? "chevronUp" : "chevronDown"} size={16} />,
+          ]}
+        />
+      )}
       {open ? <Detail row={row} actions={actions} /> : null}
     </View>
   );
 }
 
-function CellView({ cell, flex }: { cell: IndexCell; flex: number }) {
+function CellView({ cell }: { cell: IndexCell }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <View style={[styles.td, styles.cell, { flex }]}>
+    <View style={styles.cell}>
       <View style={styles.cellTop}>
-        {cell.health === "none" ? null : <Dot tone={healthTone(cell.health)} />}
+        {cell.health === "none" ? null : <StatusIcon tone={healthTone(cell.health)} />}
         <Text variant="rowSub" style={styles.strong} numberOfLines={1}>
           {cell.label}
         </Text>
@@ -208,7 +203,7 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
         return (
           <View key={column.key} style={styles.dcol}>
             <View style={styles.dhead}>
-              {cell.health === "none" ? null : <Dot tone={healthTone(cell.health)} />}
+              {cell.health === "none" ? null : <StatusIcon tone={healthTone(cell.health)} />}
               <Text variant="rowTitle" style={styles.grow}>
                 {label}
               </Text>
@@ -221,7 +216,7 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
                       {tierLabel(tier.priority)}
                     </Text>
                     <View style={styles.grow}>
-                      <Bar done={tier.indexed} total={tier.indexed + tier.pending} tone={tier.pending > 0 ? "warn" : "ok"} wide />
+                      <Bar done={tier.indexed} total={tier.indexed + tier.pending} tone={tier.pending > 0 ? "track" : "ok"} wide />
                     </View>
                     <Text variant="meta" style={[styles.num, styles.tierCount]}>
                       {tier.indexed.toLocaleString("en-US")} / {(tier.indexed + tier.pending).toLocaleString("en-US")}
@@ -244,7 +239,7 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
   );
 }
 
-function Bar({ done, total, tone, wide = false }: { done: number; total: number; tone: DotTone; wide?: boolean }) {
+function Bar({ done, total, tone, wide = false }: { done: number; total: number; tone: StatusTone; wide?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const share = total <= 0 ? 0 : Math.min(1, Math.max(0, done / total));
   return (
@@ -264,15 +259,11 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ruled: { borderTopWidth: 1, borderTopColor: colors.line },
     openRow: { backgroundColor: colors.surface2 },
-    tr: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.x4, paddingVertical: space.x3, gap: space.x3 },
-    td: { minWidth: 0 },
-    cell: { gap: 4 },
+    cell: { gap: 4, maxWidth: "100%" },
     cellTop: { flexDirection: "row", alignItems: "center", gap: 6 },
     strong: { fontWeight: "600", color: colors.text },
-    chevBox: { width: 28, alignItems: "flex-end" },
     compactHead: { paddingHorizontal: space.x4, paddingVertical: space.x3, gap: 4 },
     compactTop: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    dots: { flexDirection: "row", gap: 4 },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     problem: { color: colors.critText },
     detail: {
@@ -287,10 +278,9 @@ const makeStyles = (colors: Colors) =>
       flexBasis: 240,
       gap: space.x2,
       padding: space.x3,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
     },
     dhead: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28 },
     tier: { flexDirection: "row", alignItems: "center", gap: space.x2 },
@@ -300,9 +290,12 @@ const makeStyles = (colors: Colors) =>
     barWide: { width: "100%" },
     fill: { height: "100%", borderRadius: 3 },
     ok: { backgroundColor: colors.ok },
-    warn: { backgroundColor: colors.warn },
-    crit: { backgroundColor: colors.crit },
-    neutral: { backgroundColor: colors.muted },
+    done: { backgroundColor: colors.ok },
+    track: { backgroundColor: colors.accent },
+    waiting: { backgroundColor: colors.warn },
+    blocked: { backgroundColor: colors.crit },
+    quiet: { backgroundColor: colors.muted },
+    yours: { backgroundColor: colors.accent },
     accent: { backgroundColor: colors.accent },
     num: { fontVariant: ["tabular-nums"] },
   });

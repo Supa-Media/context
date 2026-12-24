@@ -9,7 +9,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { MailParty, MessageRow, PeopleMap } from "../data/types";
 import { shownName } from "../data/names";
-import { appOf, closedWords, closeReason, cutLong, LONG, messageTime, nameOf, NOT_GONE, unsentWords } from "../data/words";
+import { appOf, closedWords, closeReason, cutLong, LONG, messageTime, nameOf, refusedWords, unsentWords } from "../data/words";
 import { Waiting } from "./Bits";
 import { AttachedFiles } from "./AttachedFiles";
 import { AppFace, MailFace } from "./Faces";
@@ -21,7 +21,6 @@ export function Message({
   message,
   me,
   people,
-  two,
   now,
   sentNow,
   read,
@@ -34,8 +33,6 @@ export function Message({
   message: MessageRow;
   me: string;
   people: PeopleMap;
-  /** A chat between two others: each message says whose it is. */
-  two: boolean;
   now: number;
   /** It was just sent from here, and to whom. */
   sentNow: string | null;
@@ -85,7 +82,7 @@ export function Message({
         <View style={[styles.bubble, app !== null && styles.forMe]}>{words}</View>
         {message.unsent !== undefined && message.unsent.problem !== null ? (
           <View style={styles.refused}>
-            <Text role="alert" style={[styles.warn, small]}>{`${NOT_GONE}. ${message.unsent.problem}`}</Text>
+            <Text role="alert" style={[styles.warn, small]}>{refusedWords(message.unsent.problem, message.unsent.tabOnly)}</Text>
             <View style={styles.again}>
               <TextLink label="Try again" onPress={() => onUnsent(message.unsent!.id, "retry")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-retry" />
               {message.unsent.group === true ? <TextLink label="Change the group" onPress={() => onUnsent(message.unsent!.id, "group")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-group" /> : null}
@@ -93,7 +90,7 @@ export function Message({
             </View>
           </View>
         ) : message.unsent !== undefined ? (
-          <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-unsent">{unsentWords(offline)}</Text>
+          <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-unsent">{unsentWords(offline, message.unsent.tabOnly)}</Text>
         ) : app !== null ? null : <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-sent">{read ?? (sentNow === null ? at : `Sent just now to ${sentNow}`)}</Text>}
       </View>
     );
@@ -102,12 +99,9 @@ export function Message({
   return (
     <View role="article" style={styles.theirs} testID="agent-mail-theirs">
       <View style={styles.meta}>
-        {two ? (
-          <>
-            <MailFace party={from} size={20} />
-            <Text style={[styles.name, { lineHeight: 18 }]}>{shownName(from)}</Text>
-          </>
-        ) : null}
+        {/* Always named (Dev, 2026-12-24): a chat with one bot still holds what others wrote in it. */}
+        <MailFace party={from} size={20} />
+        <Text style={[styles.name, { lineHeight: 18 }]}>{shownName(from)}</Text>
         <Text style={[styles.muted, small]}>{[at, message.to_seat ? `to you as ${message.to_seat}` : null, message.comment_on ? `comment on ${message.comment_on}` : null].filter(Boolean).join(" · ")}</Text>
       </View>
       {words}

@@ -9,6 +9,7 @@ import { ACTIVITY_PATH } from "../../activity/activity";
 import { lastChangeOf } from "../../activity/lastChange";
 import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
+import { displayName } from "../paths";
 import { withoutVisibility } from "./Properties";
 import { StarterLine } from "./StarterLine";
 import { StarterAskPlacement } from "./StarterAskPlacement";
@@ -81,15 +82,17 @@ export function noteDocument(view: NoteView) {
     titleHint,
     itemHint,
     setLineState,
-    setHeldLink,
+    holdLink,
     moving,
     settledAt,
     setFocused,
     scroller,
     offset,
     notePaths,
+    notePathsWhole,
     onOpenLink,
     onOpenTag,
+    onMissingNote,
     onSuggest,
     onPickSuggestion,
     voice,
@@ -407,6 +410,7 @@ export function noteDocument(view: NoteView) {
             edit={wholeEdit}
             source={folderLists}
             offers={chipsFit(state.path!)}
+            keepsRoom={!(compact && state.madeHere === true)}
             rows={rows}
             addAsked={adding ? addAsked : 0}
             onSet={
@@ -534,9 +538,10 @@ export function noteDocument(view: NoteView) {
                   scroller.current?.scrollTo({ y: offset.current + delta, animated: true })
               : undefined
           }
-          accessibilityLabel={`${state.path} markdown`}
+          accessibilityLabel={state.path === null ? "Note" : `${displayName(state.path.slice(state.path.lastIndexOf("/") + 1))}, note`}
           notePath={state.path}
           notePaths={notePaths}
+          notePathsWhole={notePathsWhole}
           /*
             A click and a tap go to the note; a ⌘-click opens it behind. The
             asymmetry is the gesture's, not the destination's — see
@@ -545,7 +550,8 @@ export function noteDocument(view: NoteView) {
           */
           onOpenNote={onOpenLink === undefined ? undefined : onOpenLink}
           onOpenTag={onOpenTag}
-          onLinkHold={setHeldLink}
+          onMissingNote={onMissingNote}
+          onLinkHold={holdLink}
           onSuggest={onSuggest}
           onPickSuggestion={onPickSuggestion}
           /*

@@ -6,6 +6,7 @@ import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useFieldEdge } from "../../design/fieldEdge";
 import { useFieldFont } from "../../design/fieldFont";
 import { openTo, pickerRows, placeName } from "./folderPickerModel";
 
@@ -55,6 +56,7 @@ export function PlacePicker({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont();
+  const { edge, marks } = useFieldEdge();
   // In a dialog, a Cancel is the quiet half of the action row, as in every
   // other dialog and sheet, not a link above the search. A Back is a step
   // within the dialog, so it stays where it is.
@@ -84,9 +86,10 @@ export function PlacePicker({
           <Text style={styles.backLabel}>{backLabel}</Text>
         </Pressable>
       )}
-      <View style={styles.find}>
+      <View style={[styles.find, edge]}>
         <Icon name="search" size={16} />
         <TextInput
+          {...marks}
           value={query}
           onChangeText={setQuery}
           style={[styles.input, fieldFont]}
@@ -110,6 +113,7 @@ export function PlacePicker({
                 accessibilityRole="button"
                 accessibilityLabel={on ? `${row.label}, picked` : row.label}
                 accessibilityState={{ selected: on }}
+                aria-pressed={on}
                 onPress={() => setPicked(row.path)}
                 style={[styles.rowPick, { paddingLeft: space.x3 + row.depth * 20 }]}
                 testID="place-row"
@@ -174,8 +178,11 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: space.x2,
-      paddingHorizontal: space.x3,
+      paddingHorizontal: space.x3 - 1,
       minHeight: 44,
+      // Clear until the field has the caret, so nothing moves when it does.
+      borderWidth: 1,
+      borderColor: "transparent",
       borderRadius: radii.lg,
       backgroundColor: colors.well,
     },
@@ -185,7 +192,7 @@ const makeStyles = (colors: Colors) =>
       fontSize: touchType.ui,
       color: colors.text,
       paddingVertical: 10,
-      // Its own petrol border when focused, not the browser's orange outline.
+      // The box round it takes the accent edge (`useFieldEdge`), not the browser's outline.
       outlineWidth: 0,
       // Safari draws its focus ring whatever the width; only `none` stops it.
       outlineStyle: "none" as never,

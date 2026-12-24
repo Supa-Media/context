@@ -103,7 +103,8 @@ export function visible(row, seat, bots) {
 // `person`: the account id of the person who wrote this line from their own connection, as the gateway staged it
 // before the save (`personLines.js`), or null. A mail name proves nobody; only that id lets a person-held position's
 // own holder answer its role mail. `path`: the note's path, so a position conversation's FYI lines owe nothing.
-export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null } = {}) {
+// `due`: when a bot owes its answer to this line (`asks/answerBy.js`), or null.
+export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null, due = null } = {}) {
   const at = Date.parse(line.at);
   let personCleared = [];
   // Every line may be the receipt for an obligation in its thread, whether or not the flag is still on: signed by its
@@ -174,14 +175,14 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     const addressed = seatOf(seats, id);
     if (!addressed || done.has(addressed.id)) continue;
     done.add(addressed.id);
-    const bot = addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position: id, conversation, orgCore, now, path, person });
+    const bot = addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position: id, conversation, orgCore, now, path, person, due });
     if (bot && !told.includes(bot)) told.push(bot);
   }
   return told;
 }
 
 /** One position a line is addressed to: its entry, reference and obligation; the bot to wake, or null. */
-function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position, conversation, orgCore, now, path, person = null }) {
+function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position, conversation, orgCore, now, path, person = null, due = null }) {
   // A person's own line is never an FYI to the bot it is addressed to (Seyi, 2026-12-23: his 18:53Z and 18:55Z
   // follow-up questions in "Team Output" were plain replies, so they woke Torvalds but reopened nothing, and no run
   // saw them as owed). It is owed like an ask until that position answers in the thread.
@@ -224,7 +225,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
       via: delivery.via,
       at,
       // An assistant's (or the manager's assistant's) mail is due in a day; past it the alarm hands it back.
-      due: delivery.power === null ? null : at + ROLE_MAIL_DUE_MS,
+      due: delivery.power === null ? due : at + ROLE_MAIL_DUE_MS,
     });
   // Every ask held by a position has one reference (`positionConversations.js`) and, for a bot-held one, one
   // obligation owed by its holder: a person's or a vacancy's was opened above, when it was routed.
@@ -233,7 +234,7 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
     issueRef(sql, { noteId, thread: line.thread, position: kept, fromPosition: fromPositionOf(current, { path, sender: line.from, position: kept }), at });
   }
   if (!routedSeat(addressed)) {
-    obligations(sql).open({ source: "mail", noteId, thread: line.thread, position: addressed.id, owedBy: addressed.actor, at });
+    obligations(sql).open({ source: "mail", noteId, thread: line.thread, position: addressed.id, owedBy: addressed.actor, at, due });
     return addressed.actor;
   }
   return routed ? delivery.handler : null;

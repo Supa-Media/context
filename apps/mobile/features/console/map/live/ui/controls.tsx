@@ -3,6 +3,7 @@ import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { fonts, pointerType } from "../../../../design/tokens";
+import { motion } from "../../../../design/tokens/motion";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { radii } from "../../../../design/tokens/radii";
 
@@ -32,7 +33,7 @@ export function Chip({
       onPress={onPress}
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={role === "radio" ? { checked: on } : { selected: on }}
+      accessibilityState={role === "radio" ? { checked: on } : { selected: on }} {...(role === "radio" ? { "aria-checked": on } : { "aria-pressed": on })}
       style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
         styles.chip,
         on ? styles.chipOn : hovered || pressed ? styles.chipHover : null,
@@ -57,7 +58,7 @@ export function LiveDot({ pulsing, reducedMotion }: { pulsing: boolean; reducedM
       ring.setValue(0);
       return;
     }
-    const loop = Animated.loop(Animated.timing(ring, { toValue: 1, duration: 1600, useNativeDriver: false }));
+    const loop = Animated.loop(Animated.timing(ring, { toValue: 1, duration: motion.breathMs * 2, useNativeDriver: false }));
     loop.start();
     return () => loop.stop();
   }, [pulsing, reducedMotion, ring]);

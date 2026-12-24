@@ -473,6 +473,15 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
 
   createNote: (folder: string, name: string) => void;
   /**
+   * `createNote` for a link's name, which nobody typed into a prompt: `opened`
+   * is given the path to show, whether this made the note or found one already
+   * there. Settles when the write has. Optional with `readNotePaths`: the
+   * demo has no bucket.
+   */
+  createLinkedNote?: (folder: string, name: string, opened: (path: string) => void) => Promise<void>;
+  /** Every note path the server lets this person see, read now; `null` when it can't say. */
+  readNotePaths?: () => Promise<readonly string[] | null>;
+  /**
    * New drawing, by the name a person would say rather than the file it becomes.
    *
    * `<name>.excalidraw.md` is two extensions, so the suffix is supplied here

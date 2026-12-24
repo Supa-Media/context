@@ -13,6 +13,7 @@
 
 import type { CommentEvent, CommentThread } from "@context/shared/src/comments.cjs";
 import { authorShown, avatar, button, el, report as reportTo } from "./dom";
+import { drawnIcon, drawnStrokes } from "../drawnIcon";
 import { resolvedBy } from "./model";
 import { delegateLabel } from "./mentions";
 import { mentionMenu, refusal } from "./mentionMenu";
@@ -25,38 +26,9 @@ import { joinDictated } from "../../../voice/dictation";
 import { reasonFor } from "../../../voice/audience";
 import { isComposing } from "../../../engine/composing";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-function icon(paths: string[], strokeWidth: number): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", String(strokeWidth));
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  for (const d of paths) {
-    const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", d);
-    svg.append(path);
-  }
-  return svg;
-}
-
-/** The speech bubble of a comment. */
-export function chatIcon(): SVGSVGElement {
-  return icon(["M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"], 2);
-}
-
 /** The round send button's arrow. */
-export function sendIcon(): SVGSVGElement {
-  return icon(["M12 19V5M5 12l7-7 7 7"], 2.4);
-}
-
-/** The microphone: a capsule, its cradle and a stem, drawn as the app's own mic is. */
-export function micIcon(): SVGSVGElement {
-  return icon(["M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v3"], 2);
+function sendIcon(): SVGSVGElement {
+  return drawnStrokes([{ d: "M50 80V20M21 50L50 20L79 50", weight: 1 }], "cm-send-icon");
 }
 
 /** Tex's avatar: its one mark, the blue googly-eyed # (`texMarkNode`). */
@@ -165,7 +137,7 @@ function invitation(model: CardModel): string {
 function header(model: CardModel, actions: CardActions, report: (error: string | null) => void): HTMLElement {
   const head = el("div", "cm-cwh");
   const mark = el("span", "cm-cti");
-  mark.append(chatIcon());
+  mark.append(drawnIcon("chat", "cm-cti-icon"));
   mark.setAttribute("aria-hidden", "true");
   const title = el("div", "cm-cwt");
   title.append(el("b", undefined, "Comment"), el("span", "cm-ctsub", subtitle(model)));
@@ -177,7 +149,8 @@ function header(model: CardModel, actions: CardActions, report: (error: string |
       button(closed ? "Reopen" : "Resolve", "cm-btn cm-btn-sec", () => report(actions.resolve(thread.id, !closed))),
     );
   }
-  const close = button("✕", "cm-cwx", () => actions.close());
+  const close = button("", "cm-cwx", () => actions.close());
+  close.append(drawnIcon("close", "cm-cwx-icon"));
   close.setAttribute("aria-label", "Close");
   head.append(close);
   return head;
@@ -321,7 +294,7 @@ function composer(
   mic.type = "button";
   mic.setAttribute("aria-label", "Dictate");
   mic.setAttribute("aria-pressed", "false");
-  mic.append(micIcon());
+  mic.append(drawnIcon("mic", "cm-mic-icon"));
   mic.addEventListener("mousedown", (event) => event.preventDefault());
   const engine = dictationEngine();
   mic.hidden = !engine.available;

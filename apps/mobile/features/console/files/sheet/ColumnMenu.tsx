@@ -11,18 +11,24 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Button } from "../../../design/components/Button";
+import { Icon } from "../../../design/components/Icon";
+import type { IconName } from "../../../design/components/icons/names";
+import { TextField } from "../../../design/components/Input";
+import { PADDING_X, TIGHT_ROW_HEIGHT } from "../../../design/components/menuGeometry";
+import { Row } from "../../../design/components/MenuRow";
+import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { Switch } from "../../../design/components/Switch";
 import { densityFor } from "../../../app/frame";
 import { Text } from "../../../design/components/Text";
-import { pointerType, radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { Popover, type Anchor } from "./Popover";
-import { canWrap, COLUMN_TYPE_ORDER, TYPE_GLYPH, TYPE_LABEL, type ColumnType, type SheetColumn } from "./sheetModel";
+import { canWrap, COLUMN_TYPE_ORDER, TYPE_LABEL, type ColumnType, type SheetColumn } from "./sheetModel";
 
 /** How far one press of the phone's width − or + moves it. */
 export const WIDTH_STEP = 40;
-import { useFieldFont } from "../../../design/fieldFont";
 
 export interface ColumnMenuActions {
   onRename: (to: string) => void;
@@ -53,8 +59,6 @@ export function ColumnMenu({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont(pointerType.ui);
-  const colors = useColors();
   const [name, setName] = useState(column.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [renamed, setRenamed] = useState(false);
@@ -74,13 +78,16 @@ export function ColumnMenu({
     onClose();
   };
 
+  const act = (id: string, label: string, onPress: () => void, more: { ruled?: boolean; danger?: boolean } = {}) => (
+    <Row id={id} label={label} gutter touch={phone} height={TIGHT_ROW_HEIGHT} ruled={more.ruled ?? true} danger={more.danger ?? false} onActivate={onPress} />
+  );
+
   return (
-    <Popover anchor={anchor} width={240} maxHeight={480} onDismiss={onClose} testID="sheet-column-menu">
-      <View style={styles.body}>
-        <Text variant="meta" style={styles.label}>
-          Column name
-        </Text>
-        <TextInput
+    <Popover name="Column menu" anchor={anchor} width={280} maxHeight={phone ? 680 : 560} onDismiss={onClose} testID="sheet-column-menu">
+      <View style={styles.top}>
+        <TextField
+          label="Column name"
+          size="md"
           value={name}
           onChangeText={(value) => {
             setName(value);
@@ -89,167 +96,83 @@ export function ColumnMenu({
           onBlur={rename}
           onSubmitEditing={rename}
           editable={!readOnly}
-          accessibilityLabel="Column name"
-          autoFocus={!readOnly}
-          style={[styles.field, fieldFont]}
+          // On a phone the keyboard would cover the rest of the menu.
+          autoFocus={!readOnly && !phone}
           testID="sheet-column-name"
         />
         {readOnly ? null : (
           <>
-            <Text variant="meta" style={styles.section}>
+            <Text variant="eyebrow" style={styles.section}>
               Type
             </Text>
-            <View style={styles.types}>
-              {COLUMN_TYPE_ORDER.map((type) => {
-                const current = type === column.type;
-                return (
-                  <Pressable
-                    key={type}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: current }}
-                    onPress={() => run(() => actions.onRetype(type))}
-                    style={[styles.type, current && { backgroundColor: colors.accentDim }]}
-                    testID={`sheet-type-${type}`}
-                  >
-                    <Text variant="mono" style={styles.glyph}>
-                      {TYPE_GLYPH[type]}
-                    </Text>
-                    <Text variant="tree" numberOfLines={1} style={[styles.typeLabel, current && { color: colors.accentText }]}>
-                      {TYPE_LABEL[type]}
-                    </Text>
-                    {current ? <Text variant="tree" style={styles.check}>✓</Text> : null}
-                  </Pressable>
-                );
-              })}
+            <View style={styles.types} role="radiogroup" aria-label="Type">
+              {COLUMN_TYPE_ORDER.map((type) => (
+                <View key={type} style={styles.type}>
+                  <SwipeChoice radio label={TYPE_LABEL[type]} on={type === column.type} onPress={() => run(() => actions.onRetype(type))} testID={`sheet-type-${type}`} />
+                </View>
+              ))}
             </View>
           </>
         )}
-        <View style={styles.rule} />
-        {readOnly || phone || !canWrap(column.type) ? null : (
-          // Applies at once and leaves the menu open, so the ✓ shows what it did.
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: wraps }}
-            onPress={() => actions.onWrap(!wraps)}
-            style={styles.item}
-            testID="sheet-wrap-text"
-          >
-            <View style={styles.toggleRow}>
-              <Text variant="tree" style={styles.itemText}>
-                Wrap text
-              </Text>
-              {wraps ? <Text variant="tree" style={styles.check}>✓</Text> : null}
-            </View>
-          </Pressable>
+        {readOnly || !canWrap(column.type) ? null : (
+          // Applies at once and leaves the menu open, so the switch shows what it did.
+          <View style={styles.setting}>
+            <Text style={styles.words}>Wrap text</Text>
+            <Switch value={wraps} onValueChange={actions.onWrap} label="Wrap text" testID="sheet-wrap-text" style={styles.end} />
+          </View>
         )}
         {readOnly || !phone ? null : (
-          <View style={styles.group}>
-            {!canWrap(column.type) ? null : (
-              <View style={[styles.groupRow, styles.groupRule]}>
-                <Text variant="body" style={styles.itemText}>
-                  Wrap text
-                </Text>
-                <Switch value={wraps} onValueChange={actions.onWrap} label="Wrap text" testID="sheet-wrap-text" style={{ marginLeft: "auto", alignSelf: "center" }} />
-              </View>
-            )}
-            <View style={styles.groupRow}>
-              <Text variant="body" style={styles.itemText}>
-                Width
-              </Text>
-              <Text variant="body" style={styles.widthValue} testID="sheet-width-value">
-                {width}
-              </Text>
-              <View style={styles.stepper}>
-                <Step label="−" name="Narrower" onPress={() => actions.onWidth(width - WIDTH_STEP)} />
-                <Step label="Fit" name="Fit to its values" onPress={() => actions.onWidth("fit")} />
-                <Step label="+" name="Wider" onPress={() => actions.onWidth(width + WIDTH_STEP)} />
-              </View>
+          <View style={styles.setting}>
+            <Text style={styles.words}>Width</Text>
+            <Text style={styles.widthValue} testID="sheet-width-value">
+              {width}
+            </Text>
+            <View style={styles.stepper}>
+              <Step icon="minus" name="Narrower" onPress={() => actions.onWidth(width - WIDTH_STEP)} />
+              <Step name="Fit to its values" onPress={() => actions.onWidth("fit")} />
+              <Step icon="plus" name="Wider" onPress={() => actions.onWidth(width + WIDTH_STEP)} />
             </View>
           </View>
         )}
-        <Item label="Sort ascending" onPress={() => run(() => actions.onSort("asc"))} />
-        <Item label="Sort descending" onPress={() => run(() => actions.onSort("desc"))} />
+      </View>
+      <View role="menu" aria-label={`Column ${column.name}`}>
+        {act("sortUp", "Sort ascending", () => run(() => actions.onSort("asc")), { ruled: false })}
+        {act("sortDown", "Sort descending", () => run(() => actions.onSort("desc")))}
         {readOnly ? null : (
           <>
-            <Item label="Insert column left" onPress={() => run(() => actions.onInsert("left"))} />
-            <Item label="Insert column right" onPress={() => run(() => actions.onInsert("right"))} />
+            {act("insertLeft", "Insert column left", () => run(() => actions.onInsert("left")))}
+            {act("insertRight", "Insert column right", () => run(() => actions.onInsert("right")))}
           </>
         )}
-        <Item label="Hide column" onPress={() => run(actions.onHide)} />
-        {readOnly ? null : (
-          // Deleting drops every value in the column, so it takes a second press.
-          <Item
-            label={confirmDelete ? `Delete “${column.name}” and its values` : "Delete column"}
-            danger
-            onPress={() => (confirmDelete ? run(actions.onDelete) : setConfirmDelete(true))}
-          />
-        )}
+        {act("hide", "Hide column", () => run(actions.onHide))}
+        {readOnly
+          ? null
+          : // Deleting drops every value in the column, so it takes a second press.
+            act("delete", confirmDelete ? `Delete “${column.name}” and its values` : "Delete column", () => (confirmDelete ? run(actions.onDelete) : setConfirmDelete(true)), { danger: true })}
       </View>
     </Popover>
   );
 }
 
-function Step({ label, name, onPress }: { label: string; name: string; onPress: () => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} style={styles.step} testID="sheet-width-step">
-      <Text variant="body" style={styles.itemText}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function Item({ label, danger = false, onPress }: { label: string; danger?: boolean; onPress: () => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.item}>
-      <Text variant="tree" style={danger ? styles.danger : styles.itemText}>
-        {label}
-      </Text>
-    </Pressable>
+/** One press of the phone's width: a small button of the kit. */
+function Step({ icon, name, onPress }: { icon?: IconName; name: string; onPress: () => void }) {
+  return icon === undefined ? (
+    <Button kind="quiet" size="md" label="Fit" accessibilityLabel={name} onPress={onPress} testID="sheet-width-step" />
+  ) : (
+    <Button kind="icon" size="md" label={name} icon={({ size, color }) => <Icon name={icon} size={size} color={color} />} onPress={onPress} testID="sheet-width-step" />
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    body: { gap: space.x1, padding: space.x1 },
-    label: { color: colors.chromeMuted, paddingHorizontal: space.x1 },
-    section: { color: colors.chromeMuted, paddingHorizontal: space.x1, marginTop: space.x1 },
-    field: {
-      height: 30,
-      paddingHorizontal: space.x2,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      color: colors.text,
-      backgroundColor: colors.ground,
-      fontSize: pointerType.ui,
-    } as object,
-    types: { flexDirection: "row", flexWrap: "wrap" },
-    type: {
-      width: "50%",
-      height: 28,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x1,
-      // 6, not 8: "Single select" only just fits half of the 240-wide menu.
-      paddingHorizontal: 6,
-      borderRadius: radii.sm,
-    },
-    glyph: { color: colors.chromeMuted, width: 16, textAlign: "center" },
-    typeLabel: { color: colors.text, flexShrink: 1 },
-    // Out of the row's flow, in its right padding, so "Multi-select ✓" fits half the menu on one line.
-    check: { position: "absolute", right: 1, color: colors.accentText },
-    rule: { height: 1, backgroundColor: colors.line, marginVertical: space.x1 },
-    item: { height: 30, justifyContent: "center", paddingHorizontal: space.x2, borderRadius: radii.sm },
-    itemText: { color: colors.text },
-    toggleRow: { flexDirection: "row", alignItems: "center" },
-    group: { borderRadius: radii.tile, backgroundColor: colors.ground, borderWidth: 1, borderColor: colors.line, marginVertical: space.x1, overflow: "hidden" },
-    groupRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4 },
-    groupRule: { borderBottomWidth: 1, borderColor: colors.line },
+    top: { gap: space.x1, paddingHorizontal: PADDING_X, paddingTop: space.x3 - 2, paddingBottom: space.x2 },
+    section: { marginTop: space.x2 },
+    // The words carry 6 of their own room for the highlighter; they still start under the field's edge.
+    types: { flexDirection: "row", flexWrap: "wrap", marginLeft: -6 },
+    type: { width: "50%", alignItems: "flex-start" },
+    setting: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.x2 },
+    words: { color: colors.text },
+    end: { marginLeft: "auto", alignSelf: "center" },
     widthValue: { color: colors.muted, fontVariant: ["tabular-nums"] },
     stepper: { marginLeft: "auto", flexDirection: "row", gap: space.x2 },
-    step: { minWidth: 44, height: 34, paddingHorizontal: space.x3, borderRadius: radii.card, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface3 },
-    danger: { color: colors.crit },
   });
