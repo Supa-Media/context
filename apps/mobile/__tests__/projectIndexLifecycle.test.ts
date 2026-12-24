@@ -224,6 +224,27 @@ describe("an edit is never followed by the lifecycle from before it", () => {
     expect(readBody.mock.calls.filter(([path]) => path === SHEET)).toHaveLength(1);
   });
 
+  test("a row first drawn after the change, whose sheet nobody has read, reads it", async () => {
+    const { source, readBody, signal } = sourceWith({ state: "done", loadProjects: async () => [note(told("active"))] });
+    let items: FolderItem[] = [];
+    let shown: string | undefined;
+    mount(() => {
+      items = rows(useOutsideProjectsState(source, true).notes);
+      return null;
+    });
+    await settle();
+    expect(items[0]!.lifecycle).toBeDefined();
+    act(signal);
+    expect(items.map((item) => [item.path, item.lifecycle])).toEqual([["areas/ops", undefined]]);
+    mount(() => {
+      shown = useCardLifecycle(source, items[0]!.path, "folder", items[0]!.lifecycle)?.steps[0]!.state;
+      return null;
+    });
+    await settle();
+    expect(shown).toBe("done");
+    expect(readBody).toHaveBeenCalledWith(SHEET);
+  });
+
   test("an answer on its way when the change came keeps its projects and drops their lifecycles", async () => {
     let answer: (notes: ListNote[]) => void = () => undefined;
     const { source, signal } = sourceWith({ state: "done", loadProjects: () => new Promise<ListNote[]>((resolve) => (answer = resolve)) });
