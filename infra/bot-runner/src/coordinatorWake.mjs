@@ -71,6 +71,7 @@ export function wakeText({ snapshot, messages = [], events = [], recaps = [], st
   for (const t of threads) {
     const steps = stepsText(t.steps);
     lines.push(`- ${t.id} "${one(t.name, 80)}": ${t.state}${t.reason ? ` (${one(t.reason, 40)})` : ""}${steps ? `, ${steps}` : ""}${Number.isFinite(t.minutes) ? `, ${t.minutes} min` : ""}${t.pr ? `, pull request ${one(typeof t.pr === "object" ? t.pr.url ?? t.pr.number : t.pr, 200)}` : ""}${t.ended ? ". Ended: settle it now." : ""}`);
+    if (t.stopped) lines.push(`  Why it was stopped: ${one(t.stopped, 400)} A restart is told this.`);
     if (t.ended && t.report) lines.push(`  Its report: ${JSON.stringify(t.report.slice(0, MAX_REPORT))}${t.report.length > MAX_REPORT ? " (cut; read_report has the rest)" : ""}`);
   }
   if (focus) return [...lines, "", "Someone was still waiting when your last turn ran out of time. In this turn only answer them: an answer, or an ack and a thread. The rest of your work is in the next turn."].join("\n").slice(0, MAX_WAKE);

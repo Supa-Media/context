@@ -40,6 +40,11 @@ const run = (program, args, timeout = 30_000) => new Promise((resolve) => {
 
 const NOT_KEPT = "Old threads aren't kept for this bot right now. Start a new one with start_thread.";
 
+/** What a thread started again after a memory stop is told, so it does not run the same thing into the same limit. */
+const memoryNote = (thread) => thread?.stopped
+  ? `\n\nThe last attempt was stopped by the box. ${thread.stopped} Don't start with that same command: run what it covers in smaller parts, one at a time (one package, a few test files), stop servers and browsers you no longer need first, and leave the whole of it to the pull request's checks if it can't be split. What it left uncommitted may still be in its worktree.`
+  : "";
+
 /** An old thread as a search shows it. */
 const shown = (record, was, env) => {
   const closed = record.endedAt ? closedFor(record, env) : null;
@@ -111,7 +116,7 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
       }
       const now = await snapshot("--all");
       const open = new Set([...(now?.people ?? []), ...(now?.work ?? [])].map((row) => row.key));
-      const brief = `${thread.brief ?? thread.name}\n\nThe last attempt fell short. ${args.change}`;
+      const brief = `${thread.brief ?? thread.name}\n\nThe last attempt fell short. ${args.change}${memoryNote(thread)}`;
       return start(args.size ?? thread.size ?? "medium", thread.name, brief, thread.keys.filter((key) => open.has(key)), { description: thread.description });
     }
     case "find_threads": {
@@ -138,7 +143,7 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
         for (const key of held.keys) if (open.has(key)) keys.add(key);
       }
       const closed = closedFor(record, env);
-      const brief = closed ? `${args.message}\n\nThis continues earlier work by thread ${record.id}, whose conversation you don't have. Its brief was: ${record.brief}\n\nIts result: ${record.result ?? "none; it was cut off"}${record.pr ? `\n\nIts pull request: ${record.pr}` : ""}` : args.message;
+      const brief = (closed ? `${args.message}\n\nThis continues earlier work by thread ${record.id}, whose conversation you don't have. Its brief was: ${record.brief}\n\nIts result: ${record.result ?? "none; it was cut off"}${record.pr ? `\n\nIts pull request: ${record.pr}` : ""}` : args.message) + memoryNote(held);
       const started = await start(args.size ?? record.size, record.name, brief, [...keys], { description: record.description, resume: closed ? null : record.id });
       if (!started.ok) return started;
       return { ok: true, text: started.text + (closed ? `. It is a new thread with the old brief and result, not the old conversation, because ${closed}.` : `. It is ${record.id} reopened, with its whole conversation.`) };
