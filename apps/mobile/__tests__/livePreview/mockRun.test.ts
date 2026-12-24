@@ -88,6 +88,24 @@ describe("a mock that is not from email", () => {
     expectStill(block);
   });
 
+  test("a press on the picture or the bar never moves the caret, and a running mock's place is left alone", () => {
+    const block = mount();
+    const pressed = (at: string) => !block.querySelector(at)!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    for (const at of [".cm-lp-mock-body", ".cm-lp-mock-screen", ".cm-lp-mock-run-bar", ".cm-lp-mock-run-text", ".cm-lp-mock-run"]) expect(pressed(at)).toBe(true);
+    expect(pressed(".cm-lp-mock-head")).toBe(false);
+    run(block)!.click();
+    expect(pressed(".cm-lp-mock-body")).toBe(false);
+  });
+
+  test("Run is described by its warning, each mock by its own", () => {
+    const ids = [mount(), mount()].map((block) => {
+      const id = run(block)!.getAttribute("aria-describedby")!;
+      expect(block.querySelector(`#${id}`)!.textContent).toBe(BESIDE_RUN);
+      return id;
+    });
+    expect(new Set(ids).size).toBe(2);
+  });
+
   test("a press is for the one mock, drawn once: another, or the same drawn again, starts still", () => {
     const first = mount();
     const second = mount();

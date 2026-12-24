@@ -62,3 +62,44 @@ test("a fence and a file are drawn without running, and each runs once its own R
   await blocks.nth(1).getByRole("button", { name: "Run" }).click();
   await expect(blocks.nth(1).frameLocator("iframe").locator("#shown")).toHaveText("Ran");
 });
+
+/** The same widget inside a real editor, the caret at the end of the note. */
+async function openEditor(page: Page): Promise<void> {
+  const bundle = await build({
+    stdin: {
+      contents: `import { EditorState } from "@codemirror/state";
+        import { EditorView } from "@codemirror/view";
+        import { livePreview, markdownLanguage } from "./features/console/files/livePreview";
+        import { mockHost } from "./features/console/files/mockFrame/host";
+        const doc = ${JSON.stringify(`before\n\n\`\`\`html-preview height=200\n${MOCK}\n\`\`\`\n\nafter`)};
+        const host = { origin: ${JSON.stringify(EMBED)}, notePath: () => "a.md", read: async () => null };
+        new EditorView({ parent: document.body, state: EditorState.create({ doc, selection: { anchor: doc.length }, extensions: [markdownLanguage(), livePreview(), mockHost.of(host)] }) }).focus();`,
+      resolveDir: join(REPO, "apps/mobile"),
+      loader: "ts",
+    },
+    bundle: true,
+    write: false,
+    format: "iife",
+    define: { "process.env.EXPO_PUBLIC_EMBED_SANDBOX_ORIGIN": '""', "process.env.NODE_ENV": '"production"' },
+  });
+  await page.context().route("**/*", (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><title>app</title><body></body>' }));
+  await page.goto(`${APP}/note`);
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  await expect(page.locator(".cm-lp-mock-block")).toHaveCount(1);
+}
+
+test("pressing the picture or the words beside Run leaves both in place; the header still opens the source", async ({ page }) => {
+  await openEditor(page);
+  const block = page.locator(".cm-lp-mock-block");
+  for (const at of [".cm-lp-mock-body", ".cm-lp-mock-run-text", ".cm-lp-mock-run-bar"]) {
+    const box = (await block.locator(at).boundingBox())!;
+    // The bar's own space is its bottom edge; the picture and the words are pressed in the middle.
+    const y = at === ".cm-lp-mock-run-bar" ? box.y + box.height - 2 : box.y + box.height / 2;
+    await page.mouse.click(box.x + box.width / 2, y);
+    await page.waitForTimeout(200);
+    await expect(block, at).toHaveCount(1);
+    await expect(block.getByRole("button", { name: "Run" }), at).toBeVisible();
+  }
+  await block.locator(".cm-lp-mock-name").click();
+  await expect(block).toHaveCount(0);
+});

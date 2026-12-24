@@ -172,7 +172,7 @@ ${PHONE} {
     grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   }
   .cm-lp-mock.is-fullscreen.is-resting, .cm-lp-mock.is-fullscreen.is-resting.is-commenting { grid-template-rows: auto auto minmax(0, 1fr) auto; }
-  .cm-lp-mock-run { height: 34px; padding: 0 16px; font-size: ${pointerType.ui}px; }
+  .cm-lp-mock-run { height: 44px; padding: 0 16px; font-size: ${pointerType.ui}px; }
   .cm-lp-mock-device { height: 30px; padding: 0 12px; font-size: ${areasType.value}px; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-head { height: 52px; padding: env(safe-area-inset-top, 0) 12px 0 6px; box-sizing: content-box; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-state { display: none; }

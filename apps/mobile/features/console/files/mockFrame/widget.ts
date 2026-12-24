@@ -162,7 +162,11 @@ export class MockFrameWidget extends WidgetType {
     const bar = element("div", "cm-lp-mock-run-bar");
     const press = element("button", "cm-lp-mock-run", "Run");
     press.type = "button";
-    bar.append(press, element("span", "cm-lp-mock-run-text", `${RUN_WARNING} ${RUN_BLANK}`));
+    const warning = element("span", "cm-lp-mock-run-text", `${RUN_WARNING} ${RUN_BLANK}`);
+    warning.id = `warning-${newMockId()}`;
+    // Heard with the button, as it is seen beside it.
+    press.setAttribute("aria-describedby", warning.id);
+    bar.append(press, warning);
     const body = element("div", "cm-lp-mock-body");
     const stage = element("div", "cm-lp-mock-stage");
     stage.append(body);
@@ -250,11 +254,14 @@ export class MockFrameWidget extends WidgetType {
       setResting(html);
       relayout();
     };
-    // Pressing it must not take the editor's selection, or the caret lands on the fence and reveals its source.
-    press.addEventListener("mousedown", (event) => {
+    // A press on a still mock or its bar must not move the caret, or it lands on the fence and the source takes the mock's place.
+    const keepCaret = (event: Event): void => {
+      if (shown === null) return;
       event.preventDefault();
       event.stopPropagation();
-    });
+    };
+    bar.addEventListener("mousedown", keepCaret);
+    body.addEventListener("mousedown", keepCaret);
     press.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
