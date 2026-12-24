@@ -106,7 +106,6 @@ import { toolEvaluateLists } from "./evaluateLists.js";
 import { toolConnectApp, toolSlackApi } from "./connectors.js";
 import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
-import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
 import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
 import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/lifecycleSweep.js";
 import { flagOn } from "../flags.js";
@@ -185,7 +184,7 @@ export async function callTool(name, args, store, scope, options = {}) {
     if (refusal !== undefined) return toolError(refusal);
   }
   try {
-    const view = TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store;
+    const view = TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: true }) : store;
     // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
     // what it remembers lives only as long as this call.
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;

@@ -105,7 +105,7 @@ function covers(folder, wanted) {
  *
  * @param {object} store a session-bound store
  * @param {{timeoutMs?: number, narrow?: boolean}} [options] how long each page may take, where nobody waits on it (a
- *   check-in); `narrow` adds `treeEntriesUnder` (flag `mcp.orient-narrow-listing`)
+ *   check-in); `narrow` adds `treeEntriesUnder` (orient, a check-in, a mail send)
  */
 function servedListingStore(store, { timeoutMs, narrow = false } = {}) {
   if (typeof store?.treeManifest !== "function") return store?.treeListing ? barrierListing(store) : refusedListing(store);

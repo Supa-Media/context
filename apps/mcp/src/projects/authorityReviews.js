@@ -3,29 +3,20 @@ import { readDecisionStep, requireDecisionAccess } from "./decisionWriteback.js"
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { readRecord } from "./authorityChart.js";
-import { flagOn } from "../flags.js";
-
-/** One review pass reads each lifecycle sheet once (`readDecisionSheet`); `off` is the rollback. */
-export const REVIEW_SHEET_ONCE_FLAG = "mcp.review-sheet-once";
-
-/**
- * A runner's review pass reads only the rules the ledger has an open review for (`reviewCandidates`); `off` is the
- * rollback. MCP step trace, production, 2026-12-22 (run 51142242940): with one review pending, every check-in of an
- * eligible bot read the lifecycle sheet and front note of every rule's project, each a `ws.collab.read` replaying the
- * note's history: `obj:ws.collab.read` in 22% of orients, p50 6.4 s.
- */
-export const REVIEW_CANDIDATES_FLAG = "mcp.review-candidates-only";
 
 /** The same rule: a review's proposal carries its rule's four fields (`authorityAction.js` `openDecision`); a field the stored JSON left out reads as null. */
 const sameRule = (a, b) => ["project", "step", "area", "decision"].every((key) => (a[key] ?? null) === (b[key] ?? null));
 
 /**
- * The rules with an open review for this runner, from the ledger, or null where it cannot say (flag off, an object
- * that does not serve the call yet, a failed or cut-short answer): the caller then reads every rule, as before.
+ * The rules with an open review for this runner, from the ledger, or null where it cannot say (an object that does
+ * not serve the call yet, a failed or cut-short answer): the caller then reads every rule. MCP step trace, production,
+ * 2026-12-22 (run 51142242940): with one review pending, every check-in of an eligible bot read the lifecycle sheet and
+ * front note of every rule's project, each a `ws.collab.read` replaying the note's history: `obj:ws.collab.read` in 22%
+ * of orients, p50 6.4 s.
  */
 export async function reviewCandidates(ctx) {
   const { client, principal, session, now } = ctx;
-  if (!flagOn(session, REVIEW_CANDIDATES_FLAG) || typeof client?.decisionReviewCandidates !== "function") return null;
+  if (typeof client?.decisionReviewCandidates !== "function") return null;
   const answer = await client.decisionReviewCandidates({ actors: principal.actors, grantId: session.grantId, now }).catch(() => null);
   if (!Array.isArray(answer?.rules) || answer.more !== false) return null;
   return answer.rules.filter((rule) => rule && typeof rule === "object");
@@ -62,7 +53,7 @@ export async function chartView(ctx, chart, present, candidates = null) {
   const admin = session.role === "owner" && principal.human;
   // Each rule's reads are its own: run them together (in the chart's order when shown), not one rule after another.
   // A project's lifecycle sheet is read once for the whole pass, however many rules and checks ask (`readDecisionSheet`).
-  const sheets = flagOn(session, REVIEW_SHEET_ONCE_FLAG) ? new Map() : null;
+  const sheets = new Map();
   const shown = await Promise.all(asked.map(async (rule) => {
     const rules = [],
       reviews = [];

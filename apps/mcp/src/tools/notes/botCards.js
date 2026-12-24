@@ -42,7 +42,7 @@ export async function areasRootOf(store) {
 /** Every card path the tree lists under `areas` and its bots home, or throws where the tree cannot be listed. */
 async function listedCardPaths(store, areas) {
   // Cards live in the bots folder and, older ones, in the areas folder's own `bots/` and `people/`: a narrow listing
-  // reads those alone (`treeEntriesUnder`: a mail send, and orient under `mcp.orient-narrow-listing`), never the tree.
+  // reads those alone (`treeEntriesUnder`: a mail send, and orient), never the tree.
   const people = `${areas}/${PEOPLE_FOLDER}/`;
   let entries;
   if (store.cardLevels === true && objectLists(store)) {

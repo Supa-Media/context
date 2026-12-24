@@ -36,9 +36,6 @@ import { folderEntries, objectLists } from "../tree/level.js";
 
 const { botsHome } = areaRoutines;
 
-/** Orient's area seats and a bot's check-in list only the folders they read (`visibleEntries`); `off` is the rollback. */
-export const ORIENT_NARROW_LISTING_FLAG = "mcp.orient-narrow-listing";
-
 const { MODE_MEANINGS, knownModes, modeLines } = areaBots;
 
 /** Notes of an area listed by name, newest first; the rest are counted. */
@@ -100,7 +97,7 @@ const same = (a, b) => String(a ?? "").trim().replace(/^@+/, "").toLowerCase() =
 
 /**
  * The entries this connection may see: the whole tree, or with `folders` only those folders' subtrees where the
- * listing can read them alone (`treeEntriesUnder`, flag `mcp.orient-narrow-listing`). A caller passes `folders` only
+ * listing can read them alone (`treeEntriesUnder`). A caller passes `folders` only
  * when it reads nothing outside them.
  */
 export async function visibleEntries(store, scope, rules, overrides, folders = null) {
@@ -121,7 +118,7 @@ export async function visibleEntries(store, scope, rules, overrides, folders = n
  * (@supa, 2026-12-24: a thousand keys judged on every orient). Elsewhere, the folder's listing as before.
  */
 async function seatEntries(store, scope, rules, overrides, areasRoot) {
-  // Only under the narrow listing's flag (`treeEntriesUnder` is there), so its rollback rolls this back too.
+  // Only where the listing can read folders alone (`treeEntriesUnder`).
   if (!objectLists(store) || typeof store.treeEntriesUnder !== "function") return await visibleEntries(store, scope, rules, overrides, [areasRoot]);
   try {
     return (await folderEntries(store, areasRoot, { only: "abouts", depth: 2 })).filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));

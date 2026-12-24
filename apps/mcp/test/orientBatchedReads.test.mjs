@@ -178,8 +178,8 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
 }
 
 
-const FLAGS = ["mcp.orient-narrow-listing", "mcp.review-sheet-once", "mcp.authority-markdown-reads"];
-const BATCHED = [...FLAGS, "mcp.orient-batched-reads"];
+const FLAGS = [];
+const BATCHED = ["mcp.orient-batched-reads"];
 const checkIn = { for: "Grok Bot", check: true };
 const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
 // Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way. The minute can

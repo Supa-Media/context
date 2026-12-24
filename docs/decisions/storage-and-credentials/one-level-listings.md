@@ -43,8 +43,8 @@ area's `about.md`, and listed every mail, lesson and task file beside them to fi
 reads: `depth` levels (the listing's existing `withinDepth`), or `only: "abouts"`, the `about.md` notes alone, read on
 their own index (`ws_rows_abouts`). The org chart (`projects/organizationFiles.js`) asks for the positions folder's
 first level and the areas' `about.md` notes; orient's seats (`orient/area.js` `seatEntries`) for both at once, the
-areas' `about.md` notes and the folder's first two levels, where the person cards are, in one call and only under
-`mcp.orient-narrow-listing`, so that flag's rollback rolls it back.
+areas' `about.md` notes and the folder's first two levels, where the person cards are, in one call and only where
+the listing can read folders alone (`treeEntriesUnder`).
 
 **The narrowing is a saving, never a filter.** The control plane's listing does not narrow and answers the whole
 subtree, so every caller still keeps the keys it wants and judges each with `canSee`. A narrowed answer carries
@@ -71,7 +71,7 @@ reads those folders once for everything it shows, and narrowing the cards there 
 
 A seated bot's orient, and `orient { about: "org" }` on every bot run, listed the whole tree (ten thousand keys, 1.3 s
 a call in the logs) for `orgGuide.js` `policiesOf`, which keeps only the notes under the two policies folders. Both
-callers in `orient/tool.js` now pass `POLICIES_ROOTS` to `visibleEntries`, so under `mcp.orient-narrow-listing` those
+callers in `orient/tool.js` now pass `POLICIES_ROOTS` to `visibleEntries`, so those
 two folders are listed and nothing else. `test/orgGuide.test.mjs` holds that the whole tree is not asked and the
 answer is the same.
 

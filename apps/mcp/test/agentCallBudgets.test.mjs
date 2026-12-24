@@ -200,30 +200,22 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
   assert.equal(external.mock.callCount(), 0);
 });
 
-// Orient's area seats and a bot's check-in list only the folders they read (flag `mcp.orient-narrow-listing`): the
+// Orient's area seats and a bot's check-in list only the folders they read: the
 // whole-tree listing they asked for read every row the workspace object holds (`ws.rows.manifest` with no folder,
-// 53.2M rows in 15 h of production, MCP Speed Budgets run 50998523504, 2026-12-22). Same answers, flag on or off.
-test("orient's overview and a bot's check-in never list the whole tree with mcp.orient-narrow-listing on", async (t) => {
+// 53.2M rows in 15 h of production, MCP Speed Budgets run 50998523504, 2026-12-22).
+test("orient's overview and a bot's check-in never list the whole tree", async (t) => {
   t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Unexpected external fetch");
   });
   const checkIn = { for: "Grok Bot", check: true };
-  const off = await fixture(10);
-  const on = await fixture(10, ["mcp.orient-narrow-listing"]);
-  const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
+  const run = await fixture(10);
   for (const [label, args, bound, folders] of [
     ["overview", {}, false, ["areas"]],
     ["unbound check", checkIn, false, ["areas", "bots", "organization/policies", "policies"]],
     ["runner first check", checkIn, true, ["areas", "bots", "organization/policies", "policies"]],
   ]) {
     await t.test(label, async () => {
-      const before = await off("orient", args, bound);
-      const after = await on("orient", args, bound);
-      assert.ok(before.folders.includes(""), `with the flag off the whole tree is listed: ${JSON.stringify(before.folders)}`);
-      assert.deepEqual(after.folders, folders);
-      // Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way.
-      const same = (text) => text.replace(stamp, "").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
-      assert.equal(same(after.text), same(before.text));
+      assert.deepEqual((await run("orient", args, bound)).folders, folders);
     });
   }
 });
