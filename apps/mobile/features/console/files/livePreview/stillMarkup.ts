@@ -15,6 +15,12 @@
  * reading takes nothing more out: markup can mean one thing the first time it is
  * parsed and another when what was written back is parsed again. Markup that
  * never settles is not drawn.
+ *
+ * **Read through the prototypes (`own`), never off the element.** A form's field
+ * hides the form's property of the same name, and a named element does it to the
+ * document, so `form.attributes` can be an input the page chose. Whatever still
+ * goes wrong leaves this one preview blank: it is called while the editor draws,
+ * where a throw would take the whole note with it.
  */
 
 const HTML = "http://www.w3.org/1999/xhtml";
@@ -55,41 +61,59 @@ const INSIDE = /^\s*(?:#|data:)/i;
 /** Attributes that name addresses and draw nothing a still page needs. */
 const ADDRESSES = words("srcset imagesrcset poster data action formaction ping background longdesc cite manifest codebase archive classid profile");
 
+/** What the browser itself says `name` is on `node`, whatever the page has called its elements. */
+function own<T extends Node, K extends keyof T & string>(proto: T, node: T, name: K): T[K] {
+  return Reflect.get(proto, name, node) as T[K];
+}
+
+const localName = (element: Element): string => own(Element.prototype, element, "localName");
+
 function kept(element: Element): boolean {
-  if (element.namespaceURI === HTML) return HTML_KEPT.has(element.localName) || element.localName.includes("-");
+  const name = localName(element);
+  const space = own(Element.prototype, element, "namespaceURI");
+  if (space === HTML) return HTML_KEPT.has(name) || name.includes("-");
   // An animation may move a shape; one that names an address could put back what `strip` took off.
-  return element.namespaceURI === SVG && SVG_KEPT.has(element.localName) && !ONE_ADDRESS.has((element.getAttribute("attributeName") ?? "").trim().toLowerCase());
+  return space === SVG && SVG_KEPT.has(name) && !ONE_ADDRESS.has((Element.prototype.getAttribute.call(element, "attributeName") ?? "").trim().toLowerCase());
 }
 
 function clean(root: Element): void {
   // Taken as a list first: the tree changes under the walk, and an unwrapped element's children are in the list already.
   for (const element of [...root.querySelectorAll("*")]) {
-    if (WITH_CONTENTS.has(element.localName.toLowerCase())) element.remove();
-    else if (!kept(element)) element.replaceWith(...element.childNodes);
+    if (WITH_CONTENTS.has(localName(element).toLowerCase())) Element.prototype.remove.call(element);
+    else if (!kept(element)) Element.prototype.replaceWith.call(element, ...own(Node.prototype, element, "childNodes"));
     else strip(element);
   }
   strip(root);
 }
 
 function strip(element: Element): void {
-  for (const { name, value } of [...element.attributes]) {
+  for (const { name, value } of [...own(Element.prototype, element, "attributes")]) {
     const plain = name.toLowerCase();
-    if (plain.startsWith("on") || ADDRESSES.has(plain) || (ONE_ADDRESS.has(plain) && !INSIDE.test(value))) element.removeAttribute(name);
+    if (plain.startsWith("on") || ADDRESSES.has(plain) || (ONE_ADDRESS.has(plain) && !INSIDE.test(value))) Element.prototype.removeAttribute.call(element, name);
   }
 }
 
 /** One reading: the whole document, as the frame will parse it, cleaned and written back. */
 function reading(html: string): string {
-  const parsed = new DOMParser().parseFromString(`<!doctype html>${html}`, "text/html").documentElement;
-  clean(parsed);
-  return parsed.outerHTML;
+  const page = new DOMParser().parseFromString(`<!doctype html>${html}`, "text/html");
+  const root = own(Document.prototype, page, "documentElement");
+  clean(root);
+  return root.outerHTML;
 }
 
 const READINGS = 6;
 
-/** `html` as a still preview may draw it, or nothing where it never settles or there is no parser to read it with. */
+/** `html` as a still preview may draw it, or nothing where it never settles, can't be read, or there is no parser to read it with. */
 export function stillMarkup(html: string): string {
   if (typeof DOMParser === "undefined") return "";
+  try {
+    return settled(html);
+  } catch {
+    return "";
+  }
+}
+
+function settled(html: string): string {
   let last = reading(html);
   for (let turn = 1; turn < READINGS; turn += 1) {
     const next = reading(last);

@@ -81,3 +81,23 @@ for (const how of ["fence", "embed", "mock before Run"] as const) {
     expect(await contacts(page, how)).toEqual({ connections: 0, asked: [] });
   });
 }
+
+test("an element named like a property the filter reads hides nothing from it", async ({ page }) => {
+  const names = ["attributes", "localName", "namespaceURI", "childNodes", "replaceWith", "remove", "removeAttribute", "getAttribute", "querySelectorAll", "documentElement", "outerHTML"];
+  const bundle = await build({
+    stdin: { contents: 'export { stillMarkup } from "./apps/mobile/features/console/files/livePreview/stillMarkup";', resolveDir: REPO, loader: "ts" },
+    bundle: true,
+    write: false,
+    format: "iife",
+    globalName: "still",
+  });
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  for (const name of names) {
+    for (const fields of [1, 2]) {
+      const field = `<input name="${name}">`;
+      const html = `<p>before</p><form action="https://other.test/x">${field.repeat(fields)}</form><img name="${name}" src="https://other.test/x"><p>after</p>`;
+      const drawn = await page.evaluate((markup) => (window as unknown as { still: { stillMarkup(html: string): string } }).still.stillMarkup(markup), html);
+      expect(drawn, name).toContain(`<p>before</p><form>${field.repeat(fields)}</form><img name="${name}"><p>after</p>`);
+    }
+  }
+});

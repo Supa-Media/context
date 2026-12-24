@@ -247,16 +247,17 @@ export function RangePicker({
   );
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" testID="map-range-scrim">
+    <Modal aria-label="Choose dates" visible transparent animationType="none" onRequestClose={onClose}>
+      <Pressable tabIndex={-1} style={styles.scrim} onPress={onClose} accessibilityLabel="Close" testID="map-range-scrim">
         {compact ? (
           <View style={styles.bottom}>
-            <Pressable onPress={() => {}} style={styles.sheetWrap}>
+            <Pressable tabIndex={-1} onPress={() => {}} style={styles.sheetWrap}>
               <ScrollView>{body}</ScrollView>
             </Pressable>
           </View>
         ) : (
           <Pressable
+            tabIndex={-1}
             onPress={() => {}}
             style={[
               styles.popover,

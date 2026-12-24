@@ -24,6 +24,10 @@ export const ALERT_WHYS = {
     topic: "I can't run: Context can't sign me in",
     text: "I can't run, because Context couldn't sign me in. What I need from you: check that you can still edit this workspace and that my card names you as my person, then mail me and I'll try again.",
   },
+  "cut off": {
+    topic: "I lost my Context sign-in mid-run",
+    text: "I lost my sign-in to Context partway through a run, and trying again for half an hour didn't bring it back, so mail sent to me since then is unread. You don't need to do anything yet: my next run signs in again. If I'm still quiet in two hours, mail me here.",
+  },
   failing: {
     topic: "My last runs failed",
     text: "my last few runs failed, so work you gave me may not be done. What I need from you: open my panel on the Bots page to see the error, and if it is about my sign-in, reconnect it under Billing.",

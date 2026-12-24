@@ -190,6 +190,7 @@ export function MultiSelectPanel({ label, draft, options, anchor, initialTyped =
                 key={word}
                 accessibilityRole="button"
                 accessibilityState={{ selected: i === highlight }}
+                {...({ "aria-current": i === highlight } as object)}
                 onPress={() => add(word)}
                 style={(state) => [styles.row, (i === highlight || (state as { hovered?: boolean }).hovered) && styles.rowOn]}
               >
@@ -200,6 +201,7 @@ export function MultiSelectPanel({ label, draft, options, anchor, initialTyped =
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ selected: highlight === list.rows.length }}
+                {...({ "aria-current": highlight === list.rows.length } as object)}
                 onPress={() => add(list.create as string)}
                 style={(state) => [styles.row, (highlight === list.rows.length || (state as { hovered?: boolean }).hovered) && styles.rowOn]}
                 testID="sheet-option-create"

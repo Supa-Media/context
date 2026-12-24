@@ -15,13 +15,16 @@ import { MailStore } from "../../features/console/agentMail/data/store";
 import { answerWords, threadLine } from "../../features/console/agentMail/data/words";
 import { liveOutbox } from "../../features/console/agentMail/live/liveOutbox";
 import { mailSender } from "../../features/console/agentMail/live/mailSender";
-import { newChatWith, NotMail } from "../../features/console/agentMail/live/wire";
+import { liveApi } from "../../features/console/agentMail/live/liveApi";
+import { newChatWith, NotMail, Wire } from "../../features/console/agentMail/live/wire";
 import { waitingOnDevice } from "../../features/offline/cache";
 import { endSession } from "../../features/offline/epoch";
 import { forgetLocalCopies } from "../../features/offline/forget";
 import { isOwnTyping } from "../../features/offline/keys";
 import { dropMail, keepMail, onMailOutbox, retryMail, sendWaitingMail, SETTLE_MS, waitingMail, type MailSender } from "../../features/offline/mailOutbox";
+import { openMailStore } from "../../features/offline/mailStore";
 import { memoryStore } from "../../features/offline/memory";
+import { MAIL_ACT_TIMEOUT_MS } from "../../features/console/mailPage/useMailNotes";
 
 const W = "w1";
 const ME = "ada";
@@ -44,6 +47,8 @@ function server() {
   return { has, send, find, lose: (when: typeof lose) => void (lose = when) };
 }
 beforeEach(() => {
+  // What a full device held in memory goes with its session.
+  endSession();
   clock += 10 * SETTLE_MS;
 });
 
@@ -193,6 +198,98 @@ describe("on the device", () => {
   });
 });
 
+describe("on a device that is full", () => {
+  /** Takes nothing new once `full`, as a browser does. */
+  function device() {
+    const under = memoryStore();
+    const at = { full: true };
+    const store = { ...under, durable: true, set: async (key: string, value: string) => (at.full ? Promise.reject(new Error("QuotaExceededError")) : under.set(key, value)) };
+    return { at, under, store: openMailStore(store) };
+  }
+  test("a message that can go now is kept in memory, sent once, and found when its answer is lost", async () => {
+    const { under, store } = device();
+    const at = server();
+    await keepMail(W, ME, reply("one"), store);
+    expect(await waitingMail(W, ME, store)).toMatchObject([{ text: "one", problem: null }]);
+    expect(await under.keys()).toEqual([]);
+    at.lose("after");
+    expect(await sendWaitingMail(() => at, { store, now })).toBe(true);
+    at.lose(null);
+    clock += SETTLE_MS;
+    expect(await sendWaitingMail(() => at, { store, now })).toBe(false);
+    expect(at.send).toHaveBeenCalledTimes(1);
+    expect(await store.keys()).toEqual([]);
+  });
+  test("one that can't go yet is refused, since closing the tab would lose it", async () => {
+    const { store } = device();
+    await expect(keepMail(W, ME, reply("one"), store, false)).rejects.toThrow();
+    expect(await store.keys()).toEqual([]);
+  });
+  test("a record the device can't update is not left behind saying it was never tried", async () => {
+    const { at: disk, under, store } = device();
+    const at = server();
+    disk.full = false;
+    await keepMail(W, ME, reply("one"), store);
+    expect(await under.keys()).toHaveLength(1);
+    disk.full = true;
+    at.lose("after");
+    await sendWaitingMail(() => at, { store, now });
+    expect(await under.keys()).toEqual([]);
+    expect((await waitingMail(W, ME, store))[0]!.tried).not.toBeNull();
+  });
+  test("the page is told that only this tab holds it, also once a kept one no longer fits, and when it was refused", async () => {
+    const { at: disk, store } = device();
+    const at = server();
+    disk.full = false;
+    await keepMail(W, ME, reply("one"), store);
+    expect((await waitingMail(W, ME, store))[0]!.tabOnly).toBeUndefined();
+    disk.full = true;
+    at.lose("before");
+    const heard = jest.fn();
+    const off = onMailOutbox(heard);
+    await sendWaitingMail(() => at, { store, now });
+    off();
+    expect(heard).toHaveBeenCalledTimes(1);
+    const [mail] = await waitingMail(W, ME, store);
+    expect(mail!.tabOnly).toBe(true);
+    expect(await store.get((await store.keys())[0]!)).not.toContain("tabOnly");
+    clock += SETTLE_MS;
+    at.send.mockResolvedValueOnce({ ok: false, problem: "No." });
+    await sendWaitingMail(() => at, { store, now });
+    expect(await waitingMail(W, ME, store)).toMatchObject([{ problem: "No.", tabOnly: true }]);
+  });
+  test("a sign-out drops it, and it is counted before one", async () => {
+    const { store } = device();
+    await keepMail(W, ME, reply("one"), store);
+    expect((await waitingOnDevice(store, W)).pending).toBe(1);
+    endSession();
+    expect(await store.keys()).toEqual([]);
+  });
+});
+
+test("a send is not looked for, or sent again, while it may still be waited for", () => {
+  // Replies were saved in up to 31 seconds on 2026-12-24.
+  expect(MAIL_ACT_TIMEOUT_MS).toBeGreaterThan(31_000);
+  expect(SETTLE_MS).toBeGreaterThanOrEqual(MAIL_ACT_TIMEOUT_MS);
+});
+
+test("a server that failed may still be saving: a reply that lands 31 seconds later is not sent again", async () => {
+  const store = memoryStore();
+  const at = server();
+  const began = clock;
+  const api = { ...fakeMail().api, ...liveApi(async () => ({ status: 503, body: { problem: "Busy." } }), new Wire(ME)) };
+  await keepMail(W, ME, reply("one"), store);
+  at.send.mockImplementationOnce((mail) => mailSender(api, ME).send(mail));
+  for (const seconds of [1, 16, 30, 46, 61, 90]) {
+    clock = began + seconds * 1000;
+    if (seconds > 31 && at.has.length === 0) at.has.push({ id: "late", thread: "t1", text: "one" });
+    await sendWaitingMail(() => at, { store, now });
+  }
+  expect(at.send).toHaveBeenCalledTimes(1);
+  expect(at.has).toHaveLength(1);
+  expect(await store.keys()).toEqual([]);
+});
+
 describe("finding one that may have gone", () => {
   const mail = (more: Partial<Parameters<MailSender["find"]>[0]>) => ({ id: "x", at: "", chat: "ada--marlow", thread: null, topic: "", text: "", tried: null, problem: null, ...more });
   test("a reply is looked for by its words, a new thread by its subject", async () => {
@@ -249,6 +346,8 @@ describe("what the page draws", () => {
     const row = refused.threads[ask.chat!]!.open.rows!.find((each) => each.thread === ask.thread)!;
     expect(threadLine(row, ME, {}, false).words).toBe("Didn’t send");
     expect(refused.chats.inbox.rows!.find((each) => each.chat === ask.chat)!.refused).toBe(true);
+    const tab = withOutgoing(had, [{ ...mine, tabOnly: true }], ME, sides).mail[ask.thread!]!.rows!;
+    expect(tab[tab.length - 1]!.unsent).toMatchObject({ tabOnly: true });
     // What the store holds is untouched.
     expect(had.asks.sections!.you).toContain(ask);
   });
@@ -263,7 +362,7 @@ describe("what the page draws", () => {
     localStorage.clear();
     const box = liveOutbox(W, ME);
     const stop = box.subscribe(() => {});
-    const id = await box.add(begin("Oars"));
+    const id = await box.add(begin("Oars"), true);
     await new Promise((done) => setTimeout(done, 5));
     expect(box.get()).toMatchObject([{ id, topic: "Oars" }]);
     await sendWaitingMail(() => server(), { now });
