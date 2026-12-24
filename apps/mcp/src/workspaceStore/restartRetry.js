@@ -80,6 +80,7 @@ export const READ_OPS = Object.freeze(
     "ws.grants.view",
     "ws.invites.find",
     "ws.opens.of",
+    "ws.mac.state",
   ]),
 );
 
