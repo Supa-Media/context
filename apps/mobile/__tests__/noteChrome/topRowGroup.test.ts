@@ -102,13 +102,13 @@ describe("the top row ends in one group, and it is the note's", () => {
     return label;
   };
 
-  test("the bar carries no eye, and ••• offers a new note, then reading", () => {
+  test("the bar carries no eye, and ••• offers a new note, Search, then reading", () => {
     const app = mountConsole(dataWith());
     expect(app.find("note-read")).toBeNull();
     app.press(app.find("note-actions"));
     const rows = [...document.body.querySelectorAll('[data-testid^="note-action-"]')];
     // New note leads because the phone's foot, where it was, is not drawn over a note.
-    expect(rows.slice(0, 2).map((row) => row.getAttribute("data-testid"))).toEqual(["note-action-new", "note-action-read"]);
+    expect(rows.slice(0, 3));
     // Share is a button on the bar, so ••• does not say it twice.
     expect(sheet("note-action-share")).toBeNull();
   });

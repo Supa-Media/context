@@ -672,6 +672,7 @@ export function ConsoleFrame({
             contextLabel={contextLabel}
             setBarDialog={setBarDialog}
             onNewNote={() => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" }))}
+            {...(insideContext ? { onSearch: () => setPaletteOpen(true) } : {})}
             onDismiss={() => setActionsOpen(false)}
           />
         ) : null}
