@@ -87,15 +87,8 @@ HANDBACK_JUDGE = "on"
 # whether its words may go with the scores. Needs the AI gateway.
 TEX_REVIEW = "on"
 
-# The gateway's own public origin, e.g. "https://mcp.example.com" (no trailing
-# slash).
-#
-# Every URL in both discovery documents is built from this — including the
-# `authorization_endpoint` a client will send a person's browser to — so it has
-# to be the origin *you* serve on. Left unset, the worker falls back to the
-# request's `Host` header, which is right for `wrangler dev` and a workers.dev
-# URL and wrong behind anything that rewrites `Host`. Set it before serving
-# production traffic, and set it to your own origin, never someone else's.
+# The gateway's own public origin, no trailing slash: every URL in both discovery documents is built from it. Set it
+# to your own before serving production traffic (SETUP.md, "Configure the Worker", says what a wrong or missing one does).
 PUBLIC_ORIGIN = "https://mcp.context.lc"
 
 # OpenAI verifies ownership of the MCP hostname by reading this public token
@@ -103,27 +96,9 @@ PUBLIC_ORIGIN = "https://mcp.context.lc"
 # Context Plugin draft and is public by design once the endpoint is deployed.
 OPENAI_APPS_CHALLENGE = "mvCPz_ecepW9QtwBVmDzCk3cxzqSXHmRE0TE52cJbcc"
 
-# Browser origins permitted to reach `/mcp` and `/inbox`, comma- or
-# space-separated. MCP requires a server to validate `Origin` on the Streamable
-# HTTP transport, because a page in a victim's browser that rebinds a hostname
-# to this gateway would otherwise reach a session that can read and write the
-# whole context.
-#
-# Unset means "non-browser clients only". That is deliberately fail-closed and
-# breaks nothing you are already running: Claude Desktop, Codex CLI and the MCP
-# SDKs send no `Origin` at all, and a request without one is always served. It
-# only refuses *browser* clients you have not listed. The origin in
-# `PUBLIC_ORIGIN` above is always permitted and does not need listing — but
-# only that one. With `PUBLIC_ORIGIN` unset there is no declared self, so
-# nothing is self-permitted: the fallback named above is the request's own
-# `Host`, and trusting it here would let a page claiming any hostname allow
-# itself. So on `wrangler dev`, list the origin you browse from.
-#
-# Matching is exact — scheme, host and port, no wildcards. On the product
-# deployment the console is the apex. `https://tex.lc` is listed deliberately,
-# after Tex moved to its own repository: tex.lc's sign-up and the Lab call
-# Context's sign-in and API from the browser, so they need it. Remove it only
-# once nothing served at tex.lc calls Context from a page.
+# Browser origins permitted to reach `/mcp` and `/inbox`, matched exactly; unset means non-browser clients only, and
+# PUBLIC_ORIGIN's own needs no listing (SETUP.md, "ALLOWED_ORIGINS"). `https://tex.lc` is listed deliberately: its
+# sign-up and the Lab call Context's sign-in and API from the browser. Remove it only once nothing served there does.
 ALLOWED_ORIGINS = "https://context.lc https://tex.lc"
 # The app, named in the OAuth metadata as `context_app_origin` so the CLI can
 # send the browser to the app's "connected" page after signing in. Optional:
@@ -205,40 +180,12 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 # isolate and five minutes after a failure (src/store/bindingRefresh.js). Anything but "on" refreshes on every stale serve.
 BINDING_REFRESH_SPACING = "on"
 
-# Store operations one search may spend (index sync + conditional write +
-# snippet reads). Set ONLY on a worker verifiably on the paid plan: the code's
-# default of 40 fits the free tier's 50-subrequest ceiling, and a raised value
-# on a free-tier worker makes every search die with "Too many subrequests" —
-# measured live when "600" was set on an assumed-paid worker that was not.
-# The owner upgraded this deployment to Workers Paid on 2026-08-30, which is
-# what re-enabled it. Clamped in code to [15, 900]; unset or unparseable falls
-# back to 40. Self-hosting on the free tier: leave this unset.
-#
-# Raising it no longer lengthens a search. It used to: this is a *subrequest*
-# budget, and 600 of them authorized ~580 sequential note reads in front of an
-# answer — measured live at 40-60 seconds. An interactive search now spends
-# `INTERACTIVE_BACKFILL_OPS` note reads and continues the same index sync after
-# its response has been sent, so what this number buys is how much of the index
-# one invocation finishes, not how long the caller waits. The whole invocation,
-# deferred half included, still stays inside it.
+# Store operations one search may spend, on Workers Paid only: a raised value on a free-tier worker makes every search
+# die. Self-hosting on the free tier: leave it unset (SETUP.md, "SEARCH_SUBREQUEST_BUDGET").
 SEARCH_SUBREQUEST_BUDGET = "600"
 
-# ── Presence: who else has this note open ───────────────────────────────────
-#
-# One Durable Object per note, addressed by `idFromName(workspaceId + path)`.
-# Unlike the per-workspace search databases — which are created at runtime and
-# therefore cannot be bindings at all (`src/search/d1/client.js`) — a Durable
-# Object namespace is ONE binding covering unlimited instances, so the ceiling
-# that forced search onto the HTTP API does not apply here.
-#
-# The object has no storage and holds no credential: the roster is rebuilt from
-# the live sockets on every wake, so there is nothing to migrate, nothing to
-# delete when the last person leaves, and nothing of one tenant that can outlive
-# a request into another. A note nobody has opened was never instantiated.
-#
-# Self-hosting: Durable Objects need a paid Workers plan. Leave this commented
-# out on the free tier — `GET /presence` then answers 501 and every note still
-# opens, saves and conflicts exactly as before.
+# Presence, who else has this note open: one object per note, which keeps nothing (SETUP.md, "Presence"). Self-hosting
+# on the free tier: leave it out, and `GET /presence` answers 501 with every note working as before.
 [[durable_objects.bindings]]
 name = "PRESENCE_ROOM"
 class_name = "PresenceRoom"

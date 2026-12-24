@@ -15,9 +15,11 @@
  *   control plane says has its home in this workspace (asked once per chat).
  *   A key naming any other owner is refused, so a row can never point one
  *   workspace's store at another's object.
- * - And this workspace's own bots, `bot:<workspaceId>:<botId>` (SUPA-367,
- *   `botStore.js`): another workspace's bot is refused, and a group chat's own
- *   turn (a store built with `chats`) reaches no bot at all.
+ * - A bot's store (`bot:<workspaceId>:<botId>`, `botStore.js`, SUPA-367) is
+ *   never opened by a key, its own workspace's included: tools take a path
+ *   from any member, and archiving one that was a bot's key reached the bot's
+ *   object. `botLedger` is the one way in, for this workspace's own bots only;
+ *   a group chat's own turn (a store built with `chats`) has none.
  * - Fails closed: with no way to reach the object (no binding, a control plane
  *   that cannot call the gateway), a Tex key is refused, never looked for in
  *   the bucket.
@@ -80,9 +82,9 @@ const STATE_SHAPED = /^tex\/[^/]*:[^/]*\/state(?:\/|$)/;
 export function withTexRouting(store, { workspaceId, chats = [], homeChat = null, texStore = null } = {}) {
   if (!store) return store;
   const allowed = new Set([`person:${workspaceId}`, ...chats.map((chat) => `chat:${chat}`)]);
+  const allows = (owner) => typeof workspaceId === "string" && workspaceId !== "" && allowed.has(owner);
   /** One of this workspace's own bots (`botStore.js`), and never from a group chat's own turn. */
-  const ownBot = (owner) => chats.length === 0 && wire.botOf(owner)?.workspaceId === workspaceId;
-  const allows = (owner) => typeof workspaceId === "string" && workspaceId !== "" && (allowed.has(owner) || ownBot(owner));
+  const ownBot = (owner) => typeof workspaceId === "string" && workspaceId !== "" && chats.length === 0 && wire.botOf(owner)?.workspaceId === workspaceId;
   const opened = new Map();
   /** Each chat's answer from `homeChat`, asked once; a failed ask is not kept, so the next call asks again. */
   const homed = new Map();
@@ -132,7 +134,7 @@ export function withTexRouting(store, { workspaceId, chats = [], homeChat = null
   });
   /** The ledger in `owner`'s object, or null: an owner this store may not reach, or an object that keeps none. */
   const ledgerOf = (owner) => {
-    if (!allows(owner)) return null;
+    if (!allows(owner) && !ownBot(owner)) return null;
     if (!opened.has(owner)) opened.set(owner, typeof texStore === "function" ? texStore(owner) : null);
     return opened.get(owner)?.ledger ?? null;
   };
