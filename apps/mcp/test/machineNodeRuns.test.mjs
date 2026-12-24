@@ -380,3 +380,20 @@ test("Tex's job objects hear of jobs only: a turn's or a helper's events stay he
   for (const runId of [...ids, `run_${"1".repeat(24)}`]) await routeMachineEvent({ kind: "result", runId }, { machines: w.machines, computers: null, tex: async (event) => told.push(event.runId) });
   assert.deepEqual(told, [`run_${"1".repeat(24)}`]);
 });
+
+test("a helper at work in silence reads as moving, and one only spending does not", async () => {
+  const { w, server, ask, helper } = await setup();
+  const { runId } = await ask("/agent/machine/assign", helper());
+  await w.frame(server, { type: "accept", runId });
+  const moved = async () => (await ask("/agent/machine/run", { workspaceId: "ws_a", runId })).run.lastProgressAt;
+  const began = await moved();
+  w.clock.at += 60_000;
+  await w.frame(server, { type: "usage", runId, wallMs: 60_000 });
+  assert.equal(await moved(), began);
+  await w.frame(server, { type: "usage", runId, wallMs: 60_000, busy: true });
+  assert.equal(await moved(), began + 60_000);
+  // A job's row gains nothing by it.
+  const job = await ask("/agent/machine/assign", { workspaceId: "ws_a", machineId: "mch_1", jobId: "job_1", part: 1, tool: "claude", folder: "/srv/code", permission: "edits", brief: "x", doneWhen: "" });
+  await w.frame(server, { type: "usage", runId: job.runId, wallMs: 5, busy: true });
+  assert.equal("progressAt" in w.machines.run(job.runId), false);
+});

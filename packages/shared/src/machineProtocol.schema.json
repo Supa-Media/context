@@ -597,6 +597,7 @@
                                       "runId": {"$ref": "#/$defs/Id"},
                                       "wallMs": {"type": "integer", "minimum": 0},
                                       "tokens": {"$ref": "#/$defs/TokenUsage"},
+                                      "busy": {"description": "A turn's or a helper's processes used the processor since the last look, though the tool may have said nothing: it is at work, not stuck. Absent otherwise.", "type": "boolean"},
                                       "planLimited": {"description": "The tool reported its plan is used up.", "type": "boolean"},
                                       "planResetsAt": {"$ref": "#/$defs/Timestamp"},
                                       "planUtilization": {
@@ -705,7 +706,7 @@
                                           "askId": {"$ref": "#/$defs/Id"},
                                           "runId": {"$ref": "#/$defs/Id"},
                                           "state": {"enum": ["running", "ended", "unknown"]},
-                                          "idleMs": {"description": "Only while running: how long the tool has said nothing.", "type": "integer", "minimum": 0}
+                                          "idleMs": {"description": "Only while running: how long the tool has said nothing and its processes done nothing.", "type": "integer", "minimum": 0}
                                         }
                         },
             "RunnerMessage": {

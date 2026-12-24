@@ -73,6 +73,11 @@ model read it.
 `checkRun` asks the runner after one run. A runner that no longer has it ends it as `lost`, so nobody waits for a result
 that can't come. A runner that does not answer in five seconds is reported as not having answered, never as fine.
 
+A tool inside one long command says nothing for minutes. The runner reads its processes' processor time every 30
+seconds and on each `checkRun`, and while they are at work it says so (`usage.busy`). That moves `lastProgressAt` and
+starts `idleMs` again, so a long test run is not stopped as stuck. A command that spins forever looks at work too; the
+30 minute limit ends it.
+
 A read says every different step taken (`ran`) and `stepsMissed` when the runner's numbering shows one that never
 arrived. Whoever retries the work elsewhere decides from these whether it may be done twice.
 

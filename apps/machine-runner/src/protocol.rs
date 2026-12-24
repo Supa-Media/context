@@ -696,6 +696,8 @@ pub struct Usage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<TokenUsage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_limited: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_resets_at: Option<u64>,

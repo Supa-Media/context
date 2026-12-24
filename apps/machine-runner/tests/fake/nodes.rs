@@ -271,3 +271,38 @@ async fn codex_reads_a_turn_from_stdin_and_a_message_after_its_step() {
     );
     let _ = runner.kill().await;
 }
+
+#[tokio::test]
+async fn a_silent_command_that_works_is_not_taken_for_a_stuck_one() {
+    for (busy, command) in [
+        (true, r#"timeout "$secs" bash -c 'while :; do :; done'"#),
+        (false, r#"sleep "$secs""#),
+    ] {
+        let r = rig();
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut runner = start_runner(&r, l.local_addr().unwrap().port());
+        let fake = FAKE_CLAUDE.replace(r#"sleep "$secs""#, command);
+        std::fs::write(r.bin.join("claude"), fake).unwrap();
+        let (mut ws, _) = accept(&r, &l, &[]).await;
+        send(
+            &mut ws,
+            node("helper", "run_w1", "thread_w", 1, "test sleep:4"),
+        )
+        .await;
+        next(&mut ws, "step").await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        send(
+            &mut ws,
+            json!({"type":"checkRun","runId":"run_w1","askId":"ask_w"}),
+        )
+        .await;
+        let seen = until(&mut ws, "runState").await;
+        let said = seen
+            .iter()
+            .any(|v| v["type"] == "usage" && v["busy"] == true);
+        assert_eq!(said, busy, "{seen:?}");
+        let idle = seen.last().unwrap()["idleMs"].as_u64().unwrap();
+        assert_eq!(idle < 1_000, busy, "{idle}");
+        let _ = runner.kill().await;
+    }
+}

@@ -358,6 +358,8 @@ export type Usage = {
   runId: Id;
   wallMs: number;
   tokens?: TokenUsage;
+  /** A turn's or a helper's processes used the processor since the last look, though the tool may have said nothing: it is at work, not stuck. Absent otherwise. */
+  busy?: boolean;
   /** The tool reported its plan is used up. */
   planLimited?: boolean;
   planResetsAt?: Timestamp;
@@ -433,7 +435,7 @@ export type RunState = {
   askId: Id;
   runId: Id;
   state: "running" | "ended" | "unknown";
-  /** Only while running: how long the tool has said nothing. */
+  /** Only while running: how long the tool has said nothing and its processes done nothing. */
   idleMs?: number;
 };
 

@@ -230,7 +230,7 @@ export function machineSockets(state, sql, machines, deps = {}) {
         if (message.planLimited === true && machine?.limits.pauseNearPlanLimit) {
           machines.seen(machineId, { pausedUntil: Number.isSafeInteger(message.planResetsAt) ? message.planResetsAt : now() + 60 * 60 * 1000 });
         }
-        await runEvent(machineId, message.runId, { kind: "usage", wallMs: message.wallMs, planLimited: message.planLimited === true }, { wallMs: message.wallMs, tokens: message.tokens ?? null });
+        await runEvent(machineId, message.runId, { kind: "usage", wallMs: message.wallMs, planLimited: message.planLimited === true }, { wallMs: message.wallMs, tokens: message.tokens ?? null, ...(message.busy === true ? progress(machines.run(message.runId), now()) : {}) });
         return;
       }
       case "result": {
