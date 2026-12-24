@@ -30,8 +30,8 @@ Approved for engineering by the CTO and the DevOps lead, 2026-12-24, so the page
 - **What.** Growth asks `censusReport` and `usageReport` for `leaveOutStaff`, and drops the same people from its lists.
   Staff and synthetic accounts are `staffUserIds` (`apps/convex/functions/lib/staffAccounts.ts`), the rule the usage
   sheets use; the workspaces they made go with them. Home and Usage don't ask, and still count staff.
-- **The off switch** is the flag `console.growth-no-staff`, read on the server (`lib/adminFns/growthStaff.ts`). The
-  census says which way it answered (`staffLeftOut`), so figures and lists can't disagree.
+- **Always on.** It shipped behind the flag `console.growth-no-staff`, which is retired: Growth always asks. The
+  census says that it left them out (`staffLeftOut`), so figures and lists can't disagree.
 - **A customer in a workspace our team made** still counts as in a shared workspace; only the workspace is left out.
 - **Old accounts.** Nothing is stored: every account, whatever its age, is judged by who is staff now. A deleted
   account is in no account figure, before or after. Its workspace's active days are kept without an owner to judge, so

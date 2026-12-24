@@ -150,13 +150,6 @@ const FLAGS = Object.freeze({
     expires: "2026-12-29",
     defaultOn: true,
   },
-  "console.growth-no-staff": {
-    label: "Growth leaves staff out",
-    description: "The staff console's Growth page leaves our own team and synthetic accounts, and the workspaces they made, out of its figures and lists. On for everyone; set its console row to off to count them again.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
-    defaultOn: true,
-  },
   "design.kit-loading": {
     label: "One shared loading state",
     description: "A screen that waits draws the kit's Loading: quiet for the first second, then a spinner and what is happening, centred in a waiting pane. On for everyone; set its console row to off to show the words at once, at the side, as before.",
