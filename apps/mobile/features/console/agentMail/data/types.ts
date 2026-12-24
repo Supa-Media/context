@@ -96,6 +96,8 @@ export interface MessageRow {
   to_seat?: string | null;
   /** The page a comment was left on. */
   comment_on?: string | null;
+  /** When the bot it was sent to read it, or null for not yet; absent where nothing is known of that. */
+  read_at?: string | null;
   /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
   unsent?: { id: string; problem: string | null };
 }
@@ -249,7 +251,7 @@ export interface MailApi {
 
 /** What the live socket sends. A frame says which thread changed and never what was written. */
 export type MailFrame =
-  | { t: "mail"; chat: string; thread: string; at: string; what: "message" | "state" | "seen" }
+  | { t: "mail"; chat: string; thread: string; at: string; what: "message" | "state" | "seen" | "read" }
   | { t: "asks"; counts: AskCounts }
   /** The socket is up again after a drop: what changed meanwhile is unknown. */
   | { t: "back" }

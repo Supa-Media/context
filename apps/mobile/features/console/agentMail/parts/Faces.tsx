@@ -10,12 +10,12 @@ import type { MailParty } from "../data/types";
 export { TexFace } from "../../faces/TexFace";
 
 /** One side of a chat: a bot by its card's picture, a person by their own, and Claude, where no bot has the name, by its mark. */
-export function MailFace({ party, size }: { party: MailParty; size: number }) {
+export function MailFace({ party, size, working = false }: { party: MailParty; size: number; /** Its eyes move: it is at work now. */ working?: boolean }) {
   useBotCards();
   const bot = botOf(party);
   if (party.kind === "person") return <PersonFace name={party.name.startsWith("@") ? party.name : party.id} size={size} />;
   if (isApp(party) && isClaudeApp(party.name)) return <View style={[styles.round, { width: size, height: size }]}><AppFace size={size} /></View>;
-  return <BotAvatar bot={bot ?? { name: shownName(party), src: null }} size={size} />;
+  return <BotAvatar bot={bot ?? { name: shownName(party), src: null }} size={size} working={working} />;
 }
 
 /** Whether a side is drawn as a bot's character: a bot with no picture of its own. */

@@ -199,6 +199,7 @@ export class Wire {
         app: word(each.app),
         to_seat: word(each.to_seat),
         comment_on: word(each.comment_on),
+        ...(each.read_at === null ? { read_at: null } : timeOf(each.read_at) === null ? {} : { read_at: timeOf(each.read_at) }),
       };
     });
     return { ...page, thread, messages };

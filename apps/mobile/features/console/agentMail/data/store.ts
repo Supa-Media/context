@@ -279,7 +279,11 @@ export class MailStore {
     }
     else if (frame.t === "not_served") this.pollInstead();
     else if (this.isAway) this.missedAway = true;
-    else {
+    else if (frame.what === "read") {
+      // Only what is drawn under a message moved: no list says when a bot read one.
+      const { thread } = frame;
+      if (this.state.mail[thread] !== undefined) void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
+    } else {
       const { chat, thread } = frame;
       void this.joined("inbox", () => this.readChats("inbox", { live: true }));
       // Team off screen is read again when it is turned to.
