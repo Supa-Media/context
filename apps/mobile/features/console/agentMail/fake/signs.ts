@@ -47,3 +47,10 @@ export function signThread({ read, sent = at(13, 35) }: FakeSign): FakeThread {
   const last: MessageRow = { message: "signs", at: sent, from: ME, to: "marlow", kind: "reply", text: "Larch with an oak edge. What would the oak cost from each yard?", reply_to: null, read_at: read };
   return { ...thread, waiting_on: "marlow", unread: false, due_at: null, messages: [...thread.messages, last] };
 }
+
+/** Marlow and Wren have each sent an update since they were asked, and no answer yet. */
+export function progressThreads(): FakeThread[] {
+  const asked = signThread({ read: at(13, 36), bot: () => sign() });
+  const update: MessageRow = { message: "update", at: at(13, 37), from: "marlow", to: "everyone", kind: "ack", text: "Asking both yards now. I'll send the two prices here when I have them.", reply_to: null };
+  return [{ ...asked, progress: true, messages: [...asked.messages.map((each) => (each.message === "signs" ? { ...each, kind: "ask" as const } : each)), update] }, ...FAKE_THREADS.slice(1).map((each) => (each.waiting_on === "wren" ? { ...each, progress: true as const } : each))];
+}

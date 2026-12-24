@@ -24,6 +24,7 @@ import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T, PAGE } from "./schema.js";
 import { threadKeyOf } from "./seen.js";
 import { isLater, putOff, setLater } from "./later.js";
+import { progressOf } from "./progress.js";
 import { openWaits } from "./waits.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
 
@@ -229,6 +230,7 @@ export function askOf(ctx, found, row, now) {
   const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
   const asker = askerOf(ctx, row, thread);
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
+  const debtor = waitingOn(ctx, row, found.seat);
   return {
     ask: askId(row.ref),
     source: row.source,
@@ -243,7 +245,8 @@ export function askOf(ctx, found, row, now) {
     from: ctx.id(asker),
     // What it says, for the page: only while the last message is still the one who asked.
     ...(ctx.page === true && thread !== null && thread.last_from === asker ? { excerpt: thread.excerpt } : {}),
-    waiting_on: ctx.id(waitingOn(ctx, row, found.seat)),
+    waiting_on: ctx.id(debtor),
+    ...(ctx.page === true && thread !== null ? progressOf(ctx, thread.id, debtor) : {}),
     since: row.opened_at,
     // A formal review is one with no marking.
     approval: row.source === "review" || (thread !== null && isApproval(ctx.sql, thread.id)),

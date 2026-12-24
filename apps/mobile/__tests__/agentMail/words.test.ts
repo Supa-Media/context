@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { topicOf } from "../../features/console/agentMail/data/compose";
-import { askedWords, answeredAt, closedWords, doneGroup, cutLong, owesWords, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
+import { askedWords, answeredAt, closedWords, doneGroup, cutLong, owesWords, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, tailWords, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -70,6 +70,8 @@ describe("a thread's line", () => {
     const line = (more: Partial<ThreadRow>, two = false) => threadLine(thread(more), "ada", PEOPLE, two).words;
     expect(line({ waiting_on: "ada" })).toBe("Waiting on you");
     expect(line({ waiting_on: "bram" })).toBe("Waiting on Bram");
+    expect(line({ waiting_on: "bram", progress: true })).toBe("Bram replied, not done yet");
+    expect(line({ waiting_on: "ada", progress: true })).toBe("Waiting on you");
     expect(line({})).toBe("It came.");
     expect(line({}, true)).toBe("Marlow: It came.");
     expect(line({ last_from: "ada" })).toBe("You: It came.");
@@ -78,6 +80,10 @@ describe("a thread's line", () => {
     expect(line({ last_from: "ada", last_app: "Context this app · @ada" })).toBe("You: It came.");
     expect(line({ state: "closed", closed_by: "ada" })).toBe("Marked done by you");
     expect(closedWords({ closed_by: null, reason: null }, "ada", PEOPLE)).toBe("Done after a quiet day");
+  });
+  test("under a question: an update from whoever it waits on is not an answer", () => {
+    expect(tailWords(thread({ waiting_on: "bram", progress: true }), "ada", PEOPLE, Date.now())).toBe("Bram replied, not done yet");
+    expect(tailWords(thread({ waiting_on: "bram" }), "ada", PEOPLE, Date.now())).toMatch(/^Waiting on Bram/);
   });
   test("an id nobody named is never shown", () => {
     expect(nameOf("pos-9", PEOPLE)).toBe("someone");
@@ -169,5 +175,6 @@ test("an ask's row says the question itself, and who owes whom", () => {
   expect(askedWords(ask("Send the file, please."), people)).toBe("Ada asked: Send the file, please.");
   expect(owesWords(ask(""), "me", people)).toBe("Bo owes Ada an answer");
   expect(owesWords(ask("", { from: "me" }), "me", { ...(people as object), me: { id: "me", name: "Me" } } as never)).toBe("Bo owes you an answer");
+  expect(owesWords(ask("", { progress: true }), "me", people)).toBe("Bo replied, not done yet");
   expect(owesWords(ask("", { from: "gone" }), "me", people)).toBe("Waiting on Bo");
 });
