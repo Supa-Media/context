@@ -39,6 +39,7 @@ import { handleReader } from "./commentReach.js";
 import { WORKING_IDLE_MS } from "./obligations.js";
 import { botCommentItems } from "./serveComments.js";
 import { kindOf, planOf } from "./wakePlan.js";
+import { serveTexLimit } from "./texLimits.js";
 import { markHolders } from "./serveBotCheck.js";
 
 const { runSettings } = botRunner;
@@ -260,15 +261,17 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
 }
 
 /** Tex's answer for a bot on its system, in the runner's words, or null when it does not say in time. */
-async function texStatus(env, workspaceId, bot, card) {
+async function texStatus(store, env, bot, card) {
   if (String(card?.props?.paused) === "true") return { state: "paused" };
   let timer;
   const late = new Promise((resolve) => {
     timer = setTimeout(() => resolve(null), STATUS_TIMEOUT_MS);
   });
-  const asked = Promise.resolve().then(() => env.TEXTING.botStatus({ workspaceId, bot }));
+  const asked = Promise.resolve().then(() => env.TEXTING.botStatus({ workspaceId: store.rows.workspaceId(), bot }));
   const state = readBotStatus(await Promise.race([asked.catch(() => null), late]).finally(() => clearTimeout(timer)));
-  return state === null ? null : { state };
+  // What it spent can't be read: that is no answer, never nothing spent.
+  const day = state === null ? null : serveTexLimit(store, { act: "today", bot });
+  return day?.ok === true ? { state, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd } : null;
 }
 
 /**
@@ -278,7 +281,7 @@ async function texStatus(env, workspaceId, bot, card) {
 export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
   return workWake(store.sql, {
     cardOf: (bot) => (managed(bot) || store.texBatch?.onTex(cardOf(bot)) ? cardOf(bot) : null),
-    statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(env, store.rows.workspaceId(), bot, cardOf(bot)) : callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
+    statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : callRunner(env, "/status", { workspaceId: store.rows.workspaceId(), bot }, { timeoutMs: STATUS_TIMEOUT_MS }),
     workOf: (bot, card, at) => openWork(store, bot, card, at),
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
     enabled: () => workWakeOn(env),

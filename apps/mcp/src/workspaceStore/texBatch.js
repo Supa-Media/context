@@ -11,6 +11,9 @@
  * **Kept until Tex has it.** A row goes only once its hand-over was taken, or went the way it went before. One not
  * taken is tried again, later each time. A restart loses nothing.
  *
+ * **A day's limit** (`texLimits.js`) holds what waits until the day ends or its person raises it. A person's urgent line
+ * is still offered, and takes the rest along if it is let past.
+ *
  * A bot is its card's note id, so a rename keeps its wait and the next bot with its name inherits nothing. A row says
  * what a message is and where: never its words.
  */
@@ -18,6 +21,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { itemOf, waitOf } from "../botRunner/deliver.js";
 import { cardOnTex } from "../botRunner/onTex.js";
+import { dayEnds } from "./botSpend.js";
 import { handleReader } from "./commentReach.js";
 import { botCommentItems } from "./serveComments.js";
 
@@ -107,6 +111,26 @@ export function texBatch(store, { tell, open = () => null, arm = () => {}, now =
       setDue(botId, held === null ? due : Math.min(Number(held), due));
       keep(botId, message, card);
       return true;
+    },
+
+    /**
+     * The day's limit is reached: `messages`, and what `taking` was handed over with them, wait until `until`, and never
+     * past the day's end. False when they can't be kept.
+     */
+    heldUntil(card, messages, taking, until) {
+      const botId = idOf(card);
+      if (botId === null) return false;
+      if (taking !== null && taking.upTo > 0) underway.delete(botId);
+      for (const message of messages) keep(botId, message, card);
+      const ends = dayEnds(now());
+      setDue(botId, Number.isSafeInteger(until) && until > now() ? Math.min(until, ends) : ends);
+      return true;
+    },
+
+    /** A raise: what was held goes now. */
+    release(card) {
+      const botId = idOf(card);
+      if (botId !== null && (rowOf(botId)?.due ?? null) !== null) setDue(botId, now());
     },
 
     /** What waits for this bot, to go along with a message: `{upTo, messages}`. */

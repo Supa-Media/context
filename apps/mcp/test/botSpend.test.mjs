@@ -29,6 +29,8 @@ import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { texLimits } from "../src/workspaceStore/texLimits.js";
+import { sha256Hex } from "../src/controlPlane/client.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { card, logged, runOf, sessionOf, world as cardWorld, WS } from "./texBotWorld.mjs";
 import { durableSql } from "./texStoreFixture.mjs";
@@ -257,4 +259,21 @@ test("the control plane's door can't count or read a bot's spend", async () => {
   };
   assert.equal(await through("ws.home"), 200, "the same call, for an op the control plane may ask");
   for (const op of ["ws.botspend.add", "ws.botspend.check"]) assert.equal(await through(op), 403, op);
+});
+
+test("during a turn, a raise counts for the bot, and a person's urgent run past the limit goes on alone", async () => {
+  const w = await spendWorld({ limit: "3" });
+  Object.assign(w.cards[0].props, { system: "tex", harness: "pi" });
+  Object.assign(w.store.areaRoutines.bots, { cardOfMail: (mail) => w.cards.find((each) => each.slug === mail) ?? null });
+  const limits = texLimits(w.store);
+  const as = (accessToken) => ({ session: Object.assign(runOf("ledger"), { accessToken }) });
+  const round = async (token) => (await model(w, { op: "round", body: BODY }, as(token))).asked.includes("sent");
+  for (const sent of [true, true, false]) assert.equal(await round("cat_one"), sent);
+  const urgent = await sha256Hex("cat_urgent");
+  assert.equal(limits.check({ bot: "ledger", run: urgent, human: true }).over, false);
+  assert.equal(await round("cat_urgent"), true);
+  assert.equal(await round("cat_one"), false, "ATTACK: another run of the same bot");
+  assert.deepEqual(limits.raise({ bot: "ledger", usd: 5 }), { ok: true, raisedUsd: 5 });
+  assert.equal(await round("cat_one"), true);
+  assert.equal(await round("cat_one"), false, "the raised limit is met too");
 });

@@ -8,6 +8,7 @@ import { helperAction, serveBotLost, serveBotWake, serveTexBotMessage } from "..
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { TEX_GIVEN_OP } from "../src/workspaceStore/texGiven.js";
 import { TEX_HELPER_OP } from "../src/workspaceStore/texHelpers.js";
+import { TEX_LIMIT_OP } from "../src/workspaceStore/texLimits.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const { BOT_LOST_PATH, BOT_WAKE_PATH } = botRun;
@@ -95,8 +96,8 @@ export function gateway({ card = {}, flags = ["bots.on-tex"], off = false, statu
     bind: async (_store, what) => (seen.bound.push(what), bound),
     wait: async () => {},
     openWorkspace: (_env, id) => (objects.has(id)
-      ? { texHelper: (fields) => objects.get(id).call(TEX_HELPER_OP, fields), texGiven: (fields) => objects.get(id).call(TEX_GIVEN_OP, fields) }
-      : { texHelper: async () => ({ found: false }), texGiven: async ({ act, run, ...rest }) => (act === "given" ? kept.set(run, rest) : kept.delete(run), { ok: true }) }),
+      ? { texHelper: (fields) => objects.get(id).call(TEX_HELPER_OP, fields), texGiven: (fields) => objects.get(id).call(TEX_GIVEN_OP, fields), texLimit: (fields) => objects.get(id).call(TEX_LIMIT_OP, fields) }
+      : { texLimit: async () => ({ ok: true, over: false }), texHelper: async () => ({ found: false }), texGiven: async ({ act, run, ...rest }) => (act === "given" ? kept.set(run, rest) : kept.delete(run), { ok: true }) }),
     timeoutMs: 50,
   };
   const env = { CONTEXT_BOT_RUNNER: "on", TEXTING: { botRun: async (call) => (seen.told.push(call), await tex(call)), runWired: async (ask) => (seen.wired.push(ask), await wired(ask)), ...(status === undefined ? {} : { botStatus: async (ask) => (seen.statuses.push(ask), await status(ask)) }) } };

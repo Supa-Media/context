@@ -5,6 +5,7 @@
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { sha256Hex } from "../controlPlane/client.js";
 import { objectReader } from "../store/objectLookup.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { speakersOf } from "../tools/notes/botCards.js";
@@ -38,7 +39,7 @@ export function botSpendOf(store, session) {
   };
   return {
     async check() {
-      const { over, until } = await ask("check");
+      const { over, until } = await ask("check", { run: await sha256Hex(String(session?.accessToken ?? "")) });
       return { over: over === true, until };
     },
     async add(model, usage) {

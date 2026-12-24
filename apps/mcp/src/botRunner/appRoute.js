@@ -64,6 +64,7 @@ import { callComputers, computersOn } from "./machineRun.js";
 import { giveToTex } from "./texBots.js";
 import { personPlace } from "./texBotCard.js";
 import { isTexSideAsk, texSideAct, validTexSideAsk } from "./texSide.js";
+import { workspaceClient } from "../workspaceStore/api.js";
 
 const { BILLINGS, CLAUDE_SIGN_IN, RAISE_STEP } = botRunner;
 
@@ -133,6 +134,10 @@ function workspaceOf(value) {
   if (value === null || typeof value !== "object" || value.kept !== true) return NOTHING_KEPT;
   return { kept: true, at: Number.isFinite(value.at) ? value.at : null };
 }
+
+const BUSY_LIMIT = "Today's limit couldn't be raised. Try again in a minute.";
+/** The day of a bot on Tex's system, which the box does not count (`workspaceStore/texLimits.js`). */
+const texRunOf = (run, day) => ({ ...run, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd, ...(day.over ? { state: "paused" } : {}) });
 
 function runOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
@@ -241,7 +246,7 @@ export async function assistantMaySwitch(ask, store, session, card) {
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
  */
-export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers } = {}) {
+export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient } = {}) {
   const person = consoleDoor && session?.actorClientId === "context_console";
   if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
@@ -315,8 +320,9 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
       return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
     }
     if (cardOnTex(card)) {
-      const said = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
+      const { answer: said } = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
       if (said === "taken") return ok({ ok: true });
+      if (said === "held") return refused("The bot reached its limit for today. Raise it for today, then wake it.");
       if (said !== "today" || !boxed) return refused("The bot couldn't be reached. Try again.");
     }
     const answer = await callRunner(env, "/deliver", {
@@ -334,10 +340,15 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    return ok({ on: true, run: runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
+    const day = cardOnTex(card) && flagOnTex(session) ? await openWorkspace(env, workspaceId)?.texLimit({ act: "today", bot: ask.bot }).catch(() => null) : null;
+    return ok({ on: true, run: day?.ok === true ? texRunOf(runOf(run), day) : runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
+    if (cardOnTex(card) && flagOnTex(session)) {
+      const raised = await openWorkspace(env, workspaceId)?.texLimit({ act: "raise", bot: ask.bot, usd: RAISE_STEP }).catch(() => null);
+      return raised?.ok === true ? ok({ ok: true, raisedUsd: raised.raisedUsd }) : refused(BUSY_LIMIT);
+    }
     const answer = await callRunner(env, "/raise", { ...where, usd: RAISE_STEP });
     if (answer === null || !Number.isFinite(answer.raisedUsd)) return refused("The runner couldn't be reached. Try again in a minute.");
     return ok({ ok: true, raisedUsd: answer.raisedUsd });
