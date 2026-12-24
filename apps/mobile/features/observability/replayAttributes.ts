@@ -28,15 +28,19 @@ const DRAWN: ReadonlySet<string> = new Set([
  * a stylesheet as the recorder inlines it.
  *
  * The recorder calls this for attributes only. The text of a `<style>` element, `insertRule`, `setProperty` on a rule
- * and adopted sheets go out as written, so a stylesheet must never be built from what somebody wrote in a note.
+ * and adopted sheets go out as written, so a page drawn with a stylesheet somebody wrote is never recorded: it calls
+ * `stopRecordingForVisit` before it adds the sheet, as `DesignedSite.web.tsx` does.
  */
 const STYLES: ReadonlySet<string> = new Set(["style", "_csstext"]);
-const QUOTED = String.raw`"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)`;
+// Written as runs, not one character at a time: a picture of millions of characters overflows the other form's stack.
+const QUOTED = String.raw`"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|'[^'\\]*(?:\\.[^'\\]*)*(?:'|$)`;
 const ADDRESS = new RegExp(String.raw`url\((?!\s*(["']?)#[\w-]+\1\s*\))\s*(?:${QUOTED})?[^)]*(?:\)|$)`, "gis");
 const PICTURE_SET = new RegExp(
   String.raw`(?:-webkit-)?image-set\((?:${QUOTED}|\((?:${QUOTED}|[^()"'])*\)|[^()"'])*(?:\)|$)`, "gis");
 /** Anything address-like left in an element's own style, after which the whole style is masked. */
 const LEFTOVER = /image-set\(|\/\/|data:|\\/i;
+/** A function's name spelled with an escape, which a drawing attribute has no use for. */
+const ESCAPED_CALL = /\\[^()]*\(/;
 
 /** Named in our stylesheets, and kept only while they hold what those look for: a state, or a row or column number. */
 const STATES: ReadonlySet<string> = new Set([
@@ -58,7 +62,7 @@ const CHOICES: Readonly<Record<string, RegExp>> = {
 
 export function maskReplayAttribute(name: string, value: string): string {
   const key = name.toLowerCase();
-  if (DRAWN.has(key)) return value.replace(ADDRESS, "url()");
+  if (DRAWN.has(key)) return ESCAPED_CALL.test(value) ? MASKED : value.replace(ADDRESS, "url()");
   if (STYLES.has(key)) {
     const drawn = value.replace(ADDRESS, "url()").replace(PICTURE_SET, "url()");
     return key === "style" && LEFTOVER.test(drawn) ? MASKED : drawn;

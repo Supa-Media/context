@@ -18,6 +18,7 @@ import { EditorView } from "@codemirror/view";
 import { listHost, type ListNote } from "../features/console/files/listBlock/model";
 import { livePreview, markdownLanguage } from "../features/console/files/livePreview";
 import { DesignedSite } from "../features/site/website/DesignedSite.web";
+import * as observability from "../features/observability/client";
 import { postHogWebOptions } from "../features/observability/runtime.web";
 
 type Node = { tagName?: string; attributes?: Record<string, unknown>; childNodes?: Node[] };
@@ -47,13 +48,13 @@ afterAll(() => {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** Records the page as it is, then whatever `change` does to it. */
-async function record(change: () => void | Promise<void> = () => {}): Promise<Recorded[]> {
+async function record(change: (stop: () => void) => void | Promise<void> = () => {}): Promise<Recorded[]> {
   const events: Recorded[] = [];
   const { sampleRate: _rate, maskCapturedNetworkRequestFn: _network, ...options } = postHogWebOptions({
     apiKey: "phc_fixture", host: "https://us.i.posthog.example", replaySampleRate: 1,
   }).session_recording;
   const stop = recorder.record({ ...options, emit: (event: Recorded) => void events.push(event) });
-  await change();
+  await change(() => stop?.());
   await flush();
   stop?.();
   return events;
@@ -104,13 +105,13 @@ const view: Extract<ResolvedWebsitePage, { kind: "page" }> = {
   navigation: [{ routePath: "/fictional-other-page", title: "Fictional other page" }],
 };
 
-function site(): HTMLElement {
+function site(css = ".ctx-site .headline { color: red; }"): HTMLElement {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   const design = {
     frame: '<nav>{ each item in site.nav }<a class="link" href="{ item.link }">{ item.title }</a>{ end }</nav><main>{ content }</main>',
-    template: '<h1 class="headline">{ page.title }</h1>', css: ".ctx-site .headline { color: red; }", fonts: [],
+    template: '<h1 class="headline">{ page.title }</h1>', css, fonts: [],
   };
   act(() => root.render(createElement(DesignedSite, { view, design, navigate: () => {}, hrefFor: (path: string) => `/@fictional-handle${path}` })));
   cleanups.push(() => act(() => root.unmount()));
@@ -153,6 +154,28 @@ describe("the recorder keeps the page's shape and none of its words", () => {
     expect(withClass(events, "link")).toHaveLength(1);
     expect(JSON.stringify(events)).not.toMatch(MARKER);
   });
+
+  test("a comment in the page, there from the start or added later", async () => {
+    document.body.innerHTML = "<main><!-- Fictional comment --><p>x</p></main>";
+    const events = await record(() => {
+      document.querySelector("main")!.append(document.createComment("Fictional later comment"), document.createElement("aside"));
+    });
+    expect(elements(events).some((node) => node.tagName === "aside")).toBe(true);
+    expect(JSON.stringify(events)).not.toMatch(MARKER);
+  });
+
+  test.each([["stopped", true], ["left running, which is what stopping prevents", false]])(
+    "a website page's own stylesheet, with the recording %s", async (_name, stops) => {
+      const stopForVisit = jest.spyOn(observability, "stopRecordingForVisit");
+      cleanups.push(() => stopForVisit.mockRestore());
+      const events = await record((stop) => {
+        stopForVisit.mockImplementation(stops ? stop : () => {});
+        site('.ctx-site .headline::after { content: "Fictional words"; background: url(data:image/png;base64,fictional); }');
+      });
+      expect(stopForVisit).toHaveBeenCalled();
+      if (stops) expect(JSON.stringify(events)).not.toMatch(MARKER);
+      else expect(JSON.stringify(events)).toMatch(MARKER);
+    });
 
   test("and what changes after the first picture of the page", async () => {
     const box = document.createElement("div");
@@ -240,6 +263,22 @@ describe("what the replay needs to draw the page is kept", () => {
     const events = await record();
     const fills = elements(events).filter((node) => node.tagName === "rect").map((node) => node.attributes?.fill);
     expect(fills).toEqual(["url(#grain)", "url()"]);
+  });
+
+  test("a drawing attribute with an escape in front of a bracket is masked whole", async () => {
+    document.body.innerHTML = String.raw`<svg xmlns="http://www.w3.org/2000/svg"><rect fill="\75rl(fictional.svg)"></rect></svg>`;
+    const events = await record();
+    expect(elements(events).find((node) => node.tagName === "rect")?.attributes).toEqual({ fill: "[masked]" });
+    expect(elements(events).find((node) => node.tagName === "svg")?.attributes).toEqual({ xmlns: "http://www.w3.org/2000/svg" });
+  });
+
+  // A 10 MB mail attachment is about 13 million characters once it is written into a style.
+  test("a very large picture written into a style is dropped, and the recording goes on", async () => {
+    const box = document.createElement("section");
+    document.body.append(box);
+    const style = `color: red; background-image: url("data:image/png;base64,${"A".repeat(14_000_000)}")`;
+    const events = await record(() => box.setAttribute("style", style));
+    expect(elements(events).map((node) => node.attributes?.style).filter(Boolean)).toEqual(["color: red; background-image: url()"]);
   });
 
   test("a style that still holds something like an address is masked whole", async () => {
