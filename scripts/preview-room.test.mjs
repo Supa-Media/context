@@ -45,6 +45,19 @@ test("adding Tex to a finished preview takes the place", async () => {
   assert.equal((await ask({ pull, namespaces: async () => [...finished(7), ...ns("context-agent-pr7", TEX_NAMESPACES)] })).place, false);
 });
 
+test("a finished preview from before BotStore never waits, in either older layout, until it adds Tex", async () => {
+  const V1 = { bindings: [...OWN.bindings, { type: "plain_text", name: "PREVIEW_OBJECTS", text: "v1" }] };
+  for (const [existing, gateway] of [[OWN, 10], [V1, 7]]) {
+    const older = {
+      read: async (name) => (name === "context-mcp-pr7" ? existing : null),
+      namespaces: async () => [...ns("context-mcp-pr7", gateway), ...ns("context-emulators-pr7", 1)],
+    };
+    assert.deepEqual(await ask(older), { place: false, why: "it already has its namespaces" });
+    assert.equal((await ask({ ...older, pull: pullOf(7, "Tex ref: main") })).place, true, "adding Tex");
+    assert.equal((await ask({ ...older, recreate: true })).place, true, "made again");
+  }
+});
+
 test("a preview on the shared host waits only when this commit cannot be shown to stay there", async () => {
   // This revision must be in main's history for the host to be trusted.
   const revision = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
@@ -94,6 +107,7 @@ test("the room check refuses a run that would add namespaces without the place",
   assert.equal(check([], 7, {}).status, 1, "no answer is not a place");
   assert.equal(check([], 7, { PREVIEW_HOLDS_PLACE: "true" }).status, 0);
   assert.equal(check(finished(7), 7, { PREVIEW_HOLDS_PLACE: "false" }).status, 0, "a finished preview redeploys without one");
+  assert.equal(check(finished(7).slice(1), 7, { PREVIEW_HOLDS_PLACE: "false" }).status, 0, "so does one from before BotStore");
 });
 
 /** The deploy job's text, and one named step of it. */
