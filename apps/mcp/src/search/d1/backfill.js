@@ -174,18 +174,26 @@ export async function readIndexState(client) {
   return { cursor };
 }
 
-/** The versions the projection currently holds for a window of paths. */
-export async function storedVersions(client, paths) {
+/**
+ * The versions the projection currently holds for a window of paths.
+ *
+ * A row in a tier its note no longer has is left out, so the sweep projects it
+ * again: an access change does not change the version, and one that was never
+ * followed would otherwise stay wrong until the note was next edited.
+ */
+export async function storedVersions(client, paths, visibilityOf) {
   const versions = new Map();
   for (let at = 0; at < paths.length; at += VERSION_PROBE_QUERY_CAP) {
     const batch = paths.slice(at, at + VERSION_PROBE_QUERY_CAP);
     const placeholders = batch.map(() => "?").join(", ");
     const rows = await client.query(
-      `SELECT path, version FROM notes WHERE path IN (${placeholders})`,
+      `SELECT path, version, visibility FROM notes WHERE path IN (${placeholders})`,
       batch
     );
     for (const row of rows) {
-      if (row && typeof row.path === "string") versions.set(row.path, row.version);
+      if (row && typeof row.path === "string" && row.visibility === visibilityOf(row.path)) {
+        versions.set(row.path, row.version);
+      }
     }
   }
   return versions;
@@ -402,7 +410,7 @@ export async function projectPass(
       const probes = Math.ceil(window.length / VERSION_PROBE_QUERY_CAP);
       if (!afford(probes)) return await finish(result, paths, indexPending, budget, reserve, client, reportProgress);
       for (let probe = 0; probe < probes; probe += 1) budget.take(floor);
-      stored = await storedVersions(client, window);
+      stored = await storedVersions(client, window, visibilityOf);
     }
 
     const done = new Set();

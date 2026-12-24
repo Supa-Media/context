@@ -38,9 +38,11 @@ import {
   createControlPlaneStub,
   createD1Backend,
   createD1Client,
+  createSearchBudget,
   createS3Backend,
   createWorkerCtx,
   noteStore,
+  projectPass,
   s3Binding,
   worker,
 } from "./searchProjection/fixtures.mjs";
@@ -380,6 +382,28 @@ test(
     await seedRows(client, { "1-projects/🎉 party/x.md": "# X\n\nquokka\n" });
     await followChange(noteStore({}), client, { moved: [["1-projects/🎉 party", "1-projects/new"]], visibilityOf });
     assert.deepEqual(pathsIn(d1, "notes"), ["1-projects/new/x.md"]);
+  }),
+);
+
+// A tier change that was never followed (the long-path LIKE failure above) leaves the version as it was, so a sweep
+// comparing versions alone would never repair it.
+test(
+  "the sweep moves a row left in the wrong tier, though its version has not changed",
+  withD1(async (d1, client) => {
+    const path = "2-areas/synthetic.md";
+    const content = "# S\n\nquokka\n";
+    await seedRows(client, { [path]: content });
+    const sweep = () =>
+      projectPass(noteStore({ [path]: content }), client, {
+        census: new Map([[path, `old-${path}`]]),
+        visibilityOf: () => "team",
+        budget: createSearchBudget(100),
+      });
+
+    assert.equal((await sweep()).projected, 1);
+    assert.deepEqual(pathsIn(d1, "notes_team_fts"), [path]);
+    assert.deepEqual(pathsIn(d1, "notes_private_fts"), []);
+    assert.equal((await sweep()).projected, 0);
   }),
 );
 
