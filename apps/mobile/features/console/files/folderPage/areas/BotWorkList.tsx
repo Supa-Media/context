@@ -1,5 +1,5 @@
 /**
- * What a bot on Tex's system is working on: its Activity tab (SUPA-367; the brief's third mock). One flat row an item,
+ * What a bot on Tex's system is working on: its panel's Work section (SUPA-367; the brief's third mock). One flat row an item,
  * what waits on a person first; a press opens it in place on its steps and what can be done: answer it, say it looks
  * good, stop it, start it again. Built from `ListRow` and `StatusWords` (UI guide, sections 3 and 7).
  *

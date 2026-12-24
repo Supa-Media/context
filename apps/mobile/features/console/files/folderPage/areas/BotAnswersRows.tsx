@@ -14,6 +14,7 @@ import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { PropertyChanges } from "../useFolderPage";
 import { CLOUD, OWN_PLAN, PLANS, PLAN_WORDS, TEX_MODELS, answersEdit, answersOf, answersWords, backupWords, onComputer, ownComputers, placeChoices, notInCloudYet, placeWords, problemWords, type AnswersPatch, type OwnComputer, type Plan } from "./botAnswers";
+import { RowText } from "./RowText";
 import { EditFoot, Note, Ways } from "./RunParts";
 
 type RowId = "with" | "plan" | "place";
@@ -67,8 +68,8 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
     if (readOnly) {
       return (
         <View key={id} style={[styles.row, touch && styles.touch]} testID={`bot-answers-${id}`}>
-          <Text variant="tree" style={styles.label}>{label}</Text>
-          <Text variant="tree" style={styles.value} numberOfLines={1}>{value}</Text>
+          <RowText label style={styles.label}>{label}</RowText>
+          <RowText style={styles.value} numberOfLines={1}>{value}</RowText>
         </View>
       );
     }
@@ -83,8 +84,8 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
           style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, touch && styles.touch, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
           testID={`bot-answers-${id}`}
         >
-          <Text variant="tree" style={styles.label}>{label}</Text>
-          <Text variant="tree" style={styles.value} numberOfLines={1}>{value}</Text>
+          <RowText label style={styles.label}>{label}</RowText>
+          <RowText style={styles.value} numberOfLines={1}>{value}</RowText>
         </Pressable>
         {on ? (
           <View style={styles.editor} testID={`bot-answers-${id}-open`}>
@@ -107,7 +108,6 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
   const broken = readOnly ? null : problemWords(answers.problems);
   return (
     <View testID="bot-answers">
-      <Text variant="treeMeta" style={styles.group}>How it runs</Text>
       {row(
         "with",
         "Answers with",
@@ -139,8 +139,8 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
       {/* Also drawn when its card asks for it but names no computer, so it can always be turned off. */}
       {onComputer(answers) || (own && answers.onlyMine) ? (
         <View style={[styles.row, touch && styles.touch]} testID="bot-answers-only">
-          <Text variant="tree" style={styles.label}>{readOnly ? "Only run on their computers" : "Only run on my computers"}</Text>
-          {readOnly ? <Text variant="tree" style={styles.value}>{answers.onlyMine ? "On" : "Off"}</Text> : <View><Switch label="Only run on my computers" value={answers.onlyMine} disabled={busy} onValueChange={(onlyMine) => void save({ onlyMine })} testID="bot-answers-only-switch" /></View>}
+          <RowText label style={styles.label}>{readOnly ? "Only run on their computers" : "Only run on my computers"}</RowText>
+          {readOnly ? <RowText style={styles.value}>{answers.onlyMine ? "On" : "Off"}</RowText> : <View><Switch label="Only run on my computers" value={answers.onlyMine} disabled={busy} onValueChange={(onlyMine) => void save({ onlyMine })} testID="bot-answers-only-switch" /></View>}
         </View>
       ) : null}
       {next === null ? null : <View style={styles.next}><Note testID="bot-answers-next">{next}</Note></View>}
@@ -152,8 +152,7 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x1, paddingBottom: space.x1 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     touch: { minHeight: layout.minTouchTarget },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },

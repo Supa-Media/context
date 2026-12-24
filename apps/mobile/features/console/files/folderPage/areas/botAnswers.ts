@@ -168,9 +168,9 @@ export function answeringNow(answers: Answers, paused: boolean, computers: reado
     if (answers.with === null || answers.problems.length > 0 || (answers.with === "own" && answers.place === null)) return { tone: "waiting", words: "Its person hasn't chosen what answers" };
     return { tone: "quiet", words: `Answers on ${answers.with === "tex" ? TEX_MODELS : answers.place === CLOUD ? CLOUD_WORDS : "its person's computer"}` };
   }
-  if (answers.with === null || answers.problems.length > 0) return { tone: "waiting", words: "Choose what answers in Setup" };
+  if (answers.with === null || answers.problems.length > 0) return { tone: "waiting", words: "Choose what answers it" };
   if (answers.with === "tex") return { tone: "quiet", words: `Answers on ${TEX_MODELS}` };
-  if (answers.place === null) return { tone: "waiting", words: "Choose where it runs in Setup" };
+  if (answers.place === null) return { tone: "waiting", words: "Choose its computer" };
   if (answers.place === ANY_COMPUTER) {
     const owned = ownComputers(computers);
     if (owned.length > 0 && owned.every((each) => each.state === "offline")) return { tone: "waiting", words: "All your computers are offline" };

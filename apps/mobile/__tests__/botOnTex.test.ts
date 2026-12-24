@@ -3,11 +3,11 @@
  */
 
 /**
- * THE BOT PAGE FOR A BOT ON TEX'S SYSTEM (SUPA-367), HIDDEN BEHIND `bots.on-tex`.
+ * THE BOT PANEL FOR A BOT ON TEX'S SYSTEM (SUPA-367), HIDDEN BEHIND `bots.on-tex`.
  *
  * With the flag off, or a card still on the bot runner, the page is today's: that is the half which must never break.
- * With both, Setup says what answers and where, each choice writes card lines both repositories can read, and Activity is
- * the work list, which only the bot's person can change.
+ * With both, the one bot panel says what answers and where, each choice writes card lines both repositories can read, and
+ * Work is the work list, which only the bot's person can change.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -78,8 +78,7 @@ describe("who gets the new page", () => {
     const asked: string[] = [];
     const { container } = await panel({ run: { ...io, computers: async () => (asked.push("computers"), []), work: async () => (asked.push("work"), null) }, props: { ...CARD, system: "tex" } });
     expect(all("bot-answers", container)).toHaveLength(0);
-    expect(all("bot-run-rows", container).length).toBeGreaterThan(0);
-    await press(one("bot-panel-tab-activity", container));
+    expect(all("bot-run-row-harness", container)).toHaveLength(1);
     expect(all("bot-work", container)).toHaveLength(0);
     expect(asked).toEqual([]);
   });
@@ -92,16 +91,28 @@ describe("who gets the new page", () => {
     expect(on).not.toContain("bot-answers");
   });
 
-  test("flag on and a card that says tex: the new Setup, with none of the bot runner's rows, spend or wake", async () => {
+  test("flag on and a card that says tex: the new sections, with none of the bot runner's rows, spend or wake", async () => {
     const { container } = await panel({ run: texIO().io, props: TEX_CARD });
     expect(all("bot-answers", container)).toHaveLength(1);
-    for (const gone of ["bot-spend", "bot-panel-wake", "bot-run-row-harness", "bot-run-row-keys", "bot-panel-copy-prompt"]) expect(all(gone, container)).toHaveLength(0);
-    expect(strip(one("bot-panel-status", container).textContent)).toBe("Answers on Nora's Mac");
+    for (const gone of ["bot-spend", "bot-panel-wake", "bot-run-row-harness", "bot-run-row-keys", "bot-setup"]) expect(all(gone, container)).toHaveLength(0);
+    expect(strip(one("agent-mail-bot-status", container).textContent)).toBe("StatusAnswers on Nora's Mac");
     expect(all("bot-panel-pause", container)).toHaveLength(1);
   });
 });
 
-describe("Setup writes lines both sides can read", () => {
+describe("one solid button at a time", () => {
+  test("Chat goes quiet while a row is being changed, and is solid again after", async () => {
+    const chat = (container: HTMLElement) => one("bot-panel-chat", container).getAttribute("style") + one("bot-panel-chat", container).className;
+    const { container } = await panel({ run: texIO().io, props: TEX_CARD, openChat: () => undefined });
+    const solid = chat(container);
+    await press(one("bot-answers-place", container));
+    expect(chat(container)).not.toBe(solid);
+    await press(one("bot-answers-place-cancel", container));
+    expect(chat(container)).toBe(solid);
+  });
+});
+
+describe("How it runs writes lines both sides can read", () => {
   const cards: Record<string, unknown>[] = [
     { system: "tex" },
     { system: "tex", harness: "pi" },
@@ -196,7 +207,7 @@ describe("Setup writes lines both sides can read", () => {
   });
 });
 
-describe("Activity is the work list", () => {
+describe("Work is the work list", () => {
   test("what waits on a person comes first, in words, and a stopped item is not a failed one", () => {
     const items = workItemsOf({ threads: [...THREADS, { id: "t-4", name: "x", state: "failed", reason: "killed-stopped", startedAt: 1 }, { id: "t-5", name: "y", state: "failed", reason: "exit", startedAt: 1 }] })!;
     expect(items.map((each) => each.id).slice(0, 3)).toEqual(["t-2", "t-3", "t-1"]);
@@ -218,7 +229,6 @@ describe("Activity is the work list", () => {
   test("answering, approving and stopping each send one act for that item", async () => {
     const { io, acts } = texIO();
     const { container } = await panel({ run: io, props: TEX_CARD });
-    await press(one("bot-panel-tab-activity", container));
     await press(one("bot-work-t-2", container));
     expect(strip(one("bot-work-t-2-open", container).textContent)).toContain("Which one?");
     await press(one("bot-work-t-2-software", container));
@@ -236,7 +246,6 @@ describe("Activity is the work list", () => {
   test("a refused act says why on the item and keeps the list", async () => {
     const { io } = texIO();
     const { container } = await panel({ run: { ...io, workAct: async () => ({ error: "It already finished." }) }, props: TEX_CARD });
-    await press(one("bot-panel-tab-activity", container));
     await press(one("bot-work-t-1", container));
     await press(one("bot-work-t-1-stop", container));
     expect(strip(one("bot-work-t-1-open", container).textContent)).toContain("It already finished.");
@@ -244,7 +253,6 @@ describe("Activity is the work list", () => {
 
   test("somebody else's bot: its work can be read, with nothing to press", async () => {
     const { container } = await panel({ run: texIO().io, props: { ...TEX_CARD, belongs_to: "@wren" } });
-    await press(one("bot-panel-tab-activity", container));
     for (const id of ["t-1", "t-2", "t-3"]) {
       await press(one(`bot-work-${id}`, container));
       const inside = one(`bot-work-${id}-open`, container);
@@ -255,14 +263,14 @@ describe("Activity is the work list", () => {
   test("nothing in progress, no list to give, and a list that failed are three different things", async () => {
     const shown = async (work: BotRunIO["work"]) => {
       const { container } = await panel({ run: { ...texIO().io, work: work! }, props: TEX_CARD });
-      await press(one("bot-panel-tab-activity", container));
-      await act(async () => undefined);
+        await act(async () => undefined);
       return container;
     };
     expect(strip(one("bot-work-empty", await shown(async () => ({ items: [] }))).textContent)).toBe("Nothing in progressWork you give Steve Jobs shows up here.");
     const none = await shown(async () => null);
     expect(all("bot-work-empty", none)).toHaveLength(0);
-    expect(strip(none.textContent)).toContain("Nothing yet.");
+    expect(all("bot-work", none)).toHaveLength(0);
+    expect(all("bot-answers", none)).toHaveLength(1);
     expect(all("bot-work-again", await shown(async () => ({ error: "No answer." })))).toHaveLength(1);
   });
 
