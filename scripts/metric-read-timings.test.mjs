@@ -55,7 +55,8 @@ test("how the gateway's requests ended is added up by Cloudflare's own names, an
 });
 
 test("the steps followed are the ones the gateway logs", () => {
-  const route = readFileSync(new URL("../apps/mcp/src/live/metricsRoute.js", import.meta.url), "utf8");
+  // A sheet read is logged where the ask's sheets are kept.
+  const route = ["metricsRoute.js", "metricSheets.js"].map((file) => readFileSync(new URL(`../apps/mcp/src/live/${file}`, import.meta.url), "utf8")).join("\n");
   assert.deepEqual([...route.matchAll(/\bstep\("(\w+)"/g)].map(([, name]) => name).sort(), [...STEPS].sort());
 });
 

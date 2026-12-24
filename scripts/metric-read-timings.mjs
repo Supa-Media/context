@@ -56,7 +56,7 @@ export const unfinished = (starts, lines) => Math.max(0, starts.length - lines.l
 /** The most starts followed up one by one. */
 const FOLLOWED = 10;
 const AROUND = 2 * 60_000;
-/** The step names `metricsRoute.js` logs; any other word is dropped unread. */
+/** The step names `metricsRoute.js` and `metricSheets.js` log; any other word is dropped unread. */
 export const STEPS = Object.freeze(["session", "props", "inputs", "sheet", "worked"]);
 /** How Cloudflare names a request's end. */
 const OUTCOMES = Object.freeze(["ok", "success", "exception", "scriptThrewException", "exceededCpu", "exceededMemory", "exceededResources", "exceededWallTime", "canceled", "clientDisconnected", "responseStreamDisconnected", "internalError", "loadShed", "unknown"]);
