@@ -119,6 +119,13 @@ class Host {
     this.timer = at === null ? null : runIn(null, () => this.world.clock.at(at, () => this.#ring()));
   }
 
+  /** Calls the object as Cloudflare does. What an orchestrator's code throws there is its flaw. */
+  ask(method, ...args) {
+    const { scope, object, system } = this;
+    const work = () => runIn(scope, async () => object[method](...args));
+    return system ? system.guarded(method, work) : work();
+  }
+
   async #ring(tries = 0) {
     if (this.alarming) {
       this.timer = this.world.clock.after(1000, () => this.#ring(tries));
@@ -128,7 +135,7 @@ class Host {
     this.alarm = null;
     this.alarming = true;
     try {
-      await runIn(scope, () => this.object.alarm());
+      await this.ask("alarm");
       if (this.scope === scope) this.alarming = false;
     } catch {
       if (this.scope !== scope) return;
@@ -224,7 +231,8 @@ export class World {
     this.seed = seed;
     this.exact = exact;
     this.switches = switches;
-    this.cardFields = cardFields;
+    // Beside the box coordinator an orchestrator gets that bot's card: the gateway reads the line when it delivers mail.
+    this.cardFields = orchestrator ? { ...cardFields, coordinator: "on" } : cardFields;
     /** What runs the bots in the runner's place (`orchestrated.mjs`), or null. */
     this.orchestrator = orchestrator;
     this.random = seeded(seed);
@@ -238,7 +246,8 @@ export class World {
     this.errors = [];
     /** What an orchestrator's own code threw: its fault, not the simulator's. */
     this.flaws = [];
-    this.pastLimit = 0;
+    /** Helpers started past a daily limit, by bot. */
+    this.pastLimit = {};
     this.samples = [];
     this.tokens = { main: 0, wake: 0, helper: 0, reply: 0 };
     this.turns = [];
@@ -280,7 +289,8 @@ export class World {
 
   /** Counts the helpers started past their bot's daily limit, so a system that forgot the limit doesn't just look quicker. */
   helperStarted(host) {
-    if (host.overLimit) this.pastLimit += 1;
+    const { mail } = host.bot;
+    if (host.overLimit) this.pastLimit[mail] = (this.pastLimit[mail] ?? 0) + 1;
   }
 
   /** What reached a running box, so a scenario can check a kind of item arrived (a `signal`, say). */
@@ -315,7 +325,7 @@ export class World {
     const answer = await this.code.worker.default.fetch(new Request(url, init), {
       BOT_RUNNER_DO: { idFromName: (name) => name, get: (name) => {
         const host = this.host(name.slice(WORKSPACE.length + 1));
-        return { deliver: (ask) => runIn(host.scope, () => host.object.deliver(ask)), status: () => runIn(host.scope, () => host.object.status()) };
+        return { deliver: (ask) => host.ask("deliver", ask), status: () => host.ask("status") };
       } },
     }, { waitUntil() {} });
     return answer;
