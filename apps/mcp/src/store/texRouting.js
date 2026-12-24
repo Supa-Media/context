@@ -175,7 +175,7 @@ export function withTexRouting(store, { workspaceId, chats = [], homeChat = null
     wrapped.list = async (options = {}) => {
       const prefix = typeof options.prefix === "string" ? options.prefix : "";
       if (AGENT_HOME_PREFIX.test(prefix) && !prefix.includes("..")) return await listAgentHome(options, prefix);
-      const match = /^tex\/((?:person|chat):[A-Za-z0-9_-]{1,64})\/(.*)$/.exec(prefix);
+      const match = /^tex\/((?:person|chat):[A-Za-z0-9_-]{1,64}|bot:[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64})\/(.*)$/.exec(prefix);
       if (!match) return await store.list(options);
       const head = `tex/${match[1]}/`;
       const routed = await route(`${head}notes/00000000-0000-7000-8000-000000000000.md`);
