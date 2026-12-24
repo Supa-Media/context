@@ -11,7 +11,7 @@ const CMD=1048576,OPT=524288;const K={a:0,c:8,v:9,z:6,k:40,e:14,ret:36,end:119,t
 const until=async c=>{for(let i=0;i<50;i++){if(await js("return !!("+c+")"))return true;await S(200)}throw new Error("never: "+c)};
 const go=async(p,c)=>{await js(`setTimeout(()=>location.assign(${JSON.stringify(p)}),30)`);await S(1500);await until(c);await S(700)};
 const box=(s,i=0)=>js(`const b=document.querySelectorAll(${JSON.stringify(s)})[${i}].getBoundingClientRect();return{x:b.x+b.width/2,y:b.y+b.height/2,l:b.x,w:b.width}`);
-let off=[0,0];const cal=async()=>{await js("addEventListener('mousemove',e=>window.__m=[e.clientX,e.clientY],true)");const o=await js("return [screenX+300,screenY+300]");await H(`move ${o[0]} ${o[1]}`);await S(200);await H(`move ${o[0]+10} ${o[1]+10}`);await S(300);const m=await js("return window.__m||null");console.log("calibrate",o,m);if(!m)throw new Error("the page hears no pointer");off=[o[0]+10-m[0],o[1]+10-m[1]]};
+let off=[0,0];const cal=async()=>{await js("addEventListener('mousemove',e=>window.__m=[e.clientX,e.clientY],true)");const o=[400,400];await H(`move ${o[0]} ${o[1]}`);await S(200);await H(`move ${o[0]+10} ${o[1]+10}`);await S(300);const m=await js("return window.__m||null");console.log("calibrate",o,m);if(!m)throw new Error("the page hears no pointer");off=[o[0]+10-m[0],o[1]+10-m[1]]};
 const mv=(x,y,d)=>H(`${d?"drag":"move"} ${Math.round(x+off[0])} ${Math.round(y+off[1])}`);
 const drag=async(a,b)=>{await mv(a.x,a.y);await S(150);await H("down");await S(250);for(let i=1;i<=25;i++){await mv(a.x+(b.x-a.x)*i/25,a.y+(b.y-a.y)*i/25,true);await S(20)}await S(300);await H("up");await S(700)};
 const click=async p=>{await mv(p.x,p.y);await S(80);await H("down");await S(40);await H("up");await S(250)};
@@ -25,9 +25,10 @@ try{
  await js("window.__ev=[];for(const t of ['dragstart','drop','dragend'])document.addEventListener(t,()=>__ev.push(t),true)");
  await T("tree drag",async()=>{await drag(await box("[draggable=true]",3),await box("[draggable=true]",0));return js("return __ev")});
  await T("marks",()=>js("return [...document.querySelectorAll('[data-tauri-drag-region]')].map(e=>{const b=e.getBoundingClientRect();return [e.dataset.testid||'',e.dataset.tauriDragRegion,b.x,b.y,b.width,b.height]})"));
- const pos=()=>js("return [screenX,screenY]");
+ const pos=async()=>X("osascript",["-e",`tell application "System Events" to get position of window 1 of (first process whose unix id is ${app.pid})`],{timeout:15000}).toString().trim();
  await T("tab row keeps the window still",async()=>{const c=await js("const b=document.querySelector('[data-testid=frame-note-card-top]').getBoundingClientRect();return {x:b.x+b.width*0.6,y:b.y+6}");const a=await pos();await drag(c,{x:c.x+60,y:c.y+40});return [a,await pos()]});
  await T("bar moves the window",async()=>{const h=await js("const b=document.querySelector('[data-testid=frame-column-head]').getBoundingClientRect();return {x:b.x+80,y:5}");const a=await pos();await drag(h,{x:h.x+60,y:h.y+40});return [a,await pos()]});
+ shot("1b-moved");await T("page says",()=>js("return [screenX,screenY,innerWidth,innerHeight,screen.width,screen.height]"));
  await T("tree errors",()=>js("return __log"));
  await go("/e2e-fixture?screen=note-page","document.querySelector('.cm-content')");await cal();
  await click(await box(".cm-content .cm-line",1));
@@ -44,5 +45,5 @@ try{
  await T("page errors",()=>js("return __log"));
  await S(1500);app.kill();await S(2500);await start();
  await T("storage after a restart",async()=>{await until("document.readyState==='complete'");return js("const d=await new Promise(r=>{const q=indexedDB.open('__keep',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>{const g=q.result.transaction('s').objectStore('s').get('k');g.onsuccess=()=>r(g.result??null)}});return [localStorage.getItem('__keep'),d]")});
-}catch(e){console.log("STOP",e.message)}
+}catch(e){console.log("STOP",e.stack)}
 shot("3-end");app?.kill();console.log("--- app says\n"+out.slice(-1500));process.exit()
