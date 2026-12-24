@@ -13,6 +13,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { livePreview, markdownLanguage } from "../features/console/files/livePreview";
 import { noteLinks, TAP_MAX_MS, type NoteLinkContext } from "../features/console/files/noteLinks";
+import { withoutRemoved } from "../features/console/files/paths";
 import { planLinkedNote } from "../features/console/files/linkedNote";
 import { followOrMake } from "../features/console/files/useLinkedNote";
 import { linkHoldActions } from "../features/console/files/LinkHoldMenu";
@@ -20,11 +21,6 @@ import type { HeldLink } from "../features/console/files/linkHold";
 import { inWindow, linkRect, type LinkRect } from "../features/console/files/linkRect";
 import { PROTOCOL_VERSION } from "../features/console/files/webview/protocol";
 import { connect } from "./webviewBridge/fixtures";
-
-// jsdom lays nothing out, so a range has no rects: the link's place is then unknown, as it is off screen.
-if (Range.prototype.getClientRects === undefined) {
-  Range.prototype.getClientRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
-}
 
 const FROM = "bible/study/monday.md";
 const plan = (target: string, paths: readonly string[] = [FROM], folders: readonly string[] = []) =>
@@ -96,6 +92,17 @@ describe("a path link goes to the check only when the whole list has arrived wit
 
   test("with nothing to press, following is untouched", () => {
     expect(followOrMake(follow, undefined, { linkPaths: [], notePathsIndexed: true })).toBe(follow);
+  });
+});
+
+describe("a note put in the trash", () => {
+  test("is no longer a name a link finds, nor is anything in a folder that went", () => {
+    const indexed = ["a.md", "bible/romans.md", "bible/study/monday.md", "bible-notes.md"];
+    expect(withoutRemoved(indexed, "a.md")).toEqual(indexed.slice(1));
+    expect(withoutRemoved(indexed, "bible")).toEqual(["a.md", "bible-notes.md"]);
+    expect(withoutRemoved(indexed, "bible/")).toEqual(["a.md", "bible-notes.md"]);
+    expect(withoutRemoved(indexed, "gone.md")).toBe(indexed);
+    expect(withoutRemoved(null, "a.md")).toBeNull();
   });
 });
 
@@ -173,14 +180,15 @@ describe("in the editor", () => {
 });
 
 describe("the menu opens at the link", () => {
-  const box = (left: number, right: number, top: number) => ({ left, right, top, bottom: top + 20 });
+  const box = (left: number, right: number, top: number) => ({ left, right, top, bottom: top + 20, width: right - left, height: 20 }) as DOMRect;
+  const draw = (...boxes: DOMRect[]) => jest.spyOn(Element.prototype, "getClientRects").mockReturnValue(boxes as unknown as DOMRectList);
 
   test("a press and a hold both say where the link is drawn", () => {
     let now = 1_000_000;
     jest.spyOn(Date, "now").mockImplementation(() => now);
     const at: (LinkRect | undefined)[] = [];
-    const { view, link } = mounted({ onMissing: (_, where) => at.push(where), onHold: (_, where) => at.push(where) });
-    jest.spyOn(view, "coordsAtPos").mockImplementation((pos) => (pos === 4 ? box(140, 140, 300) : box(210, 210, 300)));
+    const { link } = mounted({ onMissing: (_, where) => at.push(where), onHold: (_, where) => at.push(where) });
+    draw(box(140, 210, 300));
     click(link());
     link().dispatchEvent(touch("touchstart"));
     now += TAP_MAX_MS + 100;
@@ -191,9 +199,12 @@ describe("the menu opens at the link", () => {
 
   test("a link that wraps is boxed over both lines, and one off screen has no box", () => {
     const { view } = mounted({});
-    const drawn = jest.spyOn(view, "coordsAtPos").mockImplementation((pos) => (pos === 4 ? box(600, 600, 300) : box(40, 40, 324)));
-    expect(linkRect(view, { from: 4, to: 16 })).toEqual({ x: 40, y: 300, width: 560, height: 44 });
-    drawn.mockReturnValue(null);
+    draw(box(600, 700, 300), box(40, 90, 324));
+    expect(linkRect(view, { from: 4, to: 16 })).toEqual({ x: 40, y: 300, width: 660, height: 44 });
+    // The hidden brackets draw an empty box at the end of the line above: not where the words are.
+    draw(box(358, 358, 276), box(20, 173, 300));
+    expect(linkRect(view, { from: 4, to: 16 })).toEqual({ x: 20, y: 300, width: 153, height: 20 });
+    draw();
     expect(linkRect(view, { from: 4, to: 16 })).toBeUndefined();
   });
 

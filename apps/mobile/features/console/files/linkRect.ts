@@ -10,13 +10,25 @@ import type { Anchor } from "../../design/components/popoverPlacement";
 /** A link's box, as a menu is anchored: every side known. */
 export type LinkRect = Required<Anchor>;
 
-/** The box round a link's words. A link that wraps gets the box round all its lines. */
+/** What a link is drawn as: a note link either way, and a web link (`livePreview`). */
+const DRAWN = ".cm-note-link, .cm-note-link-unresolved, .cm-lp-link";
+
+/**
+ * The box round a link's words, over every line they wrap to.
+ *
+ * Read off the drawn words, not `coordsAtPos`: a link's hidden `[[` can sit at
+ * the end of the line above the words, and the menu then hung from there.
+ */
 export function linkRect(view: EditorView, span: { from: number; to: number }): LinkRect | undefined {
-  const start = view.coordsAtPos(span.from, 1);
-  const end = view.coordsAtPos(span.to, -1);
-  if (start === null || end === null) return undefined;
-  const x = Math.min(start.left, end.left);
-  return { x, y: start.top, width: Math.max(start.right, end.right) - x, height: Math.max(start.bottom, end.bottom) - start.top };
+  const drawn = [...view.contentDOM.querySelectorAll(DRAWN)].filter((element) => {
+    const at = view.posAtDOM(element, 0);
+    return at >= span.from && at < span.to;
+  });
+  const boxes = drawn.flatMap((element) => [...element.getClientRects()]).filter((box) => box.width > 0);
+  if (boxes.length === 0) return undefined;
+  const x = Math.min(...boxes.map((box) => box.left));
+  const y = Math.min(...boxes.map((box) => box.top));
+  return { x, y, width: Math.max(...boxes.map((box) => box.right)) - x, height: Math.max(...boxes.map((box) => box.bottom)) - y };
 }
 
 /** A rect read off the bridge, or `undefined`: the menu then opens where it does with none. */

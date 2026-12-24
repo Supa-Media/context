@@ -31,11 +31,6 @@ import { linkHoldActions } from "../features/console/files/LinkHoldMenu";
 import { createHostBridge } from "../features/console/files/webview/host";
 import { PROTOCOL_VERSION } from "../features/console/files/webview/protocol";
 
-// jsdom lays nothing out, so a range has no rects: the link's place is then unknown, as it is off screen.
-if (Range.prototype.getClientRects === undefined) {
-  Range.prototype.getClientRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
-}
-
 describe("the words a link shows", () => {
   test("a link's label, a wiki link's alias or name", () => {
     expect(linkLabel("[the mint](https://example.com)")).toBe("the mint");
