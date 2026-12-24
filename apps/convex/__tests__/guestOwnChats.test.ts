@@ -1,0 +1,147 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import { insertTurn } from "../functions/lib/agentTurnMark";
+import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
+import { recordGroupUsage } from "../functions/lib/textGroupUsage";
+import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type TestConvex } from "./fixtures.helpers";
+
+/**
+ * Group-chat guests who start their own chat (`functions/lib/guestOwnChats.ts`, SUPA-348). Every person is made up;
+ * their numbers are written with a 555 exchange no carrier assigns, outside the 555-01XX range the count leaves out.
+ *
+ * Sabotage record (temporary local edits, reverted):
+ * 1. `hidden` answering the count itself: "a count under 5 is null, zero included" fails.
+ * 2. The window one day longer: "the last day to text is the 7th after the first tag" fails.
+ * 3. `isOwnText` taking any kind: "a group turn is not a text of their own" fails.
+ * 4. No staff check, or no fictional-number check: "staff and fictional numbers are left out" fails.
+ * 5. The route answering without being asked: "the export carries the count only when asked" fails.
+ */
+
+const DAY = 86_400_000;
+/** A Monday, and a "now" just over three weeks on, so it is the oldest week answered and is final. */
+const MONDAY = Date.parse("2026-11-30T00:00:00Z");
+const NOW = MONDAY + 22 * DAY + 3_600_000;
+const phoneOf = (n: number) => `+1212555${String(2000 + n)}`;
+
+const newChat = (t: TestConvex, key: string): Promise<Id<"textGroups">> =>
+  t.run(async (ctx) => await ctx.db.insert("textGroups", { groupKey: key, lastSeenAt: MONDAY } as never));
+
+const tags = (t: TestConvex, chat: Id<"textGroups">, phones: string[], day: number) =>
+  t.run(async (ctx) => {
+    for (const phone of phones) await recordGroupUsage(ctx, chat, `phone:${phone}`, 100, MONDAY + day * DAY + 5_000);
+  });
+
+/** The number's holder makes an account and texts Tex at `at` (days after the Monday). */
+async function starts(t: TestConvex, n: number, at: number, kind: "one" | "group" = "one", email = `guest${n}@example.test`) {
+  const userId = await createUser(t, email);
+  const own = await createWorkspace(t, userId, `guest-${n}`, { kind: "personal" });
+  const grant = await seedGrant(t, own, userId, "context_texts", `hash-${n}`);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("phoneLinks", { userId, phone: phoneOf(n), linkedAt: MONDAY });
+    await insertTurn(ctx, {
+      workspaceId: own, grantId: grant, client: "texts", kind, provider: "builtin", model: "fake-model", outcome: "answered",
+      at: MONDAY + at * DAY, ms: 1, modelMs: 1, toolMs: 0, rounds: 1, inputTokens: 1, outputTokens: 1, trace: [{ kind: "model", ok: true, ms: 1 }],
+    });
+  });
+  return userId;
+}
+
+const weeksAt = async (t: TestConvex, at = NOW) => (await t.query(internal.functions.usagePeople.guestChatWeeks, { at })).weeks;
+const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
+
+describe("group-chat guests who start their own chat", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("a week counts each guest once, and who texted Tex themselves, across chats and days", async () => {
+    const t = setupTest();
+    const [one, two] = [await newChat(t, "chat-one"), await newChat(t, "chat-two")];
+    const phones = range(0, 8).map(phoneOf);
+    await tags(t, one, phones, 1);
+    await tags(t, two, phones.slice(0, 3), 2);
+    await tags(t, one, phones.slice(0, 3), 4);
+    for (const n of range(0, 6)) await starts(t, n, 3);
+    expect(await weeksAt(t)).toEqual([
+      { week: "2026-11-30", guests: 8, ownChat: 6, final: true },
+      { week: "2026-12-07", guests: null, ownChat: null, final: true },
+      { week: "2026-12-14", guests: null, ownChat: null, final: false },
+      { week: "2026-12-21", guests: null, ownChat: null, final: false },
+    ]);
+  });
+
+  test("a count under 5 is null, zero included, so four people read the same as none", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 6).map(phoneOf), 0);
+    await tags(t, chat, range(0, 4).map(phoneOf), 7);
+    for (const n of range(0, 4)) await starts(t, n, 1);
+    const [first, second, third] = await weeksAt(t);
+    expect([first!.guests, first!.ownChat]).toEqual([6, null]);
+    expect([second!.guests, third!.guests]).toEqual([null, null]);
+  });
+
+  test("the last day to text is the 7th after the first tag, and a text before that day is not counted", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 15).map(phoneOf), 2);
+    for (const n of range(0, 5)) await starts(t, n, 2 + 8 - 0.001);
+    expect((await weeksAt(t))[0]!.ownChat).toBe(5);
+    for (const n of range(5, 10)) await starts(t, n, 2 + 8);
+    for (const n of range(10, 15)) await starts(t, n, 1);
+    expect((await weeksAt(t))[0]!.ownChat).toBe(5);
+  });
+
+  test("a week is final only once its Sunday's guests have had 7 days", async () => {
+    const t = setupTest();
+    expect((await weeksAt(t, MONDAY + 14 * DAY - 1)).find((row) => row.week === "2026-11-30")!.final).toBe(false);
+    expect((await weeksAt(t, MONDAY + 14 * DAY)).find((row) => row.week === "2026-11-30")!.final).toBe(true);
+  });
+
+  test("a group turn is not a text of their own, and an account holder who tags is not a guest", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 6).map(phoneOf), 0);
+    const users = [];
+    for (const n of range(0, 6)) users.push(await starts(t, n, 1, "group"));
+    await t.run(async (ctx) => {
+      for (const userId of users) await recordGroupUsage(ctx, chat, `user:${userId}`, 100, MONDAY + 8 * DAY);
+      await recordGroupUsage(ctx, chat, "guest", 100, MONDAY + 8 * DAY);
+    });
+    const [first, second] = await weeksAt(t);
+    expect([first!.guests, first!.ownChat]).toEqual([6, null]);
+    expect(second!.guests).toBeNull();
+  });
+
+  test("staff and fictional numbers are left out", async () => {
+    vi.stubEnv(ADMIN_EMAILS_ENV_VAR, "staff@context.invalid");
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    await tags(t, chat, range(0, 6).map(phoneOf), 0);
+    await tags(t, chat, ["+12125550142", "+12125550143"], 0);
+    await starts(t, 0, 1, "one", "staff@context.invalid");
+    expect((await weeksAt(t))[0]!.guests).toBe(5);
+    await tags(t, chat, [phoneOf(6)], 0);
+    expect((await weeksAt(t))[0]!.guests).toBe(6);
+  });
+
+  test("the export carries the count only when asked, and never a number, an account or a chat", async () => {
+    const t = setupTest();
+    const chat = await newChat(t, "chat-one");
+    const now = Date.now();
+    const users: string[] = [];
+    for (const n of range(0, 6)) users.push(await starts(t, n, (now - MONDAY) / DAY));
+    await t.run(async (ctx) => {
+      for (const n of range(0, 6)) await recordGroupUsage(ctx, chat, `phone:${phoneOf(n)}`, 100, now);
+    });
+    const plain = (await (await gatewayPost(t, "/gateway/usage/export", { since: now })).json()) as Record<string, unknown>;
+    expect(plain).not.toHaveProperty("guestChats");
+    const asked = (await (await gatewayPost(t, "/gateway/usage/export", { since: now, guestChats: true })).json()) as { guestChats: Record<string, unknown>[] };
+    expect(asked.guestChats).toHaveLength(4);
+    expect(asked.guestChats.at(-1)).toMatchObject({ guests: 6, ownChat: 6, final: false });
+    for (const row of asked.guestChats) expect(Object.keys(row).sort()).toEqual(["final", "guests", "ownChat", "week"]);
+    const counts = JSON.stringify(asked.guestChats);
+    for (const secret of [...range(0, 6).map(phoneOf), ...users, chat as string]) expect(counts).not.toContain(secret);
+    expect(JSON.stringify(asked)).not.toContain("+1212555");
+    expect((await gatewayPost(t, "/gateway/usage/export", { since: now, guestChats: true }, { secret: "wrong" })).status).not.toBe(200);
+  });
+});

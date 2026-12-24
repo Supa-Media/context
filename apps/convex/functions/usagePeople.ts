@@ -26,6 +26,7 @@ import { testUserIds } from "./lib/testAccounts";
 import { toolCallRowsSince, type ToolCallRow } from "./lib/adminFns/texToolCallRows";
 import { staffUserIds } from "./lib/staffAccounts";
 import { firstDayConnections, type FirstDayConnection } from "./lib/firstDayConnections";
+import { guestOwnChatWeeks, isOwnText, type GuestWeek } from "./lib/guestOwnChats";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -179,8 +180,7 @@ export const exportRows = internalQuery({
     const owners = new Map<Id<"workspaces">, string | null>();
     const texts: UsageExport["texts"] = [];
     for (const turn of marks.slice(0, MAX_EXPORT_ROWS)) {
-      // Only a person's own 1:1 texts: a group's turn runs on its sponsor's grant, so it can't say who texted.
-      if (turn.client !== "texts" || (turn.kind !== undefined && turn.kind !== "one")) continue;
+      if (!isOwnText(turn)) continue;
       if (!owners.has(turn.workspaceId)) {
         const workspace: Doc<"workspaces"> | null = await ctx.db.get(turn.workspaceId);
         owners.set(turn.workspaceId, workspace?.kind === "personal" ? workspace.createdBy : null);
@@ -254,6 +254,15 @@ export const exportRows = internalQuery({
 
     return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
   },
+});
+
+/**
+ * Group-chat guests who start their own chat, by week (`lib/guestOwnChats.ts`): counts only, small ones hidden. A
+ * query of its own, asked only when the run's sheet is there, so it never adds to what `exportRows` reads.
+ */
+export const guestChatWeeks = internalQuery({
+  args: { at: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<{ weeks: GuestWeek[]; cut: boolean }> => await guestOwnChatWeeks(ctx, args.at ?? Date.now()),
 });
 
 /** Tex onboarding's events and rungs, less every test user's. */

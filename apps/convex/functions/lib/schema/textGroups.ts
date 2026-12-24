@@ -179,7 +179,10 @@ export const textGroupTables = {
     /** Micro-USD, priced as `addUsage` prices the same turn. */
     costMicroUsd: v.number(),
     updatedAt: v.number(),
-  }).index("by_group_day_who", ["groupId", "day", "who"]),
+  })
+    .index("by_group_day_who", ["groupId", "day", "who"])
+    // One day's guests across every chat, for the weekly count (`lib/guestOwnChats.ts`).
+    .index("by_day_who", ["day", "who"]),
   /**
    * A mailbox its owner shares with one chat (`lib/textGroupMail.ts`, decided by
    * the owner, 2026-10-27; `docs/decisions/texting-assistant.md`):

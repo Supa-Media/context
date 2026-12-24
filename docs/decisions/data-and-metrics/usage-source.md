@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (twelve now) must
+- **Owners only, checked every run.** Every sheet it writes (thirteen now) must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -134,6 +134,30 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
 **What a simplification would cost.** Merging the rows instead of rewriting them leaves a stale group beside its
 correction, counted twice. Adding a total row, or a percentage beside `<5`, names a hidden count. Test:
 `apps/mcp/test/dataSyncUsageCohorts.test.mjs`.
+
+## Group-chat guests who start their own chat, in the same source
+
+*Approved by the DevOps lead and the CTO, 2026-12-24 (@supa SUPA-348): whether meeting Tex in somebody else's group
+chat brings people to Tex.*
+
+- **One row per week, in `guest-chats.csv`**: `week` (its Monday, UTC), `guests` (different guests who tagged Tex in a
+  group that week), `own_chat` (of them, who texted Tex 1:1 from the day of their first tag that week to 7 days after
+  it) and `final` (1 once every guest has had those days in full).
+- **Counted in the control plane, where the numbers stay** (`apps/convex/functions/lib/guestOwnChats.ts`). A guest is
+  known only by the phone number in `textGroupUsage`; the count joins it to the account that number is linked to and
+  that account's 1:1 turn marks. The answer is a week and two counts: no number, hash, account id, chat or name, not even
+  the MAC other sheets carry. Nothing new is stored but an index.
+- **Never a small count** (the CTO, 2026-12-24): under 5, zero included, the control plane answers null and the sheet
+  reads `<5`, so the small number itself never leaves.
+- **This week and the three before, each run**: a 1:1 turn's mark is kept 30 days. Older weeks keep their last row.
+- **Left out:** staff, test and synthetic accounts, and fictional 555-01XX numbers. A guest who unlinks their number
+  before the week is final reads as not having started a chat.
+- **Owners only and optional.** The run asks for the count only while the sheet is there, so removing
+  `guest-chats.csv` turns it off on both sides.
+
+**What a simplification would cost.** Exporting the guests for the gateway to count sends phone numbers, or ids that
+stand for them, out of the control plane. Hiding small counts only in the gateway sends them out first. Tests:
+`apps/convex/__tests__/guestOwnChats.test.ts`, `apps/mcp/test/dataSyncUsageGuestChats.test.mjs`.
 
 ## The app's own vitals in the same source
 
