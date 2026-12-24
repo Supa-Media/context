@@ -9,6 +9,7 @@ import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section,
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
+import { learnBot } from "./botState";
 import { sameSides } from "./names";
 import { join, keepOrder, orderChats } from "./words";
 
@@ -269,6 +270,8 @@ export class MailStore {
   }
 
   hear(frame: MailFrame): void {
+    // Kept even while nobody is looking: it says all there is to know, so nothing is read for it.
+    if (frame.t === "bot") return learnBot(frame.ids, frame.bot);
     if (frame.t === "asks") {
       this.set({ asks: { ...this.state.asks, counts: frame.counts } });
       if (this.isAway) this.missedAway = true;
