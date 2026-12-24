@@ -9,7 +9,8 @@ and the app's panel all need to know what each helper is doing, so the pool says
   row. `review` means it ended with a pull request it opened; a merge is a signal, not a state in the file.
 - **Progress is output, a tool call or real CPU.** A long silent build counts as progress, so it never reads as quiet.
 - **A checklist through one command.** `thread-steps` (`threadSteps.mjs`) works in every harness. The pool copies the
-  list and status into the helper's note, at most one save every 20 seconds, so the helper spends no Context call on it.
+  list and status into the helper's note, at most one save a minute and one at the end, so the helper spends no Context
+  call on it and a night of many threads does not overload the workspace's object (2026-12-23).
 - **A helper is all of its processes.** Claude Code starts each command in a process group of its own, so counting or
   killing only the helper's first group missed every build it ran. The pool follows the process tree and the groups it
   has seen, both to measure and to stop.

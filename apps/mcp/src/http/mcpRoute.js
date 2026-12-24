@@ -57,7 +57,8 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   mcp.call = callOf(body);
   // Logged before the call runs, so a request the isolate's memory limit kills still names what it was: every other
   // line is written at the end, and a killed one writes none (`projects/context-mcp-memory`, 2026-12-05). The call's
-  // name only (`callOf`: method, tool and a listed action), and the workspace's id, never what the caller wrote.
+  // name only (`callOf`: method, tool and a listed action), the workspace's id and, for a managed bot's run, the bot's
+  // mail name from its grant (`runnerBotOf`), never what the caller wrote.
   // With what else this isolate is running (`isolateLoad.js`), since Workers show no heap figure; ended by `mcp.done`.
   const load = enterCall(mcp.call);
   const finish = mcp.done.bind(mcp);
@@ -65,7 +66,7 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
     load.leave();
     return finish(response);
   };
-  console.log(JSON.stringify({ event: "mcp_call_start", call: mcp.call, workspace: session.workspaceId, ...load.fields }));
+  console.log(JSON.stringify({ event: "mcp_call_start", call: mcp.call, workspace: session.workspaceId, ...runnerBotOf(session), ...load.fields }));
   const refusal = scopeRefusal(session, origin);
   if (refusal) return mcp.done(refusal);
   // A notification or a ping reads nothing from the workspace, so with batched reads on it is answered without opening
@@ -85,6 +86,12 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   const response = await mcp.step("answer", () => handleMcp(request, store, session));
   return mcp.done(response);
   // MCP ENTRY POINT: end
+}
+
+/** `{bot}` for a managed bot's run, from the client id its grant was minted with, else `{}`: which bot a busy object's calls are. */
+export function runnerBotOf(session) {
+  const bot = /^context_bot_runner_([a-z0-9][a-z0-9-]{0,39})$/.exec(session?.actorClientId ?? "")?.[1];
+  return bot === undefined ? {} : { bot };
 }
 
 /** One JSON-RPC message that reads nothing from the workspace: a notification (no id), or a ping. */
