@@ -285,9 +285,10 @@ async fn a_silent_command_that_works_is_not_taken_for_a_stuck_one() {
     ] {
         let r = rig();
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut runner = start_runner(&r, l.local_addr().unwrap().port());
         let fake = FAKE_CLAUDE.replace(r#"sleep "$secs""#, command);
         std::fs::write(r.bin.join("claude"), fake).unwrap();
+        // Started after that: it asks the tool at once whether it is signed in.
+        let mut runner = start_runner(&r, l.local_addr().unwrap().port());
         let (mut ws, _) = accept(&r, &l, &[]).await;
         send(
             &mut ws,
@@ -319,9 +320,10 @@ echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"
 res="all done""#;
     let r = rig();
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let mut runner = start_runner(&r, l.local_addr().unwrap().port());
     let fake = FAKE_CLAUDE.replacen(r#"res="all done""#, calls, 1);
     std::fs::write(r.bin.join("claude"), fake).unwrap();
+    // Started after that: it asks the tool at once whether it is signed in.
+    let mut runner = start_runner(&r, l.local_addr().unwrap().port());
     let (mut ws, _) = accept(&r, &l, &[]).await;
     send(&mut ws, node("turn", "run_f1", "turn_f", 1, "save it")).await;
     let seen = until(&mut ws, "result").await;
