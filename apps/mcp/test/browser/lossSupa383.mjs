@@ -249,10 +249,92 @@ async function main() {
     const home=`${q.folder}/home.md`;const name=`Topic ${tag}`;
     const existing=`${q.folder}/${name}.md`;
     await seed(home,`# Home\n\nsee [[${name}]] here\n`);
-    if(q.kind==="existing") await seed(existing,`# ${name}\n\n`);
+    if(q.kind==="existing"||q.kind==="openthere") await seed(existing,`# ${name}\n\n`);
     const sessions=[];
     try{
       const a=await open("ana",q.kind==="existing"?existing:home,q);sessions.push(a);
+      /*
+        SUPA-384: the first save reaches storage and its reply never reaches the app. rename "cut": the connection
+        drops after the server has answered; "silent": no reply at all. Then the person saves, or presses the link, again.
+      */
+      if(q.rename==="cut"||q.rename==="silent"){
+        let lost=0;const held=[];
+        await a.context.route((url)=>url.port==="8799"&&url.pathname==="/__fixture/action",async(route)=>{
+          let body;try{body=route.request().postDataJSON();}catch{return route.continue();}
+          if(body?.name!=="writeNote"||body.args.expectedEtag!==undefined||lost>0) return route.continue();
+          lost++;await route.fetch();
+          if(q.rename==="cut") return route.abort("connectionreset");
+          held.push(route);
+        });
+        const press=async()=>{const link=a.page.locator(".cm-note-link-unresolved").first();await link.waitFor({timeout:8000});await link.click();};
+        if(q.kind==="link"){
+          await until(()=>a.page.evaluate(()=>window.fixture.files.notePathsIndexed===true),{timeout:10000});
+          await press();
+        } else {
+          await a.page.getByTestId("new-note").click();
+          await a.page.waitForFunction((h)=>window.fixture.files.editor.path!==h&&window.fixture.files.editor.path!==null,home,{timeout:15000});
+          await sleep(300);await a.page.locator(".cm-content").focus();
+          if(q.kind==="new") await a.page.keyboard.type(name,{delay:15});
+          await a.page.keyboard.press(q.kind==="new"?"Enter":"ControlOrMeta+End");
+          await a.page.keyboard.type("ANAFIRST words",{delay:15});
+        }
+        const notes=async()=>{const res=await fetch(`${GATEWAY}/__fixture/action`,{method:"POST",headers:{"content-type":"application/json","x-fixture-user":"ana"},body:JSON.stringify({name:"notePaths",args:{}})});return (await res.json()).paths.filter((one)=>one.startsWith(q.folder+"/")&&one!==home);};
+        row.storedFirst=await until(async()=>lost===1&&(await notes()).length===1,{timeout:15000});
+        // What the app says once it knows (or gives up): an error on the note, or a notice for a link.
+        row.toldAfter=await until(async()=>{const now=await state(a.page);return now.status==="error"||now.notice!==null&&now.notice!=="";},{timeout:45000});
+        const told=await state(a.page);row.told={status:told.status,notice:told.notice,path:told.path};
+        row.notesBeforeAgain=(await notes()).length;
+        if(q.kind==="link"){
+          if(told.path===home){const drawn=await a.page.locator(".cm-note-link-unresolved").count();row.stillFaded=drawn>0;
+            if(drawn>0) await press(); else await a.page.locator(".cm-note-link").first().click();}
+          const opened=()=>until(async()=>(await state(a.page)).path!==home,{timeout:15000});
+          row.openedAgain=await opened();
+          if(!row.openedAgain){
+            row.stuck=await a.page.evaluate(()=>({opening:window.fixture.files.opening,selected:window.fixture.files.selectedPath,notice:window.fixture.files.notice}));
+            // The silent request finally dies, as a real one does.
+            for(const one of held.splice(0)) await one.abort().catch(()=>{});
+            row.openedOnceItDied=await opened();
+            if(!row.openedOnceItDied){await a.page.getByText(name).first().click();row.openedOnThirdPress=await opened();}
+          }
+          if((await state(a.page)).path===home){row.notes=(await notes()).map((one)=>one.slice(q.folder.length+1));row.ana=await state(a.page);row.outcome=row.notes.length>1?"duplicate":"one-note-not-opened";return row;}
+          await a.page.waitForFunction(()=>window.fixture.presence.settled,null,{timeout:15000});
+          await type(a.page,"\nANAFIRST words");
+        } else await a.page.getByRole("button",{name:"Save",exact:true}).first().click();
+        await sleep(12000);
+        const found=await notes();row.notes=found.map((one)=>one.slice(q.folder.length+1));
+        const texts=await Promise.all(found.map(stored));
+        row.copies=texts.filter((one)=>(one??"").includes("ANAFIRST")).length;
+        const {text,...ana}=await state(a.page);row.ana=ana;row.seen=a.seen;
+        for(const one of held) await one.abort().catch(()=>{});
+        row.outcome=!row.storedFirst?"broke":row.copies===0?"words-gone":found.length>1?"duplicate":"one-note";
+        return row;
+      }
+      /*
+        Typing as soon as a followed link's note is on screen. kind "openmade": the press makes the note; "openthere": the
+        note was already there. rename "0", "300", "1500": how long after the editor first shows the note the typing starts.
+      */
+      if(q.kind==="openmade"||q.kind==="openthere"){
+        await until(()=>a.page.evaluate(()=>window.fixture.files.notePathsIndexed===true),{timeout:10000});
+        await a.page.evaluate(()=>{const log=window.watch=[];let last="";const t0=performance.now();
+          setInterval(()=>{const f=window.fixture;const dom=document.querySelector(".cm-content");const now=JSON.stringify({path:f.files.editor.path?.split("/").pop(),opening:f.files.opening!==null,settled:f.presence.settled,live:f.presence.collaboration?.status??null,edit:dom?.getAttribute("contenteditable")??null,focus:dom!==null&&document.activeElement===dom,text:f.editorText()});if(now!==last){last=now;log.push([Math.round(performance.now()-t0),JSON.parse(now)]);}},10);
+          window.keys=[];document.addEventListener("keydown",(e)=>window.keys.push([Math.round(performance.now()-t0),e.key,document.activeElement?.className?.slice?.(0,20)??document.activeElement?.tagName]),true);});
+        await a.page.locator(q.kind==="openmade"?".cm-note-link-unresolved":".cm-note-link").first().click();
+        // On screen: the editor's own text is the new note's, which is what a person sees.
+        row.shown=await until(async()=>((await state(a.page)).text??"").startsWith("# "+name),{timeout:15000,every:20});
+        await sleep(Number(q.rename));
+        row.atTyping=await a.page.evaluate(()=>window.watch.at(-1)[1]);
+        await a.page.locator(".cm-content").click();
+        await a.page.keyboard.press("ControlOrMeta+End");
+        await a.page.keyboard.type("ANAFIRST words",{delay:60});
+        await sleep(5000);
+        const {text,...ana}=await state(a.page);row.ana=ana;row.text=text;
+        row.stored=await stored(existing);row.home=await stored(home);
+        row.everOnScreen=await a.page.evaluate(()=>window.watch.some(([,one])=>(one.text??"").includes("ANAFIRST")));
+        const whole=(one)=>(one??"").includes("ANAFIRST words");
+        row.outcome=whole(row.stored)?"kept":whole(row.home)||whole(text)&&false?"in-the-other-note":row.everOnScreen?"wiped-after-showing":"never-appeared";
+        if(row.outcome!=="kept"){row.watch=await a.page.evaluate(()=>window.watch.slice(-40));row.keys=await a.page.evaluate(()=>window.keys);}
+        return row;
+      }
       row.linkUsable=await a.page.evaluate(()=>window.fixture.linkUsable);
       if(["new","untitled","intitle"].includes(q.kind)){
         await a.page.getByTestId("new-note").click();
@@ -272,7 +354,11 @@ async function main() {
         const made=await a.page.waitForFunction((h)=>window.fixture.files.editor.path!==h&&window.fixture.files.editor.path!==null,home,{timeout:10000}).then(()=>true,()=>false);
         row.made=made;
         if(!made){row.madeInStorage=(await stored(existing))!==null;row.outcome="not-made";return row;}
-        await a.page.waitForFunction(()=>window.fixture.presence.settled,null,{timeout:15000});
+        // A note that is opened is locked for about a second while it connects, and keys pressed then do nothing
+        // (`openthere` below shows it with the switch off as well). Type once it has unlocked, as somebody who sees no letters does.
+        await a.page.waitForFunction(()=>window.fixture.presence.settled&&document.querySelector(".cm-content")?.getAttribute("contenteditable")==="true",null,{timeout:15000});
+        await sleep(1500);
+        await a.page.waitForFunction(()=>window.fixture.presence.settled&&document.querySelector(".cm-content")?.getAttribute("contenteditable")==="true",null,{timeout:15000});
         row.onOpen=(({liveSync,etagKind})=>({liveSync,etagKind}))(await state(a.page));
         if(q.kind==="linktitle"){
           await a.page.locator(".cm-content").focus();await a.page.keyboard.press("ControlOrMeta+Home");await a.page.keyboard.press("End");
