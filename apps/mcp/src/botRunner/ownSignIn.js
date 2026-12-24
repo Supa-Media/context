@@ -6,10 +6,18 @@
  */
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
-import { removeClaudeSignIn } from "./credential.js";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { credentialFacts, removeClaudeSignIn } from "./credential.js";
 import { environmentSignInsOn, healthyEnvironmentAccounts } from "./environmentSignIns.js";
 
 const { validName } = botEnvironment;
+const { CLAUDE_SIGN_IN } = botRunner;
+
+/** Whether the bot has a Claude sign-in of its own, rather than an API key or nothing. */
+export async function claudeConnected(store, bot) {
+  const { saved, billing } = await credentialFacts(store, bot);
+  return saved && billing === CLAUDE_SIGN_IN;
+}
 
 /** `{ok, removed}`, or `{error}` with nothing removed. `props` is the bot's card, whose person the caller checked. */
 export async function disconnectClaude(store, env, { bot, props }) {

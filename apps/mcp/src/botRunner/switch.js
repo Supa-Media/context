@@ -7,8 +7,8 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { openNote } from "../tools/notes/setArea.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { availableModels, connect, connection, disconnect, codexFetch, openCodex, rememberProbe } from "./codexVault.js";
-import { credentialFacts, harnessInjection, openCredential } from "./credential.js";
-import { disconnectClaude } from "./ownSignIn.js";
+import { harnessInjection, openCredential } from "./credential.js";
+import { claudeConnected, disconnectClaude } from "./ownSignIn.js";
 import { callRunner } from "./runnerClient.js";
 
 const ok = (data) => [data, 200];
@@ -79,8 +79,7 @@ export async function switchAct(ask, store, session, env, card, person) {
   if (!shared.runsOnCloudflare(p) || ["belongs_to", "mail_name", "harness", "model", "billing"].some((k) => p[k] !== card.props[k]))
     return stale();
   if (op === "status" && harness === "claude-code") {
-    const { saved, billing } = await credentialFacts(store, bot);
-    return ok({ connected: saved && billing === "subscription", revision });
+    return ok({ connected: await claudeConnected(store, bot), revision });
   }
   if (op === "disconnect" && harness === "claude-code") {
     if (revision !== ask.revision) return stale();
