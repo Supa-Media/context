@@ -57,25 +57,34 @@ test("the List is the Notes rows: one line each, extras after the name, and noth
 
 test("a folder with an emoji keeps its arrow, and the title has its row to itself", async ({ page }) => {
   await open(page);
-  // Backlog has no status, so it keeps its emoji; a task's dot takes the emoji's place.
   const row = page.getByTestId("folder-row").filter({ hasText: "backlog" }).first();
-  const chevron = (await row.getByTestId("folder-row-chevron").boundingBox())!;
-  const emoji = (await row.getByTestId("folder-row-emoji").boundingBox())!;
+  await row.getByTestId("folder-row-emoji").waitFor();
+  // Both boxes in one read: the page's head eases to its height as it loads, so the list
+  // moves between two reads and the pair measured 7px apart in one run (2026-12-24).
+  const { chevron, emoji } = await row.evaluate((node) => {
+    const box = (id: string) => {
+      const { x, y, width, height } = node.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    return { chevron: box("folder-row-chevron"), emoji: box("folder-row-emoji") };
+  });
   // Side by side on one line, the arrow first.
   expect(chevron.x + chevron.width).toBeLessThanOrEqual(emoji.x + 1);
   expect(Math.abs(chevron.y + chevron.height / 2 - (emoji.y + emoji.height / 2))).toBeLessThan(4);
   // No chaos line under the title (Dev, 2026-11-24: "remove this line anywhere and everywhere it is").
   await expect(page.getByTestId("folder-chaos")).toHaveCount(0);
   const task = page.getByTestId("folder-row").filter({ hasText: "togather" }).first();
-  await expect(task.getByTestId("folder-row-emoji")).toHaveCount(0);
-  await expect(task.getByTestId("folder-row-status")).toHaveCount(1);
+  // A task keeps its emoji too: its status is words at the row's end, not a dot in the
+  // icon's place (the approved pages mock, 2026-12-09, #674).
+  await expect(task.getByTestId("folder-row-emoji")).toHaveCount(1);
+  await expect(task.getByTestId("folder-row-extras").getByTestId("folder-row-status")).toContainText("On track");
 });
 
 test("a folder's arrow opens it in place, and the row still opens its page", async ({ page }) => {
   await open(page);
   await page.getByLabel("Open togather here").click();
   await expect(page.getByTestId("folder-row-children")).toContainText("launch-plan");
-  await expect(page.getByTestId("folder-head-row")).toContainText("projects");
+  await expect(page.getByTestId("folder-head-row")).toContainText("Projects");
   await page.getByLabel("Close togather").click();
   await expect(page.getByTestId("folder-row-children")).toHaveCount(0);
 });
@@ -121,9 +130,9 @@ test("the redesign's List is grouped P0 to P4, then No priority", async ({ page 
   await expect(heads.first()).toContainText("P0 · 2");
   await expect(heads.nth(4)).toContainText("P4 · 1");
   await expect(heads.nth(5)).toContainText("No priority");
-  // A stalled project and a risk say so; a project changed six days ago says when: "6d" on the row,
+  // A stalled project says it is blocked and why (#674), and a risk says so; a project changed six days ago says when: "6d" on the row,
   // "Updated 6 days ago" to a screen reader (the column is short; the words are in its label).
-  await expect(page.getByTestId("projects-health").filter({ hasText: "Stalled" })).toHaveCount(1);
+  await expect(page.getByTestId("projects-health").filter({ hasText: "Blocked: no reason written" })).toHaveCount(1);
   await expect(page.getByTestId("projects-health").filter({ hasText: "At risk" })).toHaveCount(1);
   const sixDays = page.getByTestId("projects-updated").filter({ hasText: /^6d$/ });
   await expect(sixDays).toHaveCount(1);
