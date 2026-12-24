@@ -126,7 +126,7 @@ function Order({ order, control }: { order: RunOrder; control: OrderControl }) {
     const ends = to === (by === -1 ? 0 : backups.length - 1);
     change(next, `${provider.name} moved to position ${to + first}`, `${provider.id}-${ends ? (way === "up" ? "down" : "up") : way}`);
   };
-  const use = (provider: Provider) => {
+  const toggle = (provider: Provider) => {
     const on = backups.includes(provider.id);
     change(
       on ? backups.filter((id) => id !== provider.id) : [...backups, provider.id],
@@ -153,7 +153,7 @@ function Order({ order, control }: { order: RunOrder; control: OrderControl }) {
         <List ordered testID="bot-run-order-list">
           <Row provider={order.main} number={order.main.position} line={usesLine(order.main, true)} {...(order.harnessChanges ? { hint: "Change the main one in Harness" } : {})} />
           {rows.map((each, index) => (
-            <Row key={each.id} provider={each} number={index + first} line={usesLine(each, false)} {...(editable ? { use: { on: true, busy, press: () => use(each), target: target(`${each.id}-use`) } } : {})}>
+            <Row key={each.id} provider={each} number={index + first} line={usesLine(each, false)} {...(editable ? { use: { on: true, busy, press: () => toggle(each), target: target(`${each.id}-use`) } } : {})}>
               {editable ? (
                 <>
                   <Arrow way="up" name={each.name} off={busy || index === 0} press={() => move(each, -1)} target={target(`${each.id}-up`)} id={each.id} />
@@ -170,7 +170,7 @@ function Order({ order, control }: { order: RunOrder; control: OrderControl }) {
           <Text variant="tree" role="heading" aria-level={3} style={styles.heading}>Not used</Text>
           <List testID="bot-run-order-unused">
             {unused.map((each) => (
-              <Row key={each.id} provider={each} number={null} line={usesLine(each, false)} use={{ on: false, busy, press: () => use(each), target: target(`${each.id}-use`) }} />
+              <Row key={each.id} provider={each} number={null} line={usesLine(each, false)} use={{ on: false, busy, press: () => toggle(each), target: target(`${each.id}-use`) }} />
             ))}
           </List>
         </View>
