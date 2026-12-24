@@ -1,12 +1,21 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { layout } from "../tokens/layout";
+import { motion } from "../tokens/motion";
 import { useSharedReducedMotion } from "./Reveal";
 
 /** Which way a page change moves: deeper pushes in from the right, up comes in from the left. */
 export type SlideDirection = "forward" | "back" | "none";
 
-/** How long a page takes to slide in. Longer than `motion.layoutMs`: it travels a third of the screen. */
-export const PAGE_SLIDE_MS = 280;
+/**
+ * How a page arrives (UI guide, section 6). On a phone it crosses the screen: a third of the width, at the slowest of
+ * the three speeds. On a computer the pane is wide and the page is already where the eye is, so it fades in with a
+ * small nudge, at the middle speed: a third of a wide window is a long way to throw a page of text.
+ */
+export const PAGE_NUDGE = 24;
+export function pageArrival(width: number): { travel: number; ms: number } {
+  return width < layout.narrowBreakpoint ? { travel: width / 3, ms: motion.crossMs } : { travel: PAGE_NUDGE, ms: motion.layoutMs };
+}
 
 /**
  * A page that slides in when it changes, the way Apple Notes moves between a
@@ -16,13 +25,13 @@ export const PAGE_SLIDE_MS = 280;
  * The page on screen used to be replaced in one frame, so going into a folder,
  * opening a note and going back all looked the same — a flash — and nothing
  * said which way you had gone. Now a page you go *into* comes in from the
- * right and one you go back *up* to comes in from the left, a third of the
- * screen's width, fading up as it travels, on the app's own curve.
+ * right and one you go back *up* to comes in from the left, fading up as it
+ * travels, on the app's own curve (`pageArrival`: how far and how long).
  *
  * Only the arriving page moves: the console draws one page at a time and the
  * one it is leaving is already gone, so this is a push's second half rather
  * than a stack with two pages in it — which is also what keeps a long note
- * from being drawn twice for a quarter of a second.
+ * from being drawn twice while it travels.
  *
  * Reduced motion draws the page where it belongs, at once. The first page is
  * never animated: arriving in the app is not a navigation.
@@ -44,6 +53,7 @@ export function PageSlide({
 }) {
   const reduced = useSharedReducedMotion();
   const { width } = useWindowDimensions();
+  const { travel, ms } = pageArrival(width);
   const progress = useRef(new Animated.Value(1)).current;
   const shown = useRef(pageKey);
   const direction = useRef<SlideDirection>("none");
@@ -61,16 +71,15 @@ export function PageSlide({
     progress.setValue(0);
     const run = Animated.timing(progress, {
       toValue: 1,
-      duration: PAGE_SLIDE_MS,
-      // `motion.ease`, the app's one curve, as numbers: `Easing` takes no CSS string.
-      easing: Easing.bezier(0.2, 0, 0, 1),
+      duration: ms,
+      easing: Easing.bezier(...motion.easeBezier),
       useNativeDriver: Platform.OS !== "web",
     });
     run.start();
     return () => run.stop();
-  }, [pageKey, enabled, reduced, progress]);
+  }, [pageKey, enabled, reduced, progress, ms]);
 
-  const from = direction.current === "back" ? -width / 3 : width / 3;
+  const from = direction.current === "back" ? -travel : travel;
   return (
     <View style={styles.clip}>
       <Animated.View

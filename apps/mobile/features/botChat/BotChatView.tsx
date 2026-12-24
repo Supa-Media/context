@@ -359,8 +359,8 @@ function Working({ name, styles, colors }: { name: string; styles: Styles; color
       Animated.loop(
         Animated.sequence([
           Animated.delay(index * 150),
-          Animated.timing(value, { toValue: 1, duration: motion.layoutMs, useNativeDriver: false }),
-          Animated.timing(value, { toValue: 0.3, duration: motion.layoutMs, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 1, duration: motion.liveMs, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 0.3, duration: motion.liveMs, useNativeDriver: false }),
         ]),
       ),
     );

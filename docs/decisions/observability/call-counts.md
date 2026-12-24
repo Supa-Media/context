@@ -15,7 +15,8 @@ gets one point per call, from `apps/mcp/src/observability/callCounts.js`:
 - **The gateway writes one point for every request it answers.** Its fields are `blob1` `in`, `blob2` the route as a
   fixed name (`agent/machine/run`, `mcp`, `collaboration`, `internal/workspace-store`, …), `blob3` the client's kind
   (`browser`, `node`, `claude-code`, `python`, `curl`, `convex`, `other`, `none`) and `blob4` the status class
-  (`2xx` …). It also has `double1` 1 and `double2` the milliseconds, and the route as its index.
+  (`2xx` …), and since 2026-12-24 `blob5` which of the app's own calls it was (`files/read`, or blank;
+  [app-timings](./app-timings.md)), and a request that threw is counted as the status it was answered with. It also has `double1` 1 and `double2` the milliseconds, and the route as its index.
 - **A workspace object writes one point for every call it answers.** Its fields are `blob1` `object`, `blob2` the op
   (`ws.rows.lookup`, `get`, … or `frame.machine`, `frame.tree`, `frame.access`, `frame.tex` for a socket frame) and
   `blob3` the caller. The caller is `gateway`, `convex` (through the door), `socket` (an upgrade) or `tex` (a
