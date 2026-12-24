@@ -36,6 +36,10 @@ Never preserve the event's incoming value, and never exempt nested `token`
 fields from redaction: without the routing key PostHog silently drops the
 event, while a broader exemption could leak a real credential.
 
+The web transport builds each PostHog event from four top-level fields: `uuid`,
+`event`, `properties` and `timestamp`. The SDK's person fields (`$set`,
+`$set_once`, `$unset`) are never sent.
+
 ## Feedback reports and the Privacy & feedback switches
 
 Signed-in people can send a report from the bug button in the desktop top bar
