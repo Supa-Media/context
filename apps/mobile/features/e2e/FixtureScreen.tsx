@@ -1,3 +1,5 @@
+import { LinkPagesFixture } from "./LinkPagesFixture";
+import { AgentGuideFixture } from "./AgentGuideFixture";
 import { ManagedSetupFixture } from "./ManagedSetupFixture";
 import type { ConsoleData } from "../console/types";
 import { TextTexFixture } from "../onboarding/TextTexFixture";
@@ -178,6 +180,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
   if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
+  // Every page opened from a link, a sign-in or a way back from another app, one state at a time: `LINK_PAGES` lists them.
+  if (first(params.screen) === "agent-guide") return <AgentGuideFixture at={first(params.at)} />;
+  if (first(params.screen) === "link-page") return <LinkPagesFixture at={first(params.at)} />;
   if (first(params.screen) === "vault-import") return <VaultImportFixture />;
   if (first(params.screen) === "ai") return <AiLibraryFixture at={first(params.at)} />;
   // The staff console's Features tab on invented flags and groups; `at=empty` draws it with no groups.
