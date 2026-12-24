@@ -259,6 +259,8 @@ export class Wire {
         from: this.id(each.from) ?? "",
         waiting_on: this.id(each.waiting_on) ?? "",
         since,
+        ...(word(each.excerpt) === null ? {} : { excerpt: word(each.excerpt)! }),
+        ...(timeOf(each.back_at) === null ? {} : { back_at: timeOf(each.back_at) }),
         due_at: timeOf(each.due_at),
         overdue: each.overdue === true,
         approval: each.approval === true,
@@ -266,7 +268,7 @@ export class Wire {
         settles: each.source !== "review" && !(key ?? "").startsWith("lifecycle:"),
       };
     };
-    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
+    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
   }
 
   closed(value: unknown): ClosedPage {

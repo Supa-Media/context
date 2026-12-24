@@ -16,17 +16,16 @@ export function AskFoot({ acts }: { acts: AskActs }) {
   // Nothing left picked puts the box away, so the next pick starts at the bar.
   if (count === 0 && closing) setClosing(false);
   if (count === 0) return acts.said === null ? null : <UndoLine message={acts.said} touch={compact} onUndo={acts.undo ?? undefined} style={styles.said} testID="agent-mail-ask-said" undoTestID="agent-mail-ask-undo" />;
-  const asks = `${count} ask${count === 1 ? "" : "s"}`;
   return (
-    <Picking count={count} acts={[{ label: `Close ${asks}`, onPress: () => setClosing(true), testID: "agent-mail-picking-close" }]} problem={acts.failed} onClear={acts.clear}>
+    <Picking count={count} acts={[{ label: "Mark done", onPress: () => setClosing(true), testID: "agent-mail-picking-close" }]} problem={acts.failed} onClear={acts.clear}>
       {!closing ? undefined : (
         <View style={styles.why}>
           <WhyBox
             words={acts.words(PICKED, "close")}
             onWords={(words) => acts.write(PICKED, "close", words)}
-            label={`Why close ${count === 1 ? "it" : `these ${count}`}?`}
+            label={`Why ${count === 1 ? "is it" : `are these ${count}`} done?`}
             hint="Whoever asked reads this."
-            action={`Close ${asks}`}
+            action={count === 1 ? "Mark done" : `Mark ${count} done`}
             onClose={async () => {
               acts.closePicked();
               return null;

@@ -76,7 +76,7 @@ describe("on a desktop", () => {
     const text = find("agent-mail-topics")!.textContent!;
     expect(text.indexOf("Which timber")).toBeLessThan(text.indexOf("Who opens the regatta?"));
     expect(text).toContain("Was due at noon");
-    expect(text).toContain("Waiting on your directs");
+    expect(text).toContain("Waiting on others");
     expect(find("agent-mail-rows")!.textContent).toMatch(/Your people.*Marlow.*Others.*Bram/);
   });
   test("a chat opens on its topics as an inbox; a topic takes their place, and Back or Escape returns to them", async () => {

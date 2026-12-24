@@ -152,6 +152,10 @@ export interface AskRow extends ChatSides {
   /** It wants a yes before something goes ahead: a formal review, or mail sent as an approval. */
   approval: boolean;
   source: "mail" | "comment" | "review";
+  /** What the last message says, where whoever asked wrote it. */
+  excerpt?: string;
+  /** When one the reader put off is back; null or absent for any other. */
+  back_at?: string | null;
   /** False for one that neither an answer nor a close settles: a review needs a decision, a project's step moves on. */
   settles?: boolean;
 }
@@ -166,6 +170,8 @@ export interface AsksPage extends Paged {
   you: AskRow[];
   directs: AskRow[];
   team: AskRow[];
+  /** The reader's own, put off until `back_at` (`later.ts`). They count for nothing until then. */
+  later: AskRow[];
   counts: AskCounts;
 }
 
@@ -243,6 +249,8 @@ export interface MailApi {
   chat(at: string): Promise<ChatAt | null>;
   /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
+  /** Put these asks of the reader's off until then, in milliseconds, or with null bring them back. Answers why not, or null. */
+  later(asks: readonly string[], until: number | null): Promise<string | null>;
   /** Mark a thread unread for this reader until they open it. Answers why it was not, or null. */
   unread(thread: string): Promise<string | null>;
   /** Pin a chat to the top for this reader, or unpin it. Answers why it did not, or null. */
@@ -291,7 +299,7 @@ export type MailLive = (hear: (frame: MailFrame) => void) => () => void;
 export interface SavedMail {
   chats: Partial<Record<MailView, ChatRow[]>>;
   pins?: ChatRow[];
-  asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts">;
+  asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts"> & { later?: AskRow[] };
   people: PeopleMap;
   places?: Readonly<Record<string, MailPlace>>;
 }

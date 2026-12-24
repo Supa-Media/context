@@ -133,8 +133,15 @@ export const orderMine = (asks: readonly AskRow[]): AskRow[] => {
   return [...rows.filter((each) => each.looked != null), ...rows.filter((each) => each.looked == null)];
 };
 
+/** What was put off, the first back first. */
+export const orderLater = (asks: readonly AskRow[]): AskRow[] => [...asks].sort((a, b) => (a.back_at ?? "").localeCompare(b.back_at ?? ""));
+
 /** Every ask as the page lists them. */
-export const asksInOrder = ({ you, directs, team }: Pick<AsksPage, "you" | "directs" | "team">): AskRow[] => [...orderMine(you), ...orderAsks(directs), ...orderAsks(team)];
+export const asksInOrder = ({ you, directs, team, later }: Pick<AsksPage, "you" | "directs" | "team" | "later">): AskRow[] => [...orderMine(you), ...orderLater(later), ...orderAsks(directs), ...orderAsks(team)];
+
+/** "Steve Jobs asked: see the brief now?", and in which chat where it is a named group. */
+export const askedWords = ({ from, title, excerpt = "" }: AskRow, people: PeopleMap): string =>
+  `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${chatPlainText(excerpt).trim()}`;
 
 /** A thread's second line, and whether it is a wait (drawn with the waiting mark). */
 export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: boolean): { words: string; waiting: boolean } {

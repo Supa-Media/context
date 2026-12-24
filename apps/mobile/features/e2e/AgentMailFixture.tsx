@@ -106,7 +106,7 @@ function askOnPages(mail: FakeMail) {
   const read = mail.api.asks;
   mail.api.asks = async (next) => {
     const had = await read(next);
-    const on = (ask: string, note: string, from: string, comment: string | null) => ({ ...had.you[0]!, ask, note, from, comment, thread: null, chat: null, topic: "", source: "comment" as const, due_at: null, overdue: false });
+    const on = (ask: string, note: string, from: string, comment: string | null) => ({ ...had.you[0]!, ask, note, from, comment, thread: null, chat: null, topic: "", source: "comment" as const, excerpt: undefined, due_at: null, overdue: false });
     const made = [on("page-1", "team/tide-logbook/about.md", "juniper", "q7r2"), { ...on("page-2", "team/summer-plan.md", "", null), by: "assignee" as const }];
     return { ...had, you: [...made, ...had.you], counts: { ...had.counts, you: had.counts.you + made.length } };
   };

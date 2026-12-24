@@ -63,6 +63,9 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   const askedAt = (each: FakeThread) => (each.messages.filter((message) => message.kind === "ask").pop() ?? last(each)).at;
   const newest = (a: FakeThread, b: FakeThread) => last(b).at.localeCompare(last(a).at);
   const overdue = (each: FakeThread) => each.waiting_on !== null && each.due_at != null && Date.parse(each.due_at) < now();
+  /** What the reader put off, and until when. */
+  const off = new Map<string, number>();
+  const isOff = (each: FakeThread) => each.waiting_on === ME && (off.get(`ob-${each.thread}`) ?? 0) > now();
   const asks = () => threads.filter((each) => each.waiting_on !== null && each.closed !== true);
   const rowOf = (each: FakeThread): OneThread => ({
     thread: each.thread,
@@ -92,6 +95,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     chat: each.chat,
     ...sidesIn(each.chat),
     topic: each.topic,
+    excerpt: last(each).text.split("\n")[0]!,
     from: last(each).from,
     waiting_on: each.waiting_on!,
     since: askedAt(each),
@@ -103,9 +107,10 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   });
   const counts = () => {
     const all = asks();
-    const you = all.filter((each) => each.waiting_on === ME).length;
+    const mineNow = all.filter((each) => each.waiting_on === ME).length;
+    const you = mineNow - all.filter(isOff).length;
     const directs = all.filter((each) => mine.includes(each.waiting_on!)).length;
-    return { you, directs, team: all.length - you - directs, closed_new: shut.filter((each) => each.at > closedSeen).length };
+    return { you, directs, team: all.length - mineNow - directs, closed_new: shut.filter((each) => each.at > closedSeen).length };
   };
   const put = (each: FakeThread, message: Omit<MessageRow, "message">) => {
     each.messages.push({ ...message, message: `${each.thread.split(":")[0]}:${message.at}:${each.messages.length}` });
@@ -161,10 +166,11 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   };
   const asksNow = (): AsksPage => {
     const all = asks();
-    const you = all.filter((each) => each.waiting_on === ME).map(askOf);
+    const you = all.filter((each) => each.waiting_on === ME && !isOff(each)).map(askOf);
+    const later = all.filter(isOff).map((each) => ({ ...askOf(each), back_at: new Date(off.get(`ob-${each.thread}`)!).toISOString() }));
     const directs = all.filter((each) => mine.includes(each.waiting_on!)).map(askOf);
     const team = all.filter((each) => each.waiting_on !== ME && !mine.includes(each.waiting_on!)).map(askOf);
-    return { you, directs, team, counts: counts(), next: null, people };
+    return { you, directs, team, later, counts: counts(), next: null, people };
   };
   const threadsOf = (chat: string, closed: boolean, next?: string | null) => {
     const mine = threads.filter((each) => each.chat === chat).sort(newest);
@@ -293,6 +299,12 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
           return { ask, outcome: held === undefined ? "refused" : "reopened", ref: ask, told: held !== undefined, problem: held === undefined ? "That ask isn’t here any more." : null };
         }),
       })),
+    later: (asks, until) =>
+      answer("later", () => {
+        for (const ask of asks) if (until === null) off.delete(ask);
+          else off.set(ask, until);
+        return null;
+      }),
     closeAsks: (asks, reason) =>
       answer("closeAsks", (): AsksDone => ({
         ok: true,

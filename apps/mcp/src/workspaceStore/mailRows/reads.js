@@ -29,7 +29,7 @@ import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js"
 import { mailReader, peopleOf } from "./reader.js";
 import { pinnedRows, readChats, rowOfChat } from "./chats.js";
 import { chatNamed, chatNotes, headOf, readNotes, readSides } from "./chatSides.js";
-import { countAsks, readAsks } from "./asks.js";
+import { countAsks, putAsksOff, readAsks } from "./asks.js";
 import { readTimes } from "./botReads.js";
 import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
@@ -285,6 +285,7 @@ export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFi
   if (!store?.mailRows || !store.sql || !judge || !MAIL_ROW_ASKS.includes(fields?.ask)) return { served: false };
   const ctx = contextOf(store, fields, judge, now);
   ctx.leftFirst = leftFirst;
+  ctx.page = leftFirst;
   // A read of one note by its path is a bot's, and has the note itself to fall back on: it is answered only from rows
   // made from the note as it is now. A note that is not there and one held back both fall back, and are refused there.
   if (fields.path !== undefined) {
@@ -305,7 +306,18 @@ export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFi
 export function askCounts(store, judge, who = {}, { now = Date.now() } = {}) {
   if (!store?.sql || !judge) return { you: 0, directs: 0, team: 0 };
   const ctx = contextOf(store, who, judge, now);
+  ctx.page = true;
   return withCloses(ctx, countAsks(ctx));
+}
+
+/** `ws.mailrows.later`: a person's own asks put off, or brought back (`later.js`). */
+export function serveMailLater(store, fields, judge, { now = Date.now() } = {}) {
+  if (!store?.mailRows || !store.sql) return { served: false };
+  const { asks, until, userId, handles, audience } = fields;
+  if (audience !== "member" || (judge?.clearance ?? null) === null) return { served: true, ok: false, error: "invalid" };
+  const done = putAsksOff(contextOf(store, { userId, handles }, judge, now), { asks, until });
+  if (done.ok) store.mailRows.changes.changed({ what: "asks" });
+  return done;
 }
 
 /**

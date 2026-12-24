@@ -25,7 +25,7 @@ import type { PageLink } from "./MailWords";
 import { Picking, PickMark } from "./Picking";
 
 /** How long a closed ask and its receipt are kept (`obligations.js` `OBLIGATIONS_KEPT_MS`). */
-const KEPT = "Closed asks are listed for 30 days.";
+const KEPT = "What was handled is listed for 30 days.";
 
 /** The way in, from Asks: there with nothing left to answer too. */
 export function ToClosed({ fresh, onPress }: { fresh: number; onPress: () => void }) {

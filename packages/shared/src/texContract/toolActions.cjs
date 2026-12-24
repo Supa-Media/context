@@ -228,7 +228,7 @@ const ACTIONS = {
     },
     asks: {
       tool: "asks",
-      summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one; leave the ones they must decide, close settled ones, reopen one still needed, and teach a standing rule for a kind of ask.",
+      summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one; leave the ones they must decide, close settled ones, reopen one still needed, put theirs off until a time, and teach a standing rule for a kind of ask.",
       take: plain,
     },
     mail_pins: {

@@ -11,7 +11,7 @@ import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, peopleKnown, shownSides } from "../data/names";
 import { waitingId } from "../data/outgoing";
-import { doneGroup, orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
+import { doneGroup, orderAsks, orderLater, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
 import { FIRST_ROWS, useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
@@ -202,7 +202,7 @@ export function AskRows({
   const drawn = useRows();
   // A thread opening beside the list makes every row narrower: those past the first screen just after it is drawn.
   const later = useDeferredValue(narrow);
-  const mineHead = (end?: ReactNode) => <Head words="Waiting on you" end={end} first inset={narrow ? space.x3 : 0} />;
+  const mineHead = (end?: ReactNode) => <Head words="Your turn" count={asks.sections?.you.length ? asks.counts?.you : undefined} end={end} first inset={narrow ? space.x3 : 0} />;
   if (asks.sections === null) {
     return (
       <>
@@ -212,7 +212,8 @@ export function AskRows({
       </>
     );
   }
-  const { you, directs, team } = asks.sections;
+  const { you, directs, team, later: off } = asks.sections;
+  const others = [...orderAsks(directs), ...orderAsks(team)];
   const line = (ask: AskRow, mine: boolean, at: number) => {
     if (at >= drawn) return null;
     // An ask made on a page may not say who made it. Then the page is what it is known by, and nobody is made up.
@@ -220,19 +221,19 @@ export function AskRows({
     const on = open !== null && (open === ask.thread || open === ask.ask);
     return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={at < FIRST_ROWS ? narrow : later} known={known} acts={acts} onAsk={press} onExpect={expect} />;
   };
-  const all = (of: Section) => {
-    const left = asks.next !== null || asks.sections![of].some((each) => each.settles !== false && !acts.picked.has(each.ask));
-    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => acts.pickAll(of)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
+  const all = (...parts: Section[]) => {
+    const left = asks.next !== null || parts.some((of) => asks.sections![of].some((each) => each.settles !== false && !acts.picked.has(each.ask)));
+    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => parts.forEach(acts.pickAll)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
   };
   return (
     <>
       {mineHead(all("you"))}
       {first}
       {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderMine(you).map((each, at) => line(each, true, at))}
-      {directs.length === 0 ? null : <Head words="Waiting on your directs" end={all("directs")} inset={narrow ? space.x3 : 0} />}
-      {orderAsks(directs).map((each, at) => line(each, false, you.length + at))}
-      {team.length === 0 ? null : <Head words="Waiting on your team" end={all("team")} inset={narrow ? space.x3 : 0} />}
-      {orderAsks(team).map((each, at) => line(each, false, you.length + directs.length + at))}
+      {off.length === 0 ? null : <Head words="Later" count={off.length} inset={narrow ? space.x3 : 0} />}
+      {orderLater(off).map((each, at) => line(each, true, you.length + at))}
+      {others.length === 0 ? null : <Head words="Waiting on others" count={asks.counts === null ? undefined : asks.counts.directs + asks.counts.team} end={all("directs", "team")} inset={narrow ? space.x3 : 0} />}
+      {others.map((each, at) => line(each, false, you.length + off.length + at))}
       {asks.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : asks.loading && asks.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
     </>
   );

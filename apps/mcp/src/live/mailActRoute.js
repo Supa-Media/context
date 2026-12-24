@@ -11,6 +11,8 @@
  *   { seen: thread, unread: true }           marked unread again, until they read it
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
  *   { pin: { chat, on } }                  a chat pinned for this person, or unpinned (`mailRows/pins.js`) → { ok: true }
+ *   { later: { asks, until } }             asks of theirs put off until then, in milliseconds, or brought back with null
+ *     (`mailRows/later.js`) → { ok: true }
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
  *   { answerAsk: { ask, text } }            one ask answered where it sits
  *   { reopen: asks, reason? }               closed asks opened again (`asks/reopenAsks.js`)
@@ -56,7 +58,7 @@ const { MAX_TOPIC, mailName, parseMail } = mail;
 export { sayRefusal };
 
 
-export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "closeAsks", "answerAsk", "reopen"]);
+export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "later", "closeAsks", "answerAsk", "reopen"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
@@ -270,6 +272,18 @@ async function pinChat(store, value) {
   return answer.error === "full" ? stop(SAY.pinsFull, 409) : stop(SAY.missing, 404);
 }
 
+/** Putting an ask off is the person's own, as a pin is, and tells nobody. */
+async function putOff(store, value) {
+  const { asks, until } = fieldsOf(value, ["asks", "until"]);
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client?.mailRows?.later !== "function") return stop(SAY.busy, 503);
+  const { handles } = readerOf(store.actor, reader.workspaceId);
+  const answer = await reader.client.mailRows.later({ asks, until, handles, ...reader.judged }).catch(() => null);
+  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
+  if (answer.ok === true) return { ok: true };
+  return answer.error === "not_found" ? stop(SAY.askGone, 404) : stop(SAY.unreadable);
+}
+
 /** Several asks closed with one reason, or one answered, from the Asks list (`asks/closeAsks.js`). */
 async function settleAsks(store, session, act, value) {
   if (act === "closeAsks") return await closeAsks(store, session, fieldsOf(value, ["asks", "reason"]));
@@ -294,9 +308,9 @@ async function perform(store, session, act, body) {
   if (act === null) return stop(SAY.unreadable);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
-  if (act === "pin") {
+  if (act === "pin" || act === "later") {
     store.actor = actorFor(session);
-    return await pinChat(store, body.pin);
+    return act === "pin" ? await pinChat(store, body.pin) : await putOff(store, body.later);
   }
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);
   if (act === "closeAsks" || act === "answerAsk" || act === "reopen") {

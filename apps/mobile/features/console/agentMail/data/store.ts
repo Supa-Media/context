@@ -5,6 +5,7 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
+import { moveLater, NOT_BACK, NOT_LATER } from "./later";
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
@@ -47,6 +48,8 @@ export class MailStore {
   /** What the last close took out, and what an undo has put back while it is on its way. */
   private undoable: Taken = NONE;
   private returning: Taken = NONE;
+  /** Asks being put off or brought back, until a read has shown it. */
+  private readonly putting = new Map<string, number | null>();
   /** The pins as the last read had them, and those pressed that no read has shown yet (`pins.ts`). */
   private saidPins: readonly ChatRow[] = [];
   private readonly pressed = new Map<string, ChatRow | null>();
@@ -89,7 +92,7 @@ export class MailStore {
       pins: this.saidPins,
       asks: {
         ...nothing<AskRow>(),
-        sections: kept?.asks === undefined ? null : { you: kept.asks.you, directs: kept.asks.directs, team: kept.asks.team },
+        sections: kept?.asks === undefined ? null : { you: kept.asks.you, directs: kept.asks.directs, team: kept.asks.team, later: kept.asks.later ?? [] },
         counts: kept?.asks?.counts ?? null,
       },
       threads: {},
@@ -406,7 +409,7 @@ export class MailStore {
       const put = (of: Section) => (more && old !== null ? join(old[of], stay[of], askKey) : stay[of]);
       this.set({
         people: this.meet(page.people),
-        asks: putBack({ ...this.state.asks, sections: each(put), counts: stay.counts, next: page.next, loading: false }, this.returning),
+        asks: [...this.putting].reduce((asks, [ask, until]) => moveLater(asks, ask, until), putBack({ ...this.state.asks, sections: each(put), counts: stay.counts, next: page.next, loading: false }, this.returning)),
       });
       this.keep();
     } catch {
@@ -673,6 +676,20 @@ export class MailStore {
     this.set({ asks: take(this.state.asks, refusedOf(results)).asks });
     this.changed(rowsOf(back));
     return results;
+  }
+  /** One of the reader's own put off until then, or with null brought back: moved as it is pressed, and put back, with why, where the server would not. */
+  async putOff(ask: string, until: number | null): Promise<string | null> {
+    const was = this.state.asks.sections?.later.find((row) => row.ask === ask)?.back_at ?? null;
+    this.putting.set(ask, until);
+    this.set({ asks: moveLater(this.state.asks, ask, until) });
+    const problem = await this.api.later([ask], until).catch(() => (until === null ? NOT_BACK : NOT_LATER));
+    // Pressed again since: that press says how it ends.
+    if (this.putting.get(ask) !== until) return problem;
+    if (problem === null) await this.readAsks();
+    if (this.putting.get(ask) !== until) return problem;
+    this.putting.delete(ask);
+    if (problem !== null) this.set({ asks: moveLater(this.state.asks, ask, was === null ? null : Date.parse(was)) });
+    return problem;
   }
   /** Answered where it sits. The row goes as it is sent, and comes back if it did not. */
   answerAsk(ask: string, text: string): Promise<AsksDone> {

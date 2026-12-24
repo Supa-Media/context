@@ -1,0 +1,52 @@
+/** Later on an ask: the times it can come back at, and a box to pick another. */
+
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import type { MenuItem } from "../../files/menuItem";
+import { Button } from "../../../design/components/Button";
+import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
+import { space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
+import { backWords, fieldTime, laterTimes, type LaterPick } from "../data/later";
+import { useMailLook } from "./look";
+import { PICKS_TIME, TimeField } from "./TimeField";
+
+/** `custom` has the menu's own calendar icon (`design/components/menuIcons.ts`). */
+export type LaterItem = LaterPick | "later:back" | "custom";
+
+/** Read as the menu opens, so its times are from then. */
+export const laterItems = (off: boolean, now: number): MenuItem<LaterItem>[] => [
+  ...(off ? [{ id: "later:back" as const, label: "Bring back now" }] : []),
+  ...laterTimes(now).map(({ id, label }, at) => ({ id, label, separatorBefore: off && at === 0 })),
+  ...(PICKS_TIME ? [{ id: "custom" as const, label: "Pick a time" }] : []),
+];
+
+/** When a press on one of them means, from the moment of the press; null brings it back. */
+export const untilOf = (pick: Exclude<LaterItem, "custom">, now: number): number | null => laterTimes(now).find((each) => each.id === pick)?.until ?? (pick === "later:back" ? null : now + 60 * 60 * 1000);
+
+const WHEN = "When should it come back?";
+const YEAR = 365 * 24 * 60 * 60 * 1000;
+
+export function WhenBox({ clock, onPick, onNotNow }: { clock: () => number; onPick: (until: number) => void; onNotNow: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  const now = clock();
+  const [value, setValue] = useState(() => fieldTime(laterTimes(now).find((each) => each.id === "later:tomorrow")!.until));
+  const until = Date.parse(value);
+  const fits = Number.isFinite(until) && until > now && until < now + YEAR;
+  const pick = () => fits && onPick(until);
+  return (
+    <>
+      <Text style={[styles.label, { fontSize: look.sub }]}>{WHEN}</Text>
+      <TimeField value={value} min={fieldTime(now)} label={WHEN} onChange={setValue} onEscape={onNotNow} onSubmit={pick} />
+      <Text role="status" style={[styles.says, { fontSize: look.meta }]}>{fits ? backWords(new Date(until).toISOString(), now) : "Pick a time from now to a year on."}</Text>
+      <View style={styles.row}>
+        <Button kind="primary" size={look.compact ? "lg" : "md"} label="Move to Later" disabled={!fits} onPress={pick} testID="agent-mail-ask-later" />
+        <TextLink label="Not now" onPress={onNotNow} testID="agent-mail-ask-not-now" />
+      </View>
+    </>
+  );
+}
+
+const makeStyles = (colors: Colors) => StyleSheet.create({ label: { color: colors.text, fontWeight: "600" }, says: { color: colors.muted }, row: { flexDirection: "row", alignItems: "center", gap: space.x4 } });

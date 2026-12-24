@@ -14,6 +14,7 @@ import { Text } from "../../design/components/Text";
 import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
+import { firstBack } from "./data/later";
 import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
 import { MAIL_HOME } from "../mailPage/mailAddress";
 import { wantThreadIn } from "../files/comments/wantedThread";
@@ -123,7 +124,14 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     see({ ...open!, ...landed });
   });
   const { people } = state;
-  const acts = useAskActs(store, state.asks);
+  const acts = useAskActs(store, state.asks, ports.now);
+  const backAt = firstBack(state.asks);
+  useEffect(() => {
+    if (backAt === null) return;
+    // A little after, so the server's clock says so too. A timer longer than this many milliseconds fires at once.
+    const timer = setTimeout(() => void store.readAsks(), Math.min(Math.max(backAt - (ports.now ?? Date.now)(), 0) + 1_000, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [backAt, ports.now, store]);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
   useEffect(() => {

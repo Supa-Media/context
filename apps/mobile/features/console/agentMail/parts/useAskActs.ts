@@ -6,11 +6,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { asksInOrder } from "../data/words";
 import type { Section } from "../data/askList";
+import { backWords } from "../data/later";
 import type { AskResult, AskRow } from "../data/types";
 import { MAY_HAVE_SENT } from "../data/words";
 import { NOT_CLOSED, NOT_REOPENED, NOT_SENT, type HeldAsks, type MailStore } from "../data/store";
 
 export type AskKind = "answer" | "close";
+/** The boxes a row opens: those two, and a time to pick. */
+export type AskBox = AskKind | "when";
 /** Whose words the reason for all the picked ones is. */
 export const PICKED = "";
 /** How long the line that says what happened stays (UI guide, 6 motion). */
@@ -18,11 +21,11 @@ const SAID_MS = 8_000;
 
 export interface AskActs {
   /** The one open box. */
-  at: { ask: string; kind: AskKind } | null;
-  open(ask: string, kind: AskKind): void;
+  at: { ask: string; kind: AskBox } | null;
+  open(ask: string, kind: AskBox): void;
   shut(): void;
   /** The row the keyboard goes to now that a box is gone: the same one, or the next where the ask left the list. */
-  next: { ask: string; from: AskKind | null } | null;
+  next: { ask: string; from: AskBox | null } | null;
   /** It is there. */
   arrived(): void;
   words(ask: string, kind: AskKind): string;
@@ -31,6 +34,10 @@ export interface AskActs {
   problem(ask: string, kind: AskKind): string | null;
   /** Does it: the row goes at once, and comes back with its box open if it would not. `asker` is who is told, by name, or null. */
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
+  /** Puts it off until then, or with null brings it back. It moves at once, and moves back if it would not. */
+  later(ask: AskRow, until: number | null): void;
+  /** The page's clock, which the times offered are from. */
+  now(): number;
   /** The rows picked that are still in the list. While any is, a press on a row picks it. */
   picked: ReadonlySet<string>;
   pick(ask: string): void;
@@ -43,7 +50,7 @@ export interface AskActs {
   failed: string | null;
   /** What just happened, for a few seconds. */
   said: string | null;
-  /** Opens what the last close closed again, while its line shows, or null. */
+  /** Takes back what the line says: opens a close again, or puts an ask back where it was. Null where nothing can be. */
   undo: (() => void) | null;
 }
 
@@ -66,10 +73,10 @@ function rowAfter(store: MailStore, ask: string): string | null {
 /** Why it did not happen, after what did not: the plain "try again" is not said twice over. */
 const because = (problem: string | null | undefined, plain: string) => (problem == null || problem === plain ? ". Try again in a moment." : `: ${problem}`);
 
-export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
+export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number = Date.now): AskActs {
   const { sections } = asks;
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
-  const picked = useMemo(() => (marked.size === 0 || sections === null ? NOTHING_PICKED : new Set([...sections.you, ...sections.directs, ...sections.team].map((each) => each.ask).filter((ask) => marked.has(ask)))), [marked, sections]);
+  const picked = useMemo(() => (marked.size === 0 || sections === null ? NOTHING_PICKED : new Set([...sections.you, ...sections.directs, ...sections.team, ...sections.later].map((each) => each.ask).filter((ask) => marked.has(ask)))), [marked, sections]);
   /** Parts of the list being picked whole, while the rest of them is still being read. */
   const [whole, setWhole] = useState<readonly Section[]>([]);
   useEffect(() => {
@@ -85,7 +92,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
   const [next, setNext] = useState<AskActs["next"]>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ ask: string; kind: AskKind; problem: string } | null>(null);
-  const [said, setSaid] = useState<{ words: string; closed?: readonly AskResult[] } | null>(null);
+  const [said, setSaid] = useState<{ words: string; closed?: readonly AskResult[]; back?: () => void } | null>(null);
   useEffect(() => {
     if (said === null) return;
     const timer = setTimeout(() => setSaid(null), SAID_MS);
@@ -110,7 +117,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
     write,
     problem: (ask, kind) => (refused?.ask === ask && refused.kind === kind ? refused.problem : null),
     said: said?.words ?? null,
-    undo: said?.closed === undefined || said.closed.length === 0 ? null : () => {
+    undo: said?.back !== undefined ? said.back : said?.closed === undefined || said.closed.length === 0 ? null : () => {
       const closed = said.closed!;
       setSaid({ words: closed.length === 1 ? "Opening it again." : `Opening ${closed.length} again.` });
       setNext({ ask: closed[0]!.ask, from: null });
@@ -141,7 +148,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
       setWhole([]);
       setMarked(new Set());
       setFailed(null);
-      setSaid({ words: `Closing ${asks.length}.` });
+      setSaid({ words: `Marking ${asks.length} done.` });
       const closing = store.closeAsks(asks, (drafts[key(PICKED, "close")] ?? "").trim());
       const left = store.get().asks.sections;
       const first = left === null ? undefined : asksInOrder(left)[0];
@@ -153,11 +160,22 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
         if (refused.length > 0) {
           setSaid(null);
           setMarked((was) => new Set([...was, ...refused.map((each) => each.ask)]));
-          return setFailed(`${closed === 0 ? "" : `${closed} closed. `}${refused.length === 1 ? "One" : refused.length} didn’t close${because(refused[0]!.problem, NOT_CLOSED)}`);
+          return setFailed(`${closed === 0 ? "" : `${closed} done. `}${refused.length === 1 ? "One" : refused.length} not marked done${because(refused[0]!.problem, NOT_CLOSED)}`);
         }
         write(PICKED, "close", "");
-        setSaid({ words: `Closed ${closed}. ${results.some((each) => each.told) ? "Whoever asked was told why." : ""}`.trim(), closed: closedIn(results) });
+        setSaid({ words: `${closed} done. ${results.some((each) => each.told) ? "Whoever asked was told why." : ""}`.trim(), closed: closedIn(results) });
       });
+    },
+    later: (ask, until) => {
+      const was = ask.back_at == null ? null : Date.parse(ask.back_at);
+      const move = (to: number | null, back?: () => void) => {
+        const after = rowAfter(store, ask.ask);
+        setAt(null);
+        setNext({ ask: after ?? ask.ask, from: null });
+        setSaid({ words: to === null ? "Back in Your turn." : backWords(new Date(to).toISOString(), now()), back });
+        void store.putOff(ask.ask, to).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}` }));
+      };
+      move(until, () => move(was));
     },
     send: async (ask, kind, asker) => {
       const after = rowAfter(store, ask.ask);
@@ -166,7 +184,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
       setRefused(null);
       setAt((was) => (mine(was) ? null : was));
       if (after !== null) setNext({ ask: after, from: null });
-      setSaid({ words: kind === "close" ? "Closing it." : asker === null ? "Sending your answer." : `Answering ${asker}.` });
+      setSaid({ words: kind === "close" ? "Marking it done." : asker === null ? "Sending your answer." : `Answering ${asker}.` });
       const done = await (kind === "close" ? store.closeAsks([ask.ask], words) : store.answerAsk(ask.ask, words));
       const result = done.ok ? done.results[0] : undefined;
       if (result === undefined || result.outcome === "refused") {
@@ -175,13 +193,14 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
         // Another row's box may have been opened meanwhile, and keeps its place: the line says it then.
         const elsewhere = boxed.current !== null;
         setAt((was) => was ?? { ask: ask.ask, kind });
-        setSaid(!elsewhere ? null : { words: problem === MAY_HAVE_SENT ? `“${ask.topic}”: ${problem}` : `“${ask.topic}” ${kind === "close" ? "didn’t close" : "wasn’t answered"}${because(problem, kind === "close" ? NOT_CLOSED : NOT_SENT)}` });
+        setSaid(!elsewhere ? null : { words: problem === MAY_HAVE_SENT ? `“${ask.topic}”: ${problem}` : `“${ask.topic}” ${kind === "close" ? "isn’t marked done" : "wasn’t answered"}${because(problem, kind === "close" ? NOT_CLOSED : NOT_SENT)}` });
         return null;
       }
       write(ask.ask, kind, "");
       const told = result.told && asker !== null && kind === "close" ? ` ${asker} was told why.` : "";
-      setSaid({ words: result.outcome === "already" ? "That one was already closed." : kind === "close" ? `Closed.${told}` : asker === null ? "Answered." : `Answered ${asker}.`, closed: kind === "close" && done.ok ? closedIn(done.results) : [] });
+      setSaid({ words: result.outcome === "already" ? "That one was already done." : kind === "close" ? `Done.${told}` : asker === null ? "Answered." : `Answered ${asker}.`, closed: kind === "close" && done.ok ? closedIn(done.results) : [] });
       return null;
     },
-  }), [at, drafts, failed, next, picked, refused, said, store, write]);
+    now,
+  }), [at, drafts, failed, next, now, picked, refused, said, store, write]);
 }
