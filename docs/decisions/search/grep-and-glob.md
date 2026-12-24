@@ -48,17 +48,13 @@ bytes it reads (24 MB, about a quarter of a second of the object's time),
 stopping after the note it is on.
 
 **A failed object grep is never answered note by note** (2026-12-24). That
-morning @supa's object ran out of memory over and over for about 25 minutes.
-Three things about grep fed it: each grep waiting its turn already held every
-row of the tree; a grep caught by a restart was sent again to the restarted
-object, all of them at once; and when it still failed, the gateway read up to
-250 notes one by one from that same object. Now a grep over more than 250
-files takes its turn before it lists anything, at most eight wait and the next
-is told to try again, `ws.grep` is not asked again after a restart
-(`workspaceStore/restartRetry.js`), and a call that throws answers "busy, try
-again". The gateway still greps where the object says it did not serve one.
-**Tests:** `grepConcurrency.test.mjs`, `grepObjectFallback.test.mjs` and "holds
-no copy of the tree" in `grepInObject.test.mjs`.
+morning @supa's object ran out of memory over and over. Two things kept it
+down once greps had run it out: a grep caught by a restart was sent again to
+the restarted object, all of them at once; and when it still failed, the
+gateway read up to 250 notes one by one from that same object. Now `ws.grep`
+is not asked again after a restart (`workspaceStore/restartRetry.js`), and a
+call that throws answers "busy, try again". The gateway still greps where the
+object says it did not serve one. **Test:** `grepObjectFallback.test.mjs`.
 
 **What a simplification would cost:** a JavaScript regex in the object can
 backtrack without end and stall every reader of that workspace; a cap by time

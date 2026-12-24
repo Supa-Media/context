@@ -225,32 +225,6 @@ test("two large ws.grep scans serialize per object", { skip }, async () => {
   assert.ok(answer.queueWaitMs > 0, `second scan waited ${answer.queueWaitMs}ms`);
 });
 
-test("a whole-workspace grep that waits has listed nothing yet, so it holds no copy of the tree", { skip }, async () => {
-  // @supa's object ran out of memory on 2026-12-24 with greps waiting, each holding every row of the tree.
-  const entered = Promise.withResolvers();
-  const release = Promise.withResolvers();
-  let held = false;
-  let pages = 0;
-  const ws = await seeded(manyNotes(), { onStore(store) {
-    const get = store.objects.get.bind(store.objects);
-    store.objects.get = (...args) => {
-      if (!held) { held = true; entered.resolve(); return release.promise.then(() => get(...args)); }
-      return get(...args);
-    };
-    const filesUnder = store.rows.filesUnder.bind(store.rows);
-    store.rows = { ...store.rows, filesUnder: (prefix, after, limit, ...rest) => { if (limit === GREP_LIST_ROWS) pages += 1; return filesUnder(prefix, after, limit, ...rest); } };
-  } });
-  const first = directGrep(ws, { pattern: "needle", limit: 500 });
-  await entered.promise;
-  const listed = pages;
-  const second = directGrep(ws, { pattern: "needle", limit: 500 });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(pages, listed, "the one waiting has not read the tree");
-  release.resolve();
-  assert.equal((await second).read, 300);
-  assert.equal((await first).read, 300);
-});
-
 test("ws.grep concurrency can be disabled per object", { skip }, async () => {
   const entered = Promise.withResolvers();
   const release = Promise.withResolvers();

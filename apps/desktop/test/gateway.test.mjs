@@ -198,13 +198,24 @@ export async function runGatewayChecks(check) {
   {
     const impl = fakeFetch([{ status: 409, body: {} }]);
     const result = await postEntry(config(impl), entry("finalize"));
-    check("a 409 with no code is read as a conflict", result.code === ERRORS.conflict && result.retryable === true);
+    check("a 409 with no code is retried", result.code === ERRORS.unavailable && result.retryable === true);
   }
   {
-    const impl = fakeFetch([{ status: 400, body: "not json" }]);
-    // A 400 whose body is a JSON string, not an object: still a refusal, still not retried.
+    const impl = fakeFetch([{ status: 400, body: { error: ERRORS.invalid } }]);
     const result = await postEntry(config(impl), entry("session"));
-    check("a 400 is not retried", result.code === ERRORS.invalid && result.retryable === false);
+    check("a 400 the gateway gave is not retried", result.code === ERRORS.invalid && result.retryable === false);
+    check("...and is known to be the gateway's", result.byGateway === true);
+  }
+  for (const status of [400, 401, 403, 422]) {
+    // The gateway always names its code. Without one, this is a sign-in page or a proxy.
+    const page = () => new Response("<html>sign in to wifi</html>", { status, headers: { "content-type": "text/html" } });
+    const result = await postEntry(config(fakeFetch([page])), entry("finalize"));
+    check(`a ${status} that is not the gateway's never parks a meeting`, result.retryable === true && result.byGateway === false);
+  }
+  for (const status of [401, 429]) {
+    const impl = fakeFetch([{ status, body: { error: "invalid_token" } }]);
+    const result = await postEntry(config(impl), entry("finalize"));
+    check(`a ${status} says nothing about the meeting itself`, result.retryable === true && result.byGateway === false);
   }
 
   // -- the captive portal ----------------------------------------------------

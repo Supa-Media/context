@@ -29,7 +29,6 @@ import { narrowNote } from "../controlPlane/noteIds.js";
 import { isPlumbing, READS_AS_CHAT, READS_AS_GUEST } from "../privacy/engine.js";
 import { HOMES } from "../workspaceStore/api.js";
 import { OBJECT_FACT_ASKS } from "../workspaceStore/facts.js";
-import { GREP_BUSY } from "../workspaceStore/grepConcurrency.js";
 
 /**
  * The workspace's object could not answer now (it failed, or a change it is waiting for has not landed): try again in a
@@ -384,6 +383,9 @@ export function objectFirstHooks(hooks, options) {
   return { ...hooks, lookup, lookupRead, resolve, wrote, adopt };
 }
 
+/** Said when a grep's call to the object threw. Never read as "nothing matches". */
+const GREP_CUT_OFF = "this workspace is busy, so the search did not finish. Pass prefix with a smaller folder, or try again in a few seconds.";
+
 /**
  * `search` with `grep`, answered in the workspace's object for this session's reader (`ws.grep`,
  * `workspaceStore/grepHere.js`), or `null` where this session does not read the object and the gateway greps as before
@@ -405,7 +407,7 @@ export function objectFirstGrep(options) {
       answer = await client.grep({ ...request, ...judged });
     } catch (error) {
       log("workspace_object_grep_failed", { workspaceId, error: String(error?.message ?? error) });
-      return { error: GREP_BUSY };
+      return { error: GREP_CUT_OFF };
     }
     if (settledBehind(answer)) return null;
     const served = answer?.served === true;

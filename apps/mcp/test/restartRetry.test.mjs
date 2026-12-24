@@ -6,6 +6,7 @@
 //  1. `READ_OPS.has(op)` check dropped from `retryPlan` → "a read is asked again on a fresh stub" fails.
 //  2. `carriesEtag` made to return true → "a write with no etag is sent once" fails.
 //  3. `attempt >= MAX_ATTEMPTS` dropped → "the asks are bounded" never settles / fails.
+//  4. "ws.grep" put back in `READ_OPS` → "a grep is sent once" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -62,6 +63,12 @@ test("a read is asked again on a fresh stub after the object restarted", async (
   assert.deepEqual(seen.calls.map((call) => call.op), ["ws.state", "ws.state"]);
   assert.equal(seen.calls[1].body, seen.calls[0].body, "the second ask sends the same bytes");
   assert.equal(seen.stubs, 2, "the second ask goes to a fresh stub");
+});
+
+test("a grep is sent once: every cut-off grep landing again together is what kept a restarted object down", async () => {
+  const { namespace, seen } = flakyNamespace();
+  await assert.rejects(callTexStore(stubOver(namespace), "ws.grep", {}, new TextEncoder().encode("{}")), /reset/);
+  assert.equal(seen.calls.length, 1);
 });
 
 test("the gateway's workspace client rides through a restart on a read", async () => {

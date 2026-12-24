@@ -646,6 +646,7 @@ test/botEnvironmentMultiAccount.test.mjs
 test/botSignInSteps.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
+test/grepFolderScope.test.mjs
 test/grepGlob.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
@@ -753,3 +754,4 @@ test/objectReadCost.test.mjs
 test/mailSendCost.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
+test/narrowSheet.test.mjs
