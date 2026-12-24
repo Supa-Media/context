@@ -30,6 +30,9 @@ context-desktop-bridge = { path = "crates/bridge" }
 context-connection = { path = "crates/connection" }
 context-settings = { path = "crates/settings" }
 context-meetings = { path = "crates/meetings" }
+context-machine-host = { path = "crates/machine-host" }
+context-mirror = { path = "crates/mirror" }
+context-offline-store = { path = "crates/offline-store" }
 context-outbox = { path = "crates/outbox" }
 
 [profile.release]

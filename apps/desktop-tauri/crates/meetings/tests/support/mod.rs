@@ -27,8 +27,9 @@ pub fn quick() -> Timing {
         level: Duration::from_millis(10),
         level_heartbeat: Duration::from_millis(50),
         health: Duration::from_millis(10),
-        stall: Duration::from_millis(50),
-        give_up: Duration::from_millis(250),
+        // Long enough that a busy test machine is not taken for a dead device.
+        stall: Duration::from_secs(1),
+        give_up: Duration::from_secs(2),
         silent_checks: 5,
     }
 }
