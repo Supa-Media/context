@@ -38,11 +38,11 @@ type WritesAndImagesDeps =
     | "workspaceId"
     | "writeNote"
   >
-  & Pick<BrowserStateValues, "editorRef" | "selectedPathRef">;
+  & Pick<BrowserStateValues, "editorRef" | "shownNotePath">;
 
 export function useWritesAndImages(deps: WritesAndImagesDeps) {
   const {
-    editorRef, imageCache, readEmojiAction, readNoteImageAction, readRemoteImageAction, selectedPathRef, storeNoteImageAction,
+    editorRef, imageCache, readEmojiAction, readNoteImageAction, readRemoteImageAction, shownNotePath, storeNoteImageAction,
     submitFormAction, workspaceId, writeNote,
   } = deps;
 
@@ -91,7 +91,7 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
   /**
    * The bytes behind an image the open note embeds.
    *
-   * The note is read from `selectedPathRef` rather than taken from the widget,
+   * The note is read from `shownNotePath` rather than taken from the widget,
    * for the reason `submitForm` gives: the widget knows which *image* is being
    * drawn and this knows which note is on screen. The server needs both, because
    * an image borrows its visibility from the notes that reference it — a widget
@@ -120,7 +120,7 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
         const name = target.slice(EMOJI_IMAGE_TARGET.length);
         return loadCustomEmoji(workspaceId, name, (args) => readEmojiAction({ workspaceId, ...args }));
       }
-      const notePath = selectedPathRef.current;
+      const notePath = shownNotePath();
       if (notePath === null) return null;
       const cacheKey = `${workspaceId}|${target}`;
       const cached = imageCache.current.get(cacheKey);
@@ -203,14 +203,14 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
         not get smaller, or cannot be drawn here, comes back as it was pasted.
       */
       const picture = await compressPastedPicture({ bytes: image.bytes, contentType: image.contentType });
-      const noteAtStart = selectedPathRef.current;
+      const noteAtStart = shownNotePath();
       try {
         const stored = await storeNoteImageAction({
           workspaceId,
           bytes: picture.bytes,
           contentType: picture.contentType,
         });
-        if (selectedPathRef.current !== noteAtStart) {
+        if (shownNotePath() !== noteAtStart) {
           imageCache.current.set(
             `${workspaceId}|${stored.leaf}`,
             dataUrlFor(picture.bytes, picture.contentType),
@@ -234,7 +234,7 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
   const submitForm = useCallback(
     async (submission: FormSubmission): Promise<FormOutcome> => {
       if (workspaceId === null) return { ok: false, message: "No context is open." };
-      const path = selectedPathRef.current;
+      const path = shownNotePath();
       if (path === null) return { ok: false, message: "No note is open." };
       try {
         await submitFormAction({

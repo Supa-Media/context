@@ -6,6 +6,7 @@ test/fetchOneHop.test.mjs
 test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
+test/askAnswerBy.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
 test/workWake.test.mjs
@@ -709,6 +710,7 @@ test/mailGroupPeople.test.mjs
 test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
 test/orientLatency.test.mjs
+test/orientOneTrip.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs
@@ -717,6 +719,7 @@ test/checkSweepBehind.test.mjs
 test/objectIndexPlans.test.mjs
 test/areaMail.test.mjs
 test/restartRetry.test.mjs
+test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
 test/openProject.test.mjs
 test/botSignInBound.test.mjs

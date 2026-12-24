@@ -14,6 +14,7 @@ import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
 import { obligationLog } from "./obligationLog.js";
 import { listedOnce } from "./asks/forPerson.js";
+import { sentNeedingLook } from "./asks/answerBy.js";
 import { finishedAsks } from "./asks/finishedAsks.js";
 import { unansweredFrom } from "./asks/rules.js";
 
@@ -70,7 +71,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   // each only in notes this reader may read (`askStates.js`, agent mail v2 changes 4-5).
   const states = inbox.states;
   const holding = states?.heldBy(bot, sees) ?? [];
-  const sent = states?.sentBy(bot, sees) ?? [];
+  const sent = sentNeedingLook(store, name, sees, now());
   // Every unfinished project it owns or builds, in every check-in, mail or none (`ownedProjects.js`, Seyi 2026-12-09).
   let projects = [];
   try {

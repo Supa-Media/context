@@ -31,6 +31,7 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { callRunner } from "../botRunner/runnerClient.js";
 import { workTasks, withTaskBlock } from "../orient/workList.js";
+import { sentNeedingLook } from "./asks/answerBy.js";
 import { finishedWork } from "./asks/finishedWork.js";
 import { listedOnce } from "./asks/forPerson.js";
 import { handleReader } from "./commentReach.js";
@@ -246,7 +247,7 @@ export async function openWork(store, bot, card, at, { reader = handleReader(sto
   const left = items.filter((item) => !over(item)).map(({ owedBy: _owedBy, ...item }) => item);
   const projects = store.projectStalls?.owned?.(bot, sees, at) ?? [];
   const blocks = inbox.taskBlocks(bot, at);
-  const sent = inbox.states?.sentBy(bot, sees, at) ?? [];
+  const sent = sentNeedingLook(store, bot, sees, at);
   const tasks = (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
   const moves = tasks.filter((task) => movable(task, at));
   const waits = tasks.filter((task) => !moves.includes(task) && stuck(task, at));

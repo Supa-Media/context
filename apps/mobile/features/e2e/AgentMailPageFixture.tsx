@@ -1,0 +1,82 @@
+import { useEffect, useMemo } from "react";
+import { StyleSheet, View } from "react-native";
+import { ConvexProvider, type ConvexReactClient } from "convex/react";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { ConvexError } from "convex/values";
+import { ConsoleDataProvider } from "../console/ConsoleDataContext";
+import type { ConsoleData } from "../console/types";
+import { LivePage } from "../console/agentMail/live/LivePage";
+import { PagePane } from "../console/agentMail/parts/PagePane";
+import type { PageBody } from "../console/agentMail/ports";
+import { useFileBrowser } from "../console/files/useFileBrowser";
+
+/**
+ * `/e2e-fixture?screen=agent-mail-page`: a page with pictures open in Agent Mail over another note, through the app's
+ * own file browser and editor. Only the server is made up, and it keeps the real one's rule: a picture is handed over
+ * only for a note that names it (`readNoteImageHandler`).
+ */
+
+const UNDER = "projects/slipway/log.md";
+const PAGE = "projects/slipway/mocks.md";
+/** Each picture's height. */
+const PICTURES = { "upload-dark.png": 180, "upload-light.png": 120 };
+const NOTES: Record<string, string> = {
+  [UNDER]: "# Slipway log\n\nNo pictures here.\n",
+  [PAGE]: "# Slipway mocks\n\nDark:\n\n![[upload-dark.png|320]]\n\nLight:\n\n![[upload-light.png|320]]\n",
+};
+
+/** A plain block, as the PNG bytes a bucket would hold. */
+async function picture(height: number): Promise<ArrayBuffer> {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [320, height];
+  canvas.getContext("2d")!.fillRect(0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+  return blob!.arrayBuffer();
+}
+
+const missing = () => new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
+const SERVER: Record<string, (args: Record<string, string>) => unknown> = {
+  listFiles: ({ path = "" }) => ({ kind: "listing", path, folderDefault: "team", entries: [], truncated: false, manifestUsable: true }),
+  readNote: ({ path }) => {
+    const text = NOTES[path!];
+    if (text === undefined) throw missing();
+    return { path, text, etag: "e1", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false };
+  },
+  readNoteImage: async ({ notePath, leaf }) => {
+    const height = PICTURES[leaf as keyof typeof PICTURES];
+    if (height === undefined || NOTES[notePath!]?.includes(leaf!) !== true) throw missing();
+    return { bytes: await picture(height), contentType: "image/png" };
+  },
+};
+const client = {
+  action: async (ref: FunctionReference<"action">, args: Record<string, string>) => SERVER[getFunctionName(ref).split(":").at(-1)!]?.(args) ?? null,
+  watchQuery: () => ({ onUpdate: () => () => {}, localQueryResult: () => undefined }),
+  query: async () => null,
+  mutation: async () => null,
+} as unknown as ConvexReactClient;
+
+const Page: PageBody = (props) => <LivePage {...props} presence={undefined} />;
+
+export function AgentMailPageFixture() {
+  return (
+    <ConvexProvider client={client}>
+      <OverANote />
+    </ConvexProvider>
+  );
+}
+
+function OverANote() {
+  const files = useFileBrowser({ workspaceId: "ws_fixture", canEdit: true, tier: "team", conditionalWrite: true });
+  const { select, selectedPath } = files;
+  useEffect(() => void select(UNDER), []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the console opens on it
+  const data = useMemo(() => ({ contexts: [{ id: "ws_fixture", slug: "harbor", role: "owner" }], selectedContextId: "ws_fixture", files }) as unknown as ConsoleData, [files]);
+  return (
+    <ConsoleDataProvider value={data}>
+      <View style={styles.page}>
+        {selectedPath === UNDER ? <PagePane page={{ path: PAGE, href: "", title: "Slipway mocks" }} Page={Page} onBack={() => {}} onOpen={() => {}} onFull={() => {}} onClose={() => {}} /> : null}
+      </View>
+    </ConsoleDataProvider>
+  );
+}
+
+const styles = StyleSheet.create({ page: { flex: 1 } });

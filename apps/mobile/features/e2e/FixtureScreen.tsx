@@ -56,6 +56,7 @@ import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
 import { AgentMailFixture } from "./AgentMailFixture";
+import { AgentMailPageFixture } from "./AgentMailPageFixture";
 import { BotChatFixture } from "./BotChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
 import { WhatsNewFixture } from "./WhatsNewFixture";
@@ -175,6 +176,7 @@ function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
+  if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
   if (first(params.screen) === "vault-import") return <VaultImportFixture />;
   if (first(params.screen) === "ai") return <AiLibraryFixture at={first(params.at)} />;
