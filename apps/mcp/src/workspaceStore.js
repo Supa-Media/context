@@ -40,6 +40,7 @@ import { TexObjectRefused } from "./texStore/objects.js";
 import { callTexStore } from "./texStore/wire.js";
 import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
+import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
 import { orgChartFacts, seatsFromNotes } from "./workspaceStore/orgChart.js";
@@ -208,6 +209,7 @@ export class WorkspaceStore {
       },
     });
     const rows = workspaceRows(sql);
+    const access = workspaceAccess(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
@@ -230,7 +232,7 @@ export class WorkspaceStore {
       // "A change is coming" (`workspaceStore/marks.js`): left by a writer before it changes the tree in Convex.
       marks: workspaceMarks(sql),
       // Who each note and folder is open to, and the rules rendered from it (`workspaceStore/accessRows.js`).
-      access: workspaceAccess(sql),
+      access,
       // Share links with only their token's hash (`workspaceStore/shareTokens.js`).
       shareTokens: workspaceShareTokens(sql),
       // Every old link it keeps is findable from its hash alone (`workspaceStore/shareIndex.js`).
@@ -245,7 +247,7 @@ export class WorkspaceStore {
       orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
-      members: workspaceMembers(sql),
+      members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows) }),
       // A person's own object (`workspace:<personalWorkspaceId>`), told of a member change (`serveMembers.js`).
       reach: (personalWorkspaceId) => {
         const stub = workspaceStub(this.env, personalWorkspaceId);
