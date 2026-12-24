@@ -62,7 +62,7 @@ export const EXPORT = {
 };
 
 /**
- * Alice's workspace with a usage source, its twelve sheets owners only, and a sync object that reads `exported`.
+ * Alice's workspace with a usage source, its thirteen sheets owners only, and a sync object that reads `exported`.
  * `without` names sheets not made (the connector sheet is optional: a deployment that armed before it shipped).
  */
 export async function usageWorld({ rules = USAGE_RULES, named = "alice", exported = EXPORT, without = [] } = {}) {
@@ -71,20 +71,22 @@ export async function usageWorld({ rules = USAGE_RULES, named = "alice", exporte
   w.reads = [];
   w.bugReads = [];
   w.toolReads = [];
+  w.guestReads = [];
   w.env.DATA_SYNC = w.data = dataNamespace({ env: w.env }, {
     now: () => w.clock.now,
     personKey: KEY,
-    usageExport: async (since, bugsSince, toolsSince) => {
+    usageExport: async (since, bugsSince, toolsSince, guestChats) => {
       w.reads.push(since);
       w.bugReads.push(bugsSince);
       w.toolReads.push(toolsSince);
+      w.guestReads.push(guestChats);
       return structuredClone(exported);
     },
     openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),
   });
   const who = w.alice;
-  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27), onboarding: noteId(28), rungs: noteId(29), toolCalls: noteId(30), toolDays: noteId(31), cohorts: noteId(32) };
-  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv", onboarding: "onboarding.csv", rungs: "rungs.csv", toolCalls: "tex-tool-calls.csv", toolDays: "tex-tool-calls-daily.csv", cohorts: "cohorts.csv" };
+  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27), onboarding: noteId(28), rungs: noteId(29), toolCalls: noteId(30), toolDays: noteId(31), cohorts: noteId(32), guestChats: noteId(33) };
+  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv", onboarding: "onboarding.csv", rungs: "rungs.csv", toolCalls: "tex-tool-calls.csv", toolDays: "tex-tool-calls-daily.csv", cohorts: "cohorts.csv", guestChats: "guest-chats.csv" };
   const made = Object.entries(files).filter(([name]) => !without.includes(name));
   who.object.store.rows.put([
     { id: "d-usage", path: "data/usage", kind: "folder", at: 1 },

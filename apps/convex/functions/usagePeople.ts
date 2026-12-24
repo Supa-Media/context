@@ -26,6 +26,7 @@ import { testUserIds } from "./lib/testAccounts";
 import { toolCallRowsSince, type ToolCallRow } from "./lib/adminFns/texToolCallRows";
 import { staffUserIds } from "./lib/staffAccounts";
 import { firstDayConnections, type FirstDayConnection } from "./lib/firstDayConnections";
+import { guestOwnChatWeeks, isOwnText, type GuestWeek } from "./lib/guestOwnChats";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -131,6 +132,11 @@ export interface UsageExport {
    */
   toolCalls?: ToolCallRow[];
   /**
+   * Group-chat guests who start their own chat, by week (`lib/guestOwnChats.ts`): a week and two counts, a small one
+   * null, nobody's number or id. Only when the run asked with `guestChats`.
+   */
+  guestChats?: GuestWeek[];
+  /**
    * Every staff, test and synthetic account's id (`lib/staffAccounts.ts`; Sayo through Billy, 2026-12-08, SUPA-188).
    * Their rows stay: the run MACs these and marks every `activity.csv` row of theirs `staff`, so Active humans
    * (non-staff) can leave them out.
@@ -153,7 +159,7 @@ export const MAX_TOOLS_DAYS = 8;
 
 /** Everything since `since` (ms), each list oldest first. */
 export const exportRows = internalQuery({
-  args: { since: v.number(), bugsSince: v.optional(v.number()), toolsSince: v.optional(v.number()), at: v.optional(v.number()) },
+  args: { since: v.number(), bugsSince: v.optional(v.number()), toolsSince: v.optional(v.number()), guestChats: v.optional(v.boolean()), at: v.optional(v.number()) },
   handler: async (ctx, args): Promise<UsageExport> => {
     const now = args.at ?? Date.now();
     const since = Math.max(args.since, now - MAX_EXPORT_DAYS * DAY_MS);
@@ -179,8 +185,7 @@ export const exportRows = internalQuery({
     const owners = new Map<Id<"workspaces">, string | null>();
     const texts: UsageExport["texts"] = [];
     for (const turn of marks.slice(0, MAX_EXPORT_ROWS)) {
-      // Only a person's own 1:1 texts: a group's turn runs on its sponsor's grant, so it can't say who texted.
-      if (turn.client !== "texts" || (turn.kind !== undefined && turn.kind !== "one")) continue;
+      if (!isOwnText(turn)) continue;
       if (!owners.has(turn.workspaceId)) {
         const workspace: Doc<"workspaces"> | null = await ctx.db.get(turn.workspaceId);
         owners.set(turn.workspaceId, workspace?.kind === "personal" ? workspace.createdBy : null);
@@ -252,7 +257,11 @@ export const exportRows = internalQuery({
 
     const firstDay = await firstDayConnections(ctx, now, isTest);
 
-    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
+    // Group-chat guests who start their own chat: worked out only when the run asks (its sheet is there).
+    const guests = args.guestChats === true ? await guestOwnChatWeeks(ctx, now, staff) : null;
+    if (guests?.cut === true) cut = true;
+
+    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks }), cut };
   },
 });
 
