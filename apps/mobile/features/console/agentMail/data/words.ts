@@ -166,7 +166,7 @@ export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason" 
 }
 /** Who opened it again. What they said is drawn under it. */
 export const reopenedLine = (how: NonNullable<ClosedRow["reopened"]>, me: string, people: PeopleMap): string =>
-  how.by === me ? "Open again, back in Asks" : `${whoOf(how.by, me, people)} opened it again. Back in Asks`;
+  how.by === me ? "Open again, back in Needs you" : `${whoOf(how.by, me, people)} opened it again. Back in Needs you`;
 
 function whoOf(id: string, me: string, people: PeopleMap): string {
   const name = id === me ? "you" : nameOf(id, people);
