@@ -20,8 +20,8 @@ const live = new Set<Copy>();
  *
  * Whatever closes a menu, a question or the Undo line has already happened by
  * the time it goes: the note is archived, the next menu is open, the state
- * that held it is cleared. Keeping the real thing on the screen for another
- * 600 ms would mean a popup that can still be pressed after it was answered,
+ * that held it is cleared. Keeping the real thing on the screen while it fades
+ * would mean a popup that can still be pressed after it was answered,
  * and every caller learning to wait for it. So the real one goes at once, as
  * it always did, and what fades is a picture of it: a copy of its DOM, left in
  * the same place, that takes no press, has no name for a screen reader and no
@@ -102,8 +102,8 @@ export function leaveBehind(
 
 /**
  * A menu, a question or an Undo line arriving: nothing with words on it is
- * left fading under it. Two menus, or two lines, drawn over each other for a
- * third of a second read as a fault, so what was leaving in the same layer
+ * left fading under it. Two menus, or two lines, drawn over each other read
+ * as a fault, however briefly, so what was leaving in the same layer
  * goes at once. A page's veil is left to finish.
  *
  * When a question was among what it cleared, the page is still dimmed by it,
