@@ -47,9 +47,11 @@ after 8 seconds and says how far back it got.
 
 **The person's switch** is the one that turned the backup off, so a person who
 said no before has still said no. It is read again for every ask. macOS also
-has to be given Full Disk Access. Settings › Messages says which Mac, whose
-texts, and what is in the way; a Mac app reports this as `live` in place of
-`backup` (`packages/desktop-bridge/src/messagesBackup.ts`).
+has to be given Full Disk Access. A Mac app reports which Mac, whose texts and
+what is in the way as `live`, in place of `backup`
+(`packages/desktop-bridge/src/messagesBackup.ts`). Settings › Messages does not
+read `live` yet: that change needs an approved mock first, and until it lands
+the page asks for an update and offers no switch.
 
 **When the Mac cannot answer**, the tools say why. If there is a backup, they
 answer from it and say that it is an older copy. A person who has only ever had
