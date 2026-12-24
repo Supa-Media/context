@@ -57,6 +57,17 @@ function sameNote(was: Pick<Screen, "files" | "from">, now: Pick<Screen, "files"
   return was.from === now.from || (renamed != null && renamed.from === was.from && renamed.to === now.from);
 }
 
+/**
+ * The screen to answer a press on, or null for somebody who has moved on. The
+ * selection is asked too: while the next note loads, the editor still has the last one.
+ */
+function stillOn(start: Screen): (Screen & { from: string }) | null {
+  const now = showing?.current;
+  if (now === undefined || now.from === null || !sameNote(start, now)) return null;
+  const selected = now.files.selectedPath;
+  return selected === null || selected === now.from ? { ...now, from: now.from } : null;
+}
+
 export function useLinkedNote({
   files,
   from,
@@ -114,8 +125,8 @@ export function useLinkedNote({
       void (async () => {
         const paths = await readNotePaths();
         // Somebody who has moved on is not brought back, and nothing is made behind them.
-        const now = showing?.current;
-        if (now === undefined || now.from === null || !sameNote(start, now)) return;
+        const now = stillOn(start);
+        if (now === null) return;
         if (paths === null) {
           const name = displayName(baseName(target.trim()));
           now.files.say(`Couldn't check whether ${name} already exists, so it was not made.`);
@@ -131,7 +142,9 @@ export function useLinkedNote({
         if (plan.kind === "open") go(plan.path, anchor);
         else if (plan.kind === "pick") now.ask({ name: plan.name, paths: plan.paths, at });
         else if (plan.kind === "refuse") now.files.say(plan.message);
-        else await now.files.createLinkedNote?.(plan.folder, plan.name, (path) => go(path));
+        else await now.files.createLinkedNote?.(plan.folder, plan.name, (path) => {
+          if (stillOn(start) !== null) go(path);
+        });
       })().finally(() => asking.current.delete(key));
     },
     [go],

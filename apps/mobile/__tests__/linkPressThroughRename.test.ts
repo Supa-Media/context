@@ -28,15 +28,16 @@ let root: Root;
 let linked: LinkedNote;
 let remounts = false;
 let answer: (paths: string[]) => void;
-const createLinkedNote = jest.fn(async () => {});
+const createLinkedNote = jest.fn(async (_folder: string, _name: string, _opened: (path: string) => void) => {});
 
 const select = jest.fn();
 
-function Probe({ from, renamed, contextId }: { from: string; renamed: FileBrowser["renamed"]; contextId: string }) {
+function Probe({ from, renamed, contextId, selected }: { from: string; renamed: FileBrowser["renamed"]; contextId: string; selected: string }) {
   linked = useLinkedNote({
     files: {
       contextId,
       renamed,
+      selectedPath: selected,
       listings: {},
       say: () => {},
       select,
@@ -49,8 +50,8 @@ function Probe({ from, renamed, contextId }: { from: string; renamed: FileBrowse
   return null;
 }
 
-const show = (from: string, renamed: { from: string; to: string } | null = null, contextId = "home") =>
-  act(async () => root.render(createElement(Probe, { key: remounts ? from + contextId : "one", from, contextId, renamed: renamed === null ? null : { id: 1, ...renamed } })));
+const show = (from: string, renamed: { from: string; to: string } | null = null, contextId = "home", selected = from) =>
+  act(async () => root.render(createElement(Probe, { key: remounts ? selected + contextId : "one", from, contextId, selected, renamed: renamed === null ? null : { id: 1, ...renamed } })));
 const reply = (paths: string[]) => act(async () => answer(paths));
 
 describe.each([
@@ -107,6 +108,25 @@ describe.each([
     await reply([OLD]);
     expect(createLinkedNote).not.toHaveBeenCalled();
     expect(select).not.toHaveBeenCalled();
+  });
+
+  test("nothing is made while the note they went to is still loading", async () => {
+    linked.press!("Romans 8");
+    await show(OLD, null, "home", "other.md");
+    await reply([OLD, "other.md"]);
+    expect(createLinkedNote).not.toHaveBeenCalled();
+  });
+
+  test("somebody who leaves while the note is being made is not taken to it", async () => {
+    linked.press!("Romans 8");
+    await reply([OLD]);
+    const opened = createLinkedNote.mock.calls[0]![2];
+    await show(OLD, null, "home", "other.md");
+    opened("Romans 8.md");
+    expect(select).not.toHaveBeenCalled();
+    await show(OLD);
+    opened("Romans 8.md");
+    expect(select).toHaveBeenCalledWith("Romans 8.md");
   });
 
   test("an answered picker does not come back with the note", async () => {
