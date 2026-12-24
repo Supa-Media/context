@@ -77,17 +77,28 @@ export function resetPhoneHistory(): void {
 
 /**
  * Record `key` whenever it changes; `null` records nothing (a pointer layout,
- * the map). The history is the mounted page's: it starts empty and is
- * forgotten when the page goes, so one console never inherits another's.
+ * the map).
+ *
+ * Mounting and unmounting say nothing about the history. Every address is a
+ * route of its own, so opening a note from Notes mounts a new page: a history
+ * that started over with each one never held two pages, and ‹ always went up a
+ * level, to a "Folders" nobody had opened (SUPA-343, fix 2). The console around
+ * the pages is what stays, and it ends the history (`usePhoneHistoryEnd`).
  */
 export function usePhoneHistory(key: string | null, workspace: string | null): void {
   useEffect(() => {
-    resetPhoneHistory();
-    return resetPhoneHistory;
-  }, []);
-  useEffect(() => {
     if (key !== null) visitPage(key, workspace);
   }, [key, workspace]);
+}
+
+/**
+ * Forget the pages when the console goes: signing out, or leaving for another
+ * part of the app. One console never inherits another's history, which would
+ * put the name of the last person's note on ‹. On leaving only, because a
+ * page's first visit is recorded before the console's own effects run.
+ */
+export function usePhoneHistoryEnd(): void {
+  useEffect(() => resetPhoneHistory, []);
 }
 
 /** `previousPage()`, re-read whenever the history moves. */
