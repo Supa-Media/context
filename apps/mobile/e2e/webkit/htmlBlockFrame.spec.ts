@@ -24,6 +24,9 @@ const APP = "https://context.lc";
 const EMBED = "https://context-embed.example.workers.dev";
 const EVIL = "https://evil.test";
 
+/** Kept apart: WebKit draws a video's own controls from `blob:` pictures it makes itself, which would hide a real one. */
+const VIDEO = `<video src="${EVIL}/video" autoplay controls></video>`;
+
 const HOSTILE = `
 <h1 id="shown">Shown</h1>
 <script>document.documentElement.dataset.ran = "script"</script>
@@ -37,7 +40,6 @@ const HOSTILE = `
 <iframe src="${EVIL}/frame"></iframe>
 <iframe srcdoc="<script>top.postMessage('nested', '*')</script>"></iframe>
 <object data="${EVIL}/object"></object><embed src="${EVIL}/embed">
-<video src="${EVIL}/video" autoplay></video>
 <base href="${EVIL}/">
 <meta http-equiv="refresh" content="0;url=${EVIL}/refresh">
 <a id="js" href="javascript:document.documentElement.dataset.ran='link'">js</a>
@@ -49,6 +51,7 @@ const HOSTILE = `
 <form action="${EVIL}/formtop" target="_top"><button id="submittop">send</button></form>
 <div id="cover" style="position:fixed;inset:0;z-index:2147483647;background:red;pointer-events:none"></div>`;
 
+/** `evil`: every request that is not the app's page or our own, whatever its scheme. */
 type Reached = { evil: string[]; messages: unknown[] };
 
 /** The app's page, signed in with a made-up session, framing `path` on the separate address and handing it `html`. */
@@ -106,7 +109,10 @@ async function authorFrame(page: Page): Promise<Frame> {
 const openBlock = (page: Page, html = HOSTILE) => openApp(page, "/v1/still", { type: "context-embed:still", html });
 
 test("control: a live mock's frame still runs its scripts, so this markup can tell", async ({ page }) => {
-  await openApp(page, "/v1/frame", { type: "context-embed:render", id: "m1", html: HOSTILE });
+  // Without the refresh: a live mock may take its own frame elsewhere, and WebKit does before this can look.
+  const html = HOSTILE.replace(/<meta http-equiv="refresh"[^>]*>/, "");
+  expect(html).not.toBe(HOSTILE);
+  await openApp(page, "/v1/frame", { type: "context-embed:render", id: "m1", html });
   const frame = await authorFrame(page);
   await expect.poll(() => frame.evaluate(() => document.documentElement.dataset.ran ?? "")).not.toBe("");
 });
@@ -120,6 +126,15 @@ test("no script, handler or javascript: link runs, and nothing is fetched", asyn
   // Nothing spoke but our own page, once: not the author's HTML, nor a frame inside it.
   expect(reached.messages).toEqual([{ v: 1, type: "context-embed:ready" }]);
   expect(reached.evil).toEqual([]);
+});
+
+test("a video is not fetched either", async ({ page }) => {
+  const reached = await openBlock(page, `<h1 id="shown">Shown</h1>${VIDEO}`);
+  await authorFrame(page);
+  await page.waitForTimeout(1000);
+  // A `blob:null` address is the browser's own memory, made for the controls; anything else is a fetch.
+  expect(reached.evil.filter((url) => !url.startsWith("blob:null/"))).toEqual([]);
+  expect(reached.messages).toEqual([{ v: 1, type: "context-embed:ready" }]);
 });
 
 test("links and forms go nowhere: not the block, the page round it, the app, or a new tab", async ({ page }) => {
@@ -151,13 +166,16 @@ test("the block has no session: an opaque origin, no cookies, no storage, no way
     return {
       origin: self.origin,
       cookie: attempt(() => document.cookie),
+      wrote: attempt(() => (document.cookie = "session=stolen; path=/")).length > 0,
       storage: attempt(() => localStorage.getItem("token")),
       parent: attempt(() => parent.document.title),
       top: attempt(() => top!.document.title),
     };
   });
-  expect(seen).toEqual({ origin: "null", cookie: "SecurityError", storage: "SecurityError", parent: "SecurityError", top: "SecurityError" });
-  // The controls: the session is there to be read, from the app.
+  // Chromium refuses the read; WebKit answers with nothing. Either way there is no cookie to be had.
+  expect(["SecurityError", "read "]).toContain(seen.cookie);
+  expect(seen).toMatchObject({ origin: "null", storage: "SecurityError", parent: "SecurityError", top: "SecurityError" });
+  // The controls: the session is there to be read, from the app, and is not what the block tried to make it.
   expect(await page.evaluate(() => [document.cookie, localStorage.getItem("token")])).toEqual(["session=made-up-secret", "made-up-secret"]);
 });
 
