@@ -252,6 +252,20 @@ describe("asking the gateway", () => {
     answer = null;
     expect((await api().reply({ thread: "t", text: "x" })).ok).toBe(false);
   });
+
+  test("a send that got no answer may have gone, so it is not called unsent; one turned away is", async () => {
+    const unsure = "We can’t tell if that sent. Check the thread before you try again.";
+    for (const none of [null, { status: 503, body: { problem: "Busy." } }]) {
+      answer = none;
+      expect(await api().reply({ thread: "t", text: "x" })).toMatchObject({ ok: false, problem: unsure, lost: true });
+      expect(await api().start({ chat: "c", topic: "Oars", text: "x" })).toMatchObject({ ok: false, problem: unsure });
+      expect(await api().answerAsk("ob-1", "Yes")).toEqual({ ok: false, problem: unsure });
+    }
+    // A close can simply be done again, so it keeps the server's own words.
+    expect(await api().close("t")).toBe("Busy.");
+    answer = { status: 403, body: null };
+    expect(await api().reply({ thread: "t", text: "x" })).toEqual({ ok: false, problem: "Couldn’t send. Try again in a moment." });
+  });
 });
 
 describe("the live socket", () => {

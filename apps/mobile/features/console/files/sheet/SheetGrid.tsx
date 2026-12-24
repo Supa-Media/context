@@ -25,6 +25,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { selectOptions } from "../../../../../mcp/src/sheets/csv.js";
 import { CellDisplay } from "./CellDisplay";
+import { spokenCell } from "./spokenCell";
 import { CellEditor, type EditorKeys } from "./CellEditor";
 import {
   columnWidths,
@@ -310,7 +311,7 @@ export function SheetGrid({
             <Pressable
               key={c.name}
               accessibilityRole="button"
-              accessibilityLabel={`${c.name}, row ${index + 1}${marked ? ", has comments" : ""}`}
+              accessibilityLabel={`${c.name}, row ${index + 1}, ${spokenCell(c.type, text)}${marked ? ", has comments" : ""}`}
               onPress={() => onCellPress(row, c.name)}
               style={[...cellStyle, opened && { backgroundColor: colors.commentWash }]}
               testID="sheet-cell"

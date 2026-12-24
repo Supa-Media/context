@@ -24,7 +24,7 @@ import { threadsMovedLines } from "./mailThreads.js";
 import { taskItem, workList, workTasks } from "./workList.js";
 import { settleComment } from "./settleComment.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
-import { phase } from "../mcp/phase.js";
+import { phase, phaseTook } from "../mcp/phase.js";
 import { boundAs } from "./boundAs.js";
 import { orgCheckIn } from "./orgGuide.js";
 import { forPeopleLines, unansweredLines } from "./forPeople.js";
@@ -328,14 +328,19 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // With flag `mcp.orient-bound-held` the binding is the one kept a minute per grant (`boundBotsForCheck`), as fetch's is.
   // With flag `mcp.orient-one-trip-check` the workspace object finds the binding itself, afresh, and answers in the same
   // trip (`workspaceStore/serveBotCheckIn.js`). It only ever says yes: anything else is judged below as without the flag,
-  // on a binding read afresh once the object has said no. A held check-in keeps its own trips.
+  // on a binding read afresh, never the kept one, whether the object said no or its answer never came. Its `id` goes on
+  // the second try too, so one recorded and lost is answered again as it was (`workspaceStore/checkTries.js`). A held
+  // check-in keeps its own trips.
   const work = hold.work === true || hold.work === "true";
   const inOneTrip = checkable && store.orientOneTripCheck === true && boundOf === boundBotsOf && options.waitMs === 0 && typeof store.objectBots.checkIn === "function";
+  const once = inOneTrip ? { id: crypto.randomUUID() } : {};
+  // With flag `mcp.orient-check-once` the object looks each thing up once, in either kind of check-in (`readOnce.js`).
+  const lookOnce = store.orientCheckOnce === true ? { once: true } : {};
   const early = inOneTrip && work ? earlyReviews(store) : null;
   const oneTrip = inOneTrip
-    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) }))
+    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...(work ? { work } : {}) }))
     : null;
-  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf && oneTrip === null ? boundBotsForCheck : boundOf;
+  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf && !inOneTrip ? boundBotsForCheck : boundOf;
   const bound = typeof oneTrip?.bot === "string" ? oneTrip.bot : checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
@@ -352,7 +357,10 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   let answer = oneTrip?.answer ?? null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    if (answer === null) answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) })) : null;
+    if (answer === null) answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...(work ? { work } : {}) })) : null;
+    // Where that time went, as `inside:check_waited` and `inside:check_worked` in the step trace (`store/objectBots.js`).
+    phaseTook(store, "check_waited", answer?.trip?.waited);
+    phaseTook(store, "check_worked", answer?.trip?.worked);
   } catch {
     answer = null;
   }

@@ -30,6 +30,7 @@ export function PressRow({
   ariaExpanded,
   ariaHasPopup,
   ariaChecked,
+  ariaCurrent,
   disabled,
   onLongPress,
   delayLongPress,
@@ -112,6 +113,8 @@ export function PressRow({
    * four-value union rather than the whole ARIA vocabulary.
    */
   ariaChecked?: boolean;
+  /** The row for what is on screen now, in a list that opens things: "current" to a screen reader. */
+  ariaCurrent?: boolean;
   /**
    * A control that is drawn and has nothing behind it.
    *
@@ -148,6 +151,7 @@ export function PressRow({
       // the prop was passed would still have gone green.
       aria-selected={role === "tab" ? selected : undefined}
       aria-expanded={ariaExpanded}
+      {...(ariaCurrent === true ? { "aria-current": "page" as const } : {})}
       {...(ariaChecked === undefined
         ? {}
         : ({ role: role === "checkbox" ? role : "menuitemradio", "aria-checked": ariaChecked } as unknown as {

@@ -7,6 +7,8 @@
 //  3. `sees` dropped from `lateAnswers` → the "attack" fails.
 //  4. `blockerOf` not asked in `lateAnswers` → "late" fails on its last part.
 //  5. `sentNeedingLook` back to `sentBy` in `serveBotCheck.js` → "late" fails.
+//  6. `chased` always false → "the asker's to move" fails.
+//  7. `disposition` back to `waiting` for every sent row (`orient/workList.js`) → "the asker's to move" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { askPolicyOf } from "../src/asks/askPolicy.js";
@@ -99,6 +101,27 @@ test("a late ask is shown to the bot that asked until it is answered, and not wh
   const task = JSON.parse(await w.checkIn("kimAi", "birch", { work: true })).tasks.find((each) => each.position === "pos-3");
   await w.checkIn("kimAi", "birch", { work: true, block: { id: task.id, version: task.version, on: "@nora", until: Date.now() + 60 * MINUTE } });
   assert.doesNotMatch(await w.checkIn("noraAi", "atlas"), shown);
+});
+
+test("a late ask is the asker's to move until it writes in that thread again", async () => {
+  const w = await office();
+  const first = { at: ago(40), from: "atlas", to: "role:pos-3", text: "[topic: Tent size] Which?", mailKind: "ask" };
+  await w.mailed(PAIR, mailNote("Builder and Reviewer", [first]));
+  const sent = async () => JSON.parse(await w.checkIn("noraAi", "atlas", { work: true })).tasks.filter((task) => task.kind === "sent").map(({ disposition, chased = false }) => [disposition, chased]);
+  assert.deepEqual(await sent(), [["actionable", false]]);
+  const said = await w.tool("noraAi", "write", { action: "mail", path: PAIR, context: "@team", args: { text: "Cedar has this one now.", reply_to: w.owed()[0].thread, kind: "note", used: 1 } });
+  assert.equal(said.isError, false, said.text);
+  assert.deepEqual(await sent(), [["waiting", true]]);
+  assert.equal(w.owed().length > 0, true, "the other bot still owes its answer");
+});
+
+test("a late ask the other bot said it is on only waits", async () => {
+  const w = await office();
+  await w.mailed(PAIR, mailNote("Builder and Reviewer", [{ at: ago(40), from: "atlas", to: "role:pos-3", text: "[topic: Tent size] Which?", mailKind: "ask" }]));
+  const ack = await w.tool("kimAi", "write", { action: "mail", path: PAIR, context: "@team", args: { text: "On it.", reply_to: w.owed()[0].thread, kind: "ack", used: 1 } });
+  assert.equal(ack.isError, false, ack.text);
+  const [late] = lateAnswers(w.team, "atlas", () => true, Date.now());
+  assert.deepEqual([late.state, late.chase], ["accepted", undefined]);
 });
 
 test("an answer takes it off the list", async () => {

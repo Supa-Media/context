@@ -72,13 +72,13 @@ test("they come first under Waiting on you, in plain words, and are counted: onl
   expect(text.indexOf("Waiting on you")).toBeLessThan(text.indexOf("Share Slipway plan"));
   expect(text).not.toContain("Mooring fees");
   expect(text.indexOf("Email to Orla")).toBeLessThan(text.indexOf("Which timber"));
-  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 5 waiting on you");
+  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 5 waiting on you");
 });
 
 test("in the person's own workspace are its own and what Tex asked in their chat, and none of the team's", async () => {
   await show({ shown: "w-own" });
   expect(rows()).toEqual([expect.stringMatching(/^Email to Harbor Office: Mooring fees for June\. Needs your OK · Tex\. /), expect.stringMatching(/Garden shed.*Needs your OK · Claude Desktop\. /)]);
-  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 5 waiting on you");
+  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 5 waiting on you");
 });
 
 test("one answered in the Tex chat for another workspace is not this page's, and their own not answering is not said here", () => {
@@ -97,7 +97,7 @@ test("one that ran out is not listed or counted", async () => {
   expect(waitingAt(promptsOf(VIEW, "w-team", "w-own").waiting, FAKE_APPROVALS[0]!.expiresAt)).toEqual([]);
   await show({ now: FAKE_APPROVALS[0]!.expiresAt });
   expect(rows()).toEqual([]);
-  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 3 waiting on you");
 });
 
 test("one opens beside the list with what would happen, and its answer is the approvals' own", async () => {

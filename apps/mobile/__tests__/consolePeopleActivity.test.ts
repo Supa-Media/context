@@ -1,3 +1,4 @@
+import { hash } from "../features/admin/console/marks";
 import { beforeEach, describe, expect, it } from "@jest/globals";
 /**
  * Who uses Context the most, on the console's People page: the Most active sort, the Days / Texts / Notes columns
@@ -92,7 +93,7 @@ describe("the side panel's Last 30 days", () => {
   });
   it("is honest while loading, after a failure and for someone quiet", () => {
     expect(panel({ ...busy, created: null, edited: null, read: null, tokensIn: null, tokensOut: null })).toContain('<span class="k">Notes created</span><span class="v r">—</span><span class="v r">—</span>');
-    expect(panel(undefined)).toContain("Last 30 days</div><div class=\"sub\">Loading");
+    expect(panel(undefined)).toContain(`Last 30 days</div>${hash()}`);
     expect(panel(null)).toContain("Could not be read");
     expect(panel(quiet)).toContain("Nothing in the last 30 days");
   });

@@ -129,7 +129,7 @@ const PIN_ROW = StyleSheet.create({
 });
 
 export const texWords = (tex: TexTile) => (tex.waiting ? "Tex, waiting on you" : tex.working ? "Tex is working" : "Tex");
-export const asksWords = (asks: number | null) => (asks === null ? "Asks" : `Asks, ${asks} waiting on you`);
+export const asksWords = (asks: number | null) => (asks === null ? "Needs you" : `Needs you, ${asks} waiting on you`);
 
 export function FaceKeys({ onFind, onNew }: { onFind: () => void; onNew: () => void }) {
   const styles = useThemedStyles(makeStyles);
