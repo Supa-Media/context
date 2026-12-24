@@ -3,7 +3,7 @@
 // `/tmp/botrun/threads.json` is what the bot's coordinator and the runner's signals read. `helperPool.mjs` is its only
 // writer, by rename, so a reader never sees half a file; nothing here is saved to a Durable Object. Each thread:
 //
-//   id              "t-<group>", stable for the run
+//   id              "t-<group>", one thread for good: numbers go on across runs (`threadRecords.mjs`)
 //   name, task      the name its coordinator gave it, else one from the assignment's note path and step; `task` is that
 //                   path, or null when it has no clean one
 //   state           working | waiting (on a person) | review (ended with a pull request it opened) | done | failed
@@ -97,6 +97,7 @@ export function threadBoard(dir, now = Date.now) {
             row.reason = result?.reason ?? "error";
           } else if (row.state !== "waiting") row.state = row.pr ? "review" : "done";
           flush();
+          return row;
         },
       };
     },
@@ -176,6 +177,42 @@ export function readThread(table, watch, root, at = Date.now()) {
   return { rss, own, busy };
 }
 
+/** Shells and wrappers that only carry another command. */
+const CARRIERS = new Set(["bash", "sh", "dash", "env", "timeout", "nice", "sudo", "heavy-lock.sh"]);
+
+/** A process's command in a few words, "tsc --noEmit", or null for a shell that only carries another command. */
+export function commandWords(argv) {
+  const rest = argv.filter(Boolean);
+  const base = (word) => word.split("/").pop();
+  if (/^node(js|22)?$/.test(base(rest[0] ?? ""))) {
+    const script = rest.findIndex((word, i) => i > 0 && !word.startsWith("-"));
+    // `node -e "..."` is named by its program only: the text after it is a whole script.
+    if (script < 0 || rest.slice(1, script).some((word) => /^(-e|-p|--eval|--print)$/.test(word))) return "node script";
+    rest.splice(0, script);
+  }
+  if (!rest.length) return null;
+  if (CARRIERS.has(base(rest[0])) && !/^[^-].*\.sh$/.test(rest[1] ?? "")) return null;
+  const words = [base(rest[0]).replace(/\.[cm]?js$/, ""), ...rest.slice(1, 6)].join(" ").replace(/\s+/g, " ");
+  return words.length > 100 ? words.slice(0, 100) + "..." : words;
+}
+
+/**
+ * What a thread was running, for the coordinator that has to start it again: its largest process, and the command the
+ * thread started that process with. Null when only its own session is left to name. The caller scrubs it.
+ */
+export function heaviestOf(table, root, groups, proc = "/proc") {
+  const argv = (pid) => { try { return readFileSync(join(proc, String(pid), "cmdline"), "utf8").split("\0"); } catch { return []; } };
+  const pids = [...threadProcesses(table, root, groups)].filter((pid) => table.has(pid)).sort((a, b) => table.get(b).own - table.get(a).own);
+  // The session is what the pool started, or that shell's one child; every command it runs is in a group of its own.
+  const session = table.get(root)?.group;
+  const top = pids.find((pid) => table.get(pid).group !== session);
+  if (top === undefined) return null;
+  const process_ = commandWords(argv(top)) ?? "a shell";
+  let command = process_;
+  for (let pid = top, i = 0; i < 64 && table.has(pid) && table.get(pid).group !== session; pid = table.get(pid).ppid, i++) command = commandWords(argv(pid)) ?? command;
+  return { command, process: process_, mib: Math.round(table.get(top).own / 1024) };
+}
+
 /** Kills every process of a thread, builds included. */
 export function killThread(root, groups) {
   const signal = (pid) => { try { process.kill(pid, "SIGKILL"); } catch { /* already gone, or another user's */ } };
@@ -187,11 +224,14 @@ export function killThread(root, groups) {
 
 /** The box keeps this much for itself, and this much for the coordinator (`heavy-lock.sh` RESERVE and LIGHT_MIB). */
 const KEPT_MIB = 1024 + 512;
-/** The most one thread may hold: its session and a heavy command are budgeted at 2 GiB, so twice that is a runaway. */
-export const THREAD_MEMORY_MIB = 4096;
+/**
+ * The most one thread may hold. This repository's app typecheck alone peaks at 4.4 GiB in a fresh checkout and its
+ * session at 0.5 GiB, so 4 GiB stopped builders doing ordinary work (Anvil and Forge, 2026-12-24).
+ */
+export const THREAD_MEMORY_MIB = 6144;
 
 /**
- * The most memory one thread may hold, in MiB, or 0 for no limit: 4 GiB, or on a small box what is left beside the
+ * The most memory one thread may hold, in MiB, or 0 for no limit: 6 GiB, or on a small box what is left beside the
  * coordinator. HELPER_MEMORY_LIMIT=0 turns it off. Antigravity threads run as another user the pool can't stop, so
  * they have none; the kernel still picks them before the coordinator (`preferForOom`).
  */

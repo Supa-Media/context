@@ -15,6 +15,9 @@
 #     1 GiB + 0.5 GiB x live light processes + 1.5 GiB x held heavy slots <= box memory
 #   A heavy start also needs the live free memory (the lower of MemAvailable and the cgroup's limit minus its use) to
 #   hold about 1.5 GiB more, plus what the slots already held may still grow to before their peak.
+# - A typecheck or a precheck is a big heavy command: the app's typecheck alone peaks at 4.4 GiB (measured 2026-12-24),
+#   so it wants 4.5 GiB free, or all but 2 GiB of a smaller box. After HEAVY_PATIENCE_S (5 minutes) it
+#   starts on the ordinary 1.5 GiB, so threads that all wait for one another's memory never wait for good.
 # - A heavy command that waits holds `heavy.wait.<pid>`. While one waits and no slot is held, helpers start only if a
 #   heavy slot would still fit beside them, so helpers drain until it can start. Running helpers are never stopped.
 # - Every heavy command holds a shared flock on `heavy.lock` while it runs, so the single-lock path below (and an older
@@ -47,8 +50,11 @@ fi
 RESERVE=1024
 LIGHT_MIB=512
 HEAVY_MIB=1536
+BIG_MIB=4608
 MARGIN_MIB=${HEAVY_MARGIN_MIB:-128}
 [[ "$MARGIN_MIB" =~ ^[0-9]+$ ]] || MARGIN_MIB=128
+PATIENCE=${HEAVY_PATIENCE_S:-300}
+[[ "$PATIENCE" =~ ^[0-9]+$ ]] || PATIENCE=300
 POLL=${HEAVY_POLL_S:-1}
 [[ "$POLL" =~ ^[0-9]+(\.[0-9]+)?$ ]] || POLL=1
 MEMINFO=${HEAVY_MEMINFO:-/proc/meminfo}
@@ -139,8 +145,9 @@ measure() {
     [ -e "$f" ] && held "$f" || continue
     HELD=$(( HELD + 1 ))
     # A holder whose pid is not written yet counts as not grown at all.
-    pid=$(head -c 20 "$f.pid" 2>/dev/null | tr -cd 0-9)
-    HOLDERS+=" ${pid:-none}"
+    pid=$(head -c 40 "$f.pid" 2>/dev/null)
+    [[ "$pid" =~ ^[0-9]+:[0-9]+$ ]] || pid=none:$HEAVY_MIB
+    HOLDERS+=" $pid"
   done
   for f in "$lockdir"/heavy.wait.*; do
     [ -e "$f" ] && held "$f" && WAITERS=$(( WAITERS + 1 ))
@@ -161,17 +168,17 @@ processes() {
   }'
 }
 
-# MiB the held heavy slots may still grow by: each holder's process tree against its 1.5 GiB budget.
+# MiB the held heavy slots may still grow by: each holder's process tree ("pid:MiB") against its own budget.
 still_growing() {
   [ -n "${HOLDERS// /}" ] || { echo 0; return; }
-  processes | awk -v roots="$HOLDERS" -v need="$HEAVY_MIB" '
+  processes | awk -v roots="$HOLDERS" '
     { ppid[$1] = $2; rss[$1] = $3 }
     END {
       m = split(roots, r, " "); total = 0
       for (k = 1; k <= m; k++) {
-        sum = 0
-        for (p in ppid) { x = p; d = 0; while (x != "" && x != "0" && d < 64) { if (x == r[k]) { sum += rss[p]; break } x = ppid[x]; d++ } }
-        left = need - int(sum / 1024); if (left > 0) total += left
+        split(r[k], h, ":"); sum = 0
+        for (p in ppid) { x = p; d = 0; while (x != "" && x != "0" && d < 64) { if (x == h[1]) { sum += rss[p]; break } x = ppid[x]; d++ } }
+        left = h[2] - int(sum / 1024); if (left > 0) total += left
       }
       print total
     }'
@@ -182,6 +189,13 @@ fit_beside() { local n=$(( (BOX_MIB - RESERVE - HEAVY_MIB * $1) / LIGHT_MIB - 1 
 
 # Heavy slots counted when a helper starts: those held, or one while a heavy command waits and none is held.
 slots_for_helpers() { if [ "$WAITERS" -gt 0 ] && [ "$HELD" -eq 0 ]; then echo 1; else echo "$HELD"; fi; }
+
+# MiB this command may grow to: what it wants free before it starts, and what its slot is counted at.
+budget() {
+  local need=$HEAVY_MIB
+  if [ -n "$big" ]; then need=$(( BIG_MIB < BOX_MIB - 2048 ? BIG_MIB : BOX_MIB - 2048 )); fi
+  echo "$need"
+}
 
 # May one more heavy command start now? WHY says why not.
 heavy_fits() {
@@ -198,7 +212,10 @@ heavy_fits() {
   fi
   live_memory
   if [ "$FREE_KNOWN" = 1 ]; then
-    local need=$(( HEAVY_MIB + MARGIN_MIB + $(still_growing) ))
+    local need
+    need=$(budget)
+    [ "$SECONDS" -ge "$PATIENCE" ] && need=$HEAVY_MIB
+    need=$(( need + MARGIN_MIB + $(still_growing) ))
     if [ "$FREE_MIB" -lt "$need" ]; then
       WHY="heavy-lock: waiting; only $(gib "$FREE_MIB") GiB memory free, a heavy command needs about $(gib "$need") GiB. Keep editing; do not start another build."
       return 1
@@ -332,6 +349,9 @@ case "$name" in
     done ;;
 esac
 
+big=""
+case "$name $heavy" in *" typecheck"|*" typecheck:"*|*" tsc"|*" precheck"|*" precheck:"*) big=1 ;; esac
+
 # With helper classes off, tsc, vitest, jest and expo by name run straight through, as before they were wrapped.
 [ "$classes" = 0 ] && case "$name" in tsc|vitest|jest|expo) heavy="" ;; esac
 # Not heavy, switched off, or already inside a heavy command (a script that runs pnpm again): run it now.
@@ -412,7 +432,7 @@ take_slot() {
     { exec 4<"$lockdir/heavy.slot.$i"; } 2>/dev/null || cannot_open
     if flock -n -x 4; then
       SLOT=$i
-      { rm -f "$lockdir/heavy.slot.$i.pid"; printf '%s' "$$" > "$lockdir/heavy.slot.$i.pid"; } 2>/dev/null
+      { rm -f "$lockdir/heavy.slot.$i.pid"; printf '%s:%s' "$$" "$(budget)" > "$lockdir/heavy.slot.$i.pid"; } 2>/dev/null
       return 0
     fi
     exec 4<&-

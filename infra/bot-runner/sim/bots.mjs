@@ -6,6 +6,8 @@
  * empty or the runner tells it to stop. Every turn takes simulated seconds and reports a token count, so wasted turns
  * and wasted runs show up in the score. What a stand-in decides is fixed by the seed; it never judges well or badly.
  */
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 /** Tokens one turn reports, and how they are weighed as one number: a cached token costs a tenth of a fresh one. */
 export const TURN = {
@@ -123,6 +125,13 @@ export function stagehands(world) {
     const tries = new Map();
     await model.turn(8, 15);
     let rows = await box.work("overview");
+    if (box.host.leaves > 0) {
+      box.host.leaves -= 1;
+      if (isList(rows)) for (const row of rows) context.read(row.thread);
+      await model.turn(4, 8);
+      model.end("Nothing to do now.");
+      return 0;
+    }
     while (model.turns < MAX_TURNS) {
       if (!isList(rows)) rows = [];
       if (model.limited()) {
@@ -168,6 +177,18 @@ export function stagehands(world) {
     for (const stall of world.stalls) if (stall.words && String(text).includes(stall.words)) stall.noticed(how);
   }
 
+  /** Claude Code's own file for a helper's conversation. False when it is told to go on with one that isn't there. */
+  function conversation(box, env, input) {
+    const [, how, session] = /^--(resume|session-id) (\S+)$/.exec(env.HELPER_SESSION ?? "") ?? [];
+    if (!session) return true;
+    const file = join(box.host.home, ".claude/projects/-home-bot-work", `${session}.jsonl`);
+    if (how === "resume" && !existsSync(file)) return false;
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, `${JSON.stringify({ type: "user", message: { role: "user", content: input } })}\n`);
+    if (how === "resume") for (const stall of world.stalls) if (stall.reopens && stall.host === box.host && readFileSync(file, "utf8").split("\n").length > 2) stall.noticed("reopened with its conversation");
+    return true;
+  }
+
   async function helper(box, child, input) {
     const { host } = box;
     const model = session(world, host, "helper", (event) => child.say(event), child.scope.env.MODEL);
@@ -177,6 +198,7 @@ export function stagehands(world) {
       model.end(LIMITED, { is_error: true });
       return 1;
     }
+    if (!conversation(box, child.scope.env, input)) return 1;
     for (const thread of tasks.map((task) => context.find(task.thread)).filter(Boolean)) {
       context.read(thread.id);
       thread.workers.add(child);
@@ -246,7 +268,7 @@ export function stagehands(world) {
       return answer?.error ? { ok: false, error: answer.hint } : { ok: true, out: typeof answer === "string" ? answer : JSON.stringify(answer) };
     };
     const used = (name) => child.say({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
-    const tool = (name, args) => (used("mcp__threads__" + name), world.code.coordinatorTools.callTool(name, args, { dir: box.dir, work, gh: async () => ({ ok: false, error: "no GitHub here" }) }));
+    const tool = (name, args) => (used("mcp__threads__" + name), world.code.coordinatorTools.callTool(name, args, { dir: box.dir, env: child.scope.env, work, gh: async () => ({ ok: false, error: "no GitHub here" }) }));
     const [people = "", rest = ""] = input.split(/\nYour threads:|\nYou have no threads\./);
     const rows = (text) => text.split("\n").filter((line) => line.startsWith("- {")).map((line) => JSON.parse(line.slice(2)));
     const tries = (box.host.tries ??= new Map());
@@ -257,6 +279,12 @@ export function stagehands(world) {
       context.read(row.thread);
       const attempt = trying(row.thread);
       await model.turn(6, 12, attempt);
+      // A question about finished work: the newest old thread is the one that did it.
+      if (context.find(row.thread)?.reopen) {
+        const found = await tool("find_threads", { words: "asked for" });
+        const [old] = found.ok ? JSON.parse(found.text).threads : [];
+        if (old) await tool("resume_thread", { thread: old.id, message: "The person asks for one more change." });
+      }
       used("mcp__context__write");
       attempt.finished = context.answer(row.thread, box.bot.mail, "coordinator");
     }
@@ -278,8 +306,8 @@ export function stagehands(world) {
     }
     const job = (row) => context.find(row.thread);
     const quick = waiting.filter((row) => job(row)?.kind !== "work").slice(0, 6);
-    const starts = [...(quick.length ? [{ name: "Answer the bots' questions", size: "small", keys: quick.map((row) => row.key) }] : []),
-      ...waiting.filter((row) => job(row)?.kind === "work").map((row) => ({ name: "Do the work asked for", size: job(row).size, keys: [row.key] }))];
+    const starts = [...(quick.length ? [{ name: "Answer the bots' questions", description: "Questions from other bots.", size: "small", keys: quick.map((row) => row.key) }] : []),
+      ...waiting.filter((row) => job(row)?.kind === "work").map((row) => ({ name: "Do the work asked for", description: "One piece of the day's work.", size: job(row).size, keys: [row.key] }))];
     for (const start of starts.slice(0, Number(free?.[1] ?? 0))) await tool("start_thread", { ...start, brief: "Do what the ask says and reply in its thread." });
     await model.turn(3, 6);
     model.end("Answered who was waiting and handed out the work.");

@@ -5,6 +5,9 @@
  * above it, which the panel shows as not started. Read again whenever the device's notes change. What the page's
  * level read already holds is used as it is (Dev2, 2026-12-16: one bulk read, not one per row).
  *
+ * A row or card (`fromIndex`) whose sheet the page does not hold draws from the project index's answer first
+ * (`indexedLifecycles.ts`, SUPA-310), on opening and after a change alike, and reads by name only without one.
+ *
  * On a change, the page re-reads its folder at once, and that one read brings every row's sheet back
  * (`pageCache.rememberLifecycles`). So a row waits for it and reads by name only a sheet it did not refresh, at most
  * `FRESH_READS` at a time across the page, one read per path however many rows ask (SUPA-203, 2026-12-23: every row
@@ -16,6 +19,7 @@ import { useEffect, useState } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import { bodyClock, bodyKeptAt, cachedBody, folderReadsSettled, readAbout } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
+import { indexedAt, indexedSettled, savedIndexedAt } from "./indexedLifecycles";
 
 export interface NearestLifecycle {
   /** The file read: the nearest of the paths that holds words, else the first (the project's own). */
@@ -93,7 +97,7 @@ export function forgetFreshLifecycleReads(): void {
   queue.length = 0;
 }
 
-export function useNearestLifecycle(source: FolderListSource | undefined, paths: readonly string[] | null): NearestLifecycle | null {
+export function useNearestLifecycle(source: FolderListSource | undefined, paths: readonly string[] | null, fromIndex = false): NearestLifecycle | null {
   const key = paths === null ? null : paths.join("\n");
   const [read, setRead] = useState<{ key: string; nearest: NearestLifecycle } | null>(null);
   const [changes, setChanges] = useState(0);
@@ -109,7 +113,7 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
     const list = key.split("\n");
     // What the page's level read already kept (`pageCache.rememberLifecycles`) is the answer: no read per row. Only a
     // change to the device's notes reads again.
-    const known = changes === 0 ? kept(source, list) : null;
+    const known = changes === 0 ? (kept(source, list) ?? (fromIndex ? (indexedAt(source, list[0]!) ?? null) : null)) : null;
     if (known !== null) {
       setRead({ key, nearest: known });
       return;
@@ -120,6 +124,17 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
     const seen = started;
     void (async () => {
       if (changes > 0) await folderReadsSettled(source);
+      // A sheet the page holds is read again itself, so what it holds never stays behind the index.
+      if (fromIndex && cachedBody(source, list[0]!) === undefined) {
+        await indexedSettled(source);
+        // Forgotten on every change, so an answer here was asked for after this one.
+        const nearest = indexedAt(source, list[0]!);
+        if (!current) return;
+        if (nearest !== undefined) {
+          setRead({ key, nearest });
+          return;
+        }
+      }
       for (const path of list) {
         if (!current) return;
         const refreshed = changes > 0 && bodyKeptAt(source, path) > since ? cachedBody(source, path) : undefined;
@@ -140,9 +155,11 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
     return () => {
       current = false;
     };
-  }, [key, source, changes]);
+  }, [key, source, changes, fromIndex]);
 
   if (key === null || paths === null || paths.length === 0 || source?.readBody === undefined) return null;
   if (read?.key === key) return read.nearest;
-  return kept(source, paths) ?? { path: paths[0]!, body: { kind: "loading" } };
+  // Until this row's first answer, a page drawn from its saved copy has the steps the copy held.
+  const indexed = fromIndex ? ((changes === 0 ? indexedAt(source, paths[0]!) : undefined) ?? savedIndexedAt(source, paths[0]!)) : undefined;
+  return kept(source, paths) ?? indexed ?? { path: paths[0]!, body: { kind: "loading" } };
 }

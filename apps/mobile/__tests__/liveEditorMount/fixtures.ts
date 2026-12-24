@@ -58,6 +58,7 @@ export interface Mounted {
 export interface Props {
   value: string;
   editable: boolean;
+  typingSoon?: boolean;
   /** Which note is in the editor. A different one is a different document. */
   notePath?: string | null;
 }
@@ -79,6 +80,7 @@ export function mount(initial: Props): Mounted {
         createElement(LiveEditor, {
           value: props.value,
           editable: props.editable,
+          typingSoon: props.typingSoon,
           notePath: props.notePath,
           onChange: (text: string) => changes.push(text),
           onSave: () => {

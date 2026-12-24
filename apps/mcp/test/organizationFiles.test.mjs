@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { grantsForFiles } from "../src/projects/authorityBinding.js";
 import { organizationFiles } from "../src/projects/organizationFiles.js";
+import { noteProperties } from "../src/lists/properties.js";
 import { sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 
@@ -168,4 +169,56 @@ test("asks the tree only for the notes it reads, and still judges every key it i
   assert.deepEqual(asked, [{ folder: root, depth: 1 }, { folder: "areas", only: "abouts" }]);
   assert.deepEqual(result.positions.map((each) => each.id), ["lead", "reviewer"]);
   assert.ok(!opened.some((path) => path.includes("hidden") || path.includes("lessons") || path.includes("/mail/")));
+});
+
+// @supa, 2026-12-24: an orient's chart opened about a hundred notes one at a time for front matter the workspace's
+// object already keeps. Sabotage: ask the facts without `markdownReads` → the second case fails (a client would be
+// handed the facts' etag); drop the fallback → the notes the facts do not answer for are lost from the chart.
+test("the gateway's own chart reads front matter in one ask of the object, and opens only what that does not answer", async () => {
+  const extra = { [root + "/orphan.md"]: position("bot", "orphan-bot", "reports_to: lead\n"), [root + "/sealed.md"]: position("human", "sealed-actor") };
+  const withFacts = () => {
+    const made = fixture(extra);
+    const files = { ...extra };
+    made.asked = [];
+    made.store.objectFacts = async ({ ask, paths }) => {
+      made.asked.push({ ask, paths: [...paths].sort() });
+      return {
+        served: true,
+        props: paths
+          // The object answers for what it holds: not the orphan (its facts are not read yet), and the sealed one as sealed.
+          .filter((path) => !path.endsWith("/orphan.md"))
+          .map((path) => (path.endsWith("/sealed.md") ? { path, version: "f1", sealed: true, props: null } : { path, version: "f1", sealed: false, props: JSON.stringify({ properties: noteProperties(texts[path]) }) })),
+      };
+    };
+    return made;
+  };
+  const texts = {
+    [root + "/lead.md"]: position("human", "reader", "title: Team lead\n"),
+    [root + "/reviewer.md"]: position("bot", "review-bot", "reports_to: lead\n"),
+    "areas/product/about.md": "---\nposition: reviewer\nmetrics: [Cycle time, Quality]\n---",
+  };
+  const plain = fixture(extra);
+  const expected = await organizationFiles({ store: plain.store, session: plain.session, markdownReads: true });
+
+  const facts = withFacts();
+  const result = await organizationFiles({ store: facts.store, session: facts.session, markdownReads: true });
+  const withoutEtags = (chart) => ({ ...chart, positions: chart.positions.map(({ etag, ...rest }) => rest) });
+  assert.deepEqual(withoutEtags(result), withoutEtags(expected));
+  assert.deepEqual(result.positions.map(({ id, etag }) => [id, etag]), [["lead", "f1"], ["orphan", "v1"], ["reviewer", "f1"], ["sealed", "v1"]]);
+  // One ask per folder, naming only notes this reader may see; only the two the facts did not answer are opened.
+  assert.deepEqual(facts.asked, [
+    { ask: "props", paths: [root + "/lead.md", root + "/orphan.md", root + "/reviewer.md", root + "/sealed.md"] },
+    { ask: "props", paths: ["areas/product/about.md"] },
+  ]);
+  assert.deepEqual([...facts.opened].sort(), [root + "/orphan.md", root + "/sealed.md"]);
+
+  // A caller that may hand an etag to a client never reads the facts.
+  const client = withFacts();
+  assert.deepEqual(await organizationFiles({ store: client.store, session: client.session }), await organizationFiles({ store: plain.store, session: plain.session }));
+  assert.deepEqual(client.asked, []);
+
+  // The object failing the ask: every note is opened, as before.
+  const down = withFacts();
+  down.store.objectFacts = async () => { throw new Error("busy"); };
+  assert.deepEqual(await organizationFiles({ store: down.store, session: down.session, markdownReads: true }), expected);
 });

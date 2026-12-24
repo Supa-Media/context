@@ -4,7 +4,7 @@ import { PressRow } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { radii, space } from "../../../../design/tokens";
 import type { MenuItem } from "../../menuItem";
 import { OwnerFace, type Face } from "../Glyphs";
@@ -94,7 +94,6 @@ export function DelegateBar({ io, faceOf, compact = false }: { io: SeatIO; faceO
 
 function SeatDrop({ compact, field, label, state, faceOf, onChoose }: { compact: boolean; field: SeatField; label: string; state: SeatState; faceOf: (who: string) => Face; onChoose: (bot: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const trigger = useRef<View>(null);
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ x: number; y: number } | undefined>(undefined);
@@ -123,7 +122,7 @@ function SeatDrop({ compact, field, label, state, faceOf, onChoose }: { compact:
           <Text variant={compact ? "treeTouch" : "tree"} numberOfLines={1} style={value === "" ? styles.none : undefined}>
             {value === "" ? "None" : value}
           </Text>
-          <Icon name="chevronDown" size={12} color={colors.muted} />
+          <Icon name="chevronDown" size={12} />
         </PressRow>
       </View>
       {open ? (

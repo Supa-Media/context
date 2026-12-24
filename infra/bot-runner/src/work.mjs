@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint } from "./workHints.mjs";
+import { correctiveHint, settleComment, wokenFor, wokenIds } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
@@ -283,7 +283,7 @@ function candidates(state) {
   const now = Date.now();
   const overdue = task => step(task) && Number.isFinite(task.due) && task.due < now;
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
-  const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition) && inScope(state.scope, t));
+  const active = [...state.view.tasks.map((t) => wokenFor(state, t)), ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition) && inScope(state.scope, t));
   return active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
     .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
@@ -306,7 +306,7 @@ export function dispatchedGroups(dir) {
   for (const [claim, job] of Object.entries(state.jobs)) {
     if (!job.dispatch || job.status !== "claimed") continue;
     if (!groups.has(job.group)) groups.set(job.group, []);
-    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}), ...(job.name ? { name: job.name, brief: job.brief } : {}), ...(job.remains ? { remains: job.remains } : {}) } : null);
+    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}), ...(job.name ? { name: job.name, brief: job.brief, description: job.description, resume: job.resume } : {}), ...(job.remains ? { remains: job.remains } : {}) } : null);
   }
   return groups;
 }
@@ -383,15 +383,15 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     renameSync(file + ".tmp", file);
   };
   if (["start", "refresh", "end"].includes(action)) {
+    if (action !== "refresh") state.woken = action === "start" ? wokenIds() : [];
     writeFileSync(resume, "");
     if (coordinating() && action === "start") restoreTasks(state);
     if (coordinating() && action === "end") carryTasks(state);
     const names = readdirSync(inbox).filter((n) => n.endsWith(".json"));
     // Only consume signals seen before this read. A late arrival stays in the inbox.
     // A busy workspace may change between pages while helpers are writing. Restart
-    // the final read a few times, then preserve the old view and leave the signals
-    // untouched so the next run can reconcile them. No claims, helper runs, state
-    // writes or signal consumption are replayed.
+    // the final read a few times, then keep the old view and the signals for the
+    // next run. No claims, helper runs, state writes or signals are replayed.
     // Keep the whole final read (including pagination and retries) inside the
     // shutdown grace period. Never replay the model, a write or a claim.
     const tries = action === "end" ? 4 : action === "refresh" || process.env.SLOW_INBOX_READ ? 2 : 1;
@@ -588,7 +588,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       for (const { claim, kind, note, thread, step } of tasks) {
         const remains = action === "dispatch" && state.jobs[claim]?.remains;
         state.jobs[claim] = { status: "claimed", group, route: { kind, note, thread, step },
-          dispatch: action === "dispatch", ...(named ? { name: named.name, brief: named.brief, at: Date.now() } : {}), ...(size ? { size } : {}), ...(remains ? { remains } : {}) };
+          dispatch: action === "dispatch", ...named?.job, ...(size ? { size } : {}), ...(remains ? { remains } : {}) };
       }
     }
     save();
@@ -614,7 +614,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     // The next helper on this row reads these words (`dispatchedGroups`): with only a hash, a retry repeated the first try.
     if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
-    let saved = "";
+    let saved = action === "verified" && route?.kind === "comment" ? await settleComment(call, id) : "";
     if (action === "blocked" && route?.kind !== "task") {
       const deadline = words[2].trim();
       const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);

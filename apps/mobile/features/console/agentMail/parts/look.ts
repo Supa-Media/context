@@ -2,7 +2,7 @@
 
 import { useWindowDimensions } from "react-native";
 import { densityFor } from "../../../app/frame";
-import { areasType, leading, pointerType, touchType } from "../../../design/tokens";
+import { leading, pointerType, touchType } from "../../../design/tokens";
 
 export interface MailLook {
   compact: boolean;
@@ -29,8 +29,8 @@ export interface MailLook {
 
 const POINTER: MailLook = {
   compact: false,
-  row: areasType.value,
-  sub: pointerType.ui,
+  row: pointerType.ui,
+  sub: pointerType.meta,
   body: pointerType.lede,
   bodyLine: leading(pointerType.lede, 1.47),
   meta: pointerType.meta,
@@ -44,7 +44,7 @@ const POINTER: MailLook = {
 const TOUCH: MailLook = {
   compact: true,
   row: touchType.ui,
-  sub: areasType.value,
+  sub: pointerType.meta,
   body: touchType.ui,
   bodyLine: leading(touchType.ui, 1.5),
   meta: pointerType.ui,

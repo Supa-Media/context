@@ -7,11 +7,14 @@ import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { botStateOf, troubleWords, useBotStates } from "../data/botState";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
+import { boxName } from "../data/groups";
 import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
-import { Key } from "./Bits";
+import { BackKey, CloseKey } from "./Bits";
+import { BotLine } from "./BotLine";
 import { Composer, type Draft } from "./Composer";
 import { NoteContext } from "./filesPort";
 import { useMailLook } from "./look";
@@ -27,6 +30,7 @@ export function ThreadPane({
   me,
   people,
   now,
+  clock = Date.now,
   names,
   page,
   Page,
@@ -53,6 +57,8 @@ export function ThreadPane({
   me: string;
   people: PeopleMap;
   now: number;
+  /** The time as it goes on, for what ends by itself while nothing else is drawn. */
+  clock?: () => number;
   names: boolean;
   page: PageLink | null;
   Page: PageBody;
@@ -75,16 +81,20 @@ export function ThreadPane({
   /** Null for a thread begun offline: it takes a reply once it has gone. */
   onSend: ((draft: Draft) => Promise<string | null>) | null;
   offline: boolean;
-  onUnsent: (id: string, what: "retry" | "drop") => void;
+  onUnsent: (id: string, what: "retry" | "drop" | "group") => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [closing, setClosing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const thread = held?.thread ?? null;
+  useBotStates();
+  const bots = parties.filter((each) => each.kind === "bot").map((party) => ({ party, now: botStateOf(party, clock()) ?? {} }));
   const who = namesOf(parties, held?.thread?.title ?? null);
+  const box = held?.thread?.title == null ? who : boxName(who, look.compact);
   const closed = thread?.state === "closed";
-  const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${who}` : `Reply to ${who}`;
+  const trouble = troubleWords(parties);
+  const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${box}` : `Reply to ${box}`;
   /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
   const [added, setAdded] = useState(0);
   const latest = useRef(draft);
@@ -107,23 +117,24 @@ export function ThreadPane({
       */}
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
         <View style={[styles.head, alone && styles.headTouch]}>
-          {alone ? <Key icon="chevronLeft" label="All topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
+          {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
           <View style={styles.titles}>
             {names || alone ? (
-              <PressRow accessibilityLabel={`${who}, details`} onPress={onNames} hitSlop={8} testID="agent-mail-thread-who">
+              <PressRow accessibilityLabel={[who, trouble, "details"].filter(Boolean).join(", ")} onPress={onNames} hitSlop={8} style={styles.whoLine} testID="agent-mail-thread-who">
                 <Text numberOfLines={1} style={styles.names}>{who}</Text>
+                <BotLine parties={parties} size={pointerType.meta} dotted="always" />
               </PressRow>
             ) : null}
             <Text role="heading" aria-level={2} style={[styles.title, alone && styles.titleTouch, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
           {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : 7 }} testID="agent-mail-close" />}
-          {alone ? null : <View style={styles.hide}><Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
+          {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
         <NoteContext.Provider value={thread?.note ?? null}>
           <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
-            <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+            <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
           </QuoteLayer>
         </NoteContext.Provider>
       </View>
@@ -161,6 +172,7 @@ const makeStyles = (colors: Colors) =>
     // Level with the first line of a title that takes two.
     hide: { alignSelf: "flex-start" },
     titles: { flex: 1, minWidth: 0 },
+    whoLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
     title: { color: colors.text, fontWeight: "600", lineHeight: 24, paddingVertical: space.x1 },
     titleTouch: { paddingVertical: 0 },
     names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 16, borderRadius: radii.sm },

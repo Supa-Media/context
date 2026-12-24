@@ -23,6 +23,7 @@ import { promptsOf } from "../data/prompts";
 import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody, TexBodyProps } from "../ports";
 import { LivePage } from "./LivePage";
+import { botsIn } from "../data/botState";
 import { liveApi } from "./liveApi";
 import { liveFiles } from "./liveFiles";
 import { liveOutbox } from "./liveOutbox";
@@ -48,6 +49,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   const mail = useMemo(() => {
     const url = mailNotesUrl(MCP_ENDPOINT);
     const wire = new Wire(me);
+    botsIn(workspaceId);
     const token = async (refresh: Parameters<typeof mint>[1]) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
     return {
       wire,

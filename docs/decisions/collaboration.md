@@ -446,7 +446,9 @@ Still to move: the mirror's batch read (`files.readNotes`) and whole-note saves 
 
 Since 2026-12-24 the open also asks again, four times over about fifteen seconds, while the page shows it is loading
 (`fileBrowser/retryRead.ts`). An open that asked once left a note blank after a two-second busy spell. With no note open the
-editor takes no typing, since those words belonged to nothing and were dropped.
+editor takes no typing, since those words belonged to nothing and were dropped. When every try is spent and this
+device has no copy, the page says which note didn't open, that it is safe, and offers Try again
+(`browsePane/DidntOpenNote.tsx`, drawing approved by Dev, 2026-12-24); it is never a notice over an empty editor.
 
 **What a simplification would cost.** Sending the open back to the control plane puts the second engine back beside
 the first. Closing the editor on `STORAGE_UNSAFE` blanks a note under the person's fingers again:

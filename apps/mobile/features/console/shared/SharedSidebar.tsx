@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { PressRow } from "../../design/components/Button";
+import { HereMark } from "../../design/components/HereMark";
 import { Icon } from "../../design/components/Icon";
 import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
@@ -106,16 +107,18 @@ export function SharedSidebar({
           onPress={onEverything}
           radius={radii.sm}
           style={styles.row}
-          selectedStyle={styles.rowSelected}
           testID="shared-everything"
         >
-          {selected === null ? <View style={styles.selectedBar} testID="shared-here" /> : null}
           <View style={styles.glyph}>
             <Icon name="tray" size={14} />
           </View>
-          <Text variant="tree" numberOfLines={1} style={[styles.grow, styles.strong]}>
-            Everything
-          </Text>
+          <View style={styles.grow}>
+            <Here on={selected === null} seed="everything">
+              <Text variant="tree" numberOfLines={1} style={[styles.strong, selected === null && styles.picked]}>
+                Everything
+              </Text>
+            </Here>
+          </View>
           {items === undefined ? null : <Text variant="treeMeta">{items.length}</Text>}
         </PressRow>
 
@@ -157,18 +160,18 @@ export function SharedSidebar({
                         onPress={() => onOpen(key)}
                         radius={radii.sm}
                         style={[styles.row, styles.noteRow]}
-                        selectedStyle={styles.rowSelected}
-                        testID={`shared-side-${key}`}
+                                      testID={`shared-side-${key}`}
                       >
-                        {here ? <View style={styles.selectedBar} testID="shared-here" /> : null}
-                        <Text
-                          variant="tree"
-                          numberOfLines={1}
-                          style={[styles.noteName, isNew(item) && styles.noteNameNew]}
-                          testID={isNew(item) ? `shared-side-new-${key}` : undefined}
-                        >
-                          {itemTitle(item)}
-                        </Text>
+                        <Here on={here} seed={key}>
+                          <Text
+                            variant="tree"
+                            numberOfLines={1}
+                            style={[styles.noteName, (here || isNew(item)) && styles.noteNameNew]}
+                            testID={isNew(item) ? `shared-side-new-${key}` : undefined}
+                          >
+                            {itemTitle(item)}
+                          </Text>
+                        </Here>
                       </PressRow>
                     );
                   })
@@ -180,6 +183,17 @@ export function SharedSidebar({
 
       {foot}
     </View>
+  );
+}
+
+/** The place you are: the highlighter behind its name, as in the file tree. */
+function Here({ on, seed, children }: { on: boolean; seed: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
+  if (!on) return children;
+  return (
+    <HereMark seed={`shared:${seed}`} group="shared" style={styles.here} testID="shared-here">
+      {children}
+    </HereMark>
   );
 }
 
@@ -214,22 +228,14 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: 5,
       paddingHorizontal: 8,
     },
-    rowSelected: { backgroundColor: colors.rowSelected },
-    /** Board A2's mark on the place you are: a short accent bar at the row's leading edge. */
-    selectedBar: {
-      position: "absolute",
-      left: 0,
-      top: 5,
-      bottom: 5,
-      width: 2,
-      borderRadius: 1,
-      backgroundColor: colors.accent,
-    },
+    // The swipe reaches 5 past the name; the 4 before it keep it off the drawing beside it.
+    here: { alignSelf: "flex-start", maxWidth: "100%", marginLeft: 4 },
     glyph: { width: 16, alignItems: "center", justifyContent: "center" },
     chevron: { width: 10, alignItems: "center", justifyContent: "center" },
     grow: { flex: 1, minWidth: 0 },
     strong: { color: colors.text },
-    section: { paddingHorizontal: space.x2 + 6, paddingTop: space.x4, paddingBottom: space.x1 },
+    picked: { fontWeight: "600" },
+    section: { paddingHorizontal: space.x2 + 2, paddingTop: space.x4, paddingBottom: space.x1 },
     /** Under the person's name, on the line their name starts on. */
     noteRow: { paddingLeft: 8 + 10 + 6 + 16 + 6 },
     noteName: { flexShrink: 1, minWidth: 0 },

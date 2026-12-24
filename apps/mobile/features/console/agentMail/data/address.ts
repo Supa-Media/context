@@ -3,6 +3,7 @@
  * is kept in, so the keys the reads use never show, and an address opens only what the server lets its reader read.
  */
 
+import { newGroupOf } from "./groups";
 import { MAIL_HOME, type MailAddress } from "../../mailPage/mailAddress";
 import type { PageLink } from "../parts/MailWords";
 import { waitingId } from "./outgoing";
@@ -79,6 +80,7 @@ export function addressOf(showing: Showing, state: MailState, list: boolean): Ma
     return { ...at, view: list ? "asks" : "inbox" };
   }
   if (place === null) return at;
+  if (newGroupOf(place.chat) !== null) return null;
   if (place.chat.startsWith(NEW)) return { ...at, to: place.chat.slice(NEW.length) };
   const note = noteOfChat(state, place.chat);
   return note === null ? null : { ...at, note };

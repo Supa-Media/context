@@ -179,7 +179,7 @@ export function WordChip({
         {isolateForDisplay(word)}
       </Text>
       <Pressable role="button" accessibilityLabel={`Remove ${word}`} onPress={onRemove} hitSlop={6}>
-        <Icon name="close" size={10} color={colors.chromeMuted} />
+        <Icon name="close" size={10} />
       </Pressable>
     </SketchBox>
   );

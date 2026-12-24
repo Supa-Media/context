@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../../../design/components/ListRow";
 import { useState } from "react";
 import { useConvex } from "convex/react";
 
@@ -13,7 +14,7 @@ import { pickSquarePhoto } from "./pickSquarePhoto";
  * It is your personal workspace's icon unless you upload a photo, which then
  * wins and is saved with your account rather than in any bucket, so it shows
  * wherever your notes are stored (Dev2, 2026-09-28). With neither, you are the
- * Supa mark on your handle's colour. It lives on Settings › Profile, because it
+ * brush drawing on your handle's colour. It lives on Settings › Profile, because it
  * is the person's, not the workspace's; the workspace picture is on General.
  */
 export function YourPicture() {
@@ -61,7 +62,7 @@ export function YourPicture() {
       <SettingsRow
         title="Picture"
         value={mine.uploaded ? "Your photo" : mine.face === undefined ? null : "Your workspace's picture"}
-        picture={<FaceView face={mine.face} name={mine.handle} size={26} testID="your-picture-face" />}
+        picture={<FaceView face={mine.face} name={mine.handle} size={ROW_FACE} testID="your-picture-face" />}
         testID="your-picture"
         control={
           <RowButton

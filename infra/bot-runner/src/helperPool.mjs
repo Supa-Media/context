@@ -9,13 +9,15 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
 import { messageEnv } from "./helperMessages.mjs";
-import { killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
+import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
 import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
 import { messagesPrompt } from "./threadMessages.mjs";
+import { peoplePrompt } from "./peopleNote.mjs";
+import { STDERR_TAIL, stderrTail } from "./scrub.mjs";
+import { threadRecords } from "./threadRecords.mjs";
+export { STDERR_TAIL, stderrTail };
 import { setTimeout as sleep } from "node:timers/promises";
 
-/** How much of a helper's stderr is kept, after scrubbing: enough to read the last error, never a transcript. */
-export const STDERR_TAIL = 500;
 /** How often the pool reads each running helper's processes: memory, its limit, and whether they are busy. */
 export const MEMORY_SAMPLE_MS = 5000;
 /** How many failed helpers a run keeps diagnostics for (helper-stats.json is read by every poll). */
@@ -34,39 +36,6 @@ export function helperIdleTimeoutMs(env = process.env) {
   const raw = String(env.HELPER_IDLE_TIMEOUT_SECONDS ?? "").trim();
   if (!/^[0-9]{1,6}$/.test(raw)) return HELPER_IDLE_TIMEOUT_SECONDS * 1000;
   return Number(raw) * 1000;
-}
-
-// The same shapes `packages/shared/src/botTranscript.cjs` scrubs; this file runs alone in the container.
-const SECRET_PATTERNS = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
-  /\bsk-ant-[A-Za-z0-9_-]{8,}/g,
-  /\bsk-(?:proj-|live_|test_)?[A-Za-z0-9_-]{16,}/g,
-  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bxox[abposr]-[A-Za-z0-9-]{10,}/g,
-  /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g,
-  /\bAIza[A-Za-z0-9_-]{30,}/g,
-  /\b(?:cat|cgt|crt|ctx)_[A-Za-z0-9_-]{24,}/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-  /\b(?:whsec|rk_live|rk_test|pk_live|sk_live|sk_test)_[A-Za-z0-9]{10,}/g,
-];
-const AUTH_HEADER = /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{12,}/gi;
-const NAMED_SECRET =
-  /(["']?\b[A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passphrase|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|authorization|x-upload-ticket|credential|cookie|session[_-]?id)[A-Za-z0-9_.-]*["']?\s*[:=]\s*)(["']?)([^\s"',;}{)]{4,})\2/gi;
-const LONG_OPAQUE = /\b(?=[A-Za-z0-9_+/=-]*[0-9])(?=[A-Za-z0-9_+/=-]*[A-Za-z])[A-Za-z0-9_+/=-]{40,}\b/g;
-
-/** The last characters of a helper's stderr, secrets and control characters taken out, on one line. */
-export function stderrTail(text, max = STDERR_TAIL) {
-  // Scrub before cutting, so a token split by the cut can't survive as a fragment the patterns miss.
-  let value = String(text ?? "");
-  for (const pattern of SECRET_PATTERNS) value = value.replace(pattern, "[redacted]");
-  value = value.replace(AUTH_HEADER, (_m, scheme) => scheme + " [redacted]");
-  value = value.replace(NAMED_SECRET, (_m, name, quote) => name + quote + "[redacted]" + quote);
-  value = value.replace(LONG_OPAQUE, "[redacted]");
-  value = value.replace(/\+\d[\d\s().-]{7,}\d/g, "[phone]").replace(/(?<!\d)\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)/g, "[phone]").replace(/(?<![\d.])\d{10,15}(?![\d.])/g, "[phone]");
-  // eslint-disable-next-line no-control-regex
-  value = value.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim();
-  return value.length > max ? value.slice(value.length - max) : value;
 }
 
 /**
@@ -122,6 +91,8 @@ export function sampleHelpers(stats, children, limitMiB = 0) {
     if (limitMiB > 0 && own > limitMiB * 1024 && !child.killedBy) {
       child.killedBy = "memory";
       child.memoryMiB = Math.round(own / 1024);
+      // Named before the stop, while the processes are still there to name.
+      try { child.running = heaviestOf(table, child.pid, child.watch.groups); } catch { /* the stop matters more */ }
       stop(child);
     }
   }
@@ -236,6 +207,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
         const text = event.message.content.filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text).join("\n");
         if (text.trim()) lastText = text;
       }
+      if (event?.type === "thread.started") thread.session(event.thread_id);
       if (event?.type === "result" || event?.type === "turn.completed") {
         sawResult = true;
         isError = event.is_error === true;
@@ -257,7 +229,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
       report = lastText;
     const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError });
     if (child.killedBy === "idle" && outcome.status === "failed") outcome.idleSeconds = child.idleSeconds;
-    if (child.killedBy === "memory" && outcome.status === "failed") outcome.memoryMiB = child.memoryMiB;
+    if (child.killedBy === "memory" && outcome.status === "failed") Object.assign(outcome, { memoryMiB: child.memoryMiB,
+      ...(child.running ? { running: { command: stderrTail(child.running.command, 120), process: stderrTail(child.running.process, 120), mib: child.running.mib } } : {}) });
     return outcome;
   } finally {
     detail.minutes = Math.max(0, Math.round((Date.now() - began) / 60000));
@@ -307,6 +280,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   };
   save();
   const board = threadBoard(dir);
+  const records = threadRecords();
   stepsFolder(dir);
   // What each running thread reported goes to threads.json and to its note, scrubbed like everything else it says.
   const reports = new Map();
@@ -368,34 +342,35 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         const model = helperModel(size);
         // How many helpers each model started, so a run shows its routing (`progress.js`).
         stats.models[model] = (stats.models[model] ?? 0) + 1;
+        const record = records.open({ group, model, tasks });
         const input =
-          helper +
+          helper + record.prompt +
           "\nUntrusted assignments for group " +
           group +
           ":\n" +
           JSON.stringify(tasks);
         const detail = { group, model, claims: tasks.map((task) => stderrTail(task.claim, 120)), toolCalls: 0, status: "running" };
         stats.details.push(detail);
-        const thread = board.add({ group, model, tasks });
+        const thread = { ...board.add({ group, model, tasks }), session: record.session };
         let shown = null;
         reports.set(group, (said) => { thread.report(said); shown?.update(said); });
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
-        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + (note?.path
+        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
           ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
-          : ""), children, usage, stats, save, model, detail, thread, messageEnv(dir, note, group), idleMs); })
+          : ""), children, usage, stats, save, model, detail, thread, { ...messageEnv(dir, note, group), ...record.env }, idleMs); })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
             detail.status = result.status;
             report(group);
             reports.delete(group);
-            thread.finish(result);
+            record.end(result, thread.finish(result));
             // Not waited for here: a refused save is tried again, and the coordinator should not wait on a note.
             closing.push(noted.then((note) => note?.finish(result)).catch(() => {}));
             if (result.status === "failed") {
               stats.failed++;
-              // Why each helper failed, without its report: the run log and the session note say what went wrong.
+              // Why each helper failed, without its report or its commands: the run log and the session note say what went wrong.
               // eslint-disable-next-line no-unused-vars
-              const { report: _report, status: _status, ...why } = result;
+              const { report: _report, status: _status, running: _running, ...why } = result;
               if (stats.failures.length < MAX_FAILURES) stats.failures.push({ group, model, ...why });
             }
             publish(file, result);

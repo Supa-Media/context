@@ -61,7 +61,7 @@ export function OldCopiesPage({
 
   return (
     <View testID="old-copies-page">
-      <SettingsPage title="Old copies">
+      <SettingsPage title="Old copies" back={{ to: "Mail and calendar", onPress: onBack, testID: "old-copies-back" }}>
         <SettingsGroup title={oldCopiesTitle(summary)}>
           <SettingsRow icon="archive" title={KEEP_TITLE} value={KEEP_LINE} wrap control={<RowButton label="Keep" accessibilityLabel={KEEP_TITLE} disabled={busy} onPress={() => void act(onKeep)} testID="old-copies-keep" />} />
           <SettingsRow
@@ -82,9 +82,6 @@ export function OldCopiesPage({
           ) : null}
           {error === null ? null : <RowProblem>{error}</RowProblem>}
         </SettingsGroup>
-        <RowButtons>
-          <RowButton label="Back" accessibilityLabel="Back to Mail and calendar" onPress={onBack} testID="old-copies-back" />
-        </RowButtons>
       </SettingsPage>
     </View>
   );

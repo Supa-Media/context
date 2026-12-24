@@ -3,9 +3,9 @@
  * under it, as a .csv sheet draws them (`../sheet/CellComments.web.tsx`; mock step 3, approved by Dev on
  * 2026-12-11).
  *
- *  - **The bar** (Comment ⌘M, and Ask Tex ⌘L where Tex is in the note) sits on the focused cell's top-right
- *    corner, lifted so only its bottom edge is in the cell and it never covers the value. It hides as soon as
- *    the cell is typed in and comes back on the next cell.
+ *  - **The bar** (Comment ⌘M, and Ask Tex ⌘L where Tex is in the note) sits above the focused cell at its
+ *    right edge, or below it in the first row (`../comments/selectionBar.ts`), so it never covers the value or
+ *    the column's name. It hides as soon as the cell is typed in and comes back on the next cell.
  *  - **The card** is the note's comment card (`../comments/popoverDom.ts`), 8px under the cell, its header
  *    naming the cell ("Cost · row 3"). Esc closes it and the caret goes back to the cell.
  *
@@ -13,11 +13,10 @@
  */
 
 import { ViewPlugin, type EditorView, type PluginValue, type ViewUpdate } from "@codemirror/view";
-import { isApplePlatform } from "../../../design/applePlatform";
-import { texMarkNode } from "../../../chaos/texMarkDom";
 import { el } from "../comments/dom";
 import { hasMargin, mayDelete } from "../comments/model";
-import { buildCard, chatIcon, type CardActions, type CardModel } from "../comments/popoverDom";
+import { buildCard, type CardActions, type CardModel } from "../comments/popoverDom";
+import { barButtons, cellBarPlace } from "../comments/selectionBar";
 import { commentHost } from "../comments/extension";
 import { TEX_AUTHOR, texInNoteHost } from "../comments/tex/contract";
 import { threadById } from "../sheet/cellNotes";
@@ -35,13 +34,12 @@ import {
   sendOnCell,
 } from "./cellThreads";
 
-/** The card's gap under its cell, and how far the bar sits into the cell's corner. */
+/** The card's gap under its cell. */
 const CARD_GAP = 8;
-const BAR_INSET = 6;
 const EDGE = 8;
 
 class CellCard implements PluginValue {
-  private readonly bar = el("div", "cm-seltool cm-lp-csv-bar");
+  private readonly bar = el("div", "cm-seltool cm-seltool-cell cm-lp-csv-bar");
   private barTex: boolean | null = null;
   private card: HTMLElement | null = null;
   private signature = "";
@@ -146,24 +144,11 @@ class CellCard implements PluginValue {
   private buttons(tex: boolean) {
     if (this.barTex === tex) return;
     this.barTex = tex;
-    const mac = isApplePlatform();
-    const key = (letter: string) => (mac ? `⌘${letter}` : `Ctrl+${letter}`);
-    const tool = (label: string, shortcut: string, face: Node, withTex: boolean) => {
-      const node = el("button", "cm-seltool-btn");
-      node.type = "button";
-      node.title = `${label} (${shortcut})`;
-      node.setAttribute("aria-label", `${label}, ${shortcut}`);
-      node.append(face, el("kbd", undefined, shortcut));
-      node.addEventListener("click", (event) => {
-        event.stopPropagation();
-        const at = this.focused;
-        if (at !== null) openCell(this.view, at.fence, at.row, at.column, withTex);
-      });
-      return node;
+    const run = (tool: "comment" | "tex") => {
+      const at = this.focused;
+      if (at !== null) openCell(this.view, at.fence, at.row, at.column, tool === "tex");
     };
-    const nodes = [tool("Comment", key("M"), chatIcon(), false)];
-    if (tex) nodes.push(tool("Ask Tex", key("L"), texMarkNode("cm-texbtn", 16), true));
-    this.bar.replaceChildren(...nodes);
+    this.bar.replaceChildren(...barButtons(run, { tex, shortcuts: false }));
   }
 
   private model(): CardModel | null {
@@ -237,11 +222,16 @@ class CellCard implements PluginValue {
         const y = (top: number) => top - box.top + scroller.scrollTop;
         let bar: { top: number; left: number } | null = null;
         if (!this.bar.hidden && this.focused !== null) {
-          const cell = this.focused.cell.getBoundingClientRect();
-          bar = {
-            top: y(cell.top) + BAR_INSET - this.bar.offsetHeight,
-            left: Math.max(0, x(cell.right) - BAR_INSET - this.bar.offsetWidth),
-          };
+          const node = this.focused.cell;
+          const head = node.closest("table")?.tHead?.getBoundingClientRect();
+          // The row's first value, past the handle that moves the row.
+          const first = node.parentElement?.querySelector("[data-lp-column]")?.getBoundingClientRect();
+          const at = cellBarPlace(
+            node.getBoundingClientRect(),
+            { width: this.bar.offsetWidth, height: this.bar.offsetHeight },
+            { headBottom: head?.bottom ?? box.top, left: Math.max(box.left, first?.left ?? box.left) },
+          );
+          bar = { top: y(at.top), left: x(at.left) };
         }
         let card: { top: number; left: number } | null = null;
         const open = this.view.state.field(csvCellUi);

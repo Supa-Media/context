@@ -94,7 +94,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
     ((wanted.from !== null && focusFromKeyboard() ? at(key) : null) ?? at(id))?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time the keyboard is sent here.
   }, [wanted]);
-  const face = parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} color={colors.muted} /></View> : <ChatFace parties={parties} size={36} ground={lit ? colors.surface3 : colors.noteSheet} />;
+  const face = parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} /></View> : <ChatFace parties={parties} size={36} ground={lit ? colors.surface3 : colors.noteSheet} />;
   const key = (kind: AskKind, label: string) => (
     <Button size="sm" label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => acts.open(ask.ask, kind)} style={styles.key} testID={`${id}-${kind}`} />
   );

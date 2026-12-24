@@ -25,7 +25,7 @@ import { restoreFor } from "../../../offline/restore";
 import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
-import type { RestoredDraft } from "../editor";
+import { carriedDraft } from "./carriedDraft";
 import { INSTANT_OPEN_MS } from "./timing";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
 import { noteReaderHandoff } from "../noteReaderHandoff";
@@ -55,6 +55,7 @@ type OpenNoteDeps =
     | "setOpening"
     | "setSelectedPath"
     | "setUnreadable"
+    | "setDidntOpen"
     | "setNotFound"
     | "settleOpening"
     | "unsentCreates"
@@ -63,10 +64,13 @@ type OpenNoteDeps =
   & Pick<ListingsValues, "ensureListing" | "refresh" | "reportRefreshFailure">;
 
 
+/** The server never got to the read, every try spent: not a refusal, so asking again is worth offering. */
+const neverAnswered = (error: unknown): boolean => isServerRefusal(error) && !refusesOpen(error);
+
 export function useOpenNote(deps: OpenNoteDeps) {
   const {
     autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
-    reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setNotFound,
+    reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setDidntOpen, setNotFound,
     settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, renamingRef, unsentCreates,
     saveLedger,
   } = deps;
@@ -107,28 +111,12 @@ export function useOpenNote(deps: OpenNoteDeps) {
     dispatch({ type: "closed" });
     if (isUnreadable(error)) setUnreadable(path);
     else if (toFileError(error).code === "FILE_NOT_FOUND") setNotFound(path);
-    else setNotice(toFileError(error).message);
+    // Said by the page itself (`DidntOpenNote`), which the open puts up as it ends.
+    else if (!neverAnswered(error)) setNotice(toFileError(error).message);
   };
   /** Not found, and shown in the trash instead (`openMissing`): nothing left to refuse. */
   const shownTrashed = async (error: unknown, path: string, current: () => boolean): Promise<boolean> =>
     toFileError(error).code === "FILE_NOT_FOUND" && openMissing.current !== null && (await openMissing.current(path, current));
-
-  /*
-    The text the editor was holding at `from`, when it is still on `from` and
-    holds something the bucket's copy at the new name does not — typing that
-    went on while the rename was in flight. Read at the moment the answer
-    lands rather than when the rename was asked for, so a word typed during
-    the read itself is not the one dropped.
-  */
-  const carriedDraft = (from: string | undefined, note: OpenNote): RestoredDraft | undefined => {
-    if (from === undefined || note.readOnly || note.encrypted === true) return undefined;
-    // A shared document carries its own keystrokes across a rename; the room
-    // at the new name is the authority there, not this draft.
-    if (collaborationPaths.current.has(from)) return undefined;
-    const shown = editorRef.current;
-    if ((shown.path !== from && shown.path !== note.path) || shown.draft === note.text || shown.draft === shown.baseline) return undefined;
-    return { text: shown.draft, status: "dirty" };
-  };
 
   /**
    * Put a note in the editor, from the bucket if it can be reached and from the
@@ -175,8 +163,10 @@ export function useOpenNote(deps: OpenNoteDeps) {
       */
       openRun.current += 1;
       const mine = openRun.current;
+      let unanswered = false;
       setOpening(path);
       setUnreadable(null);
+      setDidntOpen((shut) => (shut === path ? shut : null));
       setNotFound(null);
       try {
         /*
@@ -332,6 +322,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
               // after this one.
               if (openRun.current !== mine) return;
               if ((await shownTrashed(error, path, () => openRun.current === mine)) || openRun.current !== mine) return;
+              unanswered = neverAnswered(error);
               refuse(error, path);
               return;
             }
@@ -389,7 +380,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         // in an editor that has moved on to another context, another note, or
         // no note at all — see the module comment at the top of this file.
         if (openRun.current !== mine) return;
-        const carried = carriedDraft(carriedFrom, note);
+        const carried = carriedDraft(carriedFrom, note, editorRef.current, collaborationPaths.current);
         dispatch({ type: "opened", note, fromCache, notice, restored: restored ?? carried });
         // Not a navigation: the address is corrected in place (`noteAddress.ts`, a `replace`), so Back never returns to the dead name.
         if (forwardedTo !== null) setSelectedPath(forwardedTo);
@@ -409,7 +400,10 @@ export function useOpenNote(deps: OpenNoteDeps) {
           could still race a same-path reopen and clear a flag belonging to
           the call that came after it.
         */
-        if (openRun.current === mine) settleOpening(path);
+        if (openRun.current === mine) {
+          settleOpening(path);
+          setDidntOpen(unanswered ? path : null);
+        }
       }
     },
     [readNote, settleOpening, workspaceId],
@@ -466,6 +460,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         setOpening(path);
         setNotice(null);
         setUnreadable(null);
+        setDidntOpen((shut) => (shut === path ? shut : null));
         setNotFound(null);
         void pending.done.then((committed) => {
           if (workspaceGenerationRef.current.epoch !== epoch || openRun.current !== mine) return;
@@ -493,6 +488,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
       setNavigations((count) => count + 1);
       setNotice(null);
       setUnreadable(null);
+      setDidntOpen((shut) => (shut === path ? shut : null));
       setNotFound(null);
 
       /**
@@ -628,6 +624,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     setOpening(null);
     setNotice(null);
     setUnreadable(null);
+    setDidntOpen(null);
     setNotFound(null);
     dispatch({ type: "closed" });
     return true;

@@ -51,9 +51,12 @@ export function noteTitle(ctx, noteId) {
   return said?.trim().slice(0, 200) ?? (noteTitleOf(path, null) || null);
 }
 
+/** The group these notes are, `{ name, members }` (`mail/botGroups.js`), or null: a chat of any other kind, or a group not saved since its members were kept. */
+export const groupIn = (notes) => (typeof notes[0]?.grouped === "string" ? JSON.parse(notes[0].grouped) : null);
+
 /**
  * Who a chat is with, less the reader, as ids: `{ parties, apps }`, a bot and the position it holds as one. Where
- * everyone else has left, they are still who it was with.
+ * everyone else has left, they are still who it was with. A group is with its members, whoever has written in it.
  */
 export function withOf(ctx, chat, notes) {
   const { reader } = ctx;
@@ -61,6 +64,7 @@ export function withOf(ctx, chat, notes) {
   const here = new Set();
   const left = new Set();
   if (pair !== null) for (const side of pair) here.add(side);
+  else if (groupIn(notes) !== null) for (const member of groupIn(notes).members) here.add(member);
   else {
     for (const note of notes) {
       const gone = new Set(JSON.parse(note.gone ?? "[]"));
@@ -84,7 +88,8 @@ export function withOf(ctx, chat, notes) {
 }
 
 /**
- * `{ title, with }` for a chat as it is shown: the parties first, then the apps that wrote for somebody. Said once an
+ * `{ title, with, group? }` for a chat as it is shown: the parties first, then the apps that wrote for somebody. A group
+ * says whether the reader is in it. Said once an
  * answer, and every note it is drawn from is judged again with that answer.
  */
 export function headOf(ctx, chat, notes = chatNotes(ctx, chat)) {
@@ -92,7 +97,8 @@ export function headOf(ctx, chat, notes = chatNotes(ctx, chat)) {
   if (said !== undefined) return said;
   for (const note of notes) ctx.uses(note.note_id);
   const { parties, apps } = withOf(ctx, chat, notes);
-  const head = { title: notes.length === 0 ? null : titleOf(ctx, chat, notes[0].note_id), with: [...parties, ...apps].map((id) => ctx.reader.describe(ctx.id(id))) };
+  const group = groupIn(notes);
+  const head = { title: notes.length === 0 ? null : (group?.name ?? titleOf(ctx, chat, notes[0].note_id)), ...(group === null ? {} : { group: { in: group.members.some((each) => ctx.reader.isMe(each)) } }), with: [...parties, ...apps].map((id) => ctx.reader.describe(ctx.id(id))) };
   ctx.heads.set(chat, head);
   return head;
 }

@@ -27,6 +27,8 @@ export function itemOf(message) {
     const value = word(message?.[key]);
     if (value !== undefined && value !== "") item[key] = value;
   }
+  // Which open rows a timed wake is for: ids, paths and names, no words (`workspaceStore/wakePlan.js`).
+  if (item.type === "work" && message.plan && typeof message.plan === "object") item.plan = message.plan;
   return item;
 }
 
@@ -66,6 +68,7 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
     if (urgent && message.human === true) item.human = "1";
     if (word(message.version)) item.version = word(message.version);
   }
+  // A timed wake for work it already has (`workspaceStore/workWake.js`) has nothing to gather, so it waits a minute at most.
   // SUPA-325: a coordinator is always free to answer, so an ask, or an answer it waits for, starts its run now. Only the
   // start is sooner: the item ranks as any mail does, and the daily limit applies.
   const soon = unified && !urgent && !held && message.awaited === true && card.props.coordinator === "on";
@@ -77,6 +80,6 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
     item,
     urgent,
     ...(soon ? { soon } : {}),
-    batchMinutes: held ? 1 : runSettings(card.props).batchMinutes,
+    batchMinutes: held || message.type === "work" ? 1 : runSettings(card.props).batchMinutes,
   }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
 }

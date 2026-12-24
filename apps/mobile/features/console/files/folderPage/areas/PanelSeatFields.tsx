@@ -269,7 +269,6 @@ function unique(words: readonly string[]): string[] {
 /** A value with a chevron that opens its list under itself, and closes it. */
 function DropValue({ editable, label, expanded, onPress, pressRef, testID, children }: { editable: boolean; label: string; expanded: boolean; onPress: () => void; pressRef: Ref<View>; testID: string; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const phone = densityFor(useWindowDimensions().width) === "compact";
   if (!editable) return <View style={styles.drop}>{children}</View>;
   return (
@@ -284,7 +283,7 @@ function DropValue({ editable, label, expanded, onPress, pressRef, testID, child
         testID={testID}
       >
         {children}
-        <Icon name={expanded ? "chevronUp" : "chevronDown"} size={14} color={colors.text2} />
+        <Icon name={expanded ? "chevronUp" : "chevronDown"} size={14} />
       </Pressable>
     </View>
   );
@@ -347,7 +346,6 @@ export function InlineField({
 /** The rules agents read before they act, one line each, edited where they are drawn. */
 export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: boolean; write: PanelWrite }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [adding, setAdding] = useState(false);
   const rules = seat.approvals;
   const put = (index: number, text: string) => {
@@ -363,7 +361,7 @@ export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: bool
           <InlineField value={rule} label="Approval rule" placeholder="A rule" editable={canEdit} multiline onCommit={(text) => put(index, text)} style={styles.rule} testID={`area-panel-rule-${index}`} />
           {canEdit ? (
             <Pressable role="button" accessibilityLabel="Remove rule" onPress={() => put(index, "")} hitSlop={6} style={styles.remove} testID={`area-panel-rule-remove-${index}`}>
-              <Icon name="close" size={11} color={colors.muted} />
+              <Icon name="close" size={11} />
             </Pressable>
           ) : null}
         </View>
@@ -411,7 +409,6 @@ const KIND_WORD: Record<ReturnType<typeof fileKind>, string> = { folder: "folder
 /** The area's own notes, pages, sheets and folders; one press opens one. */
 export function PanelNotes({ files, onOpen }: { files: readonly ItemEntry[]; onOpen: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View>
       {files.map((entry) => {
@@ -426,7 +423,7 @@ export function PanelNotes({ files, onOpen }: { files: readonly ItemEntry[]; onO
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.note, hovered && styles.hover]}
             testID={`area-panel-note-${entry.path}`}
           >
-            <Icon name={KIND_ICON[kind]} size={14} color={colors.muted} />
+            <Icon name={KIND_ICON[kind]} size={14} />
             <Text variant="tree" style={styles.noteName} numberOfLines={1}>{name}</Text>
             {KIND_WORD[kind] === "" ? null : <Text variant="treeMeta" style={styles.muted}>{KIND_WORD[kind]}</Text>}
           </Pressable>

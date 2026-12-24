@@ -1,7 +1,7 @@
 /**
  * What a project's `about.md` sets off in the workspace object, when its bytes are saved and when its tree row lands
  * or moves: its lifecycle asks are read again, and its holder is noted (`projectHolders.js`, SUPA-255: a project's
- * `assignee:` handed on, or its status done, is an obligation fulfilled). A failure is a code in the log, never a
+ * `assignee:` handed on, or its status done, is an obligation fulfilled). A bot's own card may change what Agent Mail shows of it (`botStates.js`). A failure is a code in the log, never a
  * path, and never stops the save.
  */
 
@@ -22,6 +22,7 @@ export function aboutSaved(store, key) {
   if (!path?.endsWith("/about.md")) return;
   store.lifecycleAsks.treeChanged({ paths: [path] });
   holderSaved(store, path, noteId);
+  store.botStates?.cardSaved(path);
 }
 
 /** A tree change: a new project's row lands after its bytes, so its first holder is seen here, not on the save. */

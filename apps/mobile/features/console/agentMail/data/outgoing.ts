@@ -6,6 +6,7 @@
  */
 
 import { excerptOf } from "@context/shared/src/texShared/mailThreads.cjs";
+import { newGroupName, newGroupOf } from "./groups";
 import type { ChatThreads, HeldThread, MailState } from "./store";
 import type { ChatRow, MailParty, MessageRow, OneThread, Outgoing, PeopleMap, ThreadRow } from "./types";
 import { orderChats } from "./words";
@@ -23,7 +24,7 @@ const messageOf = (mail: Outgoing, me: string): MessageRow => ({
   kind: mail.thread === null ? "note" : "reply",
   text: mail.text,
   reply_to: null,
-  unsent: { id: mail.id, problem: mail.problem },
+  unsent: { id: mail.id, problem: mail.problem, ...(newGroupOf(mail.chat) === null ? {} : { group: true as const }) },
 });
 
 /** A thread's row with this message as its last. */
@@ -62,7 +63,7 @@ export function withOutgoing(state: MailState, outgoing: readonly Outgoing[], me
 
     if (inbox === null) continue;
     const had = inbox.find((row) => row.chat === each.chat);
-    const row: ChatRow = had ?? { chat: each.chat, with: sides(each.chat, state.people), section: "others", last_at: each.at, waiting_on_you: false, unread: false };
+    const row: ChatRow = had ?? { chat: each.chat, with: sides(each.chat, state.people), title: newGroupName(each.chat), ...(newGroupOf(each.chat) === null ? {} : { group: { in: true } }), section: "others", last_at: each.at, waiting_on_you: false, unread: false };
     const answered = each.problem === null && row.waiting_on_you && asks !== state.asks && asks.sections?.you.every((ask) => ask.chat !== each.chat) === true;
     const now: ChatRow = { ...row, last_at: each.at, waiting_on_you: row.waiting_on_you && !answered, ...(each.problem === null ? {} : { refused: true }) };
     inbox = had === undefined ? [now, ...inbox] : inbox.map((other) => (other === had ? now : other));

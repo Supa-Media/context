@@ -1,0 +1,199 @@
+# The desktop app, run from the outside (apps/desktop/verify).
+#
+# One harness drives the released Electron app and the Tauri app that replaces
+# it (apps/desktop-tauri) through the same checks, so "it still works" is a
+# comparison and not an opinion. docs/decisions/desktop.md owns the app;
+# apps/desktop/verify/README.md says what this can and cannot prove.
+#
+# No `paths:` or `branches:` filter on the trigger, for the reason mcp.yml
+# gives. A Linux job decides which jobs have work, because the org has only a
+# handful of macOS runners. No secret is read by any job here.
+
+name: Desktop verify
+
+on:
+  pull_request:
+  # Unfiltered for the same reason: every job reports on the queue's trial commit.
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+    inputs:
+      signed_run:
+        description: "Check only the signed Rust app that this run of Deploy Desktop made (its run id)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect desktop shell changes
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      harness: ${{ steps.filter.outputs.harness == 'true' || github.event_name == 'workflow_dispatch' }}
+      tauri: ${{ steps.here.outputs.tauri == 'true' && (steps.filter.outputs.tauri == 'true' || steps.filter.outputs.harness == 'true' || github.event_name == 'workflow_dispatch') }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dorny/paths-filter@v3
+        if: github.event_name != 'workflow_dispatch'
+        id: filter
+        with:
+          base: ${{ github.event.merge_group.base_sha }}
+          filters: |
+            harness:
+              - "apps/desktop/verify/**"
+              - ".github/workflows/desktop-verify.yml"
+            tauri:
+              - "apps/desktop-tauri/**"
+              - "packages/desktop-bridge/**"
+
+      - name: Is the Tauri app in this tree?
+        id: here
+        run: |
+          if [ -f apps/desktop-tauri/Cargo.toml ]; then echo "tauri=true" >> "$GITHUB_OUTPUT"; fi
+
+  electron:
+    name: The released Electron app
+    needs: changes
+    if: needs.changes.outputs.harness == 'true' && !inputs.signed_run
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - name: The judges notice a broken shell
+        run: pnpm --filter @context/desktop verify:test
+      - name: Fetch the released app
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash verify/released-app.sh "$RUNNER_TEMP/released"
+      - name: Verify
+        working-directory: apps/desktop
+        run: node verify/src/run.mjs --app "$RUNNER_TEMP/released/Context.app" --name @context/desktop --out "$RUNNER_TEMP/electron.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-electron
+          path: ${{ runner.temp }}/electron.json
+
+  tauri:
+    name: The Tauri app (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.tauri == 'true' && !inputs.signed_run
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - name: WebKit for Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev xvfb
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+      - name: Build
+        working-directory: apps/desktop-tauri
+        run: |
+          # Exact versions once a lockfile is committed; the app was first opened for review without one.
+          if [ -f Cargo.lock ]; then locked=--locked; else locked=; fi
+          cargo build --release $locked --bin context-desktop
+      # For the upgrade check, on Linux: a profile the Electron app really wrote.
+      - run: pnpm --filter @context/desktop build
+      - name: Verify
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          run=(node verify/src/run.mjs --app ../desktop-tauri/target/release/context-desktop --out "$RUNNER_TEMP/tauri.json")
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            xvfb-run -a dbus-run-session "${run[@]}" --from-electron
+          else
+            "${run[@]}"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-tauri-${{ matrix.os }}
+          path: ${{ runner.temp }}/tauri.json
+
+  # The very app somebody installs, and the released one timed on the same machine:
+  # two runners differ by more than the two apps do.
+  signed:
+    name: The signed Rust app
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_run
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          pattern: context-rust-*-arm64
+          merge-multiple: true
+          path: ${{ runner.temp }}/signed
+      - name: Install it and ask macOS about it
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/signed"
+          shasum -a 256 ./*.dmg
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" ./*.dmg > /dev/null
+          app="$(find "$mount" -maxdepth 1 -name '*.app' -print -quit)"
+          installed="/Applications/$(basename "$app")"
+          ditto "$app" "$installed"
+          hdiutil detach "$mount" -quiet
+          # As a browser marks a download. What these say names the signer, so only the verdict is shown.
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" "$installed"
+          for ask in "codesign --verify --deep --strict" "xcrun stapler validate" "spctl --assess --type execute"; do
+            if $ask "$installed" > /dev/null 2>&1; then echo "PASS  $ask"; else echo "::error::$ask refused it"; bad=1; fi
+          done
+          echo "INSTALLED=$installed" >> "$GITHUB_ENV"
+          [ -z "${bad:-}" ]
+      - name: Verify
+        working-directory: apps/desktop
+        run: node verify/src/run.mjs --app "$INSTALLED" --out "$RUNNER_TEMP/signed.json"
+      - name: Time the released Electron app here too
+        if: always()
+        working-directory: apps/desktop
+        run: node verify/src/run.mjs --app "$(bash verify/released-app.sh "$RUNNER_TEMP/released")" --only none --runs 5 --out "$RUNNER_TEMP/electron.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-signed
+          path: ${{ runner.temp }}/*.json

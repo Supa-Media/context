@@ -56,6 +56,7 @@ import { flushReach } from "./workspaceStore/serveMembers.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
 import { workspaceMailRows } from "./workspaceStore/mailRows/index.js";
 import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
+import { botStates } from "./workspaceStore/botStates.js";
 import { MAIL_SOCKET_PATH, mailSockets } from "./workspaceStore/mailRows/live.js";
 import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
@@ -71,6 +72,7 @@ import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
+import { workWakeHere } from "./workspaceStore/workWake.js";
 import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
 import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
 import { personUrgency } from "./workspaceStore/mailUrgency.js";
@@ -301,6 +303,8 @@ export class WorkspaceStore {
         index: { always: true, wake: () => store.indexBuild.wake() },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },
         botwake: { wake: () => store.botWake?.wake() ?? null },
+        // Idle managed bots with work they can move, one looked at each time (`workspaceStore/workWake.js`).
+        workwake: { wake: () => store.workWake?.wake() ?? null },
         personwake: { gap: PERSON_WAKE_GAP_MS, wake: () => store.personWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
@@ -333,6 +337,7 @@ export class WorkspaceStore {
       if (workspaceId === null) return null;
       const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
       if (ran !== null) {
+        store.workWake?.noted(message.bot);
         this.state.waitUntil?.(ran);
         return ran;
       }
@@ -376,6 +381,7 @@ export class WorkspaceStore {
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
     store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
+    store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
     store.obligationsDue = obligationsDue(sql);
@@ -395,6 +401,7 @@ export class WorkspaceStore {
         store.botWake.told();
         const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
         if (ran !== null) {
+          store.workWake.noted(message.bot);
           this.state.waitUntil?.(ran);
           return ran;
         }
@@ -505,8 +512,10 @@ export class WorkspaceStore {
     store.mailRows = mailRows;
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
+    store.botStates = botStates(store);
     this.mailLive = mailSockets(this.state, sql, this.store);
     mailRows?.changes.listen((change) => this.mailLive.changed(change));
+    store.botStates.listen((which) => this.mailLive.botChanged(which));
     this.store.onTreeChange = (change) => {
       tree.changed(change);
       mailRows?.treeChanged(change);
@@ -523,6 +532,7 @@ export class WorkspaceStore {
       docAsks.treeChanged(change);
       assigneeRoutes.treeChanged(change);
       store.lifecycleAsks.treeChanged(change);
+      store.facts?.projectSheetsChanged?.(change);
       // A new project's row lands after its bytes, so its first holder is seen here, not on the save (SUPA-255).
       aboutRowsChanged(store, change);
     };
@@ -645,6 +655,7 @@ export class WorkspaceStore {
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
     await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
+    await runIfDue("workwake", "work_wake_failed", () => store.workWake.run());
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`).

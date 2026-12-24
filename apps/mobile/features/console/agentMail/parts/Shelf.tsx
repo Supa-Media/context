@@ -35,7 +35,7 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
   const { state } = file;
   const how = state.is === "sending" ? "Uploading" : state.is === "failed" ? state.problem : null;
   return (
-    <Chip label={[file.name, how].filter(Boolean).join(", ")} out={`Remove ${file.name}`} onOut={onOut} testID="agent-mail-attached" lead={file.preview !== null ? <Image source={{ uri: file.preview }} resizeMode="cover" accessibilityIgnoresInvertColors style={FIXED.thumb} /> : <View style={FIXED.mark}><Icon name="file" size={16} color={colors.muted} /></View>}>
+    <Chip label={[file.name, how].filter(Boolean).join(", ")} out={`Remove ${file.name}`} onOut={onOut} testID="agent-mail-attached" lead={file.preview !== null ? <Image source={{ uri: file.preview }} resizeMode="cover" accessibilityIgnoresInvertColors style={FIXED.thumb} /> : <View style={FIXED.mark}><Icon name="file" size={16} /></View>}>
       <Line words={file.name} />
       {state.is === "sending" ? (
         <View style={FIXED.how} role="status">

@@ -3,6 +3,8 @@
  * refused, so a wrong id can never name another workspace's object by accident.
  */
 
+import { planOf } from "./wakePrompt.js";
+
 const WORKSPACE = /^[A-Za-z0-9_-]{1,64}$/;
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
@@ -10,6 +12,8 @@ const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
 const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "form", "version", "urgency", "unified", "human"]);
 const MAX_BYTES = 4096;
+/** Room for a timed wake's open rows, every one at its longest (`wakePrompt.js`). */
+const MAX_DELIVER_BYTES = 32 * 1024;
 
 const KEYS = {
   "/antigravity": ["workspaceId","owner","bot","op","loginId","code","key","data","model"],
@@ -18,6 +22,7 @@ const KEYS = {
   "/probe": ["workspaceId", "bot", "model", "secret", "env", "harness"],
   "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "soon", "batchMinutes"],
   "/next-run": ["workspaceId","bot"],
+  "/signed-in": ["workspaceId", "bot"],
   "/status": ["workspaceId", "bot"],
   "/live": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],
@@ -31,6 +36,11 @@ function itemOf(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const item = {};
   for (const [key, field] of Object.entries(value)) {
+    // A timed wake's open rows (`wakePrompt.js`), on no other item.
+    if (key === "plan" && value.type === "work") {
+      if ((item.plan = planOf(field)) === null) return null;
+      continue;
+    }
     if (!ITEM_KEYS.has(key) || typeof field !== "string" || field.length > 300) return null;
     item[key] = field;
   }
@@ -40,7 +50,7 @@ function itemOf(value) {
 /** The ask for `path`, or null. */
 export function askOf(path, text) {
   const keys = KEYS[path];
-  if (!keys || typeof text !== "string" || text.length === 0 || text.length > (path === "/antigravity" ? 100000 : path === "/probe" ? 24576 : MAX_BYTES)) return null;
+  if (!keys || typeof text !== "string" || text.length === 0 || text.length > (path === "/antigravity" ? 100000 : path === "/probe" ? 24576 : path === "/deliver" ? MAX_DELIVER_BYTES : MAX_BYTES)) return null;
   let body;
   try {
     body = JSON.parse(text);

@@ -6,6 +6,7 @@
  * The `ws.*` calls carry JSON bodies and answer JSON.
  */
 
+import { BOT_STATE_OP, serveBotState } from "./botStates.js";
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { canSee } from "../privacy/engine.js";
@@ -367,6 +368,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND ? null : judgeFor(rows, fields, store.members ?? null);
       return Response.json(await serveMail(store, op, fields, judge));
     }
+    // How a bot is doing, from its runner (`botStates.js`): checked against the bot's card there, and no reader's call.
+    if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -440,7 +443,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const sees = (path) => judge.sees({ path });
-      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: store.lifecycleAsks.stale(sees) });
+      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: [...new Set([...store.lifecycleAsks.stale(sees), ...(store.facts?.projectSheetStale?.(sees) ?? [])])] });
       if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });

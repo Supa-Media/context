@@ -10,13 +10,15 @@ import { Text } from "../../../design/components/Text";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { HeldThread } from "../data/store";
-import type { MessageRow, PeopleMap } from "../data/types";
+import type { MailParty, MessageRow, PeopleMap } from "../data/types";
+import { readWords, type BotNow } from "../data/signs";
 import { answerWords, closedWords, nameOf, tailWords, waitedMessage } from "../data/words";
 import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, listInset } from "./Bits";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 import { ClosedHere, Message } from "./Message";
+import { ThreadSign } from "./ThreadSign";
 
 /** This close to the end is at the end. */
 const END_PX = 20;
@@ -24,8 +26,9 @@ const END_PX = 20;
 const TOP_PX = 120;
 /** For a minute a message sent from here says so. */
 const JUST_NOW_MS = 60_000;
+const NO_BOTS: readonly { party: MailParty; now: BotNow }[] = [];
 
-export function ThreadLog({ held, me, people, two, reach = "both", now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; /** Who a message to several went to. */ reach?: string; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
+export function ThreadLog({ held, me, people, two, reach = "both", bots = NO_BOTS, clock, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; /** Who a message to several went to. */ reach?: string; /** The thread's bots, with what is known of each now. */ bots?: readonly { party: MailParty; now: BotNow }[]; clock?: () => number; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop" | "group") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const log = useRef<ScrollView>(null);
@@ -44,6 +47,7 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
     if (atEnd()) onEnd();
   };
   const grew = (height: number) => {
+    const wasAtEnd = atEnd();
     const before = seen.current.height;
     seen.current.height = height;
     const top = rows?.[0]?.message ?? null;
@@ -57,6 +61,8 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
       log.current?.scrollTo({ y: seen.current.y + height - before, animated: false });
       // Mine, or what came since this was last open: nobody has read past the end yet, so it stays at the end.
     } else if (end !== null && end.message !== last.current && (end.from === me || fresh === null)) toEnd();
+    // The sign at the foot came or went: whoever was reading the end still is.
+    else if (end?.message === last.current && wasAtEnd) toEnd();
     first.current = top;
     last.current = end?.message ?? null;
   };
@@ -69,8 +75,8 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
     // Only a new message asks this again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest]);
-  const line = (message: MessageRow, more: { sentNow?: string | null; wait?: string | null; answered?: string | null } = {}) => (
-    <Message message={message} me={me} people={people} two={two} now={now} sentNow={more.sentNow ?? null} wait={more.wait ?? null} answered={more.answered ?? null} offline={offline} onOpenPage={onOpenPage} onUnsent={onUnsent} />
+  const line = (message: MessageRow, more: { sentNow?: string | null; read?: string | null; wait?: string | null; answered?: string | null } = {}) => (
+    <Message message={message} me={me} people={people} two={two} now={now} sentNow={more.sentNow ?? null} read={more.read ?? null} wait={more.wait ?? null} answered={more.answered ?? null} offline={offline} onOpenPage={onOpenPage} onUnsent={onUnsent} />
   );
   if (rows === null || thread === null) {
     return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad what="This thread" retry={onRetry} /> : <Loading words="Loading this thread" place="pane" testID="agent-mail-loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
@@ -108,11 +114,13 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
             {fresh?.from === message.message ? <Text style={styles.day} testID="agent-mail-new-line">{newWords}</Text> : null}
             {line(message, {
               sentNow: message.from === me && message.to !== me && message === talk[talk.length - 1] && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? reach : nameOf(message.to, people)) : null,
+              read: readWords(message, talk, { me, people, now, several: two }),
               wait: waits === message ? tail : null,
               answered: answers[message.message] ?? null,
             })}
           </View>
         ))}
+        <ThreadSign thread={thread.thread} closed={thread.state === "closed"} talk={talk} me={me} bots={bots} {...(clock === undefined ? {} : { clock })} />
         {thread.state === "closed" && lines[lines.length - 1]?.kind !== "close" ? <Text style={styles.day}>{closedWords(thread, me, people)}</Text> : null}
       </ScrollView>
       {fresh !== null && thread.unread ? <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={newWords} accessibilityLabel={`${newWords}. Go to the end`} onPress={toEnd} style={styles.jump} testID="agent-mail-jump" /> : null}

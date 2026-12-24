@@ -158,7 +158,7 @@ export function sameChats(store, known = {}) {
 
   /** Every note row of a chat, seen or not: the caller judges them. */
   const notesOf = (chat) => {
-    const columns = `SELECT note_id, chat, last_at, threads, gone FROM ${T.notes}`;
+    const columns = `SELECT note_id, chat, last_at, threads, gone, grouped FROM ${T.notes}`;
     const found = new Map(all(sql.exec(`${columns} WHERE chat = ?`, chat)).map((row) => [row.note_id, row]));
     const pair = pairOf(chat);
     if (pair !== null) {

@@ -9,7 +9,7 @@ export type FaceLookup = (name: string) => ShownFace | undefined;
 
 /**
  * People's faces as canvas images, for the map engine's `faceFor`: the photo
- * or emoji they chose (`faceStore`), else the Supa mark on the ground their
+ * or emoji they chose (`faceStore`), else the brush drawing and ground their
  * handle hashes to (`defaultFace`), the same face `PersonFace` draws.
  *
  * A bot (an agent `drawFace` names by its bot) is the logo the bot directory

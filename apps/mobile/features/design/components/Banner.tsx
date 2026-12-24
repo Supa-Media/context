@@ -36,9 +36,9 @@ export function Banner({
   titleTestID,
   style,
 }: {
-  /** The title is a status: drawn as status words with their pencil mark. The box stays plain. */
+  /** The title is a status: drawn as status words, with their icon. The box stays plain. */
   status?: BannerStatus;
-  /** A leading glyph, drawn at 16 in `muted`. */
+  /** A leading drawing at 16, where the title is not a status: a status brings its own. */
   icon?: (p: { size: number; color: string }) => ReactNode;
   /** One short line, sentence case. */
   title?: string;
@@ -64,17 +64,17 @@ export function Banner({
         {title}
       </Text>
     ) : (
-      <StatusWords tone={status} variant="rowTitle" textStyle={styles.statusTitle} style={styles.statusBox} {...(titleTestID === undefined ? {} : { testID: titleTestID })}>
+      <StatusWords tone={status} variant="rowTitle" textStyle={styles.statusTitle} {...(titleTestID === undefined ? {} : { testID: titleTestID })}>
         {title}
       </StatusWords>
     );
   return (
     <View role={role} testID={testID} style={[styles.box, oneLine ? styles.center : styles.top, style]}>
-      {icon === undefined ? null : <View style={oneLine ? undefined : styles.iconTop}>{icon({ size: 16, color: colors.muted })}</View>}
+      {icon === undefined || status !== undefined ? null : <View style={oneLine ? undefined : styles.iconTop}>{icon({ size: 16, color: colors.accent })}</View>}
       <View style={styles.words}>
         {titleNode}
-        {body}
-        {compact && hasAction ? <View style={styles.actionUnder}>{action}</View> : null}
+        {status === undefined ? body : hasBody ? <View style={styles.underStatus}>{body}</View> : null}
+        {compact && hasAction ? <View style={[styles.actionUnder, status !== undefined && styles.underStatus]}>{action}</View> : null}
       </View>
       {!compact && hasAction ? <View style={styles.actionWide}>{action}</View> : null}
     </View>
@@ -99,9 +99,9 @@ const makeStyles = (colors: Colors) =>
     iconTop: { marginTop: 2 },
     words: { flex: 1, flexShrink: 1, minWidth: 0, gap: 2 },
     title: { fontSize: pointerType.ui, lineHeight: 20, fontWeight: "600", color: colors.text },
-    // Status words pad themselves for the pencil mark; pull the box back so the words sit where a plain title would.
-    statusBox: { marginLeft: -4, marginBottom: -2 },
-    statusTitle: { fontSize: pointerType.ui, lineHeight: 20, fontWeight: "600" },
+    // Under the title's words, not under its icon (16, and the 6 after it).
+    underStatus: { paddingLeft: 22 },
+    statusTitle: { fontSize: pointerType.ui, lineHeight: 20, fontWeight: "600", color: colors.text },
     body: { fontSize: pointerType.meta, lineHeight: 18, color: colors.text2 },
     bodyPhone: { fontSize: pointerType.ui, lineHeight: 20 },
     actionUnder: { marginTop: 6, alignSelf: "flex-start" },

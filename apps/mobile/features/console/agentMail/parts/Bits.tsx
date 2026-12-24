@@ -2,13 +2,15 @@
 
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { BackButton } from "../../../design/components/BackButton";
 import { Button } from "../../../design/components/Button";
+import { CloseButton } from "../../../design/components/CloseButton";
 import { Icon, type IconName } from "../../../design/components/Icon";
-import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { StatusIcon } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useMailLook } from "./look";
 
 /** A square icon key in a bar. */
@@ -27,26 +29,36 @@ export function Key({ icon, label, onPress, testID }: { icon: IconName; label: s
   );
 }
 
+/** The app's one Back, as the chevron alone: a bar here has a face and a name straight after it. */
+export function BackKey({ to, onPress, testID }: { to: string; onPress: () => void; testID?: string }) {
+  return <BackButton bare to={to} onPress={onPress} touch={useMailLook().compact} testID={testID} />;
+}
+
+/** The app's one Close, at the size this window needs. */
+export function CloseKey({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  return <CloseButton label={label} onPress={onPress} touch={useMailLook().compact} testID={testID} />;
+}
+
 export function Bar({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const look = useMailLook();
   return <View style={[bits.bar, look.compact ? bits.barTouch : null, style]}>{children}</View>;
 }
 
-/** Words with the waiting line drawn under them, at the size of the words around them. `more` is never cut short. */
+/** Words that are waiting on somebody: the clock every waiting status has, then the words at the size around them. `more` is never cut short. */
 export function Waiting({ words, more = null, size, bold = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; style?: ViewStyle }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
-    <SketchBox look="statusLine" color={colors.warn} seed={`mail:${words}`} style={[bits.waiting, style]}>
-      <Named words={words} more={more} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} />
-    </SketchBox>
+    <View style={[bits.waiting, style]}>
+      <StatusIcon tone="waiting" />
+      <Named words={words} more={more} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} rest={bits.onLine} />
+    </View>
   );
 }
 
 /** A chat's name on one line: a long one is cut before its "+9", which stays. */
-export function Named({ words, more, style }: { words: string; more: string | null; style: StyleProp<TextStyle> }) {
+export function Named({ words, more, style, rest }: { words: string; more: string | null; style: StyleProp<TextStyle>; rest?: StyleProp<ViewStyle> }) {
   return (
-    <View style={bits.named}>
+    <View style={[bits.named, rest]}>
       <Text numberOfLines={1} style={[style, bits.shrink]}>{words}</Text>
       {more === null ? null : <Text style={[style, bits.more]}>{more}</Text>}
     </View>
@@ -58,7 +70,7 @@ export function Head({ words, first = false, inset = 0, end = null }: { words: s
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const head = (
-    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: look.meta, paddingHorizontal: inset }, first && bits.firstHead]}>
+    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: look.row, paddingHorizontal: inset }, first && bits.firstHead]}>
       {words}
     </Text>
   );
@@ -83,7 +95,9 @@ export function DidNotLoad({ what, retry }: { what: string; retry: () => void })
 const bits = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", height: 44, flexShrink: 0, paddingHorizontal: space.x2, gap: space.x1 },
   barTouch: { height: 48, paddingHorizontal: space.x1 },
-  waiting: { alignSelf: "flex-start", maxWidth: "100%", flexShrink: 1 },
+  waiting: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", maxWidth: "100%", flexShrink: 1 },
+  /** The words, not the icon before them, are what a role beside this line sits level with. */
+  onLine: { alignSelf: "baseline" },
   named: { flexDirection: "row", flexShrink: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   more: { flexShrink: 0, marginLeft: 5 },
@@ -97,5 +111,5 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ink: { color: colors.text },
     muted: { color: colors.muted },
-    head: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginTop: space.x3, marginBottom: space.x1 },
+    head: { color: colors.text, fontWeight: "600", lineHeight: 20, marginTop: space.x3, marginBottom: space.x1 },
   });

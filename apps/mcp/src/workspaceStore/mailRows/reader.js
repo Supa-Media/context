@@ -11,6 +11,7 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { seatOf } from "../positionMail.js";
 import { mailBots } from "../mailBots.js";
 import { reach } from "../owedList.js";
+import { yourPeople } from "./yourPeople.js";
 import { cardsOf, handlesKept, sameChats, seatHeldBy, seatsOf } from "./sameChat.js";
 
 const text = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
@@ -36,6 +37,7 @@ export function mailReader(store, fields, judge) {
   const { mine, team } = reach(seats, actors);
   const directs = new Set(seats.filter((seat) => team.has(seat.id) && mine.has(seat.parent)).map((seat) => seat.id));
   const held = seats.filter((seat) => mine.has(seat.id));
+  const yours = yourPeople(seats, mine, directs);
 
   let known = null;
   const cards = () => (known ??= cardsOf(store));
@@ -71,11 +73,18 @@ export function mailReader(store, fields, judge) {
     titled.add(card.path);
     return botShownName(cards().cards, card) || null;
   };
+  /** How the bot with this mail name is doing, for a person who may see its card (`../botStates.js`); null for others. */
+  const signOf = (name) => {
+    const card = person === null ? undefined : cards().byMail.get(name);
+    const sign = card === undefined ? null : (store.botStates?.signOf(card, { judge, handles }) ?? null);
+    if (sign !== null) titled.add(card.path);
+    return sign;
+  };
   const botName = (name) => cardName(name) ?? (name === TEX ? "Tex" : null);
   /** Whether a side is an app or a one-off helper: nobody's handle, no position, and no bot with a card. */
   const isApp = (id) => !id.startsWith("@") && seatFor(id) === null && botName(id) === null;
   /**
-   * `{id, name, seat, kind}` for an id: a bot by the name on its card, a position by its holder and title, never by an
+   * `{id, name, seat, kind, bot?}` for an id: a bot by the name on its card, a position by its holder and title, never by an
    * account id: a person this object never saw sign is named by the handle their position's note gives. `seat` is "" for a side that holds none and for a position nobody holds, which is named by its title.
    */
   const describe = (id) => {
@@ -86,16 +95,25 @@ export function mailReader(store, fields, judge) {
     const human = id.startsWith("@") || (isSeat && seat.kind === "human");
     const holder = !isSeat ? (human ? id : (botName(id) ?? id)) : human ? (personOf(seat.actor) ?? (judge.sees({ path: seat.path }) ? (seat.handle ?? null) : null)) : text(seat.actor) ? (botName(seat.actor) ?? seat.actor) : null;
     const vacant = isSeat && !text(seat.actor);
-    return { id, name: holder ?? title ?? id, seat: vacant || holder === null ? "" : (title ?? ""), kind: human ? "person" : isApp(id) ? "app" : "bot" };
+    const bot = human ? null : signOf(isSeat ? seat.actor : id);
+    return { id, name: holder ?? title ?? id, seat: vacant || holder === null ? "" : (title ?? ""), kind: human ? "person" : isApp(id) ? "app" : "bot", ...(bot === null ? {} : { bot }) };
   };
   const handlesOf = (account) => people.filter((each) => each.account === account).map((each) => each.handle);
   /** The bot a name in a comment is, by its mail name, or null. */
   const botNamed = (tag) => (cards().byMail.has(tag) ? tag : null);
+  /** The mail name of the bot a line is sent to, by its own name or the position it holds; null for anyone else. */
+  const botAt = (name) => {
+    const id = idOf(name);
+    if (id === null || id === "everyone" || id.startsWith("@")) return null;
+    const seat = seatOf(seats, id);
+    if (!seat) return id;
+    return seat.kind === "human" || !text(seat.actor) ? null : seat.actor;
+  };
   /** The reader's own ids as an answer writes them: their names and each position they hold. */
   const me = [...new Set([...(person === null ? bots : handles), ...mine])];
   /** Which chat each note is shown in, the reader's own handles known as well as those kept here. */
   const chats = sameChats(store, { seats, cards, people: person === null ? people : [...people, ...handles.map((handle) => ({ handle, account: person }))] });
-  return { person, actors, chats, seats, mine, team, directs, forms, me, titled, isMe, isApp, idOf, seatFor, botNamed, handlesOf, describe };
+  return { person, actors, chats, seats, mine, team, directs, yours, forms, me, titled, isMe, isApp, idOf, seatFor, botAt, botNamed, handlesOf, describe };
 }
 
 /** The people an answer names, gathered as it is made: `{ id: { id, name, seat, kind } }`. */

@@ -51,12 +51,13 @@ export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string,
     return await setAccessOp(ctx, body, workspaceId, actor);
   }
   if (op === "resolveHandles") {
-    // Names to accounts or this workspace's groups, for the gateway's handle cache; read only, owner only, as the
-    // list writes they are for (`gatewayHandles.ts`).
-    if (actor === undefined || actor.role !== "owner") return refused();
+    // Names to accounts or this workspace's groups, for the gateway's handle cache; read only. An owner is
+    // answered for anyone, as the list writes they are for (`gatewayHandles.ts`); an editor only for this workspace's
+    // own members, for the people they put in a group chat (`tools/notes/mailGroupMembers.js`).
+    if (actor === undefined) return refused();
     const handles = Array.isArray(body.handles) ? body.handles.filter((handle): handle is string => typeof handle === "string" && handle.length <= 320) : [];
     if (handles.length === 0 || handles.length > 100) return refused();
-    const resolved = await ctx.runQuery(internal.functions.gatewayHandles.resolve, { workspaceId, handles });
+    const resolved = await ctx.runQuery(internal.functions.gatewayHandles.resolve, { workspaceId, handles, membersOnly: actor.role !== "owner" });
     return json({ ok: true, resolved });
   }
   if (op === "addGrantees") {

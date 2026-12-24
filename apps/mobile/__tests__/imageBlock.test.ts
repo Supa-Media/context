@@ -6,7 +6,8 @@
  * the DOM code above them does no arithmetic. What is pinned here is therefore
  * the whole behaviour, not a proxy for it:
  *
- *  - a line that is only embeds is drawn; a sentence with an image in it is not,
+ *  - a line that is only embeds is a row; a sentence with an image in it is not
+ *    (its picture is drawn under it: `imageInline.test.ts`),
  *    and an embed inside a fence is an example rather than an image;
  *  - the reveal rule — the row withdraws the instant the selection reaches it,
  *    because a width you cannot see is a width you cannot edit by hand;

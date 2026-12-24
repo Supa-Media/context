@@ -164,6 +164,37 @@ export const SCENARIOS = Object.freeze({
       world.fault(30, "message", "harbor");
     },
   }),
+  "left-work": small({
+    about: "A bot's sessions end with its work left until the runner stops retrying, so it is idle with open asks (Dec 24, 2026, 12:32 AM ET)",
+    minutes: 240,
+    play(world) {
+      // The first run and the runner's own three retries.
+      world.host("harbor").leaves = 4;
+      for (let i = 0; i < 3; i += 1) world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 20 });
+    },
+  }),
+  "stuck-work": small({
+    about: "A bot leaves the same work every time: it should be tried again a few times in 8 hours, not every 15 minutes",
+    minutes: 480,
+    play(world) {
+      world.host("harbor").leaves = Infinity;
+      for (let i = 0; i < 3; i += 1) world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 20 });
+    },
+  }),
+  "old-thread": small({
+    about: "A runner is deployed after a thread finished, then a person asks its bot for one more change: the thread is reopened with its conversation",
+    minutes: 120,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
+      world.context.send({ from: LEAD, to: "harbor", kind: "work", size: "large", minutes: 10 });
+      world.fault(60, "deploy", "harbor");
+      world.clock.after(65 * 60_000, () => {
+        message(world, "@nora", "harbor").reopen = true;
+        world.stalled(host, "old thread").reopens = true;
+      });
+    },
+  }),
   restart: small({
     about: "A deploy restarts the runner mid-run, just as a person writes",
     minutes: 90,

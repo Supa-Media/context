@@ -95,7 +95,7 @@ const makeStyles = (colors: Colors) =>
     message: { flexShrink: 1, minWidth: 0, color: colors.muted },
     // The action is a bold word, not a button: no box, no fill, no underline.
     // Padded so the word is a finger-sized target without drawing a box.
-    action: { flexShrink: 0, color: colors.text, paddingVertical: space.x2 },
+    action: { fontWeight: "600", flexShrink: 0, color: colors.text, paddingVertical: space.x2 },
     touch: { paddingVertical: 12, paddingHorizontal: space.x2, marginHorizontal: -space.x2 },
   });
 

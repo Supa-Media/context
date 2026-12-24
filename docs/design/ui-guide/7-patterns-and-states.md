@@ -27,7 +27,7 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 
 ## Status
 
-- **No status pills, a hard rule for everything (Sayo, Dec 8).** Never a capsule, badge, tinted tag or coloured dot. A status is plain words with a pencil mark: green underline on track, amber underline waiting, red highlighter blocked or failed, plain grey done (section 2).
+- **No status pills, a hard rule for everything (Sayo, Dec 8).** Never a capsule, badge, tinted tag or coloured dot. A status is plain words with a pencil mark: green underline on track, amber underline waiting, red highlighter blocked or failed, plain grey done (section 2). The one dot allowed is on the face of a bot with a problem in Agent Mail (section 2).
 - **Say what is needed:** "Waiting on Jon", not "Waiting"; "Blocked: no quote", not "Blocked". Case is consistent (A-P5).
 - **Health is shown only when it needs attention.** Finished work shows no health. Grey ages, never amber, for something merely old.
 - **Due dates on lifecycle steps (Steve, Dec 9).** A step line shows its due time from the `due` column in lifecycle.csv, in plain words after the step: "Order the slip rails · due 6:00 PM ET Dec 9". An open step past its due time says "overdue" instead, in the warn colour with the amber pencil underline; no chip, badge or new colour. A done, skipped or parked step shows no due date at all. Times follow the copy rule: 12-hour, with the zone.

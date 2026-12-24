@@ -10,9 +10,11 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
+import { workScript } from "../src/workSignal.js";
 import { Scope, onKill, runIn } from "./clock.mjs";
 
 const RUN_DIR = "/tmp/botrun";
@@ -322,6 +324,7 @@ export class Box {
     let child = null;
     this.main.onDie = () => child?.die("SIGKILL");
     const { failed } = await this.code.coordinator.coordinate({
+      readNote: async () => "",
       dir: this.dir, env: this.run.env, lib: this.dir,
       emit: (text) => appendFileSync(this.path("out.jsonl"), text),
       onChild: (next) => { child = next; },
@@ -336,8 +339,20 @@ export class Box {
     if (this.bootedAt > clock.now) await clock.sleep(this.bootedAt - clock.now);
     await clock.sleep(150);
     if (this.scope.ended) throw new Error("the container is not running");
+    if (argv[1]?.endsWith("/threadRecords.mjs")) return this.#threadCopy(argv[2], options);
     const [stdout, code] = this.#answer(argv, options, exact);
     return { exitCode: Promise.resolve(code), output: async () => ({ stdout: Buffer.from(stdout), exitCode: code }) };
+  }
+
+  /** The runner's copy of a coordinator's old threads going out and in (`threadKeeper.js`), by the box's own code. */
+  async #threadCopy(command, { env, stdin }) {
+    const { pack, have, unpackLine } = this.code.threadRecords;
+    const home = { HOME: this.host.home, COORDINATOR_HOME: join(this.host.home, ".coordinator") };
+    const out = [];
+    if (command === "pack") pack(home, JSON.parse(env.KNOWN), (line) => out.push(line));
+    else if (command === "have") out.push(JSON.stringify(have(home)));
+    else for (const line of (await new Response(stdin).text()).split("\n").filter(Boolean)) unpackLine(home, line);
+    return { exitCode: Promise.resolve(0), output: async () => ({ stdout: Buffer.from(out.join("\n")), exitCode: 0 }) };
   }
 
   #answer(argv, options, exact) {
@@ -426,6 +441,7 @@ export class Box {
       const { size, mtimeMs } = statSync(this.path("out.jsonl"));
       answer += `\nprobe ${size} ${Math.floor(mtimeMs / 1000)} 0`;
     }
+    new Function("require", "console", workScript(this.dir))(createRequire(import.meta.url), { log: (line) => (answer += `${line}\n`) });
     return [answer, 0];
   }
 

@@ -76,7 +76,7 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
     // Anything unexpected asks the control plane, as before.
   }
   const logged = (source, extra = {}) =>
-    console.log(JSON.stringify({ event: "workspace_binding_opened", workspaceId: session.workspaceId, source, reason: fromObject.reason, ms: Date.now() - started, ...(fromObject.wake ? { cold: fromObject.wake.cold, waitedMs: fromObject.wake.waitedMs } : {}), ...extra }));
+    console.log(JSON.stringify({ event: "workspace_binding_opened", workspaceId: session.workspaceId, source, reason: fromObject.reason, ...(typeof fromObject.failure === "string" ? { failure: fromObject.failure } : {}), ms: Date.now() - started, ...(fromObject.wake ? { cold: fromObject.wake.cold, waitedMs: fromObject.wake.waitedMs } : {}), ...extra }));
   // Where it came from, for the entry point's timings (`http/mcpRoute.js`): a source and a short code, never a key.
   const from = { source: fromObject.opened !== null ? "object" : "control_plane", reason: typeof fromObject.reason === "string" && /^[a-z_]{1,32}$/.test(fromObject.reason) ? fromObject.reason : null };
   if (fromObject.opened !== null) {

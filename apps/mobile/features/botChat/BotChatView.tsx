@@ -17,8 +17,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { BackButton } from "../design/components/BackButton";
 import { Button } from "../design/components/Button";
-import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { motion, radii, space, texChatType } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -163,9 +163,7 @@ export function BotChatView({
     <View style={styles.root} testID="bot-chat">
       <View style={styles.header}>
         {onBack === undefined ? null : (
-          <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to chats" style={styles.back} testID="bot-chat-back">
-            <Icon name="chevronLeft" size={20} color={colors.text} />
-          </Pressable>
+          <BackButton to="chats" onPress={onBack} bare touch testID="bot-chat-back" />
         )}
         <Pressable
           onPress={onOpenPanel}
@@ -401,7 +399,6 @@ const makeStyles = (colors: Colors) =>
       borderBottomColor: colors.line,
       backgroundColor: colors.noteSheet,
     },
-    back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginLeft: -space.x2 },
     who: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minHeight: 44 },
     whoText: { flexShrink: 1, minWidth: 0 },
     name: { fontWeight: "600" },

@@ -25,8 +25,8 @@
 // 11. `ctx.sees` dropped from `chatNotes` → "attack: a hidden note" fails.
 // 12. `headOf` left out of a search hit, and of an ask → "a hit, an ask and an open thread" fails for each.
 // 13. `listedAs` answering `reader.idOf(side)` → "a reader who can't open the positions" fails.
-// 17. `otherDirects` answering [] → "everyone who reports to the reader is listed" fails.
-// 18. `judge.sees` dropped from `otherDirects` → the same case fails.
+// 17. `otherPeople` answering [] → "everyone who reports to the reader is listed" fails.
+// 18. `judge.sees` dropped from `isShown` → the same case fails.
 // 19. `seat.handle` left out of `describe` → the same case fails.
 // 28. `UNREAD_MOST` rows not limited, or `ctx.sees` dropped from the count → "more threads than" and "a chat is unread" fail.
 // 30. the `OPEN` range dropped from the count → "closed threads are never counted" fails.

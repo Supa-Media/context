@@ -15,8 +15,9 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { lifecycleSteps } from "../src/workspaceStore/lifecycleAsks.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
-import { lifecycleCandidatesOf, sheetSummary } from "../src/workspaceStore/projectSheets.js";
+import { lifecycleCandidatesOf, projectSheets, drawnSheet } from "../src/workspaceStore/projectSheets.js";
 import { LIFECYCLE_CHECKS } from "../src/workspaceStore/projectIdFacts.js";
 import { MARKER_KEY } from "../src/encryption/primitives.js";
 
@@ -58,7 +59,7 @@ function world() {
   facts = workspaceFacts(sql, kept);
   const store = { objects: kept, rows, members: workspaceMembers(sql), facts };
   const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
-  return { sql, ws: workspaceClient(env, "ws_one") };
+  return { sql, store, ws: workspaceClient(env, "ws_one") };
 }
 
 const ID = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -118,13 +119,113 @@ test("candidates are the app's: own copy, then each folder above; archive and _ 
   assert.deepEqual(lifecycleCandidatesOf("projects/_templates/x.md").paths, ["projects/_templates/x.lifecycle.csv"]);
 });
 
-test("the summary keeps what the List draws, never done-when or prompt", () => {
-  const [brief] = sheetSummary(SHEET("active"));
-  assert.equal(brief.id, "brief");
-  assert.equal(brief.state, "active");
-  assert.deepEqual(brief.approved, ["Urkel"]);
-  assert.equal(brief.doneWhen, undefined);
-  assert.equal(brief.prompt, undefined);
+const stateOf = (lifecycle) => lifecycleSteps(lifecycle.text)[0].state;
+
+test("what is kept is the sheet's own words, never done-when, prompt or template", () => {
+  assert.equal(
+    drawnSheet(SHEET("active")),
+    "id,step,type,owner,approvers,state,by,at,link,approved\nbrief,Write the brief,blocking,Forge,Urkel,active,forge,2026-12-23,https://example.test/b,Urkel\ncode,Code complete,blocking,Forge,,,,,,\n",
+  );
+  // Typed headers, a quoted cell, a long cell and every row past sixty are all kept whole.
+  const long = "x".repeat(900);
+  const rows = Array.from({ length: 70 }, (_, i) => `s${i},"Say ""go"", then\nwait",${long}`).join("\n");
+  const kept = drawnSheet(`id:text,Step,note\n${rows}\n`);
+  assert.equal(kept.split(long).length, 71);
+  assert.ok(kept.startsWith('id,step,note\ns0,"Say ""go"", then\nwait",xxx'));
+  assert.equal(drawnSheet("  \n"), "");
+  assert.equal(drawnSheet("name,colour\na,b\n"), "");
+});
+
+test("a sheet kept in the older shape is left out and named stale until it is handed over again", { skip }, async () => {
+  const { ws, sql } = await seeded();
+  sql.exec("UPDATE ws_project_sheets SET steps = ? WHERE path = 'projects/kitchen/lifecycle.csv'", JSON.stringify([{ id: "brief", step: "Write the brief", state: "active" }]));
+  assert.equal(byPath(await list(ws, "serve")).get("projects/kitchen/about.md"), undefined);
+  const sheets = projectSheets({ sql });
+  assert.deepEqual(sheets.stale(), ["projects/kitchen/lifecycle.csv"]);
+  await handOver(ws, "projects/kitchen/lifecycle.csv", "k1", SHEET("active"));
+  assert.deepEqual(sheets.stale(), []);
+  assert.equal(stateOf(byPath(await list(ws, "serve")).get("projects/kitchen/about.md")), "active");
+});
+
+// Sabotage: drop the early return on `sweepDue`, never clear it, or never set it in `treeChanged` → this fails.
+test("a sweep reads nothing until a sheet's row changes, and waits where only a sheet the reader may not see is behind", { skip }, async () => {
+  const { ws, sql } = await seeded();
+  let clock = 1_000;
+  let looks = 0;
+  const counted = { ...sql, exec: (query, ...binds) => ((looks += /LEFT JOIN ws_project_sheets/.test(query) ? 1 : 0), sql.exec(query, ...binds)) };
+  const sheets = projectSheets({ sql: counted, now: () => clock });
+  assert.deepEqual(sheets.stale(), []);
+  assert.equal(looks, 1, "a start looks once");
+  sheets.stale();
+  sheets.treeChanged({ paths: ["projects/kitchen/about.md"] });
+  sheets.stale();
+  assert.equal(looks, 1, "nothing flagged: no row is read");
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
+  sheets.treeChanged({ paths: ["projects/kitchen/lifecycle.csv"] });
+  assert.deepEqual(sheets.stale(() => false), []);
+  assert.equal(looks, 2);
+  assert.deepEqual(sheets.stale(() => false), []);
+  assert.equal(looks, 2, "a sheet this reader may not see is not looked for on every check-in");
+  clock += 11 * 60_000;
+  assert.deepEqual(sheets.stale(), ["projects/kitchen/lifecycle.csv"]);
+  assert.deepEqual(sheets.stale(), ["projects/kitchen/lifecycle.csv"], "still behind until it is handed over");
+  await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", SHEET("done"));
+  assert.deepEqual(sheets.stale(), []);
+  looks = 0;
+  sheets.stale();
+  assert.equal(looks, 0);
+});
+
+test("a sheet too long to keep, a blank one and a sealed one are not named stale for ever", { skip }, async () => {
+  const { ws, sql } = await seeded();
+  const sheets = projectSheets({ sql });
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
+  await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", `id,step,note\na,A,${"x".repeat(60_000)}\n`);
+  assert.deepEqual(sheets.stale(), []);
+  assert.equal(byPath(await list(ws, "serve")).get("projects/kitchen/about.md"), undefined);
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k3", 700);
+  await handOver(ws, "projects/kitchen/lifecycle.csv", "k3", "");
+  assert.deepEqual(sheets.stale(), []);
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k4", 800);
+  await handOver(ws, "projects/kitchen/lifecycle.csv", "k4", `---\n${MARKER_KEY}: 1\n---\nsealed\n`);
+  assert.deepEqual(sheets.stale(), []);
+});
+
+test("an archived project carries no lifecycle and is not counted", { skip }, async () => {
+  const { ws } = await seeded();
+  await ws.rows.put([{ id: "arch", noteId: ID(77), path: "archive/projects/old/about.md", kind: "file", created: 1, at: 1 }]);
+  await ws.bodies.put(`notes/${ID(77)}.md`, "---\nid: SUPA-9\n---\n# Old\n");
+  const answer = await list(ws, "serve");
+  assert.ok(byPath(answer).has("archive/projects/old/about.md"));
+  assert.equal(byPath(answer).get("archive/projects/old/about.md"), undefined);
+  assert.deepEqual(answer.index.lifecycles, { told: 4, untold: 0 });
+});
+
+test("project-index backfill finds old and changed sheets, respects visibility and retries after a pass", { skip }, async () => {
+  const { ws, sql } = await seeded();
+  const sheets = projectSheets({ sql });
+  await sheetRow(ws, "archive/old/lifecycle.csv", "a1");
+  await sheetRow(ws, "lifecycle.csv", "root1");
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
+  const visible = (path) => !path.startsWith("archive/");
+  assert.deepEqual(sheets.stale(visible, 1), ["lifecycle.csv"]);
+  assert.deepEqual(sheets.stale(visible, 1), ["projects/kitchen/lifecycle.csv"]);
+  // Past the last one it starts over, so a sheet that could not be read is named again.
+  assert.deepEqual(sheets.stale(visible, 10), ["lifecycle.csv", "projects/kitchen/lifecycle.csv"]);
+  assert.deepEqual(sheets.stale(() => true, 1), ["archive/old/lifecycle.csv"]);
+  sheets.saved({ path: "archive/old/lifecycle.csv", etag: "a1", text: SHEET("done") });
+  assert.deepEqual(sheets.stale(() => true, 10), ["lifecycle.csv", "projects/kitchen/lifecycle.csv"]);
+  assert.deepEqual(sheets.stale(() => true, 10), ["lifecycle.csv", "projects/kitchen/lifecycle.csv"]);
+});
+
+test("the inbox sweep hands an old sheet to the project index even when routing is already current", { skip }, async () => {
+  const { ws, store } = await seeded();
+  store.lifecycleAsks = { stale: () => [], saved: () => ({ watched: true }) };
+  await sheetRow(ws, "projects/menu/lifecycle.csv", "m1", 700);
+  assert.deepEqual((await ws.lifecycle.stale(owner)).paths, ["projects/menu/lifecycle.csv"]);
+  await ws.lifecycle.saved({ path: "projects/menu/lifecycle.csv", text: SHEET("active"), etag: "m1", ...owner });
+  assert.deepEqual((await ws.lifecycle.stale(owner)).paths, []);
+  assert.equal(byPath(await list(ws, "serve")).get("projects/menu/about.md").etag, "m1");
 });
 
 test("served: each project's governing sheet at its current version, own or the folder's", { skip }, async () => {
@@ -136,9 +237,9 @@ test("served: each project's governing sheet at its current version, own or the 
   assert.equal(kitchen.path, "projects/kitchen/lifecycle.csv");
   assert.equal(kitchen.own, true);
   assert.equal(kitchen.etag, "k1");
-  assert.deepEqual(kitchen.steps, sheetSummary(SHEET("active")));
+  assert.equal(kitchen.text, drawnSheet(SHEET("active")));
   assert.equal(lifecycles.get("projects/quick.md").path, "projects/quick.lifecycle.csv");
-  assert.equal(lifecycles.get("projects/quick.md").steps[0].state, "done");
+  assert.equal(stateOf(lifecycles.get("projects/quick.md")), "done");
   // No sheet of its own: the folder's template, not its own.
   const menu = lifecycles.get("projects/menu/about.md");
   assert.equal(menu.path, "projects/lifecycle.csv");
@@ -155,7 +256,7 @@ test("a save since is never served stale: left out until its hand-over, then the
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", SHEET("done"));
   const after = byPath(await list(ws, "serve")).get("projects/kitchen/about.md");
   assert.equal(after.etag, "k2");
-  assert.equal(after.steps[0].state, "done");
+  assert.equal(stateOf(after), "done");
 });
 
 test("an older hand-over arriving last is not kept", { skip }, async () => {
@@ -165,7 +266,7 @@ test("an older hand-over arriving last is not kept", { skip }, async () => {
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k1", SHEET("blocked"));
   const kitchen = byPath(await list(ws, "serve")).get("projects/kitchen/about.md");
   assert.equal(kitchen.etag, "k2");
-  assert.equal(kitchen.steps[0].state, "done");
+  assert.equal(stateOf(kitchen), "done");
 });
 
 test("the nearest sheet governs: a nearer one created later takes over at once, left out until handed over", { skip }, async () => {
@@ -179,18 +280,18 @@ test("the nearest sheet governs: a nearer one created later takes over at once, 
   assert.equal(menu.own, true);
 });
 
-test("a blank sheet is passed over as the app passes it; a sealed one is named sealed", { skip }, async () => {
+test("a blank sheet governs as it does where the app reads it; a sealed one is named sealed", { skip }, async () => {
   const { ws } = await seeded();
   await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", "  \n");
-  assert.equal(byPath(await list(ws, "serve")).get("projects/kitchen/about.md").path, "projects/lifecycle.csv");
+  assert.deepEqual(byPath(await list(ws, "serve")).get("projects/kitchen/about.md"), { path: "projects/kitchen/lifecycle.csv", own: true, etag: "k2", text: "" });
   await sheetRow(ws, "projects/quick.lifecycle.csv", "q2", 600);
   await ws.lifecycle.saved({ path: "projects/quick.lifecycle.csv", text: "", etag: "q2", sealed: true, ...owner });
   // No lifecycle watch on this object: the sweep's hand-over is not served, and the sheet stays behind.
   assert.equal(byPath(await list(ws, "serve")).get("projects/quick.md"), undefined);
   await handOver(ws, "projects/quick.lifecycle.csv", "q2", `---\n${MARKER_KEY}: 1\n---\nsealed\n`);
   const quick = byPath(await list(ws, "serve")).get("projects/quick.md");
-  assert.deepEqual(quick, { path: "projects/quick.lifecycle.csv", own: true, etag: "q2", sealed: true, steps: null });
+  assert.deepEqual(quick, { path: "projects/quick.lifecycle.csv", own: true, etag: "q2", sealed: true, text: null });
 });
 
 test("a sheet the reader may not see is never read for them", { skip }, async () => {
@@ -217,7 +318,7 @@ test("shadow answers the old way, and hands a few lifecycles over for the gatewa
   assert.equal(shadow.lifecycleCheck.length, LIFECYCLE_CHECKS);
   const next = await list(ws, "shadow");
   assert.notDeepEqual(next.lifecycleCheck.map(({ path }) => path), shadow.lifecycleCheck.map(({ path }) => path));
-  for (const check of shadow.lifecycleCheck) assert.ok(check.etag && Array.isArray(check.steps));
+  for (const check of shadow.lifecycleCheck) assert.ok(check.etag && typeof check.text === "string");
   await ws.facts({ ask: "projectIndexParity", same: true, paths: [], ...owner });
   await ws.facts({ ask: "projectIndexParity", same: false, paths: ["projects/kitchen/lifecycle.csv"], ...owner });
   const health = (await list(ws, "shadow")).index;

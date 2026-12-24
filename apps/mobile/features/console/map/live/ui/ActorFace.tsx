@@ -9,7 +9,7 @@ import { radii } from "../../../../design/tokens/radii";
 
 /**
  * Who, as the map draws them: a person is their face (`PersonFace` — a photo,
- * their emoji, or the Supa mark), an agent is its bot's own picture or its
+ * their emoji, or a brush drawing), an agent is its bot's own picture or its
  * person's face (`ActorFace`), and the texting assistant is a round teal badge
  * with a speech bubble (`agentKind.ts`). `AgentFace` alone, a robot tinted by
  * which AI it is, is for lists of connected apps (the vault), not attribution. The same shapes and tints the canvas draws,

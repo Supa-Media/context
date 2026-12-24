@@ -278,7 +278,8 @@ export function FolderPage({
   const items = derived.items;
   // Instant pages A4 (SUPA-272): hold until each row's lifecycle and the outside projects are in, so rows land once.
   const instantPages = useFlagOrDefaultWhereConnected(INSTANT_PAGES_FLAG);
-  const holdingDetails = useDetailsHold(folder, instantPages, derived.known && outside.known);
+  // Before its notes are in, a Projects List has no rows to wait for: that is not every row being known.
+  const holdingDetails = useDetailsHold(folder, instantPages, (!projectsList || notes !== null) && derived.known && outside.known);
   // The List draws the listing in the tree's order: with the redesign on, it is told the priorities to put first.
   const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
   const ranksSaid = ranks === null ? null : ranksKey(ranks);
@@ -908,7 +909,8 @@ export function FolderPage({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     contents: { marginTop: space.x3 },
-    loopsScroll: { flexGrow: 0, marginTop: space.x2 },
+    // The choices carry 6 of their own room for the highlighter; the first word still starts on the title's line.
+    loopsScroll: { flexGrow: 0, marginTop: space.x2, marginLeft: -6 },
     loops: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     addBar: { flexDirection: "row", justifyContent: "flex-end", marginBottom: space.x2 },
     // Wider than the column it sits in, and centred on it, so it overflows both sides alike.

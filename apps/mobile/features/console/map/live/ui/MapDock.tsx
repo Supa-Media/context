@@ -41,7 +41,6 @@ export function WorkspaceMenu({
   onSelectWorkspace: (id: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const node = useRef<View>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const cam = useSyncExternalStore(camera.subscribe, camera.get, camera.get);
@@ -74,7 +73,7 @@ export function WorkspaceMenu({
           <Text style={styles.scopeText} numberOfLines={1}>
             {label}
           </Text>
-          <Icon name="chevronDown" size={12} color={colors.text2} />
+          <Icon name="chevronDown" size={12} />
         </Pressable>
       ) : (
         <View style={[styles.scope, styles.float]} testID="map-scope">
@@ -169,7 +168,7 @@ export function SettingsButton({ open, onPress }: { open: boolean; onPress: () =
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.gear, styles.float, open ? styles.buttonOn : hovered ? styles.hover : null]}
       testID="map-settings-open"
     >
-      <Icon name="gear" size={16} color={open ? colors.pageSurface : colors.text2} />
+      <Icon name="gear" size={16} color={open ? colors.pageSurface : colors.accent} />
     </Pressable>
   );
 }
@@ -197,7 +196,6 @@ function DockButton({
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
@@ -212,7 +210,7 @@ function DockButton({
       testID={testID}
     >
       {icon !== undefined ? (
-        <Icon name={icon} size={14} color={colors.text2} />
+        <Icon name={icon} size={14} />
       ) : (
         <>
           {leading}

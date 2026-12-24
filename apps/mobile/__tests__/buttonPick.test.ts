@@ -71,9 +71,11 @@ describe("Button, the owner's 11:33 PM pick", () => {
     expect(b.borderTopWidth).toBe("1px");
   });
 
-  test("the final delete stays solid red", () => {
+  test("Delete is an ordinary outlined button with red words, never a red block (Dev, 2026-12-24)", () => {
     mount(createElement(Button, { kind: "primary", tone: "danger", label: "Delete for good", onPress: () => {}, testID: "b" }));
-    expect(css(byTestId("b")).backgroundColor).toBe(rgb(lightPalette.crit));
+    expect(["rgba(0, 0, 0, 0)", "transparent"]).toContain(css(byTestId("b")).backgroundColor);
+    expect(css(byTestId("b")).borderTopWidth).toBe("1px");
+    expect(css(document.querySelector("[data-testid='b'] [dir='auto']") as HTMLElement).color).toBe(rgb(lightPalette.crit));
   });
 });
 

@@ -17,10 +17,10 @@ import {
   forgetSourcePages,
   pageCacheGeneration,
   pageParts,
-  readOnlySource,
   restoreParts,
   type PageParts,
 } from "./pageCache";
+import { readOnlySource } from "./sourceBase";
 import type { FolderNotes, FolderPageHost } from "./useFolderPage";
 
 /** How long after a page's last part lands it is kept, so its words and sheets are in the copy too. */

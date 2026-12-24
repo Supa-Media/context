@@ -38,7 +38,9 @@ import { isServerRefusal } from "../browser/errors";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { FileEntry } from "../types";
 import type { PanelBody } from "./panel/usePanelBody";
+import { forgetAllIndexed, forgetIndexedSource, restoreIndexed } from "./projects/indexedLifecycles";
 import { forgetTabKey, forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
+import { baseOf } from "./sourceBase";
 
 export interface FolderRead {
   readonly notes: readonly ListNote[];
@@ -69,9 +71,6 @@ const savedMark = (kind: "front" | "folder" | "body", at: string) => `${kind}\u0
 const MAX_KEPT = 400;
 
 let caches = new WeakMap<FolderListSource, SourceCache>();
-/** A read-only view of a source (`readOnlySource`) shares the cache of the source it was made from. */
-const bases = new WeakMap<FolderListSource, FolderListSource>();
-const baseOf = (source: FolderListSource) => bases.get(source) ?? source;
 /** Bumped by `forgetPageCache`: a read that started before it files nothing. */
 let generation = 0;
 /** Bumped by every body kept (`rememberBody`, `touchBody`). */
@@ -144,6 +143,9 @@ function changed(): void {
   for (const listener of [...listeners]) listener();
 }
 
+/** Something a page draws from landed beside this cache (`projects/indexedLifecycles.ts`): its readers draw again. */
+export const rememberedElsewhere = changed;
+
 function keep<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key);
   map.set(key, value);
@@ -156,6 +158,7 @@ function keep<V>(map: Map<string, V>, key: string, value: V): void {
  */
 export function forgetPageCache(): void {
   caches = new WeakMap();
+  forgetAllIndexed();
   forgetTabPages();
   generation += 1;
   changed();
@@ -359,7 +362,10 @@ export function restoreParts(source: FolderListSource, folder: string, parts: Pa
   cache.unread.clear();
   for (const [path, body] of parts.bodies) lay("body", cache.bodies, path, body);
   if (parts.rows !== undefined && !cache.rows.has(folder)) keep(cache.rows, folder, parts.rows);
-  if (cache.outside === undefined && parts.outside !== undefined) cache.outside = parts.outside;
+  if (cache.outside === undefined && parts.outside !== undefined) {
+    cache.outside = parts.outside;
+    restoreIndexed(source, parts.outside);
+  }
   changed();
   return drawn;
 }
@@ -378,22 +384,9 @@ export function forgetSourcePages(source: FolderListSource): void {
   cache.rows.clear();
   cache.unread.clear();
   delete cache.outside;
+  forgetIndexedSource(source);
   if (source.tabKey !== undefined) forgetTabKey(source.tabKey);
   changed();
-}
-
-const readOnly = new WeakMap<FolderListSource, FolderListSource>();
-
-/** `source` with every write taken away, reading and drawing from the same cache. One per source, so it can be a key. */
-export function readOnlySource(source: FolderListSource): FolderListSource {
-  let made = readOnly.get(source);
-  if (made === undefined) {
-    const { setProperty: _one, setProperties: _many, setLede: _lede, storePicture: _picture, ...reads } = source;
-    made = reads;
-    readOnly.set(source, made);
-    bases.set(made, baseOf(source));
-  }
-  return made;
 }
 
 /** The body clock now: a body kept after this moment has a `bodyKeptAt` above it. */

@@ -25,6 +25,7 @@ import { exportOnboarding, type OnboardingExport } from "./texOnboarding";
 import { testUserIds } from "./lib/testAccounts";
 import { toolCallRowsSince, type ToolCallRow } from "./lib/adminFns/texToolCallRows";
 import { staffUserIds } from "./lib/staffAccounts";
+import { firstDayConnections, type FirstDayConnection } from "./lib/firstDayConnections";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -135,6 +136,12 @@ export interface UsageExport {
    * (non-staff) can leave them out.
    */
   staffPeople: string[];
+  /**
+   * Each account made in the last month, and when it first connected an AI app if that was within 24 hours
+   * (`lib/firstDayConnections.ts`, SUPA-349), whatever `since` says: an account's first day ends after the run that
+   * first wrote it.
+   */
+  firstDay: FirstDayConnection[];
   /** True when a list stopped at `MAX_EXPORT_ROWS`: the run says so rather than writing a short week as whole. */
   cut: boolean;
 }
@@ -243,7 +250,9 @@ export const exportRows = internalQuery({
       if (tools.cut) cut = true;
     }
 
-    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
+    const firstDay = await firstDayConnections(ctx, now, isTest);
+
+    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
   },
 });
 

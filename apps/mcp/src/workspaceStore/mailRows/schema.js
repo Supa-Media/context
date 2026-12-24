@@ -1,6 +1,6 @@
 /**
  * Agent Mail's rows (SUPA-292, `docs/decisions/note-mail-rows.md`): one row per message, one per
- * thread, one per note and side for listing chats, and one per person's last look at a thread, in the workspace object's own SQLite beside the notes they are
+ * thread, one per note and side for listing chats, and one per person's last look at a thread and one per chat they pinned, in the workspace object's own SQLite beside the notes they are
  * made from. The note stays the record; these rows are rebuilt from it and never the other way round.
  *
  * Ids, as every shape uses them:
@@ -16,7 +16,7 @@
  * the rows are behind.
  */
 
-export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", threads: "ws_mail_threads", notes: "ws_mail_notes", sides: "ws_mail_sides", seen: "ws_mail_seen", words: "ws_mail_words", sources: "ws_mail_sources", fill: "ws_mail_fill" });
+export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", threads: "ws_mail_threads", notes: "ws_mail_notes", sides: "ws_mail_sides", seen: "ws_mail_seen", botReads: "ws_mail_bot_reads", pins: "ws_mail_pins", words: "ws_mail_words", sources: "ws_mail_sources", fill: "ws_mail_fill" });
 
 /** The `thread` of the seen row that means "everything up to here is read". */
 export const SEEN_ALL = "";
@@ -66,9 +66,11 @@ const STATEMENTS = [
   // One row per note holding mail: what a list of chats pages over, so listing 50 chats never groups every thread.
   // `threads` is the note's total, archived ones included, and `open` those not closed; `joined` is its names as JSON,
   // and `gone` those who left and have not come back: null on a row from before it was kept, until `writer.js` reads it.
+  // `grouped` is a group note's name and members as JSON (`mail/botGroups.js`), null on any other and on one not saved since
+  // it was kept.
   `CREATE TABLE IF NOT EXISTS ws_mail_notes (
      note_id TEXT PRIMARY KEY, chat TEXT NOT NULL, last_at INTEGER NOT NULL, threads INTEGER NOT NULL DEFAULT 0,
-     open INTEGER NOT NULL DEFAULT 0, joined TEXT NOT NULL DEFAULT '[]', etag TEXT NOT NULL, gone TEXT
+     open INTEGER NOT NULL DEFAULT 0, joined TEXT NOT NULL DEFAULT '[]', etag TEXT NOT NULL, gone TEXT, grouped TEXT
    ) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS ws_mail_notes_last ON ws_mail_notes (last_at DESC, note_id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_notes_chat ON ws_mail_notes (chat)",
@@ -83,6 +85,16 @@ const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ws_mail_seen (
      who TEXT NOT NULL, thread TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (who, thread)
    ) WITHOUT ROWID`,
+  // The chats each person pinned, in the order they did (`pins.js`).
+  `CREATE TABLE IF NOT EXISTS ws_mail_pins (
+     who TEXT NOT NULL, chat TEXT NOT NULL, place INTEGER NOT NULL, PRIMARY KEY (who, chat)
+   ) WITHOUT ROWID`,
+  // How far each bot has read each thread, and when it got there (`botReads.js`).
+  `CREATE TABLE IF NOT EXISTS ws_mail_bot_reads (
+     thread TEXT NOT NULL, bot TEXT NOT NULL, through INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread, bot)
+   ) WITHOUT ROWID`,
+  // When a bot's marks here begin: before that, nothing is known of what it had not read.
+  "CREATE INDEX IF NOT EXISTS ws_mail_bot_reads_bot ON ws_mail_bot_reads (bot, at)",
   // The words of every message and its thread's topic, for search; its rowid is the message's `seq`.
   "CREATE VIRTUAL TABLE IF NOT EXISTS ws_mail_words USING fts5(topic, text, tokenize='unicode61 remove_diacritics 2')",
   // The writer's own (`writer.js`), read by nothing else: what each stored note's rows were made from. An archive copy
@@ -105,19 +117,21 @@ export function ensureMailRows(sql) {
   for (const statement of STATEMENTS) sql.exec(statement);
   const columns = sql.exec("SELECT name FROM pragma_table_info('ws_mail_notes')").toArray().map((column) => column.name);
   if (!columns.includes("gone")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN gone TEXT");
+  if (!columns.includes("grouped")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN grouped TEXT");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_gone ON ws_mail_notes (note_id) WHERE gone IS NULL");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_grouped ON ws_mail_notes (note_id) WHERE grouped IS NOT NULL");
   made.add(sql);
 }
 
 /**
  * With the switch off, everything the rows hold goes: no save or delete would reach them, and a note erased while they
- * are off must not leave its words here. All of it is made again from the notes. What people have seen is not, so it
- * stays. Never throws: this runs as the object starts.
+ * are off must not leave its words here. All of it is made again from the notes. What people have seen and pinned and bots
+ * have read is not, so it stays. Never throws: this runs as the object starts.
  */
 export function dropMailRows(sql) {
   made.delete(sql);
   for (const [name, table] of Object.entries(MAIL_ROW_TABLES)) {
-    if (name === "seen") continue;
+    if (name === "seen" || name === "botReads" || name === "pins") continue;
     try {
       sql.exec(`DROP TABLE IF EXISTS ${table}`);
     } catch (error) {

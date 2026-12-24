@@ -100,15 +100,15 @@ export function TexChatBar(props: TexChatBarProps) {
         label="Reply"
         testID={`tex-reply-${rowId}`}
         onPress={props.onReply}
-        color={colors.muted}
+        color={colors.accent}
         styles={styles}
       />
-      <IconButton icon="copy" label="Copy" testID={`tex-copy-${rowId}`} onPress={copy} color={colors.muted} styles={styles} />
+      <IconButton icon="copy" label="Copy" testID={`tex-copy-${rowId}`} onPress={copy} color={colors.accent} styles={styles} />
       {props.canEdit ? (
-        <IconButton icon="pencil" label="Edit" testID={`tex-edit-${rowId}`} onPress={props.onEdit} color={colors.muted} styles={styles} />
+        <IconButton icon="pencil" label="Edit" testID={`tex-edit-${rowId}`} onPress={props.onEdit} color={colors.accent} styles={styles} />
       ) : null}
       {props.canUnsend ? (
-        <IconButton icon="undo" label="Unsend" testID={`tex-unsend-${rowId}`} onPress={props.onUnsend} color={colors.muted} styles={styles} />
+        <IconButton icon="undo" label="Unsend" testID={`tex-unsend-${rowId}`} onPress={props.onUnsend} color={colors.accent} styles={styles} />
       ) : null}
     </Animated.View>
   );

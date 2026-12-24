@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { openedPull, processTable, readThread, threadBoard, threadMemoryLimit, threadName, threadProcesses } from "../src/threads.mjs";
+import { commandWords, openedPull, processTable, readThread, threadBoard, threadMemoryLimit, threadName, threadProcesses } from "../src/threads.mjs";
 import { applySteps, readSteps } from "../src/threadSteps.mjs";
 import { orchestrationEnv, runEnvOf } from "../src/scripts.js";
 import { harnesses } from "../src/harnesses.js";
@@ -123,14 +123,27 @@ test("a thread's processes are its session, the commands it runs in groups of th
 test("the memory limit fits the box beside the coordinator, and can be turned off", (t) => {
   const none = { meminfo: "/missing", cgroup: "/missing" };
   assert.equal(threadMemoryLimit({ BOX_MEMORY_MIB: "4096" }, none), 2560);
-  assert.equal(threadMemoryLimit({ BOX_MEMORY_MIB: "12288" }, none), 4096);
-  assert.equal(threadMemoryLimit({}, none), 4096);
+  // The app's typecheck (4.4 GiB) and its session fit on the box a builder gets.
+  assert.equal(threadMemoryLimit({ BOX_MEMORY_MIB: "7900" }, none), 6144);
+  assert.equal(threadMemoryLimit({ BOX_MEMORY_MIB: "12288" }, none), 6144);
+  assert.equal(threadMemoryLimit({}, none), 6144);
   assert.equal(threadMemoryLimit({ HELPER_MEMORY_LIMIT: "0", BOX_MEMORY_MIB: "12288" }, none), 0);
   assert.equal(threadMemoryLimit({ HELPER_HARNESS: "antigravity" }, none), 0);
   const dir = folder(t);
   writeFileSync(join(dir, "meminfo"), "MemTotal:       12000000 kB\n");
   writeFileSync(join(dir, "max"), String(4096 * 1048576) + "\n");
   assert.equal(threadMemoryLimit({}, { meminfo: join(dir, "meminfo"), cgroup: join(dir, "max") }), 2560);
+});
+
+test("a process is named by its command, not by the shell or program that carries it", () => {
+  assert.equal(commandWords(["/usr/bin/node", "--max-old-space-size=6144", "/w/node_modules/typescript/bin/tsc", "--noEmit", ""]), "tsc --noEmit");
+  assert.equal(commandWords(["node", "/usr/local/bin/pnpm", "precheck"]), "pnpm precheck");
+  assert.equal(commandWords(["bash", "scripts/local-check.sh"]), "bash scripts/local-check.sh");
+  assert.equal(commandWords(["/bin/bash", "-c", "source /x && pnpm test"]), null);
+  assert.equal(commandWords(["/bin/bash", "/usr/local/bin/pnpm", "precheck"]), null, "the build lock's own shell");
+  assert.equal(commandWords(["node", "-e", "a whole script"]), "node script");
+  assert.equal(commandWords([]), null);
+  assert.ok(commandWords(["jest", "a".repeat(500)]).length < 110);
 });
 
 test("notes and the memory limit are on by default, each with its own switch on the runner Worker", () => {
@@ -145,7 +158,7 @@ test("notes and the memory limit are on by default, each with its own switch on 
 // The pool with one script per group; each script is a helper that prints what Claude Code would.
 async function pool(t, scripts, { limitMiB = 0, during = async () => {} } = {}) {
   const dir = folder(t);
-  for (const file of ["helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "threadSteps.mjs", "threadMessages.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "budget.mjs", "heavy-lock.sh"])
+  for (const file of ["helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "budget.mjs", "heavy-lock.sh"])
     writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url)));
   writeFileSync(join(dir, "context-work.mjs"), readFileSync(new URL("../src/work.mjs", import.meta.url)));
   Object.entries(scripts).forEach(([group, script]) => writeFileSync(join(dir, `script-${group}.cjs`), script));
@@ -196,17 +209,26 @@ const BUILD = (mib) => `const { spawn } = require("child_process");
 
 test("a runaway build is stopped with its own thread at the limit, and the thread beside it finishes", linux, async (t) => {
   const { dir, threads, result } = await pool(t, {
-    1: BUILD(480) + `setTimeout(() => {}, 30000);`,
+    // A shell, the command it carries, and that command's own build, as `pnpm precheck` runs its typecheck.
+    1: `const fs = require("fs");
+      fs.writeFileSync(dir + "/typecheck.js", "const held = []; for (let i = 0; i < 480; i += 16) held.push(Buffer.alloc(16 * 1048576, 1)); setTimeout(() => held.length, 30000)");
+      fs.writeFileSync(dir + "/precheck.js", 'const c = require("child_process").spawn(process.execPath, [__dirname + "/typecheck.js", "--noEmit"], { stdio: "ignore" }); require("fs").writeFileSync(__dirname + "/build-1", String(c.pid)); setTimeout(() => {}, 30000)');
+      require("child_process").spawn("bash", ["-c", process.execPath + " " + dir + "/precheck.js token=hunter2222; true"], { detached: true, stdio: "ignore" });
+      setTimeout(() => {}, 30000);`,
     2: `setTimeout(() => emit({ type: "result", result: "fine" }), 7000);`,
   }, { limitMiB: 320 });
   assert.equal(result(1).reason, "killed-memory");
   assert.ok(result(1).memoryMiB >= 320);
+  assert.equal(result(1).running.command, "precheck token=[redacted]", "what the thread was running, without its secrets");
+  assert.equal(result(1).running.process, "typecheck --noEmit");
+  assert.ok(result(1).running.mib >= 256);
   assert.equal(result(2).status, "done");
   assert.equal(alive(Number(readFileSync(join(dir, "build-1"), "utf8"))), false, "the build itself is gone");
   assert.deepEqual(threads.map((row) => row.state).sort(), ["done", "failed"]);
   const stats = JSON.parse(readFileSync(join(dir, "helper-stats.json"), "utf8"));
   assert.ok(stats.helperRssPeakKiB >= 320 * 1024, "the peak counts the build");
   assert.equal(helperCounts({ ...stats, limit: 4 }).failures[0].reason, "killed-memory");
+  assert.equal(stats.failures[0].running, undefined, "the run's log names no command");
 });
 
 test("the kernel would pick a thread before the coordinator, and the coordinator can stop one", linux, async (t) => {

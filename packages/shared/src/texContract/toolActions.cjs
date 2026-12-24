@@ -127,7 +127,7 @@ const ACTIONS = {
     },
     comment: { tool: "write_note", summary: "Comment on words in a note, reply, resolve or delete.", take: nested("comment") },
     rows: { tool: "write_note", summary: "Add, change or delete rows of a sheet (.csv): args { append } or { update: { match, set } } or { delete: { match } }.", take: sheetRows },
-    mail: { tool: "write_note", summary: "Join a note's mail or send mail to agents working on it.", take: nested("mail") },
+    mail: { tool: "write_note", summary: "Join a note's mail or send mail to agents working on it; start a group chat of people and bots (path inbox/mail/groups, members, group: its name), or change one (its path, with group, add or remove and no text).", take: nested("mail") },
     upload: {
       tool: "write_note",
       summary: "Get upload commands for image files too big to send inline.",
@@ -229,6 +229,11 @@ const ACTIONS = {
     asks: {
       tool: "asks",
       summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one; leave the ones they must decide, close settled ones, reopen one still needed, and teach a standing rule for a kind of ask.",
+      take: plain,
+    },
+    mail_pins: {
+      tool: "mail_pins",
+      summary: "List the chats this person pinned to the top of Agent Mail, or pin or unpin one (chat: a position, a @handle, a bot or a mail note).",
       take: plain,
     },
     data_sync: {

@@ -18,7 +18,6 @@ export type TexMenuId = "handBack" | "stop";
 
 /** One of the top bar's icon-only buttons. */
 function ToolButton(props: { icon: IconName; label: string; onPress: (event: GestureResponderEvent) => void; on?: boolean; menu?: boolean; testID: string }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <PressRow
@@ -30,7 +29,7 @@ function ToolButton(props: { icon: IconName; label: string; onPress: (event: Ges
       {...(props.menu ? { ariaHasPopup: "menu" as const, ariaExpanded: props.on ?? false } : {})}
       testID={props.testID}
     >
-      <Icon name={props.icon} size={19} color={props.on ? colors.text : colors.text2} />
+      <Icon name={props.icon} size={19} />
     </PressRow>
   );
 }
@@ -130,7 +129,7 @@ export function SendTextBar({ send, focus }: { send: (action: TexAction) => void
   return (
     <View style={styles.sendBar} testID="tex-send-bar">
       <PressRow accessibilityLabel="Type" onPress={() => field.current?.focus()} radius={radii.md} style={styles.key} testID="tex-send-focus">
-        <Icon name="keyboard" size={19} color={colors.text2} />
+        <Icon name="keyboard" size={19} />
       </PressRow>
       <TextInput
         ref={field}
@@ -149,10 +148,10 @@ export function SendTextBar({ send, focus }: { send: (action: TexAction) => void
         testID="tex-send-input"
       />
       <PressRow accessibilityLabel="Backspace" onPress={() => send({ kind: "key", name: "Backspace" })} radius={radii.md} style={styles.key} testID="tex-key-backspace">
-        <Icon name="backspace" size={19} color={colors.text2} />
+        <Icon name="backspace" size={19} />
       </PressRow>
       <PressRow accessibilityLabel="Return" onPress={enter} radius={radii.md} style={styles.key} testID="tex-key-enter">
-        <Icon name="enter" size={19} color={colors.text2} />
+        <Icon name="enter" size={19} />
       </PressRow>
     </View>
   );

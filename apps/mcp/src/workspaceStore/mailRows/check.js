@@ -6,7 +6,7 @@
 
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
-import { MESSAGE_FIELDS, THREAD_FIELDS, differingFields, goneNames, linesOf, rowsOf, sidesOf, stateAt } from "./shapes.js";
+import { MESSAGE_FIELDS, THREAD_FIELDS, differingFields, goneNames, groupedOf, linesOf, membersIn, rowsOf, sidesOf, stateAt } from "./shapes.js";
 import { countsOf, linesFor } from "./keep.js";
 import { mailNotesAfter } from "./scan.js";
 
@@ -34,8 +34,9 @@ function summaryOff(sql, noteId, live) {
   if (live !== null) off.push(...["chat", "etag"].filter((field) => row[field] !== live[field]));
   if (live !== null && row.joined !== JSON.stringify(live.joined)) off.push("joined");
   if (live !== null && row.gone !== null && row.gone !== JSON.stringify(live.gone)) off.push("gone");
+  if (live !== null && (row.grouped ?? null) !== live.grouped && (row.grouped ?? null) !== null) off.push("grouped");
   const sides = all(sql.exec("SELECT side, last_at FROM ws_mail_sides WHERE note_id = ? ORDER BY side", noteId));
-  const wanted = sidesOf({ chat: row.chat, noteId, joined: JSON.parse(row.joined), lines: linesFor(sql, noteId) });
+  const wanted = sidesOf({ chat: row.chat, noteId, joined: JSON.parse(row.joined), members: membersIn(row.grouped), lines: linesFor(sql, noteId) });
   if (JSON.stringify(sides.map(({ side }) => side)) !== JSON.stringify(wanted) || sides.some((side) => side.last_at !== counts.last_at)) off.push("sides");
   return off;
 }
@@ -57,7 +58,8 @@ export function checkMailRows(sql, { objects, placeOf, copyRows, now }, { cursor
     const noteId = noteIdOf(key);
     const found = objects.get(key, {});
     if (!found?.body) continue;
-    const lines = linesOf(new TextDecoder().decode(found.body));
+    const text = new TextDecoder().decode(found.body);
+    const lines = linesOf(text);
     const kept = all(sql.exec("SELECT etag FROM ws_mail_sources WHERE note_id = ?", noteId))[0];
     if (lines.ids.size === 0) {
       if (kept !== undefined) differ({ note_id: noteId, what: "extra_note" });
@@ -88,7 +90,7 @@ export function checkMailRows(sql, { objects, placeOf, copyRows, now }, { cursor
       }
       for (const id of stored.keys()) differ({ note_id: noteId, id, what: "extra" });
     }
-    const summary = summaryOff(sql, place.home, live ? { chat: place.chat, etag: found.etag, joined: joinedNames(lines.events), gone: goneNames(lines.events) } : null);
+    const summary = summaryOff(sql, place.home, live ? { chat: place.chat, etag: found.etag, joined: joinedNames(lines.events), gone: goneNames(lines.events), grouped: groupedOf(text) } : null);
     if (summary.length > 0) differ({ note_id: place.home, what: "summary", fields: summary });
     // And as a reader sees it now: a row and its `closes_at` must say what `threadsOf` says with the clock running.
     if (!live) continue;

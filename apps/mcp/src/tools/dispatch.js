@@ -35,6 +35,7 @@ import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
 import { toolAsks } from "./asks.js";
+import { toolMailPins } from "./mailPins.js";
 import { toolDataSync } from "./dataSync.js";
 import { toolManageMembers } from "./members.js";
 import { toolManageUsername } from "./username.js";
@@ -193,6 +194,10 @@ export async function callTool(name, args, store, scope, options = {}) {
     if (name === "orient" && flagOn(options.session, "mcp.orient-parallel-binding")) {
       oriented = Object.create(oriented);
       oriented.orientParallelBinding = true;
+    }
+    if (name === "orient" && flagOn(options.session, "mcp.orient-bound-held")) {
+      oriented = Object.create(oriented);
+      oriented.orientHeldBinding = true;
     }
     const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
@@ -485,6 +490,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolMailArchive(store, scope, rules, overrides, args);
     case "asks":
       return toolAsks(store, scope, rules, overrides, args, options.session);
+    case "mail_pins":
+      return toolMailPins(store, scope, rules, overrides, args);
     case "data_sync":
       // The routed caller's session (`tools/session.js` passes it for this tool only), never a caller's own `options.session`.
       return toolDataSync(store, args, options.session);

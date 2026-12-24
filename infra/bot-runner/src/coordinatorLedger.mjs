@@ -8,12 +8,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { messagesOf } from "./threadMessages.mjs";
+import { earlierThreads, readRecords } from "./threadRecords.mjs";
 
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const keyOf = (task) => task.id + ":" + task.version;
 const words = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 export const MAX_NAME = 80;
+export const MAX_ABOUT = 200;
 export const MAX_BRIEF = 4000;
 export const MAX_NUDGE = 2000;
 const SIZES = ["small", "medium", "large"];
@@ -28,10 +30,15 @@ export function groupOf(id) {
 }
 
 /**
- * `work thread SIZE NAME BRIEF [KEY ...]`: the arguments of the dispatch it becomes. With no key the coordinator made
+ * `work thread SIZE NAME BRIEF [about=TEXT] [resume=t-3] [KEY ...]`: the arguments of the dispatch it becomes. `about` is
+ * the sentence it is found by later, `resume` the old thread whose conversation it goes on in (`threadRecords.mjs`). With no key the coordinator made
  * the task itself; it is put on the ledger here, so a full box keeps it as waiting work instead of losing it.
  */
-export function threadAsk(state, [size, name, brief, ...keys]) {
+export function threadAsk(state, [size, name, brief, ...rest]) {
+  const option = (word) => rest.find((each) => each.startsWith(word + "="))?.slice(word.length + 1);
+  const description = words(option("about"), MAX_ABOUT), resume = option("resume");
+  if (resume !== undefined && groupOf(resume) === null) throw Error("No thread");
+  let keys = rest.filter((each) => !/^(?:about|resume)=/.test(each));
   const known = new Map(Object.values(state.forms).filter((t) => t.kind === "task").map((t) => [keyOf(t), t]));
   const own = keys.length === 1 ? known.get(keys[0]) : undefined;
   const ask = { name: words(name, MAX_NAME) || own?.name || "", brief: String(brief ?? "").trim().slice(0, MAX_BRIEF) || own?.brief || "" };
@@ -41,7 +48,7 @@ export function threadAsk(state, [size, name, brief, ...keys]) {
     state.forms[task.id] = task;
     keys = [keyOf(task)];
   }
-  return { ...ask, args: [size, ...keys] };
+  return { job: { ...ask, ...(description ? { description } : {}), ...(resume ? { resume } : {}), at: Date.now() }, args: [size, ...keys] };
 }
 
 function writeAtomic(file, text) {
@@ -87,6 +94,16 @@ function poolThreads(dir) {
   }
 }
 
+const gib = (mib) => (mib / 1024).toFixed(1) + " GiB";
+
+/** Why the pool stopped a thread for its memory, in a sentence: what it held and what it was running. */
+export function stoppedFor({ memoryMiB, running }) {
+  const held = Number.isFinite(memoryMiB) ? `It held ${gib(memoryMiB)} of memory, over one thread's limit` : "It went over one thread's memory limit";
+  if (!running?.command) return held + ".";
+  const inside = running.process && running.process !== running.command ? `, mostly in "${words(running.process, 120)}"` : "";
+  return `${held}, while running "${words(running.command, 120)}"${inside}${Number.isFinite(running.mib) ? ` (${gib(running.mib)})` : ""}.`;
+}
+
 /**
  * Every thread the coordinator has not settled: working ones, and ended ones with their report. States are the pool's
  * where it says one; `ended` is the result file's, so a thread is never shown as working after it stopped.
@@ -110,7 +127,9 @@ export function openThreads(dir, state, now = Date.now()) {
         ...(listed?.pr ? { pr: listed.pr } : {}),
         ...(Array.isArray(listed?.steps) && listed.steps.length ? { steps: listed.steps } : {}),
         ...(job.brief ? { brief: job.brief } : {}),
+        ...(job.description ? { description: job.description } : {}),
         ...(result?.reason ? { reason: String(result.reason).slice(0, 40) } : {}),
+        ...(result?.reason === "killed-memory" ? { stopped: stoppedFor(result) } : {}),
         ...(typeof result?.report === "string" ? { report: result.report } : {}),
       });
     }
@@ -135,8 +154,11 @@ export function snapshotOf(dir, state, { rows, people, limit, late, max = 20 }) 
   const work = rows.filter((t) => !held.has(t.id) && !waiting.has(keyOf(t)));
   const threads = openThreads(dir, state);
   const running = threads.filter((t) => !t.ended).length;
+  // The old thread that last worked on a row, so a follow-up can go back to the one that knows it.
+  const earlier = earlierThreads(process.env.COORDINATOR_HOME);
+  const row = (t) => ({ ...compact(t), ...(t.note && earlier.has(t.note + "#" + (t.thread ?? "")) ? { earlier: earlier.get(t.note + "#" + (t.thread ?? "")) } : {}) });
   return {
-    people: people.map(compact), threads, work: work.slice(0, max).map((t) => ({ ...compact(t), ...(state.jobs[keyOf(t)]?.remains ? { remains: state.jobs[keyOf(t)].remains } : {}) })), moreWork: Math.max(0, work.length - max),
+    people: people.map(row), threads, work: work.slice(0, max).map((t) => ({ ...row(t), ...(state.jobs[keyOf(t)]?.remains ? { remains: state.jobs[keyOf(t)].remains } : {}) })), moreWork: Math.max(0, work.length - max),
     running, free: Math.max(0, limit - running), late, messages: messagesOf(dir),
     moved: Object.entries(state.jobs).map(([claim, job]) => claim + job.status + (job.group ?? "")).sort().join("|") + "#" + Object.keys(state.forms).length,
   };
@@ -153,7 +175,7 @@ export function carryTasks(state, home = process.env.COORDINATOR_HOME) {
   const open = Object.values(state.forms).filter((t) => t.kind === "task" && !["verified", "blocked"].includes(state.jobs[keyOf(t)]?.status))
     .map((t) => {
       const job = state.jobs[keyOf(t)];
-      const remains = job?.status === "claimed" ? "The last run ended while a thread was on this. Check what it already did before starting again." : job?.remains;
+      const remains = job?.status === "claimed" ? `The last run ended while a thread was on this. Check what it already did before starting again.${job.group ? ` It was t-${job.group}; resume_thread reopens it.` : ""}` : job?.remains;
       return { ...t, ...(remains ? { remains } : {}) };
     });
   mkdirSync(home, { recursive: true });
@@ -163,6 +185,8 @@ export function carryTasks(state, home = process.env.COORDINATOR_HOME) {
 
 export function restoreTasks(state, home = process.env.COORDINATOR_HOME) {
   if (!home) return 0;
+  // Thread numbers go on from the last run's, so an id is one thread for good.
+  state.lastGroup ??= readRecords(home).last;
   let open = [];
   try { open = read(carriedFile(home)); } catch { return 0; }
   let count = 0;

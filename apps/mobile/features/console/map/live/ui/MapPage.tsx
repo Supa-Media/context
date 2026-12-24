@@ -116,7 +116,7 @@ function DesktopMap({
                 <Chip
                   label={`Selected: ${isolateForDisplay(page.book.title(open.workspaceId, open.path))}`}
                   accessibilityLabel={`Unselect ${page.book.title(open.workspaceId, open.path)}`}
-                  trailing={<Icon name="close" size={12} color={colors.text2} />}
+                  trailing={<Icon name="close" size={12} />}
                   onPress={peek.close}
                   testID="map-selected"
                 />

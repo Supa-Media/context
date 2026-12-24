@@ -18,6 +18,7 @@ import { atName } from "../format";
 import { selectedContext } from "../types";
 import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { classifyCommsPath } from "../communications/paths";
+import { didntOpenOnScreen } from "./browsePane/DidntOpenNote";
 import { BrowseDocument } from "./browsePane/BrowseDocument";
 import { notFoundOnScreen } from "../files/notFound";
 import { BrowseNoteHead } from "./browsePane/BrowseNoteHead";
@@ -449,9 +450,10 @@ export function BrowsePane({
   );
 
   const opening = files.opening ?? pendingNote ?? "";
+  const didntOpen = didntOpenOnScreen(files);
   const noteComing =
     selected === null
-      ? !holding && opensAsDocument(opening) ? opening : null
+      ? didntOpen !== null ? didntOpen : !holding && opensAsDocument(opening) ? opening : null
       : selected.kind === "file" && commsRoute === null && files.opening === selected.path && files.editor.path !== selected.path ? selected.path : null;
 
   return (
@@ -594,6 +596,7 @@ export function BrowsePane({
         notices={notices}
         fill={mapPage || mailPage || drawingPage}
         flush={writtenNote}
+        centred={didntOpen !== null}
         noteComing={noteComing}
         topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
         onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}

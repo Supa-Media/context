@@ -31,6 +31,7 @@ import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo, un
 import { startCompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
+import { typingSoon } from "./livePreview/typingSoon";
 import { parseOpening } from "./livePreview/parseOpening";
 import {
   codeHighlighting,
@@ -234,7 +235,7 @@ export const EDITOR_PLACEHOLDER = "Write in markdown…";
  * `EditorView.editable.of(false)` alone and proves the same command goes
  * straight through.
  */
-export function editability(editable: boolean): Extension {
+export function editability(editable: boolean, soon = false): Extension {
   return [
     EditorView.editable.of(editable),
     EditorState.readOnly.of(!editable),
@@ -242,6 +243,8 @@ export function editability(editable: boolean): Extension {
       (transaction) =>
         !transaction.startState.readOnly || transaction.annotation(externalDoc) === true,
     ),
+    // Drawn as it will be, and still refusing every key: see `typingSoon.ts`.
+    typingSoon.of(!editable && soon),
   ];
 }
 
@@ -604,6 +607,8 @@ const markerKeymap = (
  */
 export function editorExtensions(options: {
   editable: boolean;
+  /** Not editable yet, and about to be: `livePreview/typingSoon.ts`. */
+  typingSoon?: boolean;
   editableCompartment: Compartment;
   handlers: HandlerRef;
   /** How many pixels of the editor the keyboard and its accessory bar cover. */
@@ -762,7 +767,7 @@ export function editorExtensions(options: {
       The iOS guest still uses it, and the system's checker with it.
     */
     EditorView.contentAttributes.of({ spellcheck: "true" }),
-    editableCompartment.of(editability(editable)),
+    editableCompartment.of(editability(editable, options.typingSoon)),
     ...(insetBottom === undefined ? [] : [coveredBottom(insetBottom)]),
     keymap.of([
       {

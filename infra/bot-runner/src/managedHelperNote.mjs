@@ -7,7 +7,7 @@ const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const FAILURE = new Set(['spawn', 'killed-deadline', 'killed-shutdown', 'killed-idle', 'killed-memory', 'killed-stopped', 'signal', 'exit', 'no-result', 'max-turns', 'error', 'empty-report', 'supervisor']);
 
 const quoted = (value) => JSON.stringify(value);
-const label = (value) => String(value ?? '').replace(/[\r\n\x00-\x1f\x7f]/g, ' ').trim().slice(0, 80);
+const label = (value, max = 80) => String(value ?? '').replace(/[\r\n\x00-\x1f\x7f]/g, ' ').trim().slice(0, max);
 
 /**
  * The name the bot's coordinator gave the thread (`work thread`), else a label of validated note paths and steps, never
@@ -32,8 +32,10 @@ export function managedHelperNote({ bot, name, harness, model, tasks, started, e
   const via = label(bot);
   const helper = label(name) || 'Helper';
   const task = managedTask(tasks);
+  // One sentence its coordinator gave it to be found by, as it gave the name.
+  const about = label(tasks?.[0]?.description, 200);
   return ['---', 'kind: helper', `helper: ${quoted(helper)}`, `via: ${quoted(via)}`,
-    `task: ${quoted(task)}`, `status: ${status === 'done' || status === 'stopped' ? status : 'working'}`, `progress: ${quoted(label(progress))}`,
+    `task: ${quoted(task)}`, ...(about ? [`description: ${quoted(about)}`] : []), `status: ${status === 'done' || status === 'stopped' ? status : 'working'}`, `progress: ${quoted(label(progress))}`,
     `started: ${started}`, `ends: ${ends}`,
     ...(typeof model === 'string' && MODEL.test(model) ? [`model: ${quoted(model)}`] : []),
     ...(['claude-code', 'codex', 'antigravity'].includes(harness) ? [`harness: ${quoted(harness)}`] : []),

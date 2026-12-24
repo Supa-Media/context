@@ -23,6 +23,7 @@
 
 import { AGY_USER, BOT_USER, HOME, PATH, cleanCommand, sweepCommand } from "./scripts.js";
 import { SNAPSHOT_MS, STEP_MS, within } from "./within.js";
+import { dropThreads } from "./threadKeeper.js";
 
 import { IMAGE, INSTANCE, boxFor, imageOf, freshOptions } from "./container.js";
 export { IMAGE, INSTANCE, boxFor, imageOf, freshOptions };
@@ -150,5 +151,7 @@ export async function dropWorkspace(storage, now = Date.now()) {
   // A box kept warm (`warm.js`) is the same workspace still running: the next run starts fresh instead.
   await storage.delete("warm");
   await storage.put("workspaceDroppedAt", now);
+  // The old threads and their conversations are part of what the bot kept (`threadKeeper.js`).
+  await dropThreads(storage);
   return { ok: true, dropped };
 }

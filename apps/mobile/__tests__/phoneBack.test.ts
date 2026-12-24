@@ -18,8 +18,8 @@ import { FOLDERS_PAGE } from "../features/console/home/homeView";
  */
 describe("the levels behind the back button", () => {
   test("each level names where it goes", () => {
-    expect(phoneBackLevels("3-resources/books/lean.md").at(-1)).toEqual({ folder: "3-resources/books", label: "books" });
-    expect(phoneBackLevels("3-resources/books").at(-1)).toEqual({ folder: "3-resources", label: "resources" });
+    expect(phoneBackLevels("3-resources/books/lean.md").at(-1)).toEqual({ folder: "3-resources/books", label: "Books" });
+    expect(phoneBackLevels("3-resources/books").at(-1)).toEqual({ folder: "3-resources", label: "Resources" });
   });
 
   const folders = (path: string | null, mapOpen = false, view: "inbox" | "folders" = "inbox") =>
@@ -30,8 +30,8 @@ describe("the levels behind the back button", () => {
     expect(phoneBackLevels("2-areas/health/gym-weights.md").map((level) => level.label)).toEqual([
       HOME_LABEL,
       FOLDERS_LABEL,
-      "areas",
-      "health",
+      "Areas",
+      "Health",
     ]);
     expect(phoneBackLevels("2-areas/health/gym-weights.md").slice(0, 2).map((level) => level.view)).toEqual([
       "inbox",

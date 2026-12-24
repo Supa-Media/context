@@ -182,8 +182,9 @@ const FLAGS = ["mcp.orient-narrow-listing", "mcp.review-sheet-once", "mcp.author
 const BATCHED = [...FLAGS, "mcp.orient-batched-reads"];
 const checkIn = { for: "Grok Bot", check: true };
 const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
-// Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way.
-const same = (text) => text.replace(stamp, "").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
+// Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way. The minute can
+// turn between the two answers, so "as of" is left out too.
+const same = (text) => text.replace(stamp, "").replace(/as of \d{4}-\d\d-\d\dT\d\d:\d\dZ/g, "as of now").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
 const total = (byOp) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
 
 test("overview reuses the visible person cards when resolving area seats", async (t) => {

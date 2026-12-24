@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../../../design/components/CloseButton";
 import { Icon } from "../../../../design/components/Icon";
 import { Switch } from "../../../../design/components/Switch";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { fonts, pointerType, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MapMode, MapPageState } from "../hooks/useMapPage";
 import { LOOK_RANGES, type MapLook } from "../look";
 import { LiveDot } from "./controls";
@@ -92,7 +93,6 @@ export function MapSettings({
   onFind?: (note: { workspaceId: string; path: string }) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { look, setLook } = page;
   const pickNode = useRef<View>(null);
   const [picker, setPicker] = useState<Anchor | null>(null);
@@ -107,9 +107,7 @@ export function MapSettings({
     <View style={[styles.panel, compact && styles.sheet]} testID="map-settings">
       <View style={styles.top}>
         <Text style={styles.title}>Map settings</Text>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the map settings" hitSlop={8} style={styles.close} testID="map-settings-close">
-          <Icon name="close" size={14} color={colors.text2} />
-        </Pressable>
+        <CloseButton onPress={onClose} label="Close the map settings" touch={compact} testID="map-settings-close" />
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         {onFind ? <Find page={page} onFind={onFind} /> : null}
@@ -247,7 +245,6 @@ function Find({ page, onFind }: { page: MapPageState; onFind: (note: { workspace
 /** A titled group of settings that folds away. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [open, setOpen] = useState(true);
   return (
     <View style={styles.section}>
@@ -258,7 +255,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         accessibilityLabel={title}
         style={styles.sectionHead}
       >
-        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         <Text style={styles.sectionTitle}>{title}</Text>
       </Pressable>
       {open ? <View style={styles.sectionBody}>{children}</View> : null}
@@ -363,7 +360,6 @@ const makeStyles = (colors: Colors) =>
     },
     top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x2 },
     title: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text },
-    close: { width: 28, height: 28, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
     scroll: { flex: 1 },
     body: { paddingBottom: space.x6 },
     section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineStrong, paddingHorizontal: space.x4, paddingVertical: space.x2 },

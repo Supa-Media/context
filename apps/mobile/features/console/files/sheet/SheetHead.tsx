@@ -9,19 +9,18 @@ import { StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { pointerType, radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { visibilityLabel, type Visibility } from "../types";
 import { baseName, displayName } from "../paths";
 
 export function SheetHead({ path, visibility, compact = false }: { path: string; visibility?: string; compact?: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   // Contained like every name the console draws (`displayName`); a sheet keeps its `.csv`.
   const name = displayName(baseName(path));
   return (
     <View style={styles.head} testID="sheet-head">
       <View style={styles.tile}>
-        <Icon name="table" size={18} color={colors.accentText} />
+        <Icon name="table" size={18} />
       </View>
       <View style={styles.words}>
         {/* A phone's page already shows the name as its title, so here it would say it twice. */}

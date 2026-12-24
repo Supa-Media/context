@@ -176,7 +176,7 @@ export function RoutineEditor({
               style={styles.step}
               testID="area-panel-routine-hours-less"
             >
-              <Icon name="minus" size={11} color={colors.text2} />
+              <Icon name="minus" size={11} />
             </Pressable>
             <Text variant="tree">{draft.everyHours === 1 ? "1 hour" : `${draft.everyHours} hours`}</Text>
             <Pressable
@@ -188,7 +188,7 @@ export function RoutineEditor({
               style={styles.step}
               testID="area-panel-routine-hours-more"
             >
-              <Icon name="plus" size={11} color={colors.text2} />
+              <Icon name="plus" size={11} />
             </Pressable>
           </View>
           {words === "" ? null : <Text variant="treeMeta" style={styles.muted}>{`${words}.`}</Text>}
@@ -235,7 +235,7 @@ export function RoutineEditor({
                     onPress={() => put({ ...draft, times: draft.times.filter((each) => each !== time) })}
                     testID={`area-panel-routine-time-remove-${time}`}
                   >
-                    <Icon name="close" size={10} color={colors.muted} />
+                    <Icon name="close" size={10} />
                   </Pressable>
                 </View>
               ))}
@@ -263,7 +263,7 @@ export function RoutineEditor({
                   style={styles.timeAdd}
                   testID="area-panel-routine-time-add"
                 >
-                  <Icon name="plus" size={11} color={colors.text2} />
+                  <Icon name="plus" size={11} />
                 </Pressable>
               ) : null}
             </View>

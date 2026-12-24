@@ -24,6 +24,7 @@ export function Message({
   two,
   now,
   sentNow,
+  read,
   wait,
   answered,
   offline,
@@ -38,6 +39,8 @@ export function Message({
   now: number;
   /** It was just sent from here, and to whom. */
   sentNow: string | null;
+  /** Whether the bot it went to has read it, and when (`data/signs.ts`); null where nothing is known. */
+  read: string | null;
   /** "Waiting on you since …" under the question it is about. */
   wait: string | null;
   /** When the reader answered this question, in words. */
@@ -45,7 +48,7 @@ export function Message({
   offline: boolean;
   onOpenPage: (page: PageLink) => void;
   /** Send again, or take back, one the server refused. */
-  onUnsent: (id: string, what: "retry" | "drop") => void;
+  onUnsent: (id: string, what: "retry" | "drop" | "group") => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
@@ -85,12 +88,13 @@ export function Message({
             <Text role="alert" style={[styles.warn, small]}>{`${NOT_GONE}. ${message.unsent.problem}`}</Text>
             <View style={styles.again}>
               <TextLink label="Try again" onPress={() => onUnsent(message.unsent!.id, "retry")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-retry" />
+              {message.unsent.group === true ? <TextLink label="Change the group" onPress={() => onUnsent(message.unsent!.id, "group")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-group" /> : null}
               <TextLink label="Remove" onPress={() => onUnsent(message.unsent!.id, "drop")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-drop" />
             </View>
           </View>
         ) : message.unsent !== undefined ? (
           <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-unsent">{unsentWords(offline)}</Text>
-        ) : app !== null ? null : <Text style={[styles.muted, styles.sent, small]}>{sentNow === null ? at : `Sent just now to ${sentNow}`}</Text>}
+        ) : app !== null ? null : <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-sent">{read ?? (sentNow === null ? at : `Sent just now to ${sentNow}`)}</Text>}
       </View>
     );
   }

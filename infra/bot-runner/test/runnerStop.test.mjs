@@ -92,6 +92,24 @@ test("stop destroys the container of the run going now, keeps the queue and work
   assert.deepEqual(bot.data.get("workspace"), { snapshot: { id: "snap" }, image: "img", at: 1 }, "unlike reset, the kept workspace stays");
 });
 
+test("a timed wake for work it already has starts an idle bot, and is dropped by one that is busy or has mail queued", async () => {
+  const item = { type: "work", unified: "1" };
+  const idle = fake();
+  await idle.runner.deliver({ ...WHO, item, urgent: false, batchMinutes: 1 });
+  assert.equal(idle.data.get("state"), "waiting");
+  assert.deepEqual(idle.data.get("queue").map((each) => each.type), ["work"]);
+  assert.ok(idle.alarm() <= Date.now() + 60_000, "within a minute");
+  await idle.runner.deliver({ ...WHO, item, urgent: false, batchMinutes: 1 });
+  assert.equal(idle.data.get("queue").length, 1);
+  for (const state of ["running", "paused", "waiting"]) {
+    const busy = fake();
+    busy.data.set("state", state);
+    assert.deepEqual(await busy.runner.deliver({ ...WHO, item, urgent: false, batchMinutes: 1 }), { ok: true });
+    assert.equal(busy.data.get("queue"), undefined, state);
+    assert.equal(busy.data.get("state"), state);
+  }
+});
+
 test("stop with no run going changes nothing", async () => {
   const bot = fake();
   bot.data.set("state", "waiting");

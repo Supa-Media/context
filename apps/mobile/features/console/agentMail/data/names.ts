@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { botFaceMap, botIdentityFor, botsVersion, isAppName, subscribeBots, type BotIdentity } from "../../faces/botIdentity";
 import { helperOfBot, helperParts, helperWords } from "../../faces/helperName";
-import type { MailParty } from "./types";
+import type { ChatRow, ChatSection, MailParty } from "./types";
 
 /** Draws again as the workspace's bot cards are read, for whatever is named or drawn from them. */
 export function useBotCards(): number {
@@ -36,11 +36,16 @@ let accountNames: ReadonlyMap<string, string> = new Map();
  * Who is in the workspace, told by whoever draws the page. A name two people share says neither, so both keep their
  * handles.
  */
-export function knowPeople(members: readonly { handle?: string; name?: string }[]): void {
-  const named = members.flatMap((each) => (each.handle && each.name?.trim() ? [{ handle: `@${each.handle.replace(/^@/, "")}`, name: each.name.trim() }] : []));
+export function knowPeople(people: readonly { handle?: string; name?: string }[]): void {
+  members = people.flatMap((each) => (each.handle ? [{ id: `@${each.handle.replace(/^@/, "")}`, name: `@${each.handle.replace(/^@/, "")}`, seat: "", kind: "person" as const }] : []));
+  const named = people.flatMap((each) => (each.handle && each.name?.trim() ? [{ handle: `@${each.handle.replace(/^@/, "")}`, name: each.name.trim() }] : []));
   const same = (name: string) => named.filter((each) => each.name.toLowerCase() === name.toLowerCase()).length;
   accountNames = new Map(named.filter((each) => same(each.name) === 1).map((each) => [each.handle, each.name]));
 }
+
+let members: readonly MailParty[] = [];
+/** The workspace's people as sides of a chat, each by their handle. */
+export const membersKnown = (): readonly MailParty[] => members;
 
 /** Another value whenever `knowPeople` has said something new, for a row that is drawn again only when what it is given changes. */
 export const peopleKnown = (): unknown => accountNames;
@@ -114,5 +119,11 @@ export function reachWords(parties: readonly MailParty[], along: boolean): strin
   return along ? `You’re reading along. ${get}` : get;
 }
 
-/** A chat with one person or bot, and that one reports to the reader. */
-export const isDirect = (row: { section: "directs" | "others"; with: readonly MailParty[] }): boolean => row.section === "directs" && shownSides(row.with).length === 1;
+/** The order "Your people" are listed in: who the reader reports to, works beside, then who reports to them. */
+export const YOUR_SECTIONS = ["bosses", "peers", "directs"] as const satisfies readonly ChatSection[];
+
+/** A chat with one person or bot, who is a boss, a peer or a direct of the reader's. */
+export const isYours = (row: Pick<ChatRow, "section" | "with">): boolean => row.section !== "others" && shownSides(row.with).length === 1;
+
+/** The reader's people among these rows, bosses first; each part keeps the order it came in. */
+export const yourPeople = <T extends Pick<ChatRow, "section" | "with">>(rows: readonly T[]): T[] => YOUR_SECTIONS.flatMap((section) => rows.filter((row) => row.section === section && isYours(row)));

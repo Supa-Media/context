@@ -54,14 +54,14 @@ describe("a secondary action is a link", () => {
     view.unmount();
   });
 
-  test("link blue with no underline at rest; underlined on keyboard focus and hover (UI guide 3-components, TextLink)", () => {
+  test("link blue and never underlined, focus included (Dev, 2026-12-24; UI guide 3-components, TextLink)", () => {
     const view = mount(createElement(TextLink, { label: "I'll do this later", onPress: () => {}, testID: "l" }));
     const el = view.el("l");
     const line = () => getComputedStyle(el).textDecorationLine || getComputedStyle(el).textDecoration || "";
     expect(getComputedStyle(el).color).toBe("rgb(59, 91, 219)");
     expect(line()).not.toMatch(/underline/);
     act(() => el.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
-    expect(line()).toMatch(/underline/);
+    expect(line()).not.toMatch(/underline/);
     view.unmount();
   });
 

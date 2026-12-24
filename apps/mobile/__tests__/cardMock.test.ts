@@ -5,7 +5,7 @@
 /**
  * The shared Card is drawn to the approved mock ("Context pages, drawn to
  * the guide", Dec 9, 2026): a hairline edge in `lineStrong`, corner 10 on
- * every width, the page's paper (`surface`) inside, padding 12 x 14, no
+ * every width, the page's paper (`surface`) inside, padding 18, no
  * shadow. Not the old tinted `surface2` box with a 16 corner on a phone.
  */
 
@@ -79,13 +79,13 @@ describe("Card, drawn to the mock", () => {
     expect(style.boxShadow === "" || style.boxShadow === "none").toBe(true);
   });
 
-  test.each([1440, 390])("at %ipx: corner 10, padding 12 x 14", (width) => {
+  test.each([1440, 390])("at %ipx: corner 14, padding 18", (width) => {
     mount(createElement(ThemeProvider, { scheme: "light", children: createElement(Card, { testID: CARD, children: null }) }));
     widthIs(width);
     const style = getComputedStyle(card());
-    expect(style.borderTopLeftRadius).toBe(px(radii.card));
-    expect(radii.card).toBe(10);
-    expect(style.paddingTop).toBe(px(12));
-    expect(style.paddingLeft).toBe(px(14));
+    expect(style.borderTopLeftRadius).toBe(px(radii.popup));
+    expect(radii.popup).toBe(14);
+    expect(style.paddingTop).toBe(px(18));
+    expect(style.paddingLeft).toBe(px(18));
   });
 });

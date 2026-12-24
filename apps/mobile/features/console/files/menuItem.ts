@@ -75,6 +75,8 @@ export interface MenuItem<Id extends string = MenuActionId> {
    * have to argue for the second one.
    */
   disabled?: boolean;
+  /** Not an act: the small name over the group of rows under it. Always `disabled` as well. */
+  groupName?: boolean;
   /** Items after this one start a new visual group. */
   separatorBefore?: boolean;
   /** A submenu (Visibility ▸). Only ever one level deep. */

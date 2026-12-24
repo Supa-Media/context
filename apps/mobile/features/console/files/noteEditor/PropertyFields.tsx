@@ -56,7 +56,6 @@ export function EditableProperty({ row, touch, onSet, onError }: {
   onSet: SetProperty;
   onError: (message: string | null) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [editing, setEditing] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -167,7 +166,7 @@ export function EditableProperty({ row, touch, onSet, onError }: {
         ]}
         testID={`note-property-${row.key}-remove`}
       >
-        <Icon name="close" size={13} color={colors.muted} />
+        <Icon name="close" size={13} />
       </Pressable>
     </Pressable>
   );
@@ -301,7 +300,7 @@ export function AddProperty({ touch, onSet, onError, startAdding = false }: {
         style={(state) => [styles.propertyRemove, (state as { hovered?: boolean }).hovered && styles.propertyRemoveHover]}
         testID="note-properties-add-cancel"
       >
-        <Icon name="close" size={13} color={colors.muted} />
+        <Icon name="close" size={13} />
       </Pressable>
     </View>
   );

@@ -6,11 +6,15 @@
  * Any other is a note many may write in: an app or a one-off helper that signed a line is marked `kind: "app"` and
  * counted as nobody, and whoever left the note's mail is dropped.
  *
- * Inbox is mail between the reader and one other, and a group only while something in it is theirs to answer: a thread
- * still open that waits on them or was sent to them by name. Every other chat they may see is Team's.
+ * Inbox is mail between the reader and one other, and a group with people in it that they are a member of
+ * (`mail/botGroups.js`). A group of bots alone, or any other note many write in, is only while something in it is theirs
+ * to answer: a thread still open that waits on them or was sent to them by name. Every other chat they may see is Team's.
  *
- * Whoever reports to the reader is on the Inbox's first page however old their mail is, and with no time where there is
- * none yet (Seyi, 2026-12-22), so the list is also who the reader can write to.
+ * The reader's own people, whom they report to, work beside and are reported to by (`yourPeople.js`), are on the Inbox's
+ * first page however old their mail is, and with no time where there is none yet (Seyi, 2026-12-22 and 2026-12-23), so
+ * the list is also who the reader can write to. `section` says which each is: "bosses", "peers", "directs", or "others".
+ *
+ * That page also has `pinned`: the chats the reader pinned (`pins.js`), in order, whole rows of either view.
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
@@ -18,15 +22,17 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { overdueIn } from "./asks.js";
-import { chatNotes, headOf, sidesOf, withOf } from "./chatSides.js";
+import { chatNotes, groupIn, headOf, sidesOf, withOf } from "./chatSides.js";
+import { pinnedChats } from "./pins.js";
 import { pairOf } from "./sameChat.js";
+import { isPersonMember } from "../../mail/botGroups.js";
 
 const { alsoOf } = mail;
 const { AUTO_CLOSE_MS } = mailThreads;
 
 /** The most of a chat's threads that are counted as not read: the page says "99+" past 99. */
 const UNREAD_MOST = 100;
-/** How many of a report's notes are looked through for the one that is mail with them alone. */
+/** How many of one of the reader's people's notes are looked through for the one that is mail with them alone. */
 const DIRECT_LOOK = 20;
 const list = (values) => JSON.stringify([...values]);
 
@@ -62,6 +68,8 @@ function callsReader(ctx, notes) {
 
 /** Whether a chat is in the reader's Inbox; `sides` is `withOf`'s. */
 function isInbox(ctx, chat, notes, sides) {
+  const group = groupIn(notes);
+  if (group !== null && group.members.some(isPersonMember)) return group.members.some((each) => ctx.reader.isMe(each));
   const mine = notes.filter((note) => sidesOf(ctx, note.note_id).some((side) => ctx.reader.isMe(side)));
   if (mine.length === 0) return false;
   const pair = pairOf(chat);
@@ -100,7 +108,7 @@ function chatOf(ctx, chat, notes, { parties }) {
   return {
     chat,
     ...headOf(ctx, chat, notes),
-    section: parties.length === 1 && reader.directs.has(reader.seatFor(parties[0])?.id) ? "directs" : "others",
+    section: (groupIn(notes) === null && parties.length === 1 ? reader.yours.get(reader.seatFor(parties[0])?.id)?.section : undefined) ?? "others",
     note: ctx.uses(notes[0].note_id),
     last_at: notes[0].last_at,
     waiting_on_you: mine.n,
@@ -112,10 +120,17 @@ function chatOf(ctx, chat, notes, { parties }) {
   };
 }
 
-/** The mail between the reader and one direct report: its chat as a row, or a row with no time where there is none. */
-function directRow(ctx, seat) {
+/** The row of a chat with no mail in it yet. */
+const quietRow = (ctx, chat, section) => ({ chat, ...headOf(ctx, chat, []), section, note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0 });
+
+/** Whether a position is held and the reader can open it: one they can't is not said. */
+const isShown = (ctx, seat) => typeof seat.actor === "string" && seat.actor !== "" && ctx.judge.sees({ path: seat.path });
+
+/** The mail between the reader and one of their people: its chat as a row, or a row with no time where there is none. */
+function personRow(ctx, seat) {
   const { sql, reader } = ctx;
-  const pair = reader.chats.between(seat.parent, seat.id);
+  const { section, own } = reader.yours.get(seat.id);
+  const pair = reader.chats.between(own, seat.id);
   const known = new Map();
   if (pair !== null) known.set(pair, chatNotes(ctx, pair));
   // Mail with them alone that is kept in a note of its own, such as one in the bot's folder.
@@ -129,20 +144,37 @@ function directRow(ctx, seat) {
   for (const [chat, notes] of known) {
     if (notes.length === 0) continue;
     const sides = withOf(ctx, chat, notes);
-    if (sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
+    if (groupIn(notes) === null && sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
   }
-  if (pair === null) return null;
-  return { chat: pair, ...headOf(ctx, pair, []), section: "directs", note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0 };
+  return pair === null ? null : quietRow(ctx, pair, section);
 }
 
-/** The direct reports none of these rows is with, each as a row of its own. A position the reader can't open is not said. */
-function otherDirects(ctx, rows) {
+/** One chat as a row, whichever view it is in: null where it isn't there or isn't the reader's to see. */
+export function rowOfChat(ctx, chat) {
+  const notes = chatNotes(ctx, chat);
+  if (notes.length > 0) return chatOf(ctx, chat, notes, withOf(ctx, chat, notes));
+  // Nothing written yet: only between a position of the reader's and another they can open.
+  const { reader } = ctx;
+  const sides = (pairOf(chat) ?? []).map((side) => reader.seats.find((seat) => seat.id === side));
+  const other = sides.find((seat) => seat !== undefined && !reader.mine.has(seat.id));
+  if (other === undefined || !sides.some((seat) => reader.mine.has(seat?.id)) || !isShown(ctx, other)) return null;
+  return quietRow(ctx, chat, reader.yours.get(other.id)?.section ?? "others");
+}
+
+/** The reader's pinned chats as rows, in the order they were pinned; `rows` are those already made. */
+export function pinnedRows(ctx, rows = []) {
+  const made = new Map(rows.map((row) => [row.chat, row]));
+  return pinnedChats(ctx).flatMap((chat) => made.get(chat) ?? rowOfChat(ctx, chat) ?? []);
+}
+
+/** The reader's people none of these rows is with, each as a row of its own. */
+function otherPeople(ctx, rows) {
   const { reader } = ctx;
   if (reader.person === null) return [];
-  const there = new Set(rows.filter((row) => row.section === "directs").map((row) => reader.seatFor(row.with[0]?.id)?.id));
+  const there = new Set(rows.filter((row) => row.section !== "others").map((row) => reader.seatFor(row.with[0]?.id)?.id));
   return reader.seats
-    .filter((seat) => reader.directs.has(seat.id) && !there.has(seat.id) && typeof seat.actor === "string" && seat.actor !== "" && ctx.judge.sees({ path: seat.path }))
-    .flatMap((seat) => directRow(ctx, seat) ?? []);
+    .filter((seat) => reader.yours.has(seat.id) && !there.has(seat.id) && isShown(ctx, seat))
+    .flatMap((seat) => personRow(ctx, seat) ?? []);
 }
 
 /**
@@ -177,8 +209,11 @@ export function readChats(ctx, { view, next }) {
     return isInbox(ctx, chat, notes, sides) === (view === "inbox") ? { chat, notes, sides } : null;
   });
   const chats = items.map(({ chat, notes, sides }) => chatOf(ctx, chat, notes, sides));
+  const opening = view === "inbox" && next == null;
+  const listed = opening ? [...chats, ...otherPeople(ctx, chats)] : chats;
   return {
-    chats: view === "inbox" && next == null ? [...chats, ...otherDirects(ctx, chats)] : chats,
+    chats: listed,
+    ...(opening ? { pinned: pinnedRows(ctx, listed) } : {}),
     // Nothing is known of what this person has read: the page marks everything read once, so only later mail is new.
     first: reader.person !== null && !ctx.seen.known,
     next: more ? nextOf(last.at, last.id) : null,

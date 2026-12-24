@@ -354,8 +354,10 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Threads closed for a week leave the live note](./note-mail.md#threads-closed-for-a-week-leave-the-live-note-supa-292-approved-by-seyi-2026-12-22) (2026-12-22)
 - [Position conversations, and an ask answered by its reference](./note-mail-positions.md) (2026-12-16)
 - [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
+- [People in a group, started from Agent Mail](./note-mail-groups.md#people-in-a-group-started-from-agent-mail-seyi-2026-12-24) (2026-12-24)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
+- [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
 
 ## [Bucket-backed websites](./websites.md)
@@ -463,6 +465,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
+- [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
 - [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)
 - [Test users are marked, never deleted, and kept out of the figures and the mail](./app-and-console/test-users.md#test-users-are-marked-never-deleted-and-kept-out-of-the-figures-and-the-mail-2026-12-07) (2026-12-07)
 - [A seat's settings are notes and the chart, changed in one side panel](./app-and-console/seat-settings.md#a-seats-settings-are-notes-and-the-chart-changed-in-one-side-panel-dev2-2026-12-16) (2026-12-16)
@@ -472,6 +475,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Agent Mail is at `/mail/<workspace>/<note path>`](./app-and-console/mail-address.md) (2026-12-22)
 - [Agent Mail asks only about the workspace it shows](./app-and-console/approvals-in-tex-chat.md#agent-mail-asks-only-about-the-workspace-it-shows-supa-292-2026-12-23) (2026-12-23)
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
+- [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
@@ -600,6 +604,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A scene can be a chat with an assistant, and its workspace steps are real](./app-and-console/scene-sounds.md)
 - [People and agents working now share one bar, and it counts only who is active](./app-and-console/active-people-bar.md)
 - [People are drawn as faces, never initials](./app-and-console/faces.md)
+- [The approved kit: one way to show picked, a status, a menu and a dialog](./app-and-console/approved-kit.md)
 - A status wears a chip; a band is for what you have not been told
 - A workspace can wear a face, and the letter is what it falls back to
 - The allowed-sender list stays beside the address it gates
@@ -891,7 +896,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Right-now metrics are kept hourly
 - CI sends its own numbers (2026-11-25)
 - A source's sheet can live anywhere (2026-11-25)
-- [The Context usage source: owners-only sheets of one named workspace, with its app vitals, bug reports and connector call outcomes](./data-and-metrics/usage-source.md) (2026-11-25, connector calls 2026-11-29)
+- [The Context usage source: owners-only sheets of one named workspace, with its app vitals, bug reports, connector call outcomes and weekly sign-up cohorts](./data-and-metrics/usage-source.md) (2026-11-25, connector calls 2026-11-29, cohorts 2026-12-24)
 - [The agent mail source: a workspace's own mail threads and bot sends, owners only, no words](./data-and-metrics/mail-source.md) (2026-12-03)
 - [Tex onboarding metrics: events, life rungs and the Lab's counts](./data-and-metrics/onboarding-funnel.md) (2026-12-01)
 - [The Areas page's readings are worked out by the gateway](./data-and-metrics/readings-from-the-gateway.md) (2026-12-01)

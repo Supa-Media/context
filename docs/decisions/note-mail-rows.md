@@ -104,7 +104,19 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   that is gone are left out, and `bot-<name>` in an older note is that bot. A reader who can't
   open a bot's position is offered the bot by its own name.
 - **Inbox is one-to-one mail.** A note with more than two parties is Team's, except while a thread still open in it waits
-  on the reader or was sent to them by name. A chat is under directs only when its one other party reports to the reader.
+  on the reader or was sent to them by name. A chat is under "Your people" only when its one other party is one of them.
+- **"Your people" are bosses, peers and directs, read from the org chart** (Dev, 2026-12-23: "instead of directs, we should
+  show peoples peers, and bosses as well"; `mailRows/yourPeople.js`). A boss is the nearest held position above one of
+  the reader's; a peer reports straight to the same position; somebody who is two of these is a direct first, then a
+  boss. A vacant position and one Tex holds are nobody's boss or peer. All of them are on the Inbox's first page, with
+  mail or without, and one whose position the reader can't open is not said. An older app reads the two new sections as
+  "others".
+- **Pinned chats are kept per person in the workspace's object** (Dev, 2026-12-23; `mailRows/pins.js`, `ws_mail_pins`),
+  not on the device and not in Convex, so they are the same everywhere that person signs in. Any chat they can see can
+  be pinned, 50 at most, in the order they pinned. A pin is only a chat's key: it grants nothing, each read judges the
+  chat again, and one hidden from them is left out but kept. Keys the org chart has since renamed are read as today's.
+  The page pins with the act `pin`, an assistant with `manage mail_pins`; a change is told only to that person's own
+  devices. Turning the rows off keeps them, as it does the read marks.
 - **Two judges, and the second refuses instead of trimming.** The object judges each note before it counts. The
   gateway judges every note the answer drew on again; if they disagree, which only a rule changing that moment can
   cause, the whole answer is refused as busy. Dropping rows there would leave counts and a cursor that hint at them.
@@ -128,7 +140,7 @@ built field by field so a caller cannot slip words in.
 
 ## What a person may do from the page
 
-`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename`, `seen`, `closeAsks` or `answerAsk`
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename`, `seen`, `pin`, `closeAsks` or `answerAsk`
 (`live/mailActRoute.js`). Each
 write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
 session and never from the body.

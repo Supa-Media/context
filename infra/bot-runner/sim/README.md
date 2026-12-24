@@ -53,6 +53,8 @@ Compare two scores from the same command. The number alone depends on how much t
 - **Played:** the model (`bots.mjs`, a script that reports a token count per turn), Cloudflare's container and storage
   (`world.mjs`), the mail itself (`context.mjs`) and time (`clock.mjs`). `box.mjs` follows the shell in `scripts.js`
   and `harnesses.js` by hand, so **a change to `runCommand` or `withPool` needs the same change there**.
+- **Old threads:** `--scenario old-thread` deploys the runner between two runs. The copy that outlives the deploy is the
+  real one (`threadKeeper.js`, `threadRecords.mjs`); the conversation in it is one line the script wrote.
 - **Not covered yet:** Codex and Antigravity runs, a warm box's real snapshot, setup scripts, and what a real model
   would decide.
 

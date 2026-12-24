@@ -217,7 +217,7 @@ function QuoteBox({ holder, within, picked, onNote, onAdd }: { holder: React.Ref
           testID="agent-mail-quote-note"
         />
         <MicKey dictation={dictation} side={side} onPress={dictation.toggle} testID="agent-mail-quote-mic" />
-        <Button kind="icon" size={look.compact ? "lg" : "sm"} label="Add to your reply" onPress={add} style={{ width: side, height: side, flexShrink: 0, alignSelf: "flex-end" }} icon={() => <Icon name="arrowUp" size={look.icon} color={colors.accentText} />} testID="agent-mail-quote-add" />
+        <Button kind="icon" size={look.compact ? "lg" : "sm"} label="Add to your reply" onPress={add} style={{ width: side, height: side, flexShrink: 0, alignSelf: "flex-end" }} icon={() => <Icon name="arrowUp" size={look.icon} />} testID="agent-mail-quote-add" />
       </View>
       {heard === null ? null : <Text role="status" numberOfLines={2} style={styles.heard}>{heard}</Text>}
     </View>

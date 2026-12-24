@@ -50,6 +50,7 @@ export function noteDocument(view: NoteView) {
     compact,
     styles,
     setDocWidth,
+    docRef,
     passphraseLocked,
     frontmatter,
     docWidth,
@@ -72,7 +73,7 @@ export function noteDocument(view: NoteView) {
     presence,
     bodyOnly,
     body,
-    editable,
+    editable, typingSoon,
     collaborativeChange,
     collaborativeVersionedChange,
     onSave,
@@ -193,6 +194,7 @@ export function noteDocument(view: NoteView) {
   };
   return (
     <View
+      ref={docRef}
       style={compact ? undefined : styles.document}
       /*
         The column's width, so the Properties row can start where the note's
@@ -447,6 +449,7 @@ export function noteDocument(view: NoteView) {
           */
           value={bodyOnly ? body : state.draft}
           editable={editable}
+          typingSoon={typingSoon}
           presence={presence}
           /*
             The accessory bar's keys go out through *this* `onChange`, which

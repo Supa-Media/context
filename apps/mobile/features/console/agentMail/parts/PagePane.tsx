@@ -7,11 +7,11 @@ import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { PageBody, PageHead } from "../ports";
-import { Key } from "./Bits";
+import { BackKey, CloseKey } from "./Bits";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 
-export function PagePane({ page, Page, onBack, back = "Back to the thread", onOpen, onFull, onClose }: { page: PageLink; Page: PageBody; /** Null where nothing is under it. */ onBack: (() => void) | null; back?: string; onOpen: (page: PageLink) => void; onFull: () => void; onClose: (() => void) | null }) {
+export function PagePane({ page, Page, onBack, back = "the thread", onOpen, onFull, onClose }: { page: PageLink; Page: PageBody; /** Null where nothing is under it. */ onBack: (() => void) | null; back?: string; onOpen: (page: PageLink) => void; onFull: () => void; onClose: (() => void) | null }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [head, setHead] = useState<PageHead>({});
@@ -19,14 +19,14 @@ export function PagePane({ page, Page, onBack, back = "Back to the thread", onOp
   return (
     <View style={styles.pane} accessibilityLabel={head.title ?? page.title} testID="agent-mail-page">
       <View style={[styles.head, look.compact && styles.headTouch]}>
-        {onBack === null ? null : <Key icon="chevronLeft" label={back} onPress={onBack} testID="agent-mail-page-back" />}
+        {onBack === null ? null : <BackKey to={back} onPress={onBack} testID="agent-mail-page-back" />}
         {/* A page that opens with its own heading is not named twice. */}
         <Text role="heading" aria-level={2} aria-hidden={head.title !== undefined} numberOfLines={1} style={[styles.title, { fontSize: look.title }]}>
           {head.title === undefined ? page.title : ""}
         </Text>
         {head.comment === undefined ? null : <TextLink label="Comment" onPress={() => setHint(!head.comment!())} style={{ fontSize: look.sub }} testID="agent-mail-page-comment" />}
         {head.missing === true ? null : <TextLink label="Full page" onPress={onFull} style={{ fontSize: look.sub }} testID="agent-mail-page-full" />}
-        {onClose === null ? null : <Key icon="close" label="Hide this panel" onPress={onClose} testID="agent-mail-page-hide" />}
+        {onClose === null ? null : <CloseKey label="Hide this panel" onPress={onClose} testID="agent-mail-page-hide" />}
       </View>
       {hint ? <Text role="alert" style={[styles.hint, { fontSize: look.sub }]}>Select the words to comment on first.</Text> : null}
       <View style={styles.body}>

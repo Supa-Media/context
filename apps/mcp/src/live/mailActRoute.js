@@ -1,12 +1,15 @@
 /**
  * What a person does on Agent Mail, at `POST /files/mail` beside its reads (SUPA-292): one key per call.
  *
- *   { start: { chat | to, topic, text } }   a new thread. `to` is a position (`pos-4`) or a bot's mail name
+ *   { start: { chat | to | group, topic, text } }   a new thread. `to` is a position (`pos-4`) or a bot's mail name, and
+ *     `group` is `{ name?, members }`, a new group with the reader in it (`tools/notes/mailBotGroup.js`)
+ *   { group: { chat, name?, add?, remove? } }   a group renamed, or members added and taken out → { ok: true, chat }
  *   { reply: { thread, text } }             a line in a thread
  *   { close: thread }                       a thread closed by its id
  *   { rename: { thread, topic } }           a thread renamed by its id
  *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
+ *   { pin: { chat, on } }                  a chat pinned for this person, or unpinned (`mailRows/pins.js`) → { ok: true }
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
  *   { answerAsk: { ask, text } }            one ask answered where it sits
  *   { reopen: asks, reason? }               closed asks opened again (`asks/reopenAsks.js`)
@@ -29,7 +32,9 @@ import { answerAsk, closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
 import { json } from "../http/responses.js";
 import { isArchivedPath } from "../mail/archive.js";
+import { GROUP_FOLDER, GROUP_MAX, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
 import { positionsOf } from "../mail/ownMail.js";
+import { readerOf } from "../mail/rowsRead.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -50,7 +55,7 @@ const { MAX_TOPIC, mailName, parseMail } = mail;
 export { sayRefusal };
 
 
-export const MAIL_ACTS = Object.freeze(["start", "reply", "close", "rename", "seen", "closeAsks", "answerAsk", "reopen"]);
+export const MAIL_ACTS = Object.freeze(["start", "group", "reply", "close", "rename", "seen", "pin", "closeAsks", "answerAsk", "reopen"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
@@ -107,22 +112,23 @@ async function openAct(store, session) {
     const row = answer.rows?.[0];
     return row?.found === true && typeof row.path === "string" && typeof row.noteId === "string" ? row : null;
   };
+  const write = async (path, line) => {
+    const result = await toolMailNote(...at, { path, mail: line }, session);
+    return result?.isError ? stop(...sayRefusal(result.content?.[0]?.text)) : result;
+  };
   return {
     store: able,
     session,
     reader,
     byId: async (noteId) => await rowBy("resolve", "noteIds", noteId),
     byPath: async (path) => await rowBy("lookup", "paths", path),
-    /** A note's mail, or null where this person may not open it. */
-    events: async (path) => {
+    /** A note's mail and, for a group's, its members, or null where this person may not open it. */
+    note: async (path) => {
       const read = await toolReadNote(...at, path);
-      return read?.isError || typeof read?.opened?.text !== "string" ? null : parseMail(read.opened.text).events;
+      return read?.isError || typeof read?.opened?.text !== "string" ? null : { events: parseMail(read.opened.text).events, members: groupMembersOf(read.opened.text) };
     },
-    send: async (path, line) => {
-      const result = await toolMailNote(...at, { path, mail: line }, session);
-      if (result?.isError) return stop(...sayRefusal(result.content?.[0]?.text));
-      return sentLineOf(result);
-    },
+    write,
+    send: async (path, line) => sentLineOf(await write(path, line)),
   };
 }
 
@@ -160,11 +166,31 @@ function lastOther(open, events, id) {
   return events.findLast((event) => event.from === last.from)?.kind === "left" ? null : last.from;
 }
 
+/** Names from the page: at most as many as a group holds. */
+const namesOf = (value, none) => (Array.isArray(value) && value.length > 0 && value.every((each) => typeof each === "string") ? (value.length > GROUP_MAX ? stop(SAY.many) : value) : stop(none));
+
+/** A group made with its first line, which is to everyone in it. A person's line wakes each bot in it already. */
+async function startGroup(open, value, line) {
+  const { name = "", members } = fieldsOf(value, ["name", "members"]);
+  if (typeof name !== "string") return stop(SAY.unreadable);
+  return await open.send(GROUP_FOLDER, { ...line, kind: "note", group: name, members: namesOf(members, SAY.few) });
+}
+
+async function changeGroup(open, value) {
+  const { chat, name, add, remove } = fieldsOf(value, ["chat", "name", "add", "remove"]);
+  if (typeof chat !== "string" || [name, add, remove].every((each) => each === undefined)) return stop(SAY.unreadable);
+  const row = await open.byId(chat);
+  if (row === null || !isGroupNote(row.path)) return stop(SAY.missing, 404);
+  await open.write(row.path, { ...(name === undefined ? {} : { group: name }), ...(add === undefined ? {} : { add: namesOf(add, SAY.people) }), ...(remove === undefined ? {} : { remove: namesOf(remove, SAY.people) }) });
+  return { ok: true, chat };
+}
+
 async function start(open, value) {
-  const { chat, to, topic, text } = fieldsOf(value, ["chat", "to", "topic", "text"]);
+  const { chat, to, group, topic, text } = fieldsOf(value, ["chat", "to", "group", "topic", "text"]);
   // An ask: a plain line that opens a conversation between positions is for information only and reaches nobody
   // (`workspaceStore/positionMail.js`), and what a person types here is waiting for an answer (Seyi, 2026-12-22).
   const line = { topic: subjectOf(topic).trim(), text: messageOf(text), kind: "ask" };
+  if (group !== undefined) return chat === undefined && to === undefined ? await startGroup(open, group, line) : stop(SAY.nobody);
   if ((chat === undefined) === (to === undefined) || typeof (chat ?? to) !== "string") return stop(SAY.nobody);
   if (chat !== undefined && positionsOf(chat).length === 0) {
     // Another conversation is a note's id. One between two bots is theirs, and a person writes to either of them instead.
@@ -172,6 +198,7 @@ async function start(open, value) {
     const row = await open.byId(chat);
     if (row === null || !AGENT_MAIL_NOTE.test(row.path) || isArchivedPath(row.path)) return stop(SAY.missing, 404);
     if (/--/.test(chatOf(row.path, ""))) return positionsOf(row.path).length ? await start(open, { chat: chatOf(row.path, ""), topic, text }) : stop(SAY.notIn, 403);
+    if (isGroupNote(row.path)) return await open.send(row.path, { ...line, kind: "note" });
     const bot = await folderBot(open, row.path);
     return await open.send(row.path, { ...line, ...(bot === null ? {} : { to: bot }) });
   }
@@ -195,11 +222,14 @@ async function reply(open, value) {
   const { thread, text } = fieldsOf(value, ["thread", "text"]);
   const words = messageOf(text);
   const { path, id } = await threadAt(open, thread);
-  const events = await open.events(path);
-  if (events === null) return stop(SAY.missing, 404);
-  // Named, so the thread waits on them now: a line to everyone leaves an ask the person just answered waiting on them.
+  const note = await open.note(path);
+  if (note === null) return stop(SAY.missing, 404);
+  const { events } = note;
+  // In a group chat with people in it an answer is to everyone. Elsewhere it is
+  // named, so the thread waits on them now: a line to everyone leaves an ask the person just answered waiting on them.
+  const peopled = isGroupNote(path) && note.members.some(isPersonMember);
   const seat = await otherSeat(open, path);
-  const to = seat !== null ? `role:${seat.other}` : (lastOther(open, events, id) ?? (await folderBot(open, path)));
+  const to = seat !== null ? `role:${seat.other}` : peopled ? null : (lastOther(open, events, id) ?? (await folderBot(open, path)));
   return await open.send(path, { text: words, reply_to: id, ...(to === null ? {} : { to }) });
 }
 
@@ -223,6 +253,19 @@ async function seen(store, { seen: thread, at }) {
   const answer = await reader.client.mailRows.seen({ thread, at, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
   return answer.ok === true ? { ok: true, thread, chat: answer.chat, at: answer.at } : stop(SAY.missing, 404);
+}
+
+/** A pin is the person's own, as a read mark is, so whoever may read mail may keep one. */
+async function pinChat(store, value) {
+  const { chat, on } = fieldsOf(value, ["chat", "on"]);
+  if (typeof chat !== "string" || typeof on !== "boolean") return stop(SAY.unreadable);
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client?.mailRows?.pin !== "function") return stop(SAY.busy, 503);
+  const { handles } = readerOf(store.actor, reader.workspaceId);
+  const answer = await reader.client.mailRows.pin({ op: on ? "pin" : "unpin", chat, handles, ...reader.judged }).catch(() => null);
+  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
+  if (answer.ok === true) return { ok: true };
+  return answer.error === "full" ? stop(SAY.pinsFull, 409) : stop(SAY.missing, 404);
 }
 
 /** Several asks closed with one reason, or one answered, from the Asks list (`asks/closeAsks.js`). */
@@ -249,6 +292,10 @@ async function perform(store, session, act, body) {
   if (act === null) return stop(SAY.unreadable);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
+  if (act === "pin") {
+    store.actor = actorFor(session);
+    return await pinChat(store, body.pin);
+  }
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);
   if (act === "closeAsks" || act === "answerAsk" || act === "reopen") {
     store.actor = actorFor(session);
@@ -256,6 +303,7 @@ async function perform(store, session, act, body) {
     return answer.problem === undefined ? { ok: true, ...answer } : stop(answer.problem);
   }
   const open = await openAct(store, session);
+  if (act === "group") return await changeGroup(open, body.group);
   const line = await LINES[act](open, body[act]);
   // The line is saved by now: whatever is unknown about where it landed is left out, and never said to have failed.
   const row = line === null ? null : await open.byPath(line.path).catch(() => null);

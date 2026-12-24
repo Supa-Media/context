@@ -38,6 +38,7 @@ async function offsets(page: Page, testID: string): Promise<number[]> {
 for (const [name, at, testID, lines] of [
   ["a folder nothing in is shared", "screen=app-frame-visual&at=unshared-folder", "folder-empty", 1],
   ["an owner's empty folder", "screen=app-frame-visual&at=empty-folder", "folder-empty", 1],
+  ["a note that didn't open", "screen=app-frame-visual&at=note-didnt-open", "note-didnt-open", 3],
   ["an org chart with no positions", "screen=org-page&at=empty", "org-empty", 3],
 ] as const) {
   test(`${name}: every line is centred under the mark`, async ({ page }) => {

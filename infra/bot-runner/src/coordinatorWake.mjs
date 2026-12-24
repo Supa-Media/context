@@ -3,8 +3,8 @@
  * it can be tested without a process. Pure; it runs in the box only.
  */
 
-/** A turn is cut off here: a coordinator that works longer than this isn't free to answer (the brief, step 1). */
-export const TURN_MS = 90_000;
+/** A turn is cut off here: a coordinator that works longer isn't free to answer. It was 90 seconds on the small model. */
+export const TURN_MS = 180_000;
 /** The turn after one that was cut off with a person still waiting: it only answers them. */
 export const PERSON_TURN_MS = 240_000;
 /** Past this much context the next wake starts a new session, seeded with the last recaps. */
@@ -71,6 +71,7 @@ export function wakeText({ snapshot, messages = [], events = [], recaps = [], st
   for (const t of threads) {
     const steps = stepsText(t.steps);
     lines.push(`- ${t.id} "${one(t.name, 80)}": ${t.state}${t.reason ? ` (${one(t.reason, 40)})` : ""}${steps ? `, ${steps}` : ""}${Number.isFinite(t.minutes) ? `, ${t.minutes} min` : ""}${t.pr ? `, pull request ${one(typeof t.pr === "object" ? t.pr.url ?? t.pr.number : t.pr, 200)}` : ""}${t.ended ? ". Ended: settle it now." : ""}`);
+    if (t.stopped) lines.push(`  Why it was stopped: ${one(t.stopped, 400)} A restart is told this.`);
     if (t.ended && t.report) lines.push(`  Its report: ${JSON.stringify(t.report.slice(0, MAX_REPORT))}${t.report.length > MAX_REPORT ? " (cut; read_report has the rest)" : ""}`);
   }
   if (focus) return [...lines, "", "Someone was still waiting when your last turn ran out of time. In this turn only answer them: an answer, or an ack and a thread. The rest of your work is in the next turn."].join("\n").slice(0, MAX_WAKE);
@@ -94,7 +95,7 @@ export function addUsage(total, usage) {
 const LIMIT = /\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\b/i;
 
 const NO_CHANGE = new Set([...["orient", "search", "fetch"].map((name) => "mcp__context__" + name),
-  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
+  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "find_threads", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
 /**
  * Whether the work list has to be read again after a tool call. Settling a row does: the next read is what checks that
  * its answer was really sent (`deliveryReviews` in `work.mjs`). So does a call this doesn't know.

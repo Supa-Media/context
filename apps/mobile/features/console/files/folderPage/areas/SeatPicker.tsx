@@ -12,7 +12,7 @@ import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace } from "../Glyphs";
 import { NOBODY, findInGroups, pickerGroups, type PickGroup, type PickRow, type PickerInput } from "./seatPickerRows";
 
@@ -34,7 +34,6 @@ export function SeatPicker({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const phone = densityFor(useWindowDimensions().width) === "compact";
   const [query, setQuery] = useState("");
   const [unfolded, setUnfolded] = useState(false);
@@ -116,7 +115,7 @@ export function SeatPicker({
           const first = found[0]?.rows[0];
           if (query.trim() !== "" && first !== undefined) pick(first);
         }}
-        leading={<Icon name="search" size={16} color={colors.muted} />}
+        leading={<Icon name="search" size={16} />}
         testID="seat-picker-find"
       />
       <View role="radiogroup" aria-label={input.which === "owner" ? "Owner" : "Acts for the owner"} style={styles.groups}>
@@ -139,7 +138,7 @@ export function SeatPicker({
                 >
                   {row.face === null ? (
                     <View style={styles.noFace}>
-                      <Icon name="close" size={12} color={colors.muted} />
+                      <Icon name="close" size={12} />
                     </View>
                   ) : (
                     <OwnerFace face={row.face} size={FACE} />
@@ -148,7 +147,7 @@ export function SeatPicker({
                     <Text variant="tree" numberOfLines={1}>{row.name}</Text>
                     <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{row.role}</Text>
                   </View>
-                  {isChosen(row) ? <Icon name="check" size={16} color={colors.accent} /> : null}
+                  {isChosen(row) ? <Icon name="check" size={16} /> : null}
                 </Pressable>
               ))
             )}

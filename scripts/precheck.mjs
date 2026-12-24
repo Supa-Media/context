@@ -36,7 +36,7 @@
 import { spawn } from "node:child_process";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
@@ -53,6 +53,13 @@ const CI = join(ROOT, ".github/workflows/ci.yml");
  */
 export const TYPECHECK = "pnpm --dir apps/mobile typecheck";
 export const TYPECHECK_HEAP = "--max-old-space-size=6144";
+/**
+ * Whether the tests wait for the typecheck: a typecheck without its build info peaks at 4.4 GiB and the tests at about
+ * 2 GiB beside it, which a machine under 10 GiB can't hold (a bot's box has 8; its threads were stopped, 2026-12-24).
+ */
+export function testsWait(total = totalmem(), limit = process.constrainedMemory?.() ?? 0) {
+  return Math.min(total, limit > 0 ? limit : Infinity) < 10 * 1024 ** 3;
+}
 /**
  * Local run of the architecture check CI turns on with `architecture-check: true`.
  * The argv lives in `Supa-Media/supa-framework/.github/workflows/ci.yml`
@@ -276,6 +283,8 @@ function editBeyondFetch(original, executed) {
 }
 
 function selfTest() {
+  const gib = 1024 ** 3;
+  if (!testsWait(8 * gib, 0) || !testsWait(16 * gib, 8 * gib) || testsWait(16 * gib, 0)) throw new Error("precheck runs its tests beside the typecheck on a machine that can't hold both");
   const fixture = [
     "# scripts/not-a-step.mjs is a comment, not a step",
     "jobs:",
@@ -642,11 +651,13 @@ if (process.argv.includes("--self-test")) {
   const stamp = (name) => (code) => ({ name, code, ms: Date.now() - started });
   // The tests group runs the gateway, mobile and Convex test files this branch reaches (scripts/precheck-tests.mjs).
   // It starts beside the others, and its suites run one after another inside it.
+  const typed = runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
+  if (testsWait()) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
   const [guards, typecheck, architecture, tests] = await Promise.all([
     runGuards(env).then(stamp("fast guards")),
-    runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck")),
+    typed,
     runShell("architecture", architectureCommand(ref), env).then(stamp("architecture check")),
-    runShell("tests", "node scripts/precheck-tests.mjs", env).then(stamp("reached tests")),
+    (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
   ]);
   const groups = [guards, typecheck, architecture, tests];
   for (const group of groups) {

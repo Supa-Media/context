@@ -24,7 +24,7 @@ import { Icon } from "../../../design/components/Icon";
 import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { groupWordsTone, type StatusTone } from "./StatusPill";
 import { GROUP_LABELS } from "./statuses";
 import { priorityWord, type Priority } from "./taskProps";
@@ -131,7 +131,6 @@ function usePicture(picture: FacePicture | undefined): { src: string | null; wai
 
 export function OwnerFace({ face, size = 24 }: { face: Face; size?: number }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { src: logo, waiting } = usePicture(face.kind === "agent" ? face.picture : undefined);
   const box = { width: size, height: size };
   if (face.kind === "bot") return <BotAvatar bot={{ name: face.name, src: face.src }} size={size} />;
@@ -157,7 +156,7 @@ export function OwnerFace({ face, size = 24 }: { face: Face; size?: number }) {
   if (face.kind === "agent") {
     return (
       <View style={[styles.face, styles.agent, box]} testID="owner-face-agent" aria-hidden>
-        <Icon name="robot" size={Math.round(size * 0.62)} color={colors.text2} />
+        <Icon name="robot" size={Math.round(size * 0.62)} />
       </View>
     );
   }

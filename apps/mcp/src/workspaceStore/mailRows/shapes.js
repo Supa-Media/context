@@ -11,6 +11,7 @@
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { isArchivedPath } from "../../mail/archive.js";
+import { groupMembersOf, groupNameOf, isGroupText } from "../../mail/botGroups.js";
 
 const { EVERYONE, SILENT_KINDS, alsoOf, parseMail } = mail;
 const { excerptOf, threadsOf, titleOf } = mailThreads;
@@ -137,11 +138,11 @@ export function stateAt(row, now) {
 
 /**
  * The sides of a note's mail, as `ws_mail_sides` keeps them: a direct conversation's two seats from its name, everyone
- * who joined, and everyone a line is from, to, or owed by (`[also: …]`). A position is `pos-5`, never `role:pos-5`, and
+ * who joined, a group's members (`mail/botGroups.js`), and everyone a line is from, to, or owed by (`[also: …]`). A position is `pos-5`, never `role:pos-5`, and
  * `everyone` is no side.
  */
-export function sidesOf({ chat, noteId, joined, lines }) {
-  const sides = new Set(chat === noteId ? joined : [...chat.split("--"), ...joined]);
+export function sidesOf({ chat, noteId, joined, members = [], lines }) {
+  const sides = new Set(chat === noteId ? [...joined, ...members] : [...chat.split("--"), ...joined]);
   for (const { sender, recipient, text } of lines) {
     for (const side of [sender, recipient, ...alsoOf(text, recipient)]) {
       if (side && side !== EVERYONE) sides.add(side.replace(/^role:/, ""));
@@ -158,6 +159,15 @@ export function goneNames(events) {
   const newest = new Map(events.map((event) => [event.from, event.kind]));
   return [...newest].filter(([, kind]) => kind === "left").map(([name]) => name).sort();
 }
+
+/** A group note's name and members, as `ws_mail_notes.grouped` keeps them, or null for any other note. */
+export function groupedOf(text) {
+  const members = isGroupText(text) ? groupMembersOf(text) : [];
+  return members.length === 0 ? null : JSON.stringify({ name: groupNameOf(text), members });
+}
+
+/** The members of a group's row, or [] where it has none kept. */
+export const membersIn = (grouped) => (typeof grouped === "string" ? JSON.parse(grouped).members : []);
 
 const FENCE = new TextEncoder().encode("```mail");
 

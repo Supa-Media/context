@@ -4,7 +4,7 @@ import { privacyContent, supportContent, termsContent } from "../features/legal/
 
 describe("the privacy policy describes connected AI assistants", () => {
   test("names their access, workspace boundary, third-party terms, and training", () => {
-    expect(privacyContent.updated).toBe("December 22, 2026");
+    expect(privacyContent.updated).toBe("December 24, 2026");
     expect(privacyContent.intro).toContain(
       "what an AI assistant you connect can see and do",
     );
@@ -73,6 +73,8 @@ describe("the privacy policy describes early-beta diagnostics", () => {
     const text = diagnostics?.body.join(" ") ?? "";
     expect(text).toContain("Sentry");
     expect(text).toContain("PostHog");
+    // Where a feedback report goes, every place it goes.
+    expect(text).toContain("to a private note only our team can read, and to Sentry");
     expect(text).toContain("never include your notes, their titles, your folder names, your links");
     expect(text).toContain("Feedback");
     expect(text).toContain("only the attachments you left ticked");
@@ -238,7 +240,7 @@ describe("the policy describes Google data as the code uses it", () => {
   });
 
   test("both pages carry the date of their last change", () => {
-    expect(privacyContent.updated).toBe("December 22, 2026");
+    expect(privacyContent.updated).toBe("December 24, 2026");
     expect(termsContent.updated).toBe("November 29, 2026");
   });
 });

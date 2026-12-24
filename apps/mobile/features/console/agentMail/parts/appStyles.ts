@@ -26,8 +26,8 @@ export const makeStyles = (colors: Colors) =>
     who: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 32, paddingHorizontal: space.x2, borderRadius: radii.control, flexShrink: 1, minWidth: 0 },
     whoTouch: { height: 44, flexGrow: 1 },
     whoLine: { flexDirection: "row", alignItems: "baseline", gap: 6, minWidth: 0, flexShrink: 1 },
-    // A long position is cut before the name is.
-    position: { flexShrink: 100, minWidth: 0 },
+    // A long position is cut before the name is. Any share of the cut, however small, would put an ellipsis in the name.
+    position: { flexShrink: 1_000_000, minWidth: 0 },
     hover: { backgroundColor: colors.surface3 },
     name: { color: colors.text, fontWeight: "600" },
     asks: { paddingLeft: space.x1 },

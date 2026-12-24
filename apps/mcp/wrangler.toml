@@ -883,6 +883,9 @@ CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. On in previews so it can be tried.
 CONTEXT_COMMENT_ROLES = "on"
+# Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
+# Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
+CONTEXT_PROJECT_INDEX = "serve"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"

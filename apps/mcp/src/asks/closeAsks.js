@@ -9,6 +9,7 @@
  *              acts for, the bot's mail name, and the power or rule it says it acts under. By a standing rule, `bot` is
  *              null where the person's own app runs it, and `reason` is left out: the rule's own words are the reason
  *     wakeAsker true where the bot closing an ask is the one that asked and did not choose to: it is told all the same
+ *     quiet     true where nobody needs to act on the close: the line is written and no bot is woken to read it
  *   → { results: [{ ask, outcome: "closed" | "already" | "refused", ref, told, problem? }] }, or { problem }
  *
  * **Who may close one**: whoever may edit the note it lives in, whoever owes it (Seyi, 2026-12-22). There is no check of
@@ -244,7 +245,7 @@ async function settleAll(act, open, how) {
     power: acting?.power ?? null,
     rule: acting?.rule ?? null,
     ruleName: acting?.ruleName ?? null,
-    wake: wakesOf(act, told),
+    wake: how.quiet === true ? [] : wakesOf(act, told),
   });
   const results = new Map((settled?.results ?? []).map((each) => [each.ask, each]));
   return [
@@ -288,7 +289,7 @@ async function ruleOver(act, asks) {
   return { fits: new Set(found.map(([ask]) => ask)), say: found[0]?.[1].say ?? "" };
 }
 
-export async function closeAsks(store, session, { asks, reason, acting = null, wakeAsker = false } = {}) {
+export async function closeAsks(store, session, { asks, reason, acting = null, wakeAsker = false, quiet = false } = {}) {
   if (!Array.isArray(asks) || asks.length < 1 || asks.length > MAX_ASKS || !asks.every((ask) => text(ask))) return { problem: SAID.asks };
   const as = actingOf(acting);
   if (as === false) return { problem: SAY.unreadable };
@@ -310,7 +311,7 @@ export async function closeAsks(store, session, { asks, reason, acting = null, w
     const line = shared ? { text: `${said.approval ? lead : "Closed one ask here"}: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words };
     return { mail: line, told: true, wake: true };
   };
-  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, wakeAsker, ...(rule === null ? {} : { fits: rule.fits }) });
+  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, wakeAsker, quiet, ...(rule === null ? {} : { fits: rule.fits }) });
 }
 
 /**

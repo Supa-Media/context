@@ -405,6 +405,34 @@ test("live memory: a slot already held counts what it may still grow to before i
   assert.equal((await second.done).code, 0);
 });
 
+test("live memory: a typecheck or a precheck waits for the 4.5 GiB it grows to, and no build starts on what it still needs", async (t) => {
+  const b = box(t, { memory: 8 * GiB, available: 4000 });
+  const check = b.run(["pnpm", "--dir", "apps/mobile", "typecheck"], { FAKE_ID: "a", FAKE_SLEEP: "30" });
+  await until(() => /only 3\.9 GiB memory free, a heavy command needs about 4\.6 GiB/.test(check.stderr()));
+  // A build is not held to that, and a typecheck by its own name is.
+  assert.equal((await b.run(["pnpm", "build"], { FAKE_ID: "b" }).done).code, 0);
+  const tsc = b.run(["tsc", "--noEmit"], { FAKE_ID: "c" }, b.repo);
+  await until(() => /needs about 4\.6 GiB/.test(tsc.stderr()));
+  tsc.kill();
+  assert.ok(!b.started("a"));
+  b.memory(8 * GiB, 5000);
+  await until(() => b.started("a"));
+  const second = b.run(["pnpm", "precheck"], { FAKE_ID: "d" });
+  const build = b.run(["pnpm", "build"], { FAKE_ID: "e" });
+  await until(() => /needs about 9\.1 GiB/.test(second.stderr()) && /needs about 6\.1 GiB/.test(build.stderr()));
+  check.kill();
+  assert.equal((await second.done).code, 0);
+  assert.equal((await build.done).code, 0);
+});
+
+test("a typecheck that has waited long enough starts on what any heavy command needs, and a small box asks for less", async (t) => {
+  const b = box(t, { memory: 8 * GiB, available: 3000 });
+  assert.equal((await b.run(["pnpm", "typecheck"], { FAKE_ID: "a", HEAVY_PATIENCE_S: "1" }).done).code, 0);
+  assert.ok(b.started("a"));
+  const small = box(t, { memory: 4 * GiB, available: 2300 });
+  assert.equal((await small.run(["pnpm", "typecheck"], { FAKE_ID: "a" }).done).code, 0);
+});
+
 test("with helper classes off, tsc, vitest, jest and expo by name run straight through, as before", async (t) => {
   const b = box(t, { memory: 4 * GiB, available: 3000 });
   const holder = b.run(["pnpm", "build"], { FAKE_ID: "a", FAKE_SLEEP: "30", HELPER_CLASSES: "0" });

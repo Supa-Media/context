@@ -119,7 +119,8 @@ describe("EmptyState", () => {
     await mount(createElement(EmptyState, { headline: "Nothing here yet", testID: "bare" }));
     expect(find("bare")!.querySelectorAll("svg path")).toHaveLength(4);
     await mount(createElement(EmptyState, { headline: "Nothing here yet", icon: "folder", testID: "folder" }));
-    expect(find("folder")!.querySelector("svg")).toBeNull();
+    expect(find("folder")!.querySelectorAll("svg")).toHaveLength(1);
+    expect(find("folder")!.innerHTML).not.toBe(find("bare")!.innerHTML);
     expect(find("folder")!.querySelector("[role='heading']")!.textContent).toBe("Nothing here yet");
   });
 });

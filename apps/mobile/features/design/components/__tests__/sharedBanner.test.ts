@@ -138,7 +138,7 @@ describe("Banner", () => {
     expect(words.indexOf("Compact words.")).toBeLessThan(words.indexOf("Open"));
   });
 
-  test("the icon is drawn at 16 in the muted colour", () => {
+  test("the icon is drawn at 16 in the accent blue, as every icon is", () => {
     let seen: { size: number; color: string } | undefined;
     mount(
       createElement(Banner, {
@@ -152,6 +152,6 @@ describe("Banner", () => {
     );
     expect(byTestId("icon-glyph").textContent).toBe("*");
     expect(seen?.size).toBe(16);
-    expect(seen?.color).toBe(lightColors.muted);
+    expect(seen?.color).toBe(lightColors.accent);
   });
 });

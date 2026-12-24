@@ -168,7 +168,6 @@ function AreaRow({
   open: boolean;
   shared: Shared;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const { seat } = node;
   const root = depth === 0;
@@ -223,7 +222,7 @@ function AreaRow({
                 style={[styles.more, { opacity: hovered ? 1 : 0 }]}
                 testID={`area-more-${seat.folder}`}
               >
-                <Icon name="more" size={14} color={colors.muted} />
+                <Icon name="more" size={14} />
               </Pressable>
             )}
           </>

@@ -3,7 +3,7 @@ import { PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
-import { useColors, useThemedStyles } from "../../../design/theme";
+import { useThemedStyles } from "../../../design/theme";
 import type { FileBrowser } from "../browser";
 import { relabelled } from "../linkedTitle";
 import { FileTree } from "../FileTree";
@@ -59,7 +59,6 @@ export function ExplorerTree({
   onIconPress?: (path: string, anchor: { x: number; y: number }) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const titles = useChatHomeTitles();
   const leaveFullPages = useLeaveFullPages();
   const trash = useTrashRoute();
@@ -182,7 +181,7 @@ export function ExplorerTree({
           testID="explorer-add-folder"
         >
           <View style={styles.addFolderGlyph}>
-            <Icon name="folderPlus" size={14} color={colors.muted} />
+            <Icon name="folderPlus" size={14} />
           </View>
           <Text variant="tree" style={styles.addFolderLabel}>
             Add a folder

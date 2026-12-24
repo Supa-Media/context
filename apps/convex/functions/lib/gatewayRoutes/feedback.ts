@@ -30,7 +30,8 @@ import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { fileBugNote } from "../../bugNotes";
 import { TEXTS_CLIENT_ID, parseAgentReport } from "../feedback/agentReport";
-import { deliverFeedback, feedbackTarget } from "../feedback/deliver";
+import { deliverFeedback } from "../feedback/deliver";
+import { feedbackRoute } from "../feedback/route";
 import { json, stringField } from "../gatewayAuth";
 import { TEXTS_GROUP_CLIENT_ID } from "../../textGroups";
 import type { FeedbackChannel } from "../feedback/deliver";
@@ -94,8 +95,8 @@ export async function gatewayFeedbackHandler(ctx: ActionCtx, body: Record<string
 
   const userId = session.actorUserId as Id<"users">;
   const bugNote = filedAsBugNote(session.clientId) ? await ctx.runQuery(internal.functions.bugNotes.destination, { userId }) : null;
-  const sentry = feedbackTarget();
-  if (sentry === null && bugNote === null) return json({ report: null, refused: "not_configured" });
+  const route = bugNote === null ? await feedbackRoute(ctx, userId) : null;
+  if (route === null && bugNote === null) return json({ report: null, refused: "not_configured" });
 
   try {
     const report = parseAgentReport({
@@ -114,7 +115,7 @@ export async function gatewayFeedbackHandler(ctx: ActionCtx, body: Record<string
             channel,
             send: (eventId, now) => fileBugNote(ctx, bugNote, { message: report.message, texts: report.texts, eventId, now }),
           })
-        : await deliverFeedback(ctx, { sentry: sentry!, userId, report, channel });
+        : await deliverFeedback(ctx, { ...route!(report), userId, report, channel });
     return json({ report: sent });
   } catch (error) {
     const code = error instanceof ConvexError ? (error.data as { code?: string })?.code : undefined;

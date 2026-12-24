@@ -5,7 +5,7 @@ import { botCharacterSrc, botTileSrc, type BotIdentity } from "./botIdentity";
 
 /**
  * A person's face as plain DOM, for the editor's comment cards and typing
- * flags: the same photo, emoji or Supa mark `PersonFace` draws.
+ * flags: the same photo, emoji or brush drawing `PersonFace` draws.
  *
  * Built with `createElement` and properties only, never markup, for the
  * reason `comments/dom.ts` gives: the name came out of a note anybody could
@@ -29,7 +29,7 @@ export function faceNode(name: string | null | undefined, className: string): HT
   if (face?.kind === "photo") {
     img.src = face.uri;
   } else {
-    // The Supa mark on this handle's ground (`defaultFace.ts`).
+    // The brush drawing on this handle's ground (`defaultFace.ts`).
     const fallback = defaultFace(name);
     img.src = fallback.logo;
     box.style.background = fallback.ground;

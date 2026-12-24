@@ -23,9 +23,11 @@
 
 import type { FolderListSource } from "../../listBlock/model";
 import { RowStep } from "./RowStep";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
+import { nextSort, TableHead, type Sorted } from "../../../../design/components/Table";
+import { ListGroup, ListRow } from "../../../../design/components/ListRow";
 import { SideScroll } from "../../../../design/components/SideScroll";
 import { Menu } from "../../../../design/components/Menu";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
@@ -40,10 +42,11 @@ import { FolderRow } from "../../FolderRow";
 import { GroupHead } from "../Board";
 import { useCardDrag, useRowDrop, useColumnDrop } from "../boardDrag";
 import type { Face } from "../Glyphs";
-import type { OwnerChoice } from "../items";
+import { ownerLabel, type OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
 import {
   areaLabelOf,
+  daysAgo,
   filterProjects,
   foldLowPriorities,
   formatStatusLabel,
@@ -63,7 +66,7 @@ import {
 import { useDerivedProjectItems } from "./useDerivedProjectItems";
 import { planGroupDrop, runGroupDrop } from "./dropPlans";
 import { prUrl, type PrWritten } from "./prState";
-import { COLUMNS, MID_NAME_MIN, RankedTrail, type ListDensity } from "./RankedTrail";
+import { COLUMNS, MID_NAME_MIN, RANKED_COLUMNS, RankedLinks, RankedTrail, type ListDensity } from "./RankedTrail";
 import { ownersOf, priorityOf, priorityWord } from "../taskProps";
 import { projectAreaTag } from "../areas/areaProjects";
 import { useCardLifecycle, type CardLifecycle } from "./CardSteps";
@@ -142,6 +145,9 @@ export function RankedList(props: RankedListProps) {
   const wide = density === "wide";
   const [links, setLinks] = useState<{ item: FolderItem; refs: PrWritten[]; anchor: Anchor } | null>(null);
   const repos = props.repos;
+  // A column's name sorts inside each group; the third press goes back to the list's own order.
+  const [sorted, setSorted] = useState<Sorted | null>(null);
+  const sortBy = (key: string) => setSorted(sorted?.key === key && sorted.dir === "desc" ? null : nextSort(sorted, key));
   const [menu, setMenu] = useState<{ kind: "filter" | "group"; anchor: Anchor } | null>(null);
   const filtering = filter.owner.length + filter.status.length + filter.area.length > 0;
   const [quick, setQuick] = useState<ProjectQuick>("active");
@@ -248,23 +254,9 @@ export function RankedList(props: RankedListProps) {
         )}
         {wide ? tools : null}
       </View>
-      <View style={[styles.caption, !wide && styles.captionNarrow]} testID="projects-caption">
-        <Text variant="meta" style={[styles.captionText, styles.captionLead]} numberOfLines={1}>
-          {by === "priority"
-            ? !wide
-              ? "Sorted by priority"
-              : "Sorted by priority · health from updated date and status"
-            : `Grouped by ${GROUP_WORDS[by].toLowerCase()}${!wide ? "" : " · health from updated date and status"}`}
-        </Text>
-        {/* Short of the table's width Filter and Group sit at the end of this line, so the chips keep theirs. */}
-        {!wide ? (
-          tools
-        ) : (
-          <Text variant="meta" style={styles.captionText} numberOfLines={1}>
-            Priority · Health · Owner · Updated · Links
-          </Text>
-        )}
-      </View>
+      {/* Short of the table's width Filter and Group take a line of their own, so the chips keep theirs. */}
+      {wide ? null : <View style={styles.toolsAlone}>{tools}</View>}
+      {wide && groups.length > 0 ? <TableHead plain inset={0} columns={RANKED_COLUMNS} {...(sorted === null ? {} : { sorted })} onSort={sortBy} testID="projects-columns" sortTestID="projects-sort" /> : null}
       {links === null ? null : (
         <Menu
           items={links.refs.map((ref, at) => ({
@@ -316,7 +308,8 @@ export function RankedList(props: RankedListProps) {
             {quietEmpty ? null : group.items.length === 0 ? (
               <EmptyGroup canWrite={canDrop} onDrop={(path) => drop(path, group, false, true)} color={colors.chromeMuted} />
             ) : (
-              group.items.map((item) => (
+              <RowsBox phone={density === "narrow"}>
+              {sortedItems(group.items, wide ? sorted : null, now).map((item) => (
                 <RankedRow
                   key={item.path}
                   item={item}
@@ -341,7 +334,8 @@ export function RankedList(props: RankedListProps) {
                   onOpen={props.onOpen}
                   onDrop={(path) => drop(path, group, false, false)}
                 />
-              ))
+              ))}
+              </RowsBox>
             )}
           </View>
         );
@@ -350,7 +344,36 @@ export function RankedList(props: RankedListProps) {
   );
 }
 
-const HEALTH_TONE: Record<ReturnType<typeof healthOf>["tone"], StatusTone> = { ok: "ok", warn: "waiting", crit: "blocked" };
+/** A phone's rows are the app's list; a table's rows draw their own lines. */
+function RowsBox({ phone, children }: { phone: boolean; children: ReactNode }) {
+  return phone ? <ListGroup>{children}</ListGroup> : children;
+}
+
+const HEALTH_ORDER = { crit: 0, warn: 1, ok: 2 } as const;
+
+/** A group's projects by the column that was pressed; without one, in the list's own order. A project with nothing in that column comes last. */
+export function sortedItems(items: readonly FolderItem[], sorted: Sorted | null, now: number): readonly FolderItem[] {
+  if (sorted === null) return items;
+  const of = (item: FolderItem): string | number | null =>
+    sorted.key === "name"
+      ? projectName(item).toLowerCase()
+      : sorted.key === "owner"
+        ? (ownersOf(item.properties)[0]?.toLowerCase() ?? null)
+        : sorted.key === "updated"
+          ? item.updatedAt === null
+            ? null
+            : -item.updatedAt
+          : HEALTH_ORDER[healthOf(item, now).tone];
+  const way = sorted.dir === "asc" ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const x = of(a);
+    const y = of(b);
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return way * (typeof x === "string" && typeof y === "string" ? x.localeCompare(y) : Number(x) - Number(y));
+  });
+}
+
+const HEALTH_TONE: Record<ReturnType<typeof healthOf>["tone"], StatusTone> = { ok: "track", warn: "waiting", crit: "blocked" };
 
 /**
  * A row's health words, the Board card's (`cardStatus`, from the project's own lifecycle; a folder's copy above it says
@@ -472,26 +495,12 @@ function RankedRow({
       item={item}
       now={now}
       density={density}
-      repos={repos}
-      {...(sheet === undefined ? {} : { sheet })}
-      onLinks={onLinks}
       done={done}
       health={health}
       faceOf={faceOf}
       owners={owners}
     />
   );
-  // No status mark before the name at any width (the approved mock, 2026-12-09): the glyph slot is drawn empty, so the name keeps its place.
-  // On a phone the health words take the row's second line, so the name never gives way to them (guide section 5: a row
-  // drops its least important part first). On track says nothing.
-  const healthLine =
-    !narrow || done || health.tone === "ok" ? null : (
-      <View style={styles.healthLine}>
-        <StatusWords tone={health.tone} variant="pill" numberOfLines={1} testID="projects-health">
-          {health.words}
-        </StatusWords>
-      </View>
-    );
   // Its priority leads the row, but only P0 and P1 are drawn (the approved mock: priority only where it matters), and none
   // when the list is grouped by priority (the group head says it); the cell keeps its width.
   const priority = priorityOf(item.properties);
@@ -521,20 +530,55 @@ function RankedRow({
         {showStep ? <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> : null}
       </View>
     ) : undefined;
+  // Said whole, since the row is one button: where it stands, whose it is and when it last changed.
+  const owner = ownersOf(item.properties)[0];
+  const spoken = [projectName(item), statusLabel, done && statusLabel !== "" ? "" : health.words, owner === undefined ? "" : ownerLabel(owners, owner), item.updatedAt === null ? "" : `updated ${daysAgo(item.updatedAt, now)}`]
+    .filter((each) => each !== "")
+    .join(", ");
   return (
-    <View ref={card as never} style={[open && styles.rowOpen, lifted && styles.lifted]} testID={open ? "projects-row-open" : "projects-row"}>
-      <View ref={rowDrop as never}>
-        <FolderRow
-          row={row}
-          onSelect={() => onOpen(item)}
-          trail={trail}
-          title={projectName(item)}
-          lead={lead}
-          {...(titleAfter === undefined ? {} : { titleAfter })}
-          glyph={null}
-          {...(density === "wide" ? { nameWidth: NAME_WIDTH } : density === "mid" ? { nameMinWidth: MID_NAME_MIN } : {})}
-        />
-        {healthLine}
+    <View ref={card as never} style={lifted && styles.lifted} testID={open ? "projects-row-open" : "projects-row"}>
+      <View ref={rowDrop as never} style={!narrow && styles.ruled}>
+        {narrow ? (
+          // A phone's row is the app's own: the name, where it stands under it, and whose it is.
+          <ListRow
+            icon={row.kind === "folder" ? "folder" : "file"}
+            title={projectName(item)}
+            sub={
+              <StatusWords tone={health.tone} variant="treeMeta" numberOfLines={1} testID="projects-health">
+                {statusLabel === "" ? (
+                  health.words
+                ) : (
+                  <>
+                    {done ? "" : `${health.words} · `}
+                    <Text variant="treeMeta" testID="projects-status">
+                      {statusLabel}
+                    </Text>
+                  </>
+                )}
+              </StatusWords>
+            }
+            side={trail}
+            picked={open}
+            label={spoken}
+            onPress={() => onOpen(item)}
+            testID="folder-row"
+          />
+        ) : (
+          <FolderRow
+            row={row}
+            onSelect={() => onOpen(item)}
+            trail={trail}
+            title={projectName(item)}
+            here={open}
+            // No mark before the name (the approved mock, 2026-12-09): its priority, only where the groups do not say it.
+            lead={groupedByPriority ? null : lead}
+            {...(titleAfter === undefined ? {} : { titleAfter })}
+            glyph={null}
+            {...(density === "mid" ? { nameMinWidth: MID_NAME_MIN } : {})}
+            spoken={spoken}
+          />
+        )}
+        {density === "wide" ? <RankedLinks item={item} repos={repos} {...(sheet === undefined ? {} : { sheet })} onLinks={onLinks} /> : null}
       </View>
     </View>
   );
@@ -548,16 +592,16 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     list: { gap: space.x2 },
     toolbar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2 },
-    chips: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, flexGrow: 1, flexShrink: 1, maxWidth: "100%" },
+    // The choices carry 6 of their own room for the highlighter; the first word still starts on the title's line.
+    chips: { marginLeft: -6, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, flexGrow: 1, flexShrink: 1, maxWidth: "100%" },
     tools: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    caption: { flexDirection: "row", justifyContent: "space-between", gap: space.x3, marginBottom: space.x2 },
-    captionText: { color: colors.chromeMuted },
+    /** Short of the table there is no row of names between the filters and the first group. */
+    toolsAlone: { marginBottom: space.x2 },
     group: { marginBottom: space.x4 },
     /** An empty priority: its head alone, closer to the next. */
     groupQuiet: { marginBottom: space.x2 },
-    // Under the name: the priority's 28 and the row's gaps before it (the words carry no side padding).
-    healthLine: { paddingLeft: 60, marginTop: -space.x2, paddingBottom: space.x2 },
-    rowOpen: { backgroundColor: colors.surface3 },
+    /* The line between two rows of a table. */
+    ruled: { borderBottomWidth: 1, borderBottomColor: colors.line },
     priority: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     priorityTop: { color: colors.text, fontWeight: "600" },
     empty: { paddingVertical: space.x3, color: colors.chromeMuted },
@@ -570,10 +614,9 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.lineStrong,
     },
     lifted: { opacity: 0.4 },
-    chipScroll: { flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
-    chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    captionNarrow: { alignItems: "center", marginBottom: 0 },
-    captionLead: { flexShrink: 1 },
+    // The scroll cuts what is past its edges, so it holds the room a thumb has round a word.
+    chipScroll: { marginLeft: -6, marginVertical: -7, flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
+    chipLine: { paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: space.x2 },
     // What the name leaves of its column, and no more: a long step ends in an ellipsis. It once kept its full width and
     // ran under the health words (Seyi, 2026-12-23).
     titleAfter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minWidth: 0, overflow: "hidden" },

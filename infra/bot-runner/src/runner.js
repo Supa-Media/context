@@ -35,7 +35,7 @@ import {
   prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand,
 } from "./scripts.js";
 import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
-import { ALERT_TRIES, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
+import { ALERT_TRIES, SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
@@ -45,17 +45,23 @@ import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
+import { planIn } from "./wakePrompt.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { logReplyEnds } from "./replyEndLog.js";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
 import { COORDINATOR_REST_MS, coordinatorOn, coordinatorSwitch, hasLoop, neverReached } from "./coordinatorPlan.mjs";
+import { sendState } from "./botState.js";
+import { boxWork, stoppedWork, workOf } from "./workSignal.js";
+import { bringThreads, saveThreads } from "./threadKeeper.js";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
 const ROOT = "0:0";
+
+const RUNNING = new Set(["running", "finishing"]);
 
 const decode = (buffer) => new TextDecoder().decode(buffer);
 
@@ -100,6 +106,8 @@ export class BotRunner extends DurableObject {
       const prompt = soon === true && coordinatorSwitch(this.env.COORDINATOR) && !(await this.read("failStreak", 0));
       const signal = urgent && item.unified ? { ...item, urgency: "urgent" } : prompt ? { ...item, soon: "1" } : item;
       const state = await this.read("state", "idle");
+      // A timed wake for work it already has (`workspaceStore/workWake.js`) is only for a bot doing nothing.
+      if (signal.type === "work" && (state !== "idle" || (await this.read("queue", [])).length > 0)) return { ok: true };
       if (signal.unified && signal.version && coversSignal(await this.read("receipts", []), signal)) {
         await this.heal();
         return { ok: true };
@@ -111,10 +119,11 @@ export class BotRunner extends DurableObject {
       await this.storage.put({
         who: { workspaceId, bot, owner, botName }, batchMs, queue,
         ...(was.length === 0 ? { queuedAt: now } : {}),
-        ...(state === "idle" ? { state: "waiting" } : {}),
+        ...(state === "idle" ? { state: "waiting", retrying: false } : {}),
       });
       const current = await this.storage.getAlarm();
-      const next = nextAlarm({ now, urgent: urgent === true || prompt, human: signal.human === "1", current, state: state === "idle" ? "waiting" : state, batchMs });
+      // An idle bot's alarm only renews what it said of itself (`botState.js`): mail never waits for that one.
+      const next = nextAlarm({ now, urgent: urgent === true || prompt, human: signal.human === "1", current: state === "idle" ? null : current, state: state === "idle" ? "waiting" : state, batchMs });
       if (next !== null && next !== current) await this.storage.setAlarm(next);
       await this.heal();
       this.ctx.waitUntil(this.checkHealth().catch(() => null));
@@ -126,11 +135,37 @@ export class BotRunner extends DurableObject {
     });
   }
 
+  #reports = Promise.resolve();
+
+  /** What the box last said it holds (`workSignal.js`); null until this object has heard from the run's box. */
+  #box = null;
+
+  /** Tells the workspace how the bot is and what it is on, when that changed (`botState.js`): one at a time, so an older word never lands last. */
+  report() {
+    this.#reports = this.#reports.then(async () => sendState(this, { work: await this.workNow(), model: this.#box?.model })).catch(() => log({ event: "state_failed" }));
+    return this.#reports;
+  }
+
+  /** The threads it is on now; undefined, so what was said stands, where this object woke mid-run and has not polled yet. */
+  async workNow() {
+    const run = RUNNING.has(await this.read("state", "idle")) ? await this.read("run") : null;
+    if (run && this.#box === null) return undefined;
+    return workOf({ run, box: this.#box ?? undefined, stopped: await this.read("stoppedWork", []) });
+  }
+
+  /** Its person signed it in again, so what the last start said of its sign-in no longer holds. */
+  async signedIn() {
+    if (SIGN_IN_SKIPS[await this.read("lastSkip")] !== undefined) await this.storage.put({ lastSkip: null, failStreak: 0, lastError: null });
+    this.ctx.waitUntil(this.report());
+    return { ok: true };
+  }
+
   // Signal a settings change even if a box is still starting. New mail belongs
   // to the next launch. Existing asks can finish in the original box.
   nextRun() {
     return this.#handoff(async () => {
       await this.storage.put("generation", crypto.randomUUID());
+      await this.signedIn();
       if (await this.read("state") === "waiting") await this.storage.setAlarm(Date.now());
       return { ok: true };
     });
@@ -142,6 +177,7 @@ export class BotRunner extends DurableObject {
     if (run.scope) return false;
     let asks = run.asks ?? [];
     const pending = [];
+    const slotted = [];
     // Past its short-run cutoff a run takes only a person's message; the rest starts the next run (`personFirst.mjs`).
     // A coordinator (`coordinatorPlan.mjs`) is always free: it takes everything, in its one inbox.
     const short = !run.coordinator && personFirstOn(this.env.PERSON_FIRST) && Date.now() > (Number(run.startedAt) || Infinity) + SHORT_RUN_MS;
@@ -157,6 +193,7 @@ export class BotRunner extends DurableObject {
           const slot = await this.ctx.container.exec(humanInboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
           if ((await slot.exitCode) === 0) {
             asks = enqueue(asks, item);
+            slotted.push(item);
             log({ event: "human_reply_slot", routed: "slot" });
             continue;
           }
@@ -177,6 +214,11 @@ export class BotRunner extends DurableObject {
       pending.push(item);
     }
     await this.storage.put({ run: { ...run, asks }, queue: pending, ...(pending.length === 0 ? { queuedAt: null } : {}) });
+    if (slotted.length > 0) {
+      this.#box = { ...this.#box, claims: this.#box?.claims ?? [], quick: [...slotted, ...(this.#box?.quick ?? [])] };
+    }
+    // Said at once, not at the next poll: the slot has the message, or the coordinator does.
+    if (slotted.length > 0 || (run.coordinator && asks !== run.asks)) this.ctx.waitUntil(this.report());
     return pending.length === 0;
   }
 
@@ -251,6 +293,7 @@ export class BotRunner extends DurableObject {
    * never answered is put back, so the next check tries again, and a notice it refused stays owed (`alertDue`).
    */
   async checkHealth() {
+    this.ctx.waitUntil(this.report());
     const now = Date.now();
     const health = await this.healthNow(now);
     const before = await this.read("health", { ok: true });
@@ -276,7 +319,7 @@ export class BotRunner extends DurableObject {
   async failedStart(lastError) {
     const failStreak = (await this.read("failStreak", 0)) + 1;
     const waiting = (await this.read("queue", [])).length > 0;
-    await this.storage.put({ state: waiting ? "waiting" : "idle", lastError, lastSkip: null, failStreak });
+    await this.storage.put({ state: waiting ? "waiting" : "idle", lastError, lastSkip: null, failStreak, handedOff: false, retrying: true });
     if (waiting) await this.storage.setAlarm(Date.now() + retryMs(failStreak));
   }
 
@@ -315,6 +358,7 @@ export class BotRunner extends DurableObject {
       await this.storage.put({ state: waiting ? "waiting" : "idle", freedAt: Date.now() });
       if (waiting) await this.storage.setAlarm(Date.now());
     }
+    this.ctx.waitUntil(this.report());
     return { raisedUsd: ledger.raisedUsd };
   }
 
@@ -330,6 +374,7 @@ export class BotRunner extends DurableObject {
     const queue = await this.read("queue", []);
     if (who === null || queue.length === 0) {
       await this.storage.put("state", "idle");
+      await this.report();
       return;
     }
     await this.startRun(who, queue);
@@ -384,6 +429,7 @@ export class BotRunner extends DurableObject {
     run.coordinator = coordinatorOn(this.env.COORDINATOR, run, unified) && !((await this.read("coordinatorRestUntil", 0)) > Date.now());
     const { asks: taken, scope } = fastPath(queue, { on: reliableAsksOn(this.env) && !run.coordinator, unified });
     queue = taken;
+    run.wakePlan = planIn(queue);
     const adapter = harnessOf(run.harness);
     if (!adapter) {
       await this.endRun(who);
@@ -436,6 +482,7 @@ export class BotRunner extends DurableObject {
         for (const key of ["workspace", "boxImage"]) await this.storage.delete(key);
         log({ event: "coordinator_missing" });
       }
+      if (run.coordinator) await bringThreads(this, log);
       report(stage, "ok", opened.warm ? "warm" : opened.restored ? "restored" : opened.note ? "restore_fallback" : "fresh");
       stage = "authenticate";
       report(stage, "started", "checking");
@@ -471,6 +518,7 @@ export class BotRunner extends DurableObject {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.
       const pending = (await this.read("queue", [])).filter((item) => !coversSignal(queue, item));
+      this.#box = { claims: [], quick: [] };
       await this.storage.put({ state: "running", queue: pending, queuedAt: pending.length ? now : null, run: kept, lastRunAt: now, lastError: opened.note, lastSkip: null });
       await this.storage.setAlarm(now + POLL_MS);
       if (pending.length) await this.#forward(kept, pending);
@@ -486,6 +534,7 @@ export class BotRunner extends DurableObject {
       try {
         const out = await within(container.exec(pollCommand(true), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "poll");
         const rawPoll = decode(out.stdout);
+        this.#box = boxWork(rawPoll);
         const status = await observe(this.storage, run, rawPoll);
         exit = parseExit(status);
         if (status !== this.#phase && (status === "preparing" || status === "executing")) {
@@ -503,9 +552,11 @@ export class BotRunner extends DurableObject {
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
         await this.signal(run);
+        await saveThreads(this, run, log);
         await logReplyEnds({ container, storage: this.storage, run, log });
         if (refreshDue(run)) await this.refreshCredentials(run).catch(() => null);
         await this.storage.setAlarm(Date.now() + POLL_MS);
+        this.ctx.waitUntil(this.report());
         return;
       }
     }
@@ -567,6 +618,8 @@ export class BotRunner extends DurableObject {
     reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
     await this.transcript(await this.read("who"), run, exit, diagnostics);
+    // Before the box is swept or destroyed, whatever became of the run.
+    await saveThreads(this, run, log, { all: true });
     const adapter = harnessOf(run.harness);
     let kept = null;
     if (container.running && adapter && exit !== null) {
@@ -631,15 +684,22 @@ export class BotRunner extends DurableObject {
       // A fast run's follow-up takes the background and bot work it left out; owed asks run even on a parked inbox.
       const waiting = [...owed.items, ...(parked ? [] : [...[...queue, ...pending].map((item) => (reliableAsksOn(this.env) ? missedRun(item) : item)), ...signals, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
       const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
-      await this.storage.put({ ledger, queue: waiting, queuedAt, freedAt: now, lastError: error, failStreak, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
+      await this.storage.put({ ledger, queue: waiting, queuedAt, freedAt: now, lastError: error, failStreak, handedOff, retrying: true, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
       await this.storage.delete("run");
+      let next = null;
       if (waiting.length) {
         const urgent = waiting.some((item) => item.urgency === "urgent");
         const due = queuedAt + await this.read("batchMs", BATCH_MS);
         const retry = retries > 1 || (retries === 1 && !urgent && (unreadable || exit !== 0 || result.is_error));
         const failOverPeer = movesOn(run, result);
-        await this.storage.setAlarm(failOverPeer || (blind && retries < 2) ? now : result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent || signals.length > 0 || waiting.some((item) => item.soon === "1")) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
+        next = failOverPeer || (blind && retries < 2) ? now : result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent || signals.length > 0 || waiting.some((item) => item.soon === "1")) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due);
+        await this.storage.setAlarm(next);
       }
+      // A run that settled its inbox left nothing undone. One that failed did, unless another takes it up at once.
+      const failed = (exit !== 0 || result.is_error === true) && !(next !== null && next - now < POLL_MS);
+      const before = run.unified && !unfinished ? [] : await this.read("stoppedWork", []);
+      await this.storage.put("stoppedWork", stoppedWork({ run, box: this.#box ?? undefined, failed, stopped: before, now }));
+      this.#box = null;
     });
     log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
     await this.checkHealth().catch(() => null);

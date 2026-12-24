@@ -167,6 +167,8 @@ export const tableStyles = `
 */
 .cm-lp-grid-live th, .cm-lp-grid-live td { min-width: 3ch; }
 .cm-lp-grid-live .cm-lp-grid-empty::after { content: ""; }
+/* An empty cell that can be typed into has a line's height from the browser. This is that line until it can. */
+.cm-lp-grid-soon .cm-lp-grid-cell.cm-lp-grid-empty::after { content: "\\200b"; }
 .cm-lp-grid-cell:focus {
   outline: none;
   /*
@@ -254,6 +256,8 @@ export const tableStyles = `
 .cm-lp-grid-frame:focus-within .cm-lp-grid-handle,
 .cm-lp-grid-handle:focus { opacity: 1; }
 .cm-lp-grid-handle:hover { color: var(--lp-content); background: var(--lp-code-bg); }
+/* In place, and deaf until the note can be typed in (typingSoon.ts). */
+.cm-lp-grid-soon .cm-lp-grid-handle, .cm-lp-grid-soon .cm-lp-grid-add, .cm-lp-grid-soon .cm-lp-csv-source { pointer-events: none; }
 /*
   The row or column a menu is about, said on the table rather than only in the
   menu's own wording. The control that this replaced acted on a row nobody

@@ -3,6 +3,8 @@
  * through `MailPorts`, so what answers (the gateway, or the made-up mail in `fake/`) is chosen by whoever mounts it.
  */
 
+import type { BotSign } from "@context/shared/src/botSign.cjs";
+
 import type { MailState } from "./held";
 
 /** One side of a chat: a bot or a person, and the position they hold. */
@@ -25,6 +27,8 @@ export interface Paged {
 }
 
 export type MailView = "inbox" | "team";
+/** Whose chat a row is: the reader's own people, by the org chart, or anyone else's. */
+export type ChatSection = "bosses" | "peers" | "directs" | "others";
 
 export interface ChatRow {
   chat: string;
@@ -32,10 +36,12 @@ export interface ChatRow {
   with: MailParty[];
   /** The note's own title, for a chat kept on one; null or absent for one between two sides. */
   title?: string | null;
-  section: "directs" | "others";
+  /** A group chat, and whether the reader is in it; absent for any other chat, and for a group whose members no read has said. */
+  group?: { in: boolean };
+  section: ChatSection;
   /** The path of its newest mail's note, which its address is written with; null where there is no mail yet. */
   note?: string | null;
-  /** "" for a direct report there is no mail with yet. */
+  /** "" for one of the reader's people there is no mail with yet. */
   last_at: string;
   waiting_on_you: boolean;
   /** In Team: this chat has an ask past its deadline. */
@@ -50,6 +56,8 @@ export interface ChatRow {
 }
 export interface ChatsPage extends Paged {
   chats: ChatRow[];
+  /** On the Inbox's first page: the chats the reader pinned, in order, from either view. */
+  pinned?: ChatRow[];
   /** This person has never opened Agent Mail, on any device. */
   first?: boolean;
 }
@@ -81,7 +89,7 @@ export interface ThreadsPage extends Paged {
   closed_count: number;
 }
 
-export type MessageKind = "ask" | "reply" | "note" | "close" | "topic";
+export type MessageKind = "ask" | "reply" | "note" | "ack" | "close" | "topic";
 
 export interface MessageRow {
   message: string;
@@ -96,13 +104,17 @@ export interface MessageRow {
   to_seat?: string | null;
   /** The page a comment was left on. */
   comment_on?: string | null;
+  /** When the bot it was sent to read it, or null for not yet; absent where nothing is known of that. */
+  read_at?: string | null;
   /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
-  unsent?: { id: string; problem: string | null };
+  /** `group`: it was to start a group, which can be changed before it is sent again. */
+  unsent?: { id: string; problem: string | null; group?: true };
 }
 /** Who a chat is with, where it is named outside the list of chats: as that list's own row has it. */
 export interface ChatSides {
   /** The title of the note a group's chat is kept on; null for a chat named by who is in it. */
   title?: string | null;
+  group?: { in: boolean };
   /** Absent for an ask that is not mail, and in a copy saved before the reads sent it. */
   with?: MailParty[];
 }
@@ -231,11 +243,15 @@ export interface MailApi {
   chat(at: string): Promise<ChatAt | null>;
   /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
+  /** Pin a chat to the top for this reader, or unpin it. Answers why it did not, or null. */
+  pin(chat: string, on: boolean): Promise<string | null>;
   /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */
   askedAt?(): string | null;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
   reply(mail: { thread: string; text: string }): Promise<Sent>;
+  /** Rename a group, or change who is in it; answers the problem in words, or null when it is done. */
+  group(chat: string, change: GroupChange): Promise<string | null>;
   close(thread: string): Promise<string | null>;
   /** What others closed for the reader. */
   closed(next?: string | null): Promise<ClosedPage>;
@@ -247,10 +263,21 @@ export interface MailApi {
   answerAsk(ask: string, text: string): Promise<AsksDone>;
 }
 
+/** A group chat changed: its name, or members by their ids. */
+export interface GroupChange {
+  name?: string;
+  add?: string[];
+  remove?: string[];
+}
+
 /** What the live socket sends. A frame says which thread changed and never what was written. */
 export type MailFrame =
-  | { t: "mail"; chat: string; thread: string; at: string; what: "message" | "state" | "seen" }
+  | { t: "mail"; chat: string; thread: string; at: string; what: "message" | "state" | "seen" | "read" }
   | { t: "asks"; counts: AskCounts }
+  /** The reader pinned or unpinned a chat, here or on another device. */
+  | { t: "pins" }
+  /** How one bot is doing, under each id it goes by (`botState.ts`). */
+  | { t: "bot"; ids: string[]; bot: BotSign }
   /** The socket is up again after a drop: what changed meanwhile is unknown. */
   | { t: "back" }
   | { t: "not_served" };
@@ -261,6 +288,7 @@ export type MailLive = (hear: (frame: MailFrame) => void) => () => void;
 /** The last answers kept for a first drawing, before the current ones arrive. */
 export interface SavedMail {
   chats: Partial<Record<MailView, ChatRow[]>>;
+  pins?: ChatRow[];
   asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts">;
   people: PeopleMap;
   places?: Readonly<Record<string, MailPlace>>;

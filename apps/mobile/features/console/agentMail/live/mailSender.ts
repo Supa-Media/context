@@ -1,6 +1,7 @@
 /** How a message that waited is sent (`features/offline/mailOutbox.ts`): through the same calls the open page makes. */
 
 import type { MailSender } from "../../../offline/mailOutbox";
+import { newGroupName } from "../data/groups";
 import type { MailApi } from "../data/types";
 import { liveApi, unsettled, type AskMail } from "./liveApi";
 import { newWith, NotMail, Wire } from "./wire";
@@ -18,7 +19,8 @@ export function mailSender(api: MailApi, me: string): MailSender {
         }
         // Where it was to begin a chat, the list says whether there is one by now.
         const to = newWith(mail.chat);
-        const chat = to === null ? mail.chat : (await api.chats("inbox")).chats.find((each) => each.with.length === 1 && each.with[0]!.id === to)?.chat;
+        const group = newGroupName(mail.chat);
+        const chat = to === null ? mail.chat : (await api.chats("inbox")).chats.find((each) => (group !== null ? each.group?.in === true && each.title === group : each.group === undefined && each.with.length === 1 && each.with[0]!.id === to))?.chat;
         if (chat === undefined) return [];
         const { threads } = await api.threads(chat);
         return threads.filter((each) => plain(each.topic) === plain(mail.topic)).map((each) => ({ id: each.thread, thread: each.thread, chat }));

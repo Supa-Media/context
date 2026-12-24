@@ -66,7 +66,6 @@ export function PropertyChip({
   set = false,
   status = false,
   markColor,
-  statusMark,
   hidden = false,
   touch = false,
   opensRows = false,
@@ -80,8 +79,6 @@ export function PropertyChip({
   set?: boolean;
   status?: boolean;
   markColor: string;
-  /** A status's own mark (the guide's status words), in place of the look's default; null draws none. */
-  statusMark?: SketchLook | null;
   hidden?: boolean;
   /** A phone: a step larger, and pressed from further away. */
   touch?: boolean;
@@ -101,9 +98,7 @@ export function PropertyChip({
     const { width, height } = event.nativeEvent.layout;
     if (size === null || size.width !== width || size.height !== height) setSize({ width, height });
   };
-  const fallback = chipMark(style, { set, status, hovered: hovered && onPress !== undefined });
-  const mark =
-    statusMark === undefined ? fallback : statusMark === null ? null : { look: statusMark, strength: hovered ? 1.2 : 1 };
+  const mark = chipMark(style, { set, status, hovered: hovered && onPress !== undefined });
   const plain = style === "plain";
   const look = [styles.chip, style === "marker" && styles.chipMarker, plain && styles.chipPlain, plain && touch && styles.chipPlainTouch, hidden && styles.hidden];
   const words = plain

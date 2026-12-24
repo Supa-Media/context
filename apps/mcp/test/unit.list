@@ -8,6 +8,9 @@ test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
+test/workWake.test.mjs
+test/finishedAsks.test.mjs
+test/settleComment.test.mjs
 test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
@@ -283,6 +286,7 @@ test/objectTree.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
+test/objectBindingFailure.test.mjs
 test/setupRulesMembers.test.mjs
 test/sessionOpen.test.mjs
 test/bindingRefreshBehind.test.mjs
@@ -357,6 +361,7 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
+test/errorCapture.test.mjs
 test/dueTimes.test.mjs
 test/rowVersions.test.mjs
 test/treeFilesCache.test.mjs
@@ -462,14 +467,17 @@ test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
 test/dataSyncUsage.test.mjs
 test/dataSyncUsageAlert.test.mjs
+test/dataSyncUsageCohorts.test.mjs
 test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
+test/dataSyncUsageFirstDay.test.mjs
 test/dataSyncMail.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs
 test/positionRoutines.test.mjs
 test/botFolders.test.mjs
 test/botPresence.test.mjs
+test/botStates.test.mjs
 test/botsRoot.test.mjs
 test/movedFolderWrite.test.mjs
 test/areaRoutinesRoute.test.mjs
@@ -591,6 +599,7 @@ test/texContractDownloads.test.mjs
 test/peopleVsAgents.test.mjs
 test/mailBoard.test.mjs
 test/mailBoardPost.test.mjs
+test/mailBotReads.test.mjs
 test/projectStalls.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
@@ -690,6 +699,7 @@ test/botUnbind.test.mjs
 test/projectMail.test.mjs
 test/botPairMail.test.mjs
 test/botGroupMail.test.mjs
+test/mailGroupPeople.test.mjs
 test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
 test/orientLatency.test.mjs
@@ -718,6 +728,8 @@ test/mailRowsReads.test.mjs
 test/mailRowsReach.test.mjs
 test/mailRowsLive.test.mjs
 test/mailRowsSeen.test.mjs
+test/mailRowsPins.test.mjs
+test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
 test/closeAsks.test.mjs

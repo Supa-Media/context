@@ -510,6 +510,52 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
   assert.match(await (await store.get(path)).text(),/Keep this/);
 });
 
+test("disconnect erases a bot's own Claude sign-in only when its environment can take over, and nobody else's",async()=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {saveCredential,openCredential}=await import("../src/botRunner/credential.js");
+  const {saveEnvironmentClaude,restEnvironmentAccount}=await import("../src/botRunner/environmentSignIns.js");
+  const bot="ledger",path="bots/nora/ledger/about.md",harness="claude-code";
+  const token=(label)=>"example-claude-"+label+"-"+"x".repeat(30);
+  const as=(userId)=>Object.assign(Object.create(store),{actor:{...store.actor,userId}});
+  const own=async(from=store,name=bot)=>(await openCredential(from,name))?.token??null;
+  await saveCredential(store,{bot,billing:"subscription",secret:token("own")});
+  await saveCredential(store,{bot:"other",billing:"subscription",secret:token("other")});
+  await saveCredential(as("user_lin"),{bot,billing:"subscription",secret:token("lin")});
+  const revisionNow=async()=>answer(await call({bot,op:"status",harness})).revision;
+  const refused=async(revision)=>{
+    assert.equal((await call({bot,op:"disconnect",harness,revision})).isError,true);
+    assert.equal(await own(),token("own"));
+  };
+
+  await refused(await revisionNow()); // The card names no environment.
+  await store.put(path,CARD.replace("\n---\n","\nenvironment: web\n---\n"));
+  await refused(await revisionNow()); // The environment holds no sign-in.
+  await saveEnvironmentClaude(as("user_lin"),"web",token("lin-shared"));
+  await refused(await revisionNow()); // Another person's shared sign-in is not this bot's.
+  await saveEnvironmentClaude(store,"web",token("shared"));
+  await restEnvironmentAccount(store,"web",harness,"account-1");
+  await refused(await revisionNow()); // The only shared one is resting.
+  await saveEnvironmentClaude(store,"web",token("shared-2"));
+  store.env.CONTEXT_BOT_ENVIRONMENT_SIGN_INS="off";
+  await refused(await revisionNow());
+  delete store.env.CONTEXT_BOT_ENVIRONMENT_SIGN_INS;
+  await refused("an old revision");
+
+  const done=await call({bot,op:"disconnect",harness,revision:await revisionNow()});
+  assert.deepEqual(answer(done),{ok:true,removed:true});
+  assert.doesNotMatch(said(done),/example-claude/);
+  assert.equal(await own(),null);
+  assert.equal(await own(store,"other"),token("other"));
+  assert.equal(await own(as("user_lin")),token("lin"));
+  assert.equal(answer(await call({bot,op:"status",harness})).connected,false);
+
+  await saveCredential(store,{bot,billing:"anthropic-key",secret:token("key")});
+  assert.deepEqual(answer(await call({bot,op:"disconnect",harness,revision:await revisionNow()})),{ok:true,removed:false});
+  assert.equal(await own(),token("key"));
+});
+
 test("ChatGPT checks an early 401 once with a renewed token and never retries 403", async () => {
   const {store}=await manualWorld();
   store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
