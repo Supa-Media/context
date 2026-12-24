@@ -96,6 +96,47 @@ pub fn close_by_itself(window: &WebviewWindow) {
     });
 }
 
+/// For the memory bench: every so often has the page collect what it no longer
+/// uses, to tell memory in use from memory merely kept. Never in a release.
+#[cfg(all(debug_assertions, target_os = "macos"))]
+pub fn collect_by_itself(window: &WebviewWindow) {
+    let Some(ms) = std::env::var("CONTEXT_DESKTOP_COLLECT_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+    else {
+        return;
+    };
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            collect(&window);
+        }
+    });
+}
+
+#[cfg(all(debug_assertions, target_os = "macos"))]
+fn collect(shown: &WebviewWindow) {
+    use objc2::runtime::AnyObject;
+    use objc2::{msg_send, sel};
+
+    let _ = shown.with_webview(|webview| {
+        let view = webview.inner().cast::<AnyObject>();
+        // SAFETY: on the main thread with the window's live WKWebView. The
+        // selector takes and answers nothing, and is asked for first.
+        unsafe {
+            let settings: *mut AnyObject = msg_send![view, configuration];
+            let pool: *mut AnyObject = msg_send![settings, processPool];
+            let step = sel!(_garbageCollectJavaScriptObjectsForTesting);
+            let can: bool = msg_send![pool, respondsToSelector: step];
+            eprintln!("[desktop] collecting: {can}");
+            if can {
+                let _: () = msg_send![pool, _garbageCollectJavaScriptObjectsForTesting];
+            }
+        }
+    });
+}
+
 /// Not while a recording is telling the page things, or a sign-in is half done.
 fn may_go(shell: &Shell) -> bool {
     !shell.recording() && !shell.page.approval_is_open() && shell.page.console_is_up()

@@ -184,8 +184,9 @@ the first:
 | Page filled in (8 rounds, worked out afterwards) | 2.8 s | 2.5 s |
 | Memory | 506 MB (448 to 639) | 595 MB (451 to 988) |
 
-Rust's extra memory, and its swings, are in WebKit's page process. The reason is
-not known.
+The memory row was read while both apps were still downloading notes, so it says
+little. [memory](./memory.md) has the figures with every note downloaded, and
+what the page was filling itself with.
 `apps/desktop-tauri/bench/RealMac.swift` is the program that did it.
 
 Nor does it matter where the console's code comes from. The app's files, the

@@ -229,6 +229,8 @@ fn build(shell: &Arc<Shell>, back: Option<Place>) -> Result<(), Box<dyn std::err
     {
         report_page(&window);
         rest::close_by_itself(&window);
+        #[cfg(target_os = "macos")]
+        rest::collect_by_itself(&window);
     }
     Ok(())
 }

@@ -84,6 +84,11 @@ export interface MirrorIndex {
    * table has said where (`syncTreeChanges` on the server).
    */
   changes?: ChangeCursor;
+  /**
+   * The mark of the last whole list the gateway sent, and when: the same words
+   * again are the same list. Only where every note it named is on the device.
+   */
+  said?: { mark: string; at: number };
 }
 
 /** A position in the server's tree change log. See `mirrorChanges.ts`. */
@@ -170,6 +175,7 @@ export function parseIndex(raw: string | null): MirrorIndex | null {
         : {}),
       ...(typeof parsed.listedAt === "number" ? { listedAt: parsed.listedAt } : {}),
       ...(isChangeCursor(parsed.changes) ? { changes: parsed.changes } : {}),
+      ...(typeof parsed.said?.mark === "string" && typeof parsed.said.at === "number" ? { said: parsed.said } : {}),
     };
   } catch {
     return null;

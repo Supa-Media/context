@@ -93,6 +93,10 @@ export interface ManifestPage {
   since?: number;
   /** First page of a tree table walk: the `privacy.md` version it was judged by. */
   privacy?: string | null;
+  /** A whole list in one page: its mark (`gatewayTree.ts`), to hold the next one against. */
+  mark?: string;
+  /** The list is word for word the one asked about, so nothing of it is here. */
+  same?: true;
 }
 
 /** One page of the server's change log. Mirrors `TreeChangesResult` on the server. */
@@ -125,7 +129,7 @@ export interface MirrorProgress {
 export interface MirrorSyncDeps {
   store: MirrorStore;
   /** Must reject rather than hang — the caller wraps the Convex action in a timeout. */
-  manifest: (workspaceId: string, cursor: string | undefined) => Promise<ManifestPage>;
+  manifest: (workspaceId: string, cursor: string | undefined, known?: string) => Promise<ManifestPage>;
   /** What changed since a cursor (`syncTreeChanges`). Absent: every run walks. Must reject rather than hang. */
   changes?: (workspaceId: string, cursor: { since: number; after: string; privacy: string }) => Promise<ChangesPage>;
   readNotes: (workspaceId: string, paths: string[]) => Promise<BatchRead[]>;
@@ -195,15 +199,19 @@ export const MIRROR_CONCURRENCY = 2;
 export async function commitListing(
   deps: MirrorSyncDeps,
   listing: ContextListing,
-): Promise<{ pruned: number } | null> {
+): Promise<{ pruned: number; downloads: boolean } | null> {
   const { store, epoch } = deps;
   const { scope, workspaceId, listed, complete } = listing;
   const now = deps.now();
   let pruned = 0;
+  let downloads = false;
   const committed = await updateIndex(store, epoch, scope, workspaceId, async (index) => {
     if (index.listedAt !== undefined && index.listedAt > listing.listedAt) return false;
+    // Whatever this changes, the list is no longer the one that was marked.
+    delete index.said;
     for (const entry of listed.values()) {
       const local = index.entries.get(entry.path);
+      if (wants(deps, workspaceId, entry, local)) downloads = true;
       if (local === undefined) {
         index.entries.set(entry.path, {
           ...fieldsOf(entry),
@@ -253,7 +261,7 @@ export async function commitListing(
     else if (listing.changes === null || !delta) delete index.changes;
     return true;
   });
-  return committed ? { pruned } : null;
+  return committed ? { pruned, downloads } : null;
 }
 
 /**
@@ -271,6 +279,17 @@ export async function refreshMetadata(
   const committed = await commitListing(deps, listing);
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
   return committed !== null;
+}
+
+/** Whether this device keeps the note's body and does not have it at this version. */
+function wants(
+  deps: Pick<MirrorSyncDeps, "keepsBody">,
+  workspaceId: string,
+  entry: ManifestEntry,
+  local: MirrorEntry | undefined,
+): boolean {
+  if (!isNotePath(entry.path) || deps.keepsBody?.(workspaceId, entry.path) === false) return false;
+  return local === undefined || !local.body || entry.etag === undefined || (local.rawEtag ?? local.etag) !== entry.etag;
 }
 
 /** Sync one context. `null` when there is nothing this run may do for it. */
@@ -303,7 +322,7 @@ function abortedRun(target: { workspaceId: string; tier: VisibilityTier }): Mirr
 async function fetchContext(
   deps: MirrorSyncDeps,
   listing: ContextListing & { pagesListed: number },
-  options: { committed: { pruned: number } | null | false },
+  options: { committed: { pruned: number; downloads: boolean } | null | false },
 ): Promise<MirrorRun> {
   const { store, epoch } = deps;
   const { workspaceId, scope, listed, manifestUsable, pagesListed } = listing;
@@ -339,16 +358,7 @@ async function fetchContext(
   const kept = (path: string) => isNotePath(path) && (deps.keepsBody?.(workspaceId, path) ?? true);
   const toFetch: string[] = [];
   for (const entry of listed.values()) {
-    if (!kept(entry.path)) continue;
-    const local = before?.entries.get(entry.path);
-    if (
-      local === undefined ||
-      !local.body ||
-      entry.etag === undefined ||
-      (local.rawEtag ?? local.etag) !== entry.etag
-    ) {
-      toFetch.push(entry.path);
-    }
+    if (wants(deps, workspaceId, entry, before?.entries.get(entry.path))) toFetch.push(entry.path);
   }
 
   /* -------------------------------- 3. fetch ------------------------------ */
@@ -615,6 +625,9 @@ async function fetchContext(
     index.manifestUsable = manifestUsable;
     if (run.incomplete === undefined) delete index.incomplete;
     else index.incomplete = run.incomplete;
+    if (run.complete && !superseded && listing.delta === undefined && listing.mark !== undefined) {
+      index.said = { mark: listing.mark, at: listing.listedAt };
+    }
     return true;
   });
   if (!reconciled || !deps.mine()) return aborted();
@@ -643,7 +656,7 @@ export async function syncAll(
 ): Promise<MirrorRun[]> {
   const listings: {
     listing: ContextListing & { pagesListed: number };
-    committed: { pruned: number } | null;
+    committed: { pruned: number; downloads: boolean } | null;
   }[] = [];
   const runs: MirrorRun[] = [];
   for (const target of targets) {
@@ -663,6 +676,15 @@ export async function syncAll(
     if (committed !== null) {
       if (!deps.mine()) return runs;
       deps.onListed?.(listing.workspaceId);
+    }
+    // Nothing to download, so nothing to wait for: finished here, and its list
+    // let go before the next one is asked for.
+    if (committed?.downloads === false) {
+      const run = await fetchContext(deps, listing, { committed });
+      runs.push(run);
+      if (run.aborted) return runs;
+      await onRun?.(run);
+      continue;
     }
     listings.push({ listing, committed });
   }
