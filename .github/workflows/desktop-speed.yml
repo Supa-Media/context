@@ -127,3 +127,39 @@ jobs:
             ${{ runner.temp }}/work/console.json
             ${{ runner.temp }}/work/launches.json
             ${{ runner.temp }}/work/pictures
+  # The program that times both apps on a person's own Mac, built and tried here first.
+  real-mac:
+    name: The own-Mac timer works
+    if: contains(github.event.pull_request.labels.*.name, 'desktop-real-mac')
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build it for both chips
+        run: |
+          mkdir "$RUNNER_TEMP/timer" && cd "$RUNNER_TEMP/timer"
+          for chip in arm64 x86_64; do
+            swiftc -O -target "$chip-apple-macos14.0" "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/RealMac.swift" -o "realmac-$chip"
+          done
+          lipo -create realmac-arm64 realmac-x86_64 -output realmac
+          codesign --force --sign - realmac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realmac
+          path: ${{ runner.temp }}/timer/realmac
+      - name: Time both apps three times
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/timer"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-arm64-mac.zip' --output electron.zip
+          gh run download 51583153002 --repo "$GITHUB_REPOSITORY" --name context-rust-preview-arm64 --dir signed
+          ditto -x -k electron.zip . && ditto -x -k signed/*.zip .
+          ./realmac check
+          ./realmac "$PWD/out" 3 "electron=$PWD/Context.app" "rust=$PWD/Context Preview.app"
+          ls -d ~/Library/*/*context* || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realmac-pictures
+          path: ${{ runner.temp }}/timer/out/*.png
