@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { goHome, tapFolderOnHome, tapRow, waitForNote } from "./helpers";
+import { goHome, settledBox, tapFolderOnHome, tapRow, waitForNote } from "./helpers";
 
 /**
  * A TABLE THAT WAS ALREADY IN THE NOTE, ON THE CONSOLE'S OWN SCREEN.
@@ -84,8 +84,14 @@ test.describe("a table already in the note", () => {
       does not have focus while somebody types in one. Both halves used to
       report that as a blur, and on this surface the accessory bar is the only
       way back out of the keyboard.
+
+      The page is still sliding in here. A click on a moving cell is retried
+      by Playwright with a scroll first, and a caret landing just after a
+      scroll is a swipe to the note (`SCROLL_GRACE_MS`), which refuses it.
     */
-    await page.locator('[data-lp-row="0"][data-lp-column="0"]').click();
+    const cell = page.locator('[data-lp-row="0"][data-lp-column="0"]');
+    await settledBox(cell);
+    await cell.click();
     await expect(page.getByTestId("note-accessory")).toBeVisible();
   });
 
