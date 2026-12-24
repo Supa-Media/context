@@ -36,8 +36,8 @@ export function ComputersAdd({
   actions: ComputersActions;
   thisMac: ThisMac | null;
   onBack: () => void;
-  /** Answered: back to the list, saying what happened. */
-  onDone: (line: string) => void;
+  /** Answered: back to the list. `added` names a computer let in, which the list words once it has read; else `line` is said. */
+  onDone: (done: { added?: string; line: string }) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [typed, setTyped] = useState("");
@@ -66,7 +66,7 @@ export function ComputersAdd({
     setError(null);
     const result = await actions.act({ type: "machine.pair", code: found.code, approve }).catch(() => ({ ok: false }));
     setBusy(false);
-    if (result.ok) onDone(approve ? `Added ${found.name}. It shows here once it is online.` : `Declined ${found.name}.`);
+    if (result.ok) onDone(approve ? { added: found.name, line: `Added ${found.name}.` } : { line: `Declined ${found.name}.` });
     else setError("That didn't go through. The code may have run out. Run the command again for a new one.");
   };
 
@@ -76,7 +76,7 @@ export function ComputersAdd({
       {found !== null ? (
         <View style={styles.section} testID="computers-add-found">
           <VaultSectionLabel>Is this your computer?</VaultSectionLabel>
-          <Text variant="rowTitle" style={styles.name} testID="computers-add-name">
+          <Text variant="eyebrow" testID="computers-add-name">
             {found.name}
           </Text>
           <Text variant="rowSub" testID="computers-add-facts">
@@ -114,7 +114,8 @@ export function ComputersAdd({
           <View style={styles.section} testID="computers-add-other">
             <VaultSectionLabel>A server, or any other computer</VaultSectionLabel>
             <Text variant="rowSub">Run this there. It prints a short code.</Text>
-            <CopyField value={INSTALL_AND_PAIR_COMMAND} label="Copy the command" testID="computers-add-command" />
+            {/* The whole command, wrapped, never cut: a person reads what they are about to run. */}
+            <CopyField wrap value={INSTALL_AND_PAIR_COMMAND} label="Copy the command" testID="computers-add-command" />
             <TextField
               label="The code it prints"
               value={typed}
@@ -146,7 +147,6 @@ const makeStyles = (colors: Colors) =>
     // A group: a hairline above it and a sentence-case label, as the Vault's detail draws its own.
     section: { gap: space.x2, marginTop: space.x4, paddingTop: space.x3, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     switchRow: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    name: { fontWeight: "600" },
     field: { marginTop: space.x1 },
     actions: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, marginTop: space.x1 },
     flex: { flex: 1, minWidth: 0 },

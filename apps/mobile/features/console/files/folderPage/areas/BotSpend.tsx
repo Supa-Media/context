@@ -5,7 +5,7 @@
  * Dec 10). No plan-window percent in v1: it can't be measured from outside (Status, 7:30 AM ET Dec 11).
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../../../app/frame";
 import { TextField } from "../../../../design/components/Input";
@@ -68,15 +68,23 @@ export interface BotLimitProps {
   now: RunNow;
   editable: boolean;
   onLimit: (dollars: number) => Promise<string | null>;
+  /** Told when its editor opens or closes: its Save is then the view's one solid button. */
+  onEditing?: (open: boolean) => void;
 }
 
 /** Its daily limit, which its person clicks to change, and the tokens behind today's spend: a row in Setup. */
-export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
+export function BotLimit({ run, now, editable, onLimit, onEditing }: BotLimitProps) {
   const styles = useThemedStyles(makeStyles);
   // On a phone it sits among the 44px run rows (Harness to Keys), so it takes their touch height (A-B4 follow-up).
   const compact = densityFor(useWindowDimensions().width) === "compact";
   const spend = spendOf(run, now);
   const [editing, setEditing] = useState(false);
+  const tellEditing = useRef(onEditing);
+  tellEditing.current = onEditing;
+  useEffect(() => {
+    tellEditing.current?.(editing);
+    return () => tellEditing.current?.(false);
+  }, [editing]);
   const [typed, setTyped] = useState(String(run.dailyLimit));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

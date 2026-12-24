@@ -92,8 +92,8 @@ describe("the catalogue", () => {
     chat from the sidebar entirely"). Visibility is decided by
     `visibleAsideTabs`, not by this list.
   */
-  test("the map's two tabs lead (only while it is open), then Meetings, Tex, the Vault and Computers, and no in-app agent", () => {
-    expect(ASIDE_TABS.map((tab) => tab.key)).toEqual(["activity", "note", "area", "meetings", "tex", "vault", "computers"]);
+  test("the map's two tabs lead (only while it is open), then Meetings, Tex, Computers and the Vault, and no in-app agent", () => {
+    expect(ASIDE_TABS.map((tab) => tab.key)).toEqual(["activity", "note", "area", "meetings", "tex", "computers", "vault"]);
     expect(ASIDE_TABS.map((tab) => tab.label)).not.toContain("Chat");
   });
 
@@ -125,10 +125,10 @@ describe("the catalogue", () => {
     personal workspace, whose computers it lists: never the demo, a visitor or someone with no workspace of their own.
     SABOTAGE: default `computers` to true in `visibleAsideTabs` and the first line fails.
   */
-  test("Computers is a tab only when flagged, after the Vault", () => {
+  test("Computers is a tab only when flagged, before the Vault as the mock has it", () => {
     expect(visibleAsideTabs({ tex: true, vault: true })).not.toContain("computers");
     expect(visibleAsideTabs({ computers: true })).toEqual(["meetings", "computers"]);
-    expect(visibleAsideTabs({ tex: true, vault: true, computers: true })).toEqual(["meetings", "tex", "vault", "computers"]);
+    expect(visibleAsideTabs({ tex: true, vault: true, computers: true })).toEqual(["meetings", "tex", "computers", "vault"]);
     expect(asideTabFor("computers")).toBe("computers");
   });
 

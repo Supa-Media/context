@@ -82,6 +82,24 @@ export function botsLine(bots: MachineBots): string {
   return "Other people's bots use this computer and its Claude sign-in.";
 }
 
+/**
+ * What is said once a computer is let in, against the list just read: only its name when it is already listed and
+ * connected, and the longer sentence only when it is not there yet (or the list couldn't be read). The line never
+ * says "once it is online" beside a row that says Online.
+ */
+export function addedLine(name: string, listed: readonly Pick<Machine, "name" | "state">[] | null): string {
+  const here = listed?.some((m) => m.name === name && m.state !== "pending") === true;
+  return here ? `Added ${name}.` : `Added ${name}. It shows here once it is online.`;
+}
+
+/** What a waiting computer's own row asks, and its two answers (the approved mock's words). */
+export const pendingQuestion = (name: string): string => `Let ${name} run your bots?`;
+export const PENDING_LINE = "It asked to connect. If you did not run the command there, say no.";
+export const PENDING_YES = "Let it help";
+export const PENDING_NO = "No thanks";
+/** A waiting computer the list carries no code for: its yes is the code typed on Add. */
+export const PENDING_NO_CODE = "Type the code it printed to let it in.";
+
 /** A pairing code as the runner prints it, tidied: `kq7-4mp ` reads `KQ7-4MP`. Null when it cannot be one. */
 export function pairingCodeOf(typed: string): string | null {
   const code = typed.trim().toUpperCase();

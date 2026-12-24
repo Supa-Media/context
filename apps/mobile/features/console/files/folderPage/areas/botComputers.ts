@@ -62,6 +62,11 @@ export function computerChoices(computers: readonly RunComputer[], botMine: bool
   ];
 }
 
+/** Under the Computer row's list when it holds only "Any with room": said, so the short list is not a puzzle. */
+export const NO_COMPUTERS_NOTE = "No computers are lent to bots yet.";
+/** The list was read and no connected computer is in it. Never true before the read, or when it failed. */
+export const noComputers = (computers: readonly RunComputer[] | null | undefined): boolean => computers !== null && computers !== undefined && !computers.some(listed);
+
 /** What the Computer row says: "Any with room", the computer's name, or that it is gone once the list is read. */
 export function computerWords(computer: string, computers: readonly RunComputer[] | null | undefined): string {
   if (computer === ANY_COMPUTER || computer === "") return ANY_COMPUTER_WORDS;
@@ -107,9 +112,9 @@ export function waitingReason(reason: string | undefined): string {
  * A computer bot's status words, or null where the gateway said nothing about a computer: waiting comes first (it is
  * what needs somebody), then the computer a run is on.
  */
-export function placeStatus(place: RunPlace | null | undefined, running: boolean): { tone: StatusTone; words: string; more?: string } | null {
+export function placeStatus(place: RunPlace | null | undefined, running: boolean): { tone: StatusTone; words: string; /** One short line for a phone's list row, where the sentence wrapped; the bot's panel keeps `words`. */ short?: string; more?: string } | null {
   if (place === null || place === undefined) return null;
-  if (place.waiting !== null) return { tone: "waiting", words: "Waiting for a computer", more: waitingReason(place.waiting.reason) };
-  if (place.computer !== null && running) return { tone: "ok", words: `Running on ${place.computer.name}` };
+  if (place.waiting !== null) return { tone: "waiting", words: "Waiting for a computer", short: "Waiting", more: waitingReason(place.waiting.reason) };
+  if (place.computer !== null && running) return { tone: "ok", words: `Running on ${place.computer.name}`, short: `On ${place.computer.name}` };
   return null;
 }

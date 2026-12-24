@@ -55,6 +55,7 @@ const RUN: Record<string, Record<string, string>> = {
  * `?computer=waiting|running|idle`: Capabilities runs on a computer its people lend (`runs_on: computer`;
  * docs/decisions/app-and-console/computers.md), waiting for one, running on the Studio Mac, or idle. Its Computer row
  * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
+ * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
  */
 const COMPUTERS: RunComputer[] = [
   { id: "m-studio", name: "Studio Mac", state: "online", bots: "mine", canBots: true },
@@ -176,7 +177,7 @@ function fakeRunIO(mail: Map<string, string>): BotRunIO {
       read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
       write: async (path, text) => { mail.set(path, text); },
     },
-    ...(param("computers") === "none" ? {} : { computers: async () => COMPUTERS }),
+    computers: async () => (param("computers") === "none" ? [] : COMPUTERS),
     wake: async () => param("unavailable") ? { error: "The runner is unavailable. Try again." } : { ok: true },
     urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
     chat: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),

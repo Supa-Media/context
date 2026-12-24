@@ -274,16 +274,22 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     setProblem(await chooseMany(bot.card.path, [["works_in", lines]], false));
   };
 
+  // Which of Setup's editors are open, by the group that holds each: while one is, its Save is the view's one solid
+  // button and "Mail <bot>" goes quiet (UI guide section 3: one solid button per view).
+  const [editors, setEditors] = useState<Readonly<Record<string, boolean>>>({});
+  const editing = Object.values(editors).some(Boolean);
+  const editorOf = (group: string) => (on: boolean) => setEditors((now) => ((now[group] ?? false) === on ? now : { ...now, [group]: on }));
   // How it runs, split across Setup's three groups as the approved mock has them; someone else's bot reads them.
-  const runRows = (only: readonly RowId[]) =>
+  const runRows = (group: "how" | "works" | "mail", only: readonly RowId[]) =>
     live === null || run === undefined ? null : (
-      <BotRunRows onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} mine={bot.mine} />
+      <BotRunRows onEditing={editorOf(group)} onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} mine={bot.mine} />
     );
   const howRows =
     live === null || run === undefined ? null : (
       <>
-        {runRows(["harness", "model", "billing", "runs_on", "computer"])}
-        {managed ? <BotLimit run={settings} now={live.run} editable={editsCaps} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} /> : null}
+        {/* On a computer its helpers are its own subagents, part of how it runs and nothing to do with mail. */}
+        {runRows("how", computerCard ? ["harness", "model", "billing", "runs_on", "computer", "helpers"] : ["harness", "model", "billing", "runs_on", "computer"])}
+        {managed ? <BotLimit run={settings} now={live.run} editable={editsCaps} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} onEditing={editorOf("limit")} /> : null}
       </>
     );
   // Pause stops the runner starting it (`botRunner/gate.js` reads the card's `paused`); Resume clears it.
@@ -335,7 +341,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
         <View style={styles.acts}>
           {/* One solid button a view: while its status shows its first setup step, that step is the solid one. */}
-          <Button kind={setupFirst || tab === "mail" ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
+          <Button kind={setupFirst || tab === "mail" || editing ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
           {manual ? <Button kind="quiet" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
           {(managed || onComputer) && editsCaps ? <Button kind="quiet" label={cardPaused ? "Resume" : "Pause"} onPress={() => void pauseToggle()} testID="bot-panel-pause" /> : null}
         </View>
@@ -432,9 +438,9 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             compact
             steps={stepsShown}
             {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
-          <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
+          <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows("works", ["environment", "workspace"])} />
           <Text variant="treeMeta" style={styles.group}>Mail</Text>
-          {runRows(computerCard ? ["helpers"] : bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
+          {computerCard ? null : runRows("mail", bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
           <View style={styles.fact} testID="bot-panel-card">
             <Text variant="tree" style={styles.factLabel}>Backup</Text>
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>

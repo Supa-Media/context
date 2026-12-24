@@ -454,7 +454,8 @@ function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { 
         // when it last wrote. Its caps are in the bot's Works in tab.
         <>
           {place !== null ? (
-            <StatusWords tone={place.tone} variant="treeMeta" style={styles.end} testID={`areas-bot-place-${bot.name}`}>{place.words}</StatusWords>
+            // One line: on a phone the short words ("Waiting", "On Studio Mac"), since the sentence wrapped and squeezed the name; its panel says it in full.
+            <StatusWords tone={place.tone} variant="treeMeta" numberOfLines={1} style={styles.end} testID={`areas-bot-place-${bot.name}`}>{compact && "short" in place && place.short !== undefined ? place.short : place.words}</StatusWords>
           ) : runner.status?.on === true && runner.status.run.state === "running" ? (
             <StatusWords tone="track" variant="treeMeta" style={styles.end} testID={`areas-bot-working-${bot.name}`}>Working</StatusWords>
           ) : health === undefined ? null : (

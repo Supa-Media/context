@@ -25,6 +25,29 @@ daily hours, folders, tools) stays on the computer's existing full page, one lin
 
 A bot's card has one line, **Runs on**, whose choices gain **A computer**.
 
+On the rail it sits before the vault, as the approved mock draws it. A computer that asked
+to connect and waits for its yes offers that yes in its own row: **Let it help** and
+**No thanks**, the same approve and decline that Add sends.
+
+### Where this departs from the mock
+
+The approved mock is option 1 (a Computers panel on the rail). Three things are built
+differently, each on purpose:
+
+- **Add opens as its own page in the panel, with a typed short code.** The mock opens the
+  two ways in above the list, and a new computer "shows up here a moment later". The UI
+  guide's rule is that anything with fields is its own page with Back, so Add takes the
+  list's place with one row back. The code is typed because the app cannot find a waiting
+  code by itself: the person types the one that computer printed, it is looked up once,
+  and the computer is named before anything is approved. A computer is never trusted for
+  having asked.
+- **The panel has no "Context cloud" row.** The cloud is not a computer a person sets: it
+  has no "when" and no "whose bots" to answer, and a row that opens on nothing reads as
+  broken. Where a bot runs is said on the bot's own card (**Runs on**).
+- **The phone has no Computers panel.** The side panel does not exist under 880 wide, so
+  there is nothing to open it in. A bot's card on a phone still says where it runs, and
+  its Computer list leaves out "Open Computers" there.
+
 ## Settings on a machine
 
 Two fields join a machine's row in the workspace object, both settable through

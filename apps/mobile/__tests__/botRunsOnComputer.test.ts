@@ -119,8 +119,8 @@ describe("the status the gateway gives", () => {
   });
 
   test("waiting is amber with why; running names the computer", () => {
-    expect(placeStatus({ computer: null, waiting: { since: 1, reason: "needsSecrets" } }, false)).toEqual({ tone: "waiting", words: "Waiting for a computer", more: "It needs secrets, which stay in Context's cloud" });
-    expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: null }, true)).toEqual({ tone: "ok", words: "Running on Studio Mac" });
+    expect(placeStatus({ computer: null, waiting: { since: 1, reason: "needsSecrets" } }, false)).toEqual({ tone: "waiting", words: "Waiting for a computer", short: "Waiting", more: "It needs secrets, which stay in Context's cloud" });
+    expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: null }, true)).toEqual({ tone: "ok", words: "Running on Studio Mac", short: "On Studio Mac" });
     // Not running: the computer it last ran on is not a status.
     expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: null }, false)).toBeNull();
     expect(placeStatus(undefined, true)).toBeNull();
@@ -135,8 +135,8 @@ describe("the status the gateway gives", () => {
   test("the mail panel's status says the same", () => {
     const live = status("idle", 0);
     const now = live.on === true ? live.run : null;
-    expect(statusOf(now, null, false, { computer: null, waiting: { since: 1, reason: "offline" } })).toEqual({ tone: "waiting", words: "Waiting for a computer", more: "That computer is offline" });
-    expect(statusOf(now && { ...now, state: "running" }, null, false, { computer: { id: "m", name: "Studio Mac" }, waiting: null })).toEqual({ tone: "ok", words: "Running on Studio Mac" });
+    expect(statusOf(now, null, false, { computer: null, waiting: { since: 1, reason: "offline" } })).toEqual({ tone: "waiting", words: "Waiting for a computer", short: "Waiting", more: "That computer is offline" });
+    expect(statusOf(now && { ...now, state: "running" }, null, false, { computer: { id: "m", name: "Studio Mac" }, waiting: null })).toEqual({ tone: "ok", words: "Running on Studio Mac", short: "On Studio Mac" });
     expect(statusOf(now, null, false)).toMatchObject({ words: "Answering" });
   });
 });
@@ -145,9 +145,51 @@ describe("the bot's panel", () => {
   test("Runs on offers A computer, and saving it writes both lines", async () => {
     const { container, writes } = await panel({ run: withComputers(status("idle", 0)) });
     await press(one("bot-run-row-runs_on", container));
-    await press(one("bot-run-runs-on-computer", container).firstElementChild as HTMLElement);
+    // The three places are rows, one under another, so none wraps to a second line in the panel.
+    expect(["cloudflare", "self-hosted", "computer"].map((id) => strip(one(`bot-run-runs-on-${id}`, container).textContent))).toEqual(["Context managed", "Self-hosted", "A computer"]);
+    expect(one("bot-run-runs-on-cloudflare", container).parentElement!.getAttribute("role")).toBe("radiogroup");
+    await press(one("bot-run-runs-on-computer", container));
     await press(one("bot-run-runs_on-save", container));
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["runs_on", "computer"], ["computer", "any"]]]]);
+  });
+
+  /*
+    One solid button a view (UI guide section 3): while a Setup row's editor is open its Save is the solid one, so
+    "Mail <bot>" goes quiet, and comes back when the editor closes.
+    SABOTAGE (2026-12-24, temporary, reverted): `|| editing` dropped from the Mail button's kind: this test fails.
+  */
+  test("while a Setup row's editor is open, Mail is quiet and Save is the one solid button", async () => {
+    const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
+    await settle();
+    const fill = (id: string) => getComputedStyle(one(id, container)).backgroundColor;
+    const solid = fill("bot-panel-mail");
+    expect(solid).not.toBe(fill("bot-panel-pause"));
+    await press(one("bot-run-row-runs_on", container));
+    expect(fill("bot-run-runs_on-save")).toBe(solid);
+    expect(fill("bot-panel-mail")).toBe(fill("bot-panel-pause"));
+    await press(one("bot-run-runs_on-cancel", container));
+    expect(fill("bot-panel-mail")).toBe(solid);
+  });
+
+  test("on a computer Helper limit is under How it runs, never alone under Mail", async () => {
+    const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
+    await settle();
+    const group = one("bot-run-row-computer", container).closest('[data-testid="bot-run-rows"]')!;
+    expect(all("bot-run-row-helpers", group as HTMLElement)).toHaveLength(1);
+  });
+
+  test("with no computers at all the Computer list says so under Any with room", async () => {
+    const { container } = await panel({ run: withComputers(status("idle", 0), []), props: ON_COMPUTER });
+    await settle();
+    await press(one("bot-run-row-computer", container));
+    const editor = one("bot-run-editor-computer", container);
+    expect(strip(one("bot-run-computer-any", editor).textContent)).toBe("Any with room");
+    expect(strip(one("bot-run-no-computers", editor).textContent)).toBe("No computers are lent to bots yet.");
+    // Only a waiting one counts as none; a read that failed claims nothing about it.
+    const failed = await panel({ run: withComputers(status("idle", 0), null), props: ON_COMPUTER });
+    await settle();
+    await press(one("bot-run-row-computer", failed.container));
+    expect(all("bot-run-no-computers", failed.container)).toHaveLength(0);
   });
 
   test("on a computer the cloud's rows are gone, the Computer row and the one quiet line are there", async () => {
@@ -218,6 +260,15 @@ test("the Bots page's row says a computer bot waits for a computer", async () =>
   await settle();
   expect(strip(one("areas-bot-place-Steve Jobs", container).textContent)).toBe("Waiting for a computer");
   expect(all("areas-bot-health-Steve Jobs", container)).toHaveLength(0);
+});
+
+test("on a phone the list row says it in one short line: Waiting, or On <name>", async () => {
+  const idle = status("idle", 0);
+  const waiting = await page(withComputers({ ...idle, place: { computer: null, waiting: { since: 1 } } } as RunStatus), { props: ON_COMPUTER, compact: true });
+  await settle();
+  expect(strip(one("areas-bot-place-Steve Jobs", waiting).textContent)).toBe("Waiting");
+  expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: null }, true)).toMatchObject({ words: "Running on Studio Mac", short: "On Studio Mac" });
+  expect(placeStatus({ computer: null, waiting: { since: 1 } }, false)).toMatchObject({ words: "Waiting for a computer", short: "Waiting" });
 });
 
 test("on a wide window the Computer row's list ends with Open Computers, which opens the Computers side panel", async () => {

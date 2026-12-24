@@ -19,6 +19,8 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  *
  * - `vault`: a note open, the Vault panel beside it.
  * - `computers`: a note open, the Computers panel beside it (desktop only: a phone has no side panel).
+ *   `&computers=empty|failed|states|long` draws its other states and `&open=<id>|add` starts with a row or Add open
+ *   (`ComputersPanelFixture.tsx`).
  * - `bot`: the bots list as the page, one bot's panel beside it.
  * - `members`: the members page in the window.
  * - `bots`: the bots folder page in the window.
@@ -26,7 +28,7 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  *
  * Everything is the fakes the single fixtures already use: no real names.
  */
-const TABS: AsideTab[] = ["meetings", "tex", "vault", "computers", "area"];
+const TABS: AsideTab[] = ["meetings", "tex", "computers", "vault", "area"];
 
 function RailAside({ showing, children }: { showing: AsideTab; children: ReactNode }) {
   const frame = useFrame();
@@ -52,7 +54,7 @@ function Page({ children }: { children: ReactNode }) {
   return <View style={[styles.main, width < 700 && styles.phoneTop]}>{children}</View>;
 }
 
-export function RailFrameFixture({ at }: { at?: string }) {
+export function RailFrameFixture({ at, computers, open }: { at?: string; /** The Computers panel's state and what starts open, for `at=computers`. */ computers?: string; open?: string }) {
   const { width } = useWindowDimensions();
   const phone = width < 700;
   if (at === "texpage")
@@ -124,7 +126,7 @@ export function RailFrameFixture({ at }: { at?: string }) {
         fakeMeeting={false}
         aside={
           <RailAside showing="computers">
-            <ComputersPanelBody />
+            <ComputersPanelBody {...(computers === undefined ? {} : { state: computers })} {...(open === undefined ? {} : { open })} />
           </RailAside>
         }
       />

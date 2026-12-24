@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { ComputersList } from "../features/console/computers/ComputersList";
 import { computersActionsOf, type ComputersActions } from "../features/console/computers/computersActions";
-import { botsLine, computerSentence, computerStatus, computersCountLine, pairingCodeOf, sameCode, whenLine } from "../features/console/computers/computersFormat";
+import { addedLine, botsLine, computerSentence, computerStatus, computersCountLine, pairingCodeOf, sameCode, whenLine } from "../features/console/computers/computersFormat";
 import { machineFixtureSource } from "../features/tex/page/texMachineFixture";
 import type { Read } from "../features/tex/page/texPageSource";
 import type { Machine, MachineAction, MachinesPage, Pairing } from "../features/tex/page/texMachineTypes";
@@ -292,6 +292,85 @@ describe("one question per computer", () => {
     await flush();
     expect(acts).toEqual([{ type: "machine.disconnect", id: "m1" }]);
     expect(text("computers-notice")).toContain("Disconnected Ada's MacBook Pro.");
+    // The last one gone: the plain line, never "No computers yet" beside "Disconnected".
+    expect(text("computers-none")).toBe("No computers");
+    expect(container.textContent).not.toContain("No computers yet");
+    expect(find("computers-empty")).toBeNull();
+    expect(find("computers-add")).not.toBeNull();
+  });
+});
+
+/*
+  A computer that asked to connect offers its yes in its own row (the approved mock's "Let it help" and "No thanks"),
+  sent as the same approve or decline Add sends, on the code the computer carries.
+  SABOTAGE (2026-12-24, temporary, reverted): the pending branch dropped from ComputerDetail, so the settings
+  questions are drawn for it: all 4 tests here fail.
+*/
+describe("a computer waiting for its yes", () => {
+  const waiting = () => machine({ id: "m9", name: "build-box", kind: "cli", os: "Linux", state: "pending", code: "KQ7-4MP" });
+  const solid = (id: string) => getComputedStyle(find(id)!).backgroundColor !== getComputedStyle(find("computer-ask-no-m9")!).backgroundColor;
+
+  test("its row opens on the two answers, one solid, and never on the settings questions", async () => {
+    const { actions, acts } = fakes([machine(), waiting()]);
+    await draw(actions);
+    expect(text("computer-status-m9")).toBe("Needs your yes");
+    press("computer-row-m9");
+    expect(text("computer-ask-m9")).toBe("Let build-box run your bots?");
+    expect(text("computer-ask-yes-m9")).toBe("Let it help");
+    expect(text("computer-ask-no-m9")).toBe("No thanks");
+    expect(find("computer-when-m9-always")).toBeNull();
+    expect(find("computer-disconnect-m9")).toBeNull();
+    // One solid button a view: the yes is it, and Add stands back while it is open.
+    expect(solid("computer-ask-yes-m9")).toBe(true);
+    expect(solid("computers-add")).toBe(false);
+    expect(acts).toEqual([]);
+  });
+
+  test("Let it help approves by its code, and the notice agrees with the list", async () => {
+    const machines = [machine(), waiting()];
+    const { actions, acts } = fakes(machines);
+    const act0 = actions.act;
+    actions.act = async (action) => {
+      const result = await act0(action);
+      // As the gateway would: the waiting computer is connected, and nothing new is listed.
+      if (action.type === "machine.pair") {
+        machines.splice(machines.findIndex((m) => m.id === "m-new"), 1);
+        Object.assign(machines.find((m) => m.id === "m9")!, { state: "online", code: undefined });
+      }
+      return result;
+    };
+    await draw(actions, { startAt: { open: "m9" } });
+    press("computer-ask-yes-m9");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.pair", code: "KQ7-4MP", approve: true }]);
+    expect(text("computer-status-m9")).toBe("Online");
+    expect(text("computers-notice")).toBe("Added build-box.");
+    expect(find("computer-detail-m9")).toBeNull();
+  });
+
+  test("No thanks declines it", async () => {
+    const machines = [machine(), waiting()];
+    const { actions, acts } = fakes(machines);
+    const act0 = actions.act;
+    actions.act = async (action) => {
+      const result = await act0(action);
+      machines.splice(machines.findIndex((m) => m.id === "m9"), 1);
+      return result;
+    };
+    await draw(actions, { startAt: { open: "m9" } });
+    press("computer-ask-no-m9");
+    await flush();
+    expect(acts).toEqual([{ type: "machine.pair", code: "KQ7-4MP", approve: false }]);
+    expect(text("computers-notice")).toBe("Declined build-box.");
+    expect(find("computer-row-m9")).toBeNull();
+  });
+
+  test("one the list carries no code for sends its person to Add, and offers no yes", async () => {
+    const { actions } = fakes([machine({ id: "m9", name: "build-box", state: "pending" })]);
+    await draw(actions, { startAt: { open: "m9" } });
+    expect(find("computer-ask-yes-m9")).toBeNull();
+    press("computer-ask-add-m9");
+    expect(find("computers-add-view")).not.toBeNull();
   });
 });
 
@@ -306,6 +385,11 @@ describe("adding a computer", () => {
     expect(find("computers-add-this-mac")).toBeNull();
     expect(find("computers-add-other")?.textContent).toContain("A server, or any other computer");
     expect(find("computers-add-command")?.textContent).toContain("context-machine pair");
+    // The whole command, never cut to one line: a person reads what they are about to run.
+    const command = find("computers-add-command-value")!;
+    expect(command.textContent).toMatch(/^curl -fsSL https:\/\/\S+\/install\.sh \| sh && ~\/\.context-machine\/bin\/context-machine pair$/);
+    expect(getComputedStyle(command).whiteSpace).not.toBe("nowrap");
+    expect(find("computers-add-command-copy")).not.toBeNull();
     press("computers-add-back");
     expect(find("computers-list")).not.toBeNull();
   });
@@ -338,8 +422,27 @@ describe("adding a computer", () => {
     await flush();
     expect(acts).toEqual([{ type: "machine.pair", code: "KQ7-4MP", approve: true }]);
     expect(looks).toHaveLength(1);
-    expect(text("computers-notice")).toContain("Added build-box.");
+    // It is already listed and online, so the notice says only that: never "once it is online" beside "Online".
+    expect(text("computers-notice")).toBe("Added build-box.");
+    expect(text("computer-status-m-new")).toBe("Online");
     expect(text("computers-count")).toBe("2 computers");
+  });
+
+  test("a computer let in that is not listed yet says it shows once it is online", async () => {
+    const { actions } = fakes([machine()], { pairing: PAIRING });
+    const act0 = actions.act;
+    // The gateway has not heard from it yet: approved, and not in the list.
+    actions.act = async (action) => (action.type === "machine.pair" ? { ok: true } : act0(action));
+    await draw(actions, { startAt: { add: true } });
+    type("computers-add-code", "KQ7-4MP");
+    press("computers-add-check");
+    await flush();
+    press("computers-add-approve");
+    await flush();
+    expect(text("computers-notice")).toBe("Added build-box. It shows here once it is online.");
+    expect(addedLine("build-box", null)).toBe("Added build-box. It shows here once it is online.");
+    expect(addedLine("build-box", [{ name: "build-box", state: "pending" }])).toBe("Added build-box. It shows here once it is online.");
+    expect(addedLine("build-box", [{ name: "build-box", state: "offline" }])).toBe("Added build-box.");
   });
 
   test("declining answers no, and a code that is not found or not a code says how to fix it", async () => {
@@ -389,6 +492,11 @@ describe("on the Tex page's own source", () => {
     expect(await actions.findPairing("AAA-111")).toBeNull();
     expect((await actions.findPairing("kq74mp"))?.name).toBe("build-box");
     expect(await actions.act({ type: "machine.pair", code: "KQ7-4MP", approve: true })).toEqual({ ok: true });
+    // A computer listed as waiting is answered by its own code: yes connects it, in the fixture as at the gateway.
+    const states = computersActionsOf(machineFixtureSource("states"), () => {});
+    expect(await states.act({ type: "machine.pair", code: "KQ7-4MP", approve: true })).toEqual({ ok: true });
+    const after = await states.machines();
+    expect(after.kind === "ok" ? after.value.machines.find((m) => m.id === "m-new")?.state : null).toBe("online");
     // The code is handed to the source for the look, and taken back once answered.
     expect(codes).toEqual(["AAA-111", null, "kq74mp", null]);
   });

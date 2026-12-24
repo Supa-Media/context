@@ -8,7 +8,7 @@ import { TextLink } from "../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { space } from "../../design/tokens";
 import type { Machine, MachineValues } from "../../tex/page/texMachineTypes";
-import { BOTS_CHOICES, BOTS_QUESTION, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsLine, whenLine } from "./computersFormat";
+import { BOTS_CHOICES, BOTS_QUESTION, PENDING_LINE, PENDING_NO, PENDING_NO_CODE, PENDING_YES, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, botsLine, pendingQuestion, whenLine } from "./computersFormat";
 
 /**
  * What opens under a computer's row: one question, its three answers as words
@@ -18,6 +18,10 @@ import { BOTS_CHOICES, BOTS_QUESTION, UPDATE_LINE, WHEN_CHOICES, WHEN_QUESTION, 
  * the computer's own owner, the one person who may answer it. An answer the
  * computer's runner is too old to keep is dimmed and says why beside it.
  *
+ * A computer still waiting for its yes is asked nothing yet: its row offers
+ * that yes instead, the mock's two answers, one solid and one quiet, sent as
+ * the same approve or decline that Add sends (`machine.pair` on its code).
+ *
  * Disconnect cannot be taken back, so it asks once, naming the computer, as
  * the Vault's "Give it back" does.
  */
@@ -25,57 +29,80 @@ export function ComputerDetail({
   machine: m,
   busy,
   onSet,
+  onAnswer,
+  onAdd,
   onDisconnect,
   onOpenSettings,
 }: {
   machine: Machine;
   busy: boolean;
   onSet: (values: MachineValues) => void;
+  /** A waiting computer's yes or no. */
+  onAnswer: (approve: boolean) => void;
+  /** Open Add, where a code is typed: for a waiting computer the list carries no code for. */
+  onAdd: () => void;
   onDisconnect: () => void;
   onOpenSettings?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [leaving, setLeaving] = useState(false);
   const mine = m.mine !== false;
-  // A computer still waiting for its code's yes has nothing to answer yet.
-  const asks = m.state !== "pending";
-  return (
-    <View style={styles.detail} testID={`computer-detail-${m.id}`}>
-      {asks ? (
+  if (m.state === "pending")
+    return (
+      <View style={styles.detail} testID={`computer-detail-${m.id}`}>
         <View style={styles.group}>
-          <Text variant="rowTitle" style={styles.question} nativeID={`computer-when-${m.id}`}>
-            {WHEN_QUESTION}
+          <Text variant="eyebrow" testID={`computer-ask-${m.id}`}>
+            {pendingQuestion(m.name)}
           </Text>
-          <View style={styles.choices} role="radiogroup" aria-labelledby={`computer-when-${m.id}`}>
-            {WHEN_CHOICES.map((choice) => {
-              const off = choice.value === "away" && !m.canAway;
-              return (
-                <SwipeChoice
-                  key={choice.value}
-                  radio
-                  label={choice.label}
-                  on={m.when === choice.value}
-                  disabled={off}
-                  style={off ? styles.off : undefined}
-                  onPress={() => (m.when === choice.value ? undefined : onSet({ when: choice.value }))}
-                  testID={`computer-when-${m.id}-${choice.value}`}
-                />
-              );
-            })}
-          </View>
-          <Text variant="rowSub" testID={`computer-when-line-${m.id}`}>
-            {whenLine(m.when)}
-          </Text>
-          {m.canAway ? null : (
-            <Text variant="rowSub" testID={`computer-when-update-${m.id}`}>
-              {`When I'm away: ${UPDATE_LINE}`}
-            </Text>
+          <Text variant="rowSub">{m.code === undefined ? PENDING_NO_CODE : PENDING_LINE}</Text>
+          {m.code === undefined ? (
+            <View style={styles.links}>
+              <TextLink label="Add a computer" onPress={onAdd} testID={`computer-ask-add-${m.id}`} />
+            </View>
+          ) : (
+            <View style={styles.actions}>
+              <Button kind="primary" size="sm" label={PENDING_YES} disabled={busy} testID={`computer-ask-yes-${m.id}`} onPress={() => onAnswer(true)} />
+              <Button kind="quiet" size="sm" label={PENDING_NO} disabled={busy} testID={`computer-ask-no-${m.id}`} onPress={() => onAnswer(false)} />
+            </View>
           )}
         </View>
-      ) : null}
-      {asks && mine ? (
+      </View>
+    );
+  return (
+    <View style={styles.detail} testID={`computer-detail-${m.id}`}>
+      <View style={styles.group}>
+        <Text variant="eyebrow" nativeID={`computer-when-${m.id}`}>
+          {WHEN_QUESTION}
+        </Text>
+        <View style={styles.choices} role="radiogroup" aria-labelledby={`computer-when-${m.id}`}>
+          {WHEN_CHOICES.map((choice) => {
+            const off = choice.value === "away" && !m.canAway;
+            return (
+              <SwipeChoice
+                key={choice.value}
+                radio
+                label={choice.label}
+                on={m.when === choice.value}
+                disabled={off}
+                style={off ? styles.off : undefined}
+                onPress={() => (m.when === choice.value ? undefined : onSet({ when: choice.value }))}
+                testID={`computer-when-${m.id}-${choice.value}`}
+              />
+            );
+          })}
+        </View>
+        <Text variant="rowSub" testID={`computer-when-line-${m.id}`}>
+          {whenLine(m.when)}
+        </Text>
+        {m.canAway ? null : (
+          <Text variant="rowSub" testID={`computer-when-update-${m.id}`}>
+            {`When I'm away: ${UPDATE_LINE}`}
+          </Text>
+        )}
+      </View>
+      {mine ? (
         <View style={styles.group}>
-          <Text variant="rowTitle" style={styles.question} nativeID={`computer-bots-${m.id}`}>
+          <Text variant="eyebrow" nativeID={`computer-bots-${m.id}`}>
             {BOTS_QUESTION}
           </Text>
           <View style={styles.choices} role="radiogroup" aria-labelledby={`computer-bots-${m.id}`}>
@@ -122,10 +149,9 @@ export function ComputerDetail({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // Under the row's words, past its icon: the answers read as the row's own.
-    detail: { gap: space.x4, paddingLeft: space.x2 + 20 + space.x3, paddingRight: space.x2, paddingTop: space.x1, paddingBottom: space.x2 },
+    // On the row's own left edge, as the mock draws it: the question starts where the row's icon does.
+    detail: { gap: space.x4, paddingHorizontal: space.x3, paddingTop: space.x1, paddingBottom: space.x3 },
     group: { gap: space.x1 },
-    question: { fontWeight: "600" },
     // The choices' own 6 of padding is pulled back, so the first word sits on the question's edge.
     choices: { flexDirection: "row", flexWrap: "wrap", gap: space.x1, marginLeft: -6 },
     off: { opacity: 0.45 },

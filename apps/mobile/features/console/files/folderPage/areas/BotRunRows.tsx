@@ -9,7 +9,7 @@
  * v1 keeps one sealed credential per bot: the mock's shared subscriptions, Rename and fallbacks are left out.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
@@ -26,7 +26,7 @@ import type { EnvironmentSummary } from "./environments";
 import { workspaceWords, type KeptWorkspace } from "./runHealth";
 import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
-import { COMPUTER_HELPER_NOTE, COMPUTER_NOTE, computerChoices, computerWords, type RunComputer } from "./botComputers";
+import { COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
 import { useOpenPanelApp } from "../../../aside/openPanelApp";
 import { computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
@@ -72,9 +72,11 @@ export interface BotRunRowsProps {
   mine?: boolean;
   /** Opens the Computers side panel from the Computer row's list; the rail's own way when absent. */
   onOpenComputers?: () => void;
+  /** Told when a row's editor opens or closes (and false when the rows go): its Save is then the view's one solid button. */
+  onEditing?: (open: boolean) => void;
 }
 
-export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, onEditing }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const onComputer = run.runsOn === "computer";
   // The workspace's computers, read once a computer is what it runs on: undefined while read, null when they couldn't be.
@@ -102,6 +104,14 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
     // Only a new ask opens a row; which rows this group draws doesn't change while it is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask]);
+  // Through a ref: the panel hands a new function each render, and only the editor opening or closing is news.
+  const tellEditing = useRef(onEditing);
+  tellEditing.current = onEditing;
+  const editing = open !== null && !readOnly;
+  useEffect(() => {
+    tellEditing.current?.(editing);
+    return () => tellEditing.current?.(false);
+  }, [editing]);
   const toggle = (id: RowId) => {
     setReconnect(false);
     setOpen(open === id ? null : id);
@@ -302,7 +312,8 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
       ) : null}
       {id === "runs_on" ? (
         <>
-          <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(run.harness) }, { id: "self-hosted", label: "Self-hosted" }, { id: "computer", label: "A computer", disabled: !computerAllowed(run.harness) }]} value={draft.runsOn} onPick={(runsOn) => put({ runsOn })} testID="bot-run-runs-on" />
+          {/* Three places, as rows like the Computer row's list: side by side they wrapped to a second line in the panel. */}
+          <OptionRows<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(run.harness) }, { id: "self-hosted", label: "Self-hosted" }, { id: "computer", label: "A computer", disabled: !computerAllowed(run.harness) }]} value={draft.runsOn} onPick={(runsOn) => put({ runsOn })} testID="bot-run-runs-on" />
           {!cloudAllowed(run.harness) ? <Note testID="bot-run-cloud-only">{CLOUD_ONLY_WORDS}</Note> : null}
           <Note>{runsOnNote(draft.runsOn)}</Note>
         </>
@@ -311,6 +322,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
         <>
           <OptionRows label="Computer" options={computerChoices(computers ?? [], mine)} value={computerOf(draft)} onPick={(computer) => put({ computer })} testID="bot-run-computer" />
           {computers === null ? <Note>The computers couldn’t be read. Any with room still works.</Note> : null}
+          {noComputers(computers) ? <Note testID="bot-run-no-computers">{NO_COMPUTERS_NOTE}</Note> : null}
           {openComputers === undefined ? null : <TextLink label="Open Computers" onPress={openComputers} testID="bot-run-open-computers" />}
         </>
       ) : null}

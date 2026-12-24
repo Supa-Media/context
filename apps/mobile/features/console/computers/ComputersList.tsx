@@ -17,23 +17,24 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Button } from "../../design/components/Button";
 import { EmptyState } from "../../design/components/EmptyState";
 import { Icon } from "../../design/components/Icon";
+import { ListGroup, ListRow, RowFact } from "../../design/components/ListRow";
 import { Reveal } from "../../design/components/Reveal";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { space, touchType } from "../../design/tokens";
+import { useThemedStyles, type Colors } from "../../design/theme";
+import { leading, space, touchType } from "../../design/tokens";
 import type { Machine, MachineValues } from "../../tex/page/texMachineTypes";
 import type { ThisMac } from "../../tex/page/useThisMac";
 import { ComputerDetail } from "./ComputerDetail";
 import { ComputersAdd } from "./ComputersAdd";
 import type { ComputersActions } from "./computersActions";
-import { computerSentence, computerStatus, computersCountLine } from "./computersFormat";
+import { addedLine, computerSentence, computerStatus, computersCountLine } from "./computersFormat";
 
 /** How often the open panel reads the list again: a computer coming online shows by itself. */
 export const COMPUTERS_POLL_MS = 5_000;
@@ -58,7 +59,6 @@ export function ComputersList({
   startAt?: { add?: boolean; open?: string };
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [listed, setListed] = useState<Listed>({ kind: "wait" });
   const [open, setOpen] = useState<string | null>(startAt?.open ?? null);
   const [adding, setAdding] = useState(startAt?.add === true);
@@ -67,10 +67,13 @@ export function ComputersList({
   const [notice, setNotice] = useState<string | null>(null);
   /** An answer just picked, shown at once while it saves; dropped when the list is read again. */
   const [picked, setPicked] = useState<Record<string, MachineValues>>({});
+  /** This person has had a computer here, as far as this panel has seen: an empty list is then "No computers", never "yet". */
+  const [hadOne, setHadOne] = useState(false);
   const acting = useRef(actions);
   acting.current = actions;
 
-  const read = useCallback(async () => {
+  /** Reads the list; answers the computers read, or null when they couldn't be. */
+  const read = useCallback(async (): Promise<Machine[] | null> => {
     const next = await acting.current.machines().catch(() => ({ kind: "failed" as const }));
     setListed((now) => {
       if (next.kind === "ok") return { kind: "ok", machines: next.value.machines };
@@ -78,6 +81,9 @@ export function ComputersList({
       if (next.kind === "failed" && now.kind === "ok") return now;
       return { kind: next.kind };
     });
+    if (next.kind !== "ok") return null;
+    if (next.value.machines.length > 0) setHadOne(true);
+    return next.value.machines;
   }, []);
 
   // Read on showing, then gently while the panel is up; a hidden window waits.
@@ -119,9 +125,26 @@ export function ComputersList({
     const result = await acting.current.act({ type: "machine.disconnect", id: m.id }).catch(() => ({ ok: false }));
     if (result.ok) {
       setOpen(null);
+      setHadOne(true);
       setNotice(`Disconnected ${m.name}. Nothing runs there now.`);
     } else setProblem("That didn't go through. Try again.");
     await read();
+    setBusy(false);
+  };
+
+  /** A waiting computer's yes or no, from its own row: the same action Add sends, on the code the computer carries. */
+  const answer = async (m: Machine, approve: boolean) => {
+    if (m.code === undefined) return;
+    setProblem(null);
+    setNotice(null);
+    setBusy(true);
+    const result = await acting.current.act({ type: "machine.pair", code: m.code, approve }).catch(() => ({ ok: false }));
+    if (!result.ok) setProblem("That didn't go through. The code may have run out. Run the command there again for a new one.");
+    const now = await read();
+    if (result.ok) {
+      setOpen(null);
+      setNotice(approve ? addedLine(m.name, now) : `Declined ${m.name}.`);
+    }
     setBusy(false);
   };
 
@@ -134,10 +157,11 @@ export function ComputersList({
         actions={actions}
         thisMac={thisMac}
         onBack={() => setAdding(false)}
-        onDone={(line) => {
+        onDone={(done) => {
           setAdding(false);
-          setNotice(line);
-          void read();
+          // What is said about a computer just added waits for the list, so the two never disagree.
+          if (done.added === undefined) setNotice(done.line);
+          void read().then((now) => (done.added === undefined ? undefined : setNotice(addedLine(done.added, now))));
         }}
       />
     );
@@ -149,14 +173,11 @@ export function ComputersList({
   };
   const machines = listed.kind === "ok" ? listed.machines.map((m) => ({ ...m, ...picked[m.id] }) as Machine) : [];
 
-  if (listed.kind === "ok" && machines.length === 0)
+  // Somebody who has never had one gets the empty page and its one next step. After a disconnect or a decline the list
+  // is empty too, and says so plainly under what just happened: "yet" there would contradict the line above it.
+  if (listed.kind === "ok" && machines.length === 0 && !hadOne && notice === null && problem === null)
     return (
       <View style={styles.frame} testID="computers-empty">
-        {notice !== null ? (
-          <Text variant="rowSub" testID="computers-notice">
-            {notice}
-          </Text>
-        ) : null}
         <EmptyState
           icon="laptop"
           headline="No computers yet"
@@ -166,15 +187,18 @@ export function ComputersList({
       </View>
     );
 
+  // One solid button a view: while a waiting computer's own yes is open, that yes is the solid one.
+  const asking = machines.some((m) => m.id === open && m.state === "pending" && m.code !== undefined);
+
   return (
     <View style={styles.frame} testID="computers-list">
       <View style={styles.head}>
         {/* The count line is the panel's head, as the Vault's is. Never a zero before the answer arrives. */}
-        <Text variant={machines.length > 0 ? "paneTitle" : "hint"} style={machines.length > 0 ? styles.headTitle : styles.flex} testID="computers-count">
+        <Text variant={machines.length > 0 ? "paneTitle" : "hint"} numberOfLines={1} style={machines.length > 0 ? styles.headTitle : styles.flex} testID="computers-count">
           {machines.length > 0 ? computersCountLine(machines.length) : listed.kind === "wait" ? "Reading…" : "Computers your bots can work on"}
         </Text>
         <Button
-          kind="primary"
+          kind={asking ? "quiet" : "primary"}
           size="sm"
           label="Add"
           accessibilityLabel="Add a computer"
@@ -202,39 +226,48 @@ export function ComputersList({
           {notice}
         </Text>
       ) : null}
-      <View style={styles.list}>
+      {listed.kind === "ok" && machines.length === 0 ? (
+        <Text variant="hint" testID="computers-none">
+          No computers
+        </Text>
+      ) : null}
+      <ListGroup>
         {machines.map((m) => {
           const status = computerStatus(m);
           const isOpen = open === m.id;
           return (
-            <View key={m.id} style={styles.item}>
-              <Pressable
-                accessibilityRole="button"
-                aria-expanded={isOpen}
-                accessibilityLabel={`${m.name}, ${status.words}`}
-                onPress={() => setOpen(isOpen ? null : m.id)}
-                style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, hovered && styles.hover]}
-                testID={`computer-row-${m.id}`}
-              >
-                <Icon name="laptop" size={20} color={colors.accent} />
-                <View style={styles.flex}>
-                  <Text variant="rowTitle" numberOfLines={1} style={isOpen ? styles.nameOn : undefined}>
-                    {m.name}
-                  </Text>
-                  <Text variant="rowSub" numberOfLines={1} testID={`computer-line-${m.id}`}>
+            <View key={m.id}>
+              {/* The shared list row, as the Vault's: its drawn icon, the name with one fact under it, its status in
+                  words at the end, and the highlighter behind the name of the one that is open. */}
+              <ListRow
+                icon="laptop"
+                title={m.name}
+                oneLine
+                // Its one sentence is the row's news, so it is never cut: a second line when the panel is narrow.
+                sub={
+                  <RowFact wrap testID={`computer-line-${m.id}`}>
                     {computerSentence(m)}
-                  </Text>
-                </View>
-                <StatusWords tone={status.tone} testID={`computer-status-${m.id}`}>
-                  {status.words}
-                </StatusWords>
-              </Pressable>
+                  </RowFact>
+                }
+                // No arrow at its end: the name needs the room, and the mock draws none. The highlighter says which is open.
+                picked={isOpen}
+                label={`${m.name}, ${status.words}`}
+                onPress={() => setOpen(isOpen ? null : m.id)}
+                testID={`computer-row-${m.id}`}
+                side={
+                  <StatusWords tone={status.tone} numberOfLines={1} testID={`computer-status-${m.id}`}>
+                    {status.words}
+                  </StatusWords>
+                }
+              />
               <Reveal open={isOpen}>
                 {isOpen ? (
                   <ComputerDetail
                     machine={m}
                     busy={busy}
                     onSet={(values) => void set(m.id, values)}
+                    onAnswer={(approve) => void answer(m, approve)}
+                    onAdd={add}
                     onDisconnect={() => void disconnect(m)}
                     onOpenSettings={onOpenSettings === undefined ? undefined : () => onOpenSettings(m.id)}
                   />
@@ -243,24 +276,17 @@ export function ComputersList({
             </View>
           );
         })}
-      </View>
+      </ListGroup>
     </View>
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = (_colors: Colors) =>
   StyleSheet.create({
     frame: { gap: space.x3 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: space.x8 },
-    // The panel is narrow, so its title is the scale's second size, as the Vault's count line is.
-    headTitle: { flex: 1, minWidth: 0, color: colors.text, fontSize: touchType.h3, lineHeight: 26 },
+    // The panel is narrow, so its title is the scale's second size, as the Vault's count line is, on the title's own leading.
+    headTitle: { flex: 1, minWidth: 0, fontSize: touchType.h3, lineHeight: leading(touchType.h3, 1.2) },
     failed: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
-    list: { marginHorizontal: -space.x2 },
-    // A flat row and what opens under it share one hairline: no box, no fill.
-    item: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x2, paddingHorizontal: space.x2 },
-    hover: { backgroundColor: colors.rowSelected },
-    // Where you are: the open computer's name in the link blue, and nothing else.
-    nameOn: { color: colors.accentText },
     flex: { flex: 1, minWidth: 0 },
   });

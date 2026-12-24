@@ -19,7 +19,7 @@ The right rail is one column of buttons split by a rule:
 
 **Computers is a side panel** (Seyi, 2026-12-24: "do option A", after rejecting
 a page in the notes and a tile in mail; [computers](./computers.md)). It sits
-after the vault, drawn with the laptop, and is offered only to the owner of a
+before the vault, drawn with the laptop, and is offered only to the owner of a
 personal workspace, whose computers it lists (`computersTarget` in
 `layout/slots.tsx`, the same condition as the Tex tab). A computer opens under
 its own row with one question; Add takes the list's place with one row back, as

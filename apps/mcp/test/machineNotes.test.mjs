@@ -178,11 +178,11 @@ test("renaming a computer moves its note", async () => {
   const { w, notes, ask } = await setup();
   await w.add("mch_1", { name: "Studio Mac" });
   await ask("/machines/app/list", {});
-  await ask("/machines/app/set", { machineId: "mch_1", patch: { name: "Seyi's Mini!" } });
-  assert.deepEqual(notes.calls.filter((call) => call.do === "move"), [{ do: "move", from: "computers/studio-mac.md", to: "computers/seyi-s-mini.md" }]);
+  await ask("/machines/app/set", { machineId: "mch_1", patch: { name: "Ada's Mini!" } });
+  assert.deepEqual(notes.calls.filter((call) => call.do === "move"), [{ do: "move", from: "computers/studio-mac.md", to: "computers/ada-s-mini.md" }]);
   assert.equal(notes.files.has("computers/studio-mac.md"), false);
-  assert.match(notes.files.get("computers/seyi-s-mini.md"), /^name: "Seyi's Mini!"$/m);
-  assert.equal(w.machines.get("mch_1").note.path, "computers/seyi-s-mini.md");
+  assert.match(notes.files.get("computers/ada-s-mini.md"), /^name: "Ada's Mini!"$/m);
+  assert.equal(w.machines.get("mch_1").note.path, "computers/ada-s-mini.md");
 });
 
 test("two computers of one name get two notes, and a name is always a safe file name", async () => {
