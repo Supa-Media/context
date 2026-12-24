@@ -441,10 +441,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         }}
         turns={turns}
         clock={ports.now ?? Date.now}
-        onLater={async (which, until) => {
+        onLater={(which, until) => {
           topicPicks.clear();
-          const asks = which.flatMap((thread) => turns.get(thread)?.ask ?? []);
-          return (await Promise.all(asks.map((ask) => store.putOff(ask, until)))).find((each) => each !== null) ?? null;
+          const asks = which.flatMap((thread) => turns.get(thread) ?? []);
+          if (asks.length > 0) acts.later(asks, until, false);
         }}
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
         onExpect={(thread) => store.expect({ thread })}
@@ -486,7 +486,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         {wideChat && place?.kind === "chat" ? <ChatHead parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} onNew={writes ? null : () => setWriting(place.chat)} /> : null}
         {topics}
       </ScrollView>
-      {place?.kind === "asks" ? <AskFoot acts={acts} /> : place?.kind === "closed" ? <ClosedFoot picks={picks} /> : null}
+      {place?.kind === "asks" || (place?.kind === "chat" && acts.said !== null) ? <AskFoot acts={acts} /> : place?.kind === "closed" ? <ClosedFoot picks={picks} /> : null}
       {split || place?.kind !== "chat" || !writes ? null : (
         <WriteBox>
           <WriteBox.Composer

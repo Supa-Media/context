@@ -72,7 +72,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
         <View style={styles.turn}>{mine ? <Icon name="reply" size={16} color={colors.text} /> : null}</View>
         <Text numberOfLines={1} style={[styles.subject, fresh || mine ? styles.ink : styles.read, fresh && styles.bold, { fontSize: look.row }]}>{subject}</Text>
         <Text numberOfLines={1} style={[styles.words, { fontSize: look.row }]}>{words}</Text>
-        <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && later !== null && styles.three, { fontSize: look.meta }]}>{time}</Text>
+        <Text style={[styles.time, fresh && styles.ink, fresh && styles.bold, shown && styles.away, shown && styles.three, { fontSize: look.meta }]}>{time}</Text>
       </PressRow>
       {done ? null : (
         <Pressable role="checkbox" aria-checked={picked} accessibilityLabel={`Select ${subject}`} onPress={onPick} onFocus={() => setMarked(true)} onBlur={() => setMarked(false)} hitSlop={space.x1} style={styles.mark} testID={`agent-mail-pick-${thread}`}>
@@ -84,7 +84,8 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
         // Always there for the keyboard, which shows it by reaching it. A menu that closes under a pointer leaves the focus here too.
         <View style={[styles.keys, shown ? null : styles.away]} onFocus={() => setFocused(focusFromKeyboard())} onBlur={() => setFocused(false)}>
           <Button kind="icon" size="sm" label={`Mark done: ${subject}`} onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />
-          {later === null ? null : <LaterKey {...later} subject={subject} onOpen={chose} testID={`agent-mail-later-${thread}`} />}
+          {/* Every row keeps this place, so Mark done is in one spot down the list. */}
+          {later === null ? <View style={styles.none} /> : <LaterKey {...later} subject={subject} onOpen={chose} testID={`agent-mail-later-${thread}`} />}
           {/* Its place is kept, or Mark done would slide under a second press. */}
           {fresh ? <View style={styles.none} /> : <Button kind="icon" size="sm" label={`Mark as unread: ${subject}`} onPress={unread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-unread-${thread}`} />}
         </View>

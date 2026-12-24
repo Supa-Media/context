@@ -12,7 +12,7 @@ import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, peopleKnown, shownSides } from "../data/names";
 import { waitingId } from "../data/outgoing";
-import { doneGroup, orderAsks, orderLater, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
+import { doneGroup, orderAsks, orderLater, orderMine, orderThreads, questionOf, rowTime, threadLine } from "../data/words";
 import { FIRST_ROWS, useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
@@ -74,8 +74,8 @@ export function TopicRows({
   /** What the reader has to answer here, by thread: `back_at` says when one put off is back. */
   turns: ReadonlyMap<string, AskRow>;
   clock: () => number;
-  /** Puts these off until then, or with null brings them back; answers the same way. */
-  onLater: (threads: readonly string[], until: number | null) => Promise<string | null>;
+  /** Puts these off until then, or with null brings them back. The line at the foot says so, with Undo. */
+  onLater: (threads: readonly string[], until: number | null) => void;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -93,19 +93,19 @@ export function TopicRows({
   };
   /** The topics a time is being picked for, and whether they are the picked ones. */
   const [when, setWhen] = useState<{ threads: readonly string[]; bar: boolean } | null>(null);
-  const put = async (which: readonly string[], until: number | null) => {
+  const put = (which: readonly string[], until: number | null) => {
     setWhen(null);
-    setProblem(await onLater(which, until));
+    onLater(which, until);
   };
   const laterOf = (which: readonly string[], bar: boolean) => ({
     off: which.every((each) => turns.get(each)?.back_at != null),
     now: clock,
-    onPut: (until: number | null) => void put(which, until),
+    onPut: (until: number | null) => put(which, until),
     onWhen: () => setWhen({ threads: which, bar }),
   });
   const whenBox = (which: readonly string[]) => (
     <View style={styles.when}>
-      <WhenBox lead={false} back={which.length === 1 ? (turns.get(which[0]!)?.back_at ?? null) : null} clock={clock} onPick={(until) => void put(which, until)} onNotNow={() => setWhen(null)} />
+      <WhenBox lead={false} back={which.length === 1 ? (turns.get(which[0]!)?.back_at ?? null) : null} clock={clock} onPick={(until) => put(which, until)} onNotNow={() => setWhen(null)} />
     </View>
   );
   const unread = async (which: readonly string[]) => setProblem(await onUnread(which));
@@ -126,7 +126,7 @@ export function TopicRows({
         thread={row.thread}
         subject={row.topic}
         // The arrow says it waits on the reader, so the line is free to say what was asked.
-        words={mine && row.excerpt !== "" ? row.excerpt : words}
+        words={mine && row.excerpt !== "" ? questionOf(row.excerpt) : words}
         time={time}
         on={open === row.thread}
         fresh={fresh}
@@ -155,7 +155,7 @@ export function TopicRows({
   }
   const count = chat?.closedCount ?? 0;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
-  const ordered = orderThreads(threads);
+  const ordered = orderThreads(threads, (thread) => turns.get(thread)?.back_at != null);
   const pickable = ordered.filter((each) => waitingId(each.thread) === null).map((each) => each.thread);
   return (
     <>

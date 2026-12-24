@@ -34,8 +34,8 @@ export interface AskActs {
   problem(ask: string, kind: AskKind): string | null;
   /** Does it: the row goes at once, and comes back with its box open if it would not. `asker` is who is told, by name, or null. */
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
-  /** Puts it off until then, or with null brings it back. It moves at once, and moves back if it would not. */
-  later(ask: AskRow, until: number | null): void;
+  /** Puts these off until then, or with null brings them back. They move at once, and back if they would not. From a chat (`inList` false) no row of this list is next. */
+  later(asks: readonly AskRow[], until: number | null, inList?: boolean): void;
   /** The page's clock, which the times offered are from. */
   now(): number;
   /** The rows picked that are still in the list. While any is, a press on a row picks it. */
@@ -166,16 +166,17 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
         setSaid({ words: `${closed} done. ${results.some((each) => each.told) ? "Whoever asked was told why." : ""}`.trim(), closed: closedIn(results) });
       });
     },
-    later: (ask, until) => {
-      const was = ask.back_at == null ? null : Date.parse(ask.back_at);
-      const move = (to: number | null, back?: () => void) => {
-        const after = rowAfter(store, ask.ask);
-        setAt(null);
-        setNext({ ask: after ?? ask.ask, from: null });
-        setSaid({ words: to === null ? "Back in Your turn." : backWords(new Date(to).toISOString(), now()), back });
-        void store.putOff(ask.ask, to).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}` }));
+    later: (asks, until, inList = true) => {
+      const move = (to: (ask: AskRow) => number | null, back?: () => void) => {
+        const first = to(asks[0]!);
+        if (inList) {
+          setAt(null);
+          setNext({ ask: rowAfter(store, asks[0]!.ask) ?? asks[0]!.ask, from: null });
+        }
+        setSaid({ words: first === null ? "Back in Your turn." : backWords(new Date(first).toISOString(), now()), back });
+        for (const ask of asks) void store.putOff(ask.ask, to(ask)).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}` }));
       };
-      move(until, () => move(was));
+      move(() => until, () => move((ask) => (ask.back_at == null ? null : Date.parse(ask.back_at))));
     },
     send: async (ask, kind, asker) => {
       const after = rowAfter(store, ask.ask);

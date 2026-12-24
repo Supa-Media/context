@@ -515,6 +515,12 @@ describe("Later", () => {
     expect(getComputedStyle(find(`agent-mail-later-${one.thread}`)!.parentElement!).opacity).toBe("0");
     const row = () => find(`agent-mail-topic-${one.thread}`)!.textContent;
     expect(row()).toContain("Comes back tomorrow at 9:00 AM.");
+    // The line at the foot says so with Undo, as on Needs you, and the topic no longer leads the list.
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Comes back tomorrow at 9:00 AM.Undo");
+    await press("agent-mail-ask-undo");
+    expect(row()).not.toContain("Comes back");
+    await press(`agent-mail-later-${one.thread}`);
+    await press("menu-item-later:tomorrow");
     // The bar has it only while everything picked is their turn.
     await press(`agent-mail-pick-${one.thread}`);
     expect(find("agent-mail-topics-later")).not.toBeNull();

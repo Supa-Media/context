@@ -105,7 +105,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const key = (kind: AskKind, label: string) => (
     <Button size="sm" kind={kind === "answer" && acts.at === null ? "primary" : "quiet"} label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => acts.open(ask.ask, kind)} style={kind === "answer" && acts.at === null ? styles.middle : styles.key} testID={`${id}-${kind}`} />
   );
-  const put = (pick: LaterItem) => (pick === "custom" ? acts.open(ask.ask, "when") : acts.later(ask, untilOf(pick, acts.now())));
+  const put = (pick: LaterItem) => (pick === "custom" ? acts.open(ask.ask, "when") : acts.later([ask], untilOf(pick, acts.now())));
   return (
     <View
       ref={holder}
@@ -154,7 +154,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       }} />}
       {box === null ? null : (
         <View style={[styles.box, narrow && styles.boxNarrow]} testID={`${id}-box`}>
-          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later(ask, until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} asker={asker} acts={acts} />}
+          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later([ask], until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} asker={asker} acts={acts} />}
         </View>
       )}
     </View>

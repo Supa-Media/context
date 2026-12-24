@@ -118,8 +118,9 @@ export function join<T>(have: readonly T[], more: readonly T[], key: (each: T) =
   return [...have, ...more.filter((each) => !known.has(key(each)))];
 }
 
-export function orderThreads(threads: readonly ThreadRow[]): ThreadRow[] {
-  const first = (row: ThreadRow) => (row.waiting_on !== null ? 0 : 1);
+/** Those that wait first, but for one the reader put off (`off`), then the newest. */
+export function orderThreads(threads: readonly ThreadRow[], off: (thread: string) => boolean = () => false): ThreadRow[] {
+  const first = (row: ThreadRow) => (row.waiting_on !== null && !off(row.thread) ? 0 : 1);
   return [...threads].sort((a, b) => first(a) - first(b) || b.last_at.localeCompare(a.last_at));
 }
 
@@ -140,7 +141,8 @@ export const orderLater = (asks: readonly AskRow[]): AskRow[] => [...asks].sort(
 export const asksInOrder = ({ you, directs, team, later }: Pick<AsksPage, "you" | "directs" | "team" | "later">): AskRow[] => [...orderMine(you), ...orderLater(later), ...orderAsks([...directs, ...team])];
 
 /** What a message asks: its last question, or all of it where it has none. */
-function questionOf(text: string): string {
+export function questionOf(said: string): string {
+  const text = chatPlainText(said).trim();
   const asks = text.match(/[^.!?]*\?(?=\s|$)/g)?.map((each) => each.trim()).filter((each) => each.length > 1) ?? [];
   // "All right?" alone says nothing, so a very short one keeps what is before it.
   const last = asks.at(-1);
@@ -149,7 +151,7 @@ function questionOf(text: string): string {
 
 /** "Steve Jobs asked: see the brief now?", and in which chat where it is a named group. */
 export const askedWords = ({ from, title, excerpt = "" }: AskRow, people: PeopleMap): string =>
-  `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${questionOf(chatPlainText(excerpt).trim())}`;
+  `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${questionOf(excerpt)}`;
 
 /** "Marlow owes Juniper an answer", for an ask on somebody else. */
 export function owesWords({ from, waiting_on }: AskRow, me: string, people: PeopleMap): string {
