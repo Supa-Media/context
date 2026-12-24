@@ -156,10 +156,15 @@ test("notes and the memory limit are on by default, each with its own switch on 
 });
 
 // The pool with one script per group; each script is a helper that prints what Claude Code would.
-async function pool(t, scripts, { limitMiB = 0, during = async () => {} } = {}) {
+async function pool(t, scripts, { limitMiB = 0, during = async () => {}, change = {} } = {}) {
   const dir = folder(t);
   for (const file of ["helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "budget.mjs", "heavy-lock.sh"])
     writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url)));
+  for (const [file, [from, to]] of Object.entries(change)) {
+    const text = readFileSync(join(dir, file), "utf8");
+    assert.ok(text.includes(from), file);
+    writeFileSync(join(dir, file), text.replace(from, () => to.replace("DIR", dir)));
+  }
   writeFileSync(join(dir, "context-work.mjs"), readFileSync(new URL("../src/work.mjs", import.meta.url)));
   Object.entries(scripts).forEach(([group, script]) => writeFileSync(join(dir, `script-${group}.cjs`), script));
   writeFileSync(join(dir, "helper.cjs"), `const input = require("fs").readFileSync(0, "utf8");
@@ -229,6 +234,36 @@ test("a runaway build is stopped with its own thread at the limit, and the threa
   assert.ok(stats.helperRssPeakKiB >= 320 * 1024, "the peak counts the build");
   assert.equal(helperCounts({ ...stats, limit: 4 }).failures[0].reason, "killed-memory");
   assert.equal(stats.failures[0].running, undefined, "the run's log names no command");
+});
+
+test("the pool names the program the kernel killed, and the helper it was in", linux, async (t) => {
+  const path = process.env.PATH;
+  t.after(() => { process.env.PATH = path; });
+  const { dir } = await pool(t, {
+    1: `require("fs").writeFileSync(dir + "/bigtool.js", "const held = Buffer.alloc(96 * 1048576, 1); setTimeout(() => held.length, 30000)");
+      const tool = require("child_process").spawn(process.execPath, [dir + "/bigtool.js", "hunter2222"], { detached: true, stdio: "ignore" });
+      require("fs").writeFileSync(dir + "/tool", String(tool.pid));
+      tool.on("exit", () => setTimeout(() => emit({ type: "result", result: "built without it" }), 1000));`,
+  }, {
+    // The box's kill count and kernel log are this test's own; the processes are real.
+    change: { "oomVictims.mjs": ['cgroup = "/sys/fs/cgroup"', 'cgroup = "DIR"'], "helperPool.mjs": ["MEMORY_SAMPLE_MS = 5000", "MEMORY_SAMPLE_MS = 200"] },
+    during: async (dir) => {
+      const anon = (pid) => Number(/^RssAnon:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0);
+      await until(() => existsSync(join(dir, "tool")) && anon(readFileSync(join(dir, "tool"), "utf8")) > 96 * 1024);
+      const tool = Number(readFileSync(join(dir, "tool"), "utf8"));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const name = readFileSync(`/proc/${tool}/comm`, "utf8").trim();
+      mkdirSync(join(dir, "bin"));
+      writeFileSync(join(dir, "bin", "dmesg"), `#!/bin/sh\necho 'Out of memory: Killed process 90210 (${name}) total-vm:1kB, anon-rss:${anon(tool)}kB, file-rss:0kB, shmem-rss:0kB, UID:1000 oom_score_adj:500'\n`, { mode: 0o755 });
+      process.env.PATH = join(dir, "bin") + ":" + path;
+      process.kill(tool, "SIGKILL");
+      writeFileSync(join(dir, "memory.events"), "oom_kill 1\n");
+    },
+  });
+  const text = readFileSync(join(dir, "helper-stats.json"), "utf8");
+  const [victim, ...more] = JSON.parse(text).oomVictims;
+  assert.deepEqual([victim.program, victim.helper, victim.inHelper, more.length], ["bigtool.js", 1, true, 0]);
+  assert.ok(!text.includes("hunter2222"));
 });
 
 test("the kernel would pick a thread before the coordinator, and the coordinator can stop one", linux, async (t) => {

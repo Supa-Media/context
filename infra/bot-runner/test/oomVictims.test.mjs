@@ -29,7 +29,8 @@ function box(t) {
       writeFileSync(join(dir, "cmdline"), argv.join("\0") + "\0");
     },
     end: (pid) => rmSync(join(proc, String(pid)), { recursive: true }),
-    watch: () => oomWatch({ proc, cgroup: base, kernelLog: () => log.join("\n") }),
+    // `reading` runs as the kernel log is read, after the first reading and the count.
+    watch: (reading = () => {}) => oomWatch({ proc, cgroup: base, kernelLog: () => { reading(); return log.join("\n"); } }),
   };
 }
 
@@ -54,6 +55,10 @@ test("a program is named without its arguments", () => {
     [["node", "-e", `const k = "${SECRET}"`], "node"],
     [["node", "-pe", `/${SECRET}`], "node"],
     [["node", "--title", SECRET, "x.js"], "node"],
+    [["node", "--api-key", `/Zm9vYmFy/${SECRET}`, "x.js"], "node"],
+    [["node", "--token", "abc.js", "s.js"], "node"],
+    [["node", "--require", "./hook.cjs", "s.js"], "node"],
+    [["node", "--enable-source-maps", "s.js"], "s.js"],
     [[`npm run build --token ${SECRET}`], "npm"],
     [["/tmp/sk-ant-abcdefgh12345678"], null],
     [[], null],
@@ -73,7 +78,7 @@ test("a killed build is named with what started it and its helper, and no argume
   assert.deepEqual(stats.oomVictims, [{ name: "node", inHelper: true, program: "expo/cli", parent: "pnpm", helper: 3 }]);
   assert.equal(noteVictims(stats, watch, children), false, "a kill is named once");
   const { memory } = runDiagnostics({ memory: { oomKills: 1, oomKilled: ["node"], oomVictims: stats.oomVictims } });
-  assert.equal(memoryLine(memory), "Memory: 1 out-of-memory kill. Killed: node (expo/cli, started by pnpm, in helper 3).");
+  assert.equal(memoryLine(memory), "Memory: 1 out-of-memory kill. Killed: node (likely expo/cli, started by pnpm, in helper 3).");
   assert.ok(!JSON.stringify([stats, memory]).includes(SECRET));
 });
 
@@ -87,7 +92,7 @@ test("a killed helper reads differently from its build", (t) => {
   // The pool has already dropped the helper that ended: the last reading still knows its number.
   noteVictims(stats, watch, []);
   assert.equal(memoryLine({ oomKills: 1, oomKilled: ["claude"], oomVictims: stats.oomVictims }),
-    "Memory: 1 out-of-memory kill. Killed: claude (started by helperPool.mjs, in helper 3).");
+    "Memory: 1 out-of-memory kill. Killed: claude (likely claude, started by helperPool.mjs, in helper 3).");
 });
 
 test("a process that only ended is never named as the one killed", (t) => {
@@ -115,6 +120,29 @@ test("a large process that ended beside a small kill is not named for it", (t) =
   assert.deepEqual(watch.sample(children), [{ name: "node", inHelper: true }]);
 });
 
+test("a helper's browser, which sets its own score, is matched, and claimed for neither when it can't be", (t) => {
+  const { b, children } = busy(t);
+  b.add(130, 100, 130, 300, "chrome-headless", ["/opt/chrome-headless-shell", "--type=renderer"]);
+  const watch = b.watch(), stats = {};
+  noteVictims(stats, watch, children);
+  b.end(130);
+  b.log.push(line("chrome-headless", 320, 300), line("chrome-headless", 90, 200));
+  b.kills(2);
+  noteVictims(stats, watch, children);
+  assert.equal(memoryLine({ oomKills: 2, oomKilled: ["chrome-headless", "chrome-headless"], oomVictims: stats.oomVictims }),
+    "Memory: 2 out-of-memory kills. Killed: chrome-headless (likely chrome-headless-shell, started by claude, in helper 3), chrome-headless (no match).");
+});
+
+test("a kill between the reading and the count is still named", (t) => {
+  const { b, children } = busy(t);
+  let first = true;
+  const watch = b.watch(() => { if (!first) return; first = false; b.end(112); });
+  watch.sample(children);
+  b.log.push(line("node", 950, 500));
+  b.kills(1);
+  assert.equal(watch.sample(children)[0].program, "expo/cli");
+});
+
 test("kills from before the pool started, and an unreadable kernel log, name nothing", (t) => {
   const { b, children } = busy(t);
   b.kills(4);
@@ -128,5 +156,5 @@ test("kills from before the pool started, and an unreadable kernel log, name not
 test("the note takes only program names, and pairs a missed kill with its bare name", () => {
   const forged = { name: "node", inHelper: true, program: `expo --token ${SECRET}`, parent: "a\nkind: x", helper: "3" };
   const read = memoryLine({ oomKills: 3, oomKilled: ["node", "tsc", "node"], oomVictims: [forged, { name: "bad name" }, null] });
-  assert.equal(read, "Memory: 3 out-of-memory kills. Killed: node, tsc, node (in a helper).");
+  assert.equal(read, "Memory: 3 out-of-memory kills. Killed: node (no match), tsc (no match), node (no match, in a helper).");
 });

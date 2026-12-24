@@ -133,23 +133,26 @@ const PROGRAM = /^[A-Za-z0-9@][A-Za-z0-9@._+/-]{0,59}$/;
 function victimsOf(value) {
   if (!Array.isArray(value)) return [];
   return value.filter((v) => v && typeof v === "object" && typeof v.name === "string" && /^[A-Za-z0-9_.:-]{1,16}$/.test(v.name)).slice(-8).map((v) => {
-    const out = { name: v.name, inHelper: v.inHelper === true };
+    const out = { name: v.name };
+    if (typeof v.inHelper === "boolean") out.inHelper = v.inHelper;
     for (const key of ["program", "parent"]) if (typeof v[key] === "string" && PROGRAM.test(v[key])) out[key] = v[key];
     if (Number.isSafeInteger(v.helper) && v.helper > 0) out.helper = v.helper;
     return out;
   });
 }
 
-/** Each killed process as a person reads it: "node (expo/cli, started by pnpm, in helper 3)". */
+/**
+ * Each killed process as a person reads it: "node (likely expo/cli, started by pnpm, in helper 3)". The program is a
+ * match by name and size, never proof, so it says likely, and "no match" when there is none.
+ */
 function killedWords(names, victims) {
   const left = [...victims];
   // Both lists run oldest first and the pool may have missed the oldest, so they are paired from the newest.
   return [...names].reverse().map((name) => {
     const at = left.map((v) => v.name).lastIndexOf(name);
-    if (at < 0) return name;
-    const [v] = left.splice(at, 1);
-    const facts = [v.program !== name && v.program, v.parent && "started by " + v.parent,
-      v.helper ? "in helper " + v.helper : v.inHelper ? "in a helper" : "not in a helper"].filter(Boolean);
+    const v = at < 0 ? {} : left.splice(at, 1)[0];
+    const facts = [v.program ? "likely " + v.program : v.helper || v.parent ? "program not known" : "no match", v.parent && "started by " + v.parent,
+      v.helper ? "in helper " + v.helper : v.inHelper === true ? "in a helper" : v.inHelper === false ? "not in a helper" : null].filter(Boolean);
     return name + " (" + facts.join(", ") + ")";
   }).reverse();
 }

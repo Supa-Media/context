@@ -15,6 +15,9 @@ const MAX_VICTIMS = 8;
 /** What only carries another program. The program above it says more. */
 const CARRIERS = new Set(["bash", "sh", "dash", "env", "timeout", "nice", "sudo", "flock", "heavy-lock.sh", "light-run", "node"]);
 
+/** Node's own flags that never take the next word. */
+const VALUELESS = new Set(["--enable-source-maps", "--expose-gc", "--no-warnings", "--no-deprecation", "--test"]);
+
 const clean = (name) => {
   const text = stderrTail(name, 200);
   return /^[A-Za-z0-9@][A-Za-z0-9@._+/-]{0,59}$/.test(text) ? text : null;
@@ -26,23 +29,27 @@ export function programOf(argv) {
   // A process that renamed itself has its whole title, arguments included, in the first word.
   const program = base((argv[0] ?? "").trim().split(/\s/)[0]);
   if (!/^(node(js|22)?|MainThread)$/.test(program)) return clean(program);
-  const script = argv.slice(1).find((word) => word && !word.startsWith("-"));
-  const inline = argv.slice(1, script === undefined ? undefined : argv.indexOf(script, 1)).some((word) => /^(-[a-z]*[ep]|--eval|--print)$/.test(word));
-  // The word after a flag may be that flag's value, so only what looks like a script's path is taken.
-  if (inline || script === undefined || /\s/.test(script) || !(script.startsWith("/") || /\.[cm]?[jt]s$/.test(script))) return "node";
+  const at = argv.findIndex((word, i) => i > 0 && word && !word.startsWith("-"));
+  const script = argv[at] ?? "";
+  // The word after a flag may be that flag's value, a key included, so it is the script only when every flag before it
+  // carries its own value ("--flag=value") or is known to take none.
+  const sure = at > 0 && argv.slice(1, at).every((flag) => /^--[a-z-]+=/.test(flag) || VALUELESS.has(flag));
+  if (!sure || /\s/.test(script) || !(script.startsWith("/") || /\.[cm]?[jt]s$/.test(script))) return "node";
   const pack = /.*\/node_modules\/((?:@[^/]+\/)?[^/@.][^/]*)\//.exec(script)?.[1];
   return clean((pack ? pack + "/" : "") + base(script).replace(pack ? /\.[cm]?js$/ : /$^/, "")) ?? "node";
 }
 
-/** The kernel log's kills, oldest first: the process's name, its memory in KiB, and whether it was in a helper. */
+/** The kernel log's kills, oldest first: the process's name, its memory in KiB, and whether it was in a helper, when that is known. */
 export function kernelKills(log) {
   const kills = [];
   for (const line of log.split("\n")) {
     const name = /Killed process [0-9]+ \(([A-Za-z0-9_.:-]{1,16})\)/.exec(line)?.[1];
     if (!name) continue;
     const kib = (key) => Number(new RegExp(`${key}-rss:(\\d{1,12})kB`).exec(line)?.[1] ?? 0);
-    // Only a helper and what it runs carry this score (`threads.mjs` preferForOom).
-    kills.push({ name, kib: kib("anon") + kib("shmem"), helper: /oom_score_adj:500\b/.test(line) });
+    // A helper and what it runs start at 500 (`threads.mjs` preferForOom) and everything else at 0. A program may set
+    // its own: Chromium's renderers are 300 wherever they run, which says nothing.
+    const score = /oom_score_adj:(-?\d+)/.exec(line)?.[1];
+    kills.push({ name, kib: kib("anon") + kib("shmem"), helper: score === "500" ? true : score === "0" ? false : undefined });
   }
   return kills;
 }
@@ -77,13 +84,16 @@ export function oomWatch({ proc = "/proc", cgroup = "/sys/fs/cgroup", kernelLog 
         let kills = [];
         try { kills = kernelKills(kernelLog()).slice(-Math.min(now - seen, MAX_VICTIMS)); } catch { /* the count still says it happened */ }
         // A killed process its parent has not collected yet is still listed, holding nothing.
-        const gone = [...kept].filter(([pid]) => !table.get(pid)?.rss).map(([, each]) => each);
+        // Read again: the kill may have come between the first reading and the count.
+        const after = processTable(proc);
+        const gone = [...kept].filter(([pid]) => !after.get(pid)?.rss).map(([, each]) => each);
         for (const { name, kib, helper } of kills) {
           // The closest in size of that name. One more than four times off is not claimed to be it.
-          const match = gone.filter((each) => each.name === name && each.own * 4 >= kib && each.own <= kib * 4 && (each.helper !== undefined) === helper)
+          const match = gone.filter((each) => each.name === name && each.own * 4 >= kib && each.own <= kib * 4 && (helper === undefined || (each.helper !== undefined) === helper))
             .sort((a, b) => Math.abs(a.own - kib) - Math.abs(b.own - kib))[0];
           if (match) gone.splice(gone.indexOf(match), 1);
-          victims.push({ name, inHelper: helper, ...(match?.program ? { program: match.program } : {}), ...(match?.parent ? { parent: match.parent } : {}),
+          const inHelper = match ? match.helper !== undefined : helper;
+          victims.push({ name, ...(inHelper === undefined ? {} : { inHelper }), ...(match?.program ? { program: match.program } : {}), ...(match?.parent ? { parent: match.parent } : {}),
             ...(match && Number.isSafeInteger(match.helper) ? { helper: match.helper } : {}) });
         }
       }

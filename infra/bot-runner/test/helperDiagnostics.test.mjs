@@ -290,7 +290,7 @@ test("the session note carries the run's memory as a line and as bytes in its fr
   assert.match(killed, /Memory: The box has 4\.00 GiB\. 1 out-of-memory kill\./);
   assert.match(killed, /1 out-of-memory kill\. The kernel log did not name the killed process\./);
   const named = transcriptMarkdown({ botName: "Worker", startedAt: 0, exit: 0, diagnostics: { memory: { oomKills: 2, oomKilled: ["claude", "tsc", "bad name!"] } }, asks: [], events: [] });
-  assert.match(named, /2 out-of-memory kills\. Killed: claude, tsc\./);
+  assert.match(named, /2 out-of-memory kills\. Killed: claude \(no match\), tsc \(no match\)\./);
   assert.doesNotMatch(killed, /memory_peak/);
   // A forged front-matter value never reaches the note.
   const forged = transcriptMarkdown({ botName: "Worker", startedAt: 0, exit: 0, diagnostics: { memory: { peak: "1\nkind: other" } }, asks: [], events: [] });
