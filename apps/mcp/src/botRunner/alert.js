@@ -43,18 +43,21 @@ export async function sendAlert(body, { store, session, card }, { controlPlane, 
   const { topic, text } = ALERT_WHYS[body.why];
   const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
   let mailed = false;
+  let refusal = null;
   if (folder !== null) {
     try {
       const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
       if (bound.ok === true) {
-        const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${owner}.md`, args: { text, topic } } }, store, session);
+        const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${owner}.md`, args: { text, topic, used: 0, to: owner } } }, store, session);
         mailed = answer?.isError !== true;
+        if (!mailed) refusal = answer.content?.filter((part) => part.type === "text").map((part) => part.text).join("; ") ?? "write refused";
       }
-    } catch {
+    } catch (error) {
       mailed = false;
+      refusal = error?.message ?? "write threw";
     }
   }
   await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
-  log({ event: "alert", workspaceId: body.workspaceId, bot: body.bot, why: body.why, mailed });
+  log({ event: "alert", workspaceId: body.workspaceId, bot: body.bot, why: body.why, mailed, ...(refusal ? { refusal } : {}) });
   return mailed ? { ok: true } : { skip: "not mailed" };
 }

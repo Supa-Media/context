@@ -326,6 +326,7 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
   const both = harness({ card });
   await serveRunnerGate(start({ spentUsd: 10 }), on, both.deps);
   assert.deepEqual(both.calls.mailed.map((call) => call.arguments.path), ["bots/nora/ledger/mail/nora.md", "bots/nora/ledger/mail/boss.md"]);
+  assert.deepEqual(both.calls.mailed.map((call) => [call.arguments.args.used, call.arguments.args.to]), [[0, "nora"], [0, "boss"]]);
 
   const off = harness({ card });
   await serveRunnerGate(start({ spentUsd: 10 }), rollback, off.deps);
@@ -336,7 +337,7 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
   assert.equal(same.calls.mailed.length, 1);
 
   const failing = harness({ card });
-  failing.deps.callTool = async (params) => { failing.calls.mailed.push(params); return params.arguments.path.endsWith("nora.md") ? { isError: true } : { content: [] }; };
+  failing.deps.callTool = async (params) => { failing.calls.mailed.push(params); return params.arguments.path.endsWith("nora.md") ? { isError: true, content: [{ type: "text", text: "refused: mail.used is required" }] } : { content: [] }; };
   const lines = [];
   const original = console.log;
   console.log = (line) => lines.push(line);
@@ -347,7 +348,7 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
     console.log = original;
   }
   assert.equal(failing.calls.mailed.length, 2);
-  assert.ok(lines.some((line) => String(line).includes("pause_mail_failed")));
+  assert.ok(lines.some((line) => String(line).includes("pause_mail_failed") && String(line).includes("mail.used is required")));
 });
 
 test("the limit inventory lists cloud cards without daily_limit and changes nothing", async () => {
