@@ -122,10 +122,11 @@ open, and one added there is missing.
    object judges whatever the flag, and `served: false` refuses. An unreachable object fails the read; it never
    answers from the copy. The Shared with me list (`outsiderGrantsFor`) and the other `guestViewOf` callers are the
    next slices.
-   *Candidate reader added, not yet used (2026-12-24):* `sharedGrantCandidates.list` (`lib/shares/grantCandidates.ts`) pages the
-   caller's person object's `sharedToMe` (`person.shared.list`) and names its `via: "grant"` note rows as candidates, behind
-   `shares.grants-from-object` (off: `source: "convex"`, nothing asked). An unreachable object throws. The list does not call it yet;
-   the next slice feeds it into `outsiderGrantsFor` in place of the index scan. Tests: `apps/convex/__tests__/grants/grantCandidates.test.ts`. Tests: `apps/convex/__tests__/grants/grantsFromObject.test.ts`.
+   *Candidate reader added, not yet used (2026-12-24):* `grantCandidatesFromPerson` (`lib/shares/grantCandidates.ts`) pages the
+   caller's person object's `sharedToMe` (`person.shared.list`) and names its `via: "grant"` note rows as candidates. It is a library
+   function, not a new Convex function (the scope check allows none outside sign-in); the next slice calls it from the existing
+   `sharedTitles.now` action behind `shares.grants-from-object` and feeds it into `outsiderGrantsFor`. An unreachable object throws.
+   Tests: `apps/convex/__tests__/grants/grantCandidates.test.ts`.
 
 **Rollback.** Turn the flag off: `guestViewOf` reads Convex's rows again, which stay written until
 `files.tree-copy-stopped` is on.
