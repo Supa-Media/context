@@ -217,6 +217,8 @@ async function timeOnce({ home, page }, using, on) {
   if (ready !== null) await new Promise((resolve) => setTimeout(resolve, 4_000));
   const memory = ready === null ? null : memoryOf(running.pid, before);
   await running.stop();
+  // The other app is timed next, and should not start while this one's helpers are still ending.
+  await new Promise((resolve) => setTimeout(resolve, 4_000));
   return ready === null ? null : { ms: ready.atMs - running.startedAtMs, memory };
 }
 
