@@ -21,7 +21,7 @@ extra=()
 rustup target add "$target"
 build_runner "$target"
 (cd "$tauri_folder/app" && APPLE_SIGNING_IDENTITY="-" tauri build --target "$target" --bundles app \
-  --config ../packaging/bundle.conf.json ${extra[@]+"${extra[@]}"})
+  --config ../packaging/bundle.conf.json ${extra[@]+"${extra[@]}"} -- --locked)
 built="$tauri_folder/target/$target/release/bundle/macos/$name.app"
 codesign --verify --deep --strict "$built"
 
