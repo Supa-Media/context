@@ -15,20 +15,19 @@ import { pointerType, touchType, typeFor } from "../features/design/tokens";
  * time, each nudge individually defensible.
  */
 
-const ROLES = ["label", "meta", "ui", "lede", "body", "h3", "h2", "title", "noteTitle", "page", "display"] as const;
+const ROLES = ["label", "meta", "ui", "lede", "body", "h3", "h2", "title", "noteTitle", "display"] as const;
 
 describe("the type scale", () => {
   test("both densities declare exactly the same roles", () => {
     expect(Object.keys(pointerType).sort()).toEqual(Object.keys(touchType).sort());
   });
 
-  test("the roles are the eleven that were designed, and no more", () => {
-    // Nine until 2026-10-17, when `page` (the phone's 34pt large title on
-    // Inbox and Folders) was added on purpose, from an approved board; ten
-    // when `noteTitle` (the open note's H1: 32, phone 28, per the guide's
-    // "Writing notes" section) joined it. The guard against drifting back: an
-    // eleventh role is how 9 becomes 26, and it always arrives as one
-    // reasonable-looking addition.
+  test("the roles are the ten that were designed, and no more", () => {
+    // Nine, then `noteTitle` (the open note's H1: 32, phone 28, per the guide's
+    // "Writing notes" section) joined on purpose. `page`, the phone's 34pt large
+    // title, came and went: every page title is one size (Dev, 2026-12-24). The
+    // guard against drifting back: an eleventh role is how 9 becomes 26, and it
+    // always arrives as one reasonable-looking addition.
     expect(Object.keys(pointerType).sort()).toEqual([...ROLES].sort());
   });
 
@@ -58,13 +57,12 @@ describe("the type scale", () => {
     expect(ascending).toBe(true);
   });
 
-  test("touch is not pointer scaled up — the title is deliberately smaller", () => {
+  test("a phone's title is never larger than the computer's", () => {
     // A phone's measure is roughly 342pt against the console's 640. A title
     // set at the pointer size wraps to three lines there, which is not
-    // emphasis, it is an obstacle. This is the one role that shrinks, and it
-    // is pinned so that a future "make everything bigger on mobile" cannot
+    // emphasis, it is an obstacle. It is pinned so that a future "make everything bigger on mobile" cannot
     // quietly take it with the rest.
-    expect(touchType.title).toBeLessThan(pointerType.title);
+    expect(touchType.title).toBeLessThanOrEqual(pointerType.title);
   });
 
   test("everything a finger drives is at least as large on touch", () => {
@@ -181,9 +179,11 @@ describe("a rendered note keeps six heading levels", () => {
     expect(ladder.map((entry) => entry.level)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
-  test("each level is strictly smaller than the one above it", () => {
+  test("each level is smaller than the one above it, until the last, which is muted instead", () => {
     const sizes = ladder.map((entry) => entry.size);
-    expect(sizes.every((size, index) => index === 0 || size < sizes[index - 1]!)).toBe(true);
+    expect(sizes.slice(0, 5).every((size, index) => index === 0 || size < sizes[index - 1]!)).toBe(true);
+    expect(sizes[5]).toBe(sizes[4]);
+    expect(source).toContain("block.level === 6 && styles.lastHeading");
   });
 });
 

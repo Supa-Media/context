@@ -17,7 +17,7 @@ export type StatusTone = StatusGroup | "unplaced";
 
 /** A group onto status words' tone, the one mapping every status word on a folder page uses. */
 export function groupWordsTone(tone: StatusTone): WordsTone {
-  return tone === "not-started" ? "quiet" : tone === "in-progress" ? "ok" : tone === "done" ? "done" : "waiting";
+  return tone === "not-started" ? "quiet" : tone === "in-progress" ? "track" : tone === "done" ? "done" : "waiting";
 }
 
 export function StatusGroupWords({
@@ -47,5 +47,5 @@ export function StatusGroupWords({
 
 /** What a group's heading is tinted with. */
 export function toneColor(colors: Colors, tone: StatusTone): string {
-  return tone === "not-started" ? colors.chromeMuted : tone === "in-progress" ? colors.ok : tone === "done" ? colors.muted : colors.statusWarn;
+  return tone === "not-started" ? colors.chromeMuted : tone === "in-progress" ? colors.accent : tone === "done" ? colors.ok : colors.statusWarn;
 }

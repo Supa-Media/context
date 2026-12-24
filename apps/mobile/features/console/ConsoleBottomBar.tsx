@@ -3,7 +3,7 @@ import { standingAt } from "./files/notFound";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { fonts, layout, radii, space, touchType } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { targetFolder } from "./files/tree";
 import { inboxFolder } from "./files/jobIcons/folderJobs";
 import { SelectActionsBar } from "./files/SelectActionsBar";
@@ -125,7 +125,6 @@ export function ConsoleBottomBar({
   onAskWhere: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   // Rows picked on a folder page: their actions take the bar until the page leaves select mode (board 16).
   const picking = useSelectBar();
   const folder = quickNoteFolder(data);
@@ -155,7 +154,7 @@ export function ConsoleBottomBar({
           style={({ pressed }) => [styles.fieldPress, pressed ? styles.fieldPressed : null]}
           testID="notes-bar-search"
         >
-          <Icon name="search" size={18} color={colors.muted} />
+          <Icon name="search" size={18} />
           <Text style={styles.placeholder} numberOfLines={1}>
             {scope === null ? "Search everything" : `Search in ${scopeLabel(scope)}`}
           </Text>
@@ -176,7 +175,7 @@ export function ConsoleBottomBar({
           style={({ pressed }) => [styles.compose, pressed ? styles.composePressed : null]}
           testID="notes-bar-compose"
         >
-          <Icon name="compose" size={22} color={colors.text} />
+          <Icon name="compose" size={22} />
         </Pressable>
       )}
     </View>

@@ -8,7 +8,7 @@
  */
 
 import { Pressable, StyleSheet, View } from "react-native";
-import { Text, leading, radii, space, useColors, useThemedStyles, type Colors } from "../design";
+import { Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
 import { Icon } from "../design/components/Icon";
 import { TextField } from "../design/components/Input";
 import { Switch } from "../design/components/Switch";
@@ -34,7 +34,6 @@ export function WaitlistFilter({
   total: number | null;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const compact = useCompact();
   const sentence = result === null ? null : filterSentence(search, answered, result, total);
   return (
@@ -44,7 +43,7 @@ export function WaitlistFilter({
           label="Search answers"
           labelHidden
           size={compact ? "lg" : "md"}
-          leading={<Icon name="search" size={14} color={colors.muted} />}
+          leading={<Icon name="search" size={14} />}
           value={search}
           onChangeText={onSearch}
           placeholder="Search answers"
@@ -65,7 +64,7 @@ export function WaitlistFilter({
               style={styles.clear}
               testID="admin-waitlist-search-clear"
             >
-              <Icon name="close" size={10} color={colors.text2} />
+              <Icon name="close" size={10} />
             </Pressable>
           </View>
         ) : null}

@@ -74,7 +74,7 @@ export function TagsSheet({
           >
             <SketchBox look="tape" color={colors.text} seed={`tags-sheet:${tag}`} style={styles.chip}>
               <Text style={styles.chipText}>{tag}</Text>
-              <Icon name="close" size={14} color={colors.text2} />
+              <Icon name="close" size={14} />
             </SketchBox>
           </Pressable>
         ))}
@@ -107,7 +107,7 @@ export function TagsSheet({
                 style={[styles.row, index > 0 && styles.rule, one.tag === best && styles.rowBest]}
                 testID="tag-suggestion"
               >
-                <Icon name="tag" size={18} color={colors.text2} />
+                <Icon name="tag" size={18} />
                 <Text style={styles.rowLabel} numberOfLines={1}>
                   {one.tag}
                 </Text>
@@ -122,7 +122,7 @@ export function TagsSheet({
                 style={[styles.row, shown.length > 0 && styles.rule, add === best && styles.rowBest]}
                 testID="tag-new"
               >
-                <Icon name="plus" size={18} color={colors.text2} />
+                <Icon name="plus" size={18} />
                 <Text style={styles.rowLabel} numberOfLines={1}>
                   {`Add “${add}” as a new tag`}
                 </Text>

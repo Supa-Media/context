@@ -625,7 +625,7 @@ export function Palette({
           testID="palette-panel"
         >
           <View style={styles.panelHeader}>
-            <Icon name="search" size={16} color={colors.muted} />
+            <Icon name="search" size={16} />
             <FilterTokens filters={filters} />
             {field}
             {fieldAccessory}

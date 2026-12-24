@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import { T } from "./TexPageParts";
 import { radii } from "../../design/tokens/radii";
 
@@ -37,7 +37,6 @@ export function TexSelect({
   testID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const at = useRef<View>(null);
@@ -63,7 +62,7 @@ export function TexSelect({
         <T size={13} weight="500" tone={look === "pick" ? "text2" : "text"} numberOfLines={1} line={1.35} style={{ flexShrink: 1 }}>
           {current}
         </T>
-        <Icon name="chevronDown" size={11} color={colors.muted} />
+        <Icon name="chevronDown" size={11} />
       </Pressable>
       <Modal transparent visible={open} animationType="none" onRequestClose={() => setOpen(false)}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close" testID={`${testID}-away`} />
@@ -87,7 +86,7 @@ export function TexSelect({
               <T size={13} numberOfLines={1} style={{ flexShrink: 1 }}>
                 {o.label}
               </T>
-              {o.key === selected ? <Icon name="check" size={13} color={colors.accent} /> : null}
+              {o.key === selected ? <Icon name="check" size={13} /> : null}
             </Pressable>
           ))}
         </View>

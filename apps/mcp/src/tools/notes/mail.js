@@ -202,7 +202,7 @@ export async function toolMailNote(store, scope, rules, overrides, args, session
   const areaSent = await sendAreaMail(store, scope, rules, overrides, args, (moved) => toolMailNote(store, scope, rules, overrides, moved, session));
   if (areaSent !== null) return areaSent;
   // Bot-to-bot mail (`mailBotPair.js`): one note per pair of bots, whichever half's path the sender names.
-  // Three or more bots (`mailBotGroup.js`): one named group note, started with its name and members.
+  // Three or more, bots and people (`mailBotGroup.js`): one named group note, started with its name and members.
   const groupSent = await sendBotGroupMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   if (groupSent !== null) return groupSent;
   const pairSent = await sendBotPairMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));

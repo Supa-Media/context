@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type Role } from "react-native";
 import type { MenuItem } from "../../console/files/menu";
-import { radii, space } from "../tokens";
-import { ROW_HEIGHT, TOUCH_ROW_MIN_HEIGHT, DETAIL_BLOCK } from "./menuGeometry";
+import { fonts, pointerType, radii, space } from "../tokens";
+import { DETAIL_BLOCK, GROUP_NAME_HEIGHT, ICON_BLOCK, ICON_SIZE, PADDING_X, ROW_HEIGHT, ROW_REACH, SEPARATOR_BLOCK, TITLE_LINE, TOUCH_ROW_MIN_HEIGHT } from "./menuGeometry";
+import { menuIcon } from "./menuIcons";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon } from "./Icon";
+import { SketchBox } from "./sketch/SketchBox";
 import { Text } from "./Text";
 
 /**
@@ -14,32 +16,19 @@ import { Text } from "./Text";
  * nothing here decides where the box goes or how big it is.
  */
 
-/* -------------------------------------------------------------------------- */
-/*                                  the row                                   */
-/* -------------------------------------------------------------------------- */
-
 /**
- * One row, both presentations.
+ * One row, every presentation, drawn like a row of the app's lists: a drawing,
+ * the words, a hairline from the words to the edge (Dev, 2026-12-24: "it also
+ * just doesnt look like it matches the rest of the app").
  *
- * It takes flat fields rather than a `MenuItem` because two of the rows on a
- * sheet — the back row and Cancel — are chrome rather than menu items, and
- * giving them a synthetic `MenuItem` with an id that is not a `MenuActionId`
- * would be a lie in the one type that keeps the model and its drawings
- * together.
+ * It takes flat fields rather than a `MenuItem` because the back row is chrome
+ * rather than a menu item.
  *
- * `touch` changes density and nothing else:
+ * `touch` changes density and nothing else: the height is a floor the label may
+ * exceed, and there is no chord column, whatever it was handed.
  *
- *  - **height** — a fixed 32px (the approved mock's row), because the popover's placement arithmetic
- *    imposes it, against a 44pt *minimum* that the label is allowed to exceed.
- *  - **no chord column.** `menu.ts` omits `shortcut` entirely at compact
- *    density, so on a phone there is normally nothing to draw; this is the
- *    other end of that promise — nothing here puts a chord back on a device
- *    with no keyboard, whatever it was handed.
- *  - **danger stays danger under a thumb.** A lit pointer row recolours its
- *    label to the accent, which is fine when the highlight follows a cursor.
- *    On a sheet the highlight is a press, and a "Delete forever…" that turns
- *    blue under the finger about to release on it is the sheet lying about
- *    what it is offering. Touch lights the background instead.
+ * The setting in force (`checked`) is the highlighter behind its words, as a
+ * pick is everywhere else.
  */
 /**
  * `menuitemradio` where the row carries a state, `menuitem` where it does not.
@@ -71,13 +60,15 @@ export function Row({
   value,
   accessibilityLabel,
   leading,
+  gutter = false,
+  ruled = false,
+  height = ROW_HEIGHT,
   touch,
   danger = false,
   shortcut,
   submenu = false,
   checked,
   disabled = false,
-  align = "left",
   focused = false,
   onActivate,
   onHover,
@@ -93,6 +84,12 @@ export function Row({
   accessibilityLabel?: string;
   /** A mark before the label. Decorative — the accessible name is `label`. */
   leading?: ReactNode;
+  /** Keep the room for a drawing, because another row of this menu has one. */
+  gutter?: boolean;
+  /** A hairline above it: every row but the first of a group. */
+  ruled?: boolean;
+  /** A pointer row's height in this menu (`pointerRowHeight`). */
+  height?: number;
   touch: boolean;
   danger?: boolean;
   shortcut?: string;
@@ -100,9 +97,8 @@ export function Row({
   /**
    * The setting in force, where "in force" is a question with an answer.
    *
-   * `false` and `undefined` are different: `false` reserves the gutter so the
-   * rows of one radio group line up under each other, `undefined` draws no
-   * gutter at all. See `MenuItem.checked`.
+   * `false` and `undefined` are different: `false` is one of a radio group and
+   * says so to a screen reader. See `MenuItem.checked`.
    */
   checked?: boolean;
   /**
@@ -110,7 +106,6 @@ export function Row({
    * this exists at all when the file menu's rule is absence.
    */
   disabled?: boolean;
-  align?: "left" | "center";
   focused?: boolean;
   onActivate: () => void;
   onHover?: () => void;
@@ -123,6 +118,7 @@ export function Row({
   // A disabled row must not light up either: a hover highlight on something
   // that will not fire is the control promising a press it does not honour.
   const lit = (hovered || focused) && !disabled;
+  const icon = menuIcon(id);
 
   return (
     <Pressable
@@ -136,46 +132,26 @@ export function Row({
         onHover?.();
       }}
       onHoverOut={() => setHovered(false)}
-      style={[
-        styles.row,
-        touch ? styles.rowTouch : styles.rowPointer,
-        !touch && detail !== undefined && styles.rowPointerTall,
-        align === "center" && styles.rowCentered,
-        lit && (touch ? styles.rowHover : styles.rowLit),
-        disabled && styles.rowOff,
-      ]}
+      style={[styles.row, touch ? styles.rowTouch : { height: height + (detail === undefined ? 0 : DETAIL_BLOCK) }, disabled && styles.rowOff]}
     >
-      {leading}
-      {/*
-        The radio gutter. Present on every row of a group that has one, so the
-        labels of the checked and unchecked rows start on the same vertical
-        line — a check that shifts its own label right is a list that appears to
-        re-order itself as you change the setting.
-      */}
-      {checked === undefined ? null : (
-        <View style={styles.checkGutter} testID={`menu-check-${id}`}>
-          {checked ? (
-            <Icon
-              name="check"
-              size={touch ? 15 : 12}
-              color={lit && !touch ? colors.ink : colors.text}
-            />
-          ) : null}
-        </View>
-      )}
+      {ruled ? <View aria-hidden style={[styles.rule, { left: PADDING_X + (gutter ? ICON_BLOCK : 0) }]} /> : null}
+      {lit ? <View aria-hidden style={styles.lit} /> : null}
+      {gutter ? <View style={styles.gutter}>{leading ?? (icon === undefined ? null : <Icon name={icon} size={ICON_SIZE} {...(danger ? { color: colors.crit } : {})} />)}</View> : leading}
       {/*
         One column, so a detail line stacks under its label instead of sitting
         beside it and pushing the chord and the chevron off the edge.
       */}
       <View style={styles.labelColumn} testID={`menu-labels-${id}`}>
-        <Text
-          variant={touch ? "body" : "tree"}
-          numberOfLines={1}
-          testID={`menu-label-${id}`}
-          style={[styles.label, danger && styles.dangerLabel, lit && !touch && styles.labelLit]}
-        >
-          {label}
-        </Text>
+        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={checked === true ? styles.picked : undefined}>
+          <Text
+            variant={touch ? "treeTouch" : "tree"}
+            numberOfLines={1}
+            testID={`menu-label-${id}`}
+            style={[styles.label, danger && styles.dangerLabel, checked === true && styles.pickedLabel]}
+          >
+            {label}
+          </Text>
+        </SketchBox>
         {detail === undefined ? null : (
           <Text variant="treeMeta" numberOfLines={2} testID={`menu-detail-${id}`}>
             {detail}
@@ -193,31 +169,66 @@ export function Row({
         </Text>
       )}
       {!submenu ? null : (
-        <Icon name="chevronRight" size={touch ? 16 : 13} color={colors.muted} />
+        <View style={styles.chevron}>
+          <Icon name="chevronRight" size={16} />
+        </View>
       )}
     </Pressable>
   );
 }
 
-/** `separatorBefore` — a hairline with air around it, never a heavy rule. */
-export function Separator({ touch }: { touch: boolean }) {
+/** What the menu is about, above its rows. */
+export function MenuHeading({ title, detail }: { title: string; detail?: string }) {
   const styles = useThemedStyles(makeStyles);
-  return <View aria-hidden style={[styles.separator, touch && styles.separatorTouch]} />;
+  return (
+    <View style={styles.heading}>
+      <Text numberOfLines={1} role="heading" aria-level={2} testID="menu-title" style={styles.title}>
+        {title}
+      </Text>
+      {detail === undefined ? null : (
+        <Text variant="treeMeta" numberOfLines={1} testID="menu-title-detail">
+          {detail}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** `separatorBefore`: the air between two groups. */
+export function Separator() {
+  return <View aria-hidden style={{ height: SEPARATOR_BLOCK }} />;
 }
 
 export function ItemRow({
   item,
   touch,
+  first,
+  gutter,
+  height,
   focused,
   onActivate,
   onHover,
 }: {
   item: MenuItem<string>;
   touch: boolean;
+  /** The first row under the title or the box's own edge. */
+  first: boolean;
+  gutter: boolean;
+  height?: number;
   focused?: boolean;
   onActivate: () => void;
   onHover?: () => void;
 }) {
+  const styles = useThemedStyles(makeStyles);
+  if (item.groupName === true) {
+    return (
+      <View style={styles.groupName} testID={`menu-item-${item.id}`}>
+        <Text variant="treeMeta" numberOfLines={1}>
+          {item.label}
+        </Text>
+      </View>
+    );
+  }
   return (
     <Row
       id={item.id}
@@ -225,6 +236,9 @@ export function ItemRow({
       detail={item.detail}
       value={item.value}
       leading={item.leading}
+      gutter={gutter}
+      ruled={!first && item.separatorBefore !== true}
+      height={height}
       touch={touch}
       danger={item.danger === true}
       shortcut={item.shortcut}
@@ -240,70 +254,25 @@ export function ItemRow({
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  /* --------------------------------- row --------------------------------- */
-
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  rowPointer: {
-    gap: space.x3,
-    height: ROW_HEIGHT,
-    // The approved mock's row (3-components, Menu): 6 × 8 padding, corner 6.
-    paddingHorizontal: space.x2,
-    borderRadius: radii.md,
-  },
-  rowTouch: {
-    gap: space.x3,
-    // Padding that keeps a one-line row at exactly TOUCH_ROW_MIN_HEIGHT, the
-    // number `heightFor` sizes the box with; x3 drew each one taller and clipped
-    // the last row of a long menu (Verifier, Dec 9).
-    minHeight: TOUCH_ROW_MIN_HEIGHT,
-    paddingVertical: space.x2,
-    paddingHorizontal: space.x5,
-    borderRadius: radii.md,
-  },
-  /**
-   * A pointer row carrying a detail, at exactly the height `rowHeight` says it
-   * is. Declared rather than left to `minHeight` because the popover's
-   * placement arithmetic — `heightFor`, `offsetOfRow` — imposes these numbers,
-   * and a row that grows past what was measured is a menu that runs off the
-   * bottom of the window instead of flipping above the pointer.
-   */
-  rowPointerTall: { height: ROW_HEIGHT + DETAIL_BLOCK },
-  rowCentered: { justifyContent: "center" },
-  /** Hover and keyboard focus are the same visual state, on purpose: there is
-   * one highlighted row at a time whichever device moved it. */
-  rowLit: { backgroundColor: colors.accentDim },
-  rowHover: { backgroundColor: colors.surface3 },
-  label: { flexShrink: 1 },
-  /**
-   * The label and its detail, stacked.
-   *
-   * `flexShrink` and **not** `flex: 1`: the chord and the chevron already push
-   * themselves to the end with `marginLeft: "auto"`, and a column that grows
-   * would fill the row and leave `justifyContent: "center"` nothing to centre —
-   * silently left-aligning the Cancel row, the one row here that is centred on
-   * purpose.
-   */
-  labelColumn: { flexShrink: 1, gap: 2, justifyContent: "center" },
-  labelLit: { color: colors.accentText },
-  dangerLabel: { color: colors.critText },
-  /**
-   * The radio gutter. A fixed width, and `CHECK_BLOCK` is that width plus the
-   * row's gap — the two are a pair, and the geometry above measures with it.
-   */
-  checkGutter: { width: 12, alignItems: "center", justifyContent: "center" },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: PADDING_X },
+  rowTouch: { minHeight: TOUCH_ROW_MIN_HEIGHT, paddingVertical: space.x2 },
+  rule: { position: "absolute", top: 0, right: PADDING_X, height: 1, backgroundColor: colors.line },
+  /** Hover and keyboard focus are the same state, on purpose: there is one lit row at a time whichever device moved it. */
+  lit: { position: "absolute", top: 3, bottom: 3, left: PADDING_X - ROW_REACH, right: PADDING_X - ROW_REACH, borderRadius: radii.control, backgroundColor: colors.line },
+  gutter: { width: ICON_SIZE, alignItems: "center", justifyContent: "center" },
+  label: { flexShrink: 1, color: colors.text },
+  /** The label and its detail, stacked. */
+  labelColumn: { flexShrink: 1, gap: 2, justifyContent: "center", alignItems: "flex-start" },
+  picked: { paddingHorizontal: 6, marginHorizontal: -6 },
+  pickedLabel: { color: colors.pickInk, fontWeight: "600" },
+  dangerLabel: { color: colors.crit },
   /** Present but unavailable. See `MenuItem.disabled`. */
   rowOff: { opacity: 0.4 },
   shortcut: { marginLeft: "auto" },
   /** `MenuItem.value`: pushed right, and the first thing to give way to a long label. */
   value: { marginLeft: "auto", flexShrink: 1, maxWidth: "50%", color: colors.muted, textAlign: "right" },
   chevron: { marginLeft: "auto" },
-  separator: {
-    height: 1,
-    backgroundColor: colors.lineStrong,
-    marginVertical: space.x1,
-  },
-  separatorTouch: { marginVertical: space.x2 },
+  groupName: { height: GROUP_NAME_HEIGHT, justifyContent: "center", paddingHorizontal: PADDING_X },
+  heading: { paddingHorizontal: PADDING_X, paddingTop: space.x2, paddingBottom: 6 },
+  title: { fontFamily: fonts.reading, fontSize: pointerType.h3, lineHeight: TITLE_LINE, fontWeight: "600", color: colors.text },
 });

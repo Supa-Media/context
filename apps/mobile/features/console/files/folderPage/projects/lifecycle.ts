@@ -299,7 +299,7 @@ export function dueWords(step: LifecycleStep, now: number): { words: string; ove
  * when it needs something, with the tone of its pencil mark. "Write the brief: waiting on Ada and Grace" (amber),
  * "Code complete: blocked, no quote" (red), "UX review" (green, moving).
  */
-export function trackLabel(step: LifecycleStep): { tone: "ok" | "waiting" | "blocked"; words: string } {
+export function trackLabel(step: LifecycleStep): { tone: "track" | "waiting" | "blocked"; words: string } {
   if (step.state === "failed") {
     const builder = repairOwner(step);
     const hold = externalHold(step);
@@ -318,7 +318,7 @@ export function trackLabel(step: LifecycleStep): { tone: "ok" | "waiting" | "blo
   const owed = waitingOn(step);
   if (owed.length > 0) return { tone: "waiting", words: `${step.step}: waiting on ${joinNames(owed)}` };
   if (step.owner === "") return { tone: "waiting", words: `${step.step}: no owner` };
-  return { tone: "ok", words: step.step };
+  return { tone: "track", words: step.step };
 }
 
 /** Why a skipped, parked or blocked step is so: its `note`, else (an older copy, or an agent's hand edit) its `link`. */

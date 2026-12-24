@@ -40,6 +40,8 @@ import { takeOpened } from "./openedHere.js";
 import { holdReadAhead, readPathOf } from "./readAhead.js";
 import { TEX_SETUP_CLIENTS } from "../session.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
+import { isObjectRestart } from "../workspaceStore/restartRetry.js";
+import { TexObjectRefused } from "../../../../packages/shared/src/texContract/texStoreWire.cjs";
 
 /**
  * How long a kept binding is used. Under the five minutes before a temporary bucket credential expires that the
@@ -90,6 +92,24 @@ function ineligible(session, env, controlPlane) {
   if (secretOf(env) === null) return "no_secret";
   if (askBehind(env) && typeof controlPlane?.objectBehind !== "function") return "no_behind_check";
   return null;
+}
+
+/**
+ * Why the object's `ws.open` failed, as one fixed word for the log line (`sessionStore.js` `openBinding`), never the
+ * error's own text: a refusal (`TexObjectRefused`, the object's 422), an overloaded object, one restarted under the
+ * call, another status, an answer that was not JSON, a runtime limit, or `other` (SUPA-93: bursts of
+ * `object_unavailable` on one workspace on 2026-12-24, about 300 ms each, with nothing saying why).
+ */
+export function failureOf(error) {
+  if (error instanceof TexObjectRefused) return "refused";
+  const message = typeof error?.message === "string" ? error.message : "";
+  if (error?.overloaded === true || /overloaded/i.test(message)) return "overloaded";
+  if (isObjectRestart(error)) return "restarted";
+  const status = /failed \((\d{3})\)/.exec(message);
+  if (status) return `status_${status[1]}`;
+  if (error instanceof SyntaxError) return "not_json";
+  if (/exceeded|cpu time|memory limit/i.test(message)) return "limit";
+  return "other";
 }
 
 const ENCRYPTION_KNOWN = new Set(["none", "keyed"]);
@@ -152,10 +172,10 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
       opened ?? object.open(session.actorUserId, asked),
       askBehind(env) ? controlPlane.objectBehind(session.workspaceId).catch(() => true) : false,
     ]);
-  } catch {
-    return fail("object_unavailable");
+  } catch (error) {
+    return fail("object_unavailable", { failure: failureOf(error) });
   }
-  if (!held || typeof held !== "object") return fail("object_unavailable");
+  if (!held || typeof held !== "object") return fail("object_unavailable", { failure: "empty_answer" });
   // Held whatever the open decides next: a read may have handed back writes the store copies (`workspaceRouting.js`).
   if (readBeside && held.read && typeof held.read === "object") holdReadAhead(session, readPath, held.read);
   // How the object answered: woken for this call, and how long it waited for a mark's push (`serve.js`), for the log.

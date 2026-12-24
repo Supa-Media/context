@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { bringThreads, dropThreads, saveThreads } from "../src/threadKeeper.js";
+import { SAVE_MS, bringThreads, dropThreads, saveThreads } from "../src/threadKeeper.js";
 import { runCommand } from "../src/scripts.js";
 import { dropWorkspace } from "../src/workspace.js";
 import { box, linux, mail, until } from "./coordinatorBox.mjs";
@@ -88,14 +88,24 @@ const printed = (...rows) => rows.map((row) => JSON.stringify(row)).join("\n");
 const records = (stamp = "s1") => ({ name: "records", stamp, data: data('{"last":1,"threads":[]}') });
 const parts = (store) => [...store.map.keys()].filter((key) => key.startsWith("threadFile:")).length;
 
+test("between two polls the object can lose its memory, and a save still waits its 5 minutes", async () => {
+  const store = storage();
+  const answer = () => printed({ sessions: [ID] }, records());
+  const polls = async (run = COORDINATOR, options) => { const runner = runnerOf(answer, { store }); await saveThreads(runner, run, () => {}, options); return runner.calls.length; };
+  assert.deepEqual([await polls(), await polls(), await polls()], [1, 0, 0]);
+  assert.equal(await polls(COORDINATOR, { all: true }), 1, "a run's end never waits");
+  await store.put("threadsSavedAt", Date.now() - SAVE_MS);
+  assert.equal(await polls(), 1);
+});
+
 test("only what moved is sent, and an old copy goes when its new one is whole", async () => {
   const known = [];
   let rows = printed({ sessions: [ID] }, records(), conversation(ID, "a"));
   const runner = runnerOf((_command, env) => { known.push(JSON.parse(env.KNOWN)); return rows; });
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   const first = (await runner.storage.get("threadFiles"))[ID];
   rows = printed({ sessions: [ID] }, conversation(ID, "b", "{}\n{}\n"));
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   assert.deepEqual(known, [{}, { records: "s1", [ID]: "a" }]);
   const now = (await runner.storage.get("threadFiles"))[ID];
   assert.equal(now.lines, 2);
@@ -112,7 +122,7 @@ test("a large conversation is kept in values the storage takes, and comes back w
     if (command === "unpack") said = stdin;
     return command === "pack" ? printed({ sessions: [ID] }, records(), big) : "{}";
   });
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   assert.ok(parts(runner.storage) >= 3);
   for (const value of runner.storage.map.values()) assert.ok(JSON.stringify(value).length < 2_000_000);
   await bringThreads(runner, () => {});
@@ -128,7 +138,7 @@ test("a box that still has its conversations is sent only the records", async ()
     if (command === "unpack") said = stdin;
     return command === "pack" ? printed({ sessions: [ID] }, records(), conversation(ID, "a")) : command === "have" ? JSON.stringify({ [ID]: 1 }) : "";
   });
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   const log = logger();
   await bringThreads(runner, log);
   assert.equal(said.trim().split("\n").length, 1);
@@ -138,34 +148,34 @@ test("a box that still has its conversations is sent only the records", async ()
 test("the box can't make the runner keep a wrong name, a wrong shape or anything but base64", async () => {
   const runner = runnerOf(() => printed({ sessions: [ID] }, records(), { ...conversation(ID, "a"), name: "state" }, { ...conversation(OTHER, "a"), data: "<script>" },
     { ...conversation(OTHER, "a"), harness: "sh" }, { ...conversation(OTHER, "a"), lines: "1" }) + "\nnot json");
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   assert.deepEqual(Object.keys(await runner.storage.get("threadFiles")), ["records"]);
-  assert.deepEqual([...runner.storage.map.keys()].filter((key) => !key.startsWith("threadFile")), []);
+  assert.deepEqual([...runner.storage.map.keys()].filter((key) => !key.startsWith("threadFile")), ["threadsSavedAt"]);
 });
 
 test("a conversation no record names any more is dropped, and a box with no records drops nothing", async () => {
   let rows = printed({ sessions: [ID, OTHER] }, records(), conversation(ID, "a"), conversation(OTHER, "a"));
   const runner = runnerOf(() => rows);
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   rows = printed({ sessions: [ID] });
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   assert.deepEqual(Object.keys(await runner.storage.get("threadFiles")).sort(), [ID, "records"]);
   assert.equal(parts(runner.storage), 2);
   // A fresh box that never got its threads back must not empty the runner's copy.
   rows = printed({ sessions: [] });
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   assert.equal(parts(runner.storage), 2);
 });
 
 test("a reset forgets the threads, and a run that was going on then can't bring them back", async () => {
   const runner = runnerOf(() => printed({ sessions: [ID] }, records(), conversation(ID, "a")));
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   assert.equal(parts(runner.storage), 2);
   await dropWorkspace(runner.storage, 5000);
   assert.equal(parts(runner.storage), 0);
-  await saveThreads(runner, COORDINATOR, () => {});
+  await saveThreads(runner, COORDINATOR, () => {}, { all: true });
   assert.deepEqual([parts(runner.storage), await runner.storage.get("threadFiles")], [0, undefined]);
-  await saveThreads(runner, { ...COORDINATOR, startedAt: 6000 }, () => {});
+  await saveThreads(runner, { ...COORDINATOR, startedAt: 6000 }, () => {}, { all: true });
   assert.equal(parts(runner.storage), 2);
   await dropThreads(runner.storage);
   assert.equal(parts(runner.storage), 0);

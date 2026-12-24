@@ -11,7 +11,7 @@ import { Icon } from "../../../../design/components/Icon";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../../design/components/Text";
 import { layout, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 
 export interface Way<T extends string> {
   readonly id: T;
@@ -47,7 +47,6 @@ export function Ways<T extends string>({ options, value, onPick, label, testID }
 /** A short list to pick one from, each with a check and its meta on the right (a model and its price). */
 export function OptionRows<T extends string>({ options, value, onPick, label, testID }: { options: readonly (Way<T> & { meta?: string })[]; value: T; onPick: (id: T) => void; label: string; testID: string }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View style={styles.options} role="radiogroup" accessibilityLabel={label}>
       {options.map((option) => {
@@ -61,7 +60,7 @@ export function OptionRows<T extends string>({ options, value, onPick, label, te
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.option, on && styles.optionOn, hovered === true && !on && styles.optionHover]}
             testID={`${testID}-${option.id}`}
           >
-            <View style={styles.check}>{on ? <Icon name="check" size={12} color={colors.text} /> : null}</View>
+            <View style={styles.check}>{on ? <Icon name="check" size={12} /> : null}</View>
             <Text variant="tree" style={styles.optionWord} numberOfLines={1}>
               {option.label}
             </Text>

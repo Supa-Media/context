@@ -3,7 +3,7 @@ import { FaceView } from "./faces/PersonFace";
 import type { MarkIcon } from "./useWorkspaceIcons";
 
 /**
- * A workspace's picture: the owner's photo or emoji, else the Supa mark on a
+ * A workspace's picture: the owner's photo or emoji, else a brush drawing on a
  * ground colour from its name. The same shared face a person has
  * (`faces/PersonFace`), round, at the guide's sizes (UI/UX guide,
  * 3-components, "Someone's picture"): never a letter tile, never a dot or a
@@ -23,7 +23,7 @@ export function WorkspaceMark({
 }: {
   label: string;
   tone?: DotTone;
-  /** The owner's choice, resolved. Absent, or a photo still loading, is the Supa mark. */
+  /** The owner's choice, resolved. Absent, or a photo still loading, is a brush drawing. */
   icon?: MarkIcon;
   /** 20 in lists; the phone's top-left account button draws it larger. */
   size?: number;

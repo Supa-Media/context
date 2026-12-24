@@ -458,17 +458,18 @@ export const textStyles = `
 }
 /*
   The tick: two borders on a rotated box, which is the construction that needs
-  no font and no image. Ink in an open box, as somebody ticks a list on paper.
+  no font and no image. White in a filled box, the app's own check box (Dev, 2026-12-24).
 */
+.cm-lp-task-on .cm-lp-task-box { background: var(--lp-check); border-color: var(--lp-check); }
 .cm-lp-task-on .cm-lp-task-box::after {
   content: "";
   position: absolute;
   left: 4px;
-  top: 0.5px;
+  top: 0;
   width: 5px;
   height: 9px;
   box-sizing: border-box;
-  border: solid var(--lp-heading);
+  border: solid var(--lp-check-ink);
   border-width: 0 1.8px 1.8px 0;
   transform: rotate(42deg);
 }

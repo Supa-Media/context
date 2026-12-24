@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { fonts, space, pointerType } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MapPageState } from "../hooks/useMapPage";
 import type { MapPeek } from "../hooks/useMapPeek";
 import { replayBadge } from "../replayClock";
@@ -32,7 +32,6 @@ const OPEN_ROWS = 8;
  */
 export function PhoneMap({ page, camera, peek, onOpenNote }: { page: MapPageState; camera: CameraStore; peek: MapPeek; onOpenNote: OpenMapNote }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(0);
   const [bar, setBar] = useState(0);
@@ -61,7 +60,7 @@ export function PhoneMap({ page, camera, peek, onOpenNote }: { page: MapPageStat
           testID="map-sheet-toggle"
         >
           <View style={styles.grab} />
-          <Icon name={open ? "chevronDown" : "chevronUp"} size={14} color={colors.chromeMuted} />
+          <Icon name={open ? "chevronDown" : "chevronUp"} size={14} />
         </Pressable>
         {following ? (
           <View style={styles.followRow}>
@@ -75,7 +74,7 @@ export function PhoneMap({ page, camera, peek, onOpenNote }: { page: MapPageStat
               style={styles.stop}
               testID="map-following"
             >
-              <Icon name="close" size={14} color={colors.text} />
+              <Icon name="close" size={14} />
             </Pressable>
           </View>
         ) : (

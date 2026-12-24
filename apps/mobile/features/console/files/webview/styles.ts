@@ -54,6 +54,8 @@ export function guestStyles(): string {
   --lp-heading: #111111;
   --lp-muted: #666666;
   --lp-link: #3B5BDB;
+  --lp-check: var(--lp-link);
+  --lp-check-ink: var(--lp-bg);
   --lp-missing: 0.55;
   --lp-code-bg: rgba(0,0,0,0.06);
   --lp-mark: rgba(255,229,0,0.42);

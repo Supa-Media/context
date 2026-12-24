@@ -36,7 +36,7 @@ export function cardStatus(steps: readonly LifecycleStep[] | null, done: boolean
   const owed = open.flatMap((step) => waitingOn(step));
   if (owed.length > 0) return { tone: "waiting", words: `Waiting on ${joinNames([...new Set(owed)])}` };
   if (head.owner === "") return { tone: "waiting", words: "Waiting on an owner" };
-  return { tone: "ok", words: "On track" };
+  return { tone: "track", words: "On track" };
 }
 
 /**
