@@ -1,0 +1,74 @@
+name: Package the Tauri desktop app
+
+# Builds installable copies of the Rust desktop app (`apps/desktop-tauri`) and
+# proves that somebody on the Electron app can be moved to it. Nothing here is
+# signed by Apple or published: it uses no secret and no environment, so it is
+# safe on a pull request. The shell lives in `apps/desktop-tauri/packaging/`.
+#
+# Not a required check. `desktop-tauri.yml` runs the tests that are.
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect Tauri app changes
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        if: github.event_name != 'workflow_dispatch'
+        id: filter
+        with:
+          base: ${{ github.event.merge_group.base_sha }}
+          filters: |
+            code:
+              - "apps/desktop-tauri/**"
+              - "apps/machine-runner/**"
+              - ".github/workflows/desktop-tauri-package.yml"
+
+  # A real Electron, the one the shipped app carries, writes a profile; the
+  # import reads it back, keychain and all. The updater checks and swaps really
+  # signed apps.
+  move:
+    name: Move from Electron (Mac)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CONTEXT_TEST_IDENTITY: Context test signing
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+      - name: Install the Electron app's own Electron
+        run: pnpm install --filter @context/desktop --frozen-lockfile
+      - name: See what the last Electron release leaves on a Mac
+        run: bash apps/desktop-tauri/packaging/old-release.sh 0.1.79
+      - name: Make a test signing identity
+        run: bash apps/desktop-tauri/packaging/test-identity.sh "$CONTEXT_TEST_IDENTITY"
+      - name: Test the move and the updater
+        run: bash apps/desktop-tauri/packaging/test-on-mac.sh
