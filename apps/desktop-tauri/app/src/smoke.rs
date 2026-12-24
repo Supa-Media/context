@@ -53,10 +53,35 @@ pub fn report(shell: &Arc<Shell>) {
         {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        let screen = if shell.page.console_is_up() {
+            can_ask_for_the_screen(&shell).await
+        } else {
+            None
+        };
         let held = shell.clone();
         // On the main thread, and after the event loop has begun.
-        let _ = shell.app.run_on_main_thread(move || judge(&held, load));
+        let _ = shell
+            .app
+            .run_on_main_thread(move || judge(&held, load, screen));
     });
+}
+
+/// Whether the live page has `getDisplayMedia`. None is a page that did not say.
+async fn can_ask_for_the_screen(shell: &Shell) -> Option<bool> {
+    let (send, answer) = tokio::sync::oneshot::channel();
+    let send = std::sync::Mutex::new(Some(send));
+    window::get(shell)?
+        .eval_with_callback(
+            "typeof navigator.mediaDevices?.getDisplayMedia === 'function'",
+            move |said| {
+                if let Some(send) = send.lock().ok().and_then(|mut held| held.take()) {
+                    let _ = send.send(said);
+                }
+            },
+        )
+        .ok()?;
+    let said = tokio::time::timeout(Duration::from_secs(5), answer).await;
+    serde_json::from_str(&said.ok()?.ok()?).ok()
 }
 
 fn on_failure_page(shell: &Shell) -> bool {
@@ -66,7 +91,7 @@ fn on_failure_page(shell: &Shell) -> bool {
         .is_some_and(|url| url.path() == origin::MIRROR_FAILURE_PATH)
 }
 
-fn judge(shell: &Arc<Shell>, load: bool) {
+fn judge(shell: &Arc<Shell>, load: bool, screen: Option<bool>) {
     let windows = shell.app.webview_windows().len();
     let roles = menu::roles(&shell.app);
     let loaded = shell.page.console_is_up();
@@ -88,6 +113,7 @@ fn judge(shell: &Arc<Shell>, load: bool) {
         "rendererDir": null,
         "rendererDirExists": true,
         "loaded": loaded,
+        "canAskForScreen": screen,
     });
     println!("[smoke] {report}");
 
@@ -110,6 +136,14 @@ fn judge(shell: &Arc<Shell>, load: bool) {
             1,
             "the console did not load, and there is no saved copy to show instead",
         );
+    }
+    // Linux asks `on_permission_request`, which refuses. A Mac does not ask it.
+    if cfg!(target_os = "macos") && load {
+        match screen {
+            Some(false) => {}
+            Some(true) => end(1, "the page can ask to capture the screen"),
+            None => end(1, "the page did not say whether it can capture the screen"),
+        }
     }
     end(
         0,

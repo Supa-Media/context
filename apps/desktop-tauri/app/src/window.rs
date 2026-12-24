@@ -175,6 +175,8 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
             _ => true,
         })
         .build()?;
+    #[cfg(target_os = "macos")]
+    no_screen_capture(&window)?;
     // Only over a page that is on its way from this disk.
     if let Some(picture) = picture.filter(|_| kept.is_some()) {
         picture::cover(&window, picture);
@@ -211,6 +213,33 @@ fn fits_screen(shell: &Shell, (width, height): (f64, f64)) -> bool {
     };
     let size = screen.size().to_logical::<f64>(screen.scale_factor());
     width <= size.width && height <= size.height
+}
+
+/// Takes `getDisplayMedia` away from every page and frame in the window.
+///
+/// On a Mac wry never asks `on_permission_request` about the screen, so WebKit
+/// would show its own picker. Its setting removes the function instead. This is
+/// before the first page exists, and `--smoke-load` asks the live page.
+#[cfg(target_os = "macos")]
+fn no_screen_capture(window: &WebviewWindow) -> tauri::Result<()> {
+    use objc2::rc::Retained;
+    use objc2::{msg_send, sel};
+    use objc2_foundation::{NSObject, NSObjectProtocol};
+
+    window.with_webview(|webview| {
+        // SAFETY: `inner` is the window's live WKWebView, on the main thread.
+        // Both getters return objects, and the setter takes a BOOL.
+        unsafe {
+            let view: &NSObject = &*webview.inner().cast();
+            let configuration: Retained<NSObject> = msg_send![view, configuration];
+            let preferences: Retained<NSObject> = msg_send![&configuration, preferences];
+            if preferences.respondsToSelector(sel!(_setScreenCaptureEnabled:)) {
+                let _: () = msg_send![&preferences, _setScreenCaptureEnabled: false];
+            } else {
+                eprintln!("[window] this macOS has no setting to turn screen capture off");
+            }
+        }
+    })
 }
 
 pub fn get(shell: &Shell) -> Option<WebviewWindow> {
