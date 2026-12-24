@@ -36,6 +36,7 @@ let currentUserId: string | null = null;
 let accountToForget = false;
 
 const pendingErrors: Array<{ error: unknown; context?: ErrorContext }> = [];
+const pendingWebErrors: Array<{ error: unknown }> = [];
 type PendingAnalytics = { kind: "screen"; name: string } | { kind: "event"; name: string; properties?: TelemetryProperties };
 const pendingAnalytics: PendingAnalytics[] = [];
 let analyticsStarting: Promise<void> | null = null;
@@ -172,6 +173,7 @@ async function startPostHog(): Promise<void> {
  * recording mid-session would skip the sampling the rate exists to apply.
  */
 onPreferencesChange((next) => {
+  if (!next.crashReports) pendingErrors.length = 0;
   if (!next.screenCounts) {
     pendingAnalytics.length = 0;
     posthog?.setCapturing(false);
@@ -182,7 +184,7 @@ onPreferencesChange((next) => {
     if (currentUserId !== null) posthog.identify(currentUserId);
   }
   if (webPostHogErrors) {
-    if (!next.crashReports) pendingErrors.length = 0;
+    if (!next.crashReports) pendingWebErrors.length = 0;
     if (posthog === null && next.crashReports) void initPostHog().catch(() => {});
     else posthog?.setCapturing(next.screenCounts);
   }
@@ -204,6 +206,7 @@ export function initObservability(): Promise<void> {
 }
 
 function sendErrorToSentry(error: unknown, context?: ErrorContext): string | undefined {
+  if (!preferences().crashReports) return undefined;
   if (sentry === null) {
     pendingErrors.push({ error, context });
     if (pendingErrors.length > MAX_PENDING) pendingErrors.shift();
@@ -224,15 +227,15 @@ function sendErrorToSentry(error: unknown, context?: ErrorContext): string | und
 function sendWebError(error: unknown): string | undefined {
   if (!preferences().crashReports) return undefined;
   if (posthog === null) {
-    pendingErrors.push({ error });
-    if (pendingErrors.length > MAX_PENDING) pendingErrors.shift();
+    pendingWebErrors.push({ error });
+    if (pendingWebErrors.length > MAX_PENDING) pendingWebErrors.shift();
     return undefined;
   }
   try { return posthog.captureException?.(error); } catch { return undefined; }
 }
 
 function flushWebErrors(): void {
-  for (const item of pendingErrors.splice(0)) sendWebError(item.error);
+  for (const item of pendingWebErrors.splice(0)) sendWebError(item.error);
 }
 
 /**
@@ -240,7 +243,8 @@ function flushWebErrors(): void {
  * written about it can point at it. `undefined` while Sentry is starting.
  */
 export function reportError(error: unknown, context?: ErrorContext): string | undefined {
-  const eventId = webPostHogErrors ? sendWebError(error) : sendErrorToSentry(error, context);
+  const sentryEventId = sendErrorToSentry(error, context);
+  const eventId = webPostHogErrors ? sendWebError(error) : sentryEventId;
   // This session is no longer a clean one (`./vitals`).
   noteVital("error");
   // The error's class name and a reference, never its message: a message can

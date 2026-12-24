@@ -5,9 +5,9 @@ import type { AnalyticsClient } from "./types";
 import { onPreferencesChange, preferences } from "./preferences";
 import type { TelemetryPreferences } from "./preferences";
 
-/** Sentry remains the native crash reporter; web exceptions use PostHog. */
+/** Keep Sentry on web during the PostHog parallel run. */
 export function hasSentryNativeRuntime(): boolean {
-  return process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED !== "true";
+  return true;
 }
 
 /** React Native replay is native-only; PostHog analytics still work on web. */

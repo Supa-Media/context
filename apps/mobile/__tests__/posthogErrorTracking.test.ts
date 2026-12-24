@@ -28,14 +28,14 @@ test("web exceptions and usage obey independent choices and exceptions are scrub
   expect(beforeSend(event("$pageview"))).not.toBeNull();
 });
 
-test("the web switch restores Sentry and disables exception autocapture", () => {
+test("the web switch keeps Sentry during the parallel run and enables exception autocapture", () => {
   const previous = process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED;
   try {
     process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED = "false";
     expect(hasSentryNativeRuntime()).toBe(true);
     expect(options().capture_exceptions).toBe(false);
     process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED = "true";
-    expect(hasSentryNativeRuntime()).toBe(false);
+    expect(hasSentryNativeRuntime()).toBe(true);
     expect(options().capture_exceptions).toBe(true);
   } finally {
     if (previous === undefined) delete process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED;
