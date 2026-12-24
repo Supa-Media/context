@@ -20,10 +20,11 @@ export async function runnerCard(store, bot, trace) {
   const lookupTrace = trace ?? {};
   if (trace) trace.speakers = me.length;
   const cards = await botCards(listing, { root, owners: me, name: bot, trace: lookupTrace });
-  // A failed listing or facts read is transient, not proof that the bot belongs to someone else.
-  if (!lookupTrace.listed || (lookupTrace.paths > 0 && !lookupTrace.facts)) throw new Error("bot card lookup unavailable");
   if (trace) trace.cards = cards.length;
   const card = cards.find((each) => cardMailName(each) === bot) ?? null;
+  // Keep the exact-path fallback when it resolves a card. A failed listing or facts read
+  // without a matching card is transient, not proof that the bot belongs to someone else.
+  if (card === null && (!lookupTrace.listed || (lookupTrace.paths > 0 && !lookupTrace.facts))) throw new Error("bot card lookup unavailable");
   if (card === null) return null;
   const owner = cardOwner(card).toLowerCase();
   return { path: card.path, props: card.props ?? {}, name: cardName(card) || bot, owner, mine: owner !== "" && me.includes(owner), home: areaRoutines.botsHome(root) };
