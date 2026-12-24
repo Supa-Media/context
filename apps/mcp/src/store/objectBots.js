@@ -48,12 +48,13 @@ export function objectFirstBots(options) {
     /**
      * A bot's check-in (`workspaceStore/botInbox.js`): `{items, previousAt, cursor, missed?}` it may read, or null where
      * unserved. `waitMs` holds it until something new is owed; `after` is an earlier answer's cursor
-     * (`workspaceStore/serveBotCheck.js`).
+     * (`workspaceStore/serveBotCheck.js`). `id` is the check-in's own: asked again with the same one, because the
+     * first answer was lost, it says what the first did (`workspaceStore/checkTries.js`).
      */
-    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null } = {}) {
+    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null } = {}) {
       if (typeof client.botsCheck !== "function") return null;
       try {
-        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}) });
+        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(id !== null ? { id } : {}) });
         if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
         return checkAnswerOf(answer);
@@ -67,10 +68,10 @@ export function objectFirstBots(options) {
      * on `actor`'s own grant: `{bot, answer}`, `{bot, stale}` with the lifecycle sheets to hand over before the check,
      * `{refused: true}` where it would not say yes, or null where unserved. Only the first records a check-in.
      */
-    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false }) {
+    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false, id = null }) {
       if (typeof client.botsCheckIn !== "function" || typeof actor?.grantId !== "string" || actor.grantId === "") return null;
       try {
-        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(work ? { work } : {}) });
+        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(work ? { work } : {}), ...(id !== null ? { id } : {}) });
         if (answer?.served !== true) return null;
         if (typeof answer.bot !== "string" || answer.bot === "") return { refused: true };
         if (Array.isArray(answer.stale)) return { bot: answer.bot, stale: answer.stale.filter((path) => typeof path === "string") };
