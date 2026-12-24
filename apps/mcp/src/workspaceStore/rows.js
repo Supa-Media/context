@@ -11,6 +11,7 @@
 
 import { forgetCardsLeft } from "./actorLinks.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
+import { rowsWithin } from "./levelRows.js";
 import { once } from "./readOnce.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
@@ -569,6 +570,16 @@ export function workspaceRows(sql) {
       const query = `SELECT ${shape.columns} FROM ws_rows INDEXED BY ${shape.index ?? "ws_rows_live_files"} WHERE gone = 0 AND kind = 'file'${shape.only ?? ""} AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}${page === null ? "" : " ORDER BY path LIMIT ?"}`;
       const binds = [from, ...(end === null ? [] : [end]), ...(page === null ? [] : [page])];
       return all(sql.exec(query, ...binds)).map(shape.out);
+    },
+    /**
+     * The live file rows within `depth` levels of `prefix`, and the front notes one level below them (`manifest.js`
+     * `withinDepth`), jumping over what is deeper (`levelRows.js`), in no order and from `after` on. The caller judges and orders them.
+     */
+    filesWithin(prefix, depth, after = null) {
+      const { columns, out } = FILE_SHAPES.LISTED;
+      const named = (paths) =>
+        all(sql.exec(`SELECT ${columns} FROM ws_rows INDEXED BY ws_rows_live_files WHERE gone = 0 AND kind = 'file' AND path IN (SELECT value FROM json_each(?))`, JSON.stringify(paths))).map(out);
+      return rowsWithin((from, limit, fromHere) => this.filesUnder(prefix, from, limit, FILE_SHAPES.LISTED, fromHere), named, prefix, depth, after);
     },
     /** The live folders doing a job (`role`), oldest path first. */
     foldersByRole(role) {
