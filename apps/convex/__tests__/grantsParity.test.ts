@@ -163,3 +163,16 @@ describe("the grants run names a reader by grantee, never by a gateway request",
     ).rejects.toThrow();
   });
 });
+
+describe("the object plan for a grant read (shares.grants-from-object)", () => {
+  test("off for the person, or a workspace not on its object, there is no plan; on, it names their facts", async () => {
+    const { t, workspaceId, outsider } = await withOutsider();
+    expect(await t.query(internal.functions.grantReader.objectPlanOf, { userId: outsider, workspaceId })).toBeNull();
+    await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: "shares.grants-from-object", mode: "everyone", updatedAt: 0, updatedBy: outsider }));
+    const plan = await t.query(internal.functions.grantReader.objectPlanOf, { userId: outsider, workspaceId });
+    expect(plan).toMatchObject({ stale: false, blocked: [], reviewer: false });
+    expect(plan?.emails).toContain("grants-parity-outsider@example.com");
+    await setHome(t, workspaceId, "bucket");
+    expect(await t.query(internal.functions.grantReader.objectPlanOf, { userId: outsider, workspaceId })).toBeNull();
+  });
+});

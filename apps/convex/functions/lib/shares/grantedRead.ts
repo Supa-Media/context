@@ -48,6 +48,7 @@ import { personalNameFor } from "../filesFns/access";
 import { PERSONAL_HISTORY_FILE, takesOwnVisibility } from "../filesFns/visibility";
 import type { OperationResult } from "../filesFns/operationTypes";
 import { authorizeGrant, visibleGrantedPaths } from "../grants/outsider";
+import { grantFromObject, type GrantedEntry } from "../grants/grantsFromObject";
 import { grantFormRefused, notAuthenticated, shareUnavailable } from "./errors";
 import { readThroughShare } from "./readPath";
 
@@ -125,6 +126,29 @@ async function signedInUser(ctx: ActionCtx): Promise<Id<"users">> {
   return userId;
 }
 
+type Decided = { grant: { path: string; kind: "file" | "folder"; names: string[]; canEdit: boolean } | null; entries: GrantedEntry[] | null };
+
+/**
+ * The decision for one grant: the workspace object's when `shares.grants-from-object` is on for the caller and the
+ * workspace is on its object, Convex's guest view otherwise (`grantsFromObject.ts`). `entries` is a folder's visible
+ * children when the object judged a listing.
+ */
+async function decide(
+  ctx: ActionCtx,
+  userId: Id<"users">,
+  args: { workspaceId: Id<"workspaces">; noteId?: string; path?: string },
+  list: boolean,
+): Promise<Decided> {
+  const locator = { ...(args.noteId === undefined ? {} : { noteId: args.noteId }), ...(args.path === undefined ? {} : { path: args.path }) };
+  const fromObject = await grantFromObject(ctx, { userId, workspaceId: args.workspaceId, ...locator, list });
+  if (fromObject.answer === "refused") return { grant: null, entries: null };
+  if (fromObject.answer === "granted") {
+    const { entries, ...grant } = fromObject.grant;
+    return { grant, entries };
+  }
+  return { grant: await ctx.runQuery(internal.functions.shares.authorizeGrantRead, { userId, workspaceId: args.workspaceId, ...locator }), entries: null };
+}
+
 export async function authorizeGrantReadHandler(
   ctx: QueryCtx,
   args: ObjectType<typeof authorizeGrantReadArgs>,
@@ -150,12 +174,7 @@ export async function readGrantedNoteHandler(
   args: ObjectType<typeof readGrantedNoteArgs>,
 ): Promise<Infer<typeof readGrantedNoteReturns>> {
   const userId = await signedInUser(ctx);
-  const grant = await ctx.runQuery(internal.functions.shares.authorizeGrantRead, {
-    userId,
-    workspaceId: args.workspaceId,
-    ...(args.noteId === undefined ? {} : { noteId: args.noteId }),
-    ...(args.path === undefined ? {} : { path: args.path }),
-  });
+  const { grant } = await decide(ctx, userId, args, false);
   // A note, or the person's own Tex history file, the one other file a row may be shared by (`takesOwnVisibility`).
   if (grant === null || grant.kind !== "file" || !takesOwnVisibility(grant.path)) {
     throw shareUnavailable();
@@ -177,12 +196,7 @@ export async function writeGrantedNoteHandler(
   args: ObjectType<typeof writeGrantedNoteArgs>,
 ): Promise<Infer<typeof writeGrantedNoteReturns>> {
   const userId = await signedInUser(ctx);
-  const grant = await ctx.runQuery(internal.functions.shares.authorizeGrantRead, {
-    userId,
-    workspaceId: args.workspaceId,
-    ...(args.noteId === undefined ? {} : { noteId: args.noteId }),
-    ...(args.path === undefined ? {} : { path: args.path }),
-  });
+  const { grant } = await decide(ctx, userId, args, false);
   if (grant === null || grant.kind !== "file" || !grant.canEdit || !grant.path.toLowerCase().endsWith(".md")) {
     throw shareUnavailable();
   }
@@ -229,13 +243,10 @@ export async function listGrantedFolderHandler(
   args: ObjectType<typeof listGrantedFolderArgs>,
 ): Promise<Infer<typeof listGrantedFolderReturns>> {
   const userId = await signedInUser(ctx);
-  const grant = await ctx.runQuery(internal.functions.shares.authorizeGrantRead, {
-    userId,
-    workspaceId: args.workspaceId,
-    ...(args.noteId === undefined ? {} : { noteId: args.noteId }),
-    ...(args.path === undefined ? {} : { path: args.path }),
-  });
+  const { grant, entries: objectEntries } = await decide(ctx, userId, args, true);
   if (grant === null || grant.kind !== "folder") throw shareUnavailable();
+  // The object already listed what this reader may see, judged by its own rows: nothing more to filter here.
+  if (objectEntries !== null) return { path: grant.path, entries: objectEntries };
 
   let listing;
   try {

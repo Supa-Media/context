@@ -114,6 +114,15 @@ open, and one added there is missing.
    counts each pair `equal`, `skipped` (the object declines) or a difference by kind (`convex-only`, `object-only`,
    `path`, `kind`, `names`, `edit`). The person's facts come from `grantReader.readerOf` named by grantee, which no
    gateway route can do. Counts only. Tests: `apps/convex/__tests__/grantsParity.test.ts`.
+   *Reader switch added (2026-12-24, third PR):* behind `shares.grants-from-object` (off, expires 2026-12-31),
+   the three grant actions (`readGrantedNote`, `writeGrantedNote`, `listGrantedFolder`, `lib/shares/grantedRead.ts`)
+   decide through `lib/grants/grantsFromObject.ts` for a workspace at `home: object`: `grantReader.objectPlanOf`
+   gives the signed-in caller's addresses and blocked accounts, and `ws.grants.view` answers the grant (and a
+   folder's visible entries). A refusal from the object is a refusal. An object that declines or cannot be reached
+   falls back to Convex's rows while the copy is kept, and refuses once `files.tree-copy-stopped` has stopped it
+   (`copyStale`). The reserved reviewer stays with Convex, which refuses. Not yet moved: `outsiderGrantsFor`
+   (candidates from the person object), `noteLinks` and the text-group reach, which are queries. Tests:
+   `apps/convex/__tests__/grantsFromObject.test.ts`, `grantsParity.test.ts`.
 
 **Rollback.** Turn the flag off: `guestViewOf` reads Convex's rows again, which stay written until
 `files.tree-copy-stopped` is on.

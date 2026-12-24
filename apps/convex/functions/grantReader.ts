@@ -18,6 +18,12 @@ import { resolveGrantByAccessTokenHandler } from "./lib/controlPlane/session";
 import { accountForEmail, ownedConfirmedEmailsOf } from "./lib/signInEmails";
 import { blockedBy } from "./lib/blocks";
 import { isReservedReviewer } from "./lib/reviewerAccount";
+import { flagOnFor } from "./lib/featureFlags";
+import { objectHomeNow } from "./lib/nodes/listing";
+import { copyStale } from "./lib/nodes/treeCopyStop";
+
+/** The flag that has the grant reads (`lib/shares/grantedRead.ts`) judged by the workspace object (SUPA-93 step 2). */
+export const GRANTS_FROM_OBJECT_FLAG = "shares.grants-from-object";
 
 const CONSOLE_CLIENT_ID = "context_console";
 
@@ -76,5 +82,31 @@ export const readerOf = internalQuery({
     // or texting grant learns a person's addresses or reads through their grants here.
     if (grant === null || grant.clientId !== CONSOLE_CLIENT_ID) return null;
     return await readerFacts(ctx, grant.actorUserId, workspaceId);
+  },
+});
+
+/**
+ * Whether this person's grant read in this workspace is the object's to judge, and the facts the object needs
+ * (`lib/grants/grantsFromObject.ts`). `null` where Convex judges as before: `shares.grants-from-object` is off for
+ * them, or the workspace is not at `home: object`. Otherwise `stale` says Convex's copy has stopped
+ * (`files.tree-copy-stopped`), so an object that cannot answer must refuse rather than fall back to the stale rows.
+ * The person is always the signed-in caller (the action passes its own `getAuthUserId`), never a client's word.
+ */
+export const objectPlanOf = internalQuery({
+  args: { userId: v.id("users"), workspaceId: v.id("workspaces") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      stale: v.boolean(),
+      emails: v.array(v.string()),
+      blocked: v.array(v.id("users")),
+      reviewer: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, { userId, workspaceId }) => {
+    if (!(await flagOnFor(ctx, userId, GRANTS_FROM_OBJECT_FLAG))) return null;
+    if (!(await objectHomeNow(ctx.db, workspaceId))) return null;
+    const facts = await readerFacts(ctx, userId, workspaceId);
+    return { stale: await copyStale(ctx, workspaceId), emails: facts.emails, blocked: facts.blocked, reviewer: facts.reviewer };
   },
 });

@@ -332,7 +332,7 @@
     "functions/googleScopeCheck.ts": ["calendarReaders","recheckCalendarWrite","recordGrantedScopes"],
     "functions/googleSync.ts": ["googleForwardSyncJob","recordGoogleForwardSyncPass","sweepDueGoogleSyncs","updateGoogleSyncInterval"],
     "functions/googleSyncHealth.ts": ["report"],
-    "functions/grantReader.ts": ["readerOf"],
+    "functions/grantReader.ts": ["readerOf", "objectPlanOf"],
     "functions/grants.ts": ["createGrant","getClient","listGrants","noteToolsListed","purgeExpiredRateLimits","registerClient","resolveGrantByRefreshToken","revokeGrant","touchGrant"],
     "functions/groupHolds.ts": ["recordHold","shareHold"],
     "functions/groups.ts": ["addGroupMember","createGroup","deleteGroup","groupByName","listGroups","removeGroupMember"],

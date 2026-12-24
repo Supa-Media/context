@@ -99,6 +99,12 @@ const FLAGS = Object.freeze({
     defaultOn: true,
     staff: true,
   },
+  "shares.grants-from-object": {
+    label: "Granted notes judged by the workspace object",
+    description: "A signed-in person's read, save or folder listing of a note granted to them in a workspace they are not in is judged by that workspace's object (its own grant rows, with the block rule), not by Convex's copy of the rows. Off: Convex's rows judge, as before.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+  },
   "shares.tokens-in-objects": {
     label: "Share links copied into objects",
     description: "Making or revoking a share sends its workspace's live shares, with only a hash of each link, to the workspace object. Nothing reads them yet.",
