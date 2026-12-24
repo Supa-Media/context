@@ -78,7 +78,7 @@ function cardWord(props, id) {
 /** Why a bot's order can't be set here, or null: it is for a bot Context runs on a plan's sign-in. */
 function notOrdered(props) {
   if (!runsOnCloudflare(props)) return "Run order is only for a bot Context runs.";
-  if (runSettings(props).billing !== "subscription") return "This bot pays with its own API key, so it has no run order.";
+  if (runSettings(props).billing !== botRunner.CLAUDE_SIGN_IN) return "This bot pays with its own API key, so it has no run order.";
   return null;
 }
 
