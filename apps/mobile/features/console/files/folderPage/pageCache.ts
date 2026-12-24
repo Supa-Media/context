@@ -55,6 +55,8 @@ interface SourceCache {
   readonly reading: Map<string, Promise<unknown>>;
   /** What came from a saved copy and no server read has replaced yet, by `savedMark`: drawn, never written over. */
   readonly saved: Set<string>;
+  /** Words a read could not finish for, kept as missing: a saved copy that arrives after the failure still draws. */
+  readonly unread: Set<string>;
   /** The projects kept outside the Projects folder, as last read (`projects/useOutsideProjects.ts`). */
   outside?: readonly ListNote[];
   /** Each opened folder's rows as its listing had them, for a page whose listing has not landed (`savedPage.ts`). */
@@ -85,7 +87,7 @@ function cacheOf(from: FolderListSource): SourceCache {
   const source = baseOf(from);
   let cache = caches.get(source);
   if (cache === undefined) {
-    cache = { front: new Map(), folders: new Map(), bodies: new Map(), bodyAt: new Map(), reading: new Map(), saved: new Set(), rows: new Map() };
+    cache = { front: new Map(), folders: new Map(), bodies: new Map(), bodyAt: new Map(), reading: new Map(), saved: new Set(), unread: new Set(), rows: new Map() };
     caches.set(source, cache);
     if (source.readBody !== undefined && source.tabKey !== undefined) tabKeys.set(source.readBody, source.tabKey);
     // A reload draws what this tab last read, and reads again behind it.
@@ -268,6 +270,7 @@ export function rememberBody(source: FolderListSource, path: string, body: Panel
   keep(cache.bodies, path, body);
   keep(cache.bodyAt, path, (bodyTick += 1));
   cache.saved.delete(savedMark("body", path));
+  cache.unread.delete(path);
   changed();
 }
 
@@ -352,6 +355,8 @@ export function restoreParts(source: FolderListSource, folder: string, parts: Pa
   // Beside a page the server already answered, the copy's other parts are older than what is on its way.
   if (!drawn && !folderIsSaved(source, folder)) return false;
   if (parts.front !== undefined) lay("front", cache.front, folder, parts.front);
+  for (const path of cache.unread) cache.bodies.delete(path);
+  cache.unread.clear();
   for (const [path, body] of parts.bodies) lay("body", cache.bodies, path, body);
   if (parts.rows !== undefined && !cache.rows.has(folder)) keep(cache.rows, folder, parts.rows);
   if (cache.outside === undefined && parts.outside !== undefined) cache.outside = parts.outside;
@@ -371,6 +376,7 @@ export function forgetSourcePages(source: FolderListSource): void {
   cache.bodyAt.clear();
   cache.saved.clear();
   cache.rows.clear();
+  cache.unread.clear();
   delete cache.outside;
   if (source.tabKey !== undefined) forgetTabKey(source.tabKey);
   changed();
@@ -631,15 +637,23 @@ export function readAbout(source: FolderListSource, path: string, fresh = false)
     // A read that could not finish answers nothing (`readBody` null): a saved copy's words stay, still marked saved.
     const unanswered = () => (started === generation && bodyIsSaved(source, path) ? cachedBody(source, path) : undefined);
     let stands: PanelBody | undefined;
+    let unread = false;
     const body = await readBody(path)
       .then((found): PanelBody => {
+        unread = found === null;
         if (found === null) return (stands = unanswered()) ?? { kind: "missing" };
         // Said by the source, or by the text itself: an envelope is never drawn as words.
         if (found.encrypted || isEncryptedNote(found.text)) return { kind: "locked" };
         return { kind: "text", text: found.text };
       })
-      .catch((error: unknown): PanelBody => (isServerRefusal(error) ? undefined : (stands = unanswered())) ?? { kind: "missing" });
-    if (started === generation && stands === undefined) rememberBody(source, path, body);
+      .catch((error: unknown): PanelBody => {
+        unread = !isServerRefusal(error);
+        return (unread ? (stands = unanswered()) : undefined) ?? { kind: "missing" };
+      });
+    if (started === generation && stands === undefined) {
+      rememberBody(source, path, body);
+      if (unread) cacheOf(source).unread.add(path);
+    }
     return body;
   }, fresh);
 }

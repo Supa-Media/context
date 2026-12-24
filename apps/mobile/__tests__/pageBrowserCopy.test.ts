@@ -179,14 +179,15 @@ describe("a page opened before", () => {
   });
 
   test("words that could not be read again keep the page a labeled copy", async () => {
-    await openedBefore();
-    // The about's words are in the copy only where the folder has an about.md.
-    const about = `${CAFE}/about.md`;
-    const notes = [...NOTES, { path: about, properties: {}, updatedAt: 1 }];
-    await putPageCopy(KEY, { read: { notes, complete: true }, bodies: [[about, { kind: "text", text: "Saved words." }]] });
+    // A plain folder: the ranked Projects List draws no description.
+    const folder = "resources/menus";
+    const about = `${folder}/about.md`;
+    const rows: FolderListing = { ...LISTING, path: folder, entries: [entry("file", about)] };
+    const notes: ListNote[] = [{ path: about, properties: {}, updatedAt: 1 }];
+    await putPageCopy({ ...KEY, folder }, { read: { notes, complete: true }, bodies: [[about, { kind: "text", text: "Saved words." }]] });
     const server = served();
     server.bodies("down");
-    const view = await open(server.page);
+    const view = await open(server.page, rows, folder);
     expect(view.container.textContent).toContain("Saved words.");
     await server.answer({ notes, complete: true });
     await tick(0);
