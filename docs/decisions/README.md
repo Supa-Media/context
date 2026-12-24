@@ -51,6 +51,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A question about one level reads one level](./storage-and-credentials/one-level-listings.md) (2026-12-24)
+- [An open app is sent the files that changed, not the whole list](./storage-and-credentials/tree-changes.md) (2026-12-24)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
 - [A workspace object's background jobs run from one list of due times](./storage-and-credentials/one-alarm-scheduler.md) (2026-12-16)
 - [The forwarding ledger is read from the workspace object](./storage-and-credentials/forwarding-in-objects.md) (2026-11-06)
@@ -636,6 +637,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Moves between workspaces are read from the control plane, and an agent's move now leaves a row there](./app-and-console/live-map-history.md#moves-between-workspaces-are-read-from-the-control-plane-and-an-agents-move-now-leaves-a-row-there-2026-10-07)
 - [A replay is served from a history index in the context's own database](./app-and-console/live-map-history.md#a-replay-is-served-from-a-history-index-in-the-contexts-own-database-2026-10-09)
 - [A live mock runs on a workers.dev sandbox, handed its page by postMessage](./app-and-console/live-mocks.md)
+- [The page names what it may frame](./app-and-console/live-mocks.md#the-page-names-what-it-may-frame-2026-12-24)
+- [A received note's mocks are drawn still](./app-and-console/live-mocks.md#a-received-notes-mocks-are-drawn-still-2026-12-24)
 - [Mocks look like the app, at device sizes, and full screen covers the window](./app-and-console/live-mocks.md#mocks-look-like-the-app-at-device-sizes-and-full-screen-covers-the-window-2026-12-04)
 
 ## [Meetings](./meetings.md)

@@ -1,6 +1,15 @@
 import type { DragModifier } from "./dnd";
 import type { PickGesture } from "./selection";
 
+/**
+ * How far down a row the pointer is (`0` its top, `1` its bottom), or `"gap"`: over the place a row was before it made
+ * way for a dragged one (`treeRoom.ts`), where there is no row under the pointer any more.
+ */
+export type DropAt = number | "gap";
+
+/** Marks what is in a row and moves, inside the row that does not. */
+export const IN_ROW = "data-in-row";
+
 /** The contract shared by the native and browser gesture implementations. */
 export interface RowInteractionOptions {
   path: string;
@@ -35,9 +44,9 @@ export interface RowInteractionOptions {
    * bottom, so a folder can be dropped above, below or into a row
    * (`treeDrop.ts`). Absent where the platform cannot say.
    */
-  onDragOver: (path: string, modifiers: readonly DragModifier[], at?: number) => void;
+  onDragOver: (path: string, modifiers: readonly DragModifier[], at?: DropAt) => void;
   onDragLeave: (path: string) => void;
-  onDrop: (path: string, modifiers: readonly DragModifier[], at?: number) => void;
+  onDrop: (path: string, modifiers: readonly DragModifier[], at?: DropAt) => void;
   onDragEnd: () => void;
 }
 
