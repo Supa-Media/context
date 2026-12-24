@@ -138,7 +138,7 @@ function replaceSection(text, args, currentEtag) {
     }
     return { text: [...lines.slice(0, found.start - 1), content, ...lines.slice(found.end)].join("\n") };
   }
-  if (insert === "append") return { text: [...lines.slice(0, found.end), content, ...lines.slice(found.end)].join("\n") };
+  if (insert === "append") return { text: [...lines.slice(0, found.last), content, ...lines.slice(found.last)].join("\n") };
   return { text: [...lines.slice(0, found.start), content, ...lines.slice(found.start)].join("\n") };
 }
 
@@ -149,36 +149,53 @@ function bareVersion(etag) {
 
 function applyEdits(text, args) {
   const structure = noteStructure(text);
-  // Where edits may look: one section when named, else the note up to its machine blocks.
+  // Where edits may look: one section when named, else the whole note, and never in its machine blocks.
   let start = 0;
   let end = text.length;
   if (args.section !== undefined) {
     const found = sectionOf(structure, args.section);
     if (found.error) return found;
     start = offsetOfLine(structure.lines, found.start);
-    end = offsetOfLine(structure.lines, found.end + 1) - (found.end < structure.lines.length ? 1 : 0);
-  } else if (structure.machineStart !== null) {
-    end = offsetOfLine(structure.lines, structure.machineStart);
+    end = offsetOfLine(structure.lines, found.last + 1) - (found.last < structure.lines.length ? 1 : 0);
   }
-  let region = text.slice(start, end);
+  // The text in pieces: `own` ones are edited, the rest (outside the section, and each machine block) go back as they were.
+  const pieces = [{ text: text.slice(0, start), own: false }];
+  let from = start;
+  for (const block of structure.machine) {
+    const blockStart = offsetOfLine(structure.lines, block.start);
+    if (blockStart < start || blockStart >= end) continue;
+    const blockEnd = offsetOfLine(structure.lines, block.end + 1);
+    pieces.push({ text: text.slice(from, blockStart), own: true }, { text: text.slice(blockStart, blockEnd), own: false });
+    from = blockEnd;
+  }
+  pieces.push({ text: text.slice(from, Math.max(from, end)), own: true }, { text: text.slice(Math.max(from, end)), own: false });
   for (const [at, edit] of args.edits.entries()) {
-    const found = occurrences(region, edit.old);
+    const found = occurrences(pieces, edit.old);
     const where = args.section !== undefined ? "in that section" : "in the note";
     if (found.length === 0) {
       return { error: `edit ${at + 1}: 0 matches for its old text ${where}. Nothing was written; read the part again and copy the words exactly.` };
     }
     if (found.length > 1 && edit.replace_all !== true) {
-      const lines = found.slice(0, 10).map((index) => `L${lineAt(text, start + index)}`);
+      const now = joined(pieces);
+      const lines = found.slice(0, 10).map((index) => `L${lineAt(now, index)}`);
       return { error: `edit ${at + 1}: ${found.length} matches ${where}, at ${lines.join(", ")}. Nothing was written; add words around it so it matches once, or pass replace_all: true.` };
     }
-    region = edit.replace_all === true ? region.split(edit.old).join(edit.new) : region.replace(edit.old, () => edit.new);
+    // Every match is replaced: there is one, or replace_all asked for them all.
+    for (const piece of pieces) if (piece.own) piece.text = piece.text.split(edit.old).join(edit.new);
   }
-  return { text: text.slice(0, start) + region + text.slice(end) };
+  return { text: joined(pieces) };
 }
 
-function occurrences(haystack, needle) {
+const joined = (pieces) => pieces.map((piece) => piece.text).join("");
+
+/** Where `needle` is in the pieces an edit may change, as offsets in the whole text. A match never spans two pieces. */
+function occurrences(pieces, needle) {
   const found = [];
-  for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + needle.length)) found.push(at);
+  let offset = 0;
+  for (const { text, own } of pieces) {
+    if (own) for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) found.push(offset + at);
+    offset += text.length;
+  }
   return found;
 }
 

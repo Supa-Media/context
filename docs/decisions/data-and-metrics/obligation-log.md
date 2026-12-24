@@ -20,7 +20,7 @@ need their work split up." Brief: SUPA-255, approved by two engineering-org seat
   preview a holder handed on after 4 seconds read as overloaded beside one handed on after 1.
 - **Privacy.** Ids, names, paths, kinds and times only, never a message's words; a read counts only notes the reader
   may open.
-- **Rollback.** `CONTEXT_OBLIGATION_LOG = "off"` stops every write and read; on for everyone otherwise.
+- **No rollback flag.** `CONTEXT_OBLIGATION_LOG` was removed (SUPA-255, 2026-12); the log is always on. To stop it, revert the change.
 
 Reads: the object op `ws.obligations.log`, `orient { about: "obligations" }`, one line in a bot's check-in, and the
 Obligations box in a bot's panel. What a "simplification" would cost: pairing by note again (as the mail log does)

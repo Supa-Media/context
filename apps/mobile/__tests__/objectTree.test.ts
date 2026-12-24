@@ -10,6 +10,7 @@
  * only after a while".
  */
 
+import type { GrantRefresh } from "../features/agent/consoleGrantCache";
 import { describe, expect, test } from "@jest/globals";
 import { NOT_SERVED_RETRY_MS, openObjectTree, treeSocketProtocols, treeSocketUrl } from "../features/console/files/fileBrowser/objectTree";
 
@@ -31,7 +32,9 @@ function harness(options: { head?: boolean } = {}) {
   const timers: Array<{ fn: () => void; ms: number }> = [];
   const listings: Array<[string, unknown]> = [];
   const served: boolean[] = [];
-  const refreshes: boolean[] = [];
+  const refreshes: GrantRefresh[] = [];
+  /** `true` for each ticket the gateway refuses, in turn. */
+  const refusedTickets: boolean[] = [];
   const heads: string[] = [];
   const flush = async () => {
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
@@ -46,7 +49,10 @@ function harness(options: { head?: boolean } = {}) {
     },
     onListing: (folder, page) => listings.push([folder, page]),
     onServed: (value) => served.push(value),
-    ticket: async (token) => `ticket-${token}`,
+    ticket: async (token) => {
+      if (refusedTickets.shift()) throw Object.assign(new Error("refused"), { status: 401 });
+      return `ticket-${token}`;
+    },
     open: (url, protocols) => {
       const socket: Fake = {
         url,
@@ -89,7 +95,7 @@ function harness(options: { head?: boolean } = {}) {
     await flush();
     return retry.ms;
   };
-  return { tree, sockets, timers, listings, served, refreshes, heads, flush, opened, runRetry };
+  return { tree, sockets, timers, listings, served, refreshes, refusedTickets, heads, flush, opened, runRetry };
 }
 
 describe("the tree socket to the workspace object", () => {
@@ -152,7 +158,7 @@ describe("the tree socket to the workspace object", () => {
     expect(h.sockets).toHaveLength(2);
   });
 
-  test("a gateway that keeps refusing is asked again only after a while, minting a new grant once", async () => {
+  test("a gateway that keeps refusing is asked again only after a while, and mints nothing", async () => {
     const h = harness();
     await h.flush();
     h.sockets[0].onclose?.({ code: 1006 });
@@ -164,7 +170,18 @@ describe("the tree socket to the workspace object", () => {
     expect(first).toBeLessThan(5_000);
     expect(second).toBeLessThan(5_000);
     expect(third).toBe(NOT_SERVED_RETRY_MS);
-    expect(h.refreshes).toEqual([false, true, false, false]);
+    expect(h.refreshes).toEqual([false, false, false, false]);
+  });
+
+  test("a token refused at the ticket is named, so everyone holding it gets one replacement", async () => {
+    const h = harness();
+    h.refusedTickets.push(true);
+    await h.flush();
+    expect(h.sockets).toHaveLength(0);
+    await h.runRetry();
+    await h.flush();
+    expect(h.refreshes).toEqual([false, { rejected: expect.any(String) }]);
+    expect(h.sockets).toHaveLength(1);
   });
 
   test("closing it stops every retry", async () => {

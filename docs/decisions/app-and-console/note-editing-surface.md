@@ -620,3 +620,39 @@ layout rule drifts, `noteReaderRhythm.test.ts` when a gap does,
 the app's bars is, and
 `infra/router/src/noteReaderText.test.ts` when a line of the note stops being a
 line, or a note's own HTML gets through.
+
+### A note about to be typed in is drawn that way from the start (2026-12-24)
+
+A note this person may write opens read-only until its shared document arrives,
+because a keystroke before then belongs to nothing. It used to be *drawn* as a
+reader's until then too, and a second later the page moved: a csv block gained
+its handles (49 px), the tip appeared under a long table (50 px), a table with
+empty cells changed height on a phone (24 px), and a form gave way to its source.
+
+So there are two questions now, and code in the editor has to pick one:
+
+- **May this be written?** `state.readOnly`. Every write, every cell that takes
+  a caret, every plan. Nothing about this moved.
+- **What shape is it drawn in?** `drawnForTyping(state)`
+  (`livePreview/typingSoon.ts`), which is also true while typing is on its way.
+
+A reader, reading mode, a note in the trash and an encrypted one are not on
+their way to anything and are drawn as they always were. The phone app's editor
+is not told yet, so it still redraws once. `typingSoon.test.ts` compares the two
+drawings and holds that nothing can be typed into the first.
+
+### A note's name is placed before the first frame, not after it (2026-12-24)
+
+A note with no `# Heading` of its own has its name drawn by React over the
+editor's column, and where it starts comes from the column's measured width
+(`noteGutterFor(docWidth)`). That width came from `onLayout` alone, which on
+the web answers after the paint, and the editor is keyed by the note's path, so
+it started again from zero with every note opened. Each note therefore drew its
+name once at the far left of the pane and moved it into the column a frame
+later. On a wide window that is a jump of a couple of hundred points, and it
+was reported from a screen recording.
+
+`useDocWidth` now also reads the column's box in a layout effect, which runs
+before that first paint. `onLayout` still keeps the width right afterwards and
+is still the only source on native. `notePage.spec.ts` keeps every frame's
+answer from before the page draws anything and holds that there is only one.

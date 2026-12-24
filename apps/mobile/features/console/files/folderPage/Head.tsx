@@ -33,8 +33,8 @@
  *
  * Its job's drawn icon on a paper tile in place of an emoji (board 9 of the
  * system folders set), and, when its name no longer says the job, one plain
- * line under the title saying which built-in folder it is and what lands in
- * it: "Built-in Inbox. Unfiled captures. …" (`builtInLine`). No tint, no box.
+ * line under the title saying which built-in folder it is: "Built-in Inbox."
+ * (`builtInLine`). No tint, no box, and no line about what the folder is for.
  *
  * Tex's folder has the same one line, saying its notes are kept with Tex
  * (`TEX_HOME_LINE`).
@@ -50,7 +50,7 @@ import { Text } from "../../../design/components/Text";
 import { EmojiGlyph } from "../../emoji/EmojiGlyph";
 import { JobIcon } from "../jobIcons/JobIcon";
 import { TEX_HOME_LINE, builtInLine } from "../jobIcons/folderJobs";
-import { JOB_LABEL, ROLE_DESCRIPTION } from "@context/shared/src/folderRoles.cjs";
+import { JOB_LABEL } from "@context/shared/src/folderRoles.cjs";
 import { isNestedJobIcon, jobOfIcon, twinJobOfIcon } from "../jobIcons/marker";
 import { leading, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -144,23 +144,15 @@ export function FolderHead({
   const twin = twinJobOfIcon(icon);
   // Tex's folder draws Tex's marker, which `jobOfIcon` does not read as a built-in job.
   const texHome = icon === TEX_FIGURE_ICON;
-  // A plain folder's built-in job is drawn as a word, its display name (`JOB_LABEL`), and its line is the job's description.
+  // A plain folder's built-in job is drawn as a word, its display name (`JOB_LABEL`).
   const drawnJob = job ?? twin;
   const shownTitle = plain && drawnJob !== null ? JOB_LABEL[drawnJob] : title;
   // The icon tile is not drawn beside a plain folder's title: the drawing is the folder's icon in its listing, not a heading.
   const tileShown = icon !== null && !(plain && drawnJob !== null);
-  const jobLine = plain
-    ? texHome
-      ? TEX_HOME_LINE
-      : job === null
-        ? null
-        : (ROLE_DESCRIPTION as Readonly<Record<string, string>>)[job] ?? `Built-in ${JOB_LABEL[job]}.`
-    : texHome
-      ? TEX_HOME_LINE
-      : job === null
-        ? null
-        : builtInLine(job, title);
-  const line = plain ? jobLine ?? countLine : jobLine;
+  // What a built-in folder is for is not explained on its page (the text cut, Dev, 2026-12-22); Tex and AI apps still
+  // read `ROLE_DESCRIPTION`. A renamed one says which it is, unless the title already does.
+  const jobLine = texHome ? TEX_HOME_LINE : job === null || plain ? null : builtInLine(job, title);
+  const line = jobLine ?? (plain && job === null ? countLine : null);
   const heading = (
     <PageTitle compact={large} level={2} style={[styles.title, hovered && styles.titleHover]}>
       {pageTitleText(shownTitle)}

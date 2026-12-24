@@ -16,9 +16,11 @@
  * - People: the handles this object has been told belong to which account (by the gateway, from a signed-in session or
  *   the control plane's answer), so a mention typed in the app can be judged for that person here.
  *
- * `who` is `@handle` for a person and a bare mail name (`grok-bot`) for a bot.
+ * `who` is `@handle` for a person, a bare mail name (`grok-bot`) for a bot, and `role:pos-3` for a position a comment
+ * asked, whoever holds it (`commentRoles.js`).
  */
 
+import { isRole } from "./commentRoleKeys.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { mailJoinName } = areaBots;
@@ -52,7 +54,7 @@ const rank = (reason) => {
   return at === -1 ? PING_REASONS.length : at;
 };
 
-/** A holder as items are kept: `@handle` lower-cased for a person, a mail name for a bot; null for anything else. */
+/** A holder as items are kept: `@handle` lower-cased for a person, a mail name for a bot, `role:pos-3` for a position; null for anything else. */
 export function whoKey(raw) {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
@@ -61,6 +63,7 @@ export function whoKey(raw) {
     return HANDLE.test(handle) ? `@${handle}` : null;
   }
   if (trimmed === "") return null;
+  if (isRole(trimmed.toLowerCase())) return trimmed.toLowerCase();
   const mail = mailJoinName(trimmed);
   return mail === "bot" && trimmed.toLowerCase() !== "bot" ? null : mail;
 }

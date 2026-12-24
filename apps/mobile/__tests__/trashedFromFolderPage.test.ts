@@ -101,7 +101,7 @@ let url: string | null;
 let unmount: (() => void) | null = null;
 
 /** The console's shape: the browser, the strip, and the URL mirror with its pushes and replaces. */
-function mount() {
+function mount(opensAt: string | null = null) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -114,7 +114,7 @@ function mount() {
     return null;
   }
   function Layout(): ReactNode {
-    const [inUrl, setInUrl] = useState<string | null>(null);
+    const [inUrl, setInUrl] = useState<string | null>(opensAt);
     url = inUrl;
     browser = useFileBrowser({ workspaceId: "w1" as never, tier: "private", canEdit: true, isOwner: true });
     tabs = useTabs(browser, "w1");
@@ -195,7 +195,7 @@ describe("a note deleted from a folder page", () => {
     expect(browser.trashed).toBeNull();
     expect(url).toBe(FOLDER);
     expect(history).toEqual([]);
-    expect(browser.toasts.map((toast) => toast.message)).toEqual(["Moved kings-9.md to trash."]);
+    expect(browser.toasts.map((toast) => toast.message)).toEqual(["Moved kings-9 to trash"]);
   });
 
   test("the active tab going opens no neighbour and pushes nothing", async () => {
@@ -272,5 +272,27 @@ describe("the note on screen is still followed", () => {
 
     expect(browser.editor.path).toBe(KINGS_8);
     expect(url).toBe(KINGS_8);
+  });
+});
+
+describe("a note opened from its link before its folder's list holds it", () => {
+  /*
+    A note made a moment ago is readable before the file list this device has
+    catches up. The strip read "not in the list" as "deleted", closed the note
+    it had just opened and sent the address to the workspace's root (2026-12-22).
+  */
+  const NEW = `${FOLDER}/kings-10.md`;
+
+  test("it stays open, and so does its address", async () => {
+    mount(NEW);
+    await settle();
+    act(() => browser.ensureListing!(FOLDER));
+    await settle();
+
+    expect(browser.listings[FOLDER]?.entries.map((row) => row.path)).toEqual([KINGS_8, KINGS_9]);
+    expect(browser.editor.path).toBe(NEW);
+    expect(tabs.state.tabs.map((tab) => tab.path)).toEqual([NEW]);
+    expect(url).toBe(NEW);
+    expect(history).toEqual([]);
   });
 });

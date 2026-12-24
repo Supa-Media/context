@@ -50,7 +50,10 @@ export const CONTROL_PLANE_CLIENTS = new Set([
   "context_housekeeping",
 ]);
 /** The app's own client: its sessions carry the names the person answers to in every workspace. */
-const CONSOLE_CLIENT_ID = "context_console";
+export const CONSOLE_CLIENT_ID = "context_console";
+/** A managed bot run's own client, one a bot. Like the app's own, its access token is never refreshed (`apps/convex/functions/lib/botRunGrants.ts`). */
+const BOT_RUNNER_CLIENT_PREFIX = "context_bot_runner_";
+const neverRefreshed = (clientId) => clientId === CONSOLE_CLIENT_ID || clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX);
 /** The most workspaces one session carries, as the control plane's `MAX_SESSION_CONTEXTS`; the pin is added after. */
 export const MAX_SESSION_CONTEXTS = 50;
 
@@ -88,11 +91,22 @@ export function personRows(sql, options = {}) {
     return tbl;
   };
 
+  // Who hears of a connection the moment it is revoked, through whichever door (`botLogins.js` `tellRevoked`).
+  let revokedListener = null;
+  const told = (row) => {
+    try {
+      revokedListener?.(withoutHashes(row));
+    } catch {
+      // News only: a revocation never fails for it.
+    }
+  };
+
   /** Keep one checked row unless the one held is newer. */
   function keep(tbl, checked) {
     const key = ROW_KEYS[tbl](checked);
-    const held = all(sql.exec(`SELECT at FROM access_rows WHERE tbl = ? AND key = ?`, tbl, key))[0];
+    const held = all(sql.exec(`SELECT at, row FROM access_rows WHERE tbl = ? AND key = ?`, tbl, key))[0];
     if (held !== undefined && Number(held.at) > checked.at) return false;
+    const revokedNow = tbl === "connections" && checked.status === "revoked" && held?.row && JSON.parse(held.row).status !== "revoked";
     const tokenHash = tbl === "connections" ? checked.tokenHash : null;
     const refreshHash = tbl === "connections" ? checked.refreshHash : null;
     sql.exec(
@@ -100,6 +114,7 @@ export function personRows(sql, options = {}) {
        ON CONFLICT(tbl, key) DO UPDATE SET row = excluded.row, at = excluded.at, gone = 0, token_hash = excluded.token_hash, refresh_hash = excluded.refresh_hash`,
       tbl, key, JSON.stringify(checked), checked.at, tokenHash, refreshHash,
     );
+    if (revokedNow) told(checked);
     return true;
   }
 
@@ -189,7 +204,28 @@ export function personRows(sql, options = {}) {
     if (row.status === "revoked") return { revoked: true };
     const next = { ...row, status: "revoked", at: Math.max(at, Number(held.at)) };
     sql.exec(`UPDATE access_rows SET row = ?, at = ?, token_hash = NULL, refresh_hash = NULL WHERE tbl = 'connections' AND key = ?`, JSON.stringify(next), next.at, grantId);
+    told(next);
     return { revoked: true };
+  }
+
+  /**
+   * Which of `grantIds` have ended here, for a workspace that keeps something by connection (`botLogins.js`). A revoked
+   * one has, wherever this person's access is read from: nothing brings it back. One past its time has only where its
+   * client never refreshes; an AI client's is `live`, since it refreshes. `all` says this object is the one copy of the
+   * person's connections, so one named in neither list is not theirs.
+   */
+  function ended(grantIds, now = Date.now()) {
+    if (!Array.isArray(grantIds) || grantIds.length > MAX_ROWS_PER_CALL || !grantIds.every((id) => typeof id === "string")) throw new AccessRowRefused("an ask names its connections");
+    const authority = self.home() === ACCESS_HOMES.OBJECT;
+    const answer = { ended: [], live: [], all: authority };
+    for (const grantId of grantIds) {
+      const held = all(sql.exec(`SELECT row FROM access_rows WHERE tbl = 'connections' AND key = ? AND gone = 0`, grantId))[0];
+      if (held === undefined) continue;
+      const row = JSON.parse(held.row);
+      const over = row.status === "revoked" || (authority && neverRefreshed(row.clientId) && row.expiresAt > 0 && row.expiresAt <= now);
+      answer[over ? "ended" : "live"].push(grantId);
+    }
+    return answer;
   }
 
   /**
@@ -249,6 +285,10 @@ export function personRows(sql, options = {}) {
     rotate,
     revoke,
     revokeToken,
+    ended,
+    onRevoked: (listener) => {
+      revokedListener = listener;
+    },
     person: () => meta("person.userId"),
     home: () => meta("person.home") ?? ACCESS_HOMES.CONVEX,
     setHome(home) {

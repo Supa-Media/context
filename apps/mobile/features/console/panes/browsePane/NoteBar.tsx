@@ -11,7 +11,7 @@ import { Breadcrumb } from "../../files/Breadcrumb";
 import type { Dialog } from "../../files/actions";
 import type { FileBrowser } from "../../files/browser";
 import type { FileEntry } from "../../files/types";
-import { InTrashPill, RestoreButton, type TrashedView } from "../../files/noteEditor/trashed";
+import { TrashedLine, RestoreButton, type TrashedView } from "../../files/noteEditor/trashed";
 import { PresencePile, useTexWritingIn } from "../../presence/PresencePile";
 import type { Presence } from "../../presence/usePresence";
 import { NoteActionsSheet } from "../../layout/NoteActionsSheet";
@@ -80,7 +80,7 @@ export function NoteBar({
         />
       </View>
       {trashed !== undefined ? (
-        <InTrashPill />
+        <TrashedLine trashed={trashed} style={styles.trashed} />
       ) : words !== null ? (
         <View style={styles.say} role="status" testID="note-says">
           <StatusWords tone={words.tone === "quiet" ? "quiet" : statusToneOf(words.tone)} numberOfLines={1}>
@@ -139,6 +139,7 @@ const styles = StyleSheet.create({
   // The path yields first: a long one ends in an ellipsis, and the controls keep their places.
   path: { flex: 1, minWidth: 0 },
   share: { alignSelf: "center" },
+  trashed: { flexShrink: 0, marginRight: space.x1 },
   say: { flexDirection: "row", alignItems: "center", gap: 6, marginRight: space.x1, flexShrink: 1, minWidth: 0 },
   detail: { flexShrink: 1, minWidth: 0 },
 });

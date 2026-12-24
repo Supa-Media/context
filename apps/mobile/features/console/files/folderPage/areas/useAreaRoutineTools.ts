@@ -6,6 +6,7 @@
  * writes, so an agent and the app make the same notes.
  */
 
+import { errorWords } from "../../browser/errorWords";
 import { useCallback, useMemo } from "react";
 import { cardSlug } from "@context/shared/src/areaRoutines.cjs";
 import type { ListNote } from "../../listBlock/model";
@@ -59,7 +60,7 @@ export function useAreaRoutineTools({
       try {
         await tasks.io.create(note.path, note.text);
       } catch (error) {
-        return error instanceof Error && error.message !== "" ? error.message : "The routine couldn't be written. Try again.";
+        return errorWords(error, "The routine couldn't be written. Try again.");
       }
       settle([note.path], []);
       open(note.path);
@@ -81,7 +82,7 @@ export function useAreaRoutineTools({
       try {
         await tasks.io.move(path, to);
       } catch (error) {
-        return { problem: error instanceof Error && error.message !== "" ? error.message : "The routine couldn't be moved. Try again." };
+        return { problem: errorWords(error, "The routine couldn't be moved. Try again.") };
       }
       settle([to], [path]);
       return { path: to };
@@ -99,7 +100,7 @@ export function useAreaRoutineTools({
           written.push(note.path);
         } catch (error) {
           settle(written, []);
-          return error instanceof Error && error.message !== "" ? error.message : "Pulse checks couldn't be written. Try again.";
+          return errorWords(error, "Pulse checks couldn't be written. Try again.");
         }
       }
       for (const path of plan.resume) {

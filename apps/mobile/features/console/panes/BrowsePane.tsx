@@ -1,3 +1,4 @@
+import { visibilityTierForRole } from "../visibility";
 import { useBotDirectory } from "../faces/useBotDirectory";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isDrawingPath } from "@context/drawings";
@@ -17,6 +18,7 @@ import { atName } from "../format";
 import { selectedContext } from "../types";
 import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { classifyCommsPath } from "../communications/paths";
+import { didntOpenOnScreen } from "./browsePane/DidntOpenNote";
 import { BrowseDocument } from "./browsePane/BrowseDocument";
 import { notFoundOnScreen } from "../files/notFound";
 import { BrowseNoteHead } from "./browsePane/BrowseNoteHead";
@@ -231,7 +233,8 @@ export function BrowsePane({
     holdSelect,
   } = useFolderListing({ files, contextLabel, settled, current, data, onShare: files.canShare ? setSharing : undefined });
   // The workspace's bots and their logos, so a comment, an activity line or a face in the pile names the bot (`faces/botIdentity.ts`).
-  useBotDirectory(folderLists, data.visitor !== undefined ? null : data.selectedContextId);
+  const tier = visibilityTierForRole(data.contexts?.find((each) => each.id === data.selectedContextId)?.role);
+  useBotDirectory(folderLists, data.visitor !== undefined ? null : data.selectedContextId, tier === "unknown" ? null : tier);
   /*
     A folder page is drawn from three reads besides its listing (`pageCache`):
     until they land the page on screen stays, and the press that chose the
@@ -441,19 +444,17 @@ export function BrowsePane({
     />
   );
 
-  // The loading state sits on the note's own colour, with a row or without one yet
-  // (Dev, 2026-12-21: "the background colors for loading and the note itself are different").
   const opening = files.opening ?? pendingNote ?? "";
+  const didntOpen = didntOpenOnScreen(files);
   const noteComing =
     selected === null
-      ? !holding && opensAsDocument(opening) ? opening : null
+      ? didntOpen !== null ? didntOpen : !holding && opensAsDocument(opening) ? opening : null
       : selected.kind === "file" && commsRoute === null && files.opening === selected.path && files.editor.path !== selected.path ? selected.path : null;
-  const onNoteSheet = selected?.kind === "file" || noteComing !== null;
 
   return (
     <NoteIntentContext.Provider value={files.prefetch}>
     <ShownNotesContext.Provider value={files.prefetchShown}>
-    <View style={onNoteSheet ? [styles.region, styles.noteRegion] : styles.region}>
+    <View style={styles.region}>
       {/*
         The breadcrumb is drawn for a selected *folder* too, not only a note —
         **and only on a pointer layout.**
@@ -495,13 +496,13 @@ export function BrowsePane({
           you={data.viewer?.name ?? null}
           say={noteSays({
             sync: files.sync,
-            save: held ? saveChip({ editor: files.editor, now: Date.now() }) : null,
+            save: held ? saveChip({ editor: files.editor, now: Date.now(), trashed: files.trashed != null }) : null,
             canEdit: files.canEdit,
             readOnly: selected.readOnly === true,
             owner: ownerNameOf(data.members.members),
             wide: true,
           })}
-          {...(held && trashedViewOf(files) !== undefined ? { trashed: trashedViewOf(files) } : {})}
+          {...(held && trashedViewOf(files) !== undefined ? { trashed: trashedViewOf(files, data.members?.members) } : {})}
           onShare={
             // The homepage's visitor copies a link; see `VisitorActions`.
             data.visitor !== undefined ? data.visitor.share : files.canShare ? setSharing : undefined
@@ -529,7 +530,7 @@ export function BrowsePane({
         The dialog is pinned to the note it names, and to the capability that
         opened it, because neither of those holds still while it is on screen.
 
-        `<Slot/>` in `app/(app)/console/_layout.tsx` reconciles this pane by
+        `<Slot/>` in `app/(app)/(workspace)/_layout.tsx` reconciles this pane by
         component type with **no `key`**, so `sharing` survives
         `/console/@a` → `/console/@b` — the same mechanism `Explorer.tsx`
         documents for its own callbacks. Left unchecked, the dialog stayed open
@@ -590,6 +591,7 @@ export function BrowsePane({
         notices={notices}
         fill={mapPage || mailPage || drawingPage}
         flush={writtenNote}
+        centred={didntOpen !== null}
         noteComing={noteComing}
         topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
         onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}

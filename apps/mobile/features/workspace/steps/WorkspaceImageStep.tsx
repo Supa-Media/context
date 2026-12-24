@@ -1,9 +1,9 @@
-import { StyleSheet, View } from "react-native";
-import { TextLink } from "../../design/components/TextLink";
-import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
-import { useThemedStyles } from "../../design/theme";
-import { WorkspaceIconPicker } from "../../console/settings/panels/WorkspaceIconPicker";
+import { ROW_FACE } from "../../design/components/ListRow";
+import { useState } from "react";
+import { WorkspaceEmojiGrid, useWorkspaceIconSave } from "../../console/settings/panels/WorkspaceIconPicker";
+import { RowButton, RowProblem, SettingsRow } from "../../console/settings/rows/SettingsRow";
+import { WorkspaceMark } from "../../console/WorkspaceMark";
+import { FlowButton, FlowFoot, FlowGroup } from "../../flow/Flow";
 import { imageStepOffersPhoto } from "../create";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
 
@@ -20,46 +20,45 @@ import type { CreateWorkspaceController } from "../useCreateWorkspace";
  *
  * ## The same picker as settings, not a second one
  *
- * `WorkspaceIconPicker` saves on press, through the same owner-only mutations
- * and the same size and shape checks. A choice that saved moves the flow on;
- * "Skip for now" moves it on without one, and the letter stays until somebody
- * picks from settings. A photo is offered only where there is a bucket to hold
- * it — see `imageStepOffersPhoto`.
+ * The grid and the saving are `WorkspaceIconPicker`'s own, through the same
+ * owner-only mutations and the same size and shape checks. Here an emoji is
+ * picked first and saved by Continue; a photo saves as it is chosen, and moves
+ * on. A photo is offered only where there is a bucket to hold it — see
+ * `imageStepOffersPhoto` — and the row says why where it is not.
  */
 export function WorkspaceImageStep({ controller }: { controller: CreateWorkspaceController }) {
-  const styles = useThemedStyles(makeStyles);
-  const workspaceId = controller.created?.workspaceId;
+  const [emoji, setEmoji] = useState<string | null>(null);
+  const icon = useWorkspaceIconSave(controller.created?.workspaceId ?? null, controller.continuePastImage);
   const photo = imageStepOffersPhoto(controller.shape);
 
   return (
-    <View testID="workspace-image-step">
-      <Text variant="rowSub" style={styles.lede}>
-        {photo
-          ? "Pick an emoji or a photo. It is how the workspace is drawn in everyone's switcher, and the icon its website shows in a browser tab."
-          : "Pick an emoji. It is how the workspace is drawn in everyone's switcher, and the icon its website shows in a browser tab. A photo can be chosen from settings once it has a bucket."}
-      </Text>
-
-      {workspaceId === undefined ? null : (
-        <WorkspaceIconPicker
-          workspaceId={workspaceId}
-          allowPhoto={photo}
-          onClose={controller.continuePastImage}
+    <>
+      <FlowGroup testID="workspace-image-step">
+        <SettingsRow
+          picture={<WorkspaceMark label={controller.created?.slug ?? ""} size={ROW_FACE} />}
+          title="A photo"
+          value={photo ? null : "Once it has somewhere to keep notes"}
+          control={photo ? <RowButton label="Upload" accessibilityLabel="Upload a photo" disabled={icon.busy} onPress={icon.pickPhoto} testID="workspace-icon-photo" /> : null}
         />
-      )}
+        {icon.error === null ? null : <RowProblem testID="workspace-icon-error">{icon.error}</RowProblem>}
+      </FlowGroup>
 
-      <View style={styles.actions}>
-        <TextLink
-          label="Skip for now"
-          onPress={controller.continuePastImage}
-          testID="workspace-image-skip"
+      <FlowGroup title="Or an emoji">
+        <WorkspaceEmojiGrid chosen={emoji} disabled={icon.busy} onChoose={setEmoji} />
+      </FlowGroup>
+
+      <FlowFoot>
+        <FlowButton label="Skip" accessibilityLabel="Skip the picture" disabled={icon.busy} onPress={controller.continuePastImage} testID="workspace-image-skip" />
+        <FlowButton
+          kind="primary"
+          label={icon.busy ? "Saving…" : "Continue"}
+          disabled={icon.busy || emoji === null}
+          onPress={() => {
+            if (emoji !== null) icon.setEmoji(emoji);
+          }}
+          testID="workspace-image-continue"
         />
-      </View>
-    </View>
+      </FlowFoot>
+    </>
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    lede: { lineHeight: leading(12.5, 1.7) },
-    actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14 },
-  });

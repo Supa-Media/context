@@ -40,6 +40,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     backgroundColor: colors.ground,
     overflow: "hidden",
   },
+  wholePage: { backgroundColor: colors.surface },
   ...noteCardStyles(colors),
 
   topBar: {
@@ -285,7 +286,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     No border. The explorer and the page were both `surface` — one value across
     two regions — so a hairline had to be drawn between them to say they were
     different things. They are different values now (`chromeSurface` against
-    `pageSurface`), which is what separates panels in this design; the only
+    `noteSheet`), which is what separates panels in this design; the only
     hairlines left in the frame are the seams, and a seam is a 7pt drag target
     that has to be visible to be usable.
   */
@@ -295,7 +296,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
   },
 
   /** The page: the note card's body under its top (see `topCard`). */
-  editor: { flex: 1, minWidth: 0, backgroundColor: colors.pageSurface },
+  editor: { flex: 1, minWidth: 0, backgroundColor: colors.noteSheet },
 
   /**
    * The right panel as a column.
@@ -638,7 +639,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
       top edge and not through the keys. The page's own ground, so the bar
       and the note read as one sheet of paper in both themes.
     */
-    backgroundColor: colors.pageSurface,
+    backgroundColor: colors.noteSheet,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
   },

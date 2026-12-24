@@ -100,3 +100,28 @@ pages kept cards, helper paragraphs, pills and buttons of several sizes.
 What a "simplification" would cost: a page with its own card or paragraph starts the drift again, which is how the pages came to
 look unlike the home. Test: `settingsRows.test.ts` fails when a settings page imports a card, pill, hint or notice, with the two
 exceptions named there and why; `switchInk.test.ts` and `sharedPillInput.test.ts` hold the marks.
+
+## The pages outside Settings are drawn the same way (2026-12-22)
+
+**Decided by the owner, Dev, 2026-12-22**, on the "Other pages" tab of the same artboard, after a first try that only cut words
+and left the old boxes was sent back: twenty screens that ask for something, or list something, are settings pages with a way
+through them. They are the invitation, allowing an AI app, making an account and its code, the username, where notes live, the six
+steps of a new workspace, connecting a source, importing notes, connecting an AI app, Shared with me, Activity and Not found.
+
+- **One frame** (`features/flow/Flow.tsx`): a thin bar with the way out and "2 of 6", the serif title, groups of
+  `SettingsRow`s in the 600 column, and at most two buttons of one size at the end. `FlowPage` is a route, `FlowModal` the same
+  page over the console. No card, wordmark, stepper or paragraph under the title.
+- **A pick among a few is a row** whose name wears the highlighter and whose button says "Chosen" (`RowPick`), never a radio or
+  a card.
+- **Back is there only where it goes somewhere.** Where nothing can be taken back (a username claimed, a workspace made) the
+  bar has no Back rather than one that lies.
+- **What stays in words** is what Settings keeps in words: a consent, a price, a loss, a failure with its next step.
+- **The bucket form is the same rows and boxes wherever it opens** (`storage/ConnectForm.tsx`), Settings › Storage included.
+  Which providers can lose one of two edits made at once is still said on the provider's own row.
+- **Shared with me has no All / Can edit filter.** "Can edit" was always empty, because every share reads for now.
+- **Activity and Not found keep the console's own bar**, so they have no second Back of their own. The list in the tree's foot
+  popover keeps its narrow form (`ActivityList`).
+
+What a "simplification" would cost: a step that draws its own box or intro is the look the owner sent back. Tests:
+`flowPages.test.ts` fails when one of these screens imports a card, a notice or a choice list; the screens' own tests hold their
+buttons and titles.

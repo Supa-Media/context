@@ -110,7 +110,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       borderRadius: radii.card,
       borderWidth: 1,
       borderColor: colors.line,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surface2,
     },
     // Stays in view while the list scrolls under it.
     sticky: { position: "sticky", top: space.x4 } as never,

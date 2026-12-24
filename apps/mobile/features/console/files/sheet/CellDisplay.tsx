@@ -116,7 +116,7 @@ export function CellDisplay({
     );
   }
   if (type === "person") {
-    // A person's face is the one drawn everywhere (`PersonFace`: photo, workspace icon, else the Supa mark), never a letter.
+    // A person's face is the one drawn everywhere (`PersonFace`: photo, workspace icon, else a brush drawing), never a letter.
     return (
       <View style={styles.person}>
         <PersonFace name={text.trim()} size={20} />

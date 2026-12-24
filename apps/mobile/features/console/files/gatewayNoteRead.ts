@@ -76,13 +76,56 @@ export function readNoteAnswer(body: unknown): GatewayNoteRead | null {
   };
 }
 
+/**
+ * How many `POST /files/read` calls one app instance has in flight at once (SUPA-203). Bug Basher's reads of the
+ * 2026-12-20..22 logs show 140 to 200 of these arriving within 1 to 4 s on one workspace object, 89% of its
+ * "Durable Object is overloaded" errors. The rest wait their turn here, in the order asked, so the object sees a
+ * steady few instead of one wave.
+ */
+export const MAX_CONCURRENT_NOTE_READS = 6;
+
+let reading = 0;
+const waiting: Array<() => void> = [];
+/** Peeks for the same address and path already on the way share that one call. */
+const peeksInFlight = new Map<string, Promise<GatewayNoteRead | null>>();
+
+async function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  if (reading >= MAX_CONCURRENT_NOTE_READS) await new Promise<void>((resolve) => waiting.push(resolve));
+  else reading += 1;
+  try {
+    return await run();
+  } finally {
+    const next = waiting.shift();
+    if (next) next(); // the slot passes straight to the next read
+    else reading -= 1;
+  }
+}
+
 const unavailable = () => new ConvexError({ code: "STORAGE_UNSAFE", message: NOTE_READ_UNAVAILABLE });
 
 /**
  * One open through the gateway with the console grant: refused once, re-minted once, never a loop. `null` means "ask
  * the control plane"; anything else is the answer or the error to act on.
  */
-export async function readNoteThroughGateway(options: {
+export function readNoteThroughGateway(options: {
+  url: string;
+  token: (refresh: false | { rejected: string }) => Promise<string>;
+  path: string;
+  peek?: boolean;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<GatewayNoteRead | null> {
+  // Only a peek is shared: it starts nothing and counts nothing, so two of them are the same read. An open is never merged.
+  if (options.peek !== true) return inTurn(() => readOnce(options));
+  const key = `${options.url}\n${options.path}`;
+  const shared = peeksInFlight.get(key);
+  if (shared) return shared;
+  const started = inTurn(() => readOnce(options)).finally(() => peeksInFlight.delete(key));
+  peeksInFlight.set(key, started);
+  return started;
+}
+
+async function readOnce(options: {
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   path: string;

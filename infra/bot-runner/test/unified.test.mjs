@@ -6,6 +6,8 @@ import test from "node:test";
 import { orient, work, refresh } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { helperAgentsOf, promptOf, runCommand } from "../src/scripts.js";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 // `work helpers` holds its answer while every group runs (HELPERS_HOLD_MS); tests answer at once unless they set it.
 process.env.WORK_HELPERS_HOLD_MS = "0";
@@ -350,11 +352,11 @@ test("seven assignments can share one of six helper groups until its last claim 
   assert.equal(new Set((await invoke("claimed")).map((row) => row.group)).size, 6);
 });
 
-test("helper limit accepts 1 through 6 and falls back to six for invalid values", async (t) => {
-  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 6], ["12", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
+test("helper limit accepts 1 through 20 and falls back to six for invalid values", async (t) => {
+  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 7], ["10", 10], ["15", 15], ["20", 20], ["21", 6], ["12", 12], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
     await t.test(value, async (t) => {
       setHelperLimit(t, value);
-      const { invoke } = setup(t, Array.from({ length: 15 }, (_, i) => ({ kind: "doc", note: i + ".md" })));
+      const { invoke } = setup(t, Array.from({ length: 25 }, (_, i) => ({ kind: "doc", note: i + ".md" })));
       await invoke("start");
       const rows = await invoke("overview");
       for (const row of rows.slice(0, limit)) await invoke("claim", row.claim);
@@ -629,22 +631,4 @@ test("a blocker goes on the same ask when the helper's reply moved it to a new t
   Object.assign(item, { thread: "t_other", workKey: ["m", "t_other"] });
   assert.match(await invoke("blocked", second, "Owner", "Wait for approval", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
   assert.equal(kept.length, 1);
-});
-
-test("dispatch runs one code step at a time, and other work beside it (SUPA-241 build-aware cap)", async t => {
-  const rows = [
-    ...Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: "code" + i + ".md", thread: "lifecycle:code", at: i })),
-    { kind: "doc", note: "mail.md", thread: "t1", at: 5 },
-  ];
-  const { dir, invoke } = setup(t, rows);
-  await invoke("start");
-  const list = await invoke("list");
-  const [c1, c2] = list.filter(r => /code/.test(r.note)).map(r => r.claim);
-  const mail = list.find(r => r.note === "mail.md").claim;
-  await assert.rejects(invoke("dispatch", c1, "+", c2), /Build limit/);
-  await invoke("dispatch", c1, "+", mail);
-  await assert.rejects(invoke("dispatch", c2), /Build limit/);
-  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
-  await invoke("verified", c1, "built and tested");
-  await invoke("dispatch", c2);
 });

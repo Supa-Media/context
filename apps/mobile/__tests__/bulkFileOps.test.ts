@@ -149,7 +149,7 @@ describe("a batch is one operation", () => {
       { workspaceId: "w1", path: B },
     ]);
     expect(browser.toasts).toHaveLength(1);
-    expect(browser.toasts[0]!.message).toBe("Moved 2 items to trash.");
+    expect(browser.toasts[0]!.message).toBe("Moved 2 items to trash");
 
     await act(async () => browser.toasts[0]!.undo!());
     await settle();
@@ -334,6 +334,6 @@ describe("a batch is one operation", () => {
     await act(async () => browser.destroyMany([A]));
     await settle();
 
-    expect(browser.toasts[0]!.message).toBe("Moved a.md to trash.");
+    expect(browser.toasts[0]!.message).toBe("Moved a to trash");
   });
 });

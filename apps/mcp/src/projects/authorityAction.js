@@ -23,6 +23,15 @@ function seatOf(files, asked) {
   return positionByIdOrAlias(files.positions, asked) ?? null;
 }
 
+// A seat's manager reads its inbox: the caller holds the seat or any position above it in the chart.
+function managesSeat(positions, mine, seat) {
+  const byId = new Map(positions.map((p) => [p.id, p]));
+  for (let at = byId.get(seat.id)?.parent, hops = 0; at && hops < positions.length; at = byId.get(at)?.parent, hops += 1) {
+    if (mine.includes(at)) return true;
+  }
+  return false;
+}
+
 async function identify(session, store, action) {
   const a = store.actor,
     source = store.objectReading;
@@ -183,13 +192,17 @@ async function flush(ctx, id, current, chart, guidance) {
   return present(id, current, guidance);
 }
 
-export async function authorityAction({ store, session, args }) {
+export async function authorityAction({ store, session, args, markdownReads = false }) {
   const { action, id } = args;
   const ctx = {
     store,
     session,
     args,
     now: Date.now(),
+    // The gateway's own read-only chart and review reads (orient's area seats, a check-in's mail routing, a runner's
+    // review pass) read notes' stored Markdown, no editing history (`markdownRead.js`). Never an argument's to set,
+    // and never for an action that writes or hands a note's etag to a client to write with.
+    markdownReads: markdownReads === true && (action === "chart" || action === "runner_reviews"),
     ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
@@ -197,7 +210,7 @@ export async function authorityAction({ store, session, args }) {
   // The app's Owed tab calls this same action through `/files/project-authority`, so a person and an agent share it.
   if (action === "owed" || action === "claim") {
     ensure(principal.actors.length > 0 && (action === "owed" || typeof id === "string"));
-    const answer = await client.owed({ ...reader, actors: principal.actors, ...(action === "claim" ? { claim: id } : {}) });
+    const answer = await client.owed({ ...reader, actors: principal.actors, ...(action === "claim" ? { claim: id } : args.next === undefined ? {} : { next: args.next }) });
     ensure(answer?.served === true);
     const { served: _served, ...rest } = answer;
     return rest;
@@ -229,7 +242,7 @@ export async function authorityAction({ store, session, args }) {
     if (!files.positions.length) view.chart = null;
     if (action === "chart" && args.position) {
       const seat = seatOf(files, args.position);
-      ensure(seat && !authorityStale && (view.myPositions.includes(seat.id) || (principal.human && session.role === "owner")));
+      ensure(seat && !authorityStale && (view.myPositions.includes(seat.id) || managesSeat(chart.record.positions, view.myPositions, seat) || (principal.human && session.role === "owner")));
       view.inbox = await client.positionInbox({ ...reader, position: seat.id, chartVersion: stored?.version ?? 0, offset: args.offset ?? 0 });
       ensure(view.inbox?.served);
       // The reviews this seat works now (SUPA-236): read against the live chart, so a former holder sees none.
@@ -243,7 +256,7 @@ export async function authorityAction({ store, session, args }) {
       view.held = orgRouting(store?.env, session.workspaceSlug)?.hold ?? [];
       view.cards = await positionCards({ store, session, positions: files.positions });
     }
-    return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
+    return { ...view, canCreate: files.canCreate, issues: files.issues, ...(files.linkIssues ? { linkIssues: files.linkIssues } : {}), authorityStale };
   }
   ensure(stored && !authorityStale);
   if (touchesReviews(args)) return reviewAction(ctx);

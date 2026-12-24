@@ -14,7 +14,7 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { drawIcon } from "../features/design/components/icons";
+import { iconStrokes } from "../features/design/components/icons/strokes";
 import { strokeFor, type IconName } from "../features/design/components/Icon";
 import { layout, pointerType, radii, touchType } from "../features/design/tokens";
 import { darkColors, lightColors } from "../features/design/tokens/colors";
@@ -37,8 +37,8 @@ const page = require("../public/note-reader-page.js") as {
   setRole(el: HTMLElement, role: string): void;
   drawNote(el: HTMLElement, read: Read, text: unknown): void;
   details(front: string[], now: number, values: unknown): [string, string][];
-  ICONS: Record<string, [number, ...unknown[]]>;
-  piece(size: number, each: unknown): [number, number, number, number, string];
+  ICONS: Record<string, [number, string]>;
+  drawing(name: string): string;
 };
 const text = require("../public/note-reader-text.js") as { values: unknown };
 
@@ -83,26 +83,17 @@ describe("its numbers are the app's", () => {
     expect(page.css()).toContain("#note-reader.nr-desk .nr-text{font-size:16px;line-height:24px;padding:28px 0 164px}");
   });
 
-  test("the bars' icons, piece by piece", () => {
+  test("the bars' icons, stroke by stroke", () => {
     const names: Record<string, IconName> = {
       back: "chevronLeft", more: "more", share: "share", plus: "plus", dots: "more", tree: "panelLeft", file: "file", close: "close",
       crumbBack: "chevronLeft", crumbOn: "chevronRight", tool: "more", sun: "sun",
     };
     expect(Object.keys(page.ICONS)).toEqual(Object.keys(names));
-    for (const [name, [size, ...pieces]] of Object.entries(page.ICONS)) {
-      const app = [drawIcon[names[name]!](size, strokeFor(size), "ink")].flat(2) as unknown as { props: { style: Record<string, unknown> } }[];
-      expect([name, pieces.length]).toEqual([name, app.length]);
-      app.forEach(({ props: { style } }, at) => {
-        const [left, top, width, height, rest] = page.piece(size, pieces[at]);
-        for (const [key, value] of Object.entries({ left, top, width, height })) expect([name, at, key, value]).toEqual([name, at, key, expect.closeTo(style[key] as number, 5)]);
-        const turn = (style.transform as { rotate: string }[] | undefined)?.[0]?.rotate;
-        expect([name, at, /rotate\((.*?)\)/.exec(rest)?.[1]]).toEqual([name, at, turn]);
-        expect([name, at, rest.includes("background")]).toEqual([name, at, style.backgroundColor === "ink"]);
-        const weight = [style.borderWidth, style.borderTopWidth, style.borderBottomWidth].find((each) => each !== undefined);
-        if (weight !== undefined) expect(rest).toContain(`${weight}px`);
-        const corner = style.borderRadius ?? style.borderBottomLeftRadius;
-        if (corner !== undefined) expect([name, at, Number(/border-radius:(?:0 0 )?([\d.]+)px/.exec(rest)?.[1])]).toEqual([name, at, expect.closeTo(corner as number, 5)]);
-      });
+    for (const [name, [size]] of Object.entries(page.ICONS)) {
+      const svg = page.drawing(name);
+      const drawn = [...svg.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]);
+      expect([name, drawn]).toEqual([name, iconStrokes(names[name]!).map((stroke) => stroke.d)]);
+      expect(svg).toContain(`stroke-width="${strokeFor(size)}"`);
     }
   });
 
@@ -120,7 +111,7 @@ describe("its numbers are the app's", () => {
     expect(css).toContain(`#note-reader.nr-phone .nr-h1{font-size:${touchType.noteTitle}px}#note-reader.nr-phone .nr-h2{font-size:${touchType.h2}px}`);
     expect(css).toContain(`-4px;font-size:${touchType.noteTitle}px;line-height:34px}`);
     expect(css).toContain(`-4px;font-size:${pointerType.noteTitle}px;line-height:40px}`);
-    for (const [size, height] of [["2em", "1.25"], ["1.4375em", "1.22"], ["1.1875em", "1.27"]]) {
+    for (const [size, height] of [["2em", "1.25"], ["1.4375em", "1.22"], ["1.25em", "1.27"]]) {
       expect(editor).toContain(`font-size: ${size}; line-height: ${height};`);
       expect(css).toContain(`font-size:${size};line-height:${height}`);
     }
@@ -163,6 +154,18 @@ describe("its numbers are the app's", () => {
     expect(css).toContain(".nr-gutter{width:20px;");
     expect(editor).toContain('.cm-lp-grid-plain tbody tr { display: block; position: relative; padding: 10px 0;');
     expect(css).toContain(".nr-phone .nr-grid tr{display:block;padding:10px 0;");
+  });
+
+  test("a phone card's column label is in the flow above its value, so a long heading never overlaps or spills", () => {
+    const editor = liveEditorCss(lightColors);
+    const from = editor.indexOf("td[data-lp-row]:not([data-lp-column=\"0\"])::before");
+    const label = editor.slice(from, editor.indexOf("The handles", from));
+    expect(label).toContain("content: attr(data-lp-label);");
+    expect(label).toContain("display: block;");
+    expect(label).not.toMatch(/position:\s*absolute|width:\s*88px|line-height:\s*26px/);
+    const css = page.css();
+    expect(css).toContain(".nr-phone .nr-grid td[data-label]::before{content:attr(data-label);display:block;overflow-wrap:anywhere;");
+    expect(css).not.toContain("flex:none;width:88px");
   });
 
   test("the rail's icons, in number", () => {

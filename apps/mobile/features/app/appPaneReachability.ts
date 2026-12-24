@@ -21,7 +21,7 @@ const CONSOLE_PALETTE = "features/console/layout/palette.tsx";
 export const APP_PANE_REACHABILITY: readonly RouteReachability[] = [
   {
     route: "/console/connections",
-    file: "app/(app)/console/connections.tsx",
+    file: "app/(app)/(workspace)/console/connections.tsx",
     reachable: false,
     reason:
       "No door, by decision, and the same decision as the map's below. Its only " +
@@ -38,7 +38,7 @@ export const APP_PANE_REACHABILITY: readonly RouteReachability[] = [
   },
   {
     route: "/console/search",
-    file: "app/(app)/console/search.tsx",
+    file: "app/(app)/(workspace)/console/search.tsx",
     reachable: true,
     from: [
       {
@@ -74,7 +74,7 @@ export const APP_PANE_REACHABILITY: readonly RouteReachability[] = [
   },
   {
     route: "/console/shared",
-    file: "app/(app)/console/shared.tsx",
+    file: "app/(app)/(workspace)/console/shared.tsx",
     reachable: true,
     from: [
       {
@@ -116,7 +116,7 @@ export const APP_PANE_REACHABILITY: readonly RouteReachability[] = [
   },
   {
     route: "/console/map",
-    file: "app/(app)/console/map.tsx",
+    file: "app/(app)/(workspace)/console/map.tsx",
     reachable: false,
     reason:
       'No door, by decision. Its only one was the "Elsewhere in the console" ' +

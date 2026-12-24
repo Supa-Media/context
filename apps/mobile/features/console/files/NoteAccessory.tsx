@@ -88,7 +88,7 @@ interface AccessoryKey {
    * for a bar with even less room for a caption.
    */
   label: string;
-  icon: IconName | { drawn: AccessoryGlyphName } | { text: string; style: "bold" | "italic" | "underline" | "strike" | "plain" };
+  icon: IconName | { drawn: AccessoryGlyphName } | { text: string; style: "bold" | "italic" | "underline" | "strike" | "mark" | "plain" };
   run: (controls: EditorControls, askLink: ((words: string) => void) | undefined) => void;
 }
 
@@ -128,6 +128,14 @@ const UNDERLINE: AccessoryKey = {
   label: "Underline",
   icon: { text: "U", style: "underline" },
   run: (c) => c.wrap("<u>", "</u>"),
+};
+
+/** `==words==`, drawn as the marker pen it writes. Only while its flag is on (`noteUx.ts`). */
+const HIGHLIGHT: AccessoryKey = {
+  id: "highlight",
+  label: "Highlight",
+  icon: { text: "A", style: "mark" },
+  run: (c) => c.wrap("==", "=="),
 };
 
 /** The bar while words are selected. */
@@ -189,6 +197,7 @@ export function NoteAccessory({
   onAskLink,
   onDictate,
   active = BODY_LINE,
+  highlight = false,
 }: {
   controls: () => EditorControls | null;
   /** Show the Link sheet over these selected words. Absent: no sheet here. */
@@ -197,6 +206,8 @@ export function NoteAccessory({
   onDictate?: () => void;
   /** What the caret's line is: the panel lights its style and its list (board 3). */
   active?: LineState;
+  /** Offer Highlight, beside the other marks. */
+  highlight?: boolean;
 }): JSX.Element {
   const styles = useThemedStyles(makeStyles);
   const [formatting, setFormatting] = useState(false);
@@ -210,6 +221,7 @@ export function NoteAccessory({
     (id === "list" && active.list === "bullet") ||
     (id === "number" && active.list === "number") ||
     (id === "checklist" && active.list === "task");
+  const marks = (row: readonly AccessoryKey[]) => (highlight ? [...row, HIGHLIGHT] : row);
   const keys = (row: readonly AccessoryKey[], style: object, lights = false) =>
     row.map((key) => (
       <AccessoryButton
@@ -228,7 +240,7 @@ export function NoteAccessory({
     <KeyboardSticky style={styles.sticky}>
       <View style={styles.row} testID="note-accessory" {...KEEP_CARET}>
         <View style={styles.keys} role="toolbar" aria-label="Writing">
-          {keys(active.selected ? SELECTION_KEYS : BAR_KEYS, styles.target)}
+          {keys(active.selected ? marks(SELECTION_KEYS) : BAR_KEYS, styles.target)}
           <AccessoryButton
             id="format"
             label={formatting ? "Hide formatting" : "Formatting"}
@@ -274,7 +286,7 @@ export function NoteAccessory({
       {formatting ? (
         <View style={styles.panel} role="toolbar" aria-label="Formatting" testID="note-accessory-panel" {...KEEP_CARET}>
           <View style={styles.panelRow}>{keys(STYLE_KEYS, styles.panelKey, true)}</View>
-          <View style={styles.panelRow}>{keys(MARK_KEYS, styles.panelKey)}</View>
+          <View style={styles.panelRow}>{keys(marks(MARK_KEYS), styles.panelKey)}</View>
           <View style={styles.panelRow}>{keys(LIST_KEYS, styles.panelKey, true)}</View>
         </View>
       ) : null}
@@ -303,7 +315,7 @@ function AccessoryButton({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
-  const ink = on ? colors.text : colors.text2;
+  const ink = colors.accent;
 
   return (
     <Pressable
@@ -383,6 +395,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   italic: { fontStyle: "italic", fontFamily: "Georgia" },
   underline: { textDecorationLine: "underline" },
   strike: { textDecorationLine: "line-through" },
+  mark: { backgroundColor: colors.markWash, paddingHorizontal: space.x1 },
 
   /**
    * One key. `flex: 1` with a floor of `minTouchTarget`: the keys share the

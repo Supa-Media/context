@@ -25,6 +25,7 @@
  * caller makes the Convex call instead.
  */
 
+import type { GrantRefresh } from "../agent/consoleGrantCache";
 import {
   ACCESS_CLOSE_FORBIDDEN,
   ACCESS_CLOSE_NOT_SERVED,
@@ -83,8 +84,8 @@ interface SocketLike {
 export interface ObjectAccessOptions {
   gatewayOrigin: string;
   side: AccessSide;
-  /** The console grant's token; `refresh` mints a new one. Rejects when there is none. */
-  token: (refresh: boolean) => Promise<string>;
+  /** The console grant's token; a `rejected` one is replaced, once for everyone holding it. Rejects when there is none. */
+  token: (refresh: GrantRefresh) => Promise<string>;
   /** A topic's rows from the object, or `undefined` when the object does not serve it (read Convex). */
   onTopic: (topic: string, rows: unknown | undefined) => void;
   /** For tests: the socket and the clock. */
@@ -114,7 +115,7 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
   let socket: SocketLike | null = null;
   let stopped = false;
   let failures = 0;
-  let refresh = false;
+  let refresh: GrantRefresh = false;
   let retry: unknown = null;
   let ping: unknown = null;
   let nextOp = 0;
@@ -164,7 +165,7 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
     } catch (error) {
       failures += 1;
       // A token the gateway refused is minted afresh next time.
-      if ((error as { status?: number })?.status === 401) refresh = true;
+      if ((error as { status?: number })?.status === 401) refresh = { rejected: token };
       return later(failures >= 3 ? NOT_SERVED_RETRY_MS : backoffMs(failures - 1));
     }
     if (stopped) return;
@@ -200,17 +201,13 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
       unserved();
       if (stopped) return;
       if (event.code === ACCESS_CLOSE_NOT_SERVED || event.code === ACCESS_CLOSE_FORBIDDEN) return later(NOT_SERVED_RETRY_MS);
-      if (event.code === ACCESS_CLOSE_REAUTH) {
-        refresh = true;
-        return later(0);
-      }
+      // Every five minutes, to check the grant again. Buying the next ticket is that check, with the same token.
+      if (event.code === ACCESS_CLOSE_REAUTH) return later(0);
       failures += 1;
-      // Refused before it opened: the grant may be the reason, so the next try mints a new one, once. A gateway
-      // that keeps refusing (no object, an older deployment) is asked again only after a while.
-      if (!opened) {
-        refresh = failures === 1;
-        if (failures >= 3) return later(NOT_SERVED_RETRY_MS);
-      }
+      // Refused before it opened. The ticket was bought with the token a moment ago, so the token is good and none is
+      // minted: a token refused for real is refused at the ticket (401), above.
+      // A gateway that keeps refusing (no object here, an older deployment) is asked again only after a while.
+      if (!opened && failures >= 3) return later(NOT_SERVED_RETRY_MS);
       later(backoffMs(failures - 1));
     };
   };

@@ -40,9 +40,9 @@ export function createSurfaces(ctx: MainContext): Pick<MainActions, "showPanel" 
    * appearing behind what they were doing reads as a window that did not open.
    *
    * A window that is *gone* is `openConsoleWindow`'s business, not this
-   * function's: the panel is hidden when somebody dismisses it, while the
-   * console window is destroyed, and which of "raise it" and "build it again"
-   * a caller means is exactly what the two names carry.
+   * function's: closing either window only hides it, but there may be no
+   * console window at all, and which of "raise it" and "build it again" a
+   * caller means is exactly what the two names carry.
    *
    * Answers whether there is a window now, so a caller can say why there is not
    * rather than doing nothing at all.

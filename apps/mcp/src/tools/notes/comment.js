@@ -47,6 +47,7 @@ import { isSheetPath } from "../../sheets/csv.js";
 import { toolReadNote } from "./read.js";
 import { toolCommentSheet } from "./sheetComment.js";
 import { toolWriteNote } from "./write.js";
+import { MORE, withLanded } from "./moreLines.js";
 import { boundBotsOf, botFor } from "../../mail/boundBot.js";
 import { botCards, speakersOf } from "./botCards.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
@@ -201,6 +202,14 @@ function summaryFor(action) {
   return "reopened a comment";
 }
 
+/** The other replies of one save, `{ thread, text }` each, all by one author: `{ changes, threads, at }` (`moreLines.js`). */
+function moreReplies(text, asked, author) {
+  const at = new Date().toISOString();
+  const all = asked.map(({ thread, text: body }) => ({ thread, outcome: appendEvent(text, { thread, kind: "comment", author, body, at }) }));
+  const gone = all.filter((each) => each.outcome.error === undefined);
+  return { changes: gone.flatMap((each) => each.outcome.changes), threads: gone.map((each) => each.thread), at: all.map((each) => (each.outcome.error === undefined ? at : null)) };
+}
+
 export async function toolCommentNote(store, scope, rules, overrides, args) {
   const request = args.comment;
   if (!request || typeof request !== "object" || Array.isArray(request)) {
@@ -303,10 +312,12 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
       });
     }
     if (outcome.error) return toolError(outcome.error);
+    // The other threads a bulk close answers in this note, in the same save (`moreLines.js`).
+    const more = request.action === "reply" && Array.isArray(args[MORE]) ? moreReplies(text, args[MORE], replyAuthor) : null;
 
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
-      content: applyChanges(text, outcome.changes),
+      content: applyChanges(text, [...outcome.changes, ...(more?.changes ?? [])]),
       expected_etag: parsed.fields.etag,
       summary: typeof args.summary === "string" && args.summary.trim() ? args.summary : summaryFor(request.action),
     });
@@ -315,7 +326,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     if (written?.isError) return written;
     if (request.action === "reply" || request.action === "add" || request.action === "resolve") await answeredTag(store, path, request.as ?? args.as);
     // A reply or resolve answers what waited for this connection's person in that thread (`commentPeople.js`).
-    if (request.action === "reply" || request.action === "resolve") await answeredComment(store, path, request.thread);
+    if (request.action === "reply" || request.action === "resolve") await Promise.all([request.thread, ...(more?.threads ?? [])].map((thread) => answeredComment(store, path, thread, { signed: request.action === "reply" ? replyAuthor : author })));
     const done =
       request.action === "add" && request.pin !== undefined
         ? `comment: pinned thread ${outcome.id} on mock ${JSON.stringify(quote)} as ${author}`
@@ -324,7 +335,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
         : request.action === "delete"
           ? `comment: deleted ${removedThread ? "thread" : "your latest comment in thread"} ${request.thread}`
           : `comment: ${request.action === "reply" ? "replied to" : request.action === "resolve" ? "resolved" : "reopened"} thread ${request.thread} as ${request.action === "reply" ? replyAuthor : author}`;
-    return toolText(`${written.content[0].text}\n${done}${signer.hint ? `\n${signer.hint}` : ""}`);
+    return withLanded(toolText(`${written.content[0].text}\n${done}${signer.hint ? `\n${signer.hint}` : ""}`), more);
   }
   return toolError("conflict: note kept changing while the comment was being added; try again");
 }

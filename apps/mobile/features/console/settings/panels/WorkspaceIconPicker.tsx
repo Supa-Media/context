@@ -6,11 +6,90 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { WORKSPACE_ICON_EMOJI } from "@context/shared";
 import { pickSquarePhoto } from "./pickSquarePhoto";
+import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { Text } from "../../../design/components/Text";
-import { pointerType as t, radii, space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
-import { RowButton, RowButtons } from "../rows/SettingsRow";
+import { pointerType as t, space } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { RowButton, RowButtons, useCompactSettings } from "../rows/SettingsRow";
 import type { MarkIcon } from "../../useWorkspaceIcons";
+
+/** Saving what a workspace draws: one emoji, a photo, or neither. `onSaved` runs only when it saved. */
+export function useWorkspaceIconSave(workspaceId: string | null, onSaved: () => void) {
+  const setIcon = useMutation(api.functions.workspaces.setWorkspaceIcon);
+  const setPhoto = useAction(api.functions.files.setWorkspaceIconPhoto);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function choose(run: (id: Id<"workspaces">) => Promise<unknown>) {
+    if (workspaceId === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await run(workspaceId as Id<"workspaces">);
+      onSaved();
+    } catch (failure) {
+      /*
+        The server's own sentence where there is one — "A workspace icon must be
+        at most 1048576 bytes", "A workspace icon is a single emoji" — for the
+        reason the editor's image paste gives: somebody wrote those words for
+        exactly this moment and this control has nothing better to say.
+      */
+      const message = (failure as { data?: { message?: string } })?.data?.message;
+      setError(message ?? "That didn’t save. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickPhoto() {
+    const picked = await pickSquarePhoto();
+    if (picked.kind === "canceled") return;
+    if (picked.kind === "error") {
+      setError(picked.message);
+      return;
+    }
+    await choose((id) => setPhoto({ workspaceId: id, bytes: picked.bytes, contentType: picked.contentType }));
+  }
+
+  return {
+    busy,
+    error,
+    pickPhoto: () => void pickPhoto(),
+    /** `null` goes back to the drawn mark. */
+    setEmoji: (emoji: string | null) => void choose((id) => setIcon({ workspaceId: id, emoji })),
+  };
+}
+
+/** The emoji a workspace can be drawn with: nine across, six on a phone, the pick swiped with the highlighter. */
+export function WorkspaceEmojiGrid({ chosen, disabled, onChoose }: { chosen: string | null; disabled: boolean; onChoose: (emoji: string) => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const compact = useCompactSettings();
+  return (
+    <View style={styles.grid}>
+      {WORKSPACE_ICON_EMOJI.map((emoji) => {
+        const on = emoji === chosen;
+        return (
+          <Pressable
+            key={emoji}
+            role="button"
+            accessibilityLabel={`Use ${emoji} as this workspace’s icon`}
+            accessibilityState={{ selected: on, disabled }}
+            aria-pressed={on}
+            disabled={disabled}
+            onPress={() => onChoose(emoji)}
+            style={[styles.cell, compact ? styles.cellTouch : null]}
+            testID={`workspace-icon-emoji-${emoji}`}
+          >
+            <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`emoji:${emoji}`} style={styles.cellPick}>
+              <Text style={styles.cellGlyph}>{emoji}</Text>
+            </SketchBox>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 /**
  * Choosing what a workspace draws in its mark.
@@ -56,79 +135,18 @@ export function WorkspaceIconPicker({
   allowPhoto?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const setIcon = useMutation(api.functions.workspaces.setWorkspaceIcon);
-  const setPhoto = useAction(api.functions.files.setWorkspaceIconPhoto);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function choose(run: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await run();
-      onClose();
-    } catch (failure) {
-      /*
-        The server's own sentence where there is one — "A workspace icon must be
-        at most 1048576 bytes", "A workspace icon is a single emoji" — for the
-        reason the editor's image paste gives: somebody wrote those words for
-        exactly this moment and this control has nothing better to say.
-      */
-      const message = (failure as { data?: { message?: string } })?.data?.message;
-      setError(message ?? "That didn’t save. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function pickPhoto() {
-    const picked = await pickSquarePhoto();
-    if (picked.kind === "canceled") return;
-    if (picked.kind === "error") {
-      setError(picked.message);
-      return;
-    }
-    await choose(() =>
-      setPhoto({
-        workspaceId: workspaceId as Id<"workspaces">,
-        bytes: picked.bytes,
-        contentType: picked.contentType,
-      }),
-    );
-  }
+  const save = useWorkspaceIconSave(workspaceId, onClose);
 
   return (
     <View style={styles.card} testID="workspace-icon-picker">
-      <View style={styles.grid}>
-        {WORKSPACE_ICON_EMOJI.map((emoji) => {
-          const chosen = icon?.kind === "emoji" && icon.emoji === emoji;
-          return (
-            <Pressable
-              key={emoji}
-              role="button"
-              accessibilityLabel={`Use ${emoji} as this workspace’s icon`}
-              accessibilityState={{ selected: chosen, disabled: busy }}
-              disabled={busy}
-              onPress={() =>
-                void choose(() =>
-                  setIcon({ workspaceId: workspaceId as Id<"workspaces">, emoji }),
-                )
-              }
-              style={[styles.cell, chosen && styles.cellChosen]}
-              testID={`workspace-icon-emoji-${emoji}`}
-            >
-              <Text style={styles.cellGlyph}>{emoji}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <WorkspaceEmojiGrid chosen={icon?.kind === "emoji" ? icon.emoji : null} disabled={save.busy} onChoose={save.setEmoji} />
 
       <RowButtons>
         {allowPhoto ? (
           <RowButton
             label="Choose a photo"
-            onPress={() => void pickPhoto()}
-            disabled={busy}
+            onPress={save.pickPhoto}
+            disabled={save.busy}
             testID="workspace-icon-photo"
           />
         ) : null}
@@ -140,20 +158,16 @@ export function WorkspaceIconPicker({
         {icon === undefined ? null : (
           <RowButton
             label="Use the letter"
-            onPress={() =>
-              void choose(() =>
-                setIcon({ workspaceId: workspaceId as Id<"workspaces">, emoji: null }),
-              )
-            }
-            disabled={busy}
+            onPress={() => save.setEmoji(null)}
+            disabled={save.busy}
             testID="workspace-icon-clear"
           />
         )}
       </RowButtons>
 
-      {error === null ? null : (
+      {save.error === null ? null : (
         <Text variant="rowSub" style={styles.error} testID="workspace-icon-error">
-          {error}
+          {save.error}
         </Text>
       )}
     </View>
@@ -169,17 +183,10 @@ const makeStyles = (colors: Colors) =>
       drag — see `WORKSPACE_ICON_EMOJI` for why the list was shortened to suit
       the layout rather than the layout bent to fit the list.
     */
-    grid: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
-    cell: {
-      width: 44,
-      height: 44,
-      borderRadius: radii.sm,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: "transparent",
-    },
-    cellChosen: { borderColor: colors.accent, backgroundColor: colors.accentDim },
+    grid: { flexDirection: "row", flexWrap: "wrap", rowGap: 2 },
+    cell: { width: `${100 / 9}%`, height: 44, alignItems: "center", justifyContent: "center" },
+    cellTouch: { width: `${100 / 6}%`, height: 48 },
+    cellPick: { alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
     /*
       `title`, from the scale, rather than a number that looked right in a 44pt
       cell — `typeScale.test.ts` fails on a literal `fontSize` anywhere under

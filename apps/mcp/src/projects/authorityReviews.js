@@ -68,14 +68,14 @@ export async function chartView(ctx, chart, present, candidates = null) {
       reviews = [];
     try {
       const { project, step, area, decision } = rule;
-      await requireDecisionAccess({ store, session, project, sheets });
+      await requireDecisionAccess({ store, session, project, sheets, markdownReads: ctx.markdownReads === true });
       const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...rule });
       if (principal.observer) {
         rules.push({ project, step, area, decision });
         return { rules, reviews };
       }
       rules.push(rule);
-      const { revision } = await readDecisionStep({ store, session, project, step, decision, sheets });
+      const { revision } = await readDecisionStep({ store, session, project, step, decision, sheets, markdownReads: ctx.markdownReads === true });
       const id = await decisionId({
         ...rule,
         revision,

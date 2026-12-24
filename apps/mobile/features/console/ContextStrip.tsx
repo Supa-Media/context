@@ -556,7 +556,7 @@ export function Pill({
         comment.
       */}
       {current && !head ? (
-        <HereMark seed={`strip:${label}`}>
+        <HereMark seed={`strip:${label}`} group="strip">
       <Text
           variant={head ? "mono" : "wsSwitch"}
           style={[

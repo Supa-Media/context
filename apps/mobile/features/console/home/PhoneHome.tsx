@@ -165,7 +165,7 @@ export function PhoneHome({
             style={({ pressed }) => [styles.roundButton, pressed ? styles.pressed : null]}
             testID="phone-home-new-folder"
           >
-            <Icon name="folderPlus" size={20} color={colors.text} />
+            <Icon name="folderPlus" size={20} />
           </Pressable>
         )}
         {onActions === undefined ? null : (
@@ -176,7 +176,7 @@ export function PhoneHome({
             style={({ pressed }) => [styles.roundButton, pressed ? styles.pressed : null]}
             testID="phone-home-actions"
           >
-            <Icon name="more" size={20} color={colors.text} />
+            <Icon name="more" size={20} />
           </Pressable>
         )}
       </View>

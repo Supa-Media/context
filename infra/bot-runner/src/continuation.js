@@ -46,6 +46,15 @@ export function stoppedWorking({ exit = null, result = {} } = {}) {
 }
 
 /**
+ * A clean run that stopped at its short-run cutoff (`personFirst.mjs`) with background work held back for the next
+ * run, after making progress: that is a short run by design, so its continuation counts toward no park. A cut run with
+ * no progress still counts, so a run that skips the same rows every time still rests (SUPA-309).
+ */
+export function cutShort({ cut = false, unreadable = false, exit = null, result = {} } = {}) {
+  return cut === true && !unreadable && exit === 0 && result?.is_error !== true && progressed(result);
+}
+
+/**
  * The continuation count after a run: one more for a counted unfinished run, otherwise 0. An uncounted run starts the
  * count again, so it neither backs off the next run (`retryMs(count)`) nor brings the park closer.
  */

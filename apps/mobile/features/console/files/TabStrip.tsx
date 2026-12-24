@@ -14,7 +14,7 @@ import { FocusRing } from "../../design/components/FocusRing";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { pointerType as t, radii } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { Menu } from "../../design/components/Menu";
 import { describeBinding, type Command } from "../../design/keymap";
 import { isApplePlatform } from "../../design/applePlatform";
@@ -414,7 +414,6 @@ function TabItem({
   onMenu: (at: { x: number; y: number }) => void;
   onMeasure: (box: { x: number; width: number }) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -461,7 +460,7 @@ function TabItem({
         style={[styles.hit, closeGone && styles.hitTight]}
         testID={`tab-open-${tab.path}`}
       >
-        {tight ? null : <Icon name={isSheetPath(tab.path) ? "table" : "file"} size={13} color={active ? colors.text : colors.frameMuted} style={styles.fileIcon} />}
+        {tight ? null : <Icon name={isSheetPath(tab.path) ? "table" : "file"} size={13} style={styles.fileIcon} />}
         <Text
           // Squeezed, a title fades out rather than ending in "…", which at
           // 44pt would be a third of the tab (Chrome does the same).
@@ -512,7 +511,7 @@ function TabItem({
           {showDot ? (
             <View style={styles.dirtyDot} testID={`tab-dot-${tab.path}`} />
           ) : (
-            <Icon name="close" size={10} color={colors.chromeMuted} />
+            <Icon name="close" size={10} />
           )}
         </Pressable>
       )}
@@ -617,7 +616,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
    * the card's hairline under the tabs (`topCardRule`), so the tab opens into the page.
    */
   tabActive: {
-    backgroundColor: colors.pageSurface,
+    backgroundColor: colors.noteSheet,
     borderWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: 0,
     borderColor: colors.line,

@@ -3,18 +3,18 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } f
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MenuActionId, MenuItem } from "../../console/files/menu";
 import { radii, space } from "../tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useThemedStyles, type Colors, type Shadows } from "../theme";
 import { Icon } from "./Icon";
-import { ItemRow, Row, Separator } from "./MenuRow";
-import { Text } from "./Text";
+import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
 import { MARGIN, placeFrom, type Anchor } from "./popoverPlacement";
 import {
   BACK_ROW_BLOCK,
-  BORDER,
   PADDING,
   TOUCH_ROW_MIN_HEIGHT,
   compactWidthFor,
   headingFor,
+  fadeFrom,
+  hasIcons,
   heightFor,
 } from "./menuGeometry";
 
@@ -92,7 +92,6 @@ export function Menu<Id extends string = MenuActionId>({
   onDismiss,
 }: MenuProps<Id>) {
   const items = sheet?.items ?? pointerItems;
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const view = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -107,6 +106,7 @@ export function Menu<Id extends string = MenuActionId>({
 
   const parent = items.find((item) => item.id === openId && item.items !== undefined) ?? null;
   const page = parent?.items ?? items;
+  const gutter = hasIcons(page);
 
   // Wide enough for the root and the page it may open, so paging does not resize the box.
   const width = compactWidthFor([...items, ...(parent?.items ?? [])], view.width);
@@ -128,8 +128,9 @@ export function Menu<Id extends string = MenuActionId>({
       // Both mean "I am done with this menu", so both are the same callback.
       onRequestClose={onDismiss}
     >
-      {/* The scrim is invisible: it exists so a press outside the menu dismisses it. */}
+      {/* The scrim takes the press outside the menu that dismisses it; the fade on it steps the page back. */}
       <Pressable style={styles.scrim} accessible={false} accessibilityLabel="Close menu" onPress={onDismiss}>
+        <View style={[styles.fade, fadeFrom(anchor)]} />
         {/* Swallow presses inside the menu, so only the scrim dismisses. */}
         <Pressable
           style={[styles.box, { left: box.left, top: box.top, width: box.width, maxHeight: box.height }]}
@@ -140,25 +141,7 @@ export function Menu<Id extends string = MenuActionId>({
           accessibilityLabel={title ?? "Actions"}
           testID="menu-root"
         >
-          {parent === null && title !== undefined ? (
-            <View style={styles.heading}>
-              <Text
-                variant="rowSub"
-                numberOfLines={1}
-                role="heading"
-                aria-level={2}
-                testID="menu-title"
-                style={styles.muted}
-              >
-                {title}
-              </Text>
-              {titleDetail === undefined ? null : (
-                <Text variant="treeMeta" numberOfLines={1} testID="menu-title-detail" style={styles.muted}>
-                  {titleDetail}
-                </Text>
-              )}
-            </View>
-          ) : null}
+          {parent === null && title !== undefined ? <MenuHeading title={title} detail={titleDetail} /> : null}
 
           {parent === null ? (sheet?.header ?? header ?? null) : null}
 
@@ -174,21 +157,23 @@ export function Menu<Id extends string = MenuActionId>({
                 testID="menu-back"
                 label={parent.label}
                 accessibilityLabel={`Back to ${parent.label}`}
-                leading={<Icon name="chevronLeft" size={16} color={colors.muted} />}
+                leading={<Icon name="chevronLeft" size={20} />}
                 touch
                 onActivate={() => setOpenId(null)}
               />
-              <Separator touch />
+              <Separator />
             </>
           )}
 
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent} testID="menu-list">
-            {page.map((item) => (
+            {page.map((item, index) => (
               <View key={item.id}>
-                {item.separatorBefore === true ? <Separator touch /> : null}
+                {item.separatorBefore === true ? <Separator /> : null}
                 <ItemRow
                   item={item}
                   touch
+                  first={index === 0 || page[index - 1]?.groupName === true}
+                  gutter={gutter}
                   onActivate={() => {
                     // A parent opens its page and dispatches nothing; see `menu.ts`.
                     if (item.items !== undefined) {
@@ -213,24 +198,16 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     flex: 1,
     backgroundColor: "transparent",
   },
+  fade: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: colors.pageFade },
   /* The popover's box, drawn the same here: today's popover look, positioned from the button. */
   box: {
     position: "absolute",
     paddingVertical: PADDING,
-    borderWidth: BORDER,
-    borderColor: colors.lineStrong,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface2,
+    borderRadius: radii.popup,
+    backgroundColor: colors.menuSurface,
     overflow: "hidden",
-    boxShadow: shadows.floating,
+    boxShadow: shadows.popup,
   },
-  heading: {
-    paddingHorizontal: space.x5,
-    paddingTop: space.x2,
-    paddingBottom: space.x2,
-    gap: 2,
-  },
-  muted: { color: colors.muted },
   list: { flexShrink: 1, flexGrow: 0 },
   listContent: { paddingVertical: space.x1 },
 });

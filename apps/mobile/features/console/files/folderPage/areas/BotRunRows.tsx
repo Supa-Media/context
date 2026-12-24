@@ -60,13 +60,15 @@ export interface BotRunRowsProps {
   ask?: RowAsk | null;
   /** The rows to draw, in their order: the panel splits them across its Setup groups. All of them when absent. */
   only?: readonly RowId[];
+  /** What a row is called where its own word already means something else on the page. */
+  names?: Partial<Record<RowId, string>>;
   /** Someone else's bot: each row reads its value and opens nothing. */
   readOnly?: boolean;
   /** The box-scaling flag the Box row reads: the runner's `BOX_SCALING` when absent; the e2e fixture turns it on. */
   boxScaling?: boolean;
 }
 
-export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false, boxScaling = BOX_SCALING }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
 
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -122,7 +124,8 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   };
   return (
     <View testID="bot-run-rows">
-      {rows.map(([id, label, value]) => {
+      {rows.map(([id, own, value]) => {
+        const label = names[id] ?? own;
         const on = open === id;
         // The box is read-only for everyone: it follows the card's helper_limit, edited on the Helper limit row.
         if (readOnly || id === "box") {

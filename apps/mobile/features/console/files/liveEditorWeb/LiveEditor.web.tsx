@@ -54,8 +54,7 @@ import { useWindowDimensions } from "react-native";
 import { densityFor } from "../../../app/frame";
 import type { SharedDoc } from "../../presence/sharedDoc";
 import { editability, replaceDocument } from "../editorSetup";
-import type { NoteLinkContext } from "../noteLinks";
-import { webUrl } from "../webUrl";
+import { refreshNoteLinks, type NoteLinkContext } from "../noteLinks";
 import type { FormHostRef, FormResponseRetract, FormResponseUpdate, FormVote } from "../formBlock";
 import { listHost, type ListHostRef } from "../listBlock/model";
 import type { ImageHostRef } from "../imageBlock";
@@ -72,14 +71,16 @@ import { bindSharedDocument, followNote } from "./sharedBinding";
 import { runEditorMenuAction } from "./contextMenu";
 import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
+import { noteUxOn } from "../noteUx";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
 import { takeWantedThread } from "../comments/wantedThread";
 import { redrawDiagrams } from "../livePreview/diagram";
+import { useOpenUrl } from "./openUrl";
 
 export function LiveEditor({
   value,
-  editable,
+  editable, typingSoon,
   onChange,
   presence,
   onSave,
@@ -175,6 +176,7 @@ export function LiveEditor({
    * extension reads this at event time, so the note it resolves against is
    * always the one on screen.
    */
+  const onOpenUrl = useOpenUrl();
   const links = useRef<NoteLinkContext>({
     path: notePath ?? null,
     paths: notePaths,
@@ -184,7 +186,7 @@ export function LiveEditor({
     path: notePath ?? null,
     paths: notePaths,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
-    onOpenUrl: openWebUrl,
+    onOpenUrl,
     onOpenTag,
     onHold: onLinkHold,
   };
@@ -341,7 +343,7 @@ export function LiveEditor({
       host,
       view,
       value,
-      editable,
+      editable, typingSoon,
       editableCompartment,
       latestValue,
       bound,
@@ -412,6 +414,11 @@ export function LiveEditor({
 
   // A different note was opened, and the room bound here is the one being
   // left — see `followNote`.
+  // The note list often lands after the note, and no transaction carries it: draw the links again (`noteLinks.ts`).
+  useEffect(() => {
+    view.current?.dispatch({ effects: refreshNoteLinks.of(null) });
+  }, [notePaths]);
+
   const shownPath = useRef(notePath ?? null);
   useEffect(() => {
     followNote({ view, shownPath, collab, bound, latestValue, notePath, value, shared: presence?.shared ?? null });
@@ -568,9 +575,9 @@ export function LiveEditor({
     const current = view.current;
     if (current === null) return;
     current.dispatch({
-      effects: editableCompartment.current.reconfigure(editability(editable)),
+      effects: editableCompartment.current.reconfigure(editability(editable, typingSoon)),
     });
-  }, [editable]);
+  }, [editable, typingSoon]);
 
   /*
     The find bar belongs to the document it was searching.
@@ -656,6 +663,7 @@ export function LiveEditor({
             canDictate: onDictate !== undefined,
             canList: view.current.state.facet(listHost)?.current != null,
             canComment: canComment(view.current.state),
+            canHighlight: noteUxOn(),
             spelling: menuAt.spelling ?? null,
             spellingHint: menuAt.spellingHint === true,
             spellingLearns: menuAt.spellingLearns === true,
@@ -671,21 +679,4 @@ export function LiveEditor({
       )}
     </>
   );
-}
-
-/**
- * A web link from the note, in a new browser tab.
- *
- * `noopener` so the page cannot reach back into this one through
- * `window.opener` — this tab holds somebody's notes. The desktop shell's
- * `setWindowOpenHandler` turns the same call into the person's real browser,
- * and allows only `http:`/`https:` itself.
- *
- * Checked again here although `noteLinks` only ever passes what `webUrl`
- * returned: this is the line that hands a string to the browser, and it should
- * not depend on its one caller staying careful.
- */
-function openWebUrl(url: string): void {
-  if (typeof window === "undefined" || webUrl(url) !== url) return;
-  window.open(url, "_blank", "noopener,noreferrer");
 }

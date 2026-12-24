@@ -58,6 +58,7 @@ export function AskFace({
   replyTestID,
   fields,
   title,
+  under,
   body,
   actions,
   footer,
@@ -70,6 +71,8 @@ export function AskFace({
   fields?: FaceField[];
   /** A line under the head, in the card's own words (an ask that is not one email). */
   title?: string;
+  /** What the title means, in quiet words under it. */
+  under?: string;
   body?: FaceBody;
   /** The buttons or the sending line. `null` or absent leaves the row out. */
   actions?: ReactNode;
@@ -83,7 +86,7 @@ export function AskFace({
     <View style={styles.shell} testID={testID}>
       {/* No tinted head (UI guide: no tinted status boxes): the state reads as status words over a hairline. */}
       <View style={styles.head}>
-        {head.icon !== null ? <Icon name={head.icon} size={14} color={colors.muted} /> : null}
+        {head.icon !== null ? <Icon name={head.icon} size={14} /> : null}
         <StatusWords tone={wordsTone(head.tone)} textStyle={styles.headText} testID={head.testID}>
           {head.text}
         </StatusWords>
@@ -96,6 +99,17 @@ export function AskFace({
           </Pressable>
         ) : null}
       </View>
+
+      {title !== undefined && title.length > 0 ? (
+        <Text style={styles.title} selectable>
+          {title}
+        </Text>
+      ) : null}
+      {under !== undefined ? (
+        <Text variant="foot" style={styles.under}>
+          {under}
+        </Text>
+      ) : null}
 
       {fields !== undefined && fields.length > 0 ? (
         <View style={styles.fields}>
@@ -110,12 +124,6 @@ export function AskFace({
             </View>
           ))}
         </View>
-      ) : null}
-
-      {title !== undefined && title.length > 0 ? (
-        <Text style={styles.title} selectable>
-          {title}
-        </Text>
       ) : null}
 
       {body !== undefined ? <BodyBox body={body} /> : null}
@@ -283,7 +291,7 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
       opacity: 0.7,
     },
-    fields: { paddingTop: space.x2, paddingHorizontal: space.x3, gap: 2 },
+    fields: { paddingTop: space.x2, paddingBottom: space.x1, paddingHorizontal: space.x3, gap: 2 },
     field: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
     label: { width: 56, fontSize: pointerType.meta, lineHeight: 17, color: colors.chromeMuted },
     value: { flex: 1, minWidth: 0, fontSize: pointerType.meta, lineHeight: 17, color: colors.text2, ...WRAP_ANYWHERE },
@@ -295,6 +303,7 @@ const makeStyles = (colors: Colors) =>
       fontWeight: "500",
       color: colors.text,
     },
+    under: { paddingTop: 2, paddingHorizontal: space.x3, color: colors.muted },
     bodyWrap: { marginVertical: space.x2, marginHorizontal: space.x3, position: "relative" },
     bodyBox: {
       marginVertical: space.x2,
@@ -313,6 +322,7 @@ const makeStyles = (colors: Colors) =>
       flexWrap: "wrap",
       alignItems: "center",
       gap: 6,
+      paddingTop: space.x2,
       paddingHorizontal: space.x3,
       paddingBottom: space.x3,
     },

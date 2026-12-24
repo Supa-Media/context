@@ -11,6 +11,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { Words } from "./SourceParts";
 import { KeyList, type KeyLine } from "./SourceParts";
 import { ago, monthDay, rowsWords } from "./words";
+import { Loading } from "../../../design/components/Loading";
 
 export interface KeySource {
   readonly sourceId: string;
@@ -33,7 +34,7 @@ export function keyLines(sources: readonly KeySource[], now: number): KeyLine[] 
 export function PushKeys({ workspaceId, path, now }: { workspaceId: string; path: string; now: number }) {
   const sources = useQuery(api.functions.sheetSources.list, { workspaceId: workspaceId as Id<"workspaces">, path });
   const revoke = useMutation(api.functions.sheetSources.revoke);
-  if (sources === undefined) return <Words text="Loading…" quiet />;
+  if (sources === undefined) return <Loading words="Loading keys" />;
   if (sources.length === 0) return <Words text="No keys yet. New key makes one, shown once." quiet />;
   return <KeyList keys={keyLines(sources, now)} onRevoke={(id) => void revoke({ sourceId: id as Id<"sheetSources"> }).catch(() => {})} />;
 }

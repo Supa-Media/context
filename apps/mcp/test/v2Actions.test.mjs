@@ -193,6 +193,8 @@ const MANAGE = [
   ["fill_dates", "fill_dates", { after: "a.md" }],
   ["project_ids", "project_ids", { dry_run: true }],
   ["mail_archive", "mail_archive", { dry_run: true, prefixes: ["areas/devops/mail/"] }],
+  ["asks", "asks", { op: "list", for: "@nora" }],
+  ["mail_pins", "mail_pins", { op: "pin", chat: "pos-4" }],
   ["data_sync", "data_sync", { op: "status", about: "data/status/about.md" }],
   ["area", "set_area", { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@nora", reach: "webhook" } }],
   ["pair_device", "pair_device", { code: "KQ7-4MP" }],

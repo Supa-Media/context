@@ -518,8 +518,9 @@ failures — and the checks were rewritten until each sabotage reports itself.
 The panel and the notepad are built from the approved mockups
 (`DesktopDetect`, `DesktopNotepad`). Every colour, radius and spacing value in
 `src/renderer/tokens.css` is transcribed from
-`apps/mobile/features/design/tokens.ts` — the dark palette, verbatim. If one of
-them disagrees with that file, that file wins.
+`apps/mobile/features/design/tokens/colors.ts` — the dark palette, verbatim. If
+one of them disagrees with that file, that file wins, and `test/tokens.test.mjs`
+fails.
 
 The app paints one ground on purpose. The phone follows the system appearance
 because it is a document editor people read in daylight; this is a recording

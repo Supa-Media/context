@@ -91,6 +91,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --filter "./infra/egress-service..." --frozen-lockfile
 
+      # Amazon's public registry limits anonymous downloads, and a shared runner can hit that limit
+      # ("toomanyrequests", 2026-12-24), which held the router back too. Google's public mirror serves the same
+      # official image, so this build uses it when Amazon's refuses.
+      - name: Choose a base image registry that answers
+        working-directory: infra/egress-service
+        run: |
+          set -euo pipefail
+          primary=public.ecr.aws/docker/library/node:22-alpine
+          fallback=mirror.gcr.io/library/node:22-alpine
+          grep -qxF "FROM $primary" Dockerfile
+          if timeout 120 docker pull "$primary"; then exit 0; fi
+          echo "::warning::$primary did not answer; building from $fallback"
+          timeout 120 docker pull "$fallback"
+          sed -i "s#^FROM $primary\$#FROM $fallback#" Dockerfile
+          grep -qxF "FROM $fallback" Dockerfile
+
       - name: Deploy container and ingress Worker
         working-directory: infra/egress-service
         env:

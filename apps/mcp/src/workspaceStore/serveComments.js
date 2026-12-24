@@ -9,7 +9,7 @@
  * person typed in the app can be judged here later.
  *
  * - `ws.comments.inbox` `{reader, filter?}` → `{served, items, counts, subscriptions}` (`commentInbox.js`); `subscriptions` the paths the reader subscribed to and may open.
- * - `ws.comments.check` `{path, names, resolved?}` → `{served, names: [{name, kind: "person"|"bot"|"tex", ok}]}`:
+ * - `ws.comments.check` `{path, names, resolved?}` → `{served, names: [{name, kind: "person"|"bot"|"tex"|"position", ok}]}`:
  *   whether each named person may open the note (`commentReach.js`); `resolved` are the control plane's answers for
  *   handles the gateway had to ask about (`{handle, userId}`), kept so the object knows them next time.
  * - `ws.comments.follow` `{reader, path, mode, thread?}` → `{served, ok}`: `subscribe` | `unsubscribe` | `mute` | `clear`.
@@ -23,7 +23,8 @@ import { HOMES } from "./api.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { commentInbox } from "./commentInbox.js";
 import { isPerson, whoKey } from "./commentPings.js";
-import { handleSees } from "./commentReach.js";
+import { isRole } from "./commentRoleKeys.js";
+import { handleSees, personSees } from "./commentReach.js";
 import commentTagsModule from "../../../../packages/shared/src/commentTags.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 
@@ -44,11 +45,20 @@ function whosOf(store, reader) {
   if (typeof reader?.handle === "string") whos.push(reader.handle);
   if (Array.isArray(reader?.formerNames)) whos.push(...reader.formerNames.filter((name) => typeof name === "string").slice(0, 5));
   if (typeof reader?.bot === "string" && reader.bot !== "") whos.push(reader.bot);
-  const keys = [...new Set(whos.map(whoKey).filter((key) => key !== null))];
+  // A position is read by working it (`positionsOf`), never by a name a reader carries.
+  const keys = [...new Set(whos.map(whoKey).filter((key) => key !== null && !isRole(key)))];
   // A signed-in person's own handle is theirs: kept, so a mention of them typed in the app is judged here.
   if (typeof reader?.handle === "string" && typeof reader?.userId === "string") store.commentPings.learn(reader.handle, reader.userId);
   return keys;
 }
+
+/** Who a reader is in the org chart: the bot they are bound as, and their account. */
+const chartSelf = (reader) => {
+  const bot = typeof reader?.bot === "string" ? whoKey(reader.bot) : null;
+  return { bot: bot === null || isPerson(bot) || isRole(bot) ? null : bot, userId: typeof reader?.userId === "string" && USER_ID.test(reader.userId) ? reader.userId : null };
+};
+/** The positions a reader works now, as item holders (`commentRoles.js` `readsAs`). */
+const positionsOf = (store, self) => store.commentRoles?.readsAs(self) ?? new Map();
 
 const noteIdOf = (row) => NOTE_KEY.exec(row?.storageKey ?? "")?.[1] ?? row?.noteId ?? null;
 
@@ -60,8 +70,9 @@ export function serveComments(store, op, fields, judge) {
   if (op === COMMENT_OPS.INBOX) {
     const whos = whosOf(store, fields.reader);
     if (whos.length === 0) return { served: true, items: [], counts: { total: 0, unread: 0, overdue: 0 } };
+    const reads = [...whos, ...positionsOf(store, chartSelf(fields.reader)).keys()];
     const filter = FILTERS.has(fields.filter) ? fields.filter : "all";
-    return { served: true, ...commentInbox(store, pings, whos, (row) => judge.sees(row), { filter }), subscriptions: subscriptionsOf(store, pings, whos, judge) };
+    return { served: true, ...commentInbox(store, pings, reads, (row) => judge.sees(row), { filter }), subscriptions: subscriptionsOf(store, pings, whos, judge) };
   }
   const path = typeof fields.path === "string" ? fields.path : "";
   const row = path === "" ? null : liveRowByPath(store.sql, path);
@@ -81,8 +92,8 @@ export function serveComments(store, op, fields, judge) {
     for (const each of Array.isArray(fields.resolved) ? fields.resolved.slice(0, MAX_TAGS) : []) {
       if (typeof each?.handle === "string" && typeof each?.userId === "string" && USER_ID.test(each.userId)) pings.learn(each.handle, each.userId);
     }
-    const names = (Array.isArray(fields.names) ? fields.names : []).slice(0, MAX_TAGS).filter((name) => typeof name === "string");
-    return { served: true, found: true, names: names.map((name) => checkName(store, pings, name, row.path)) };
+    const names = (Array.isArray(fields.names) ? fields.names : []).slice(0, 2 * MAX_TAGS).filter((name) => typeof name === "string");
+    return { served: true, found: true, names: names.map((name) => (isRole(name) ? checkRole(store, name, row.path, judge) : checkName(store, pings, name, row.path))) };
   }
   const whos = whosOf(store, fields.reader);
   if (whos.length === 0) return { served: true, found: true, ok: false };
@@ -95,8 +106,22 @@ export function serveComments(store, op, fields, judge) {
   }
   if (op === COMMENT_OPS.ANSWER) {
     const thread = typeof fields.thread === "string" && fields.thread !== "" ? fields.thread : null;
+    // A bot that read a comment and has nothing to say to it: its own item alone, never a person's comment or a newer one.
+    if (fields.settledAt !== undefined) {
+      const { bot } = chartSelf(fields.reader);
+      const own = bot === null || thread === null || !Number.isFinite(fields.settledAt) ? undefined : pings.itemsOf([bot]).find((item) => item.noteId === noteId && item.thread === thread);
+      const mine = own !== undefined && own.via === null && !(typeof own.from === "string" && own.from.startsWith("@"));
+      return { served: true, found: true, answered: mine ? pings.answer(bot, noteId, thread, fields.settledAt) : 0 };
+    }
     let answered = 0;
     for (const who of whos) answered += pings.answer(who, noteId, thread);
+    // A position's ask is answered in its own thread, so one closed for the whole note leaves it.
+    if (thread !== null) {
+      const at = Date.now();
+      // A bot's connection carries its person's account too, and answers as the bot alone.
+      const self = chartSelf(fields.reader);
+      for (const who of store.commentRoles?.answered(self.bot === null ? self : { bot: self.bot }, { noteId, thread, at, account: true }) ?? []) answered += pings.answer(who, noteId, thread, at);
+    }
     return { served: true, found: true, answered };
   }
   return { served: false };
@@ -133,11 +158,27 @@ function checkName(store, pings, raw, path) {
 }
 
 /**
+ * A position a comment asks. One the chart does not have, or whose note the writer can't open, is `unknown`: the two
+ * read alike. One held by a person who may not open this note is refused, as a mention of that person is.
+ */
+function checkRole(store, name, path, judge) {
+  if (!store.commentRoles?.enabled()) return { name, kind: "position", ok: false, off: true };
+  const seat = store.commentRoles.seatOf(name);
+  if (seat === null || !seat.path || !judge.sees({ path: seat.path })) return { name, kind: "position", ok: false, unknown: true };
+  const ok = seat.kind !== "human" || !seat.actor || personSees(store, seat.actor, path) === true;
+  return { name, kind: "position", ok };
+}
+
+/**
  * A bot's comment items, for its check-in (`ws.bots.check`): unanswered ones in notes the reader may open, shaped as
- * the check-in's items were (`kind: "comment"`, with the comment's words), plus `via` and `overdue` for a delegate.
+ * the check-in's items were (`kind: "comment"`, with the comment's words), plus `via` and `overdue` for a delegate,
+ * and `position` for one asked of a position it works; `owedBy` that position's person, when it reads it for them.
  */
 export function botCommentItems(store, bot, sees) {
   if (!store.commentPings) return [];
-  const { items } = commentInbox(store, store.commentPings, [bot], (row) => sees(row.path), { filter: "unread" });
-  return items.map((item) => ({ kind: "comment", note: item.path, area: null, from: item.from, at: item.at, ask: true, thread: item.thread, text: item.text, ...(item.via ? { via: item.via } : {}), ...(item.overdue ? { overdue: true } : {}) }));
+  const self = chartSelf({ bot });
+  if (isRole(whoKey(bot))) return [];
+  const positions = positionsOf(store, self);
+  const { items } = commentInbox(store, store.commentPings, [bot, ...positions.keys()], (row) => sees(row.path), { filter: "unread" });
+  return items.map((item) => ({ kind: "comment", note: item.path, area: null, from: item.from, at: item.at, ask: true, thread: item.thread, text: item.text, ...(item.via ? { via: item.via } : {}), ...(item.overdue ? { overdue: true } : {}), ...(item.position ? { position: item.position } : {}), ...(positions.get(`role:${item.position}`) ? { owedBy: positions.get(`role:${item.position}`) } : {}) }));
 }

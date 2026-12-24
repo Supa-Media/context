@@ -85,6 +85,11 @@ export function useLiveConsoleData(
      * subscribed only then (see `useAdvanced`). Absent is closed.
      */
     auditOpen?: boolean;
+    /**
+     * The workspace the address names. It is the first selection, so opening `/console/@lumio` never loads the person's
+     * own workspace on the way there (each one loaded takes an access token, 100 an hour). Later moves are `selectContext`'s.
+     */
+    openSlug?: string;
   } = {},
 ): ConsoleData {
   // `useQueries`, not `useQuery`, and this is the whole point of the exercise.
@@ -230,11 +235,18 @@ export function useLiveConsoleData(
   // `nav.ts`'s because the *URL* answers the same question through
   // `landingHref`, and a rule with two implementations here would be a rule the
   // redirect quietly overrides.
+  const namedAtOpen = explicitContextId !== null || options.openSlug === undefined
+    ? null
+    : ((workspaces ?? []).find((w) => w.slug === options.openSlug)?.workspaceId ?? null);
   const selectedContextId: Id<"workspaces"> | null =
     explicitContextId !== null &&
     (workspaces ?? []).some((w) => w.workspaceId === explicitContextId)
       ? explicitContextId
-      : (defaultContext(workspaces ?? [])?.workspaceId ?? null);
+      : (namedAtOpen ?? defaultContext(workspaces ?? [])?.workspaceId ?? null);
+  // Kept from here on, as a selection is: an address that then names no workspace (the map) leaves it open.
+  useEffect(() => {
+    if (namedAtOpen !== null) setExplicitContextId(namedAtOpen);
+  }, [namedAtOpen]);
 
   const contexts: ConsoleContext[] = consoleContextsFrom(workspaces, results);
 

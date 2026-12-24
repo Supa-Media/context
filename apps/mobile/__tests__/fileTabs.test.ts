@@ -725,7 +725,7 @@ describe("isTabDirty — the question the close confirm asks", () => {
     dirty tab closed in silence — and since nothing autosaves and nothing
     persists the draft, that was the draft gone.
 
-    The console asks now (`app/(app)/console/_layout.tsx`), and it asks through
+    The console asks now (`app/(app)/(workspace)/_layout.tsx`), and it asks through
     this function so the three routes cannot each grow their own answer.
   */
   test("only the tab that is dirty answers true", () => {

@@ -301,6 +301,18 @@ export async function reachOf(
 }
 
 /**
+ * The person whose own ask a group chat's grant is: its holder, or null for a run nobody asked for (`reachFor: "chat"`),
+ * a guest's or an invited person's ask (each stands on the sponsor's grant) and any grant that is no chat's.
+ */
+export function askerOf(grant: { userId: Id<"users">; texGroup?: Doc<"oauthGrants">["texGroup"] }): Id<"users"> | null {
+  const chat = grant.texGroup;
+  if (chat === undefined || chat.reachFor !== "asker") return null;
+  if (chat.taggerId === undefined || chat.taggerId !== grant.userId) return null;
+  if (chat.guestPhone !== undefined || chat.guestTagger === true || chat.invitedTaggerRole !== undefined) return null;
+  return grant.userId;
+}
+
+/**
  * A turn somebody asked for: the asker's own shared workspaces, each at the asker's own role, and, for an account
  * holder, their own personal workspace (`askerOwnPersonal`); never the pin. Someone with no account (`asker` null) asks
  * on the sponsor's standing, and reaches only a workspace they hold a pending phone invitation to that the sponsor is a

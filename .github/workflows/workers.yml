@@ -165,12 +165,27 @@ jobs:
 
       - name: Install (Bot Runner)
         if: ${{ !cancelled() && steps.botrunner.outputs.affected == 'true' }}
-        run: pnpm install --filter @context/bot-runner... --frozen-lockfile
+        # The gateway too: the simulator's tests play the runner against the gateway's own code.
+        run: pnpm install --filter @context/bot-runner... --filter @context/mcp... --frozen-lockfile
 
       - name: Bot runner tests
         if: ${{ !cancelled() && steps.botrunner.outputs.affected == 'true' }}
         working-directory: infra/bot-runner
         run: npm test
+
+      # The runner's score out of 100 beside main's (`infra/bot-runner/sim/README.md`), in the job's summary. It informs
+      # and never fails the job: a lower score is for the author to explain.
+      - name: Bot runner score
+        if: ${{ !cancelled() && steps.botrunner.outputs.affected == 'true' && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          (cd "$RUNNER_TEMP/base" && pnpm install --filter @context/bot-runner... --filter @context/mcp... --frozen-lockfile --prefer-offline)
+          pnpm -s sim --against "$RUNNER_TEMP/base" --markdown | tee -a "$GITHUB_STEP_SUMMARY"
 
       # ── Site Shots Worker ──
       - uses: ./.github/actions/ci-scope

@@ -445,6 +445,7 @@ export function readHabits(v: unknown): TexHabits | null {
   if (!h) return null;
   return {
     checkins: flag(h.checkins),
+    checkinTimes: typeof h.checkinTimes === "string" ? h.checkinTimes : null,
     quietHours: typeof h.quietHours === "string" ? h.quietHours : null,
     pings: typeof h.pings === "string" && PING_LEVELS.has(h.pings) ? (h.pings as PingLevel) : null,
     overnight: flag(h.overnight),

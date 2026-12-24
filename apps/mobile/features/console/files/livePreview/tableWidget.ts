@@ -44,7 +44,7 @@ import {
 import type { CellRun, TableGrid } from "./tableModel";
 import { showTableSource } from "./writingTable";
 import { engageEditor } from "./engagement";
-import { csvViewAlign, tableAsCsv, tableRowCount } from "./tableCsvView";
+import { csvViewAlign, proseColumns, tableAsCsv, tableRowCount } from "./tableCsvView";
 import { copyText } from "../csvEmbed/fenceWidget";
 import { icon } from "../csvEmbed/icons";
 
@@ -101,10 +101,16 @@ export class TableGridWidget extends WidgetType {
     private readonly canEdit: boolean,
     /** Pipes, or a ```csv fence (`./gridDialect.ts`): the grid is the same, the source it writes is not. */
     private readonly dialect: GridDialect = PIPE_DIALECT,
+    /** Drawn in the shape it has while typed in, which it takes before it can be: `typingSoon.ts`. */
+    private readonly live: boolean = canEdit,
   ) {
     super();
     this.align = csvViewAlign(grid);
+    this.prose = proseColumns(grid);
   }
+
+  /** The columns that hold phrases, each given a floor so it is never squeezed one word wide (`tableCsvView.ts`). */
+  private readonly prose: boolean[];
 
   /** Each column as drawn: the delimiter row's word, else right for a column of figures (`tableCsvView.ts`). */
   private readonly align: ReturnType<typeof csvViewAlign>;
@@ -118,7 +124,7 @@ export class TableGridWidget extends WidgetType {
     keystroke that changed the text is usually somebody typing *in* the grid.
   */
   eq(other: TableGridWidget): boolean {
-    return other.grid.source === this.grid.source && other.canEdit === this.canEdit && other.dialect === this.dialect;
+    return other.grid.source === this.grid.source && other.canEdit === this.canEdit && other.live === this.live && other.dialect === this.dialect;
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -130,7 +136,7 @@ export class TableGridWidget extends WidgetType {
     */
     const wrap = document.createElement("div");
     wrap.className = this.wrapClass();
-    drawnGrids.set(wrap, { grid: this.grid, canEdit: this.canEdit, dialect: this.dialect, focused: null });
+    drawnGrids.set(wrap, { grid: this.grid, canEdit: this.canEdit, live: this.live, dialect: this.dialect, focused: null });
 
     /*
       The frame is what the controls are positioned against, and it shrinks to
@@ -141,7 +147,7 @@ export class TableGridWidget extends WidgetType {
     const frame = document.createElement("div");
     frame.className = "cm-lp-grid-frame";
     frame.append(this.drawTable(view, wrap));
-    if (this.canEdit) frame.append(this.drawAppends(view, wrap));
+    if (this.live) frame.append(this.drawAppends(view, wrap));
     wrap.append(frame, this.drawCaption(view, wrap));
     return wrap;
   }
@@ -178,10 +184,11 @@ export class TableGridWidget extends WidgetType {
     */
     const reshaped =
       drawn.canEdit !== this.canEdit ||
+      drawn.live !== this.live ||
       drawn.grid.header.length !== this.grid.header.length ||
       drawn.grid.rows.length !== this.grid.rows.length ||
       paddingOf(drawn.grid) !== paddingOf(this.grid);
-    drawnGrids.set(dom, { grid: this.grid, canEdit: this.canEdit, dialect: this.dialect, focused: drawn.focused });
+    drawnGrids.set(dom, { grid: this.grid, canEdit: this.canEdit, live: this.live, dialect: this.dialect, focused: drawn.focused });
 
     dom.className = this.wrapClass();
     if (reshaped) {
@@ -192,7 +199,7 @@ export class TableGridWidget extends WidgetType {
       */
       closeGridMenu();
       frame.replaceChildren(this.drawTable(view, dom));
-      if (this.canEdit) frame.append(this.drawAppends(view, dom));
+      if (this.live) frame.append(this.drawAppends(view, dom));
       this.refreshCount(dom);
       return true;
     }
@@ -203,6 +210,7 @@ export class TableGridWidget extends WidgetType {
       if (cell === null || cell === active) return;
       paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
       this.labelCell(cell, row, column);
+      this.markProse(cell, column);
     });
     this.refreshCount(dom);
     return true;
@@ -210,7 +218,7 @@ export class TableGridWidget extends WidgetType {
 
   /** The wrapper's classes: live while editable; a pipe table is `plain`, a csv block a framed `fence`. */
   private wrapClass(): string {
-    const live = this.canEdit ? " cm-lp-grid-live" : "";
+    const live = `${this.live ? " cm-lp-grid-live" : ""}${this.live && !this.canEdit ? " cm-lp-grid-soon" : ""}`;
     if (this.dialect !== PIPE_DIALECT) return `cm-lp-grid cm-lp-grid-csv${live} cm-lp-grid-fence`;
     return `cm-lp-grid cm-lp-grid-plain${live}${hasShortValues(this.grid) ? " cm-lp-grid-short" : ""}`;
   }
@@ -224,7 +232,7 @@ export class TableGridWidget extends WidgetType {
   private drawTable(view: EditorView, wrap: HTMLElement): HTMLElement {
     const table = document.createElement("table");
     table.className = "cm-lp-grid-table";
-    const host = this.canEdit ? this.chromeHost(view, wrap) : null;
+    const host = this.live ? this.chromeHost(view, wrap) : null;
 
     const head = document.createElement("thead");
 
@@ -348,6 +356,7 @@ export class TableGridWidget extends WidgetType {
     if (column === this.grid.header.length - 1) cell.classList.add("cm-lp-grid-last");
     paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
     this.labelCell(cell, row, column);
+    this.markProse(cell, column);
 
     /*
       A column GFM padded into a short row has no characters in the file, so
@@ -355,10 +364,17 @@ export class TableGridWidget extends WidgetType {
       `TableGrid.headerSpans`. Drawn, and not editable, which is the same
       answer `editability` gives about a control that could only ever fail.
     */
-    if (this.canEdit && spanOf(this.grid, row, column) !== null) {
-      makeCellEditable(view, wrap, cell, row, column);
+    if (this.live && spanOf(this.grid, row, column) !== null) {
+      if (this.canEdit) makeCellEditable(view, wrap, cell, row, column);
+      // Named as the cell it will be, so an empty one already has its line (`styles/tables.ts`).
+      else cell.classList.add("cm-lp-grid-cell");
     }
     return cell;
+  }
+
+  /** A cell of a column of phrases takes that column's floor (`styles/tables.ts`). */
+  private markProse(cell: HTMLElement, column: number): void {
+    cell.classList.toggle("cm-lp-grid-prose", this.prose[column] === true);
   }
 
   /** A body cell carries its column's name, which a phone draws beside it (`styles/plainTable.ts`). */

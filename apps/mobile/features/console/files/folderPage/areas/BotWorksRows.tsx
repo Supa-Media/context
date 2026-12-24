@@ -33,12 +33,12 @@ export function BotWorksRows({ bot, routines, editsCaps, setCap, open, lead }: B
       {lead}
       <SetupRow label="Works in" value={areas === 0 ? "No area yet" : areas === 1 ? bot.areas[0]!.title : `${areas} areas`} testID="bot-panel-tab-works">
         <View style={styles.list}>
-          {areas === 0 ? <Text variant="treeMeta" style={styles.muted}>Make it an area’s owner, or its delegate, from the area’s panel.</Text> : null}
+          {areas === 0 ? <Text variant="treeMeta" style={styles.muted}>Make it an area’s owner, or have it act for the owner, from the area’s panel.</Text> : null}
           {bot.areas.map((area) => (
             <View key={area.folder} style={styles.item} testID={`bot-panel-area-${area.folder}`}>
               <View style={styles.itemText}>
                 <Text variant="tree" style={styles.strong} numberOfLines={1}>{area.title}</Text>
-                <Text variant="treeMeta" style={styles.muted}>{area.role === "owner" ? "Owns it" : "Delegate for its owner"}</Text>
+                <Text variant="treeMeta" style={styles.muted}>{area.role === "owner" ? "Owns it" : area.assistant ? "Executive assistant to its owner" : "Acts for its owner"}</Text>
               </View>
               {editsCaps ? (
                 <CapField value={area.cap} label={`Weekly cap for ${area.title}`} onCommit={(raw) => setCap(area.folder, raw)} />

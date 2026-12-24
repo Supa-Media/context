@@ -27,6 +27,7 @@
 import { docSignals } from "./docSignals.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { askDueAt } from "./askDue.js";
+import { TO_GROUP } from "./botInbox.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 
 const { mailJoinName } = areaBots;
@@ -115,7 +116,9 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     // to its sender and never to the principal's delegate (Hermes, t_yrxi, 2026-12-09); an escalation it was under closes.
     const owner = reason === NOT_MEMBER ? mailJoinName(row.sender ?? "") || null : principal === null ? null : deadLetterOwnerOf(where(), principal);
     sql.exec("UPDATE ws_ask_states SET dead_at = ?, dead_owner = ?, dead_principal = ?, dead_reason = ?, escalation_closed_at = CASE WHEN ? THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END WHERE bot = ? AND note_key = ? AND thread_key = ?", at, owner, principal, reason, reason === NOT_MEMBER ? 1 : 0, at, row.bot, row.note_key, row.thread_key);
-    return { bot: row.bot, note: row.note, owner, reason };
+    // `self`: signed with its own recipient's name, the class #1117 (SUPA-277) removed; a log read tells it from a dark seat.
+    const self = row.sender != null && mailJoinName(row.sender) === row.bot;
+    return { bot: row.bot, note: row.note, noteId: row.note_id ?? null, thread: row.thread_key === "" ? null : row.thread_key, owner, reason, self };
   }
 
   function prune(at) {
@@ -231,7 +234,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         name,
         key,
         threadKey,
-        JSON.stringify(message),
+        // Kept as names and paths only: a retry carries no words (GB-276); the bot reads them in the note.
+        JSON.stringify(Object.fromEntries(Object.entries(message ?? {}).filter(([field]) => field !== "text"))),
         attempts + 1,
         now() + RETRY_BACKOFF_MS[attempts],
       );
@@ -465,7 +469,8 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
       if ((entry?.kind !== "mail" && entry?.kind !== "doc") || typeof entry.bot !== "string" || typeof entry.note !== "string") return;
       const thread = entry.kind === "doc" ? entry.threadKey ?? "" : threadKeyOf(entry.thread);
       const row = all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(entry.bot), keyOf(entry.noteId ?? null, entry.note), thread))[0];
-      if (row === undefined) return;
+      // A message to the bot's group is nobody's to answer (`botInbox.js` `TO_GROUP`): no seen limit, no escalation.
+      if (row === undefined || entry.addressed === TO_GROUP) return;
       if (entry.kind === "doc") {
         const scheduled = states.queueDoc(row);
         // Document line IDs and visible thread IDs can differ. Do not manufacture mail
@@ -488,7 +493,7 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
      */
     clear(bot, note, at, options = {}) {
       if (options?.ack === true && typeof options.thread === "string" && options.thread !== "") {
-        const waiting = all(sql.exec("SELECT 1 AS hit FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'mail' AND legacy = 0 LIMIT 1", mailJoinName(bot ?? ""), keyOf(note?.noteId ?? null, note?.note ?? ""), options.thread));
+        const waiting = all(sql.exec("SELECT 1 AS hit FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'mail' AND legacy = 0 AND addressed IS NOT ? LIMIT 1", mailJoinName(bot ?? ""), keyOf(note?.noteId ?? null, note?.note ?? ""), options.thread, TO_GROUP));
         if (waiting.length > 0) {
           states.accepted(bot, note, options.thread, at);
           return undefined;

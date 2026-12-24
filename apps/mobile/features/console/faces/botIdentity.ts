@@ -11,8 +11,10 @@
  * bridge (`botFaceMap`, `setBotFaceMap`).
  *
  * A name no bot answers to is not a bot here (a person's `@handle`, an app's name): the surface draws what it drew
- * before. A bot with no logo is drawn as its initial on a tile, never as the generic robot: it still has a name.
+ * before. A bot with no logo is drawn as its own character (`botCharacter.ts`), never as the generic robot.
  */
+
+import { type BotLook, characterSrc, dealLooks, inkOf, isTex, lookOf, texSrc } from "./botCharacter";
 
 /** A bot as a surface draws it: its name, and its logo as a `src` once read (null until then, or when its card names none). */
 export interface BotIdentity {
@@ -25,6 +27,12 @@ export interface BotEntry {
   readonly name: string;
   readonly keys: readonly string[];
   readonly src: string | null;
+  /** Its card names a logo that is not here yet, so nothing else is drawn for it meanwhile (`botWaiting`). */
+  readonly waiting?: boolean;
+  /** The character it is drawn as with no logo, its own in this workspace. */
+  readonly look: BotLook;
+  /** In a web view, the ink the app sent for the screen it is on: a web view is told values, never a scheme. */
+  readonly tint?: string;
 }
 
 /** How a name is compared: case, spaces, `·` suffixes and punctuation do not tell two bots apart. */
@@ -41,6 +49,8 @@ export function botKey(name: string): string {
 let bots: readonly BotEntry[] = [];
 let index = new Map<string, BotEntry>();
 let version = 0;
+let pending = false;
+let scheme: "light" | "dark" = "light";
 const listeners = new Set<() => void>();
 
 function announce(): void {
@@ -65,22 +75,52 @@ export function botsVersion(): number {
   return version;
 }
 
-/** The workspace's bots, as its cards say; each keeps the logo already read for it. */
-export function setBots(next: readonly { name: string; keys: readonly string[]; src?: string | null }[]): void {
+/** A bot as its card says it, before its logo is read. */
+export interface BotCard {
+  readonly name: string;
+  readonly keys: readonly string[];
+  readonly src?: string | null;
+  readonly pictured?: boolean;
+  readonly chosen?: { readonly character?: number; readonly color?: number };
+  readonly created?: string;
+}
+
+/** The workspace's bots, as its cards say; each keeps the logo already read for it, unless its card names none now. */
+export function setBots(next: readonly BotCard[]): void {
+  const looks = dealLooks(next);
   const held = new Map(bots.map((bot) => [bot.keys[0] ?? bot.name, bot.src] as const));
-  bots = next.map((bot) => ({ name: bot.name, keys: [...new Set(bot.keys.map(botKey).filter((key) => key !== ""))], src: bot.src ?? held.get(botKey(bot.keys[0] ?? bot.name)) ?? null }));
+  bots = next.map((bot, at) => {
+    const src = bot.src ?? (bot.pictured === false ? null : held.get(botKey(bot.keys[0] ?? bot.name))) ?? null;
+    return { look: looks[at]!, name: bot.name, keys: [...new Set(bot.keys.map(botKey).filter((key) => key !== ""))], src, waiting: src === null && bot.pictured === true };
+  });
   index = indexOf(bots);
   announce();
 }
 
-/** A bot's logo, once read: `key` is any word the bot answers to. */
+/** A bot's logo, once read, or null where it could not be: `key` is any word the bot answers to. */
 export function setBotSrc(key: string, src: string | null): void {
   const found = index.get(botKey(key));
-  if (found === undefined || found.src === src) return;
-  const swapped: BotEntry = { ...found, src };
+  if (found === undefined || (found.src === src && found.waiting !== true)) return;
+  const swapped: BotEntry = { ...found, src, waiting: false };
   bots = bots.map((bot) => (bot === found ? swapped : bot));
   index = indexOf(bots);
   announce();
+}
+
+/** Whether the workspace's bots are still being read for the first time, so a name found nowhere may yet be one. */
+export function setBotsPending(next: boolean): void {
+  if (next === pending) return;
+  pending = next;
+  announce();
+}
+
+/**
+ * Whether `name`'s picture is still on its way. It is drawn as a plain circle until then: a character drawn first would
+ * turn into the picture a second later, one bot with two faces (SUPA-290).
+ */
+export function botWaiting(name: string): boolean {
+  const found = index.get(botKey(name));
+  return found === undefined ? pending : found.waiting === true;
 }
 
 /** The bot `name` is, or undefined where no bot of this workspace answers to it. */
@@ -90,29 +130,55 @@ export function botIdentityFor(name: string | null | undefined): BotIdentity | u
   return found === undefined ? undefined : { name: found.name, src: found.src };
 }
 
+/** The character `name` is drawn as: its own in this workspace, else the one its name asks for. */
+export function botLookFor(name: string): BotLook {
+  return index.get(botKey(name))?.look ?? lookOf(name);
+}
+
+/** That character as an image `src`, in the ink for the screen's colours, for what is not drawn by React. */
+export function botCharacterSrc(name: string): string {
+  if (isTex(name)) return texSrc(scheme);
+  const look = botLookFor(name);
+  return characterSrc(look, index.get(botKey(name))?.tint ?? inkOf(look, scheme));
+}
+
+/** That character in its light ink, for a small tile of `EYE_WHITE` on a colour it did not choose (a caret's flag, the map). */
+export function botTileSrc(name: string): string {
+  if (isTex(name)) return texSrc("light");
+  return characterSrc(botLookFor(name), inkOf(botLookFor(name), "light"));
+}
+
+/** Whether the screen is light or dark, for `botCharacterSrc`. */
+export function setBotScheme(next: "light" | "dark"): void {
+  if (next === scheme) return;
+  scheme = next;
+  announce();
+}
+
 /** Forget everything, for sign-out and for a test. */
 export function clearBots(): void {
   bots = [];
   index = new Map();
+  pending = false;
   announce();
 }
 
-/** The directory as plain data, for the editor's web view: each word a bot answers to, with its name and logo. */
-export type BotFaceMap = Record<string, { name: string; src: string | null }>;
+/** The directory as plain data, for a web view: each word a bot answers to, with its name, logo and character. */
+export type BotFaceMap = Record<string, { name: string; src: string | null; look?: BotLook; tint?: string }>;
 
 export function botFaceMap(): BotFaceMap {
   const out: BotFaceMap = {};
-  for (const [key, bot] of index) out[key] = { name: bot.name, src: bot.src };
+  for (const [key, bot] of index) out[key] = { name: bot.name, src: bot.src, look: bot.look, tint: inkOf(bot.look, scheme) };
   return out;
 }
 
 /** What the web view is told: the same directory, drawn there by `botIdentityFor`. */
 export function setBotFaceMap(map: BotFaceMap): void {
-  const seen = new Map<string, { name: string; keys: string[]; src: string | null }>();
+  const seen = new Map<string, { name: string; keys: string[]; src: string | null; look: BotLook; tint?: string }>();
   for (const [key, value] of Object.entries(map)) {
     if (typeof value?.name !== "string") continue;
     const id = `${value.name}\n${value.src ?? ""}`;
-    const one = seen.get(id) ?? { name: value.name, keys: [], src: typeof value.src === "string" ? value.src : null };
+    const one = seen.get(id) ?? { name: value.name, keys: [], src: typeof value.src === "string" ? value.src : null, look: value.look ?? lookOf(value.name), ...(typeof value.tint === "string" && /^#[0-9A-F]{6}$/i.test(value.tint) ? { tint: value.tint } : {}) };
     one.keys.push(key);
     seen.set(id, one);
   }
@@ -121,16 +187,10 @@ export function setBotFaceMap(map: BotFaceMap): void {
   announce();
 }
 
-/** The one letter a bot with no logo is drawn with. */
-export function botInitial(name: string): string {
-  const letter = name.replace(/^@+/, "").trim().charAt(0);
-  return letter === "" ? "?" : letter.toUpperCase();
-}
-
 /**
  * Who an agent's activity is drawn as (Seyi, 2026-12-03: every surface shows a bot's own name and picture, never the app
  * it runs in, never a generic robot or a colour square): the bot its key or its name is in this workspace; a bot the
- * gateway named that this directory has not read yet, by its initial; else **unbound**: the person whose grant it is
+ * gateway named that this directory has not read yet, by its character; else **unbound**: the person whose grant it is
  * on, by their face with the unbound mark and the words "@seyi (unbound)". An unbound agent is never drawn as the
  * person themselves (Seyi, 2026-12-05: "I'm not an agent"). An older gateway's "@jon's Claude" is @jon, unbound: the
  * app's name is never drawn.

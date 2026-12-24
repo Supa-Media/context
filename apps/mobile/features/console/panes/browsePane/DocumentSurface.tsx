@@ -30,6 +30,7 @@ export function DocumentSurface({
   onSwipeHome,
   topPage = "",
   noteComing = null,
+  centred = false,
 }: {
   selected: ReturnType<typeof entryAt>;
   compact: boolean;
@@ -55,6 +56,8 @@ export function DocumentSurface({
    * top bar for the loading bars, which bring no scroller of their own; the slide counts it as the note's page already.
    */
   noteComing?: string | null;
+  /** A page of a few words in the middle of the pane (`DidntOpenNote`): it fills the region, and scrolls only on a screen too short for it. */
+  centred?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   /**
@@ -155,7 +158,17 @@ export function DocumentSurface({
         */
         <EdgeSwipeHome onHome={onSwipeHome}>
           <PageSlide pageKey={pageKey} directionOf={slideDirection} testID="page-slide">
-            {selected !== null && selected.kind === "file" && noteComing === null ? (
+            {centred ? (
+              <ScreenViewport padding={padding} style={styles.statusBand}>
+                <ScrollView
+                  key={pageKey}
+                  style={styles.scroll}
+                  contentContainerStyle={{ flexGrow: 1, paddingTop: padding.content.top, paddingBottom: padding.content.bottom }}
+                >
+                  {openDocument}
+                </ScrollView>
+              </ScreenViewport>
+            ) : selected !== null && selected.kind === "file" && noteComing === null ? (
               openDocument
             ) : (
               /*
@@ -164,7 +177,7 @@ export function DocumentSurface({
               together on the content, the whole inset scrolled away with the
               listing and the folder's rows rode up under the clock.
             */
-              <ScreenViewport padding={padding} style={noteComing !== null ? styles.noteRegion : styles.statusBand}>
+              <ScreenViewport padding={padding} style={styles.statusBand}>
                 <ScrollView
                   /*
                     One scroller per page. It was one for every page, so a
@@ -176,7 +189,7 @@ export function DocumentSurface({
                   contentOffset={startAt}
                   onScroll={(event) => rememberScroll(pageKey, event.nativeEvent.contentOffset.y)}
                   scrollEventThrottle={64}
-                  style={noteComing !== null ? [styles.scroll, styles.noteRegion] : styles.scroll}
+                  style={styles.scroll}
                   contentContainerStyle={{
                     paddingTop: padding.content.top,
                     paddingBottom: padding.content.bottom,
@@ -194,7 +207,7 @@ export function DocumentSurface({
             )}
           </PageSlide>
         </EdgeSwipeHome>
-      ) : documentOwnsScroller ? (
+      ) : documentOwnsScroller && !centred ? (
         <>
           {notices}
           <View style={flush ? styles.bodyFlush : styles.body}>{openDocument}</View>

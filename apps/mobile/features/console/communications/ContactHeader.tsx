@@ -16,7 +16,7 @@ import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { contactHeaderOf, type ContactChipKind } from "./contactPages";
 
 const CHIP_ICON: Record<ContactChipKind, IconName> = {
@@ -43,7 +43,6 @@ export function ContactHeader({
   gutter: number;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const view = contactHeaderOf(path, text);
   if (view === null) return null;
   const name = isolateForDisplay(view.name);
@@ -60,7 +59,7 @@ export function ContactHeader({
             {name}
           </Text>
           <View style={styles.mark} accessibilityLabel="Contact, kept by Context">
-            <Icon name="person" size={12} color={colors.muted} />
+            <Icon name="person" size={12} />
             <Text variant="treeMeta" style={styles.muted}>
               Contact
             </Text>
@@ -76,7 +75,7 @@ export function ContactHeader({
               accessibilityLabel={`${CHIP_LABEL[identifier.kind]}: ${identifier.value}`}
               testID={`contact-chip-${identifier.kind}`}
             >
-              <Icon name={CHIP_ICON[identifier.kind]} size={14} color={colors.text2} />
+              <Icon name={CHIP_ICON[identifier.kind]} size={14} />
               <Text variant="treeMeta" style={styles.chipText} numberOfLines={1} selectable>
                 {isolateForDisplay(identifier.value)}
               </Text>

@@ -6,7 +6,7 @@
  */
 
 import { ACCESS_OPS, AccessRowRefused } from "./access.js";
-import { sessionFor, withoutHashes } from "./personRows.js";
+import { CONSOLE_CLIENT_ID, sessionFor, withoutHashes } from "./personRows.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { FLAGS_OPS } from "./personFlags.js";
 
@@ -60,6 +60,8 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
         return Response.json(person.rotate(fields, now));
       case ACCESS_OPS.CONNECTIONS_REVOKE_TOKEN:
         return Response.json(person.revokeToken(fields, now));
+      case ACCESS_OPS.CONNECTIONS_ENDED:
+        return Response.json(person.ended(fields.grantIds, now));
       case ACCESS_OPS.PERSON_PIN:
         return Response.json(person.pin(fields.userId));
       case ACCESS_OPS.PERSON_HOME:
@@ -88,11 +90,15 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
 /**
  * Write the index for every refresh hash a kept connection carries, before answering, so a copy that reported done
  * is findable from its old refresh token. A failed index fails the call, and the copy is sent again.
+ *
+ * The app's own connection has none: its refresh hash is of a value nobody was given (`apps/convex/functions/
+ * agentGrant.ts`), so no token can ever ask for it. Indexing it made a new object on every mint, for good, and every
+ * read in the app waited for that (2026-12-23).
  */
 async function indexConnections(store, rows, personalWorkspaceId) {
   if (typeof store.indexRefresh !== "function" || !Array.isArray(rows)) return;
   const hashes = new Set();
-  for (const row of rows) for (const hash of [row?.refreshHash, row?.previousRefreshHash]) if (typeof hash === "string") hashes.add(hash);
+  for (const row of rows) if (row?.clientId !== CONSOLE_CLIENT_ID) for (const hash of [row?.refreshHash, row?.previousRefreshHash]) if (typeof hash === "string") hashes.add(hash);
   for (const hash of hashes) await store.indexRefresh(hash, personalWorkspaceId);
 }
 

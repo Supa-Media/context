@@ -32,7 +32,12 @@ const recordOf = (set, row) => set.rows.find((record) => record.kind === row.kin
 /** A record has a setting when it carries a base or any grantee. */
 const hasSetting = (record) => record !== null && (record.base !== null || record.grantees.length > 0);
 
-const grantOf = (record, path = undefined) => ({ ...(path === undefined ? {} : { path }), base: record.base, grantees: record.grantees });
+/** Who and the role only: who wrote a grant (`grantedBy`) stays in the object, as the share list never shows it. */
+const grantOf = (record, path = undefined) => ({
+  ...(path === undefined ? {} : { path }),
+  base: record.base,
+  grantees: record.grantees.map((grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role })),
+});
 
 function entryAnswer(rows, fields) {
   if (typeof fields.noteId !== "string" || fields.noteId === "" || fields.noteId.length > 64) throw new WorkspaceRowRefused("a share names its note id");

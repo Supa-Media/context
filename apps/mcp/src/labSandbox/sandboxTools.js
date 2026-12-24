@@ -18,6 +18,7 @@
  * Everything else that changes something keeps today's answer in `policy.js`: recorded, and answered as done.
  */
 
+import { asksAfterSandbox } from "./asksOverlay.js";
 import { namesAlike, readPathOf, withNamedAlike } from "../tools/notes/namedAlike.js";
 // `MEMORY_FOLDER` in tools/notes/remember.js; importing it here would close an import cycle through the tools.
 const MEMORY_FOLDER = "inbox/memories";
@@ -183,6 +184,7 @@ function labEtag(body) {
  * the notes written here named after a listing or a search whose words they hold. The real answer is never dropped.
  */
 export async function afterRead(name, args, result, gate) {
+  if (name === "asks") return await asksAfterSandbox(result, gate);
   if (!["read_note", "read_notes", "list_notes", "search_notes", "search"].includes(name)) return result;
   // A real read that missed may be of a note this test chat wrote; only `read_notes` reaches here with one (`overlayRead`
   // answers `read_note` and `fetch` before the real read).

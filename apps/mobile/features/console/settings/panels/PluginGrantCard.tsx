@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { RowButton } from "../rows/SettingsRow";
 import { Grow, Row } from "../../../design/components/Card";
+import { CheckBox } from "../../../design/components/CheckBox";
 import { Hint } from "../../../design/components/Field";
 import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
@@ -254,13 +255,7 @@ export function PluginGrantCard({
                     )
                   }
                 >
-                  <View style={[styles.box, on && styles.boxOn]}>
-                    {on ? (
-                      <Text variant="check" style={styles.tick}>
-                        ✓
-                      </Text>
-                    ) : null}
-                  </View>
+                  <CheckBox on={on} />
                   <Grow>
                     <Text variant="rowTitle">{capabilityLabel(capability)}</Text>
                     <Text variant="rowSub">{capabilityDetail(capability)}</Text>
@@ -360,16 +355,4 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   capability: { flexDirection: "row", alignItems: "flex-start", gap: 11, paddingVertical: 7 },
   hosts: { marginTop: 2, gap: 2 },
   host: { color: colors.accentText },
-  box: {
-    width: 18,
-    height: 18,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    marginTop: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tick: { color: colors.white, fontWeight: "700" },
 });

@@ -9,12 +9,11 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { progressWords, type HelperStep } from "../console/files/folderPage/areas/botHelpers";
 
 export function HelperProgress({ steps }: { steps: readonly HelperStep[] }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [open, setOpen] = useState(false);
   const words = progressWords(steps);
   if (words === null) return null;
@@ -28,13 +27,13 @@ export function HelperProgress({ steps }: { steps: readonly HelperStep[] }) {
           <Text variant="meta" style={styles.muted}>
             {open ? "Hide" : "Show"}
           </Text>
-          <Icon name={open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
+          <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         </View>
       </Pressable>
       {open
         ? steps.map((step, index) => (
             <View key={index} style={styles.step} accessibilityLabel={`${step.done ? "Done" : "To do"}: ${step.text}`}>
-              {step.done ? <Icon name="check" size={12} color={colors.muted} /> : <View style={styles.mark} />}
+              {step.done ? <Icon name="check" size={12} /> : <View style={styles.mark} />}
               <Text variant="meta" style={[styles.stepText, step.done && styles.done]}>
                 {step.text}
               </Text>

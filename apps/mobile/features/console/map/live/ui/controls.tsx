@@ -108,7 +108,7 @@ export function RoundButton({
       ]}
       testID={testID}
     >
-      <Icon name={icon} size={Math.round(size * 0.42)} color={filled ? colors.pageSurface : colors.text2} />
+      <Icon name={icon} size={Math.round(size * 0.42)} color={filled ? colors.pageSurface : colors.accent} />
     </Pressable>
   );
 }

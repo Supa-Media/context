@@ -62,6 +62,9 @@ const TEST_CHAT_ACTIONS = Object.freeze(
   ]),
 );
 
+/** The ops of `asks` that only read (`tools/asks.js`). */
+const ASKS_READS = new Set(["list", "rules"]);
+
 function testChatMayAct(params) {
   if (!TEST_CHAT_ACTIONS.has(params?.name)) return false;
   const only = TEST_CHAT_ACTIONS.get(params.name);
@@ -89,6 +92,9 @@ export function texMcpWriteRefusal(params, store, session, { legacy = false, met
   // A six call that does not translate names its own tool: `write` and `manage` are writes, `fetch` and `search` reads.
   const name = error ? params?.name : call?.name;
   if (typeof name === "string" && !toolIsWriting(name)) return null;
+  // `asks` is a write by its name; its list and its rules only read, and a test chat sorts the person's real list
+  // (SUPA-292). Its close, leave and teach stay refused here: the test chat keeps those itself.
+  if (testChat && name === "asks" && ASKS_READS.has(call?.arguments?.op)) return null;
   if (testChat) return toolError("Not run: a Lab test chat's turn only reads through Context's door, and its writes are kept in the test chat.");
   return toolError("The Context app's own connection only reads through Tex's door, so this call is refused. Use a read, or make the change in the app.");
 }

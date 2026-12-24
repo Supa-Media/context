@@ -6,7 +6,8 @@
  * What a caller holding only that secret can do here: make a bot that already has a webhook in that workspace hear
  * "mail arrived" for a path under its area's `mail/`, "a routine is due" (`type: "routine"`) for a path under its
  * area's `routines/`, or "you were tagged in a comment" (`type: "comment"`) on a note path and a thread id, within the
- * bot's hourly allowance, or "asks wait for you unread" (`type: "wake"`), naming nothing but the bot, or "new answers
+ * bot's hourly allowance, or "asks wait for you unread" (`type: "wake"`), cleared on the bot alone and then naming its
+ * most urgent waiting ask (GB-276), or "new answers
  * on a form whose playbook names you" (`type: "form"`), naming the form's own files and row ids. It reads nothing back: no
  * address, no key, no note. See `functions/botHooks.ts`.
  */
@@ -37,6 +38,78 @@ function commentIdOf(body: Record<string, unknown>): { comment_id?: string } {
   return comment !== null && comment.length <= 200 && !/[\u0000-\u001f]/.test(comment) ? { comment_id: comment } : {};
 }
 
+/**
+ * How a person's line is marked, as the workspace object staged it from the session behind the send: urgent, and typed
+ * in the Context app by the person `from` names. Only mail, and `typed` only with a person's `@handle`.
+ */
+function markedOf(body: Record<string, unknown>, type: string, from: string): { urgent?: true; sender_type?: "human" } {
+  if (type !== "mail") return {};
+  return { ...(body.urgent === true ? { urgent: true as const } : {}), ...(body.typed === true && from.startsWith("@") ? { sender_type: "human" as const } : {}) };
+}
+
+/** The most of a message the route passes on; `hookPayload` cuts it to `HOOK_TEXT_MAX` and says so (GB-276). */
+const TEXT_IN_MAX = 8000;
+
+/**
+ * A line or comment's own words, which the workspace object sends only where the bot reads that note at its own
+ * clearance (`apps/mcp/src/workspaceStore/hookClearance.js`); nothing otherwise. Never stored here: passed to the one
+ * call and dropped.
+ */
+function textOf(body: Record<string, unknown>): { text?: string } {
+  const text = stringField(body, "text");
+  return text === null || text.trim() === "" ? {} : { text: text.slice(0, TEXT_IN_MAX) };
+}
+
+const WAKE_NOTE = (value: unknown): value is string =>
+  typeof value === "string" && value !== "" && value.length <= 512 && !value.startsWith("/") && !value.split("/").includes("..") && !/[\u0000-\u001f]/.test(value);
+const WAKE_WHO = /^@[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$|^[a-z0-9][a-z0-9_.-]{0,39}$/;
+const WAKE_PERSON = /^@[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
+const WAKE_THREAD = /^t_[a-z0-9]{4}$|^[a-z0-9]{4,12}$/;
+const WAKE_LIST_MAX = 20;
+
+/**
+ * What a wake says of its most urgent waiting ask (GB-276): its sender, note, thread, topic and words, and every
+ * waiting note and sender. Each is held to its shape; anything else is left out. Read only after the wake is cleared
+ * as a wake (`authorizeObjectMail` with `from: "context"` and no note), so naming a sender never changes who may be called.
+ */
+function wakeAskOf(body: Record<string, unknown>): {
+  for_person?: string;
+  from?: string;
+  note?: string;
+  thread?: string;
+  topic?: string;
+  text?: string;
+  urgent?: boolean;
+  notes?: string[];
+  senders?: string[];
+} {
+  const out: { for_person?: string; from?: string; note?: string; thread?: string; topic?: string; text?: string; urgent?: boolean; notes?: string[]; senders?: string[] } = {};
+  // Whose ask it is, when it is a new ask on the person the bot assists (SUPA-254): a handle, never an account.
+  const person = stringField(body, "for_person");
+  if (person !== null && WAKE_PERSON.test(person)) out.for_person = person;
+  const from = stringField(body, "from");
+  if (from !== null && from !== "context" && WAKE_WHO.test(from)) out.from = from;
+  const note = stringField(body, "note");
+  if (WAKE_NOTE(note)) {
+    out.note = note;
+    const thread = stringField(body, "thread");
+    if (thread !== null && WAKE_THREAD.test(thread)) {
+      out.thread = thread;
+      const topic = stringField(body, "topic");
+      if (topic !== null && topic !== "" && topic.length <= 80 && !/[\u0000-\u001f]/.test(topic)) out.topic = topic;
+    }
+    Object.assign(out, textOf(body));
+  }
+  if (body.urgent === true) out.urgent = true;
+  const notes = Array.isArray(body.notes) ? body.notes.filter(WAKE_NOTE).slice(0, WAKE_LIST_MAX) : [];
+  if (notes.length > 0) out.notes = notes;
+  const senders = Array.isArray(body.senders)
+    ? body.senders.filter((each): each is string => typeof each === "string" && each !== "context" && WAKE_WHO.test(each)).slice(0, WAKE_LIST_MAX)
+    : [];
+  if (senders.length > 0) out.senders = senders;
+  return out;
+}
+
 export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   // An area's routine that came due (`apps/mcp/src/workspaceStore/areaRoutines.js`): its note is the routine note. A
   // comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) names any note and its thread, no area.
@@ -64,12 +137,24 @@ export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string,
   const result = await ctx.runAction(internal.functions.botHooks.callBotHook, {
     workspaceId: cleared.workspaceId,
     bot,
-    payload: { type, workspace: cleared.workspace, bot, from, area, note, ...(type === "comment" ? { thread, ...commentIdOf(body) } : threadOf(body, type)) },
+    payload: {
+      type,
+      workspace: cleared.workspace,
+      bot,
+      from,
+      area,
+      note,
+      ...(type === "comment" ? { thread, ...commentIdOf(body), ...textOf(body) } : { ...threadOf(body, type), ...markedOf(body, type, from), ...(type === "mail" ? textOf(body) : {}) }),
+    },
   });
   return json(result);
 }
 
-/** `{ workspaceId, bot, type: "wake" }` → `{ ok, status }`: one wake for a bot with a webhook, within its hourly allowance. */
+/**
+ * `{ workspaceId, bot, type: "wake", from?, note?, thread?, topic?, text?, urgent?, notes?, senders? }` → `{ ok, status }`:
+ * one wake for a bot with a webhook, within its hourly allowance. It is cleared as a wake from Context naming no note,
+ * exactly as before the ask's fields were added; those only say more in the body (GB-276).
+ */
 async function wakeHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const workspaceId = stringField(body, "workspaceId");
   const bot = stringField(body, "bot");
@@ -79,7 +164,7 @@ async function wakeHandler(ctx: ActionCtx, body: Record<string, unknown>): Promi
   const result = await ctx.runAction(internal.functions.botHooks.callBotHook, {
     workspaceId: cleared.workspaceId,
     bot,
-    payload: { type: "wake", workspace: cleared.workspace, bot, from: "context" },
+    payload: { type: "wake", workspace: cleared.workspace, bot, from: "context", ...wakeAskOf(body) },
   });
   return json(result);
 }

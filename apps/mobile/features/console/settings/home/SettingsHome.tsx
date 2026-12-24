@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../../../design/components/ListRow";
 import { useCallback, useEffect, useState } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -164,7 +165,7 @@ function WorkspacePicker({
       <SettingsRow
         title={atName(current.slug)}
         value={workspaceCaption(current)}
-        picture={<WorkspaceMark label={atName(current.slug)} tone={current.status} icon={iconFor(current)} size={26} />}
+        picture={<WorkspaceMark label={atName(current.slug)} tone={current.status} icon={iconFor(current)} size={ROW_FACE} />}
         onPress={contexts.length > 1 ? toggle : undefined}
         control={
           contexts.length > 1 ? (
@@ -203,7 +204,7 @@ function WorkspacePicker({
                     {/* The workspace you are in has a highlighter swipe behind its name, not a check (UI guide, section 4). */}
                     <SketchBox
                       look={here ? "marker" : null}
-                      color={colors.hereWash}
+                      color={colors.pickWash}
                       opaque
                       seed={`workspace-here:${context.slug}`}
                       style={styles.markBox}

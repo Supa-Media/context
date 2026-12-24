@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -7,14 +7,11 @@ import {
   DESTRUCTIVE_ACTION_ACKNOWLEDGEMENT,
   matchesDestructiveActionAcknowledgement,
 } from "@context/shared";
-import { Button } from "../../design/components/Button";
-import { TextLink } from "../../design/components/TextLink";
-import { Card } from "../../design/components/Card";
-import { Check } from "../../design/components/Field";
-import { ChoiceGroup, FormError, Notice, TextField } from "../../design/components/Input";
-import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { StatusWords } from "../../design/components/StatusWords";
+import { FormError } from "../../design/components/Input";
+import { useThemedStyles, type Colors } from "../../design/theme";
+import { FlowButton, FlowField, FlowFoot, FlowGroup, FlowModal, FlowNote, type FlowBar } from "../../flow/Flow";
+import { RowButton, SettingsRow } from "../settings/rows/SettingsRow";
 import { pickObsidianVault } from "../../onboarding/vaultPicker";
 import {
   batchVaultFiles,
@@ -82,42 +79,29 @@ function ImportProgress({
 }
 
 /**
- * The same create-only folder importer is used during onboarding and later in
- * Settings. Keeping one implementation makes overwrite rules and filtering
- * identical no matter when somebody brings their notes in.
+ * Import notes: a page over Settings' Storage.
+ *
+ * It stays mounted while it is closed, because the upload runs here: closing
+ * the page puts it away, and an import under way carries on until the tab
+ * goes. How the notes should join what is there is chosen first, by the row's
+ * own button, which then asks for the folder.
  */
-export function VaultImport({
-  workspaceId,
-  onSkip,
-  onComplete,
-  existingData = false,
-  testIDPrefix = "vault",
-}: {
-  workspaceId: Id<"workspaces">;
-  onSkip?: () => void;
-  onComplete?: () => void;
-  /** Existing storage needs an explicit merge-or-folder choice before picking local files. */
-  existingData?: boolean;
-  testIDPrefix?: string;
-}) {
+export function VaultImport({ workspaceId, open, onClose, testIDPrefix = "vault" }: { workspaceId: Id<"workspaces">; open: boolean; onClose: () => void; testIDPrefix?: string }) {
   const importBatch = useAction(api.functions.files.importVaultJobBatch);
   const clearReplacementBatch = useAction(api.functions.files.clearVaultImportBatch);
   const startJob = useMutation(api.functions.files.startVaultImport);
   const pauseJob = useMutation(api.functions.files.pauseVaultImport);
-  const existingJob = useQuery(api.functions.files.latestVaultImportJob, {
-    workspaceId,
-  });
+  const existingJob = useQuery(api.functions.files.latestVaultImportJob, { workspaceId });
   return (
     <VaultImportBody
       workspaceId={workspaceId}
-      existingData={existingData}
+      open={open}
+      onClose={onClose}
       existingJob={existingJob ?? undefined}
       startJob={startJob}
       importBatch={importBatch}
       clearReplacementBatch={clearReplacementBatch}
       pauseJob={pauseJob}
-      onSkip={onSkip}
-      onComplete={onComplete}
       testIDPrefix={testIDPrefix}
     />
   );
@@ -126,18 +110,18 @@ export function VaultImport({
 /** Hook-free seam for render tests and fixtures. */
 export function VaultImportBody({
   workspaceId,
-  existingData = false,
+  open = true,
+  onClose = () => {},
   existingJob,
   startJob,
   importBatch,
   clearReplacementBatch,
   pauseJob,
-  onSkip,
-  onComplete,
   testIDPrefix = "vault",
 }: {
   workspaceId: Id<"workspaces">;
-  existingData?: boolean;
+  open?: boolean;
+  onClose?: () => void;
   existingJob?: Omit<VaultJobStatus, "jobId"> & {
     jobId?: Id<"vaultImportJobs">;
   };
@@ -166,15 +150,10 @@ export function VaultImportBody({
     workspaceId: Id<"workspaces">;
     jobId: Id<"vaultImportJobs">;
   }) => Promise<unknown>;
-  onSkip?: () => void;
-  onComplete?: () => void;
   testIDPrefix?: string;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const [strategy, setStrategy] = useState<VaultImportStrategy | null>(
-    existingData ? (existingJob?.strategy ?? null) : "merge",
-  );
+  const [strategy, setStrategy] = useState<VaultImportStrategy | null>(existingJob?.strategy ?? null);
+  const [confirming, setConfirming] = useState(false);
   const [plan, setPlan] = useState<VaultPlan | null>(null);
   const [replaceConfirmation, setReplaceConfirmation] = useState("");
   const [picking, setPicking] = useState(false);
@@ -182,20 +161,25 @@ export function VaultImportBody({
   const [pickError, setPickError] = useState<string | null>(null);
   const [upload, setUpload] = useState<UploadState>({ kind: "idle" });
   const busy = picking || upload.kind === "uploading" || upload.kind === "clearing";
-  const resumingConfirmedReplacement =
-    strategy === "replace" && existingJob?.status !== undefined && existingJob.status !== "complete";
-  const replacementConfirmed =
-    strategy !== "replace" ||
-    matchesDestructiveActionAcknowledgement(replaceConfirmation) ||
-    resumingConfirmedReplacement;
+  const unfinished = existingJob !== undefined && existingJob.status !== "complete";
 
   useEffect(() => {
     if (strategy === null && existingJob?.strategy !== undefined)
       setStrategy(existingJob.strategy);
   }, [existingJob?.strategy, strategy]);
 
-  const select = async () => {
-    if (strategy === null) return;
+  /** Back to the three choices. */
+  const startOver = () => {
+    setConfirming(false);
+    setPlan(null);
+    setPickError(null);
+    setPickingUnavailable(false);
+    setUpload({ kind: "idle" });
+    setReplaceConfirmation("");
+  };
+
+  const select = async (strategy: VaultImportStrategy) => {
+    setStrategy(strategy);
     setPickingUnavailable(false);
     setPickError(null);
     setPicking(true);
@@ -324,324 +308,257 @@ export function VaultImportBody({
         stage: failureStage,
         completed,
         total,
-        message:
-          failureStage !== "uploading"
-            ? "The replacement stopped safely. Choose Resume now, or reselect the same folder later; Context will continue clearing from the saved count before it uploads."
-            : "The upload stopped. Choose Resume upload now, or reselect the same folder later; Context will continue after the last completed batch.",
+        message: "Resume, or choose the same folder later: it carries on from here.",
       });
     }
   };
 
-  return (
-    <View testID={`${testIDPrefix}-import`}>
-      <Text variant="rowTitle">Import Markdown</Text>
-      <Text variant="rowSub" style={styles.lede}>
-        Have an Obsidian vault or existing Markdown notes? Add the folder here;
-        its Markdown, folders, and attachments stay together.
-      </Text>
+  if (!open) return null;
 
-      <View style={styles.promises}>
-        {strategy === "replace" ? (
-          <Check tone="warn">The selected folder becomes this bucket's new contents.</Check>
-        ) : (
-          <Check tone="ok">Existing files stay unchanged.</Check>
-        )}
-        <Check tone="ok">
-          Obsidian settings, plugin data, trash, and Git files are skipped.
-        </Check>
+  const problems = (
+    <>
+      {pickingUnavailable ? <FlowNote tone="warn">Folders can be chosen in the Mac app and on the web</FlowNote> : null}
+      {pickError !== null ? <FormError headline="That folder is not ready to import." next={pickError} /> : null}
+    </>
+  );
+  const page = (title: string, bar: FlowBar, body: ReactNode) => (
+    <FlowModal title={title} bar={bar} onRequestClose={bar.back?.onPress ?? onClose}>
+      <View style={PAGE} testID={`${testIDPrefix}-import`}>
+        {body}
       </View>
+    </FlowModal>
+  );
+  const toStorage: FlowBar = { back: { label: "Storage", onPress: onClose, testID: `${testIDPrefix}-close` } };
+  const toChoices: FlowBar = { back: { label: "Import notes", onPress: startOver, testID: `${testIDPrefix}-back` } };
 
-      <Card style={styles.workflow}>
-        {existingData &&
-        !(existingJob !== undefined && existingJob.status !== "complete") ? (
-          <ChoiceGroup
-            label="How should these notes be added?"
-            hint="Merge and folder imports preserve existing files. Replacement permanently clears the bucket first."
-            options={[
-              {
-                value: "merge",
-                label: "Merge without replacing",
-                detail:
-                  "Keep the vault's current folder paths and skip name collisions.",
-              },
-              {
-                value: "folder",
-                label: "Keep it in its own folder",
-                detail: "Put everything under Imports / Vault name.",
-              },
-              {
-                value: "replace",
-                label: "Replace everything",
-                detail: "Permanently remove every existing file in this bucket, then upload this folder.",
-              },
-            ]}
-            value={strategy}
+  if (upload.kind === "complete") {
+    const finish = () => {
+      startOver();
+      onClose();
+    };
+    return page(
+      "Import complete",
+      { back: { label: "Storage", onPress: finish, testID: `${testIDPrefix}-close` } },
+      <>
+        <FlowGroup>
+          <SettingsRow
+            icon="folder"
+            title={`${filesWord(upload.created)} uploaded`}
+            value={upload.skipped > 0 ? `${upload.skipped} already there or skipped` : null}
+            control={<StatusWords tone="ok">Done</StatusWords>}
+          />
+        </FlowGroup>
+        <FlowFoot>
+          <FlowButton kind="primary" label="Done" onPress={finish} testID={`${testIDPrefix}-continue`} />
+        </FlowFoot>
+      </>,
+    );
+  }
+
+  if (upload.kind === "uploading" || upload.kind === "clearing") {
+    const counting = upload.kind === "clearing" && upload.phase === "counting";
+    return page(
+      upload.kind === "uploading" ? "Importing notes" : "Replacing everything",
+      toStorage,
+      <>
+        <FlowGroup>
+          <SettingsRow
+            icon={upload.kind === "uploading" ? "folder" : "trash"}
+            title={
+              counting
+                ? "Counting the files here"
+                : upload.kind === "uploading"
+                  ? `${upload.completed} of ${upload.total} files uploaded`
+                  : `${upload.completed} of ${upload.total} files deleted`
+            }
+            value={counting ? null : `${importPercent(upload.completed, upload.total)}%`}
+            control={<StatusWords tone="waiting">Working</StatusWords>}
+          />
+          {counting ? null : <ImportProgress completed={upload.completed} total={upload.total} />}
+        </FlowGroup>
+        <FlowNote>Keep this tab open. If it closes, choose the same folder to carry on.</FlowNote>
+      </>,
+    );
+  }
+
+  if (upload.kind === "failed") {
+    return page(
+      "Import paused",
+      toStorage,
+      <>
+        <FlowGroup>
+          <SettingsRow
+            icon={upload.stage === "uploading" ? "folder" : "trash"}
+            title={
+              upload.stage === "counting"
+                ? "Stopped while counting the files here"
+                : `Stopped at ${upload.completed} of ${upload.total} files ${upload.stage === "clearing" ? "deleted" : "uploaded"}`
+            }
+            value={upload.stage === "counting" ? null : `${importPercent(upload.completed, upload.total)}%`}
+          />
+          {upload.stage === "counting" ? null : <ImportProgress completed={upload.completed} total={upload.total} />}
+        </FlowGroup>
+        <FlowNote tone="warn">{upload.message}</FlowNote>
+        {problems}
+        <FlowFoot>
+          <FlowButton label="Another folder" disabled={busy || strategy === null} onPress={() => void select(strategy!)} testID={`${testIDPrefix}-another`} />
+          <FlowButton kind="primary" label="Resume" disabled={busy || plan === null} onPress={() => void start()} testID={`${testIDPrefix}-upload`} />
+        </FlowFoot>
+      </>,
+    );
+  }
+
+  if (plan !== null && strategy !== null) {
+    const replacing = strategy === "replace";
+    return page(
+      "Ready to import",
+      unfinished ? toStorage : toChoices,
+      <>
+        <FlowGroup>
+          <SettingsRow
+            icon="folder"
+            title={`${filesWord(plan.files.length)} · ${formatVaultBytes(plan.totalBytes)}`}
+            value={plan.skipped > 0 ? `${plan.skipped} skipped` : plan.rootName}
+            control={<RowButton label="Change" accessibilityLabel="Choose another folder" disabled={busy} onPress={() => void select(strategy)} testID={`${testIDPrefix}-another`} />}
+          />
+          <SettingsRow
+            icon={CHOICES[strategy].icon}
+            title={CHOICES[strategy].title}
+            value={strategy === "folder" ? `Imports / ${plan.rootName}` : CHOICES[strategy].value}
+          />
+        </FlowGroup>
+        {problems}
+        <FlowNote>
+          {replacing ? "Ask everyone to stop editing until it finishes, and keep this tab open." : "Keep this tab open while it uploads."}
+        </FlowNote>
+        <FlowFoot>
+          <FlowButton label="Cancel" disabled={busy} onPress={unfinished ? onClose : startOver} testID={`${testIDPrefix}-cancel`} />
+          <FlowButton
+            kind="primary"
+            {...(replacing ? { tone: "danger" as const } : {})}
+            label={replacing ? "Replace" : "Import"}
+            accessibilityLabel={replacing ? `Delete every file here and import ${filesWord(plan.files.length)}` : `Import ${filesWord(plan.files.length)}`}
             disabled={busy}
-            onChange={(value) => {
-              setStrategy(value);
-              setPlan(null);
-              setPickError(null);
-              setUpload({ kind: "idle" });
-              setReplaceConfirmation("");
-            }}
-            testID={testIDPrefix}
+            onPress={() => void start()}
+            testID={`${testIDPrefix}-upload`}
           />
-        ) : null}
+        </FlowFoot>
+      </>,
+    );
+  }
 
-        {strategy === "replace" && !resumingConfirmedReplacement && upload.kind === "idle" ? (
-          <Notice tone="warn" style={styles.notice}>
-            <Text variant="rowTitle">This permanently deletes every existing file in this bucket.</Text>
-            <Text variant="check" style={styles.dangerDetail}>
-              Notes, attachments, access settings, audit files, and Context system files are removed before the selected folder uploads. Context cannot undo this. Your storage provider may retain older versions if bucket versioning is enabled. Ask collaborators and sync tools to stop editing until it finishes.
-            </Text>
-            <TextField
-              label={`Type “${DESTRUCTIVE_ACTION_ACKNOWLEDGEMENT}” to continue`}
-              value={replaceConfirmation}
-              onChangeText={setReplaceConfirmation}
-              autoCapitalize="none"
-              autoCorrect={false}
-              testID={`${testIDPrefix}-replace-confirmation`}
-              containerStyle={styles.confirmation}
-            />
-          </Notice>
-        ) : null}
-
-        {existingJob !== undefined &&
-        existingJob.status !== "complete" &&
-        upload.kind === "idle" ? (
-          <View style={styles.stepBlock}>
-            <Text variant="rowTitle">Resume this import</Text>
-            <Text variant="check" role="status" style={styles.stepDetail}>
-              {existingJob.replacement?.phase === "counting"
-                ? "Counting the existing bucket will resume."
-                : existingJob.replacement?.phase === "deleting"
-                  ? `${existingJob.replacement.deletedObjects} of ${existingJob.replacement.totalObjects} existing files removed · ${importPercent(existingJob.replacement.deletedObjects, existingJob.replacement.totalObjects)}%`
-                  : `${existingJob.completedFiles} of ${existingJob.totalFiles} files finished · ${importPercent(existingJob.completedFiles, existingJob.totalFiles)}%`}
-            </Text>
-            {existingJob.replacement?.phase === "counting" ? null : (
-              <ImportProgress
-                completed={existingJob.replacement?.phase === "deleting"
-                  ? existingJob.replacement.deletedObjects
-                  : existingJob.completedFiles}
-                total={existingJob.replacement?.phase === "deleting"
-                  ? existingJob.replacement.totalObjects
-                  : existingJob.totalFiles}
-              />
-            )}
-            <Text variant="meta" style={styles.skipDetail}>
-              Choose the same vault to resume. Completed batches will not upload
-              again.
-            </Text>
-          </View>
-        ) : null}
-
-        {strategy !== null && replacementConfirmed && plan === null && upload.kind === "idle" ? (
-          <View style={styles.stepBlock}>
-            <Text variant="eyebrow">Choose your folder</Text>
-            {picking ? (
-              <View style={styles.progressRow} role="status">
-                <ActivityIndicator color={colors.text2} size="small" />
-                <Text variant="check">Reading the selected folder…</Text>
-              </View>
-            ) : (
-              <View style={styles.actions}>
-                <Button
-                  label="Choose a vault or notes folder"
-                  variant="mini"
-                  onPress={() => void select()}
-                  testID={`${testIDPrefix}-choose`}
-                />
-                {onSkip === undefined ? null : (
-                  <TextLink
-                    label="No, start fresh"
-                    onPress={onSkip}
-                    testID={`${testIDPrefix}-skip`}
-                  />
-                )}
-              </View>
-            )}
-          </View>
-        ) : null}
-
-        {plan !== null && upload.kind === "idle" ? (
-          <View style={styles.stepBlock}>
-            <Text variant="rowTitle">Ready to upload</Text>
-            <Text variant="check" role="status" style={styles.stepDetail}>
-              {plan.files.length} {plan.files.length === 1 ? "file" : "files"} ·{" "}
-              {formatVaultBytes(plan.totalBytes)}
-              {plan.skipped > 0 ? ` · ${plan.skipped} safely skipped` : ""}
-            </Text>
-            <Text variant="meta" style={styles.skipDetail}>
-              {strategy === "folder"
-                ? `Destination: Imports / ${plan.rootName}`
-                : strategy === "replace"
-                  ? "Destination: replaces every file in this bucket"
-                  : "Destination: existing folder paths"}
-            </Text>
-            <Notice tone="warn" style={styles.notice}>
-              <Text variant="check">
-                Keep this tab open during the upload. If it closes, come back
-                and choose the same folder to resume.
-              </Text>
-            </Notice>
-          </View>
-        ) : null}
-
-        {pickingUnavailable ? (
-          <Notice tone="warn" style={styles.notice}>
-            <Text variant="check">
-              Folder upload is available in the Context Mac app and web console.
-              Open either one to preserve the folder structure.
-            </Text>
-          </Notice>
-        ) : null}
-
-        {pickError !== null ? (
-          <FormError
-            headline="That folder is not ready to import."
-            next={pickError}
-            style={styles.notice}
+  if (unfinished) {
+    const clearing = existingJob.replacement !== undefined && existingJob.replacement.phase !== "uploading" ? existingJob.replacement : null;
+    const done = clearing === null ? existingJob.completedFiles : clearing.deletedObjects;
+    const total = clearing === null ? existingJob.totalFiles : clearing.totalObjects;
+    const counting = clearing?.phase === "counting";
+    return page(
+      "Finish this import",
+      toStorage,
+      <>
+        <FlowGroup>
+          <SettingsRow
+            icon={clearing === null ? "folder" : "trash"}
+            title={counting ? "Stopped while counting the files here" : `${done} of ${total} files ${clearing === null ? "uploaded" : "deleted"}`}
+            value={counting ? null : `${importPercent(done, total)}%`}
           />
-        ) : null}
+          {counting ? null : <ImportProgress completed={done} total={total} />}
+        </FlowGroup>
+        {problems}
+        <FlowNote>Choose the same folder to carry on. Nothing uploads twice.</FlowNote>
+        <FlowFoot>
+          <FlowButton
+            kind="primary"
+            label={picking ? "Reading…" : "Choose folder"}
+            disabled={busy}
+            onPress={() => void select(existingJob.strategy)}
+            testID={`${testIDPrefix}-choose`}
+          />
+        </FlowFoot>
+      </>,
+    );
+  }
 
-        {upload.kind === "uploading" ? (
-          <Notice style={styles.notice}>
-            <View style={styles.progressRow}>
-              <ActivityIndicator color={colors.text2} size="small" />
-              <Text variant="check" role="status">
-                Uploading {upload.completed} of {upload.total} files ·{" "}
-                {importPercent(upload.completed, upload.total)}%
-              </Text>
-            </View>
-            <ImportProgress completed={upload.completed} total={upload.total} />
-            <Text variant="meta" style={styles.skipDetail}>
-              Keep this tab open. If the connection fails, this progress is
-              saved.
-            </Text>
-          </Notice>
-        ) : null}
+  if (confirming) {
+    return page(
+      "Replace everything?",
+      toChoices,
+      <>
+        <FlowGroup>
+          <SettingsRow icon="trash" title="Every file here is deleted" value="Notes, attachments and who can see them. This can't be undone" wrap />
+          <FlowField
+            label={`Type “${DESTRUCTIVE_ACTION_ACKNOWLEDGEMENT}”`}
+            value={replaceConfirmation}
+            onChangeText={setReplaceConfirmation}
+            autoCapitalize="none"
+            autoCorrect={false}
+            testID={`${testIDPrefix}-replace-confirmation`}
+          />
+        </FlowGroup>
+        {problems}
+        <FlowFoot>
+          <FlowButton label="Cancel" disabled={busy} onPress={startOver} testID={`${testIDPrefix}-cancel`} />
+          <FlowButton
+            kind="primary"
+            tone="danger"
+            label={picking ? "Reading…" : "Replace"}
+            accessibilityLabel="Choose the folder that replaces everything"
+            disabled={busy || !matchesDestructiveActionAcknowledgement(replaceConfirmation)}
+            onPress={() => void select("replace")}
+            testID={`${testIDPrefix}-choose`}
+          />
+        </FlowFoot>
+      </>,
+    );
+  }
 
-        {upload.kind === "clearing" ? (
-          <Notice tone="warn" style={styles.notice}>
-            <View style={styles.progressRow}>
-              <ActivityIndicator color={colors.text2} size="small" />
-              <Text variant="check" role="status">
-                {upload.phase === "counting"
-                  ? "Counting existing bucket files…"
-                  : `Removing ${upload.completed} of ${upload.total} existing files · ${importPercent(upload.completed, upload.total)}%`}
-              </Text>
-            </View>
-            {upload.phase === "deleting" ? (
-              <ImportProgress completed={upload.completed} total={upload.total} />
-            ) : null}
-            <Text variant="meta" style={styles.skipDetail}>
-              Keep this tab open. If the connection fails, deletion progress is saved and can resume.
-            </Text>
-          </Notice>
-        ) : null}
-
-        {upload.kind === "failed" ? (
-          <View>
-            <FormError
-              headline="The folder upload paused."
-              next={upload.message}
-              style={styles.notice}
-            />
-            <Notice style={styles.notice}>
-              <Text variant="check" role="status">
-                {upload.stage === "counting"
-                  ? "Paused while counting existing bucket files."
-                  : `Paused at ${upload.completed} of ${upload.total} ${upload.stage === "clearing" ? "existing files removed" : "files uploaded"} · ${importPercent(upload.completed, upload.total)}%`}
-              </Text>
-              {upload.stage === "counting" ? null : (
-                <ImportProgress
-                  completed={upload.completed}
-                  total={upload.total}
-                />
-              )}
-            </Notice>
-          </View>
-        ) : null}
-
-        {upload.kind === "complete" ? (
-          <Notice tone="ok" style={styles.notice}>
-            <Text variant="check" role="status" style={styles.okText}>
-              Import complete. {upload.created} {upload.created === 1 ? "file" : "files"} uploaded
-              {upload.skipped > 0
-                ? `, ${upload.skipped} already there or skipped`
-                : ""}
-              .
-            </Text>
-          </Notice>
-        ) : null}
-
-        {plan !== null ? (
-          <View style={styles.actions}>
-            {upload.kind === "complete" && onComplete !== undefined ? (
-              <Button
-                label="Continue"
-                variant="accent"
-                onPress={onComplete}
-                testID={`${testIDPrefix}-continue`}
+  return page(
+    "Import notes",
+    toStorage,
+    <>
+      <FlowGroup>
+        {(["merge", "folder", "replace"] as const).map((each) => (
+          <SettingsRow
+            key={each}
+            icon={CHOICES[each].icon}
+            title={CHOICES[each].title}
+            value={CHOICES[each].value}
+            control={
+              <RowButton
+                label={each === "replace" ? "Replace" : picking && strategy === each ? "Reading…" : "Choose"}
+                {...(each === "replace" ? { tone: "danger" as const } : {})}
+                accessibilityLabel={each === "replace" ? "Replace everything" : `${CHOICES[each].title}: choose a folder`}
+                disabled={busy}
+                onPress={() => {
+                  if (each !== "replace") return void select(each);
+                  setPickError(null);
+                  setPickingUnavailable(false);
+                  setConfirming(true);
+                }}
+                testID={`${testIDPrefix}-${each}`}
               />
-            ) : upload.kind === "complete" ? null : busy ? null : (
-              <Button
-                label={
-                  upload.kind === "failed"
-                    ? upload.stage !== "uploading"
-                      ? "Resume replacement"
-                      : "Resume upload"
-                    : `Upload ${plan.files.length} ${plan.files.length === 1 ? "file" : "files"}`
-                }
-                variant="accent"
-                disabled={plan.files.length === 0}
-                onPress={() => void start()}
-                testID={`${testIDPrefix}-upload`}
-              />
-            )}
-            {!busy && upload.kind !== "complete" ? (
-              <TextLink
-                label="Choose another folder"
-                onPress={() => void select()}
-              />
-            ) : null}
-          </View>
-        ) : null}
-      </Card>
-    </View>
+            }
+          />
+        ))}
+      </FlowGroup>
+      {problems}
+    </>,
   );
 }
 
+const CHOICES = {
+  merge: { icon: "folder", title: "Add to my notes", value: "Keeps folders, skips duplicates" },
+  folder: { icon: "archive", title: "Keep in one folder", value: "Under Imports" },
+  replace: { icon: "trash", title: "Replace everything", value: "Deletes every file here first" },
+} as const;
+
+/** The page's own gap, for a body drawn in one box. */
+const PAGE = { gap: 28 } as const;
+
+const filesWord = (count: number): string => `${count} ${count === 1 ? "file" : "files"}`;
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    lede: { marginTop: 6, lineHeight: leading(12.5, 1.7) },
-    promises: { gap: 7, marginTop: 14 },
-    workflow: { marginTop: 18 },
-    stepBlock: { marginTop: 18 },
-    stepDetail: { marginTop: 8 },
-    actions: {
-      marginTop: 10,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      flexWrap: "wrap",
-    },
-    notice: { marginTop: 14 },
-    progressRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-    progressTrack: {
-      height: 7,
-      marginTop: 9,
-      overflow: "hidden",
-      borderRadius: radii.pill,
-      backgroundColor: colors.line,
-    },
-    progressFill: {
-      height: "100%",
-      borderRadius: radii.pill,
-      backgroundColor: colors.accent,
-    },
-    skipDetail: { marginTop: 7, color: colors.muted },
-    okText: { color: colors.okText },
-    confirmation: { marginTop: 14 },
-    dangerDetail: { marginTop: 8 },
+    progressTrack: { height: 4, marginBottom: 8, overflow: "hidden", borderRadius: radii.pill, backgroundColor: colors.line },
+    progressFill: { height: "100%", borderRadius: radii.pill, backgroundColor: colors.accent },
   });

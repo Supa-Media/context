@@ -13,6 +13,7 @@
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback } from "react";
+import type { ToastSpec } from "../../../design/components/Toast";
 import { opensAsDocument } from "../paths";
 import { findEntry } from "../tree";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -42,12 +43,13 @@ export function useQueuedOps(deps: QueuedOpsDeps) {
   }, []);
 
   /** A toast for something queued, with its undo — or with none once it has gone. */
-  const queuedToast = useCallback((message: string, undo?: () => boolean, afterUndo?: () => void) => {
+  const queuedToast = useCallback((message: string, undo?: () => boolean, afterUndo?: () => void, icon?: ToastSpec["icon"]) => {
     nextToastId.current += 1;
     setToasts([
       {
         id: `queued-${nextToastId.current}`,
         message,
+        ...(icon === undefined ? {} : { icon }),
         ...(undo === undefined
           ? {}
           : {

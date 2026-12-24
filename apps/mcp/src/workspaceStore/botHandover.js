@@ -22,7 +22,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
-import { queueObligation } from "./botInbox.js";
+import { TO_GROUP, queueObligation } from "./botInbox.js";
 import { obligationLog } from "./obligationLog.js";
 import { botOfArea } from "./botMail.js";
 
@@ -148,6 +148,8 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
         if (owner === "") continue;
         const rows = all(sql.exec(`SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? AND kind IN ${MOVES} ORDER BY at`, bot));
         for (const row of rows) {
+          // A message to a group reaches the bots in it, and no other.
+          if (row.addressed === TO_GROUP) continue;
           const destination = destinationOf(row, { bot, card, at });
           if (destination === null) continue;
           const context = { bot, owner, why: destination.why, at };

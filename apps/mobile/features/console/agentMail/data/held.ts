@@ -1,0 +1,43 @@
+/** What Agent Mail holds, as `MailStore` (`store.ts`) keeps it and the page draws it. */
+
+import type { AskRow, AsksPage, ChatRow, MailPlace, MailView, MessageRow, OneThread, PeopleMap, ThreadRow } from "./types";
+
+/** One list, as far as it has been read. `rows` is null until something is known. */
+export interface Listed<T> {
+  rows: T[] | null;
+  next: string | null;
+  loading: boolean;
+  /** The last read of it did not answer. What was there stays. */
+  failed: boolean;
+}
+export const nothing = <T>(): Listed<T> => ({ rows: null, next: null, loading: false, failed: false });
+
+export interface ChatThreads {
+  open: Listed<ThreadRow>;
+  closed: Listed<ThreadRow>;
+  closedCount: number;
+  /** Threads begun offline, where the open ones have not been read (`outgoing.ts`). */
+  unsent?: ThreadRow[];
+}
+export interface HeldThread extends Listed<MessageRow> {
+  thread: OneThread | null;
+  /** The first message that arrived while it was open, and how many. */
+  fresh: { from: string; count: number } | null;
+  /** What was written offline, where the thread has not been read (`outgoing.ts`). */
+  unsent?: MessageRow[];
+}
+export type HeldAsks = Listed<AskRow> & { sections: Pick<AsksPage, "you" | "directs" | "team"> | null; counts: AsksPage["counts"] | null };
+
+export interface MailState {
+  people: PeopleMap;
+  chats: Record<MailView, Listed<ChatRow>>;
+  /** The chats the reader pinned, as the top row draws them (`pins.ts`). */
+  pins: readonly ChatRow[];
+  asks: HeldAsks;
+  threads: Readonly<Record<string, ChatThreads>>;
+  mail: Readonly<Record<string, HeldThread>>;
+  /** By a note's path, the chat its mail is shown in: the last ones opened. */
+  places: Readonly<Record<string, MailPlace>>;
+  /** The saved copy is showing and the current one is on its way. */
+  updating: boolean;
+}

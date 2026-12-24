@@ -145,6 +145,20 @@ part Context and Tex are built for, the standing chat and the context it
 manages, and invites the comparison with a bare model swap. *The check:* this
 section; it is vocabulary, so no test holds it.
 
+## Executive assistant, not delegate
+
+Decided by the owner, 2026-12-23: "delegate has been replaced by executive assistant", because it is native to a
+reporting chain. Wording only; nothing moved.
+
+- **Executive assistant**: the one bot a person's own card names. The app, orient, tool answers and bot prompts say it.
+- **Acts for the owner**: any other bot (or Tex) an area's line names for its person owner. It is not their assistant,
+  so it is never called one (`isAssistant`, `packages/shared/src/areaRoutines.cjs`).
+- **What keeps the old word**: the `delegate:` front matter key, the `delegate` argument, `CONTEXT_DELEGATE_SEAT` and
+  code identifiers. They are stored in people's notes and called by connected agents, and routing did not change.
+
+Tests: "the bot a person's own card names is their executive assistant" (`apps/mcp/test/orientArea.test.mjs`) and the
+same case in `apps/mobile/__tests__/areasBots.test.ts`.
+
 ## The workspace model (build this now, it's cheap)
 
 **A workspace is the unit that owns a context.** One workspace, one storage

@@ -16,7 +16,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { conversationsOf, nameOf, waitingOnOf } from "../features/console/mailPage/model";
 import { stateWords } from "../features/console/mailPage/threads";
 import { owedStatus, owedTitle, owedWhere, type OwedItem } from "../features/console/mailPage/owedInbox";
-import { positionIdOf, positionLabels, positionWords, setPositionNames } from "../features/console/mailPage/positionNames";
+import { positionIdOf, positionLabels, positionPairOf, seatDetails, positionWords, setPositionNames } from "../features/console/mailPage/positionNames";
 import type { Position } from "../features/console/settings/organization/projectAuthority";
 
 const CHART: Position[] = [
@@ -113,5 +113,33 @@ describe("the Owed tab", () => {
     expect(owedWhere(item({}))).toBe("Product lead (Pipeline) · Mail");
     expect(owedStatus(item({ owedBy: "pos-3", position: null, source: "review" })).words).toBe("Waiting on Designer");
     expect(owedStatus(item({ state: "blocked", blockedOn: "role:pos-1" })).words).toBe("Blocked on Chief executive (@ada)");
+  });
+});
+
+// SUPA-234 UX review (59/100): the head of a position conversation named one seat with its holder and cut the other
+// at 390. It names both seats, each with its holder now, from the same chart. Sabotage: drop `sides = nextSides` in
+// `setPositionNames` and "both seats with both holders" fails.
+describe("a position conversation's two seats", () => {
+  const loadBoth = () => setPositionNames(positionLabels(CHART, PEOPLE, nameOf), seatDetails(CHART, PEOPLE, nameOf));
+
+  test("both seats with both holders, a vacant one said so by its holder being null", () => {
+    loadBoth();
+    expect(positionPairOf("inbox/mail/direct/pos-1--pos-20.md")).toEqual([
+      { title: "Chief executive", holder: "@ada", actor: "@ada", known: true },
+      { title: "Product lead", holder: "Pipeline", actor: "pipeline", known: true },
+    ]);
+    expect(positionPairOf("inbox/mail/direct/pos-3--pos-4.md")).toEqual([
+      { title: "Designer", holder: null, known: true },
+      { title: "Grok Bot", holder: "Grok Bot", actor: "grok-bot", known: true },
+    ]);
+  });
+
+  test("only a pos-N pair note is a position conversation; an unread chart says 'Position N'", () => {
+    expect(positionPairOf("inbox/mail/direct/bot-atlas--bot-beacon.md")).toBeNull();
+    expect(positionPairOf("bots/lee/atlas/mail/beacon.md")).toBeNull();
+    expect(positionPairOf("inbox/mail/direct/pos-1--pos-20.md")).toEqual([
+      { title: "Position 1", holder: null, known: false },
+      { title: "Position 20", holder: null, known: false },
+    ]);
   });
 });

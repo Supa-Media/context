@@ -34,7 +34,7 @@ import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPres
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { KEY_WIDTH, Row } from "./panelFields";
 import { SeatPicker } from "./SeatPicker";
-import { MODES, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, actingLabel, assistantOf, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
@@ -95,6 +95,8 @@ export function PanelOwnerRows({
   const card = owner === null ? null : cardFor(owner, ownerIsAgent ? "agent" : "person");
   // An area a bot owns has no delegate; a person owner has at most one here.
   const delegate = owner === null || ownerIsAgent ? null : seat.delegate;
+  // With no line of its own, the area shows the owner's executive assistant from their card, never "Nobody".
+  const acting = delegate ?? assistantOf(card);
   const delegateBot = delegate === null ? null : bots.find((bot) => same(bot, delegate)) ?? null;
   const writeCard = (patch: Partial<Card>) => {
     if (card === null) return;
@@ -181,11 +183,11 @@ export function PanelOwnerRows({
       {addingBot ? <AddBotForm people={known} label={label} onAdd={addBot} onCancel={() => setAddingBot(false)} /> : null}
       {owner === null || ownerIsAgent ? null : (
         <>
-          <Row label="Delegate">
-            <DropValue editable={canEdit} label="Change delegate" expanded={picking === "delegate"} onPress={() => toggle("delegate")} pressRef={delegateRef} testID="area-panel-delegate">
-              {delegate === null ? null : <OwnerFace face={faceOf(delegate)} size={18} />}
-              <Text variant="tree" style={[styles.value, delegate === null && styles.muted]} numberOfLines={1}>
-                {delegate === null ? "Nobody" : label(delegate)}
+          <Row label={actingLabel(delegate, card)}>
+            <DropValue editable={canEdit} label="Change who acts for the owner" expanded={picking === "delegate"} onPress={() => toggle("delegate")} pressRef={delegateRef} testID="area-panel-delegate">
+              {acting === null ? null : <OwnerFace face={faceOf(acting)} size={18} />}
+              <Text variant="tree" style={[styles.value, acting === null && styles.muted]} numberOfLines={1}>
+                {acting === null ? "Nobody" : label(acting)}
               </Text>
             </DropValue>
           </Row>
@@ -267,7 +269,6 @@ function unique(words: readonly string[]): string[] {
 /** A value with a chevron that opens its list under itself, and closes it. */
 function DropValue({ editable, label, expanded, onPress, pressRef, testID, children }: { editable: boolean; label: string; expanded: boolean; onPress: () => void; pressRef: Ref<View>; testID: string; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const phone = densityFor(useWindowDimensions().width) === "compact";
   if (!editable) return <View style={styles.drop}>{children}</View>;
   return (
@@ -282,7 +283,7 @@ function DropValue({ editable, label, expanded, onPress, pressRef, testID, child
         testID={testID}
       >
         {children}
-        <Icon name={expanded ? "chevronUp" : "chevronDown"} size={14} color={colors.text2} />
+        <Icon name={expanded ? "chevronUp" : "chevronDown"} size={14} />
       </Pressable>
     </View>
   );
@@ -345,7 +346,6 @@ export function InlineField({
 /** The rules agents read before they act, one line each, edited where they are drawn. */
 export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: boolean; write: PanelWrite }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [adding, setAdding] = useState(false);
   const rules = seat.approvals;
   const put = (index: number, text: string) => {
@@ -361,7 +361,7 @@ export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: bool
           <InlineField value={rule} label="Approval rule" placeholder="A rule" editable={canEdit} multiline onCommit={(text) => put(index, text)} style={styles.rule} testID={`area-panel-rule-${index}`} />
           {canEdit ? (
             <Pressable role="button" accessibilityLabel="Remove rule" onPress={() => put(index, "")} hitSlop={6} style={styles.remove} testID={`area-panel-rule-remove-${index}`}>
-              <Icon name="close" size={11} color={colors.muted} />
+              <Icon name="close" size={11} />
             </Pressable>
           ) : null}
         </View>
@@ -409,7 +409,6 @@ const KIND_WORD: Record<ReturnType<typeof fileKind>, string> = { folder: "folder
 /** The area's own notes, pages, sheets and folders; one press opens one. */
 export function PanelNotes({ files, onOpen }: { files: readonly ItemEntry[]; onOpen: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View>
       {files.map((entry) => {
@@ -424,7 +423,7 @@ export function PanelNotes({ files, onOpen }: { files: readonly ItemEntry[]; onO
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.note, hovered && styles.hover]}
             testID={`area-panel-note-${entry.path}`}
           >
-            <Icon name={KIND_ICON[kind]} size={14} color={colors.muted} />
+            <Icon name={KIND_ICON[kind]} size={14} />
             <Text variant="tree" style={styles.noteName} numberOfLines={1}>{name}</Text>
             {KIND_WORD[kind] === "" ? null : <Text variant="treeMeta" style={styles.muted}>{KIND_WORD[kind]}</Text>}
           </Pressable>

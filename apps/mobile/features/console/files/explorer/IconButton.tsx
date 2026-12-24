@@ -1,7 +1,7 @@
 import { PressRow } from "../../../design/components/Button";
 import { Icon, type IconName } from "../../../design/components/Icon";
 import { radii } from "../../../design/tokens";
-import { useColors, useThemedStyles } from "../../../design/theme";
+import { useThemedStyles } from "../../../design/theme";
 import { makeStyles } from "./styles";
 
 /** One of the column header's square glyph buttons. */
@@ -22,7 +22,6 @@ export function IconButton({
   menu?: boolean;
   testID?: string;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <PressRow
@@ -34,7 +33,7 @@ export function IconButton({
       {...(menu ? { ariaHasPopup: "menu" as const, ariaExpanded: on } : {})}
       testID={testID}
     >
-      <Icon name={icon} size={15} color={on ? colors.text : colors.chromeMuted} />
+      <Icon name={icon} size={15} />
     </PressRow>
   );
 }

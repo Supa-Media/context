@@ -43,6 +43,34 @@ test("all consumers share a session grant and an account change refuses stale co
   }
 });
 
+test("an auth token renewed in the same sign-in keeps the grants held, and another sign-in does not", async () => {
+  const jwt = (session: string, exp: number) => `h.${btoa(JSON.stringify({ sub: `k17person|${session}`, exp }))}.s`;
+  mockSession = jwt("k57first00", 1);
+  mockMint.mockClear();
+  const root = createRoot(document.createElement("div"));
+  let consumer: ReturnType<typeof useConsoleGrant> | undefined;
+  const Consumer = () => ((consumer = useConsoleGrant()), null);
+  const render = () => act(() => root.render(createElement(Consumer)));
+  try {
+    render();
+    const args = { workspaceId: "alpha" as never };
+    await consumer!(args);
+    const before = consumer!;
+    mockSession = jwt("k57first00", 2);
+    render();
+    expect(consumer).toBe(before);
+    await consumer!(args);
+    expect(mockMint).toHaveBeenCalledTimes(1);
+    mockSession = jwt("k57second0", 3);
+    render();
+    await expect(before(args)).rejects.toThrow("Not authenticated");
+    await consumer!(args);
+    expect(mockMint).toHaveBeenCalledTimes(2);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 test("the note reader's grant is held for its workspace instead of minting, in memory", async () => {
   resetNoteReaderHandoffForTests();
   mockSession = "reader-session";

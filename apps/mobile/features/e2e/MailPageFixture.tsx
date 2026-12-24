@@ -44,8 +44,10 @@ const TEXTS: Record<string, string> = {
   // The workspace board (agent mail v2, change 10): pinned above the list whatever its newest post's age.
   "board.md": `# Board\n\nAnnouncements and FYIs for this workspace's members and bots. Posts are kept 30 days.\n\n\`\`\`mail\n- ${AT(600)} pipeline (Grok) to everyone [used 0%]: [topic: Deploy freeze] Deploys pause Saturday 9 to 11 PM ET for the storage move. Anything urgent, mail Pipeline.\n- ${BOARD_HI} @ada to everyone: [topic: New bot] Speed joined this week: it owns search latency. @speed, say hi when you're set up.\n- ${AT(540)} speed (Cursor · @ada) to everyone [used 0%] [re ${BOARD_HI}]: Hi all. I check mail every 15 minutes.\n\`\`\`\n`,
   // Mail between two seats, addressed by permanent ID: drawn as "Company lead ↔ Operations lead (Muse)", never "Pos 1 Pos 2".
-  "inbox/mail/direct/pos-1--pos-2.md": `# Mail between pos-1 and pos-2\n\n\`\`\`mail\n- ${AT(16)} @ada to role:pos-2 [ask]: [topic: Why no project has closed] What are the top three things stopping projects from closing?\n\`\`\`\n`,
+  "inbox/mail/direct/pos-1--pos-2.md": `# Mail between pos-1 and pos-2\n\n\`\`\`mail\n- ${AT(16)} @ada to role:pos-2 [ask]: [topic: Why no project has closed] What are the top three things stopping projects from closing?\n- ${AT(9)} @ada to role:pos-2 [ask]: [topic: Review wording] Can you review the wording on the inbox tabs?\n- ${AT(5)} muse (Claude Code · @ada) to role:pos-1 [ask]: [topic: Inbox pilot] Can we pilot the revised inbox with the operations team this week?\n\`\`\`\n`,
   "bots/grok-bot/mail/pipeline.md": `# Mail with Grok Bot\n\n\`\`\`mail\n${PAIR}\n\`\`\`\n`,
+  // The reader's own private mail with Muse, the Operations lead's holder: where Private DM · individual only opens.
+  "bots/muse/mail/ada.md": `# Mail with Muse\n\n\`\`\`mail\n- ${AT(700)} @ada to everyone: Muse, your last run stopped on a missing token. Can you look?\n- ${AT(690)} muse (Claude Code · @ada) to everyone [used 1%]: Found it: the token had expired. Renewed and re-ran.\n\`\`\`\n`,
   "bots/pipeline/mail/grok-bot.md": `# Mail with Pipeline\n\n\`\`\`mail\n- ${AT(1500)} grok-bot (Grok) to pipeline [used 1%]: PIP-7 items (regen workflow, job folding, deploy-start wait) are paused under the usage cap until tomorrow.\n- ${AT(1490)} pipeline (Grok) to grok-bot [used 0%]: Paused. I'll pick them up after the reset.\n\`\`\`\n`,
   "areas/operations/finance/mail/ada.md": `# Mail with Finance\n\n\`\`\`mail\n- ${AT(9)} @ada to everyone: How much are we spending this month?\n- ${AT(2)} finance (Grok) to everyone [used 2%]: ${LONG}\n\`\`\`\n`,
   // A reply to the asking seat with an ask still owed (Agent Mail's Waiting state, 2026-11-28).
@@ -86,7 +88,7 @@ function rowOf(path: string): MailNoteRow {
     apps,
     joined: [...new Set(events.map((event) => event.from))],
     last: { at: last.at, from: last.from, to: last.to, used: last.used, text: last.text.slice(0, 279) },
-    waiting: openAsk(events),
+    waiting: openAsk(events, path),
   };
 }
 
@@ -162,7 +164,7 @@ export function MailPageFixture({ at }: { at?: string } = {}) {
   const open = route.open;
   return (
     <MailRouteProvider value={route}>
-      <View style={[styles.frame, { backgroundColor: colors.pageSurface }]}>
+      <View style={[styles.frame, { backgroundColor: colors.noteSheet }]}>
         <View style={styles.page}>{open ? <MailPage route={route} compact={compact} onOpen={() => {}} onClose={route.closeMail} fixture={fixture} /> : null}</View>
         {compact ? null : <AsideStrip tabs={["meetings", "tex"]} showing="meetings" recording={false} onUnfold={() => {}} />}
       </View>

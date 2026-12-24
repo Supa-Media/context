@@ -44,6 +44,17 @@ import { timeoutFetch } from "../filesFns/forwardSyncSupport";
 
 export const MAX_MAIL_QUERY = 500;
 export const MAX_MAIL_RESULTS = 10;
+
+/**
+ * A check-in's new mail (asked with all: true, from tex_connectors email_new only): every inbox message since the last
+ * check-in, not the 10 newest (bug 52a2ae, 2026-12-23: a first-time sender's email with a deadline sat below the 10
+ * newest and no check-in ever saw it). Bounded so one read stays inside the gateway's 25 s: ids are listed page by
+ * page, newest first, and at most this many messages' headers are read. more: true says older ones were left.
+ */
+export const MAX_ALL_MAIL_RESULTS = 150;
+const ALL_MAIL_LIST_PAGES = 5;
+const ALL_MAIL_HEADER_BATCH = 15;
+const NEW_MAIL_QUERY = /^after:\d{1,12} in:inbox$/;
 /** How much of one message's body a read returns. */
 export const MAX_MAIL_BODY = 20_000;
 /** The overlap kept at the sync's newer edge, for a message that landed just before a pass. */
@@ -175,6 +186,7 @@ export async function gatewayPersonMailSearchHandler(ctx: ActionCtx, body: Recor
   const query = typeof body.query === "string" ? body.query.trim() : "";
   const address = addressField(body);
   const limit = Number.isInteger(body.limit) ? Math.min(Math.max(body.limit as number, 1), MAX_MAIL_RESULTS) : MAX_MAIL_RESULTS;
+  const all = body.all === true && NEW_MAIL_QUERY.test(query);
   if (accessToken === null || expected === null) return json({ ok: false, refused: "not_allowed" });
   if (query === "" || query.length > MAX_MAIL_QUERY || address === undefined) return json({ ok: false, refused: "invalid" });
 
@@ -202,6 +214,7 @@ export async function gatewayPersonMailSearchHandler(ctx: ActionCtx, body: Recor
   // Gmail failed every search for an afternoon and Tex said it could only
   // reach another one).
   const why: Record<string, string> = {};
+  const leftOut = new Set<string>();
   const perMailbox: Array<Array<Record<string, string>>> = await Promise.all(
     claimed.mailboxes.map(async (mailbox: Mailbox): Promise<Array<Record<string, string>>> => {
       const minted = await mintFor(ctx, mailbox);
@@ -216,15 +229,38 @@ export async function gatewayPersonMailSearchHandler(ctx: ActionCtx, body: Recor
         const own = body.outsideSync === true && mailbox.shared !== true ? outsideSyncQuery(query, mailbox) : query;
         const q = withinShare(own, mailbox);
         const live = { fetchImpl: timeoutFetch, accessToken: token, delaysMs: LIVE_RETRY_MS };
-        const { ids } = await listMessageIds({ ...live, query: q, pageToken: undefined, maxResults: share });
-        const messages = await Promise.all(
-          ids.map((id: string) =>
-            getMessageHeaders({ ...live, id }).catch((error: unknown) => {
-              if (error instanceof GmailApiError && error.status === 404) return null;
-              throw error;
-            }),
-          ),
-        );
+        let ids: string[];
+        let left = false;
+        if (all) {
+          ids = [];
+          let pageToken: string | undefined;
+          for (let page = 0; page < ALL_MAIL_LIST_PAGES; page += 1) {
+            const listed = await listMessageIds({ ...live, query: q, pageToken, maxResults: 100 });
+            ids.push(...listed.ids);
+            pageToken = listed.nextPageToken ?? undefined;
+            if (!pageToken) break;
+          }
+          if (pageToken || ids.length > MAX_ALL_MAIL_RESULTS) left = true;
+          ids = ids.slice(0, MAX_ALL_MAIL_RESULTS);
+        } else {
+          ({ ids } = await listMessageIds({ ...live, query: q, pageToken: undefined, maxResults: share }));
+        }
+        const messages: Array<Awaited<ReturnType<typeof getMessageHeaders>> | null> = [];
+        const step = all ? ALL_MAIL_HEADER_BATCH : Math.max(ids.length, 1);
+        for (let at = 0; at < ids.length; at += step) {
+          const batch = ids.slice(at, at + step);
+          messages.push(
+            ...(await Promise.all(
+              batch.map((id: string) =>
+                getMessageHeaders({ ...live, id }).catch((error: unknown) => {
+                  if (error instanceof GmailApiError && error.status === 404) return null;
+                  throw error;
+                }),
+              ),
+            )),
+          );
+        }
+        if (left) leftOut.add(mailbox.address);
         return messages.flatMap((message, at) => {
           if (message === null) return [];
           const headers = message?.payload?.headers ?? [];
@@ -250,8 +286,15 @@ export async function gatewayPersonMailSearchHandler(ctx: ActionCtx, body: Recor
     }),
   );
   const results: Array<Record<string, string>> = [];
-  for (let turn = 0; results.length < limit && perMailbox.some((found) => turn < found.length); turn += 1) {
-    for (const found of perMailbox) if (turn < found.length && results.length < limit) results.push(found[turn]!);
+  if (all) {
+    // Every mailbox's new mail, newest first across mailboxes, at most MAX_ALL_MAIL_RESULTS in all.
+    const every = perMailbox.flat().sort((a, b) => (Date.parse(b.date || "") || 0) - (Date.parse(a.date || "") || 0));
+    results.push(...every.slice(0, MAX_ALL_MAIL_RESULTS));
+    if (every.length > MAX_ALL_MAIL_RESULTS) leftOut.add("*");
+  } else {
+    for (let turn = 0; results.length < limit && perMailbox.some((found) => turn < found.length); turn += 1) {
+      for (const found of perMailbox) if (turn < found.length && results.length < limit) results.push(found[turn]!);
+    }
   }
   log({ route: "search", outcome: "ok", results: results.length, mailboxes: claimed.mailboxes.length, failed: unanswered.length });
   // Each mailbox's folder, where its synced day notes are: the gateway reads
@@ -261,6 +304,7 @@ export async function gatewayPersonMailSearchHandler(ctx: ActionCtx, body: Recor
     ok: true,
     results,
     mailboxes,
+    ...(all && leftOut.size > 0 ? { more: true } : {}),
     ...(unanswered.length > 0 ? { incomplete: true, unanswered, unansweredWhy: unanswered.map((address) => ({ address, why: why[address] ?? "error" })) } : {}),
     ...(claimed.reconnect.length > 0 ? { reconnect: claimed.reconnect } : {}),
     ...("aiAccess" in claimed && claimed.aiAccess ? { aiAccess: claimed.aiAccess } : {}),

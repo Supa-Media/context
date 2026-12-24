@@ -1,6 +1,6 @@
 # 5. Phone and desktop
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: one design at two densities. Under 880 wide is the phone layout, on any device: the touch type scale, 44 targets, menus that open from their button, and the phone shell. Nothing is cut or overlaps at 390.** **Sayo's picks (Dec 8):** the paper look on the phone too (R15); wide tables become stacked rows with labels and a thin divider, no card boxes (call 3); menus open from the button you tapped. **Call 9, picked A (Sayo, 11:46 PM ET Dec 8):** a short question is a small centred card; a form is a full page with Back. No bottom sheets.
 

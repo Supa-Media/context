@@ -49,6 +49,12 @@ export interface Grantee {
   kind: "user" | "group" | "email" | "members" | "accounts";
   id: string;
   role: Role;
+  /**
+   * Who wrote the grant (`nodeAccess.grantedBy`), on a `user` or `email` grantee only: what the block rule needs to
+   * drop an outsider's names held only through grants a blocked account wrote (`lib/grants/outsider.ts`), carried to
+   * the workspace object with its access set (`accessSet.ts`, SUPA-93 step 2). Nothing here judges by it.
+   */
+  grantedBy?: string;
 }
 
 /**

@@ -17,7 +17,7 @@ import { workspaceAccess, PENDING_TTL_MS } from "../src/workspaceStore/accessRow
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
-import { renderAccess } from "../src/privacy/rowAccess.js";
+import { accessNamesFor, renderAccess } from "../src/privacy/rowAccess.js";
 import { SEALED } from "../src/privacy/engine.js";
 
 let DatabaseSync = null;
@@ -335,4 +335,48 @@ test("a sealed set's chat homes are kept by their words, refused when malformed,
   other.store.access.put({ version: 3, rows: [], pending: [], accounts: false, sealsChats: false, chatHomes: { "kite-willow-rocket": KEY }, moving: 0 });
   assert.equal(other.store.access.chatHomes(), null, "outside the pin no chat homes are held");
   assert.equal(objectWith().store.access.chatHomes(), null, "before the first set");
+});
+
+test("the rows that can name one account give the same names as every row, whatever is granted and wherever it moved", { skip }, () => {
+  const users = [FAKE_USER, "user-u2", 'user-"quoted"', "user-nobody"];
+  const grantees = [
+    [],
+    [{ kind: "user", id: FAKE_USER, role: "edit" }],
+    [{ kind: "user", id: "user-u2", role: "view", grantedBy: FAKE_USER }],
+    [{ kind: "members", id: "all", role: "view" }],
+    [{ kind: "accounts", id: "all", role: "view" }],
+    [{ kind: "email", id: FAKE_EMAIL, role: "view" }],
+    [{ kind: "group", id: "group-g1", role: "view" }, { kind: "user", id: 'user-"quoted"', role: "edit" }],
+  ];
+  // Enough rows with a members grant to take both ways of finding live paths, some of them in a chat's sealed home.
+  for (const count of [21, 1400]) {
+    const { store } = objectWith();
+    const rows = Array.from({ length: count }, (_, i) => ({
+      token: `0190bbbb-0000-7000-8000-${String(i).padStart(12, "0")}`,
+      kind: "file",
+      path: i % 5 === 0 ? `tex/groups/kite-willow-rocket/n${i}.md` : `projects/n${i}.md`,
+      base: i % 2 === 0 ? "private" : undefined,
+      grantees: grantees[i % grantees.length],
+    }));
+    store.access.put({ ...setFromRows(3, []), rows, pending: [{ path: "drafts/new.md", kind: "file", base: "private", at: Date.now() }] });
+    // One note granted to the members moved into the sealed homes since the set was sent: that grant opens nothing there.
+    store.rows.put([{ id: "row-3", noteId: rows[3].token, path: "tex/groups/kite-willow-rocket/moved.md", kind: "file", at: 10 }]);
+    for (const userId of users) {
+      for (const member of [true, false]) {
+        const caller = { userId, member, emails: [] };
+        assert.deepEqual(accessNamesFor(caller, store.access.judgedNaming(userId)), accessNamesFor(caller, store.access.judged()), `${userId} member=${member} of ${count}`);
+      }
+    }
+    assert.ok(accessNamesFor({ userId: FAKE_USER }, store.access.judgedNaming(FAKE_USER)).length > 0);
+  }
+});
+
+test("a grant taken back names nobody in the very next ask, and no set held is null", { skip }, () => {
+  const { store } = objectWith();
+  assert.equal(store.access.judgedNaming(FAKE_USER), null);
+  store.access.put(setFromRows(3, accessRowsFixture()));
+  const names = () => accessNamesFor({ userId: FAKE_USER }, store.access.judgedNaming(FAKE_USER));
+  assert.equal(names().length, 2);
+  store.access.put(setFromRows(4, accessRowsFixture().map((row) => ({ ...row, grantees: [] }))));
+  assert.deepEqual(names(), []);
 });

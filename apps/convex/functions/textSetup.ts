@@ -19,6 +19,8 @@ import { acceptPhoneInvitations } from "./lib/invitations/join";
 import { clearTextingStopped } from "./lib/numberList";
 import { cleanName, modelStep, offer, whereItStands, type SetupStepAnswer } from "./lib/textSetup/nameFirst";
 import { recordOnboarding } from "./texOnboarding";
+import { textedSourceValidator } from "./signupChannels";
+import type { TextedSource } from "@context/shared";
 
 /**
  * Setting somebody up by text (Dev2, 2026-10-17: onboarding happens by text).
@@ -156,9 +158,11 @@ export const answerSetupText = internalMutation({
     sms: v.optional(v.boolean()),
     /** Over SMS, the keyed hash of a fresh code the route minted, kept if a pick waits on it. */
     newCodeHash: v.optional(v.string()),
+    /** Where the text said they found Tex (SUPA-326): kept for the account's `ref`, and read by no step. */
+    source: v.optional(textedSourceValidator),
   },
   returns: setupAnswerValidator,
-  handler: async (ctx, { phone, peek, said, sms, newCodeHash }): Promise<SetupAnswer> => {
+  handler: async (ctx, { phone, peek, said, sms, newCodeHash, source }): Promise<SetupAnswer> => {
     const who = await whoMaySetUp(ctx, phone);
     if (who === null) return { status: "not_eligible" };
     if (who === "has_account") return { status: "not_eligible", why: "has_account" };
@@ -168,11 +172,14 @@ export const answerSetupText = internalMutation({
     const now = Date.now();
     const row = await liveRow(ctx, phone, who, now);
     if (row === null) return { status: "not_eligible" };
+    // The first source named stands, as a browser's first touch does.
+    const from = row.source ?? source;
+    if (from !== row.source) await ctx.db.patch(row._id, { source: from });
     const step: SetupStepAnswer = peek === true
       ? whereItStands(row, now)
       : await modelStep(ctx, row, said ?? {}, { sms: sms === true, newCodeHash });
     if (step.status !== "set_up_with") return step;
-    return await setUp(ctx, phone, who, step.handle, row._id, step.name);
+    return await setUp(ctx, phone, who, step.handle, row._id, step.name, from);
   },
 });
 
@@ -195,8 +202,9 @@ async function setUp(
   handle: string,
   askedId: Id<"textSetups">,
   name?: string,
+  source?: TextedSource,
 ): Promise<SetupAnswer> {
-  const userId = who.kind === "held" ? who.userId : await newPhoneAccount(ctx, phone, { signup: { via: "tex" } });
+  const userId = who.kind === "held" ? who.userId : await newPhoneAccount(ctx, phone, { signup: { via: "tex", ...(source === undefined ? {} : { source }) } });
   // The name they texted, for an account that has none yet: the app's own `name`, as signing up there sets it.
   if (name !== undefined && !(await ctx.db.get(userId))?.name?.trim()) await ctx.db.patch(userId, { name });
   // A new account among the first hundred is granted founding Premium here,

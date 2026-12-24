@@ -24,7 +24,7 @@ import { Icon } from "../../../design/components/Icon";
 import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { groupWordsTone, type StatusTone } from "./StatusPill";
 import { GROUP_LABELS } from "./statuses";
 import { priorityWord, type Priority } from "./taskProps";
@@ -71,7 +71,7 @@ export type { FacePicture };
 export type Face =
   | { readonly kind: "person"; readonly name: string }
   /**
-   * An agent: its logo once read (`picture`); `name`, when it has one, is drawn as its initial where there is no logo,
+   * An agent: its logo once read (`picture`); `name`, when it has one, is drawn as its character where there is no logo,
    * never the robot (Seyi, 2026-12-05). Only a face with no name left falls back to the robot.
    */
   | { readonly kind: "agent"; readonly picture?: FacePicture; readonly name?: string }
@@ -79,7 +79,7 @@ export type Face =
   | { readonly kind: "claude"; readonly owner: string | null }
   /** Context itself, sending its own mail (setup checks): its app icon's mark (`faces/ContextFace.tsx`). */
   | { readonly kind: "context" }
-  /** A bot this workspace's cards name, known by the name a line was signed with: its own logo, or its initial (`faces/BotAvatar.tsx`). */
+  /** A bot this workspace's cards name, known by the name a line was signed with: its own logo, or its character (`faces/BotAvatar.tsx`). */
   | { readonly kind: "bot"; readonly name: string; readonly src: string | null }
   /** A bot's helper: drawn as its bot, `via` (`faces/HelperFace.tsx`). */
   | { readonly kind: "helper"; readonly helper: string; readonly via: Face }
@@ -131,7 +131,6 @@ function usePicture(picture: FacePicture | undefined): { src: string | null; wai
 
 export function OwnerFace({ face, size = 24 }: { face: Face; size?: number }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { src: logo, waiting } = usePicture(face.kind === "agent" ? face.picture : undefined);
   const box = { width: size, height: size };
   if (face.kind === "bot") return <BotAvatar bot={{ name: face.name, src: face.src }} size={size} />;
@@ -157,7 +156,7 @@ export function OwnerFace({ face, size = 24 }: { face: Face; size?: number }) {
   if (face.kind === "agent") {
     return (
       <View style={[styles.face, styles.agent, box]} testID="owner-face-agent" aria-hidden>
-        <Icon name="robot" size={Math.round(size * 0.62)} color={colors.text2} />
+        <Icon name="robot" size={Math.round(size * 0.62)} />
       </View>
     );
   }

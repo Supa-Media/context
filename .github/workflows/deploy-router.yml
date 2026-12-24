@@ -65,6 +65,24 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # A page cached from before this deploy still names the previous build's
+      # files; without them the app draws blank until the cache turns over
+      # (SUPA-272). Carries the newest two previous builds' /_expo/ files in.
+      # Never fails the deploy; turn it off with WEB_CARRY_PREVIOUS=0.
+      # The switch is read in the shell, not in an `if:`: an unset variable
+      # is null, and GitHub compares null equal to '0', so `vars.X != '0'`
+      # skipped the step whenever the variable was unset (runs 51471984353
+      # and 51473457871 both skipped it).
+      - name: Keep the previous builds' code reachable
+        env:
+          WEB_CARRY_PREVIOUS: ${{ vars.WEB_CARRY_PREVIOUS }}
+        run: |
+          if [ "${WEB_CARRY_PREVIOUS:-}" = "0" ]; then
+            echo "Carry of previous builds is off (WEB_CARRY_PREVIOUS=0)."
+            exit 0
+          fi
+          node scripts/carry-previous-expo.mjs --dist apps/mobile/dist --origin https://context.lc
+
       # Scoped to infra/router and its dependencies — all this job needs.
       - name: Install dependencies
         run: pnpm install --filter "./infra/router..." --frozen-lockfile

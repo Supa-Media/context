@@ -10,29 +10,26 @@ test("a chosen directory reaches the ready state and uploads", async ({
   await writeFile(`${vault}/cover.png`, Buffer.from([137, 80, 78, 71]));
 
   await page.goto("/e2e-fixture?screen=vault-import");
-  await page.getByTestId("fixture-vault-merge").click();
-
   const chooserPromise = page.waitForEvent("filechooser");
-  await page.getByTestId("fixture-vault-choose").click();
+  await page.getByTestId("fixture-vault-merge").click();
   const chooser = await chooserPromise;
-  await expect(page.getByText("Reading the selected folder…", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reading…", { exact: true })).toBeVisible();
   await chooser.setFiles(vault);
 
   await expect(
-    page.getByText("Ready to upload", { exact: true }),
+    page.getByText("Ready to import", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/2 files ·/)).toBeVisible();
   await expect(
-    page.getByText("Destination: existing folder paths", { exact: true }),
+    page.getByText("Add to my notes", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText(/Keep this tab open during the upload/),
+    page.getByText(/Keep this tab open while it uploads/),
   ).toBeVisible();
 
   await page.getByTestId("fixture-vault-upload").click();
-  await expect(
-    page.getByText(/Import complete\. 2 files uploaded/),
-  ).toBeVisible();
+  await expect(page.getByText("Import complete", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 files uploaded", { exact: true })).toBeVisible();
 });
 
 test("replacement accepts the destructive acknowledgement regardless of casing", async ({
@@ -45,27 +42,21 @@ test("replacement accepts the destructive acknowledgement regardless of casing",
   await page.goto("/e2e-fixture?screen=vault-import");
   await page.getByTestId("fixture-vault-replace").click();
 
-  await expect(page.getByText(
-    "This permanently deletes every existing file in this bucket.",
-    { exact: true },
-  )).toBeVisible();
-  await expect(page.getByText(/Context cannot undo this/)).toBeVisible();
-  await expect(page.getByTestId("fixture-vault-choose")).toHaveCount(0);
+  await expect(page.getByText("Every file here is deleted", { exact: true })).toBeVisible();
+  await expect(page.getByText(/This can't be undone/)).toBeVisible();
+  await expect(page.getByTestId("fixture-vault-choose")).toBeDisabled();
 
   const confirmation = page.getByTestId("fixture-vault-replace-confirmation");
   await confirmation.fill("I understand this");
-  await expect(page.getByTestId("fixture-vault-choose")).toHaveCount(0);
+  await expect(page.getByTestId("fixture-vault-choose")).toBeDisabled();
   await confirmation.fill("  i UnDeRsTaNd  ");
-  await expect(page.getByTestId("fixture-vault-choose")).toBeVisible();
+  await expect(page.getByTestId("fixture-vault-choose")).toBeEnabled();
 
   const chooserPromise = page.waitForEvent("filechooser");
   await page.getByTestId("fixture-vault-choose").click();
   const chooser = await chooserPromise;
   await chooser.setFiles(vault);
-  await expect(page.getByText(
-    "Destination: replaces every file in this bucket",
-    { exact: true },
-  )).toBeVisible();
+  await expect(page.getByText("Replace everything", { exact: true })).toBeVisible();
   await page.getByTestId("fixture-vault-upload").click();
-  await expect(page.getByText(/Import complete\. 1 file uploaded/)).toBeVisible();
+  await expect(page.getByText("1 file uploaded", { exact: true })).toBeVisible();
 });

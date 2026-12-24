@@ -311,7 +311,7 @@ export const REVERSIBLE_NOTE =
  * something belongs. One clause, said once, next to the fields.
  */
 export const DESCRIPTION_PURPOSE =
-  "Each description becomes that folder's about note and its line in the manifest, so a connected AI client knows where things belong.";
+  "Your AI apps read these to know what goes where";
 
 /**
  * The privacy default, stated rather than offered.

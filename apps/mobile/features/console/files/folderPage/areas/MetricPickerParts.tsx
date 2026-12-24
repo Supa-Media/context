@@ -6,6 +6,7 @@
 
 import { Pressable, StyleSheet, Text as RNText, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
+import { SketchBox } from "../../../../design/components/sketch/SketchBox";
 import { pointerType, radii, touchType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { DatabaseGlyph, PlusGlyph } from "../../data/Marks";
@@ -14,6 +15,7 @@ import type { MetricOption, TargetMode } from "./areaMetric";
 
 /** One metric as the picker lists it: a radio, its name over its sources and users, its trend and latest value. */
 export function OptionRow({ option, on, first, phone, onPick }: { option: MetricOption; on: boolean; first: boolean; phone: boolean; onPick: () => void }) {
+  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
@@ -27,16 +29,16 @@ export function OptionRow({ option, on, first, phone, onPick }: { option: Metric
         styles.row,
         phone && styles.rowPhone,
         !first && styles.rowRule,
-        on && styles.rowOn,
         hovered && !on && !option.duplicate && styles.rowHover,
       ]}
       testID={`metric-option-${option.path}`}
     >
-      <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
       <View style={styles.words}>
-        <Text style={[styles.name, phone && styles.namePhone, option.duplicate && styles.muted]} numberOfLines={1}>
-          {option.name}
-        </Text>
+        <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`metric:${option.path}`} style={[styles.pick, on && styles.picked]}>
+          <Text style={[styles.name, phone && styles.namePhone, option.duplicate && styles.muted, on && styles.nameOn]} numberOfLines={1}>
+            {option.name}
+          </Text>
+        </SketchBox>
         {option.line === "" ? null : (
           <Text style={[styles.line, phone && styles.linePhone]} numberOfLines={1}>
             {option.line}
@@ -119,11 +121,10 @@ const makeStyles = (colors: Colors) =>
     row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 12, paddingVertical: 6 },
     rowPhone: { minHeight: 52 },
     rowRule: { borderTopWidth: 1, borderTopColor: colors.line },
-    rowOn: { backgroundColor: colors.hintWash },
     rowHover: { backgroundColor: colors.chipFill },
-    radio: { width: 16, height: 16, borderRadius: radii.sm, borderWidth: 1.5, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center", flexShrink: 0 },
-    radioOn: { borderColor: colors.accent },
-    radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
+    pick: { alignSelf: "flex-start", maxWidth: "100%" },
+    picked: { paddingHorizontal: 6, marginHorizontal: -6 },
+    nameOn: { color: colors.pickInk },
     words: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     name: { fontSize: pointerType.ui, lineHeight: 17, fontWeight: "600", color: colors.text },
     namePhone: { fontSize: pointerType.lede, lineHeight: 20 },

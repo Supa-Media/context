@@ -42,6 +42,10 @@ on:
         description: "test (suite only), deploy (deploy only; the caller ran test), or all (suite, then deploy)"
         type: string
         default: all
+      bot_runner:
+        description: Deploy the bot runner too. Production passes false when nothing it is built from changed.
+        type: boolean
+        default: true
 
 # Never on `pull_request`: a deploy triggered by a pull request from a branch
 # pushed HERE would run unreviewed code with the account's Cloudflare
@@ -247,10 +251,27 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      # The bot runner's image has the same fallback as the egress service's (deploy-egress-service.yml): Amazon's public
+      # registry refused it on 2026-12-24 ("toomanyrequests"), which stopped the gateway's deploy before the gateway.
+      - name: Choose a base image registry that answers
+        if: steps.config.outputs.found == 'true' && inputs.bot_runner
+        working-directory: infra/bot-runner
+        run: |
+          set -euo pipefail
+          primary=public.ecr.aws/docker/library/node:24-trixie-slim
+          fallback=mirror.gcr.io/library/node:24-trixie-slim
+          grep -qxF "FROM $primary" Dockerfile
+          if timeout 120 docker pull "$primary"; then exit 0; fi
+          echo "::warning::$primary did not answer; building from $fallback"
+          timeout 120 docker pull "$fallback"
+          sed -i "s#^FROM $primary\$#FROM $fallback#" Dockerfile
+          grep -qxF "FROM $fallback" Dockerfile
+
       # The bot runner (infra/bot-runner): bound the same way, so it deploys first too. Its
-      # container image builds here, as the egress service's does.
+      # container image builds here, as the egress service's does. Skipped when nothing it is built from changed
+      # (scripts/deploy-plan.mjs, `bot_runner`): the Worker already live keeps the binding.
       - name: Deploy the gateway's bot runner Worker
-        if: steps.config.outputs.found == 'true'
+        if: steps.config.outputs.found == 'true' && inputs.bot_runner
         working-directory: infra/bot-runner
         run: node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --env=""
         env:
@@ -342,8 +363,15 @@ jobs:
           else
             echo "::warning::GMAIL_PUSH_TOPIC or GMAIL_PUSH_SERVICE_ACCOUNT is not set; Gmail push stays off."
           fi
+          # Unhandled errors to PostHog (src/observability/errorCapture.js): its public, write-only project token, and
+          # the way back, the repository variable POSTHOG_ERRORS_ENABLED=false. Without the token nothing is sent.
+          if [ -n "${POSTHOG_PROJECT_TOKEN:-}" ]; then
+            args+=(--var "POSTHOG_PROJECT_TOKEN:${POSTHOG_PROJECT_TOKEN}" --var "POSTHOG_ERRORS_ENABLED:${POSTHOG_ERRORS_ENABLED:-true}")
+          fi
           node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --config "$MCP_WRANGLER_CONFIG" "${args[@]}"
         env:
+          POSTHOG_PROJECT_TOKEN: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY || secrets.EXPO_PUBLIC_POSTHOG_KEY }}
+          POSTHOG_ERRORS_ENABLED: ${{ vars.POSTHOG_ERRORS_ENABLED }}
           GMAIL_PUSH_TOPIC: ${{ vars.GMAIL_PUSH_TOPIC }}
           GMAIL_PUSH_SERVICE_ACCOUNT: ${{ vars.GMAIL_PUSH_SERVICE_ACCOUNT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

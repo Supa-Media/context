@@ -17,16 +17,19 @@
 
 import { withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { toolError, toolText } from "../tools/results.js";
-import { boundBotsOf } from "../mail/boundBot.js";
+import { boundBotsForCheck, boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
 import { taskItem, workList, workTasks } from "./workList.js";
+import { settleComment } from "./settleComment.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
+import { phase } from "../mcp/phase.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
 import { orgCheckIn } from "./orgGuide.js";
+import { forPeopleLines, unansweredLines } from "./forPeople.js";
 
 const { mailJoinName } = areaBots;
 const { answersTo, cardMailName, cardOwner } = botFolders;
@@ -60,6 +63,7 @@ function itemLine(item, now = Date.now()) {
 
 function baseItemLine(item, now = Date.now()) {
   if (item.kind === "comment") return commentLine(item, now);
+  if (item.kind === "doc" && typeof item.relay === "string") return `- ${item.relay}`;
   if (item.kind === "doc" && item.lifecycle) return lifecycleLine(item, now);
   if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
@@ -75,7 +79,7 @@ function baseItemLine(item, now = Date.now()) {
   // A position's ask carries its reference (SUPA-234): answering by it settles that ask, wherever its thread is.
   const thread = typeof item.ref === "string" && item.ref !== "" ? `, reply_to ${item.ref}` : typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";
-  const label = item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.ask === true ? "ask (answer or close it)" : "mail";
+  const label = item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.group === true ? "message to your group (read it, answer if it is for you)" : item.ask === true ? "ask (answer or close it)" : "mail";
   return `- ${label}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
 }
 
@@ -191,7 +195,7 @@ export function waitedWords(since, now = Date.now()) {
 function lifecycleLine(item, now) {
   const { project, stepName, step, roles = [], via = [], since } = item.lifecycle;
   const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : "owner")).join(" and ");
-  const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their delegate)` : "";
+  const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their executive assistant)` : "";
   const how = roles.includes("waiting")
     ? "the step's owner is blocked on you: do what it needs, then clear waiting_on in the sheet so it returns to the owner"
     : roles.includes("owner")
@@ -240,11 +244,12 @@ function commentLine(item, now = Date.now()) {
   const answer = thread === null ? "" : `\n  answer in the thread: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`;
   // A mention of a person whose card names this bot as their delegate (`workspaceStore/commentRecipients.js`): the
   // bot answers or hands it on, and an item it leaves for 4 hours says so here; it is never sent past the bot.
-  const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their delegate)` : "";
+  const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their executive assistant)` : "";
   const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
   // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
   const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
-  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
+  const position = typeof item.position === "string" && item.position !== "" ? ` for role:${item.position} (a position you work)` : "";
+  return `- ${via ? "mentioned" : position ? "asked" : "tagged"} in a comment${via}${position}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
 /** The longest a check-in is held, in seconds (`workspaceStore/botCursor.js` `MAX_CHECK_WAIT_MS`). */
@@ -303,7 +308,10 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // Only that bot's own connection records a check-in (`recordCheckIn`). Anyone else gets the read-only answer, and
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
   const checkable = typeof store?.objectBots?.check === "function";
-  const bound = checkable ? await boundAs(store, bot, boundOf) : null;
+  // Each part of a check-in timed as `phase:check_<part>` (`mcp/phase.js`), so a production read names the slow one.
+  // With flag `mcp.orient-bound-held` the binding is the one kept a minute per grant (`boundBotsForCheck`), as fetch's is.
+  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf ? boundBotsForCheck : boundOf;
+  const bound = checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   const boundMail = typeof bound === "string" ? bound : null;
@@ -315,14 +323,17 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
-  await sweepLifecycles(store);
+  await phase(store, "check_sweep", () => sweepLifecycles(store));
   let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    answer = checkable ? await store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) }) : null;
+    answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) })) : null;
   } catch {
     answer = null;
   }
+  // Behind this answer, the asks in it that a standing rule or their age settles are closed (`asks/ruleRun.js`). A managed
+  // bot's work list has no lines to say so in, so it is woken for them instead.
+  if (answer) hold.onAsks?.(answer, { bot: boundMail, wake: work });
   if (work) {
     let reviews = [];
     if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
@@ -334,6 +345,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     }
     // This identity comes from the grant, after the same bound-bot check as ordinary work reads.
     const managed = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    if (hold.block?.done === true) return await settleComment(store, boundMail, answer, hold.block, { work, reviews, managed });
     if (hold.block != null) {
       // A blocker on one of its asks (`askBlockers.js`): the task it names, at the version it saw, is found in this
       // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
@@ -360,10 +372,11 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
-  const owned = ownedLines(answer, now);
+  const forPeople = forPeopleLines(answer, now);
+  const owned = [...forPeople, ...unansweredLines(answer), ...ownedLines(answer, now)];
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
-  const org = await orgCheckIn(store, boundMail, answer.previousAt ?? null, everything);
+  const org = await phase(store, "check_org", () => orgCheckIn(store, boundMail, answer.previousAt ?? null, everything));
   if (full !== null && org.refresh) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
@@ -374,7 +387,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // A seat taken or the decision grants changed since the last check-in, in one line pointing at the full orient (`orgGuide.js`).
   if (org.line !== null) owned.unshift(org.line);
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
-    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 15 minutes.";
+    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : forPeople.length > 0 ? "Nothing new of your own. Check again in 15 minutes." : "Nothing new. Check again in 15 minutes.";
     return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));
   }
   return toolText(
@@ -384,7 +397,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       ...states,
       ...owned,
       // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
-      ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),
+      ...(await phase(store, "check_threads", () => threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now }))),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,
       CHECK_ANSWER_LINE,
       ...(cursor ? [cursor] : []),
@@ -430,6 +443,9 @@ async function boundAs(store, rawBot, boundOf) {
   const bot = mailJoinName(asked);
   if (bot === "") return null;
   try {
+    // Read only the caller's own visible card while its binding is fetched. Defer failures until needed.
+    const ownPending = store.orientParallelBinding === true && !/^bots\//i.test(asked)
+      ? ownCardMail(store, asked).then(value => ({ value }), error => ({ error })) : null;
     const bound = await boundOf(store);
     const reader = (mail,props) => props?.direct_mail_since && props.runs_on==="cloudflare" &&
       store.actor?.clientId!=="context_bot_runner_"+mail ? {exclusive:true}:mail;
@@ -446,7 +462,9 @@ async function boundAs(store, rawBot, boundOf) {
     // `poke` before its card signed `poke-seyi` is not Sayo's Poke, whose mail `poke` now is (Poke, 2026-11-29:
     // Seyi's Poke kept listing Growth threads). Only the speaker's own card paths are read, never the whole tree, so a
     // check-in stays cheap.
-    const own = await ownCardMail(store, asked);
+    const ownResult = ownPending === null ? { value: await ownCardMail(store, asked) } : await ownPending;
+    if ("error" in ownResult) throw ownResult.error;
+    const own = ownResult.value;
     if (own !== null) {
       if (isBound(own.mail)) return reader(own.mail,own.props);
       return { stale: { bound: matching.map((each) => mailJoinName(each.bot)), card: own.card, mail: own.mail } };

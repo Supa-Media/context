@@ -1,43 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
 import { ScreenScroll } from "../../app/Screen";
-import { PressRow } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
-import { PageTitle } from "../../design/components/PageTitle";
-import { Text } from "../../design/components/Text";
-import { pointerType as t, radii, space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { EmptyState } from "../../design/components/EmptyState";
+import { ListGroup, ListRow, ROW_FACE } from "../../design/components/ListRow";
+import { space } from "../../design/tokens";
+import { FlowBody, FlowTop } from "../../flow/Flow";
 import { PersonFace } from "../faces/PersonFace";
 import { atName } from "../format";
-import { ReportLink } from "../../report/ReportLink";
 import { SharedNoteView } from "./SharedNoteView";
 import { SharedGrantView } from "./SharedGrantView";
-import { useSharedWithMe } from "./useSharedWithMe";
+import { useSharedSeenAt, useSharedWithMe } from "./useSharedWithMe";
 import { openKeyOf, type GrantTarget } from "./sharedGrant";
-import {
-  groupByDay,
-  itemTitle,
-  placeLabel,
-  sharedItemHref,
-  sharedItemKey,
-  sharerFace,
-  sharerLabel,
-  reportPersonOf,
-  reportTargetOf,
-  shortWhen,
-  type SharedItem,
-} from "./sharedInbox";
-import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
-
-/** The list's column, the width of a note's own: board A2 centres it in the page. */
-export const SHARED_MEASURE = 760;
+import { groupByDay, itemTitle, placeLabel, rowWhen, sharedItemHref, sharedItemKey, sharerFace, sharerLabel, shortWhen, type SharedItem } from "./sharedInbox";
 
 /**
  * @shared's page: the list of everything people shared with you by name
- * (board A2), or one of those notes open in place (board A3). An open note is
+ * by day, or one of those notes open in place (board A3). An open note is
  * `?note=<token>` for a share, or `?grant=…` for a row you hold a grant on
  * (`./sharedGrant.ts`). The sidebar beside it is `SharedSidebar`, drawn in the
  * tree's column by `ConsoleFrame`.
@@ -68,8 +48,8 @@ export function SharedPane({
   /** Go to another address: a link inside an open note follows the share's own page. */
   onGo: (href: string) => void;
 }) {
-  const items = useSharedWithMe();
-  const seenAt = useQuery(api.functions.sharedInbox.sharedSeenAt) as number | null | undefined;
+  const { items, failed, retry } = useSharedWithMe();
+  const seenAt = useSharedSeenAt();
   const markSeen = useMutation(api.functions.sharedInbox.markSharedSeen);
   const count = items?.length;
 
@@ -110,11 +90,10 @@ export function SharedPane({
         if (item !== undefined) onOpen(sharedItemHref(item));
       }}
       onBack={onBack}
+      onRetry={failed ? retry : undefined}
     />
   );
 }
-
-type Filter = "all" | "edit";
 
 /** The list itself, with no server: what the tests render. */
 export function SharedList({
@@ -125,6 +104,7 @@ export function SharedList({
   me,
   onOpen,
   onBack,
+  onRetry,
 }: {
   /** `undefined` while the list has not arrived. */
   items: readonly SharedItem[] | undefined;
@@ -135,176 +115,51 @@ export function SharedList({
   /** A row was pressed: its key (`sharedItemKey`), a token for a share. */
   onOpen: (key: string) => void;
   onBack: () => void;
+  /** The list could not be loaded: how to ask for it again. */
+  onRetry?: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const [filter, setFilter] = useState<Filter>("all");
-  /*
-    Every share reads today: editing somebody else's note is not built yet, so
-    Can edit is honestly empty rather than missing — it is where those will
-    be, and the board's one filter.
-  */
-  const shown = useMemo(() => (filter === "all" ? (items ?? []) : []), [items, filter]);
-  // A phone's list is one column with no day headings (board A6), so one group.
-  const groups = useMemo(
-    () => (phone ? [{ heading: "All", items: groupByDay(shown, now).flatMap((group) => group.items) }] : groupByDay(shown, now)),
-    [shown, now, phone],
-  );
+  const groups = useMemo(() => groupByDay(items ?? [], now), [items, now]);
   const isNew = (item: SharedItem) => seenAt !== undefined && (seenAt === null || item.createdAt > seenAt);
 
   return (
-    <ScreenScroll
-      chrome={phone ? PHONE_GUTTER : POINTER_GUTTER}
-      contentContainerStyle={[styles.content, phone && styles.contentPhone]}
-      testID="shared-pane"
-    >
-      <View style={styles.measure}>
-        {phone ? (
-          <PressRow
-            accessibilityLabel="Back"
-            onPress={onBack}
-            radius={radii.pill}
-            style={styles.back}
-            testID="shared-back"
-          >
-            <Icon name="chevronLeft" size={16} />
-          </PressRow>
+    <ScreenScroll chrome={phone ? undefined : POINTER_GUTTER} testID="shared-pane">
+      {/* A pointer has the sidebar to leave by. */}
+      {phone ? <FlowTop back={{ label: "Notes", onPress: onBack, testID: "shared-back" }} /> : null}
+      <FlowBody title="Shared with me">
+        {onRetry !== undefined ? (
+          <EmptyState icon="people" headline="Shared notes didn’t load" detail="Your own notes are fine." action={{ label: "Try again", onPress: onRetry, testID: "shared-retry" }} testID="shared-failed" />
         ) : null}
-        {items?.length === 0 && !phone ? null : <View style={styles.head}>
-          <PageTitle compact={phone}>Shared with me</PageTitle>
-          <Text variant="rowSub">
-            {phone
-              ? "From people, across their workspaces"
-              : "Notes people shared with you. They live in their workspace, and you see the latest version."}
-          </Text>
-        </View>}
-
-        {items === undefined ? null : items.length === 0 ? (
-          <View style={styles.empty} testID="shared-empty">
-            <Icon name="tray" size={28} />
-            <Text variant="rowTitle" style={styles.emptyTitle}>
-              Nothing shared with you yet
-            </Text>
-            <Text variant="rowSub" style={styles.emptyText}>
-              When someone shares a note with {me ?? "you"}, it shows up here, even if you are not in their workspace.
-            </Text>
-          </View>
-        ) : (
-          <>
-            {phone ? null : (
-              <View style={styles.filters}>
-                {(["all", "edit"] as const).map((key) => (
-                  <SwipeChoice
-                    key={key}
-                    label={key === "all" ? "All" : "Can edit"}
-                    on={filter === key}
-                    onPress={() => setFilter(key)}
-                    testID={`shared-filter-${key}`}
-                  />
-                ))}
-              </View>
-            )}
-            {filter === "edit" ? (
-              <Text variant="rowSub" style={styles.nothingToEdit} testID="shared-none-editable">
-                Nothing is shared with you to edit yet. Everything here you can read.
-              </Text>
-            ) : (
-              groups.map((group) => (
-                <View key={group.heading} style={styles.group}>
-                  {phone ? null : (
-                    <Text variant="eyebrow" style={styles.heading}>
-                      {group.heading}
-                    </Text>
-                  )}
-                  {group.items.map((item) => {
-                    const key = sharedItemKey(item);
-                    // The report sits beside the row rather than inside it, so
-                    // it is its own control and never a press on the row. A share
-                    // is reported by its token, a grant by its note id.
-                    return (
-                      <View key={key} style={[styles.rowLine, !phone && styles.rowLineDesktop]}>
-                        <View style={styles.grow}>
-                          <SharedRow item={item} now={now} fresh={isNew(item)} phone={phone} onOpen={onOpen} />
-                        </View>
-                        {/* One slot width for every row, so pills and times line up. */}
-                        <View style={phone ? styles.reportSlotPhone : styles.reportSlot}>
-                          <ReportLink
-                            target={reportTargetOf(item)}
-                            person={reportPersonOf(item)}
-                            label={phone || reportPersonOf(item) === null ? "Report" : "Report or block"}
-                            testID={`shared-report-${key}`}
-                            tone="quiet"
-                          />
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              ))
-            )}
-          </>
-        )}
-      </View>
+        {items?.length === 0 ? <EmptyState icon="people" headline="Nothing shared with you yet" detail={`Notes shared with ${me ?? "you"} show up here, from any workspace.`} testID="shared-empty" /> : null}
+        {groups.map((group) => (
+          <ListGroup key={group.heading} title={group.heading}>
+            {group.items.map((item) => (
+              <SharedRow key={sharedItemKey(item)} item={item} now={now} fresh={isNew(item)} onOpen={onOpen} />
+            ))}
+          </ListGroup>
+        ))}
+      </FlowBody>
     </ScreenScroll>
   );
 }
 
-function SharedRow({
-  item,
-  now,
-  fresh,
-  phone,
-  onOpen,
-}: {
-  item: SharedItem;
-  now: number;
-  fresh: boolean;
-  phone: boolean;
-  onOpen: (key: string) => void;
-}) {
-  const styles = useThemedStyles(makeStyles);
+/** One thing shared with you: whose, what and when. Where it lives, and Report, are on the opened note. */
+function SharedRow({ item, now, fresh, onOpen }: { item: SharedItem; now: number; fresh: boolean; onOpen: (key: string) => void }) {
   const key = sharedItemKey(item);
   const title = itemTitle(item);
   const who = sharerLabel(item);
   const place = placeLabel(item);
-  const when = shortWhen(item.createdAt, now);
-  const byline = [who, place === null ? null : phone ? place : `in ${place}`, phone ? when : null]
-    .filter(Boolean)
-    .join(" · ");
   return (
-    <PressRow
-      accessibilityLabel={`${title}, shared by ${who}${place === null ? "" : ` in ${place}`}, ${when}${
-        fresh ? ", new" : ""
-      }. You can read it.`}
+    <ListRow
+      face={<PersonFace name={sharerFace(item)} size={ROW_FACE} />}
+      title={title}
+      sub={`From ${who}`}
+      side={rowWhen(item.createdAt, now)}
+      fresh={fresh}
+      role="link"
+      label={`${title}, shared by ${who}${place === null ? "" : ` in ${place}`}, ${shortWhen(item.createdAt, now)}${fresh ? ", new" : ""}`}
       onPress={() => onOpen(key)}
-      radius={radii.sm}
-      style={[styles.row, phone && styles.rowPhone]}
-      hoverStyle={styles.rowHover}
       testID={`shared-row-${key}`}
-    >
-      <Icon name="file" size={14} />
-      <View style={styles.rowText}>
-        <Text
-          variant="tree"
-          numberOfLines={1}
-          style={[styles.rowTitle, fresh && styles.rowTitleNew]}
-          testID={fresh ? `shared-new-${key}` : undefined}
-        >
-          {title}
-        </Text>
-        <View style={styles.byline}>
-          <PersonFace name={sharerFace(item)} size={14} />
-          <Text variant="treeMeta" numberOfLines={1} style={styles.grow}>
-            {byline}
-          </Text>
-        </View>
-      </View>
-      <Text variant="treeMeta">Can read</Text>
-      {phone ? null : (
-        <Text variant="treeMeta" style={styles.when}>
-          {when}
-        </Text>
-      )}
-    </PressRow>
+    />
   );
 }
 
@@ -313,49 +168,4 @@ export function meLabel(slug: string | undefined): string | null {
   return slug === undefined ? null : atName(slug);
 }
 
-const POINTER_GUTTER = { top: space.x7, bottom: space.x8 } as const;
-const PHONE_GUTTER = { top: space.x2, bottom: space.x6 } as const;
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    content: { paddingHorizontal: space.x7 },
-    contentPhone: { paddingHorizontal: space.x5 },
-    measure: { width: "100%", maxWidth: SHARED_MEASURE, alignSelf: "center", gap: space.x4 },
-    back: {
-      width: 36,
-      height: 36,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-    },
-    head: { gap: space.x1 },
-    filters: { flexDirection: "row", gap: space.x2 },
-    nothingToEdit: { paddingVertical: space.x4 },
-    group: { gap: 2 },
-    heading: { paddingBottom: space.x1 },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x2,
-      paddingVertical: space.x2,
-      paddingHorizontal: space.x2,
-    },
-    rowPhone: { paddingHorizontal: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-    rowHover: { backgroundColor: colors.surface3 },
-    rowText: { flex: 1, minWidth: 0, gap: 2 },
-    rowTitle: { flexShrink: 1, color: colors.text },
-    rowTitleNew: { fontWeight: "600" },
-    byline: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
-    grow: { flex: 1, minWidth: 0 },
-    rowLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    rowLineDesktop: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-    reportSlot: { width: 104, alignItems: "flex-end" },
-    reportSlotPhone: { width: 52, alignItems: "flex-end" },
-    when: { minWidth: 64, textAlign: "right" },
-    empty: { alignItems: "center", gap: space.x2, paddingVertical: space.x8 * 2 },
-    emptyTitle: { fontSize: t.h3, fontWeight: "600", marginTop: space.x2 },
-    emptyText: { textAlign: "center", maxWidth: 520 },
-  });
+const POINTER_GUTTER = { top: space.x4, bottom: space.x8 } as const;

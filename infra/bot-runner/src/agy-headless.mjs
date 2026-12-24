@@ -1,4 +1,4 @@
-// A normal run shares the temporary Google profile with project code in this container.
+// Runs under the locked-down agy user via /usr/local/bin/agy-run so BOT_USER cannot read AGY_HOME (0700).
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -134,11 +134,14 @@ if (
       if (event.event === "result") {
         const r = event.result;
         verified = r?.response?.trim() === "OK";
-        if (!probe)
+        if (!probe) {
+          const errText = typeof r?.error === "string" ? r.error : "";
+          const limited = /quota|resource.?exhausted|rate.?limit|\b429\b/i.test(errText);
           console.log(
             JSON.stringify({
               type: "result",
               is_error: r?.status !== "SUCCESS" || !!r?.error,
+              ...(limited ? { limited: true } : {}),
               usage: r?.usage,
               num_turns: r?.num_turns,
               event: "result",
@@ -151,6 +154,7 @@ if (
               },
             }),
           );
+        }
       } else if (
         !probe &&
         event.event === "step_update" &&

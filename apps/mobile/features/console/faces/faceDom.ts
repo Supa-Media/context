@@ -1,10 +1,11 @@
 import { defaultFace } from "./defaultFace";
 import { faceFor } from "./faceStore";
-import type { BotIdentity } from "./botIdentity";
+import { EYE_WHITE } from "./botCharacter";
+import { botCharacterSrc, botTileSrc, type BotIdentity } from "./botIdentity";
 
 /**
  * A person's face as plain DOM, for the editor's comment cards and typing
- * flags: the same photo, emoji or Supa mark `PersonFace` draws.
+ * flags: the same photo, emoji or brush drawing `PersonFace` draws.
  *
  * Built with `createElement` and properties only, never markup, for the
  * reason `comments/dom.ts` gives: the name came out of a note anybody could
@@ -28,7 +29,7 @@ export function faceNode(name: string | null | undefined, className: string): HT
   if (face?.kind === "photo") {
     img.src = face.uri;
   } else {
-    // The Supa mark on this handle's ground (`defaultFace.ts`).
+    // The brush drawing on this handle's ground (`defaultFace.ts`).
     const fallback = defaultFace(name);
     img.src = fallback.logo;
     box.style.background = fallback.ground;
@@ -73,12 +74,11 @@ export function robotNode(className: string): HTMLElement {
 }
 
 /**
- * A bot's face as plain DOM: the logo its card names, else the Supa mark on its name's ground (never a letter tile,
- * Sayo, Dec 10), never the robot (Seyi, 2026-12-03:
- * "i need pictures and names"). `bot` is `botIdentityFor(name)`. Built with `createElement` and properties only, for the
+ * A bot's face as plain DOM: the logo its card names, else its own character (`botCharacter.ts`, Seyi, 2026-12-22),
+ * never the robot or a letter tile (Seyi, 2026-12-03: "i need pictures and names"). `bot` is `botIdentityFor(name)`; `on` is what it sits on. Built with `createElement` and properties only, for the
  * reason `faceNode` gives.
  */
-export function botNode(bot: BotIdentity, className: string): HTMLElement {
+export function botNode(bot: BotIdentity, className: string, on: "page" | "colour" = "page"): HTMLElement {
   const box = document.createElement("span");
   box.className = className;
   box.setAttribute("aria-hidden", "true");
@@ -91,9 +91,20 @@ export function botNode(bot: BotIdentity, className: string): HTMLElement {
   if (bot.src !== null) {
     img.src = bot.src;
   } else {
-    const fallback = defaultFace(bot.name);
-    img.src = fallback.logo;
-    box.style.background = fallback.ground;
+    img.style.objectFit = "contain";
+    if (on === "colour") {
+      // On a colour, a character needs a ground of its own to be seen: a small round one.
+      img.src = botTileSrc(bot.name);
+      img.style.transform = "scale(0.78)";
+      box.style.background = EYE_WHITE;
+      box.appendChild(img);
+      return box;
+    }
+    // On the page, it is drawn whole, with nothing behind it.
+    img.src = botCharacterSrc(bot.name);
+    box.style.overflow = "visible";
+    box.style.borderRadius = "0";
+    box.style.background = "transparent";
   }
   box.appendChild(img);
   return box;

@@ -58,6 +58,7 @@ export const ORG_MAIL_LINES = Object.freeze([
   'Answer an ask by the reference your check-in shows: args: { reply_to: "r_…", text }. It goes into that ask\'s own thread wherever it is and settles that ask alone. "On it" or "PR opened: <link>" is the same with kind: "ack": it shows you working on it and settles nothing.',
   'Mail about a project goes in its own mail.md (projects/<slug>/mail.md, nested project folders too): write { action: "mail", args: { to: "project:<id>", text, topic } }, with no path, writes there, addressed to the project\'s owner position (owner_position:, else owner:). A fresh line there that names nobody goes to the owner; name a reader, role:<pos-N> or everyone to send it elsewhere.',
   "Mail to a person's position (role:<id>) goes to the assistant the chart gives their mail power; with none, to the nearest manager's assistant. Mail to a vacant position goes to its manager.",
+  "Need a yes before something goes ahead (spending, a release, a message outside, a deletion)? Send the ask with approval: true. Closing one never counts as a yes: wait for the answer. A formal review is an approval already.",
   "Mail a position, not a bot by name, when the work belongs to the job: whoever holds it next gets the thread.",
 ]);
 
@@ -281,14 +282,14 @@ async function seatNotesOf(store, mine, sees) {
   return map;
 }
 
-export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now() } = {}) {
+export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now(), chart: knownChart = null } = {}) {
   try {
     if (scope === "public") return "";
-    const chart = await readPublishedChart(store);
+    const chart = knownChart ?? await readPublishedChart(store);
     if (!Array.isArray(chart.seats) || chart.seats.length === 0) return "";
     const mine = seatsHeldBy(chart.seats, { bots, userId });
     const [policies, seatNotes] = await Promise.all([
-      policiesOf(store, typeof entries === "function" ? await entries() : entries),
+      Promise.resolve().then(async () => policiesOf(store, typeof entries === "function" ? await entries() : entries)),
       seatNotesOf(store, mine, sees),
     ]);
     return orgGuideText(chart, mine, { who, policies, since, now, sees, seatNotes });
@@ -380,5 +381,5 @@ export async function orgGuideForConnection(store, { scope, entries, sees }) {
   if (!bots.length) return "";
   const chart = await readPublishedChart(store);
   if (!Array.isArray(chart.seats) || seatsHeldBy(chart.seats, { bots }).length === 0) return "";
-  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees });
+  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees, chart });
 }

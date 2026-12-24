@@ -243,7 +243,7 @@ describe("Shopify's calls and files", () => {
 
 describe("Shopify's Connect form", () => {
   const dialog = (extra: Record<string, unknown>) =>
-    h(ConnectSourceDialog, { dataFolder: "data", taken: new Set<string>(), sheet: false, onMake: async () => null, onMakeUrl: async () => null, onConnectApp: async () => null, sources: [], onClose: () => {}, ...extra });
+    h(ConnectSourceDialog, { dataFolder: "data", taken: new Set<string>(), onMake: async () => null, onMakeUrl: async () => null, onConnectApp: async () => null, sources: [], onClose: () => {}, ...extra });
 
   test("with one-click, the form asks only for the store, and Connect with Shopify hands it on", async () => {
     const asked: string[] = [];
@@ -265,7 +265,7 @@ describe("Shopify's Connect form", () => {
     await mount(dialog({ shopify: { pendingStore: "your-store.myshopify.com", begin: async (store) => (asked.push(store), null) } satisfies ShopifyFlow }));
     await press("connect-app-shopify");
     expect(valueOf("connect-shopify-store")).toBe("your-store.myshopify.com");
-    expect(document.body.textContent).toMatch(/Shopify already approved your-store\.myshopify\.com/);
+    expect(document.body.textContent).toContain("Already approved on Shopify");
     await press("connect-shopify-make");
     expect(asked).toEqual(["your-store.myshopify.com"]);
   });

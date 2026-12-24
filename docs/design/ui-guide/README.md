@@ -2,7 +2,7 @@
 
 By Urkel, Dec 9, 2026. **Status: approved by Sayo, 12:24 AM ET Dec 9. This guide is the rule.**
 
-This is the plain-text copy for the repository. The live mocks and every review comment stay in the Context project `projects/context-ui-ux-guide/`; the guide there leads, and a rule changes there first, then here in the pull request that follows it ([section 9](./9-how-agents-use-this.md)).
+This is the plain-text copy for the repository. The live mocks and every review comment stay in `resources/design/ui-guide/` in Context; the guide there leads, and a rule changes there first, then here in the pull request that follows it ([section 9](./9-how-agents-use-this.md)).
 
 > **Minimal and stylish at the same time.** Keep the screen quiet, and let one or two hand-drawn marks give it character. If a mark isn't helping, take it out.
 

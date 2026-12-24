@@ -211,3 +211,64 @@ test("ws.grants.view answers through the object's door, refuses a bad locator, a
   assert.notEqual(other.status, 200);
   assert.equal(other.body.view, undefined);
 });
+
+// The block rule (SUPA-93 step 2, `outsider.ts` `blockedGrantNames`): grants a blocked person wrote stop giving the
+// reader anything, unless someone they did not block also named them on the row, and a grant with no writer is kept.
+// Sabotage, each confirmed to fail here: not filtering the names by `blockedGrantNames` (the blocked test fails),
+// dropping a row when any one of its grants is blocked rather than all (the co-granted test fails), and serving a set
+// without `granters` to a reader with blocks (the not-served test fails).
+const BLOCKED = "uBlocked1";
+const FRIEND = "uFriend1";
+
+/** The grant rows with writers: q1 by the blocked account, edit.md by the blocked account and a friend, mailed.md with no writer. */
+const WRITTEN = (granters = true) => {
+  const set = RECORDS();
+  const by = { [ID(1)]: BLOCKED, [ID(6)]: BLOCKED, [ID(8)]: undefined };
+  set.rows = set.rows.map((row) => {
+    if (row.token === ID(7)) {
+      return { ...row, grantees: [{ kind: "user", id: OUTSIDER, role: "edit", grantedBy: BLOCKED }, { kind: "email", id: "outsider@example.test", role: "view", grantedBy: FRIEND }] };
+    }
+    if (!(row.token in by)) return row;
+    return { ...row, grantees: row.grantees.map((grantee) => (by[row.token] ? { ...grantee, grantedBy: by[row.token] } : grantee)) };
+  });
+  return { ...set, granters };
+};
+
+test("a grant a blocked person wrote opens nothing to the reader who blocked them", { skip }, async () => {
+  const object = objectWith({ set: WRITTEN() });
+  assert.equal((await object.view({ path: "plans/q1.md" })).view.path, "plans/q1.md", "with nobody blocked, the grant opens");
+  assert.deepEqual(await object.view({ path: "plans/q1.md", blocked: [BLOCKED] }), { served: true, view: null });
+  // A folder grant the blocked person wrote takes its children with it.
+  assert.deepEqual(await object.view({ path: "clients", list: true, blocked: [BLOCKED] }), { served: true, view: null });
+  assert.deepEqual(await object.view({ path: "clients/acme.md", blocked: [BLOCKED] }), { served: true, view: null });
+  // Blocking somebody else changes nothing.
+  assert.equal((await object.view({ path: "plans/q1.md", blocked: [STRANGER] })).view.path, "plans/q1.md");
+});
+
+test("a row someone unblocked also named the reader on stays open, with every name it gives", { skip }, async () => {
+  const object = objectWith({ set: WRITTEN() });
+  const answer = await object.view({ path: "plans/edit.md", emails: ["outsider@example.test"], blocked: [BLOCKED] });
+  assert.equal(answer.view.path, "plans/edit.md");
+  // As in Convex: the row is kept whole, the blocked person's edit grant with it.
+  assert.equal(answer.view.mayEdit, true);
+  // Without the friend's address grant, the blocked person's edit grant alone opens nothing.
+  assert.deepEqual(await object.view({ path: "plans/edit.md", emails: [], blocked: [BLOCKED] }), { served: true, view: null });
+});
+
+test("a grant that records no writer is kept for a reader with blocks", { skip }, async () => {
+  const object = objectWith({ set: WRITTEN() });
+  assert.equal((await object.view({ path: "plans/mailed.md", emails: ["outsider@example.test"], blocked: [BLOCKED] })).view.path, "plans/mailed.md");
+});
+
+test("a set that does not carry its writers is not served to a reader with blocks, and is to one without", { skip }, async () => {
+  const object = objectWith({ set: WRITTEN(false) });
+  assert.deepEqual(await object.view({ path: "plans/mailed.md", emails: ["outsider@example.test"], blocked: [BLOCKED] }), { served: false });
+  assert.equal((await object.view({ path: "plans/q1.md", blocked: [] })).view.path, "plans/q1.md");
+});
+
+test("a blocked list that is not account ids is refused", { skip }, async () => {
+  const object = objectWith({ set: WRITTEN() });
+  await assert.rejects(object.view({ path: "plans/q1.md", blocked: "uBlocked1" }));
+  await assert.rejects(object.view({ path: "plans/q1.md", blocked: ["not an id!"] }));
+  await assert.rejects(object.view({ path: "plans/q1.md", blocked: Array.from({ length: 501 }, (_, n) => `u${n}`) }));
+});

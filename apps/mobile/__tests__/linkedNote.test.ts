@@ -23,7 +23,7 @@ import type { FolderListing, OpenNote } from "../features/console/files/types";
  * ## The cause is effect order, which is why nothing saw it
  *
  * The route's "open the note the URL names" effect lives in
- * `app/(app)/console/[slug]/index.tsx`; the file browser's "forget the old
+ * `app/(app)/(workspace)/console/[slug]/index.tsx`; the file browser's "forget the old
  * context" effect lives in `useFileBrowser`, which is mounted by the console
  * **layout** — the route's parent. React runs a child's effects before its
  * parent's, so in the one commit where `selectedContextId` goes from `null` to

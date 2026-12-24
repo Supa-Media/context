@@ -17,7 +17,7 @@ import { createRoot } from "react-dom/client";
  * Four properties are worth guarding, and the first two are the ones a render
  * test can see that nothing else can.
  *
- *  1. **No letter, no ring.** With nothing chosen the mark is the Supa mark
+ *  1. **No letter, no ring.** With nothing chosen the mark is a brush drawing
  *     on the name's colour (the shared face, UI/UX guide 3-components), and a
  *     photo fills the round mark with no status ring around it (the approved
  *     mock, Dec 10: no dots or rings on pictures).
@@ -31,7 +31,7 @@ import { createRoot } from "react-dom/client";
  *     every drawing surface with no provider anywhere, which is the arrangement
  *     that failed.
  *
- *  3. **A photo that has not arrived is the Supa mark**, not a blank circle
+ *  3. **A photo that has not arrived is a brush drawing**, not a blank circle
  *     that fills in a beat later.
  *
  *  4. **The picker is the owner's.** A member sees the mark and no way in.
@@ -137,7 +137,7 @@ function Mark({ ctx }: { ctx: ConsoleContext }) {
 /* -------------------------------------------------------------------------- */
 
 describe("what the mark draws", () => {
-  test("a workspace that has chosen nothing draws the Supa mark, not a letter", () => {
+  test("a workspace that has chosen nothing draws a brush drawing, not a letter", () => {
     const container = mount(createElement(Mark, { ctx: context({ slug: "nora" }) }));
     expect(container.querySelector('[data-testid="workspace-mark-drawn"]')).not.toBeNull();
     expect(container.textContent).toBe("");
@@ -187,7 +187,7 @@ describe("what the mark draws", () => {
     expect(classes("crit")).toBe(classes("ok"));
   });
 
-  test("a photo that has not arrived is the Supa mark, not a blank circle", () => {
+  test("a photo that has not arrived is a brush drawing, not a blank circle", () => {
     const container = mount(
       createElement(Mark, {
         ctx: context({ slug: "nora", icon: { kind: "photo", leaf: "icon-never-fetched.png" } }),

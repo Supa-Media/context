@@ -52,10 +52,12 @@ import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } f
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
 import { propsOf } from "./commentReach.js";
-import { delegateOfPrincipal } from "./principals.js";
+import { delegateOfPrincipal, texAssists } from "./principals.js";
+import { keepOwnSteps } from "./ownSteps.js";
 import { parseDue } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
+import { darkRelay, relayLine, RELAY_THREAD } from "./darkRelay.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
@@ -253,6 +255,8 @@ export function waitsOn(step, { ownerOnlyWhenBlocked = false } = {}) {
  * front note, or `<name>.lifecycle.csv` beside a one-note project. A folder's shared `projects/lifecycle.csv` is a
  * template, never a project's, as are sheets under `archive/` or a `_` folder.
  */
+const isLifecycleSheetPath = (path) => path.endsWith(`/${LIFECYCLE_FILE}`) || path.endsWith(`.${LIFECYCLE_FILE}`);
+
 export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
   if (typeof path !== "string" || path.toLowerCase().startsWith("archive/")) return null;
   const slash = path.lastIndexOf("/");
@@ -278,9 +282,11 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
  * @param {{rows: any, facts: any, inbox: () => any, bots: () => any, areasRoot: () => string | null,
  *   projectsRoot?: () => string | null, enabled?: () => boolean, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, now = Date.now }) {
+export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, dark = null, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   addNoteColumns(sql);
+  // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
+  const relay = dark === null ? null : darkRelay(sql, { seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
   // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`).
@@ -325,6 +331,12 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     if (person === null) return null;
     const delegate = delegateOfPrincipal({ bots: bots(), facts, areasRoot }, person);
     return delegate === null ? null : { bot: delegate, via: plainName(name) };
+  }
+
+  /** The person a name is when Tex is their assistant, so a step that waits on them is an ask on them; else null. */
+  function ownStepOf(name) {
+    const person = botOf(name) === null ? personOf(name) : null;
+    return person !== null && texAssists({ bots: bots(), facts, areasRoot }, person) ? person : null;
   }
 
   /**
@@ -378,22 +390,39 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
    */
   function saved({ path, text } = {}) {
     if (!enabled()) return { watched: false, off: true };
-    const project = projectOfLifecycle(typeof path === "string" ? path : "", roots());
-    if (project === null || typeof text !== "string") return { watched: false };
+    let project = projectOfLifecycle(typeof path === "string" ? path : "", roots());
+    if (typeof text !== "string") return { watched: false };
+    // A sheet already held that now sits where no project owns it (its project moved to `archive/`): its rows go, as a
+    // parked project's do.
+    let retired = false;
+    if (project === null && typeof path === "string" && isLifecycleSheetPath(path)) {
+      const gone = rows.byPath?.(path)?.noteId;
+      if (typeof gone === "string" && all(sql.exec("SELECT 1 FROM ws_lifecycle_files WHERE note_id = ?", gone)).length > 0) {
+        project = { project: "", path };
+        retired = true;
+      }
+    }
+    if (project === null) return { watched: false };
     const row = rows.byPath?.(project.path) ?? null;
     const noteId = typeof row?.noteId === "string" && row.noteId !== "" ? row.noteId : null;
     if (noteId === null) return { watched: false };
     const at = now();
-    const projectParked = lifecycleProjectParked(facts, path);
+    const projectParked = retired || lifecycleProjectParked(facts, path);
     const steps = projectParked ? [] : lifecycleSteps(text);
     const wanted = new Map();
     const unknown = [];
+    const own = [];
+    const nobody = (step, name) => {
+      const person = ownStepOf(name);
+      if (person === null) unknown.push({ step, name });
+      else own.push({ step: step.id, person, due: parseDue(step.due) });
+    };
     for (const step of currentSteps(steps)) {
       // `waiting_on` (flagged): the step waits on that one bot or person alone, not on its owner or approvers.
       const blockedOn = waitingOnOn() ? plainName(step.waitingOn) : "";
       const externalHold = blockedOn !== "" && !namesIn(responsibleOwner(step)).some((owner) => sameName(blockedOn, owner));
       const away = externalHold ? inboxOf(blockedOn) : null;
-      if (externalHold && away === null) unknown.push({ step, name: blockedOn });
+      if (externalHold && away === null) nobody(step, blockedOn);
       if (away !== null) {
         const key = `${step.id}\u0000${away.bot}`;
         const was = { step, bot: away.bot, roles: new Set(["waiting"]), via: new Set() };
@@ -404,7 +433,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       for (const { name, role } of waitsOn(step, { ownerOnlyWhenBlocked: pinnedOn() })) {
         const reached = inboxOf(name);
         if (reached === null) {
-          unknown.push({ step, name });
+          nobody(step, name);
           continue;
         }
         const key = `${step.id}\u0000${reached.bot}`;
@@ -414,6 +443,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         wanted.set(key, was);
       }
     }
+    keepOwnSteps(sql, { noteId, steps: own, at });
     const queue = inbox();
     const where = { noteId, note: project.path };
     const kept = new Map(all(sql.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map((each) => [`${each.step}\u0000${each.bot}`, each]));
@@ -438,6 +468,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       sql.exec("DELETE FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? AND bot = ?", noteId, each.step, each.bot);
       queue?.dropDoc?.(each.bot, where, `${LIFECYCLE_THREAD}${each.step}`);
       queue?.states?.settle?.(each.bot, where);
+      relay?.forget(noteId, each.step, each.bot);
       dropped += 1;
     }
     // A handover can change the recipient without changing the watch's original assignment.
@@ -472,6 +503,8 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: senderOf(each.step, project.path, each.bot), at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
         added += 1;
       }
+      // A seat dark over 2 hours: one relay line to its position's manager, once per ask (SUPA-301, `darkRelay.js`).
+      relay?.relay({ noteId, note: project.path, step: each.step.id, stepName: each.step.step, bot: each.bot, thread, from: senderOf(each.step, project.path, each.bot) });
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
       sql.exec(
@@ -502,7 +535,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       project.path,
       typeof row?.etag === "string" ? row.etag : null,
       at,
-      projectParked ? "project-parked" : modeNow(),
+      retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
     return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
@@ -562,7 +595,11 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       let waiting = 0;
       for (const file of files) {
         const held = typeof file.note_id === "string" ? seen.get(file.note_id) : undefined;
-        if (typeof file.note_id !== "string" || projectOfLifecycle(file.path, projectRoots) === null) continue;
+        if (typeof file.note_id !== "string") continue;
+        if (projectOfLifecycle(file.path, projectRoots) === null) {
+          if (held !== undefined && held.mode !== "project-archived") saved({ path: file.path, text: "" });
+          continue;
+        }
         if (pauseIfParked(file.path, held)) continue;
         if (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode) continue;
         waiting += 1;
@@ -578,6 +615,13 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     describe(bot, items) {
       const name = mailJoinName(bot ?? "");
       return items.map((item) => {
+        if (item?.kind === "doc" && typeof item.thread === "string" && item.thread.startsWith(RELAY_THREAD)) {
+          const [step, ...rest] = item.thread.slice(RELAY_THREAD.length).split(":");
+          const dark = rest.join(":");
+          const noteId = rows.byPath?.(item.note)?.noteId ?? null;
+          const held = noteId === null ? undefined : all(sql.exec("SELECT project, step_name FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? AND bot = ?", noteId, step, dark))[0];
+          return { ...item, relay: relayLine({ bot: dark, step, stepName: held?.step_name ?? "", project: held?.project ?? "", thread: `${LIFECYCLE_THREAD}${step}`, note: item.note }) };
+        }
         if (item?.kind !== "doc" || typeof item.thread !== "string" || !item.thread.startsWith(LIFECYCLE_THREAD)) return item;
         const noteId = rows.byPath?.(item.note)?.noteId ?? null;
         const step = item.thread.slice(LIFECYCLE_THREAD.length);
@@ -628,7 +672,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const found = [];
       for (const cell of Array.isArray(names) ? names.slice(0, 60) : []) {
         for (const name of namesIn(cell).map(plainName)) {
-          if (name === "" || found.some((had) => sameName(had, name)) || inboxOf(name) !== null) continue;
+          if (name === "" || found.some((had) => sameName(had, name)) || inboxOf(name) !== null || ownStepOf(name) !== null) continue;
           found.push(name);
         }
       }
@@ -640,7 +684,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       for (const each of all(sql.exec("SELECT * FROM ws_lifecycle_unknown ORDER BY path, step LIMIT 200"))) {
         if (rows.byNoteId?.(each.note_id)?.path !== each.path || !sees(each.path) || lifecycleProjectParked(facts, each.path)) continue;
         for (const name of namesIn(each.name)) {
-          if (inboxOf(name) !== null) continue;
+          if (inboxOf(name) !== null || ownStepOf(name) !== null) continue;
           if (found.some((had) => had.path === each.path && had.step === each.step && had.name === name)) continue;
           found.push({ path: each.path, step: each.step, stepName: each.step_name, name });
         }

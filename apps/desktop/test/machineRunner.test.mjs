@@ -65,7 +65,7 @@ function fakeChild() {
   return child;
 }
 
-async function harness({ registerStatus = 200, registerBody, onBattery = false, binary = "/app/machine-runner/context-machine" } = {}) {
+async function harness({ registerStatus = 200, registerBody, onBattery = false, binary = "/app/machine-runner/context-machine", ready } = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), "machine-runner-test-"));
   const spawned = [];
   const posts = [];
@@ -80,6 +80,7 @@ async function harness({ registerStatus = 200, registerBody, onBattery = false, 
     endpoint: () => ENDPOINT,
     grantStore,
     computerName: () => "Ada's MacBook Pro",
+    ready,
     exec: async (_cmd, args) => (args[0] === "key" ? JSON.stringify({ publicKey: KEY, facts: { chip: "M3", memoryGb: 36 } }) : ""),
     spawn: (cmd, args) => {
       const child = fakeChild();
@@ -107,6 +108,29 @@ async function harness({ registerStatus = 200, registerBody, onBattery = false, 
 const flush = () => new Promise((r) => setTimeout(r, 10));
 
 export async function runMachineRunnerChecks(check) {
+  // ---- the login shell's PATH, which the launch no longer waits for ----
+  {
+    let answer;
+    const h = await harness({ ready: new Promise((resolve) => (answer = resolve)) });
+    const on = h.runner.setEnabled(true);
+    await flush();
+    check("the runner does not start before the login shell's PATH is known", h.spawned.length === 0 && h.runner.status().state === "starting");
+    answer();
+    await on;
+    check("...and starts once it is", h.spawned.length === 1);
+    await h.runner.shutdown();
+  }
+  {
+    let answer;
+    const h = await harness({ ready: new Promise((resolve) => (answer = resolve)) });
+    const on = h.runner.setEnabled(true);
+    await flush();
+    await h.runner.setEnabled(false);
+    answer();
+    await on;
+    check("turned off while waiting for the PATH, it never starts", h.spawned.length === 0 && h.runner.status().state === "off");
+  }
+
   // ---- pure decisions ----
   const argv = runArgv({ dataDir: "/d", grantFile: "/d/grant-x/grant", socketUrl: "wss://g/s", machineId: "m-1" });
   check("the runner gets the grant as a path, never as a value", argv.includes("--grant-file") && argv.includes("/d/grant-x/grant"));

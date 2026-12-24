@@ -4,7 +4,7 @@ import { notesLandingColors as C } from "../design/tokens/landingColors";
 /**
  * The example people on the front door, drawn (Dev2, 2026-10-29: "a context
  * stylized supa icon ... faces that look like the supa icon but sketch like").
- * Every head is the Supa "regular guy" mark (`console/faces/faceLogo.ts`) in
+ * Every head is the Supa "regular guy" mark in
  * profile: the same dome, long nose, two eye strokes, stepped ear and stub of
  * a neck, with its own hair on top, some turned the other way. A small
  * displacement filter wobbles every line so it reads as pen on paper.

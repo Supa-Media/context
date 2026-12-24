@@ -1,11 +1,14 @@
+import type { ReactNode } from "react";
 import { Linking } from "react-native";
 import { MCP_ENDPOINT } from "../../console/placeholderData";
+import { RowButton, SettingsRow } from "../../console/settings/rows/SettingsRow";
+import { FlowButton, FlowGroup, FlowNote, FlowStep } from "../../flow/Flow";
 import { CLAUDE_CUSTOM_INSTRUCTION } from "../../onboarding/agents";
 import { AGENT_LINKS, AGENT_NAMES, CLAUDE_ALLOW_LINK, GUIDE_STEPS, STICK_FIELD, type SetupAgent, type StepKey } from "../guides";
 import type { SigninState } from "../guideState";
 import { StepIllustration } from "./Illustrations";
-import { BackLink, GuideButton, GuideFrame } from "./GuideFrame";
-import { B, Checks, CopyRow, Gap, Heading, Link, MenuPath, P, PromptBox } from "./parts";
+import { GuideFrame } from "./GuideFrame";
+import { B, CheckRow, CopyRow, MenuPath, PromptRow } from "./parts";
 
 export interface StepProps {
   agent: SetupAgent;
@@ -22,211 +25,236 @@ function open(url: string) {
   void Linking.openURL(url).catch(() => {});
 }
 
+/** What one step says. */
+interface StepBody {
+  title: string;
+  steps: ReactNode;
+  /** Values to copy, under a name of their own. */
+  copy?: ReactNode;
+  /** What is being waited for, over "See each step". */
+  rows?: ReactNode;
+  note?: ReactNode;
+  /** Rows for a wait that has gone on too long. */
+  help?: ReactNode;
+  /** The other app's own page, opened beside this one. */
+  link?: { label: string; accessibilityLabel: string; url: string; testID: string };
+  /** `null` where nothing is pressed: the grant arriving moves the page on. */
+  next: string | null;
+}
+
 /**
  * Steps one to four: getting Context into the other app, signing in, and the
- * standing instruction that makes it stick. The words are the approved
- * artboards' (setup-flow brief, revision 3); every menu path is the other
+ * standing instruction that makes it stick. Every menu path is the other
  * product's own label, because that is what somebody is looking for.
  */
 export function ConnectStep(props: StepProps & { signin: SigninState }) {
   const { agent, slug, step, onBack, onNext, onClose } = props;
   const key: StepKey = GUIDE_STEPS[agent][step]!;
-  const of = GUIDE_STEPS[agent].length;
-  const name = AGENT_NAMES[agent];
-  const content = body(key, props);
+  const body = bodyOf(key, props);
+  const link = body.link;
   return (
     <GuideFrame
-      agentName={name}
-      slug={slug}
-      count={[step + 1, of]}
+      key={key}
+      title={body.title}
+      count={[step + 1, GUIDE_STEPS[agent].length]}
       picture={<StepIllustration agent={agent} step={key} slug={slug} />}
+      {...(step > 0 ? { onBack } : {})}
       onClose={onClose}
-      footLeft={step > 0 ? <BackLink onPress={onBack} /> : null}
-      footRight={
-        content.next === null ? null : (
-          <GuideButton label={content.next} style={{ alignSelf: "center" }} onPress={onNext} testID="agent-setup-next" />
+      rows={body.rows}
+      foot={
+        body.next === null ? null : (
+          <>
+            {link === undefined ? null : (
+              <FlowButton label={link.label} accessibilityLabel={link.accessibilityLabel} onPress={() => open(link.url)} testID={link.testID} />
+            )}
+            <FlowButton kind="primary" label={body.next} onPress={onNext} testID="agent-setup-next" />
+          </>
         )
       }
     >
-      {content.node}
+      <FlowGroup>{body.steps}</FlowGroup>
+      {body.copy}
+      {body.help === undefined ? null : <FlowGroup title="Still waiting?">{body.help}</FlowGroup>}
+      {body.note === undefined ? null : <FlowNote>{body.note}</FlowNote>}
     </GuideFrame>
   );
 }
 
-function body(key: StepKey, { agent, slug, signin, onSwitchAgent }: StepProps & { signin: SigninState }) {
+function bodyOf(key: StepKey, { agent, slug, signin, onSwitchAgent }: StepProps & { signin: SigninState }): StepBody {
   const link = AGENT_LINKS[agent];
+  const name = AGENT_NAMES[agent];
+  const openApp = { label: `Open ${name}`, accessibilityLabel: link.label, url: link.settings, testID: "agent-setup-open-link" };
   switch (key) {
     case "open":
       return {
+        title: "Open Claude's settings",
         next: "I'm there",
-        node: (
+        link: openApp,
+        steps: (
           <>
-            <Heading>Open Claude's settings</Heading>
-            <P>
-              In Claude, go to <MenuPath parts={["Settings", "Connectors"]} />. The desktop app and claude.ai share
-              one setup, and the phone app picks it up too.
-            </P>
-            <P>On a phone, use claude.ai in your browser for this part.</P>
-            <GuideButton
-              label={`${link.label} ↗`}
-              quiet
-              onPress={() => open(link.settings)}
-              style={{ alignSelf: "flex-start" }}
-              testID="agent-setup-open-link"
-            />
+            <FlowStep n={1} value="On a phone, use claude.ai in your browser">
+              Open Claude
+            </FlowStep>
+            <FlowStep n={2}>
+              Go to <MenuPath parts={["Settings", "Connectors"]} />
+            </FlowStep>
           </>
         ),
       };
     case "add":
       return {
+        title: "Add Context to Claude",
         next: "I've added it",
-        node: (
+        steps: (
           <>
-            <Heading>Add Context</Heading>
-            <P>
-              Press <B>Add custom connector</B>, fill in these two boxes, then press <B>Add</B>.
-            </P>
-            <CopyRow label="Name" value="Context" />
-            <CopyRow label="Remote MCP server URL" value={MCP_ENDPOINT} testID="agent-setup-copy-url" />
-            <P small>Same address for everyone. You'll sign in next.</P>
-            <P small>
-              On a Team or Enterprise plan and don't see the button? An admin has to allow custom connectors first.
-            </P>
+            <FlowStep n={1} value="Not there? On a Team or Enterprise plan, an admin allows it first">
+              Press <B>Add custom connector</B>
+            </FlowStep>
+            <FlowStep n={2}>Fill in the two boxes below</FlowStep>
+            <FlowStep n={3}>
+              Press <B>Add</B>
+            </FlowStep>
           </>
         ),
+        copy: <TwoBoxes address="Remote MCP server URL" />,
       };
     case "create":
       return {
+        title: "Add Context to ChatGPT",
         next: "I've created it",
-        node: (
+        link: openApp,
+        steps: (
           <>
-            <Heading>Add Context as a plugin</Heading>
-            <P>
-              On a computer, open <B>chatgpt.com/plugins</B>. Press <B>Add</B>, then <B>Add custom MCP server</B>, and
-              fill it in.
-            </P>
-            <CopyRow label="Name" value="Context" />
-            <CopyRow label="MCP server URL" value={MCP_ENDPOINT} testID="agent-setup-copy-url" />
-            <P small>
-              Set <B>Authentication</B> to <B>OAuth</B>, tick the box that says you understand, then press{" "}
-              <B>Create</B>. ChatGPT opens the Context sign-in next.
-            </P>
-            <P small>
-              Needs ChatGPT Plus, Pro, Business, Enterprise or Edu. That's your ChatGPT plan; there's nothing to buy
-              from us. On ChatGPT's free plan? <Link label="Set up Claude instead" onPress={onSwitchAgent} />, which
-              works on its free plan.
-            </P>
-            <GuideButton
-              label={`${link.label} ↗`}
-              quiet
-              onPress={() => open(link.settings)}
-              style={{ alignSelf: "flex-start" }}
-              testID="agent-setup-open-link"
-            />
+            <FlowStep n={1} value="On a computer">
+              Open <B>chatgpt.com/plugins</B>
+            </FlowStep>
+            <FlowStep n={2}>
+              Press <B>Add</B>, then <B>Add custom MCP server</B>
+            </FlowStep>
+            <FlowStep n={3}>Fill in the two boxes below</FlowStep>
+            <FlowStep n={4}>
+              Set <B>Authentication</B> to <B>OAuth</B> and tick the box that says you understand
+            </FlowStep>
+            <FlowStep n={5} value="The Context sign-in opens next">
+              Press <B>Create</B>
+            </FlowStep>
           </>
+        ),
+        copy: <TwoBoxes address="MCP server URL" />,
+        rows: (
+          <SettingsRow
+            logo="claude"
+            title="On ChatGPT's free plan?"
+            value="Plugins need a paid ChatGPT plan. Claude's free plan works"
+            wrap
+            control={<RowButton label="Use Claude" accessibilityLabel="Set up Claude instead" onPress={onSwitchAgent} testID="agent-setup-switch" />}
+          />
         ),
       };
     case "signin":
       return {
-        // Nothing to press: the grant arriving moves the page on.
+        title: `Sign in from ${name}`,
         next: null,
-        node: (
+        steps: (
           <>
-            <Heading>Sign in and approve</Heading>
-            <P>
-              {agent === "claude" ? (
-                <>
-                  Press <B>Connect</B> next to Context in Claude. A Context window opens.
-                </>
-              ) : (
-                <>After you press Create, ChatGPT opens a Context window.</>
-              )}{" "}
-              Check it says <B>@{slug}</B>, then press <B>Approve</B>.
-            </P>
-            <Checks
-              testID="agent-setup-signin"
-              items={[
-                signin === "slow"
-                  ? {
-                      tone: "warn",
-                      title: `${AGENT_NAMES[agent]} hasn't signed in yet`,
-                      sub: "The window may have been closed, or Deny pressed.",
-                    }
-                  : { tone: "wait", title: "Waiting for you to approve…", sub: "This page moves on by itself." },
-              ]}
-            />
-            <Gap />
-            <P small>
-              {agent === "claude"
-                ? "No window? Allow pop-ups for claude.ai and press Connect again. Signed in to the wrong Context account? Sign out in the window first."
-                : "No window? On chatgpt.com/plugins, open the Personal tab, choose Context and press Connect."}
-            </P>
+            {agent === "claude" ? (
+              <FlowStep n={1}>
+                In Claude, press <B>Connect</B> next to Context
+              </FlowStep>
+            ) : (
+              <FlowStep n={1}>ChatGPT opens a Context window</FlowStep>
+            )}
+            <FlowStep n={2}>
+              Check the window says <B>@{slug}</B>
+            </FlowStep>
+            <FlowStep n={3}>
+              Press <B>Allow</B>
+            </FlowStep>
           </>
         ),
+        rows: (
+          <CheckRow
+            agent={agent === "claude" ? "claude" : "openai"}
+            testID="agent-setup-signin"
+            item={
+              signin === "slow"
+                ? { tone: "warn", title: `${name} hasn't signed in yet`, sub: "The window may have been closed, or Don't allow pressed" }
+                : { tone: "wait", title: name, sub: "This page moves on by itself" }
+            }
+          />
+        ),
+        // Tips only once a try has failed (the text cut, Dev, 2026-12-22).
+        ...(signin === "slow"
+          ? {
+              help: (
+                <>
+                  <SettingsRow
+                    icon="search"
+                    title="No window?"
+                    value={agent === "claude" ? "Allow pop-ups for claude.ai, then press Connect again" : "On chatgpt.com/plugins, open Personal, choose Context, press Connect"}
+                    wrap
+                  />
+                  {agent === "claude" ? <SettingsRow icon="person" title="Wrong Context account?" value="Sign out in that window first" wrap /> : null}
+                </>
+              ),
+            }
+          : {}),
       };
     case "allow":
       return {
+        title: "Let Claude use Context without asking",
         next: "Both are set",
-        node: (
+        link: { label: "Open Claude", accessibilityLabel: "Open Connectors in Claude", url: CLAUDE_ALLOW_LINK, testID: "agent-setup-open-allow" },
+        steps: (
           <>
-            <Heading>Let Claude use Context without asking</Heading>
-            <P>Otherwise Claude stops to ask before every note it reads or saves.</P>
-            <P>
-              In <MenuPath parts={["Settings", "Connectors"]} />, open <B>Context</B>. Set <B>Read-only tools</B> and{" "}
-              <B>Write/delete tools</B> to <B>Always allow</B>.
-            </P>
-            <GuideButton
-              label="Open Connectors ↗"
-              quiet
-              onPress={() => open(CLAUDE_ALLOW_LINK)}
-              style={{ alignSelf: "flex-start" }}
-              testID="agent-setup-open-allow"
-            />
-            <Gap />
-            <P small>You can change this back anytime.</P>
+            <FlowStep n={1}>
+              In <MenuPath parts={["Settings", "Connectors"]} />, open <B>Context</B>
+            </FlowStep>
+            <FlowStep n={2}>
+              Set <B>Read-only tools</B> to <B>Always allow</B>
+            </FlowStep>
+            <FlowStep n={3} value="Otherwise it asks before every note. You can change this back">
+              Set <B>Write/delete tools</B> to <B>Always allow</B>
+            </FlowStep>
           </>
         ),
       };
     case "stick": {
       const field = STICK_FIELD[agent];
       return {
+        title: "Make it stick",
         next: "It's saved",
-        node: (
+        link: { label: `Open ${name}`, accessibilityLabel: field.label, url: field.link, testID: "agent-setup-open-stick" },
+        steps: (
           <>
-            <Heading>Make it stick</Heading>
-            <P>
-              {agent === "claude"
-                ? "So Claude checks Context in every chat and saves what it learns, without being asked."
-                : "So ChatGPT checks Context and saves what it learns whenever Context is switched on, without being asked."}
-            </P>
-            <P>
-              In <MenuPath parts={field.path} />, paste this into <B>{field.field}</B> and save.
-            </P>
-            <PromptBox
-              text={CLAUDE_CUSTOM_INSTRUCTION}
-              note={agent === "claude" ? "Already have instructions? Add this on a new line." : "Paste it word for word."}
-              copyLabel="Copy the instruction"
-              testID="agent-setup-copy-instruction"
-            />
-            <Gap />
-            <GuideButton
-              label={`${field.label} ↗`}
-              quiet
-              onPress={() => open(field.link)}
-              style={{ alignSelf: "flex-start" }}
-              testID="agent-setup-open-stick"
-            />
-            {agent === "chatgpt" ? (
-              <>
-                <Gap />
-                <P small>ChatGPT only uses Context in chats where you switch it on, from + under the message box.</P>
-              </>
-            ) : null}
+            <FlowStep n={1}>
+              Go to <MenuPath parts={field.path} />
+            </FlowStep>
+            <FlowStep n={2} value={agent === "claude" ? "Already have some? Add this on a new line" : "Word for word"}>
+              Paste the instruction into <B>{field.field}</B>
+            </FlowStep>
+            <FlowStep n={3}>Save</FlowStep>
           </>
         ),
+        copy: (
+          <FlowGroup>
+            <PromptRow title="The instruction" text={CLAUDE_CUSTOM_INSTRUCTION} copyLabel="Copy the instruction" testID="agent-setup-copy-instruction" />
+          </FlowGroup>
+        ),
+        ...(agent === "chatgpt" ? { note: "ChatGPT only uses Context in chats where you switch it on, from + under the message box." } : {}),
       };
     }
     case "bring":
       throw new Error("The bring step is drawn by BringStep");
   }
+}
+
+/** The two values every app asks for. */
+function TwoBoxes({ address }: { address: string }) {
+  return (
+    <FlowGroup title="The two boxes">
+      <CopyRow icon="pencil" label="Name" value="Context" />
+      <CopyRow label={address} value={MCP_ENDPOINT} testID="agent-setup-copy-url" />
+    </FlowGroup>
+  );
 }

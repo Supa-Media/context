@@ -88,8 +88,8 @@ jobs:
             apps/mobile/app/[handle]/index.tsx
             apps/mobile/app/[handle]/[...segments].tsx
             apps/mobile/features/site/website/WebsitePage.tsx
-            apps/mobile/app/(app)/console/_layout.tsx
-            apps/mobile/app/(app)/console/[slug]/index.tsx
+            apps/mobile/app/(app)/(workspace)/_layout.tsx
+            apps/mobile/features/console/BrowseScreen.tsx
           # The per-push browser tests (the editor's, and the CSP candidate's
           # own), the harness they share, and the fixture route they open.
           paths: |

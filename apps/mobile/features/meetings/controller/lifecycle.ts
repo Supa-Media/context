@@ -13,6 +13,7 @@
  * lets this file type-check the fields and sibling methods the real class and
  * the other three mixins own — see `controller/shape.ts`.
  */
+import { errorWords } from "../../console/files/browser/errorWords";
 import type { MeetingsControllerShape } from "./shape";
 import { currentEpoch } from "../../offline/epoch";
 import { onSpooledAudioChange, spooledAudioCounts, type MeetingRecorder } from "../capture";
@@ -321,8 +322,7 @@ export class LifecycleMixin {
       */
       this.set({
         ...this.snapshot,
-        captureError:
-          error instanceof Error ? error.message : "The recorder would not start.",
+        captureError: errorWords(error, "The recorder would not start."),
       });
     }
 

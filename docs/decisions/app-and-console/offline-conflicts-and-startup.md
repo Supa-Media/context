@@ -408,6 +408,16 @@ if a missing name is stored as HTML, or if a page is cached for a year.
 A stale shell is served only when the alternative is nothing, and it points at
 hashed assets cached beside it.
 
+**An open page saves the next version's code before anybody launches it**
+(2026-12-24, `features/offline/nextVersion.web.ts`). The two rules above leave
+one slow launch per deploy, the one that downloads the renamed code, and on a
+day with 64 deploys that is most launches. So every half hour a page asks for
+`/console` without cookies and fetches the code it names, and this worker saves
+it. It changes nothing about which version runs: a navigation is still
+network-first, so the saved code is used only once the server names it. A saved
+version nobody opened is let go when a newer one is in full, and a browser asked
+to save data is left alone.
+
 **Every navigation is stored under one key, and that is a privacy decision
 rather than a tidiness one.** The console is a single-page app, so `/`,
 `/console/@someone` and `/console/@someone?note=1-projects/pay-review.md` are

@@ -68,7 +68,7 @@ export function owedInboxAsk(): OwedAsk {
         version: 3,
         chart: {
           positions: [
-            { id: "pos-1", title: "Company lead", parent: null, actor: null, kind: "human" },
+            { id: "pos-1", title: "Company lead", parent: null, actor: "@ada", kind: "human" },
             { id: "pos-2", title: "Operations lead", parent: "pos-1", actor: "muse", kind: "bot" },
             { id: "pos-3", title: "Finance lead", parent: "pos-1", actor: "finance", kind: "bot" },
           ],

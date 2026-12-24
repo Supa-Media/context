@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { useConvex } from "convex/react";
 import { SettingsGroup, SettingsPage, SettingsRow, RowButton } from "../rows/SettingsRow";
 import { settingsSectionLabel, type SettingsSectionKey } from "../sections";
@@ -23,10 +24,14 @@ export function TexPanel({
 }) {
   // Nothing to read or save without a client: the demo and the render tests.
   const live = useConvex() !== undefined;
+  // Check-in times is a page of its own inside this one: the rest is put away while it is open.
+  const [onTimes, setOnTimes] = useState(false);
+  const openTimes = useCallback(() => setOnTimes(true), []);
+  const closeTimes = useCallback(() => setOnTimes(false), []);
   const messages = onSelect === undefined ? undefined : () => onSelect("messages");
   return (
-    <SettingsPage title={settingsSectionLabel("tex")}>
-      {live ? (
+    <SettingsPage title={onTimes ? "Check-in times" : settingsSectionLabel("tex")}>
+      {live && !onTimes ? (
         <SettingsGroup title="How Tex talks">
           <TexVoiceLive />
         </SettingsGroup>
@@ -37,12 +42,12 @@ export function TexPanel({
         </SettingsGroup>
       ) : live ? (
         <>
-          <TexHabitsLive workspaceId={workspaceId} handle={handle} />
-          <ProviderConnectionsCard workspaceId={workspaceId} />
+          <TexHabitsLive workspaceId={workspaceId} handle={handle} onTimes={onTimes} openTimes={openTimes} closeTimes={closeTimes} />
+          {onTimes ? null : <ProviderConnectionsCard workspaceId={workspaceId} />}
         </>
       ) : null}
-      <ThisMac />
-      <SettingsGroup title="Messages">
+      {onTimes ? null : <ThisMac />}
+      {onTimes ? null : <SettingsGroup title="Messages">
         <SettingsRow
           icon="phone"
           title={settingsSectionLabel("messages")}
@@ -50,7 +55,7 @@ export function TexPanel({
           control={messages === undefined ? null : <RowButton label="Manage" accessibilityLabel="Manage Messages backup" onPress={messages} testID="tex-messages-manage" />}
           testID="tex-messages"
         />
-      </SettingsGroup>
+      </SettingsGroup>}
     </SettingsPage>
   );
 }

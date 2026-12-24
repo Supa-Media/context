@@ -26,11 +26,13 @@ import { isVisibleTextFile } from "./survey.js";
 import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads.js";
 import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
 import { areaContextSections } from "./areaContext.js";
+import { actingWords, assistantsOf, assists, personCards } from "./assistants.js";
 import { authorityPreview } from "./authorityPreview.js";
 import { botMailRulesText } from "./botMailRules.js";
 import { seatNames } from "../tools/notes/personSeat.js";
 import { botsNamed, orgGuideSection } from "./orgGuide.js";
 import { POLICIES_ROOTS } from "../projects/policyPaths.js";
+import { folderEntries, objectLists } from "../tree/level.js";
 
 const { botsHome } = areaRoutines;
 
@@ -70,14 +72,19 @@ function titleOf(folder) {
  * The seat an `about.md` front matter says. `seats` (`personSeat.js` `seatNames`) is each person owner's delegate
  * seat, which wins over the area's own delegate line while the seat is on (SUPA-194).
  */
-function seatOf(properties, seats = null) {
+function seatOf(properties, seats = null, assistants = null) {
   const props = properties ?? {};
   const metricLine = text(props.metric);
   const metrics = metricLine !== "" ? [text(props.target) ? `${metricLine} · target ${text(props.target)}` : metricLine] : list(props.metrics);
+  const owner = text(props.owner);
+  const seated = isPerson(owner) ? seats?.get(owner.toLowerCase()) || null : null;
+  const delegate = isPerson(owner) ? seated || text(props.delegate) || text(props.helper) || null : null;
   return {
-    owner: text(props.owner) || null,
+    owner: owner || null,
     // The one bot (or Tex) acting for a person owner here (the owner, 2026-11-25); a bot-owned area has none.
-    delegate: isPerson(text(props.owner)) ? seats?.get(text(props.owner).toLowerCase()) || text(props.delegate) || text(props.helper) || null : null,
+    delegate,
+    // Whether that bot is the owner's executive assistant, rather than another bot acting for them in this area only.
+    assistant: seated !== null || assists(assistants, owner, delegate),
     modes: knownModes(Array.isArray(props.modes) ? props.modes : list(props.modes).flatMap((line) => line.split(","))),
     metric: metrics[0] ?? null,
     approvals: list(props.approvals),
@@ -107,6 +114,22 @@ export async function visibleEntries(store, scope, rules, overrides, folders = n
   }
 }
 
+/**
+ * The entries the seats are read from: each area's `about.md` and the person cards (`<areas>/people/<handle>.md`).
+ * Where the workspace's object lists (`tree/level.js`), it is asked for those alone, in one call: the `about.md` notes and the
+ * folder's first two levels, where the cards are. The areas folder whole is every mail, routine and task file beside them
+ * (@supa, 2026-12-24: a thousand keys judged on every orient). Elsewhere, the folder's listing as before.
+ */
+async function seatEntries(store, scope, rules, overrides, areasRoot) {
+  // Only under the narrow listing's flag (`treeEntriesUnder` is there), so its rollback rolls this back too.
+  if (!objectLists(store) || typeof store.treeEntriesUnder !== "function") return await visibleEntries(store, scope, rules, overrides, [areasRoot]);
+  try {
+    return (await folderEntries(store, areasRoot, { only: "abouts", depth: 2 })).filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
+  } catch {
+    return null;
+  }
+}
+
 /** Each path's front matter, or an empty map where the facts cannot answer. */
 async function propsOf(store, paths) {
   const facts = paths.length === 0 ? null : await factProps(store, paths);
@@ -119,7 +142,7 @@ async function propsOf(store, paths) {
 function seatLines(seat, inheritedFrom) {
   const lines = [];
   lines.push(`- Owner: ${seat.owner ?? "nobody yet"}${inheritedFrom ? ` (held through ${inheritedFrom})` : ""}`);
-  if (seat.delegate) lines.push(`- Delegate: ${seat.delegate} (acts for ${seat.owner} here, asking ${seat.owner} before anything the approval rules name)`);
+  if (seat.delegate) lines.push(`- ${seat.assistant ? "Executive assistant" : "Acts for the owner"}: ${seat.delegate} (acts for ${seat.owner} here, asking ${seat.owner} before anything the approval rules name)`);
   lines.push(`- Modes: ${seat.modes.length ? seat.modes.join(", ") : "none set"}`);
   lines.push(`- Metric: ${seat.metric ?? "none set"}`);
   if (seat.approvals.length) {
@@ -199,8 +222,11 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
     above.push(`${at}/about.md`);
   }
   const visibleAbove = above.filter((path) => entries.some(({ key }) => key === path));
-  const props = await propsOf(store, [`${area}/about.md`, ...visibleAbove]);
-  const seat = seatOf(props.get(`${area}/about.md`)?.properties, await seatNames(store, [text(props.get(`${area}/about.md`)?.properties?.owner)]));
+  const jobs = await factJobs(store);
+  const areasRoot = jobs?.jobs?.areas ?? area.split("/")[0];
+  const props = await propsOf(store, [`${area}/about.md`, ...visibleAbove, ...personCards(entries, areasRoot)]);
+  const assistants = assistantsOf(props, areasRoot);
+  const seat = seatOf(props.get(`${area}/about.md`)?.properties, await seatNames(store, [text(props.get(`${area}/about.md`)?.properties?.owner)]), assistants);
   let inheritedFrom = null;
   if (seat.owner === null) {
     for (const path of visibleAbove) {
@@ -226,8 +252,6 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
   const subAreas = [...new Set(under.map(({ key }) => key.slice(area.length + 1)).filter((rest) => rest.includes("/")).map((rest) => rest.slice(0, rest.indexOf("/"))))]
     .filter((name) => name !== AREA_MAIL_FOLDER && name !== "routines")
     .sort();
-  const jobs = await factJobs(store);
-  const areasRoot = jobs?.jobs?.areas ?? area.split("/")[0];
   const projectsRoot = jobs?.jobs?.projects ?? (entries.some(({ key }) => key.startsWith("projects/")) ? "projects" : null);
   const projects = await attachedProjects(store, entries, projectsRoot, area);
 
@@ -252,6 +276,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
       dataFolder: jobs?.jobs?.data ?? (entries.some(({ key }) => key.startsWith("data/metrics/")) ? "data" : null),
       properties: props.get(`${area}/about.md`)?.properties,
       owner: seat.owner,
+      assistants,
       subAreas,
       now,
     })),
@@ -287,7 +312,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
 
 /**
  * `orient { for: "@seyi" }`: every area the person (or bot) owns or is the
- * delegate of, with its modes, metric and rules.
+ * executive assistant (or other acting bot) of, with its modes, metric and rules.
  */
 export async function holderAnswer(store, scope, rules, overrides, rawHolder, { since = null } = {}) {
   const holder = String(rawHolder ?? "").trim();
@@ -303,15 +328,16 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder, { 
     ? ""
     : await orgGuideSection(store, { bots: await botsNamed(store, holder), who: holder, entries, since, scope, sees: (path) => isVisibleTextFile(path, scope, rules, overrides) });
   const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md"));
-  const props = await propsOf(store, abouts);
+  const props = await propsOf(store, [...abouts, ...personCards(entries, areasRoot)]);
+  const assistants = assistantsOf(props, areasRoot);
   const held = [];
-  const seats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)));
+  const seats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)), props);
   // Which areas each bot holds, for "Other bots here".
   const byBot = new Map();
   for (const path of abouts.sort()) {
     const properties = props.get(path)?.properties;
     if (!properties || !SEAT_KEYS.some((key) => properties[key] !== undefined)) continue;
-    const seat = seatOf(properties, seats);
+    const seat = seatOf(properties, seats, assistants);
     const area = path.slice(0, -"/about.md".length);
     const bot = botOfSeat(properties);
     if (bot !== null) byBot.set(bot.toLowerCase(), [...(byBot.get(bot.toLowerCase()) ?? []), area]);
@@ -322,7 +348,7 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder, { 
   const caps = isPerson(holder) ? null : await capsFor(store, areasRoot, holder);
   const parts = [`# Areas ${holder} holds`];
   if (held.length === 0) {
-    parts.push(`No area this connection can see names ${holder} as its owner or delegate. An area's owner and delegate are the \`owner:\` and \`delegate:\` lines of its about.md in \`${areasRoot}/\`.`);
+    parts.push(`No area this connection can see names ${holder} as its owner or as the bot acting for its owner. Those are the \`owner:\` and \`delegate:\` lines of its about.md in \`${areasRoot}/\`.`);
     if (org) parts.push(org);
     return toolText(parts.join("\n\n"));
   }
@@ -331,7 +357,7 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder, { 
   // Each area's open asks and longest wait, from its mail threads (`mailThreads.js`): the org view.
   const mailByArea = await areaMailSummaries(store, held.slice(0, HOLDER_AREAS_SHOWN).map(({ area }) => area));
   for (const { area, seat, role } of held.slice(0, HOLDER_AREAS_SHOWN)) {
-    const lines = [`## ${titleOf(area)} (\`${area}/\`) — ${role === "owner" ? "owner" : `delegate, acting for ${seat.owner}`}`];
+    const lines = [`## ${titleOf(area)} (\`${area}/\`) — ${role === "owner" ? "owner" : `${seat.assistant ? "executive assistant, " : ""}acting for ${seat.owner}`}`];
     if (mailByArea.has(area)) lines.push(`- ${mailByArea.get(area)}`);
     lines.push(`- Modes: ${seat.modes.length ? seat.modes.join(", ") : "none set"}`);
     lines.push(`- Metric: ${seat.metric ?? "none set"}`);
@@ -362,19 +388,21 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
   try {
     const jobs = await factJobs(store);
     const areasRoot = jobs?.jobs?.areas ?? "areas";
-    // Only the areas' own about.md notes are read here, so a narrow listing reads the areas folder alone.
-    const entries = await visibleEntries(store, scope, rules, overrides, [areasRoot]);
+    // Only the areas' own about.md notes and the person cards are read here, so a narrow listing reads the areas
+    // folder alone, and the workspace's object only those notes of it (`seatEntries`).
+    const entries = await seatEntries(store, scope, rules, overrides, areasRoot);
     if (entries === null) return "";
     const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md")).sort();
     if (abouts.length === 0) return "";
-    const props = await propsOf(store, abouts);
+    const props = await propsOf(store, [...abouts, ...personCards(entries, areasRoot)]);
+    const assistants = assistantsOf(props, areasRoot);
     const seats = [];
-    const personSeats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)));
+    const personSeats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)), props);
     for (const path of abouts) {
-      const seat = seatOf(props.get(path)?.properties, personSeats);
+      const seat = seatOf(props.get(path)?.properties, personSeats, assistants);
       if (seat.owner === null) continue;
       const area = path.slice(0, -"/about.md".length);
-      const holders = `owner ${seat.owner}${seat.delegate ? `, delegate ${seat.delegate} (ask ${seat.delegate} first)` : ""}`;
+      const holders = `owner ${seat.owner}${seat.delegate ? `, ${actingWords(seat.assistant, seat.delegate)} (ask ${seat.delegate} first)` : ""}`;
       seats.push(`- \`${area}/\` — ${holders} · mail \`${area}/${AREA_MAIL_FOLDER}/\``);
     }
     if (seats.length === 0) return "";
@@ -385,8 +413,8 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
       ...shown,
       "When you notice something another area is responsible for (a slow CI for a DevOps area, a cost spike for Finance), tell that area " +
         `in its mail rather than leaving it: in \`<area>/${AREA_MAIL_FOLDER}/<your name>.md\` (write it first if it is not there), ` +
-        'send with write { action: "mail", path, args: { text, to, topic } }. Its delegate is alerted first; go to its owner only when it has no ' +
-        "delegate, or for what its approvals name. Where a published org chart gives the area to a position, mail that position instead: " +
+        'send with write { action: "mail", path, args: { text, to, topic } }. The bot acting for its owner is alerted first; go to its owner only when no ' +
+        "bot does, or for what its approvals name. Where a published org chart gives the area to a position, mail that position instead: " +
         'write { action: "mail", path: "inbox/mail/direct", args: { to: "role:<pos-N>", kind: "ask", text, topic } }. orient { area } says one area in full.',
     ].join("\n");
   } catch {

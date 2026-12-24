@@ -128,6 +128,8 @@
   var el = document.getElementById("note-reader");
   var page = window.__noteReaderPage;
   var text = window.__noteReaderText;
+  // `mail-ahead.js` signs in exactly as this does, on a page with no note to read.
+  window.__readerSession = { signedIn: signedIn, convex: convex, post: post };
   if (!el) return;
   var done = false;
   var abort = typeof AbortController === "function" ? new AbortController() : null;

@@ -17,7 +17,7 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { botFolderMail, botPairNames, botPairPath } from "../../mail/botPairs.js";
 import { botCards } from "./botCards.js";
-import { servedListingStore } from "../../tree/served.js";
+import { listed } from "./mailRoleTo.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { effectiveVisibility } from "../../privacy/engine.js";
@@ -29,17 +29,6 @@ const { mailName } = mail;
 const { cardByMailName, cardMailName } = botFolders;
 /** `mail/direct` (as position mail is addressed) or the bot pairs' own folder, `inbox/mail/direct`. */
 const DIRECT = /^(?:mail\/direct|inbox\/mail\/direct)\/?$/;
-
-/**
- * `store`, able to list the tree for the bot cards. A tool call's store has no `treeEntries` of its own (orient's does),
- * so without this `botCards` found no cards and every bot's name was refused as "no bot with a card here" on production
- * (SUPA-234 QA, 2026-12-22), the way `mail_archive { bot_pairs }` once found none (`mailBotPairs.js` `listed`).
- */
-function listed(store) {
-  if (typeof store?.treeEntries === "function" || typeof store?.treeManifest !== "function") return store;
-  const listing = servedListingStore(store);
-  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries() });
-}
 
 const folderOf = (cardPath) => cardPath.slice(0, cardPath.lastIndexOf("/"));
 

@@ -6,6 +6,9 @@
 //
 // - Answering `on: true` without `seatsOn` fails "with the seat off for the reader, the bar is not drawn".
 // - Dropping the owner filter in `seatState` fails "lists only the reader's own bots".
+// - Reading the cards from the route's own store, not `listed` → "lists only the reader's own bots" fails: the app's
+//   store lists no tree, so the menu was empty for everybody while this file's store listed one of its own.
+// - Dropping `texSeated` from `seatState` fails "Tex in the position under the reader's".
 // - Dropping `seatChangeRefusal` from the app's save (`live/noteWriteRoute.js`) fails noteWriteRoute.test.mjs "the app's save
 //   is held by the delegate seat's guard".
 import assert from "node:assert/strict";
@@ -36,7 +39,6 @@ async function world({ seat = true, as = "@ana" } = {}) {
   const served = store.treeFacts;
   store.treeFacts = async (request) =>
     request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request);
-  store.treeEntries = async () => (await base.list({})).objects;
   const props = async (key) => noteProperties((await (await base.get(key))?.text()) ?? "");
   return { store, base, props };
 }
@@ -54,6 +56,20 @@ test("the bar reads the reader's seat, missed-asks bot and own bots", async () =
   assert.equal(body.seat, "Quill");
   assert.equal(body.dead_letter, "");
   assert.deepEqual(body.bots.map((bot) => bot.name), ["Quill", "Rex"], "lists only the reader's own bots");
+});
+
+test("Tex in the position under the reader's is their delegate on the bar, whatever bot the card names", async () => {
+  const { store } = await world();
+  store.env.CONTEXT_ORG_CORE = "on";
+  const positions = [
+    { id: "pos-1", kind: "human", actor: "acct-ana", handle: "@ana", parent: null, title: "Lead", path: "organization/positions/lead/about.md" },
+    { id: "pos-2", kind: "bot", actor: "tex", parent: "pos-1", title: "Executive assistant", path: "organization/positions/ea/about.md" },
+  ];
+  store.mailPositionChart = async () => ({ version: 1, authorityStale: false, issues: [], chart: { positions, links: [] } });
+  assert.equal((await (await ask(store)).json()).seat, "Tex");
+  const refused = await ask(store, { seat: "Rex" });
+  assert.equal(refused.status, 409);
+  assert.match((await refused.json()).message, /Tex holds Executive assistant/);
 });
 
 test("with the seat off for the reader, the bar is not drawn and a set is refused", async () => {
@@ -75,9 +91,9 @@ test("the bar sets both, and null takes one away", async () => {
   assert.equal(cleared.dead_letter, "");
 });
 
-test("the bar refuses another person's bot, a person and Tex, with the tool's words", async () => {
+test("the bar refuses another person's bot, and a person, with the tool's words", async () => {
   const { store, props } = await world();
-  for (const seat of ["Tally", "@ben", "Tex"]) {
+  for (const seat of ["Tally", "@ben"]) {
     const refused = await ask(store, { seat });
     assert.equal(refused.status, 409, seat);
     assert.match((await refused.json()).message, /refused/);

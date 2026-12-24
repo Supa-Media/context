@@ -1,14 +1,18 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { densityFor } from "../../../app/frame";
+import { BackButton } from "../../../design/components/BackButton";
 import { Button, type ButtonProps } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
+import { ROW_FACE } from "../../../design/components/ListRow";
 import { PageTitle } from "../../../design/components/PageTitle";
+import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { Text } from "../../../design/components/Text";
 import { fonts, leading, pointerType, settingsRowType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { AppLogo } from "./AppLogo";
 import type { AppLogoName } from "./appLogos";
+import { SettingsBackContext, useSettingsBack } from "../settingsBack";
 import { SettingsIcon, SETTINGS_ICON_SIZE } from "./SettingsIcon";
 import type { SettingsIconName } from "./settingsDrawings";
 
@@ -28,12 +32,31 @@ export function useCompactSettings(): boolean {
   return densityFor(useWindowDimensions().width) === "compact";
 }
 
+/**
+ * What a group is drawn on, so the first row's hairline is covered in the same
+ * colour. The console's own pages (Activity, Shared with me, Not found) sit on
+ * the note's sheet; everything else is on the ground.
+ */
+export const PaperContext = createContext<"ground" | "noteSheet">("ground");
+
 /** A settings page: its title, then its groups, the same distance apart on every page. */
-export function SettingsPage({ title, children, titleTestID }: { title: ReactNode; children: ReactNode; titleTestID?: string }) {
+export function SettingsPage({
+  title,
+  back,
+  children,
+  titleTestID,
+}: {
+  title: ReactNode;
+  /** The page this one was opened from: "‹ All plugins", in the settings bar, or over the title where there is no bar. */
+  back?: { to: string; label?: string; onPress: () => void; testID?: string };
+  children: ReactNode;
+  titleTestID?: string;
+}) {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.page}>
+      {back === undefined ? null : <PageBack {...back} touch={compact} />}
       <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
         {title}
       </PageTitle>
@@ -42,12 +65,24 @@ export function SettingsPage({ title, children, titleTestID }: { title: ReactNod
   );
 }
 
+/** One Back on a screen: inside Settings the bar's own points here (`settingsBack.ts`), elsewhere it is drawn. */
+function PageBack(props: { to: string; label?: string; onPress: () => void; touch: boolean; testID?: string }) {
+  const bar = useContext(SettingsBackContext);
+  const press = useRef(props.onPress);
+  press.current = props.onPress;
+  const [go] = useState(() => () => press.current());
+  useSettingsBack(props.to, go);
+  return bar === null ? <BackButton alone {...props} /> : null;
+}
+
 /**
  * A group: a bold name, an optional fact on its right ("4 on, 1 off"), and its
  * rows. Every row draws the hairline above it and the group covers the first
  * one, so a row that decides on its own to draw nothing leaves no stray line.
  */
 export function SettingsGroup({ title, aside, children, testID }: { title?: string; aside?: string; children: ReactNode; testID?: string }) {
+  const colors = useColors();
+  const paper = useContext(PaperContext);
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
@@ -62,7 +97,7 @@ export function SettingsGroup({ title, aside, children, testID }: { title?: stri
       )}
       <View>
         {children}
-        <View style={styles.firstLine} pointerEvents="none" />
+        <View style={[styles.firstLine, { backgroundColor: colors[paper] }]} pointerEvents="none" />
       </View>
     </View>
   );
@@ -73,6 +108,8 @@ export interface SettingsRowProps {
   /** The setting's value, one line: "3 people", never a sentence about the setting. */
   value?: string | null;
   icon?: SettingsIconName;
+  /** The icon in the value's grey: a row that differs from the ones around it (a time that is held). */
+  iconMuted?: boolean;
   /** An app's own mark, in place of the icon. */
   logo?: AppLogoName;
   /** Somebody's picture, or a workspace's, in place of the icon. */
@@ -83,8 +120,16 @@ export interface SettingsRowProps {
   onPress?: () => void;
   /** What pressing the row's name opens under it, when its one control is for something else. */
   disclosure?: { open: boolean; label: string; onToggle: () => void; testID?: string };
+  /** Pressing the row's words goes somewhere: a note in a list of notes. Its one control stays its own. */
+  opens?: { label: string; onPress: () => void; testID?: string };
+  /** Drawn bold: something new to this reader. */
+  strong?: boolean;
+  /** One of a few and the one picked: its name wears the highlighter. Pair it with a `RowPick`. */
+  chosen?: boolean;
   /** Wraps the value instead of cutting it, for a refusal or an error that must be read. */
   wrap?: boolean;
+  /** Greyed: the setting is kept and does nothing now. Its value says why, so that stays readable, and its control is off too. */
+  idle?: boolean;
   /** Indents a row under the one it belongs to. */
   nested?: boolean;
   testID?: string;
@@ -95,12 +140,17 @@ export function SettingsRow({
   title,
   value,
   icon,
+  iconMuted = false,
   logo,
   picture,
   control,
   onPress,
   disclosure,
+  opens,
+  strong = false,
+  chosen = false,
   wrap = false,
+  idle = false,
   nested = false,
   testID,
   valueTestID,
@@ -108,15 +158,25 @@ export function SettingsRow({
   const colors = useColors();
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
-  const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} /> : null);
-  const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />;
+  const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} color={iconMuted ? colors.muted : undefined} /> : null);
+  const line = <View style={[styles.line, { left: (nested ? SETTINGS_ICON_SIZE + 14 : 0) + (mark === null ? 0 : (picture === undefined ? SETTINGS_ICON_SIZE : ROW_FACE) + 14) }]} pointerEvents="none" />;
+  const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} />;
+  const name = (
+    <Text style={[styles.name, compact ? styles.nameTouch : null, strong ? styles.nameStrong : null, chosen ? styles.nameChosen : null, idle ? styles.idle : null]} numberOfLines={wrap ? undefined : 2}>
+      {title}
+    </Text>
+  );
   const words = (
     <>
-      <Text style={[styles.name, compact ? styles.nameTouch : null]} numberOfLines={wrap ? undefined : 2}>
-        {title}
-      </Text>
+      {chosen ? (
+        <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} style={styles.pick}>
+          {name}
+        </SketchBox>
+      ) : (
+        name
+      )}
       {value === undefined || value === null || value === "" ? null : (
-        <Text style={[styles.value, compact ? styles.valueTouch : null]} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
+        <Text style={styles.value} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
           {value}
         </Text>
       )}
@@ -124,12 +184,17 @@ export function SettingsRow({
   );
   const body = (
     <>
+      {line}
       {mark === null ? null : (
-        <View style={styles.mark} aria-hidden>
+        <View style={[styles.mark, picture !== undefined ? styles.face : null, idle ? styles.idle : null]} aria-hidden>
           {mark}
         </View>
       )}
-      {disclosure === undefined ? (
+      {opens !== undefined ? (
+        <Pressable role="link" accessibilityLabel={opens.label} onPress={opens.onPress} style={styles.words} testID={opens.testID}>
+          {words}
+        </Pressable>
+      ) : disclosure === undefined ? (
         <View style={styles.words}>{words}</View>
       ) : (
         <Pressable
@@ -149,7 +214,7 @@ export function SettingsRow({
       {control === undefined || control === null ? null : <View style={styles.control}>{control}</View>}
     </>
   );
-  const style = [styles.row, compact ? styles.rowTouch : null, nested ? styles.nested : null];
+  const style = [styles.row, value === undefined || value === null || value === "" ? styles.rowShort : null, nested ? styles.nested : null];
   if (onPress === undefined) {
     return (
       <View style={style} testID={testID}>
@@ -172,11 +237,16 @@ export function SettingsRow({
 const InDetail = createContext(false);
 
 /** What a row opens in place, under it: a field, a short list, a confirm. */
-export function RowDetail({ children, testID }: { children: ReactNode; testID?: string }) {
+export function RowDetail({ children, attached = false, testID }: {
+  children: ReactNode;
+  /** A footnote to the row above, with no line between them, where a detail is something that row opened. */
+  attached?: boolean;
+  testID?: string;
+}) {
   const styles = useThemedStyles(makeStyles);
   return (
     <InDetail.Provider value>
-      <View style={styles.detail} testID={testID}>
+      <View style={[styles.detail, attached ? styles.attached : null]} testID={testID}>
         {children}
       </View>
     </InDetail.Provider>
@@ -206,11 +276,16 @@ export function RowControls({ children }: { children: ReactNode }) {
 }
 
 /** The words somebody has to read before a choice they are about to make. Never a description of a setting. */
-export function RowNote({ children, testID }: { children: ReactNode; testID?: string }) {
+export function RowNote({ children, small = false, testID }: {
+  children: ReactNode;
+  /** At a value's size and strength: a rule beside the settings it is about, with no choice waiting on it. */
+  small?: boolean;
+  testID?: string;
+}) {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text style={[styles.note, compact ? styles.noteTouch : null]} testID={testID}>
+    <Text style={small ? styles.value : [styles.note, compact ? styles.noteTouch : null]} testID={testID}>
       {children}
     </Text>
   );
@@ -228,6 +303,7 @@ export function RowProblem({ children, testID }: { children: ReactNode; testID?:
 }
 
 /** The size every row's button is drawn at, so a column of them lines up. */
+export const ROW_BUTTON_HEIGHT_TOUCH = 44;
 export const ROW_BUTTON_WIDTH = { pointer: 88, touch: 100 } as const;
 
 /**
@@ -251,7 +327,26 @@ export function RowButton({
       {...(confirm ? { tone: "danger" as const } : {})}
       size={compact ? "md" : "sm"}
       labelSize={compact ? settingsRowType.touchValue : pointerType.ui}
-      style={{ minWidth: compact ? ROW_BUTTON_WIDTH.touch : ROW_BUTTON_WIDTH.pointer, alignSelf: stacked ? "stretch" : "center", flexShrink: 0, ...style }}
+      style={{ minWidth: compact ? ROW_BUTTON_WIDTH.touch : ROW_BUTTON_WIDTH.pointer, alignSelf: stacked ? "stretch" : "center", flexShrink: 0, ...(compact ? { height: ROW_BUTTON_HEIGHT_TOUCH } : {}), ...style }}
+    />
+  );
+}
+
+/**
+ * The control of one row in a list where exactly one is picked: Choose on the
+ * others, and a plain "Chosen" on the picked one, whose name is highlighted.
+ * It stays a button either way, so a keyboard keeps its place after choosing.
+ */
+export function RowPick({ chosen, name, label = "Choose", onPress, disabled = false, testID }: { chosen: boolean; name: string; label?: string; onPress: () => void; disabled?: boolean; testID?: string }) {
+  return (
+    <RowButton
+      label={chosen ? "Chosen" : label}
+      labelMuted={chosen}
+      accessibilityLabel={chosen ? `${name}, chosen` : `${label} ${name}`}
+      disabled={disabled}
+      onPress={onPress}
+      testID={testID}
+      style={chosen ? { borderColor: "transparent" } : undefined}
     />
   );
 }
@@ -262,31 +357,37 @@ const makeStyles = (colors: Colors) =>
     control: { flexShrink: 0 },
     page: { gap: 28 },
     /* The phone's large title, the size its other top pages have. */
-    titleTouch: { fontSize: pointerType.page, lineHeight: leading(pointerType.page, 1.15) },
+    titleTouch: { fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1.15) },
     groupHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: space.x3, marginBottom: space.x1 },
-    groupName: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "700", color: colors.text, flexShrink: 1 },
+    groupName: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "600", color: colors.text, flexShrink: 1 },
     groupNameTouch: { fontSize: pointerType.body, lineHeight: 22 },
     aside: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "500", color: colors.muted },
-    firstLine: { position: "absolute", top: 0, left: 0, right: 0, height: 1, backgroundColor: colors.ground },
+    firstLine: { position: "absolute", top: 0, left: 0, right: 0, height: 1 },
     row: {
       flexDirection: "row",
       alignItems: "center",
       gap: 14,
-      minHeight: 56,
-      paddingVertical: 9,
-      borderTopWidth: 1,
-      borderTopColor: colors.line,
+      minHeight: 64,
+      paddingVertical: 10,
     },
-    rowTouch: { minHeight: 60 },
+    /* Between two rows, from the words: an icon stands clear of it (the one list row, `ListRow`). */
+    line: { position: "absolute", top: 0, right: 0, height: 1, backgroundColor: colors.line },
+    rowShort: { minHeight: 54 },
     nested: { paddingLeft: SETTINGS_ICON_SIZE + 14 },
     mark: { width: SETTINGS_ICON_SIZE, alignItems: "center", flexShrink: 0 },
-    words: { flex: 1, minWidth: 0 },
+    face: { width: ROW_FACE },
+    words: { flex: 1, minWidth: 0, gap: 1 },
+    /* The strength a switched-off button is drawn at (`Button.tsx`), so the row and its control grey together. */
+    idle: { opacity: 0.45 },
     opens: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     opensWords: { flexShrink: 1, minWidth: 0 },
     name: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: colors.text },
     nameTouch: { fontSize: pointerType.body, lineHeight: 22 },
-    value: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.muted },
-    valueTouch: { fontSize: settingsRowType.touchValue, lineHeight: 20 },
+    nameStrong: { fontWeight: "600" },
+    nameChosen: { color: colors.pickInk, fontWeight: "600" },
+    /* The swipe reaches a little past the word on each side, and the word stays in the column. */
+    pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
+    value: { fontFamily: fonts.body, fontSize: pointerType.meta, lineHeight: 19, color: colors.muted },
     /* Under the row's words, past its icon. */
     detail: {
       borderTopWidth: 1,
@@ -296,6 +397,7 @@ const makeStyles = (colors: Colors) =>
       paddingLeft: SETTINGS_ICON_SIZE + 14,
       gap: space.x3,
     },
+    attached: { borderTopWidth: 0, paddingTop: 0 },
     note: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 22, color: colors.text },
     noteTouch: { fontSize: pointerType.body, lineHeight: 23 },
     problem: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.critText },

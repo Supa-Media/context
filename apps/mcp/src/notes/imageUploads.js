@@ -133,7 +133,7 @@ export async function toolImageUploadLinks(store, args) {
 }
 
 /** The body, or null past `max` bytes: counted as it arrives, never buffered past the ceiling. */
-async function readCapped(request, max) {
+export async function readCapped(request, max) {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > max) return null;
   if (!request.body) return new Uint8Array(0);

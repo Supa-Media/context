@@ -68,7 +68,7 @@ export function SaveMark({ editor, local = false }: { editor: EditorState; local
         style={styles.mark}
         {...tip}
       >
-        <Icon name={icon} size={16} color={colors.chromeMuted} />
+        <Icon name={icon} size={16} />
       </View>
     );
   }

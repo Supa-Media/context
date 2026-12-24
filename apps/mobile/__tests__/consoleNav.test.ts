@@ -84,7 +84,7 @@ describe("the route table", () => {
    * `/console` used to be the Map's own URL, so signing in put somebody in
    * front of a diagram of their contexts rather than in one of them. It is now
    * its own route kind — the redirect to the first reachable context happens in
-   * `app/(app)/console/index.tsx`, and the *route* exists so that the rail can
+   * `app/(app)/(workspace)/console/index.tsx`, and the *route* exists so that the rail can
    * paint nothing at all while it is on screen. Leaving `/console` mapped to
    * `MAP_ROUTE` and redirecting from the component would light Map up in the
    * rail for the frame before the redirect landed, on the transition somebody
@@ -166,7 +166,7 @@ describe("the route table", () => {
     );
     // The old path stays a context route, because it is in the wild — the
     // The search nudge rows link to it — and
-    // `app/(app)/console/[slug]/settings.tsx` redirects it to the parameter.
+    // `app/(app)/(workspace)/console/[slug]/settings.tsx` redirects it to the parameter.
     expect(routeForPath("/console/@harbor-choir/settings")).toEqual({
       kind: "context",
       slug: "harbor-choir",

@@ -85,3 +85,14 @@ test("with CONTEXT_OWNER_MAIL_URGENT=off a plain send stages nothing and urgent 
   assert.ok((await other()).isError);
   assert.deepEqual(none, []);
 });
+
+test("a bot card that cannot be read never fails the owner's send: it goes as ordinary mail and says so", async () => {
+  const { store, call, calls } = await fixture();
+  store.treeEntries = async () => { throw new Error("listing down"); };
+  const facts = store.treeFacts;
+  store.treeFacts = async (req) => (req.ask === "props" ? { served: false } : facts(req));
+  const result = await call({ used: 0, topic: "Checks" });
+  assert.ok(!result.isError, text(result));
+  assert.match(text(result), /mail: sent \(ask\) to ledger[\s\S]*Urgent wake skipped/);
+  assert.deepEqual(calls, []);
+});

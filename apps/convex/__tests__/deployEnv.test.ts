@@ -53,6 +53,12 @@ function repoFile(relative: string): string {
  * exists to make loud.
  */
 const SET_ELSEWHERE: Record<string, string> = {
+  POSTHOG_ERRORS_ENABLED:
+    "the way back, set by hand to exactly `false`; error capture is on wherever POSTHOG_PROJECT_TOKEN is set, and a " +
+    "deploy must not silently stop it",
+  FEEDBACK_DESTINATION:
+    "set by hand: `notes` ends the Sentry copy of feedback after the side-by-side run, `sentry` is the way back; " +
+    "absent files both (docs/observability.md), and a deploy must not change which",
   APP_ENV: "synced only by scripts/staging-env.mjs; absent production value keeps the staging bypass disabled",
   STAGING_CONVEX_DEPLOYMENT: "synced only by scripts/staging-env.mjs from the staging GitHub environment variable",
   CONVEX_TEST_MAP_RECORD:

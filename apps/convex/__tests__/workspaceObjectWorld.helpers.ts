@@ -10,6 +10,7 @@ import type { Id } from "../_generated/dataModel";
 import { handleWorkspaceStoreDoor } from "../../mcp/src/workspaceStore/door.js";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
+import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
 import { workspaceMarks } from "../../mcp/src/workspaceStore/marks.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
 import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
@@ -47,6 +48,7 @@ type ObjectStore = {
   rows: ReturnType<typeof workspaceRows>;
   objects: ReturnType<typeof texObjects>;
   marks: ReturnType<typeof workspaceMarks>;
+  person: ReturnType<typeof personRows>;
   sql: ReturnType<typeof durableSql>;
   transact: <T>(work: () => T) => T;
 };
@@ -72,7 +74,7 @@ export async function world() {
       get: (name: string) => {
         if (!stores.has(name)) {
           const sql = durableSql();
-          stores.set(name, { rows: workspaceRows(sql), objects: texObjects(sql), marks: workspaceMarks(sql), sql, transact: (work) => sql.transact(work) });
+          stores.set(name, { rows: workspaceRows(sql), objects: texObjects(sql), marks: workspaceMarks(sql), person: personRows(sql), sql, transact: (work) => sql.transact(work) });
         }
         const held = stores.get(name)!;
         return { fetch: (request: Request) => serveWorkspaceStore(held, request) };
@@ -124,6 +126,8 @@ export async function world() {
     workspaceId,
     lookup,
     stores,
+    /** The gateway's own way in to any object, for what the control plane may not ask. */
+    env,
     calls: () => calls,
     hold: (on: boolean) => (held = on),
     /** Every object op asked, in order. */

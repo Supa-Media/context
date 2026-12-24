@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { setupTest } from "./fixtures.helpers";
+import { TEXTED_SOURCES } from "@context/shared";
+import { drainScheduled, setupTest } from "./fixtures.helpers";
 import { plainName } from "../functions/lib/textSetup/nameFirst";
 
 /**
@@ -17,6 +18,10 @@ import { plainName } from "../functions/lib/textSetup/nameFirst";
  *   `modelStep` refusing a greeting or a bare "good" (word lists)          1
  *   peek counting against the hour (peek path removed)                    1
  *   SMS pick in the model flow set up without its code                    1
+ *   an unknown `source` refused instead of dropped                        1
+ *   a later `source` replacing the first                                  1
+ *   the source passed as a first touch (channel `other`)                  5 or more
+ *   the phrase beating the waitlist row's `ref`                           1
  */
 
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
@@ -116,5 +121,60 @@ describe("Tex reads the text", () => {
     expect(plainName("Ada!")).toBe("Ada");
     expect(plainName("Mary-Jane O'Neil")).toBe("Mary-Jane O'Neil");
     expect(plainName("123")).toBeUndefined();
+  });
+});
+
+/** SUPA-326: where a first text said the person found Tex is the new account's `ref`, and decides nothing else. */
+describe("where they found Tex", () => {
+  /** The account's channel and ref, written by what `newPhoneAccount` scheduled. */
+  const scheduled = async (t: T) => {
+    await drainScheduled(t);
+    return await t.run(async (ctx) => (await ctx.db.query("signupChannels").collect()).map(({ channel, ref }) => ({ channel, ref })));
+  };
+
+  test.each(TEXTED_SOURCES)("a first text from %s is the account's ref, and the channel is still tex", async (source) => {
+    const t = setupTest();
+    await admit(t);
+    expect(await peek(t, { source })).toEqual({ status: "ask_name" });
+    expect(await said(t, { name: "Sam" }, { source })).toEqual({ status: "suggest", name: "Sam", suggested: "sam" });
+    // The username comes in a later text, which names no source.
+    expect(await said(t, { word: "sam" })).toMatchObject({ status: "set_up", handle: "sam", name: "Sam" });
+    expect(await scheduled(t)).toEqual([{ channel: "tex", ref: source }]);
+  });
+
+  test("a missing, unknown or malformed source sets up the same, with no ref", async () => {
+    for (const source of [undefined, "myspace", "X", "", 7, null, { x: 1 }]) {
+      const t = setupTest();
+      await admit(t);
+      const extra = source === undefined ? {} : { source };
+      expect(await peek(t, extra)).toEqual({ status: "ask_name" });
+      expect(await said(t, { name: "Sam" }, extra)).toMatchObject({ status: "suggest", suggested: "sam" });
+      expect(await said(t, { word: "sam" }, extra)).toMatchObject({ status: "set_up", handle: "sam" });
+      expect(await scheduled(t)).toEqual([{ channel: "tex", ref: undefined }]);
+    }
+  });
+
+  test("the first source named stands", async () => {
+    const t = setupTest();
+    await admit(t);
+    await peek(t, { source: "x" });
+    await said(t, { name: "Sam" }, { source: "google" });
+    await said(t, { word: "sam" });
+    expect(await scheduled(t)).toEqual([{ channel: "tex", ref: "x" }]);
+  });
+
+  test("a source lets nobody in", async () => {
+    const t = setupTest();
+    expect(await peek(t, { source: "x" })).toEqual({ status: "not_eligible" });
+    expect((await made(t)).user).toBeNull();
+  });
+
+  test("a tagged link the waitlist kept wins over the phrase", async () => {
+    const t = setupTest();
+    await t.run((ctx) => ctx.db.insert("waitlist", { phone: PHONE, status: "admitted", joinedAt: 1, source: "login", touch: { ref: "x-contextdotlc" } }));
+    await peek(t, { source: "google" });
+    await said(t, { name: "Sam" });
+    await said(t, { word: "sam" });
+    expect((await scheduled(t)).map((row) => row.ref)).toEqual(["x-contextdotlc"]);
   });
 });

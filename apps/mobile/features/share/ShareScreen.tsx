@@ -32,6 +32,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useAction, useConvexAuth } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
+import { BackButton } from "../design/components/BackButton";
 import { Card } from "../design/components/Card";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { StageBackdrop } from "../design/components/StageBackdrop";
@@ -444,9 +445,7 @@ function Folder({
   return (
     <View style={styles.note}>
       {awayFromEntry ? (
-        <Pressable onPress={onBack} accessibilityRole="button" style={styles.back}>
-          <Text variant="meta">← {linkLabel(note.entryPath)}</Text>
-        </Pressable>
+        <BackButton alone to={linkLabel(note.entryPath)} onPress={onBack} />
       ) : null}
 
       <Card>
@@ -473,7 +472,7 @@ function Folder({
                 accessibilityRole="link"
                 accessibilityLabel={entry.name}
                 testID={`share-folder-entry-${entry.path}`}
-                style={styles.back}
+                style={styles.entry}
               >
                 <Text variant="paneSub">
                   {entry.kind === "folder" ? `${entry.name}/` : linkLabel(entry.path)}
@@ -551,9 +550,7 @@ function Note({
   return (
     <View style={styles.note}>
       {awayFromEntry ? (
-        <Pressable onPress={onBack} accessibilityRole="button" style={styles.back}>
-          <Text variant="meta">← {linkLabel(note.entryPath)}</Text>
-        </Pressable>
+        <BackButton alone to={linkLabel(note.entryPath)} onPress={onBack} />
       ) : null}
 
       <Card>
@@ -632,8 +629,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   ground: { flex: 1, backgroundColor: colors.ground },
   centered: { alignItems: "center", gap: 12, paddingVertical: 24 },
   unavailable: { gap: 10 },
+  entry: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 2 },
   note: { gap: 14, width: "100%" },
-  back: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 2 },
   head: { gap: 6, marginBottom: 14 },
   truncated: { marginTop: 14 },
   links: { gap: 10 },

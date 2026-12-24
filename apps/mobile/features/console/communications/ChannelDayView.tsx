@@ -13,6 +13,7 @@ import type { FileBrowser } from "../files/browser";
 import { shapeChannelDay, type DayPartSource } from "./day";
 import { splitParagraphs, tokenizeInline } from "./markdownInline";
 import type { CommsChannel, DayMessageView } from "./types";
+import { Loading } from "../../design/components/Loading";
 
 /** How many split parts a day can have before this view stops fetching more. */
 const MAX_PARTS_FETCHED = 50;
@@ -160,9 +161,7 @@ export function ChannelDayView({
         </Text>
 
         {!loaded && view.threads.length === 0 ? (
-          <Text variant="meta" style={styles.aside}>
-            Loading…
-          </Text>
+          <Loading words="Loading this day" />
         ) : null}
 
         {loaded && view.partial ? (

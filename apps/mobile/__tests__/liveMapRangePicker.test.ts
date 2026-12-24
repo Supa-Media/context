@@ -16,7 +16,8 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
 // The days hook mints a grant through Convex; with no endpoint it asks nothing.
-jest.mock("convex/react", () => ({ useAction: () => async () => null }));
+jest.mock("convex/react", () => ({ useAction: () => async () => null, useConvex: () => ({}) }));
+jest.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => null }));
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom reports a zero-wide window, which is a phone: pin a desktop one so

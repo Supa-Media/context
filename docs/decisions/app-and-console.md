@@ -194,6 +194,10 @@ Moved to [The URL is a mirror of the open note, and the phone's copy of it is a 
 
 Moved to [A URL is a context and a note, and half of one is not an instruction](./app-and-console/links-and-routing.md#a-url-is-a-context-and-a-note-and-half-of-one-is-not-an-instruction).
 
+### A saved list cannot close a note the link just opened
+
+Moved to [A saved list cannot close a note the link just opened](./app-and-console/links-and-routing.md#a-saved-list-cannot-close-a-note-the-link-just-opened).
+
 ### A note link is a path with a keyword in front, because a scheme has a host
 
 Moved to [A note link is a path with a keyword in front, because a scheme has a host](./app-and-console/links-and-routing.md#a-note-link-is-a-path-with-a-keyword-in-front-because-a-scheme-has-a-host).

@@ -30,7 +30,7 @@ export function AppearanceButton() {
       ]}
       {...tip}
     >
-      <Icon name="sun" size={16} color={colors.chromeMuted} />
+      <Icon name="sun" size={16} />
     </Pressable>
   );
 }

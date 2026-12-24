@@ -157,7 +157,7 @@ function Window({
         </View>
         {onClose === undefined ? null : (
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the chat" style={styles.close} testID="cast-chat-close">
-            <Icon name="close" size={14} color={look.muted} />
+            <Icon name="close" size={14} />
           </Pressable>
         )}
       </View>
@@ -180,7 +180,7 @@ function Window({
             {window.draft === "" ? "Message…" : window.draft}
           </Text>
           <View style={[styles.send, { backgroundColor: look.chip }]}>
-            <Icon name="arrowRight" size={14} color={look.muted} />
+            <Icon name="arrowRight" size={14} />
           </View>
         </View>
       </View>

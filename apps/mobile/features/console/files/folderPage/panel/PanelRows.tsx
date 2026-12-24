@@ -8,7 +8,7 @@ import { groupLabel } from "../../listBlock/words";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import { OwnerFace, StatusDot } from "../Glyphs";
 import type { ItemActions } from "../items";
@@ -79,11 +79,10 @@ export function Subtask({
 
 /** A note in the task, or anything in a plain folder: its name opens it here. */
 export function NoteLine({ item, onShow }: { item: FolderItem; onShow: (path: string) => void }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable onPress={() => onShow(item.path)} role="link" style={styles.line} testID="task-panel-note">
-      <Icon name={item.kind === "folder" ? "folder" : "file"} size={15} color={colors.chromeMuted} />
+      <Icon name={item.kind === "folder" ? "folder" : "file"} size={15} />
       <Text variant="tree" numberOfLines={1} style={[styles.shrink, styles.text2]}>
         {item.label}
       </Text>

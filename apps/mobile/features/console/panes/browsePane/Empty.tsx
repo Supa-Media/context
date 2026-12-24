@@ -2,13 +2,13 @@ import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../design/components/EmptyState";
 
 /**
- * Nothing open: the # mark and three words in the middle of the pane, and
+ * Nothing open: a note's drawing and three words in the middle of the pane, and
  * nothing else (guide section 7; Sayo, 2026-12-14, removed the line under it).
  */
 export function Empty() {
   return (
     <View style={styles.middle} testID="browse-empty">
-      <EmptyState headline="Choose a note" />
+      <EmptyState icon="file" headline="Choose a note" />
     </View>
   );
 }

@@ -189,7 +189,7 @@ function SheetRow({
       {row.checked === true ? (
         /* The shared "where you are" swipe, behind the name only (UI guide section 4, the approved mock). */
         <>
-          <HereMark seed={row.label} style={styles.current} testID={`sheet-current-${row.id}`}>
+          <HereMark seed={row.label} group="account" style={styles.current} testID={`sheet-current-${row.id}`}>
             {words}
           </HereMark>
           {inline && row.detail !== undefined ? <Text style={styles.inlineDetail}>{row.detail}</Text> : null}

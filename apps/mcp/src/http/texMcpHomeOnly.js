@@ -22,6 +22,10 @@
  * it with `context` and mail there, where that workspace's own write gate judges the asker's role; everything else
  * above still holds for it, and a call into a reached workspace skips only the checks that read the home's rules.
  *
+ * It may also publish that workspace's website (Seyi, 2026-12-22: Tex changed a site for its owner in a group, then
+ * "I can't publish from this chat"): `REACHED_SITE_ACTIONS`, on a site already on. Who may is the control plane's
+ * alone, by the asker's own role there (`lib/websites/agentSite.ts`). Turning a site on and its domain stay refused.
+ *
  * Each by name, after the six's translation and before routing, in the words the in-process dispatcher used, so a
  * turn is told the same thing wherever it runs. The store's own checks (the write gate, the move tools' destination
  * tier, `readOnlyAt` on every put, the seal in `canSee`) stay beneath this, unchanged; this only says no sooner and
@@ -54,8 +58,11 @@ export function readsOnlyItsHome(session) {
   return readsAsChat(session?.grantedGroups);
 }
 
-/** A call into a reached workspace may name it and mail there; another context, a site or a share stays refused. */
+/** A call into a reached workspace may name it and mail there; another context or a share stays refused. */
 const REACHED_ONLY = Object.freeze(["context", "mail", "mailbox"]);
+
+/** What a call may do with a reached workspace's website: see it, publish it, and read a kept version to put back. */
+const REACHED_SITE_ACTIONS = Object.freeze(["status", "check", "publish", "screenshot", "history"]);
 
 /**
  * The shared workspaces a home-only grant reaches beside its home, by every name each answers to, read from the
@@ -104,7 +111,7 @@ export async function texMcpHomeOnlyRefusal(params, store, session, { legacy = f
   if (!NOTE_TOOLS.has(name)) return null;
   const reached = reachedSlugs(session);
   const elsewhere = args.context !== undefined && reached.has(slugOf(args.context));
-  const allowed = (key) => elsewhere && REACHED_ONLY.includes(key);
+  const allowed = (key) => elsewhere && (REACHED_ONLY.includes(key) || (key === "site" && REACHED_SITE_ACTIONS.includes(args.site?.action)));
   const wider = WIDER.find((key) => args[key] !== undefined && !allowed(key));
   if (wider) return toolError(`${name} can't pass ${wider} from this chat: it only keeps notes inside what the chat reads.`);
   // A call into a reached workspace is that workspace's to judge: the checks below read the home's rules.

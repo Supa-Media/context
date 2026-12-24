@@ -25,6 +25,8 @@
  *     2026-11-29: two @supa owners in a chat were refused a mail to @supa's Finance six times;
  *   - `reachedSlugs` counting the home, a setup-only pin or the asker's own personal row → "only a workspace the chat
  *     reaches opens" fails.
+ * (2026-12-22) `texMcpHomeOnlyRefusal` refusing every `site` → "a reached workspace's website is published…" fails;
+ *   allowing every site action → its "on" and "domain" refusals fail.
  */
 
 import assert from "node:assert/strict";
@@ -121,6 +123,23 @@ test("a chat whose people share a workspace writes and mails there, as an ordina
   // In the six's shape, as Tex sends a mail: the door lets it through to the workspace's own mail.
   const mailed = await doorCall(world, TOKEN_REACH_CHAT, "write", { action: "mail", context: "@egress-team", path: "notes/budget.md", args: { text: "From the chat: one-time upgrade.", used: 0 } }, { legacy: false });
   assert.doesNotMatch(textOf(mailed.result), /can't pass (mail|context) from this chat/);
+});
+
+test("a reached workspace's website is published from the chat, and never turned on, given a domain or reached from the home", async () => {
+  const site = (args, action) => doorCall(world, TOKEN_REACH_CHAT, "manage", { action: "website", ...args, args: { action } }, { legacy: false });
+  const sent = world.controlPlane.siteCalls.length;
+  for (const action of ["status", "check", "publish", "screenshot", "history"]) {
+    assert.doesNotMatch(textOf((await site({ context: "@egress-team" }, action)).result), /from this chat/, action);
+  }
+  const calls = world.controlPlane.siteCalls.slice(sent);
+  // Publish reads the status first, and stops there: this stub has no site. A screenshot needs a browser, so it asks nothing.
+  assert.deepEqual(calls.map((call) => [call.action, call.expectedWorkspaceId]), ["status", "check", "status", "history"].map((action) => [action, "ws_egress_team"]));
+  const reached = world.controlPlane.siteCalls.length;
+  for (const action of ["on", "domain", "PUBLISH", undefined]) refused(await site({ context: "@egress-team" }, action), /can't pass site/);
+  // The chat's own home, and a workspace it does not reach.
+  refused(await site({}, "publish"), /can't pass site/);
+  refused(await site({ context: "@egress" }, "publish"), /can't pass (site|context)/);
+  assert.equal(world.controlPlane.siteCalls.length, reached, "a refused call never reaches the control plane");
 });
 
 test("only a workspace the chat reaches opens: the rest of the home's narrowing holds for it", async () => {

@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { backOrConsole, ScreenScroll } from "../app/Screen";
 import { fonts, layout, leading, pointerType as t, radii, tracking } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
+import { BackButton } from "../design/components/BackButton";
 import { Banner } from "../design/components/Banner";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
@@ -67,7 +68,6 @@ import { endedAudioLine, transcriptIncompleteLine } from "./keptAudio";
 export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
   const snapshot = useMeetingsSnapshot();
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const router = useRouter();
   const [showTranscript, setShowTranscript] = useState(false);
   /**
@@ -190,14 +190,7 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
     <View style={styles.fill}>
       <ScreenScroll contentContainerStyle={styles.content} testID="meeting-note">
         <View style={styles.topBar}>
-          <Pressable
-            onPress={() => backOrConsole(router)}
-            accessibilityRole="button"
-            accessibilityLabel="Back to meetings"
-            style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
-          >
-            <Icon name="chevronDown" size={20} color={colors.text2} />
-          </Pressable>
+          <BackButton to="Meetings" onPress={() => backOrConsole(router)} label="Back to meetings" touch />
         </View>
 
         {/*
@@ -293,7 +286,7 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
         */}
         <View style={styles.ownNotes} testID="meeting-own-notes">
           <View style={styles.ownNotesHead}>
-            <Icon name="file" size={13} color={colors.muted} />
+            <Icon name="file" size={13} />
             <Text variant="railHead">{notesEditable ? "My notes" : "My notes, unchanged"}</Text>
           </View>
           {notesEditable ? (
@@ -336,7 +329,7 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
             kind="quiet"
             size="lg"
             label="Copy note"
-            leading={<Icon name="copy" size={15} color={colors.text} />}
+            leading={<Icon name="copy" size={15} />}
             onPress={copy}
             accessibilityLabel="Copy the whole note to the clipboard"
             style={styles.actionFlush}
@@ -353,7 +346,7 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
             style={({ pressed }) => [styles.toggleBox, pressed && styles.pressed]}
             testID="meeting-transcript-toggle"
           >
-            <Icon name="file" size={15} color={colors.text} />
+            <Icon name="file" size={15} />
             <Text variant="mini">Transcript</Text>
           </Pressable>
 
@@ -361,7 +354,7 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
             kind="quiet"
             size="lg"
             label="Re-run"
-            leading={<Icon name="plus" size={15} color={colors.text} />}
+            leading={<Icon name="plus" size={15} />}
             onPress={() => void meetings.retry(session.id)}
             accessibilityLabel="Run the enhancement again"
             disabled={session.state === "finalizing"}
@@ -571,7 +564,6 @@ export { FOLDER_REJECTED_NOTICE } from "./landing";
  */
 function Landing({ record }: { record: MeetingRecord }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const router = useRouter();
   const { session } = record;
   const href = noteEditorHref(record);
@@ -603,7 +595,7 @@ function Landing({ record }: { record: MeetingRecord }) {
             kind="quiet"
             size="sm"
             label="Record again"
-            leading={<Icon name="plus" size={15} color={colors.text} />}
+            leading={<Icon name="plus" size={15} />}
             onPress={() => router.push(MEETINGS_ROUTE)}
             accessibilityLabel="Record this meeting again"
             testID="meeting-record-again"
@@ -669,7 +661,7 @@ function Landing({ record }: { record: MeetingRecord }) {
             kind="quiet"
             size="sm"
             label="Retry"
-            leading={<Icon name="plus" size={15} color={colors.text} />}
+            leading={<Icon name="plus" size={15} />}
             onPress={() => void meetings.retry(session.id)}
             accessibilityLabel="Try sending this meeting again"
             testID="meeting-retry-sync"
@@ -704,7 +696,7 @@ function Landing({ record }: { record: MeetingRecord }) {
             kind="quiet"
             size="sm"
             label="Retry"
-            leading={<Icon name="plus" size={15} color={colors.text} />}
+            leading={<Icon name="plus" size={15} />}
             onPress={() => void meetings.retryFinalize(session.id)}
             accessibilityLabel="Try filing this meeting again"
             testID="meeting-retry-finalize"
@@ -787,7 +779,7 @@ function Landing({ record }: { record: MeetingRecord }) {
             kind="quiet"
             size="lg"
             label="Edit note"
-            leading={<Icon name="file" size={15} color={colors.text} />}
+            leading={<Icon name="file" size={15} />}
             onPress={() => router.push(href)}
             accessibilityLabel="Open this meeting's note to edit it"
             style={styles.action}
@@ -833,16 +825,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     `__tests__/safeArea.test.ts` caught on the first run of this screen.
   */
   content: { paddingHorizontal: layout.readingMargin, gap: 18 },
-  topBar: { flexDirection: "row", marginLeft: -12, marginBottom: -6 },
-  round: {
-    width: layout.chromeButton,
-    height: layout.chromeButton,
-    borderRadius: radii.pill,
-    backgroundColor: colors.chrome,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  roundPressed: { backgroundColor: colors.chromePressed },
+  topBar: { flexDirection: "row", marginBottom: -6 },
   title: {
     fontSize: t.h2,
     lineHeight: leading(t.h2, 1.2),

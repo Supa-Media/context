@@ -28,6 +28,7 @@ import { SCOPE_PRIVATE } from "../functions/lib/consentScopes";
  *   `liveReach` handing the personal row `role: "owner"`      -> "an ask reads the asker's own personal workspace..." fails
  *   `liveReach` keeping a personal row without `askerOwn`     -> "a stored reach keeps a personal workspace only..." fails
  *   `liveReach` skipping the owner re-check                   -> "an asker who no longer owns..." fails
+ *   `gatewaySiteHandler` ignoring `chatNotAsked`              -> "a website is the asker's to publish" fails
  *   `homeOnlyRows` dropping `room` from its `liveReach` call  -> "rule A: an owner's ask is judged by everyone here" fails
  */
 
@@ -272,6 +273,32 @@ describe("a group ask runs on the asker's own access", () => {
     expect(slugsOf(await resolves(w.t, routine.accessToken))).not.toContain("harbor-care");
     // `asked` means nothing without `routine`: a text is always asked.
     expect(await turn(w.t, JO, EVERYONE, { asked: false })).toMatchObject({ reach: ["studio-co"] });
+  });
+
+  test("a website is the asker's to publish: an owner's or editor's ask, never a member's, a guest's or a routine's", async () => {
+    const w = await world();
+    await w.t.run(async (ctx) => void (await ctx.db.insert("workspaceInvitations", {
+      workspaceId: w.harbor, inviteeKind: "phone", invitee: GUEST, role: "editor", invitedBy: w.sam.userId,
+      token: "test-token-site-guest", status: "pending", createdAt: Date.now(), expiresAt: Date.now() + 86_400_000,
+    } as never)));
+    const status = async (accessToken: unknown, workspaceId: Id<"workspaces">) => {
+      const response = await gatewayPost(w.t, "/gateway/site", { accessToken, expectedWorkspaceId: workspaceId, action: "status" });
+      return ((await response.json()) as { site: unknown }).site;
+    };
+    // Sam owns @studio-co and Sol edits it; Jo only views it.
+    expect(await status((await turn(w.t, SAM)).accessToken, w.studio)).toMatchObject({ action: "status", handle: "studio-co" });
+    expect(await status((await turn(w.t, SOL)).accessToken, w.studio)).toMatchObject({ action: "status" });
+    expect(await status((await turn(w.t, JO)).accessToken, w.studio)).toBeNull();
+    // Sam and Sol alone both edit @harbor-care, so a routine's row there is an editor's: still nobody's ask.
+    const routine = await turn(w.t, SAM, [SAM, SOL, LINE], { routine: true });
+    expect((await resolves(w.t, routine.accessToken))?.workspaces.find((row) => row.slug === "harbor-care")).toMatchObject({ role: "editor" });
+    expect(await status(routine.accessToken, w.harbor)).toBeNull();
+    // A guest invited as an editor acts on the sponsor's grant, which is an owner's.
+    const guest = await turn(w.t, GUEST, [SAM, SOL, GUEST, LINE]);
+    expect((await resolves(w.t, guest.accessToken))?.workspaces.find((row) => row.slug === "harbor-care")).toMatchObject({ role: "editor" });
+    expect(await status(guest.accessToken, w.harbor)).toBeNull();
+    // The chat's home is the pinned workspace's: no site there is ever the chat's.
+    expect(await status((await turn(w.t, SAM)).accessToken, w.pinned)).toBeNull();
   });
 
   test("a guest's ask reads only what their number is invited to, never the sponsor's", async () => {

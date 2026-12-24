@@ -121,6 +121,12 @@ position and report.
   the half-hourly cron; after `REPAIR_ATTEMPTS` it is dropped, and the
   forwarding ledger the move wrote keeps sending old links on, as it does
   until the pass lands.
+- **A note that could not be read or saved keeps its entry waiting**
+  (2026-12-22). The rewrite used to skip it and the entry was finished, so its
+  links were never tried again. Now the entry remembers those notes (`only`)
+  and its next pass takes them alone. Never the whole entry again: a moved
+  note's relative links are read as written from its old place, so a second
+  rewrite of one already done would point them somewhere else.
 - **Why not paths filled in on read.** That was the first plan for this
   stage. A note's text is a collaboration document that every editor, the
   search index, the website and the export all read; showing other text than
@@ -143,7 +149,8 @@ position and report.
 What a "simplification" would cost: rewriting links in the request again
 makes a move's time grow with the notes that point into it, and an agent's
 move time out. `apps/convex/__tests__/nodes/linkRepair.test.ts` fails for the
-queueing, the narrowing rule and the queue's lease and attempts, and
+queueing, the narrowing rule, the notes left for the next pass, and the queue's
+lease and attempts, and
 `apps/mcp/test/keyedFolderMove.test.mjs` for a gateway move writing a note.
 
 ## Every row's parent and name are its path

@@ -17,10 +17,18 @@ function init(sql) {
   initialized.add(sql);
 }
 
+/** A position's address in mail, `role:pos-9`. */
+export const isRoleAddress = (to) => typeof to === "string" && /^role:pos-[1-9]\d{0,5}$/.test(to);
+
+/** A row's `origin`: a bot's own escalation, a person's connection, or a person typing in the Context app. */
+const BOT = 1;
+const PERSON = 2;
+const TYPED = 3;
+
 const refused = (reason) => ({ ok: false, reason });
 
 /** Called only by the authenticated mail operation. Quota counts root reservations, including failed saves. */
-export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, human = false }, now = Date.now(), limit = 3) {
+export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, human = false, typed = false }, now = Date.now(), limit = 3) {
   if (![path, sender, to, at].every((s) => typeof s === "string" && s.trim()) || to === "everyone" || sender === to)
     return refused("Urgency requires a direct assignment.");
   const stamp = Date.parse(at);
@@ -60,7 +68,7 @@ export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, hu
     to,
     at,
     incident,
-    urgentFrom ? 0 : human ? 2 : 1,
+    urgentFrom ? 0 : human ? (typed ? TYPED : PERSON) : BOT,
     now,
     expires,
   );
@@ -68,9 +76,11 @@ export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, hu
 }
 
 /**
- * SUPA-267 rule 6: a person's urgent mail wakes a bot at most once a minute per (person, bot), and at most
- * `HUMAN_WAKES_PER_DAY` times a day per bot across every person. Past either bound the mail still ranks first
- * (`markUrgent`), but rides the run already going or due ("coalesced") or the bot's next scheduled run ("capped").
+ * SUPA-267 rule 6: a person's urgent mail wakes a bot at most once a minute per (person, bot); inside that minute it
+ * still ranks first (`markUrgent`) but rides the run already going or due ("coalesced"). The first
+ * `HUMAN_WAKES_PER_DAY` a day per bot, across every person, may also start a run past the bot's daily spend limit
+ * ("wake"). A later one starts a run just as soon, within that limit ("limited"): it used to wait for the batch
+ * window, and on Dec 23, 2026 the owner's 31st message to one bot waited 6 minutes for its answer.
  */
 export const HUMAN_WAKE_GAP_MS = 60_000;
 export const HUMAN_WAKES_PER_DAY = 30;
@@ -81,36 +91,51 @@ function initWakes(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS ws_mail_human_wakes (recipient TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL)");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_human_wakes_recipient ON ws_mail_human_wakes(recipient, at)");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_human_wakes_at ON ws_mail_human_wakes(at)");
+  // Only the last "limited" wake of each person and bot, for the minute's bound: kept apart, so they never use up the 30.
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_mail_human_limited (recipient TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (recipient, sender))");
   wakesMade.add(sql);
 }
 
-/** "wake", "coalesced" or "capped" for one person's urgent line to `bot`; only a "wake" is counted. */
+/** "wake", "coalesced" or "limited" for one person's urgent line to `bot`; only a "wake" counts toward the 30. */
 export function humanWake(sql, sender, bot, now) {
   initWakes(sql);
   sql.exec("DELETE FROM ws_mail_human_wakes WHERE at <= ?", now - DAY);
   const recent = first(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_human_wakes WHERE recipient=? AND sender=? AND at>?", bot, sender, now - HUMAN_WAKE_GAP_MS));
-  if (recent.n > 0) return "coalesced";
+  const limited = first(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_human_limited WHERE recipient=? AND sender=? AND at>?", bot, sender, now - HUMAN_WAKE_GAP_MS));
+  if (recent.n > 0 || limited.n > 0) return "coalesced";
   const today = first(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_human_wakes WHERE recipient=? AND at>?", bot, now - DAY));
-  if (today.n >= HUMAN_WAKES_PER_DAY) return "capped";
+  if (today.n >= HUMAN_WAKES_PER_DAY) {
+    sql.exec("INSERT INTO ws_mail_human_limited(recipient, sender, at) VALUES(?,?,?) ON CONFLICT(recipient, sender) DO UPDATE SET at=excluded.at", bot, sender, now);
+    return "limited";
+  }
   sql.exec("INSERT INTO ws_mail_human_wakes(recipient, sender, at) VALUES(?,?,?)", bot, sender, now);
   return "wake";
 }
 
 /**
- * The staged urgency this delivered line matches, activated once: `null` when none, else `{ human, wake }`. A bot's
+ * The staged urgency this delivered line matches, activated once: `null` when none, else `{ human, typed?, wake }`. A bot's
  * escalation is always a wake, and only for an ask or interrupt. A person's (origin 2) may be a plain note too, since
  * every line a person sends a bot is urgent (SUPA-267 rule 2), and its wake is bounded by `humanWake`.
+ *
+ * A line to a position is staged under the position, since who holds it is settled only as the line is delivered; each
+ * bot it is delivered to takes a row of its own from it, once.
  */
 export function activateUrgency(sql, path, line, bot, now) {
-  if (line.to !== bot || !line.thread || !["ask", "interrupt", "note"].includes(line.mailKind)) return null;
+  const role = isRoleAddress(line.to);
+  if ((line.to !== bot && !role) || !line.thread || !["ask", "interrupt", "note"].includes(line.mailKind)) return null;
   init(sql);
   const keys = [path, line.from, bot, line.at];
+  if (role)
+    sql.exec(
+      "INSERT INTO ws_mail_urgency(path,sender,recipient,stamp,incident,origin,created,expires) SELECT path,sender,?,stamp,incident,origin,created,expires FROM ws_mail_urgency WHERE path=? AND sender=? AND recipient=? AND stamp=? AND origin>=? ON CONFLICT DO NOTHING",
+      bot, path, line.from, line.to, line.at, PERSON,
+    );
   const row = first(sql.exec("SELECT expires, thread, origin FROM ws_mail_urgency WHERE path=? AND sender=? AND recipient=? AND stamp=?", ...keys));
   if (!row || row.expires <= now || row.thread != null) return null;
-  const human = row.origin === 2;
+  const human = row.origin >= PERSON;
   if (!human && line.mailKind === "note") return null;
   sql.exec("UPDATE ws_mail_urgency SET thread=? WHERE path=? AND sender=? AND recipient=? AND stamp=?", line.thread, ...keys);
-  return { human, wake: human ? humanWake(sql, String(line.from).toLowerCase(), bot, now) : "wake" };
+  return { human, ...(row.origin === TYPED ? { typed: true } : {}), wake: human ? humanWake(sql, String(line.from).toLowerCase(), bot, now) : "wake" };
 }
 
 export function closeUrgency(sql, path, thread) {
@@ -133,4 +158,14 @@ export function markUrgent(sql, bot, items, now) {
   const rows = sql.exec("SELECT path, thread FROM ws_mail_urgency WHERE recipient=? AND expires>? AND thread IS NOT NULL", bot, now).toArray();
   const keys = new Set(rows.map(({ path, thread }) => JSON.stringify([path, thread])));
   return items.map((item) => (item.kind === "mail" && keys.has(JSON.stringify([item.note, item.thread])) ? { ...item, urgency: "urgent" } : item));
+}
+
+/**
+ * Whether `bot`'s ask in `path`'s `thread` is a person's line their own session staged (origin person or typed), still
+ * live: what lets a wake say `urgent` and `sender_type: "human"` (GB-276) without trusting an `@handle` on the line.
+ */
+export function personUrgency(sql, bot, path, thread, now) {
+  if (typeof path !== "string" || path === "" || typeof thread !== "string" || thread === "") return false;
+  init(sql);
+  return first(sql.exec("SELECT 1 AS n FROM ws_mail_urgency WHERE recipient=? AND path=? AND thread=? AND expires>? AND origin>=? LIMIT 1", bot, path, thread, now, PERSON))?.n === 1;
 }

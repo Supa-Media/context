@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useRouter } from "expo-router";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { forgetLocalCopies, unsentOnDevice } from "../offline/forget";
+import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser } from "../observability/client";
 
 /**
@@ -24,6 +25,8 @@ export function useSwitchAccount(): (next: string) => void {
         const unsent = await unsentOnDevice(null);
         if (unsent.pending + unsent.conflicted + unsent.rejected === 0) await forgetLocalCopies();
         await signOut();
+        // Anything asked for while signing out went with it.
+        forgetConsoleGrants();
         resetObservabilityUser();
         router.replace(next);
       })();

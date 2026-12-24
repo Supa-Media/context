@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import { densityFor, pageColumnWidth } from "../../../app/frame";
+import { densityFor, noteColumnWidth, pageColumnWidth } from "../../../app/frame";
 import { layout } from "../../../design/tokens";
 
 /**
@@ -29,13 +29,16 @@ export const documentMargin = StyleSheet.create({
   column: { width: "100%", maxWidth: pageColumnWidth, alignSelf: "center" },
 });
 
-export function DocumentPage({ children }: { children: ReactNode }) {
+/** `measure="note"` for a page of words or settings-style rows, which read in the note's narrower column. */
+export function DocumentPage({ children, measure = "page" }: { children: ReactNode; measure?: "page" | "note" }) {
   const compact = densityFor(useWindowDimensions().width) === "compact";
   return (
     <View style={compact ? documentMargin.compact : undefined} testID="document-page">
-      <View style={documentMargin.column} testID="document-column">
+      <View style={[documentMargin.column, measure === "note" ? noteMeasure : null]} testID="document-column">
         {children}
       </View>
     </View>
   );
 }
+
+const noteMeasure = { maxWidth: noteColumnWidth } as const;

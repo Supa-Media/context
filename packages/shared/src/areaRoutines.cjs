@@ -81,6 +81,19 @@ function botShortName(bot) {
 }
 
 /**
+ * Whether `named` (an area's `delegate:` line) is the bot `assistant` (a person card's `delegate:` line) names, so it
+ * is that person's executive assistant and not another bot acting for them: `Billy · Main assistant` and `Billy` are one.
+ */
+function isAssistant(named, assistant) {
+  const slugOf = (word) => {
+    const { name } = parseBotRef(word);
+    return cardSlug(botShortName(name) ?? name);
+  };
+  const slug = slugOf(assistant);
+  return slug !== "" && slugOf(named) === slug;
+}
+
+/**
  * Where a bot's card may be, newest home first: `bots/<owner>/<bot>/about.md` for each owner it may be (the owner a
  * name writes, `Muse (@shyoh)`, then `owners` in order: the speaker first; `botFolders.cjs`), then the older
  * `bots/<bot>/about.md` beside the Areas folder, then `<areas>/bots/<bot>/about.md`, then `<areas>/people/<bot>.md`;
@@ -306,6 +319,7 @@ module.exports = {
   legacyBotsFolder,
   botCardPaths,
   botShortName,
+  isAssistant,
   isBotCardPath,
   areaRoutineOf,
   areaRoutineNext,

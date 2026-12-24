@@ -26,7 +26,7 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { PROPS_ASK_PATHS } from "../workspaceStore/facts.js";
-import { depthOf, withinDepth } from "../workspaceStore/manifest.js";
+import { ONLY_ABOUTS, depthOf, withinDepth } from "../workspaceStore/manifest.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { FRONT_NOTES } from "../lists/grammar.js";
 import { readWordsInObject } from "./noteReadManyRoute.js";
@@ -87,7 +87,7 @@ async function lifecycleSheets(store, entries) {
 
 const MAX_BODY_BYTES = 4 * 1024;
 const MAX_PATH = 1024;
-const FIELDS = new Set(["folder", "subfolders", "cursor", "depth", "fronts", "words"]);
+const FIELDS = new Set(["folder", "subfolders", "cursor", "depth", "fronts", "words", "abouts"]);
 
 /**
  * A folder page's data in one call (Dev, 2026-12-21: "consolidate all the calls into a unified folderPageDataFetch
@@ -99,6 +99,12 @@ const FIELDS = new Set(["folder", "subfolders", "cursor", "depth", "fronts", "wo
  *  - `words`: each `about.md` in the answer also carries its text (`text`), the words a page draws under its title, so
  *    the app reads none of them by name. Bounded: `WORDS_NOTES` notes, `WORDS_NOTE_BYTES` each and `WORDS_BYTES` in
  *    all; an about past those comes without `text` and the app reads it by name as before.
+ *
+ * A third is the org chart's (Dev, 2026-12-24), and stands alone, with no `depth`:
+ *
+ *  - `abouts`: every `about.md` beneath the folder, however deep, and nothing else, listed on those notes' own index
+ *    (`manifest.js` `ONLY_ABOUTS`). An area can sit any number of folders down, and a folder of areas also holds their
+ *    mail and logs, which a whole-subtree listing would read the front matter of to throw away.
  *
  * What a kind of folder adds on top is kept beside this, judged as the notes are: a level listing's lifecycle sheets
  * (projects) today.
@@ -160,7 +166,7 @@ export async function handleFolderNotes(request, store, session) {
   const cursor = body.cursor === undefined || body.cursor === null ? null : body.cursor;
   if (cursor !== null && (typeof cursor !== "string" || cursor.length > MAX_PATH || cursor.includes("\0"))) return json({ error: "invalid_request" }, 400);
   const subfolders = body.subfolders === true;
-  for (const option of ["fronts", "words"]) if (body[option] !== undefined && typeof body[option] !== "boolean") return json({ error: "invalid_request" }, 400);
+  for (const option of ["fronts", "words", "abouts"]) if (body[option] !== undefined && typeof body[option] !== "boolean") return json({ error: "invalid_request" }, 400);
   // `depth`: only the levels a folder page draws (`manifest.js` `withinDepth`), its subfolders' front notes included.
   const depth = depthOf(body.depth);
   if (depth === undefined) return json({ error: "invalid_request" }, 400);
@@ -168,6 +174,8 @@ export async function handleFolderNotes(request, store, session) {
   const words = body.words === true;
   // Both shape a level listing; a whole-subtree listing has no front notes of its own to keep.
   if ((fronts || words) && depth === null) return json({ error: "invalid_request" }, 400);
+  const abouts = body.abouts === true;
+  if (abouts && (depth !== null || !subfolders)) return json({ error: "invalid_request" }, 400);
   // The object lists only what this answer keeps: one level for a folder without its subfolders, never the subtree.
   const listDepth = depth ?? (subfolders ? null : 1);
 
@@ -177,7 +185,7 @@ export async function handleFolderNotes(request, store, session) {
 
   const [privacy, listing] = await Promise.all([
     loadPrivacyState(store),
-    client.rows.manifest({ folder, ...(cursor === null ? {} : { cursor }), ...(listDepth === null ? {} : { depth: listDepth }), ...judged }).catch(() => null),
+    client.rows.manifest({ folder, ...(cursor === null ? {} : { cursor }), ...(listDepth === null ? {} : { depth: listDepth }), ...(abouts ? { only: ONLY_ABOUTS } : {}), ...judged }).catch(() => null),
   ]);
   if (privacy.error) return json({ error: "unavailable" }, 503);
   if (listing === null) return json({ error: "unavailable" }, 503);
@@ -195,6 +203,7 @@ export async function handleFolderNotes(request, store, session) {
       entry &&
       typeof entry.path === "string" &&
       inFolder(entry.path, prefix, subfolders, depth) &&
+      (!abouts || baseName(entry.path) === ABOUT) &&
       (!fronts || FRONT_NOTES.includes(baseName(entry.path))) &&
       canSee(entry.path, session.scope, rules, overrides, names),
   );

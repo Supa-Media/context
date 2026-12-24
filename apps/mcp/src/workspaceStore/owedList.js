@@ -30,7 +30,7 @@ import { positionReviews, REVIEW_ID } from "./positionReviews.js";
 
 /** The object's op; gateway only (`door.js`, with the other `DECISION_OPS`). */
 export const OWED_OP = "ws.decisions.owed";
-/** The most rows one answer carries per section, most urgent first; `more` says when there were others. */
+/** The most rows one answer carries per section, most urgent first; `more` says when there were others, and `next` reads them. */
 export const MAX_OWED = 200;
 /** How deep a team is followed down the chart. */
 const MAX_DEPTH = 16;
@@ -80,7 +80,7 @@ export function reach(seats, actors) {
  * An obligation's handle here: `ob-<rowid>`. Its own id joins the debtor's name (`obligationId`), which for a person is
  * their account id, so it never leaves the object.
  */
-const refOf = (rowid) => `ob-${rowid}`;
+export const refOf = (rowid) => `ob-${rowid}`;
 const REF = /^ob-([1-9][0-9]{0,15})$/;
 
 const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0 });
@@ -90,7 +90,7 @@ const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0 }
  * review's own `rv-` id, which is the row's path, and who sees it is decided by position below, like every row.
  * Anything else is its note's path, at the reader's clearance.
  */
-function placeOf(row, pathOf, sees) {
+export function placeOf(row, pathOf, sees) {
   if (row.source === "review" && REVIEW_ID.test(row.note_id)) return row.note_id;
   const path = pathOf(row.note_id);
   return typeof path === "string" && sees(path) ? path : null;
@@ -101,7 +101,7 @@ function placeOf(row, pathOf, sees) {
  * requirement now, or where it escalated: `positionReviews.js` `view`). A manager who only oversees the seat sees that
  * a review is owed, not what it is about.
  */
-function topicOf(reviews, id, actors, at) {
+export function topicOf(reviews, id, actors, at) {
   try {
     const seen = reviews().view({ actors, id, at });
     return seen?.ok === true && typeof seen.topic === "string" && seen.topic !== "" ? seen.topic : null;
@@ -112,10 +112,13 @@ function topicOf(reviews, id, actors, at) {
 
 /**
  * @param {any} sql the workspace object's SQL
- * @param {{ actors: string[], sees: (path: string) => boolean, pathOf: (noteId: string) => string | null, now: number }} deps
+ * @param {{ actors: string[], sees: (path: string) => boolean, pathOf: (noteId: string) => string | null, now: number, next?: string | null }} deps
  */
-export function owedList(sql, { actors, sees, pathOf, now }) {
+export function owedList(sql, { actors, sees, pathOf, now: asked, next = null }) {
   obligations(sql);
+  const from = next === null ? null : cursorOf(next);
+  // The rows are ranked at the first page's time, so one that falls due between two pages does not change places.
+  const now = from?.now ?? asked;
   const seats = seatsOf(sql);
   const { mine, team } = reach(seats, actors);
   // A row's position: the one it names, else the position its debtor is (a review owes by position id) or holds.
@@ -175,15 +178,34 @@ export function owedList(sql, { actors, sees, pathOf, now }) {
   }
   // Most urgent first: overdue, then waiting, then working, then blocked; oldest first within each.
   const rank = (item) => (item.overdue ? 0 : item.state === "waiting" ? 1 : item.state === "working" ? 2 : 3);
-  const ordered = (items) => [...items].sort((a, b) => rank(a) - rank(b) || a.openedAt - b.openedAt || (a.id < b.id ? -1 : 1));
-  return {
-    at: now,
-    positions: [...mine],
-    yours: ordered(sections.yours).slice(0, MAX_OWED),
-    team: ordered(sections.team).slice(0, MAX_OWED),
-    counts,
-    more: sections.yours.length > MAX_OWED || sections.team.length > MAX_OWED,
+  const keyOf = (item) => [rank(item), item.openedAt, item.id];
+  const ordered = (a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0);
+  let more = false;
+  const ends = {};
+  const page = (section) => {
+    const items = sections[section].sort((a, b) => ordered(keyOf(a), keyOf(b)));
+    const after = from?.[section] ?? null;
+    const rest = after === null ? items : items.filter((item) => ordered(after, keyOf(item)) < 0);
+    const shown = rest.slice(0, MAX_OWED);
+    more ||= rest.length > MAX_OWED;
+    ends[section] = shown.length === 0 ? after : keyOf(shown[shown.length - 1]);
+    return shown;
   };
+  const yours = page("yours");
+  const under = page("team");
+  return { at: now, positions: [...mine], yours, team: under, counts, more, ...(more ? { next: JSON.stringify({ now, ...ends }) } : {}) };
+}
+
+/** A `next` read back: the time its rows are ranked at, and where each section stopped; null for one not made here. */
+export function cursorOf(next) {
+  if (typeof next !== "string" || next.length > 400) return null;
+  try {
+    const read = JSON.parse(next);
+    const key = (value) => value === null || (Array.isArray(value) && value.length === 3 && Number.isSafeInteger(value[0]) && Number.isSafeInteger(value[1]) && typeof value[2] === "string");
+    return Number.isSafeInteger(read?.now) && key(read.yours ?? null) && key(read.team ?? null) ? read : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -207,12 +229,13 @@ export function claimOwed(sql, { id, actors, sees, pathOf, now }) {
   return { ok: true, claimed: store.startOne(row.id, { by, at: now }) };
 }
 
-/** `ws.decisions.owed`: `{actors, claim?}` from the gateway, which decided who the actors are. */
+/** `ws.decisions.owed`: `{actors, claim?, next?}` from the gateway, which decided who the actors are. */
 export function serveOwed(store, fields, sees) {
-  const { actors, claim = null } = fields ?? {};
+  const { actors, claim = null, next = null } = fields ?? {};
   if (!Array.isArray(actors) || actors.length === 0 || actors.length > MAX_ACTORS || !actors.every(named)) return { served: true, ok: false, error: "bad-call" };
+  if (next !== null && cursorOf(next) === null) return { served: true, ok: false, error: "bad-call" };
   if (!store?.sql || !store.rows?.byNoteId) return { served: false };
   const deps = { actors, sees, pathOf: (noteId) => store.rows.byNoteId(noteId)?.path ?? null, now: Date.now() };
   if (claim !== null) return { served: true, ...claimOwed(store.sql, { ...deps, id: claim }) };
-  return { served: true, ok: true, ...owedList(store.sql, deps) };
+  return { served: true, ok: true, ...owedList(store.sql, { ...deps, next }) };
 }

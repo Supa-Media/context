@@ -10,7 +10,7 @@ import { useColors } from "../design/theme";
 /**
  * `screen=bot-run-box`: the Run panel's Box row (SUPA-241, projects/bot-box-scaling/ui-spec.md) in each state, so the
  * row can be screenshot without a seeded bot card: the default box, the flag off with a helper limit a larger box
- * would hold (still Standard-1, no badge), and the flag on at 10 and 22 helpers (Standard-2 and Standard-4, with the
+ * would hold (still Standard-1, no badge), and the flag on at 10 and 22 helpers (Standard-3 and Standard-4, with the
  * "Larger than default" badge). Every Run row is drawn, read-only, at a side panel's width; fake values, and nothing
  * here reaches a runner.
  */

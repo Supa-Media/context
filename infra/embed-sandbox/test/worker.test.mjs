@@ -74,18 +74,7 @@ test("the kit's own origin is the request's, and only an https (or local) one", 
   assert.deepEqual(csp.get("img-src"), ["data:", "blob:"]);
 });
 
-test("the kit's faces are served from this origin: the Supa mark in both inks, and only the files it carries", async () => {
-  for (const ink of ["dark", "light"]) {
-    const name = `mark-${ink}.png`;
-    assert.ok(Object.prototype.hasOwnProperty.call(KIT_FACES, name), name);
-    const face = await get(`/kit/faces/${name}`);
-    assert.equal(face.status, 200, name);
-    assert.equal(face.headers.get("content-type"), "image/png");
-    assert.equal(face.headers.get("access-control-allow-origin"), "*");
-    assert.equal(face.headers.get("set-cookie"), null);
-    // A PNG starts with its signature.
-    assert.deepEqual([...new Uint8Array(await face.arrayBuffer()).slice(0, 4)], [0x89, 0x50, 0x4e, 0x47], name);
-  }
+test("the kit's bot pictures are served from this origin, and only the files it carries", async () => {
   // Every bundled avatar is a webp named by handle, and the kit's script lists exactly those handles.
   const avatars = Object.keys(KIT_FACES).filter((name) => name.startsWith("avatars/"));
   for (const name of avatars) {

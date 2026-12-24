@@ -166,6 +166,9 @@ export const TARGETS = {
     components: {
       convex: { packages: ["@context/convex"], importOnly: IMPORT_ONLY, files: ["convex.json", workflow("deploy-convex")] },
       gateway: { packages: ["@context/mcp", "@context/site-shots", "@context/bot-runner", "@context/workspace-store"], files: [workflow("deploy-mcp"), WORKER_SECRETS] },
+      // Not a job of its own: it switches the bot runner's step inside the gateway's job. Every build of its image is a new
+      // image, even from the same files, and a bot whose run spans one loses its work folder (2026-12-24, SUPA-325).
+      bot_runner: { packages: ["@context/bot-runner"], files: [workflow("deploy-mcp")] },
       email: { packages: ["@context/email-worker"], files: [workflow("deploy-email-worker")] },
       transcribe: { packages: ["@context/transcribe-worker"], files: [workflow("deploy-transcribe-worker")] },
       egress: { packages: ["@context/egress-service"], files: [workflow("deploy-egress-service")] },
@@ -198,13 +201,13 @@ export function matches(file, pattern) {
   return file === pattern;
 }
 
-/** Tests, the Playwright suite and docs inside a package; never deployed. */
+/** Tests, the Playwright suite, the bot runner's simulator and docs inside a package; never deployed. */
 export function isInert(file) {
   const parts = file.split("/");
   const name = parts.at(-1);
   if (DOC_NAMES.has(name)) return true;
   if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(name)) return true;
-  if (file.startsWith("apps/mobile/e2e/")) return true;
+  if (file.startsWith("apps/mobile/e2e/") || file.startsWith("infra/bot-runner/sim/")) return true;
   return parts.slice(0, -1).some((part) => TEST_SEGMENTS.has(part));
 }
 

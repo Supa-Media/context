@@ -7,7 +7,7 @@
 import { botLabel, type OwnedArea } from "@context/shared/src/areaBots.cjs";
 import { folderLabel } from "../../paths";
 import type { Face } from "../Glyphs";
-import type { Card } from "./seat";
+import { NO_OTHER_BOT, assistantOf, type Card } from "./seat";
 
 export const NOBODY = "__nobody__";
 
@@ -76,7 +76,13 @@ export function pickerGroups(input: PickerInput): PickGroup[] {
       rows: bots.sort(byName),
     }));
 
-  const nobody: PickRow = { id: NOBODY, name: "Nobody", role: input.which === "owner" ? "No owner here" : "No delegate here", find: "nobody", face: null };
+  // With an executive assistant on the owner's card, an area naming no bot still shows them, so the row says that.
+  // It is never found by the assistant's name: Enter picks the first row found, which must be that bot's own.
+  const assistant = input.which === "delegate" && input.owner !== null ? assistantOf(input.cardFor(input.owner, "person")) : null;
+  const nobody: PickRow =
+    assistant === null
+      ? { id: NOBODY, name: "Nobody", role: input.which === "owner" ? "No owner here" : "No one acts for the owner here", find: "nobody", face: null }
+      : { id: NOBODY, name: NO_OTHER_BOT, role: `${named(input.label(assistant))} is ${input.label(input.owner!)}'s executive assistant`, find: "nobody no other", face: null };
   const tex: PickRow = { id: "Tex", name: "Tex", role: "Texting assistant", find: "tex texting assistant", face: input.faceOf("Tex") };
   return [
     { title: "", rows: input.which === "owner" ? [nobody] : [nobody, tex] },

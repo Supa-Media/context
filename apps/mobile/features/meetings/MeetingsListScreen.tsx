@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { useOptionalLocalSearchParams } from "../app/useOptionalLocalSearchParams";
-import { layout, radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { layout } from "../design/tokens";
+import { useThemedStyles } from "../design/theme";
+import { BackButton } from "../design/components/BackButton";
 import { Button } from "../design/components/Button";
-import { Icon } from "../design/components/Icon";
 import { PageTitle } from "../design/components/PageTitle";
+import { GroupHeading, ListGroup } from "../design/components/ListRow";
 import { Text } from "../design/components/Text";
-import { MeetingRow, RowDivider } from "./components/MeetingRow";
+import { MeetingRow } from "./components/MeetingRow";
 import { RecordButton } from "./components/RecordButton";
 import { meetings } from "./controller";
 import { groupMeetings, type MeetingListSection } from "./format";
@@ -195,7 +196,7 @@ export function MeetingsListScreen({
           object on the same kind of screen: `chromeButton` is exactly
           `minTouchTarget`, so the visible circle is the whole target.
         */}
-        <BackButton />
+        <TopBack />
 
         <PageTitle style={styles.title}>
           Meetings
@@ -264,21 +265,12 @@ export function MeetingsListScreen({
  * screen to keep, and pushing would build a history where Back walks between
  * two screens forever.
  */
-function BackButton() {
-  const colors = useColors();
+function TopBack() {
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   return (
     <View style={styles.topBar}>
-      <Pressable
-        onPress={() => (router.canGoBack() ? router.back() : router.replace(CONSOLE_ROOT))}
-        accessibilityRole="button"
-        accessibilityLabel="Back to your notes"
-        style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
-        testID="meetings-back"
-      >
-        <Icon name="chevronLeft" size={20} color={colors.text2} />
-      </Pressable>
+      <BackButton to="Notes" onPress={() => (router.canGoBack() ? router.back() : router.replace(CONSOLE_ROOT))} label="Back to your notes" touch testID="meetings-back" />
     </View>
   );
 }
@@ -302,7 +294,7 @@ function Section({
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.section}>
-      <Text variant="railHead">{section.heading}</Text>
+      <GroupHeading>{section.heading}</GroupHeading>
 
       {section.upcoming.map((event) => (
         <View key={event.id} testID={`meeting-upcoming-${event.id}`}>
@@ -317,19 +309,11 @@ function Section({
       ))}
 
       {section.meetings.length > 0 ? (
-        <View style={styles.card}>
-          {section.meetings.map((meeting, index) => (
-            <View key={meeting.id}>
-              {index > 0 ? <RowDivider /> : null}
-              <MeetingRow
-                meeting={meeting}
-                locale={locale}
-                stranded={stranded.has(meeting.id)}
-                onPress={() => onOpen(meeting.id)}
-              />
-            </View>
+        <ListGroup>
+          {section.meetings.map((meeting) => (
+            <MeetingRow key={meeting.id} meeting={meeting} locale={locale} stranded={stranded.has(meeting.id)} onPress={() => onOpen(meeting.id)} />
           ))}
-        </View>
+        </ListGroup>
       ) : null}
     </View>
   );
@@ -356,7 +340,7 @@ function Empty({ onStart }: { onStart: () => void }) {
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   content: {
     paddingHorizontal: layout.readingMargin,
     gap: 22,
@@ -369,26 +353,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
    * worth further in — the content container has already paid that padding and
    * the circle is 44pt of it.
    */
-  topBar: { flexDirection: "row", alignItems: "center", marginLeft: -10, marginBottom: -8 },
-  round: {
-    width: layout.chromeButton,
-    height: layout.chromeButton,
-    borderRadius: radii.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  roundPressed: { backgroundColor: colors.chromePressed },
+  topBar: { flexDirection: "row", alignItems: "center", marginBottom: -8 },
   title: {
     marginBottom: -6,
   },
   section: { gap: 10 },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.sheet,
-    backgroundColor: colors.surface2,
-    overflow: "hidden",
-  },
   grow: { flex: 1, minWidth: 0, gap: 3 },
   quiet: { height: 120 },
   empty: { gap: 12, paddingVertical: 24, alignItems: "flex-start" },

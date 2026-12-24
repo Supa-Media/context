@@ -13,14 +13,14 @@
  *
  * The next run reuses the box only when it is still running, its marker matches (a box started since, for a sign-in
  * or a probe, has none), it is within its minutes, and the new run's network is exactly the parked one (the same
- * intercepts and internet setting, the same size). Its own intercepts are then registered on the live box, replacing
+ * intercepts and internet setting, the same size), and no deploy has changed the image since the box started. Its own intercepts are then registered on the live box, replacing
  * the parked ones. Anything else destroys the box and starts as a cold run does.
  *
  * Kept in Durable Object storage as `warm: {id, until, shape}`. No Cloudflare import, so it is tested in node with the
  * container mocked (`test/warm.test.mjs`).
  */
 import { registerEgress } from "./egressPlan.js";
-import { openWorkspace } from "./workspace.js";
+import { boxIsCurrent, openWorkspace } from "./workspace.js";
 import { STEP_MS, within } from "./within.js";
 
 export const MAX_WARM_MINUTES = 60;
@@ -85,7 +85,7 @@ export async function park(container, storage, exports, run, kept, now = Date.no
 export async function openBox(container, storage, exports, plan, instance, now = Date.now()) {
   const warm = (await storage.get("warm")) ?? null;
   await storage.delete("warm");
-  if (container.running && warm !== null && warm.until > now && warm.shape === shapeOf(plan, instance)) {
+  if (container.running && warm !== null && warm.until > now && warm.shape === shapeOf(plan, instance) && (await boxIsCurrent(container, storage))) {
     try {
       if ((await exitOf(container, checkCommand(warm.id))) === 0) {
         registerEgress(container, exports, plan);

@@ -6,7 +6,7 @@
 // "a prune never marks a fulfilled ask stale" fails; drop the `log.opened` in `obligations.js` `open` → "a reopen" fails; drop `logLeft("stale", ...)` in
 // `botInbox.js` `prune` → "an ask the queue drops unanswered is stale" fails; drop the `holderOf` branch of `who` →
 // the hand count fails (the review counts under its position, not its bot); drop `log.reassigned` in `handBack` →
-// "handed back" fails; make `obligationLogOn` always true → "the rollback flag" fails.
+// "handed back" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -18,7 +18,7 @@ try {
 }
 const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
 const durableSqlite = skip ? null : (await import("./durableSqlite.mjs")).durableSqlite;
-const { obligationLog, obligationLogOn, setObligationLog, serveObligationLog, OBLIGATION_KINDS } = await import("../src/workspaceStore/obligationLog.js");
+const { obligationLog, serveObligationLog, OBLIGATION_KINDS } = await import("../src/workspaceStore/obligationLog.js");
 const { obligations, ROLE_MAIL_DUE_MS } = await import("../src/workspaceStore/obligations.js");
 const { botInbox, BOT_INBOX_KEPT_MS } = await import("../src/workspaceStore/botInbox.js");
 const { lifecycleAsksWatch } = await import("../src/workspaceStore/lifecycleAsks.js");
@@ -226,21 +226,6 @@ test("overloaded by time needs a median over an hour, so seconds never read as o
   assert.deepEqual(by.get("steady-bot"), [], "4 seconds is not overload");
   assert.deepEqual(by.get("mid-bot"), [], "under an hour is not overload");
   assert.deepEqual(by.get("slow-bot"), ["overloaded"], "3 hours against a 20-minute median is");
-});
-
-test("the rollback flag: CONTEXT_OBLIGATION_LOG off writes nothing and serves nothing", { skip }, () => {
-  assert.equal(obligationLogOn({}), true, "on for everyone by default");
-  assert.equal(obligationLogOn({ CONTEXT_OBLIGATION_LOG: "on" }), true);
-  assert.equal(obligationLogOn({ CONTEXT_OBLIGATION_LOG: " OFF " }), false);
-  const w = world();
-  setObligationLog(w.sql, false);
-  const a = w.note("n-a", "areas/ops/mail/ada-bot.md");
-  w.inbox.add({ bot: "ada-bot", ...a, kind: "mail", addressed: "one", ask: true, thread: "t1", at: w.now() });
-  w.owed.open({ source: "mail", noteId: "n-x", thread: "t", owedBy: "ada-bot", at: w.now() });
-  assert.deepEqual(w.log.summary(), { served: false, reason: "off" });
-  setObligationLog(w.sql, true);
-  w.log.isOpen("made");
-  assert.equal(events(w.sql).length, 0);
 });
 
 test("orient: the check-in line and the about obligations answer", async () => {

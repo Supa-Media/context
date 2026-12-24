@@ -223,10 +223,9 @@ export function TexChatView({
             placed.current = false;
             return;
           }
-          if (!placed.current) {
-            stuck.current = true;
-            toEnd();
-          }
+          if (!placed.current) stuck.current = true;
+          // Made shorter, by the keyboard or a growing box, it keeps its end in view too.
+          if (stuck.current) toEnd();
         }}
         onContentSizeChange={(_width, height) => {
           if (height === 0) return;

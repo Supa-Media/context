@@ -254,7 +254,7 @@ describe("the save status at a pointer width", () => {
     const editor = mount(opened, DESKTOP);
 
     // Not the pill the browser measured at x=1344 — the same claim, one row
-    // over — and not the sentence either: the chip in `(app)/console/_layout`
+    // over — and not the sentence either: the chip in `(app)/(workspace)/_layout`
     // carries it, and this component is not inside one.
     expect(editor.buttons()).not.toContain("Saved");
     expect(editor.text).not.toContain("Saved in your bucket");

@@ -1,3 +1,4 @@
+import { errorWords } from "../../files/browser/errorWords";
 import { useState } from "react";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
@@ -36,7 +37,7 @@ export function AppVersionCard() {
       await Updates.fetchUpdateAsync();
       setCheck({ kind: "ready" });
     } catch (error) {
-      setCheck({ kind: "failed", message: error instanceof Error ? error.message : String(error) });
+      setCheck({ kind: "failed", message: errorWords(error, "The check didn’t finish. Try again.") });
     }
   };
   const said = checkLine(check);

@@ -162,7 +162,7 @@ export function StatusesDialog({
                 disabled={busy}
                 testID={`statuses-add-${group}`}
               >
-                <Icon name="plus" size={16} color={colors.muted} />
+                <Icon name="plus" size={16} />
               </Pressable>
             </View>
             {list[group].map((word, at) =>
@@ -322,7 +322,6 @@ function Row({
   onDelete: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const trigger = useRef<View>(null);
   const [menu, setMenu] = useState<Anchor | null>(null);
   const items: MenuItem<RowId>[] = [
@@ -355,7 +354,7 @@ function Row({
           hitSlop={8}
           testID="statuses-row-menu"
         >
-          <Icon name="more" size={16} color={colors.muted} />
+          <Icon name="more" size={16} />
         </Pressable>
       </View>
       {menu === null ? null : (

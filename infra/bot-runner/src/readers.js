@@ -5,7 +5,7 @@
  * id. `thinking` and `redacted_thinking` blocks are never read, and neither is the prompt. A line with a
  * `parent_tool_use_id` came from a helper agent.
  */
-export function claudeCodeEventsOf(text) {
+export function claudeCodeEventsOf(text, scrub = (value) => String(value ?? "")) {
   const MAX_EVENTS = 600;
   const MAX_TEXT = 4000;
   const MAX_RESULT = 240;
@@ -35,13 +35,14 @@ export function claudeCodeEventsOf(text) {
       if (row.type === "assistant" && block.type === "text" && typeof block.text === "string" && block.text.trim() !== "") {
         events.push({ who: "bot", helper, text: block.text.slice(0, MAX_TEXT) });
       } else if (row.type === "assistant" && block.type === "tool_use" && typeof block.name === "string") {
-        const event = { who: "tool", helper, name: short(block.name, 80), result: "", error: false };
+        const event = { who: "tool", helper, name: short(block.name, 80), result: "", error: false, path: short(scrub(block.input?.path ?? block.input?.file_path ?? block.input?.id ?? block.id), 160) };
         if (typeof block.id === "string") byId.set(block.id, event);
         events.push(event);
       } else if (row.type === "user" && block.type === "tool_result" && byId.has(block.tool_use_id)) {
         const event = byId.get(block.tool_use_id);
-        event.result = short(resultText(block.content), MAX_RESULT);
+        event.result = short(scrub(resultText(block.content)), MAX_RESULT);
         event.error = block.is_error === true;
+        if (event.error) event.errorMessage = short(scrub(resultText(block.content)), 160);
       }
     }
   }
@@ -49,7 +50,7 @@ export function claudeCodeEventsOf(text) {
 }
 
 /** The reader for each harness a Cloudflare run can start (`CLOUD_HARNESSES`). */
-export function codexEventsOf(text) {
+export function codexEventsOf(text, scrub = (value) => String(value ?? "")) {
   const events = [];
   for (const line of String(text).split("\n")) {
     if (events.length >= 600) break;
@@ -60,7 +61,7 @@ export function codexEventsOf(text) {
     if (item.type === "agent_message" && typeof item.text === "string") {
       events.push({ who: "bot", helper: false, text: item.text.slice(0, 4000) });
     } else if (["mcp_tool_call","command_execution","file_change","collab_tool_call","web_search"].includes(item.type)) {
-      events.push({ who: "tool", helper: false, name: String(item.tool || item.type).slice(0, 80), result: "", error: item.status === "failed" });
+      events.push({ who: "tool", helper: false, name: String(item.tool || item.type).slice(0, 80), result: "", error: item.status === "failed", path: scrub(item.arguments?.path ?? item.arguments?.id ?? item.id).slice(0, 160), errorMessage: scrub(item.error?.message).slice(0, 160) });
     }
   }
   return events;

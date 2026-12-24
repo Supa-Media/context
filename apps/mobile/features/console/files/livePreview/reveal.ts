@@ -279,8 +279,7 @@ export function hiddenMarkRanges(
     here is how it came to read `![paste-1.png]`.
   */
   const wiki = doc === undefined ? [] : wikiLinkSpans(doc.sliceString(0, docLength), options.never === true ? [] : selection);
-  const insideWiki = (from: number, to: number): boolean =>
-    wiki.some((span) => from >= span.from && to <= span.to);
+  const insideWiki = (from: number, to: number): boolean => insideAny(wiki, from, to);
 
   tree.iterate({
     from: 0,
@@ -467,6 +466,26 @@ function wikiLinkSpans(
     spans.push({ from, to, hides });
   }
   return spans;
+}
+
+/**
+ * Whether `from..to` lies within one of `spans`, which are in document order
+ * and do not overlap (one regex pass makes them so).
+ *
+ * Asked once for every node of the note's tree. Walking the whole list each
+ * time made a keystroke cost links times nodes, which is what a long note
+ * full of links paid; the only span that can hold a range is the last one
+ * starting at or before it, and a halving search finds that.
+ */
+export function insideAny(spans: readonly TextRange[], from: number, to: number): boolean {
+  let low = 0;
+  let high = spans.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (spans[middle]!.from <= from) low = middle + 1;
+    else high = middle - 1;
+  }
+  return high >= 0 && to <= spans[high]!.to;
 }
 
 /** Whether the selection is in a span: across it, or a caret strictly inside. */

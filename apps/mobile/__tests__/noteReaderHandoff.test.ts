@@ -104,6 +104,18 @@ describe("createNoteReaderHandoff", () => {
     expect(handoff.takeRead({ workspaceId: "w1", path: NOTE })).toBeNull();
   });
 
+  test("signed out, it holds nothing the reader left, or leaves after", () => {
+    const page = fakeHost();
+    page.host.__noteReader = readerValue();
+    const handoff = createNoteReaderHandoff(page.host);
+    handoff.forget();
+    expect(page.host.__noteReader).toBeUndefined();
+    page.ready(readerValue());
+    expect(page.host.__noteReader).toBeUndefined();
+    expect(handoff.takeGrant("w1")).toBeNull();
+    expect(handoff.takeRead({ workspaceId: "w1", path: NOTE })).toBeNull();
+  });
+
   test("another path or workspace is not handed the read, and the overlay goes", () => {
     for (const open of [{ workspaceId: "w1", path: OTHER }, { workspaceId: "w2", path: NOTE }]) {
       const page = fakeHost();

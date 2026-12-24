@@ -17,7 +17,7 @@ import { radii, space, touchType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menu";
 import { OwnerFace, type Face } from "../Glyphs";
-import type { Card, Seat } from "./seat";
+import { actingLabel, type Card, type Seat } from "./seat";
 
 export type SeatMenuId = "open" | "up" | "edit" | "add" | "owner" | "reach" | "metric" | "about";
 
@@ -81,7 +81,7 @@ export function seatMenuModel(input: SeatMenuInputs): SeatMenuModel {
     reach.push({ title: `${seat.delegate === null ? "" : "Owner · "}Reach ${ownerName}`, lines: reachLines(ownerCard, ownerName) });
   }
   if (seat.delegate !== null && (owner === null || !isAgent(owner))) {
-    reach.push({ title: `Delegate · Reach ${seat.delegate}`, lines: reachLines(card(seat.delegate, "agent"), seat.delegate) });
+    reach.push({ title: `${actingLabel(seat.delegate, owner === null ? null : card(owner, "person"))} · Reach ${seat.delegate}`, lines: reachLines(card(seat.delegate, "agent"), seat.delegate) });
   }
   const items: MenuItem<SeatMenuId>[] = [];
   const glyph = (name: IconName) => <MenuGlyph name={name} />;
@@ -100,8 +100,7 @@ export function seatMenuModel(input: SeatMenuInputs): SeatMenuModel {
 }
 
 function MenuGlyph({ name }: { name: IconName }) {
-  const colors = useColors();
-  return <Icon name={name} size={14} color={colors.chromeMuted} />;
+  return <Icon name={name} size={14} />;
 }
 
 /** The prototype's handset and envelope, drawn at its 1.5px stroke; the icon set's `phone` is a device. */
@@ -178,7 +177,7 @@ export function SeatMenuHead({ model, onCopy, touch }: { model: SeatMenuModel; o
                 ) : line.icon === "phone" || line.icon === "mail" ? (
                   <ReachGlyph name={line.icon} size={13} />
                 ) : (
-                  <Icon name={line.icon} size={13} color={colors.chromeMuted} />
+                  <Icon name={line.icon} size={13} />
                 )}
               </View>
               <Text variant="treeMeta" numberOfLines={2} style={styles.lineText}>

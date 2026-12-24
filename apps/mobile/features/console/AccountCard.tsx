@@ -170,7 +170,7 @@ export function AccountCard({
                         <View style={styles.leading}>{row.leading}</View>
                       )}
                       {row.checked === true ? (
-                        <HereMark seed={row.label} style={styles.current}>
+                        <HereMark seed={row.label} group="account" style={styles.current}>
                           {words}
                         </HereMark>
                       ) : (

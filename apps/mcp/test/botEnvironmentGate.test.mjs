@@ -25,14 +25,14 @@ const NOTE = `---\nnetwork: allowlist\nhosts: [registry.npmjs.org]\nrepos: [acme
 const env = { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid" };
 
 function harness({ card = { path: "bots/nora/ledger/about.md", props: CLOUD, name: "Ledger", owner: "@nora", mine: true }, notes = { "bots/nora/environments/web.md": NOTE } } = {}) {
-  const calls = { ended: 0, read: [], opened: [], extra: 0 };
+  const calls = { ended: 0, read: [], opened: [], modelOpened: 0, extra: 0 };
   const deps = {
     controlPlane: { botRunGrant: async () => ({ grant: { accessToken: TOKEN } }), botRunEnd: async () => ((calls.ended += 1), { status: "ended" }) },
     resolve: async () => ({ workspaceId: WS, flags: [], scope: "private" }),
     openStore: async () => ({}),
     attach: () => {},
     findCard: async () => card,
-    openKey: async () => ({ billing: "subscription", token: MODEL_TOKEN }),
+    openKey: async () => ((calls.modelOpened += 1), { billing: "subscription", token: MODEL_TOKEN }),
     bind: async () => ({ ok: true }),
     callTool: async () => ({ content: [] }),
     readNote: async (_store, scope, path) => {
@@ -90,6 +90,7 @@ for (const [why, notes, reason] of [
     assert.equal(answer.skip, reason);
     assert.equal(answer.run, undefined);
     assert.deepEqual(calls.opened, []);
+    assert.equal(calls.modelOpened, 0);
     assert.equal(calls.ended, 1);
   });
 }

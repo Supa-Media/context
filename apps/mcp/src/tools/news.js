@@ -41,6 +41,55 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-24",
+    text: "orient { for, check: true, work: true, block: { id, version, done: true } } settles a comment in the bot's work list that needs no reply, so it is not listed again until a newer line comes. A person's comment, or one asked of a position, is settled by a reply.",
+  },
+  {
+    date: "2026-12-24",
+    newTool: true,
+    text:
+      'manage action mail_pins keeps the chats a person pinned to the top of Agent Mail: args { op: "list" }, or { op: "pin", chat } and { op: "unpin", chat }, where chat is a position ("pos-4"), a person\'s @handle, a bot\'s mail name or a mail note\'s path. Pins are theirs alone.',
+  },
+  {
+    date: "2026-12-23",
+    text:
+      'Tex can be your assistant: manage area { seat: "Tex" }, or actor: tex on the position that reports to yours. Its mail and your asks stay on you, ' +
+      'an ask says when Tex has looked at it, and manage asks { op: "list" } names whoever is the assistant, as assistant.',
+  },
+  {
+    date: "2026-12-23",
+    text: "manage area { bot_logins: true } tells an owner how many bot logins their workspace holds, of the 200 it can: counts only. A login goes by itself once its connection is disconnected or over.",
+  },
+  {
+    date: "2026-12-23",
+    text:
+      'manage action asks takes op "close": args { op: "close", asks: ["<id from the list>"], reason } settles asks that need nobody any more, and tells whoever asked, who can reopen one. ' +
+      "A bot named as someone's delegate on their person card also sees that person's asks in its own inbox check, until it closes one or leaves it for them.",
+  },
+  {
+    date: "2026-12-23",
+    text:
+      'manage action asks keeps standing rules: when the person says how a kind of ask is settled, { op: "teach", name, from, about, then: "close" or "ask me", say } saves it as a plain note with their position, and answers the open asks it fits. ' +
+      '{ op: "rules" } lists them, teach with rule changes one or turns it off (on: false), and rule on an ask in the list names the one that fits.',
+  },
+  {
+    date: "2026-12-23",
+    text:
+      'manage action asks lists what waits on you as Agent Mail\'s Asks page does: args { op: "list" }, with for: "@handle", a position or a bot for someone else\'s, and next for the following page. ' +
+      "Each ask carries facts to tell a stale one by: its age, its thread's last message, whether whoever asked still waits, and whether the projects it names are finished. { op: \"leave\", asks, seen, why } marks the ones you looked at and left for the person to decide; a new message makes an ask read as not looked at again.",
+  },
+  {
+    date: "2026-12-22",
+    text:
+      'mail_archive takes rows, for an owner: args { rows: "status" } says how far agent mail\'s rows are filled in this workspace, and { rows: "check" } compares one page of rows with the notes (differ: 0 when they agree); pass the answer\'s next back as cursor for the following page. It writes nothing.',
+  },
+  {
+    date: "2026-12-22",
+    text:
+      'read_note and fetch open one agent mail thread instead of the whole note: args { mail: "threads" } lists a note\'s open threads (closed: true for closed ones), and { mail: "<thread id>" } reads that one. ' +
+      "search takes args { mail: true }: the messages holding query, newest first, each with its note and thread; from:<name> and to:<name> in query narrow it. project_authority owed takes next: the rest of a list longer than 200, from the last answer.",
+  },
+  {
     date: "2026-12-22",
     text: "manage action mail_archive (owner) now moves only threads closed for a week or more, as written, into the note's archive copy; open and recently closed threads stay. It takes direct and group conversations too, 2 notes a call unless limit says more, and names how many are left.",
   },
@@ -749,7 +798,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "15499a08";
+export const TOOL_SHAPE = "eb7aaa48";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

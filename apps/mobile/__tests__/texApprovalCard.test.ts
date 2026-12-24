@@ -95,6 +95,10 @@ function fakeApprovals(
     phase: over.phase ?? "listed",
     loading: false,
     items: [...(over.items ?? [])],
+    texts: [],
+    ownFailed: false,
+    heldIn: () => null,
+    relist: () => {},
     decided: [...(over.decided ?? [])],
     error: over.error ?? null,
     busyId: over.busyId ?? null,
@@ -176,8 +180,8 @@ describe("a pending approval in the log", () => {
     const tab = mount([first, second], approvals.view);
 
     expect(tab.order("tex-row-r1", "tex-approval-ap_1", "tex-row-r2")).toBe(true);
-    expect(tab.text()).toContain("Waiting for you · nothing sends until you say so");
-    expect(tab.text()).toContain(item.summary);
+    expect(tab.text()).toContain("Waiting for you · nothing is shared until you say so");
+    expect(tab.text()).toContain("Share the Q4 plan with sam@example.test");
     expect(tab.text()).toContain("Asked by Claude Desktop");
     expect(tab.find("tex-approval-approve-ap_1")?.textContent).toBe("Go ahead");
     expect(tab.find("tex-approval-decline-ap_1")?.textContent).toBe("Not now");

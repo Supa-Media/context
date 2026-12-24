@@ -16,6 +16,7 @@ organization/positions/<slug>/
   lessons/      corrections, signed        holder, its assistant, an owner
   playbooks/    verified procedures        holder, its assistant, an owner
   handovers/    open work, next check      holder, its assistant, an owner
+  ask-rules/    how a kind of ask is settled   holder, its assistant, an owner
   AGENTS.md     operating instructions     an owner only
   decisions/    links to decisions         an owner only
 ```
@@ -26,7 +27,7 @@ organization/positions/<slug>/
   bound as it; the person the chart names, signed in; an Executive assistant
   holding a power for that person whose `positions` include it; or a workspace
   owner. A former holder is refused on its next call.
-- **Every lesson, playbook and handover is signed** in its front matter by the
+- **Every lesson, playbook, handover and [ask rule](../ask-rules.md) is signed** in its front matter by the
   gateway, replacing anything the writer claimed: `position:` and
   `written_by:` ("vale for pos-3", or "quill for user-lee, under obligations").
 - **One folder per position, named by its slug** (Dev2, 2026-12-16: "shouldnt

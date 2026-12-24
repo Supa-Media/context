@@ -59,11 +59,16 @@ import { createRoot } from "react-dom/client";
 import { LoginGate } from "../features/auth/oneSignIn/LoginGate";
 import { GoogleSignInScreen } from "../features/auth/oneSignIn/GoogleSignInScreen";
 import { NOT_A_CONTACT } from "../features/auth/oneSignIn/OneSignInScreen";
+import { CHECKING, CodeStep } from "../features/auth/oneSignIn/CodeStep";
+import { CODE_FAILED } from "../features/auth/useEmailSignIn";
 import { NAME_EMPTY } from "../features/auth/oneSignIn/NameStep";
+import { makeOneSignInStyles } from "../features/auth/oneSignIn/OneSignInFrame";
+import { darkColors, lightColors } from "../features/design/tokens/colors";
 import { contactShape, phoneForDisplay, phoneFromTyped } from "../features/auth/oneSignIn/contactShape";
 import { ONE_SIGN_IN_HOME, oneSignInNext } from "../features/auth/oneSignIn/destination";
 import { googleStep, REFUSED_COPY } from "../features/auth/oneSignIn/googleStep";
 import { GOOGLE_KEY_STORAGE, convexSiteUrl, googleStartUrl } from "../features/auth/oneSignIn/googleStart";
+import { ISSUED_CODE_NOT_MAILED, ISSUED_CODE_NOT_RESENT, REVIEWER_EMAIL } from "../features/auth/email";
 import { landAfterSignIn } from "../features/auth/landing";
 import { GoogleSignInCard } from "../features/console/settings/panels/GoogleSignInCard";
 
@@ -178,6 +183,12 @@ describe("the sketch's look (Sayo, 2026-12-09: \"light mode looks terrible, what
     expect(pupils).toEqual(["#1A1714", "#1A1714"]);
   });
 
+  test("the page is the app's own page colour in both palettes, not the bare ground (Dev, 2026-12-24)", () => {
+    for (const palette of [lightColors, darkColors]) {
+      expect(makeOneSignInStyles(palette).ground.backgroundColor).toBe(palette.noteSheet);
+    }
+  });
+
   test("no label row over the field: its name is its placeholder, as the sketch draws it", () => {
     mockAnswers.set(SETTINGS, { on: true, google: false });
     const view = mount(LoginGate);
@@ -217,6 +228,99 @@ describe("the sketch's look (Sayo, 2026-12-09: \"light mode looks terrible, what
     await view.press("one-sign-in-name-submit");
     expect(view.text()).toContain(NAME_EMPTY);
     expect(mockMutations.filter((m) => m.name === "functions/workspaces:createWorkspace")).toEqual([]);
+  });
+});
+
+describe("what today's page says is kept (Dev, 2026-12-24)", () => {
+  const NOTE = "/console/@harbor?note=plans%2Froadmap.md";
+
+  test("a link to a shared note says so, and which email opens it; any other next does not", () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    mockParams = { next: NOTE };
+    const shared = mount(LoginGate);
+    expect(shared.text()).toContain("Someone shared a note with you");
+    expect(shared.text()).toContain("Sign in with your work email to open it.");
+    expect(shared.text()).not.toContain("Welcome to");
+    shared.unmount();
+    mockParams = { next: "/console" };
+    const plain = mount(LoginGate);
+    expect(plain.text()).toContain("Welcome to Context");
+    expect(plain.byId("one-sign-in-shared-note")).toBeNull();
+  });
+
+  test("an account whose codes staff issue is never told a code was sent, first time or again", async () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    const view = mount(LoginGate);
+    await view.type("login-contact", REVIEWER_EMAIL);
+    await view.press("login-submit");
+    expect(view.text()).toContain("Enter your code");
+    expect(view.text()).toContain(ISSUED_CODE_NOT_MAILED);
+    expect(view.text()).not.toMatch(/We sent|Check your email/);
+    await view.press("login-resend");
+    expect(view.text()).toContain(ISSUED_CODE_NOT_RESENT);
+    expect(view.text()).not.toContain("on its way");
+  });
+
+  test("an account that may use a password can, and can go back; nobody else is offered one", async () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    const view = mount(LoginGate);
+    await view.type("login-contact", REVIEWER_EMAIL);
+    await view.press("login-submit");
+    await view.press("login-use-password");
+    expect(view.byId("login-password")).not.toBeNull();
+    await view.press("login-change");
+    expect(view.byId("one-sign-in-welcome")).not.toBeNull();
+    view.unmount();
+    const other = mount(LoginGate);
+    await other.type("login-contact", "nora@example.com");
+    await other.press("login-submit");
+    expect(other.byId("one-sign-in-code")).not.toBeNull();
+    expect(other.byId("login-use-password")).toBeNull();
+  });
+});
+
+describe("a code that is refused, or slow (design review, 2026-12-24)", () => {
+  test("a wrong mailed code reddens and empties the boxes, so the next six digits are tried", async () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    const view = mount(LoginGate);
+    await view.type("login-contact", "nora@example.com");
+    await view.press("login-submit");
+    await view.type("login-code", "000000");
+    const boxes = () => view.byId("login-code") as HTMLInputElement;
+    expect(boxes().getAttribute("aria-invalid")).toBe("true");
+    expect(boxes().value).toBe("");
+    expect(view.text()).toContain(CODE_FAILED);
+    await view.type("login-code", "123456");
+    expect(mockSignIns.filter((s) => "code" in s.args).map((s) => s.args.code)).toEqual(["000000", "123456"]);
+  });
+
+  test("a code that takes over a second says it is being checked; a failed resend reddens nothing", async () => {
+    const flow = { code: "", setCode: () => {}, error: null as string | null, resent: false, verify: async () => {} };
+    const props = { to: "nora@example.com", where: "email" as const, flow, busy: false, onResend: () => {}, onChange: () => {} };
+    let current: Record<string, unknown> = props;
+    const view = mount(() => createElement(CodeStep, current as never));
+    const show = (next: Record<string, unknown>) => {
+      current = next;
+      view.rerender();
+    };
+    await view.type("login-code", "123456");
+    // Only the timers: React's own queue stays real, or `act` never drains.
+    jest.useFakeTimers({ doNotFake: ["queueMicrotask", "setImmediate", "nextTick", "performance"] });
+    try {
+      show({ ...props, busy: true });
+      expect(view.byId("one-sign-in-checking")).toBeNull();
+      act(() => {
+        jest.advanceTimersByTime(1100);
+      });
+      expect(view.text()).toContain(CHECKING);
+      show(props);
+      expect(view.byId("one-sign-in-checking")).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+    await view.press("login-resend");
+    show({ ...props, flow: { ...flow, error: "Too many codes" } });
+    expect(view.byId("login-code")!.getAttribute("aria-invalid")).not.toBe("true");
   });
 });
 

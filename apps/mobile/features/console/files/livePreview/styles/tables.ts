@@ -35,6 +35,14 @@ export const tableStyles = `
 .cm-lp-grid {
   overflow-x: auto;
   padding: 0.4em 0;
+  /*
+    Held to the measure: without it the table's own width (its column floors
+    below) becomes the note's smallest width, the editor's content grows to
+    fit it, and the whole note scrolls sideways rather than the table
+    (measured on the preview: content 1625px wide in a 1130px pane).
+  */
+  contain: inline-size;
+  min-width: 0;
 }
 .cm-lp-grid-table {
   border-collapse: collapse;
@@ -68,6 +76,26 @@ export const tableStyles = `
   vertical-align: top;
   color: var(--lp-content);
 }
+/*
+  WORDS WRAP BETWEEN WORDS, NEVER INSIDE ONE. The editor's line wrapping sets
+  word-break: break-word on everything in a note, which makes every letter a
+  place a line may break -- so a table wider than the measure squeezed each
+  column down to a letter or two and drew "Kn / ow / wh / ere" (Sayo,
+  2026-12-24). Normal puts a column's floor back at its longest word;
+  break-word still breaks one word too long for any column, and only that.
+*/
+.cm-lp-grid-table th, .cm-lp-grid-table td {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+/*
+  A column of phrases gets a floor of its own (tableCsvView.ts
+  proseColumns), so a sentence reads as a few words to a line rather than
+  one, and a table with more such columns than fit scrolls sideways in its
+  own box (.cm-lp-grid) instead. Scoped up so it wins over a csv block's
+  narrower cell floor.
+*/
+.cm-lp-grid .cm-lp-grid-table [data-lp-row].cm-lp-grid-prose { min-width: 10em; }
 /*
   The outer columns lose their side padding, so the grid's own edges line up
   with the paragraph above it. Without this a table reads as indented from the
@@ -139,6 +167,8 @@ export const tableStyles = `
 */
 .cm-lp-grid-live th, .cm-lp-grid-live td { min-width: 3ch; }
 .cm-lp-grid-live .cm-lp-grid-empty::after { content: ""; }
+/* An empty cell that can be typed into has a line's height from the browser. This is that line until it can. */
+.cm-lp-grid-soon .cm-lp-grid-cell.cm-lp-grid-empty::after { content: "\\200b"; }
 .cm-lp-grid-cell:focus {
   outline: none;
   /*
@@ -226,6 +256,8 @@ export const tableStyles = `
 .cm-lp-grid-frame:focus-within .cm-lp-grid-handle,
 .cm-lp-grid-handle:focus { opacity: 1; }
 .cm-lp-grid-handle:hover { color: var(--lp-content); background: var(--lp-code-bg); }
+/* In place, and deaf until the note can be typed in (typingSoon.ts). */
+.cm-lp-grid-soon .cm-lp-grid-handle, .cm-lp-grid-soon .cm-lp-grid-add, .cm-lp-grid-soon .cm-lp-csv-source { pointer-events: none; }
 /*
   The row or column a menu is about, said on the table rather than only in the
   menu's own wording. The control that this replaced acted on a row nobody

@@ -407,6 +407,10 @@ checked is not a guard.**
      It also has a `Project:` line naming the project it serves, `Project: SUPA-12`, or
      `Project: none (<why>)`; CI checks its format
      ([project-ids](./docs/decisions/app-and-console/project-ids.md)).
+     During the one-week trial (Dec 24 to Dec 30, 2026) it also has a `Size:` line, `Size: S`, `M` or `L`:
+     `BASE_SHA=$(git merge-base origin/main HEAD) node scripts/pr-size.mjs` prints yours. S needs no brief or
+     approval, M a half-page brief and one approval, L the usual rules
+     ([lanes](./docs/decisions/repository-and-review.md#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
   1. To iterate on code, open the pull request early as a draft, with auto-merge
      off, and push as often as you need: each push redeploys its preview
      sandbox. Mark it ready only when the work is finished: `pnpm precheck`

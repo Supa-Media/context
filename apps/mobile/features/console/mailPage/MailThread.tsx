@@ -18,11 +18,13 @@ import { appendMail, openAsk, parseMail, type MailEvent } from "@context/shared/
 import { areaAboutPaths, isReadOnly, mayPost, postersFromAbouts, postersWords } from "@context/shared/src/memoMail.cjs";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { botsVersion, subscribeBots } from "../faces/botIdentity";
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
+import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
-import { radii, space, touchType } from "../../design/tokens";
+import { space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { UnboundFace } from "../faces/AgentIdentityFace";
 import { OwnerFace } from "../files/folderPage/Glyphs";
@@ -40,6 +42,10 @@ import { messageKey, stateWords, threadStates, threadsOf } from "./threads";
 import { ThreadState } from "./ThreadState";
 import { audienceOfRead, readersLine, type NoteAudience } from "./readers";
 import { audienceContextOf } from "../privacy/audience";
+import { positionPairOf, usePositionNamesVersion } from "./positionNames";
+import { PositionAskActions, type AskChoice } from "./PositionAskActions";
+import { emptyFilterWords, isMine, lineShown, type AskFilter } from "./askFilters";
+import { AskFilterRow } from "./AskFilterRow";
 
 export { appWords } from "./MailMessage";
 
@@ -184,6 +190,8 @@ export function MailThread({
   onSender,
   combined,
   slug,
+  seenAt,
+  onPrivate,
 }: {
   conversation: Conversation;
   io: MailNoteIO;
@@ -208,6 +216,13 @@ export function MailThread({
   combined?: { readonly chats: number; readonly sourceTitle: (path: string) => string; readonly onSource: (path: string) => void };
   /** The workspace's name, for "Everyone in @supa can read this mail" under the box. */
   slug?: string;
+  /** The reader's last look at this mail before this opening, so Unread holds what was new as it opened. */
+  seenAt?: string;
+  /**
+   * Opens the reader's own private mail with a seat's holder (`Private DM · individual only`, the SUPA-234 mock);
+   * false when there is none to open yet.
+   */
+  onPrivate?: (holder: string) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [read, setRead] = useState<Read>({ status: "reading" });
@@ -304,7 +319,7 @@ export function MailThread({
   const owed = useMemo(() => {
     const out = new Map<string, string>();
     for (const note of notesRead) {
-      const ask = openAsk(note.events);
+      const ask = openAsk(note.events, note.path);
       if (ask === null || ask.to !== "everyone") continue;
       const slug = withoutTextExtension(note.path.slice(note.path.lastIndexOf("/") + 1));
       const sender = conversation.joined.find((name) => cardSlug(name) === slug) ?? slug;
@@ -389,6 +404,30 @@ export function MailThread({
     if (note?.status !== "read" || note.audience === null) return undefined;
     return readersLine(note.audience, audienceContextOf(slug, null, false));
   };
+  // A conversation between two positions (SUPA-234): its head names both seats with both holders, and an open ask
+  // offers Reply in thread and Start separate topic (`PositionAskActions.tsx`).
+  const seatsVersion = usePositionNamesVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const seats = useMemo(() => positionPairOf(path), [path, seatsVersion]);
+  const headTitle = seats === null ? conversation.title : `${seats[0].title} ↔ ${seats[1].title}`;
+  const holders = seats === null ? null : seats.map((side) => (side.known ? `${side.title} · ${side.holder ?? "vacant"}` : side.title).replace(/ /g, "\u00a0")).join("  /  ");
+  const openAsks: AskChoice[] =
+    seats === null
+      ? []
+      : [...states]
+          .filter(([, thread]) => thread.kind === "ask" && thread.state === "waiting")
+          .map(([key, thread]) => ({ key, words: [thread.topic ?? thread.excerpt, sideName(thread.from, me), clockLabel(thread.at)].filter((part) => part !== "").join(" · ") }));
+  // The actions belong to asks this reader or their seat owes (Needs action), never to their own outgoing asks; only
+  // the newest of those is solid, so a view never holds more than one solid button (the rubric's automatic fail).
+  const owedKeys = seats === null ? [] : [...states].filter(([, thread]) => thread.kind === "ask" && thread.state === "waiting" && isMine(thread.waitingOn, me)).map(([key]) => key);
+  const solidKey = owedKeys[owedKeys.length - 1];
+  // The mock's filters (`askFilters.ts`), on a position conversation: Unread, Needs action, Waiting on others.
+  const [filter, setFilter] = useState<AskFilter | null>(null);
+  const [seenAtOpen] = useState(seenAt);
+  const shownLines = filter === null ? lines : lines.filter(({ event }) => lineShown(event, states.get(messageKey(event)), filter, me, seenAtOpen));
+  // Private DM: the other seat's holder, when the reader holds one seat of the two and the other is held.
+  const privateWith = seats === null ? null : seats.find((side) => side.actor !== undefined && !isMine(side.actor, me) && seats.some((each) => each !== side && isMine(each.actor, me))) ?? null;
+  const [privateSaid, setPrivateSaid] = useState("");
   const failed = read.status === "read" && [...read.notes.values()].every((note) => note.status === "failed");
   const sealed = home?.status === "sealed";
 
@@ -397,7 +436,7 @@ export function MailThread({
       <ThreadPanel
         root={rootMessage}
         replies={threaded.replies.get(openRoot!) ?? []}
-        title={conversation.title}
+        title={headTitle}
         me={me}
         faceOf={faceOf}
         canWrite={canWriteIn(rootMessage.path)}
@@ -421,11 +460,9 @@ export function MailThread({
   const conversationView = (
     <View style={styles.thread} testID="mail-thread">
       {onBack !== undefined ? (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Agent Mail" style={styles.back} testID="mail-back">
-          <Text variant="treeMeta" style={styles.link}>
-            ‹ Agent Mail
-          </Text>
-        </Pressable>
+        <View style={styles.back}>
+          <BackButton alone to="Agent Mail" onPress={onBack} touch testID="mail-back" />
+        </View>
       ) : null}
       <View style={[styles.head, onClose !== undefined && styles.headBar]}>
         <View style={styles.faces} aria-hidden>
@@ -434,30 +471,28 @@ export function MailThread({
           ))}
         </View>
         <View style={styles.grow}>
-          <Text variant="tree" style={styles.title} numberOfLines={1}>
-            {conversation.title}
+          <Text variant="tree" style={styles.title} numberOfLines={seats === null ? 1 : 2} testID="mail-title">
+            {headTitle}
           </Text>
+          {holders !== null ? (
+            <Text variant="treeMeta" style={styles.muted} numberOfLines={2} testID="mail-seats">
+              {holders}
+            </Text>
+          ) : null}
+          {holders !== null ? null : (
           <Text variant="treeMeta" style={styles.muted} numberOfLines={conversation.pinned === true ? 2 : 1} testID="mail-people">
             {combined !== undefined ? `Combined history · ${combined.chats} ${combined.chats === 1 ? "chat" : "chats"}` : conversation.pinned === true ? BOARD_AUDIENCE : listedNames(people.map((name) => sideName(name, me)))}
           </Text>
+          )}
         </View>
         {combined !== undefined ? null : (
         <Button kind="quiet" size="sm" label="Open note" style={{ alignSelf: "center" }} onPress={() => onOpenNote(path)} testID="mail-open-note" />
         )}
         {onClose !== undefined ? (
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Close Agent Mail"
-            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.hover]}
-            testID="mail-close"
-          >
-            <Text variant="treeMeta" style={styles.muted}>
-              Close
-            </Text>
-          </Pressable>
+          <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
         ) : null}
       </View>
+      {seats !== null ? <AskFilterRow filter={filter} onFilter={setFilter} /> : null}
       <ScrollView
         ref={scroller}
         style={styles.messages}
@@ -483,10 +518,17 @@ export function MailThread({
             This note is encrypted: open it to read its mail.
           </Text>
         ) : null}
-        {lines.map(({ event, header, day }, at) => {
+        {filter !== null && shownLines.length === 0 && read.status === "read" ? (
+          <Text variant="treeMeta" style={[styles.muted, styles.notice]} testID="mail-filter-empty">
+            {emptyFilterWords(filter)}
+          </Text>
+        ) : null}
+        {shownLines.map(({ event, header: lineHeader, day }, at) => {
           const key = messageKey(event);
+          // Under a filter a line can follow one it did not follow before: it then says who wrote it again.
+          const header = filter === null ? lineHeader : lineHeader || shownLines[at - 1]?.event.from !== event.from;
           // In a combined history a line says which conversation it is in whenever that changes.
-          const source = combined !== undefined && (header || lines[at - 1]?.event.path !== event.path) ? event.path : null;
+          const source = combined !== undefined && (header || shownLines[at - 1]?.event.path !== event.path) ? event.path : null;
           const replies = threaded.replies.get(key);
           const state = shownState(key);
           return (
@@ -512,12 +554,32 @@ export function MailThread({
                     <ThreadState state={state.words} testID={state.words.tone === "warn" ? "mail-waiting" : "mail-thread-state"} />
                   </View>
                 ) : null}
+                {seats !== null && canWriteIn(event.path) && owedKeys.includes(key) ? (
+                  <PositionAskActions solid={key === solidKey} choices={openAsks} onReply={() => setOpenRoot(key)} onPick={(picked) => setOpenRoot(picked)} onSeparate={() => setOpenRoot(null)} />
+                ) : null}
               </MailMessage>
               <ReadReceipt receipt={receipts.get(key)} faceOf={faceOf} />
             </View>
           );
         })}
       </ScrollView>
+      {privateWith !== null && privateWith.actor !== undefined ? (
+        <View style={styles.privateRow} testID="mail-private">
+          <Button
+            kind="quiet"
+            size="md"
+            label="Private DM · individual only"
+            onPress={() => {
+              const opened = onPrivate?.(privateWith.actor!) ?? false;
+              setPrivateSaid(opened ? "" : `No private mail with ${privateWith.holder ?? privateWith.title} yet. Write to them from their card; only the two of you will read it.`);
+            }}
+            testID="mail-private-open"
+          />
+          <Text variant="treeMeta" style={styles.muted} aria-live="polite" testID="mail-private-said">
+            {privateSaid !== "" ? privateSaid : "Only named participants. No role history or approvals."}
+          </Text>
+        </View>
+      ) : null}
       {combined !== undefined ? null : (
       <MailComposer
         canWrite={canWriteIn(path)}
@@ -545,6 +607,8 @@ export function MailThread({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    back: { paddingHorizontal: space.x4, paddingTop: space.x1 },
+    privateRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4, paddingTop: space.x2 },
     owed: {
       flexDirection: "row",
       alignItems: "center",
@@ -565,14 +629,6 @@ const makeStyles = (colors: Colors) =>
     },
     headBar: { height: MAIL_BAR, paddingVertical: 0 },
     faces: { flexDirection: "row", alignItems: "flex-end", gap: space.x1 },
-    back: { paddingHorizontal: space.x4, paddingTop: space.x2 },
-    hover: { backgroundColor: colors.chrome },
-    close: {
-      paddingVertical: space.x1,
-      paddingHorizontal: space.x2,
-      borderRadius: radii.control,
-    },
-    link: { color: colors.noteLink },
     // The thread's title: sans 17 semibold, like the side panel's h5 in the mock (rules.md), with the muted line under it.
     title: { fontWeight: "600", fontSize: touchType.lede },
     muted: { color: colors.muted },

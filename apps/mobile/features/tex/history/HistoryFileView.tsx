@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { ScreenViewport, useSurfacePadding } from "../../app/Screen";
 import { densityFor } from "../../app/frame";
 import { layout } from "../../design/tokens";
@@ -14,6 +14,7 @@ import { gatewaySource } from "../page/texPageSource";
 import { chatFileKind, groupChatAt, historyFileChat } from "./historyFile";
 import { HistoryFileLines } from "./HistoryFileLines";
 import { ConversationsList } from "../conversations/ConversationsList";
+import { Loading } from "../../design/components/Loading";
 
 /**
  * A history file opened in the app (`tex/history.ledger.json`, or a group
@@ -88,14 +89,14 @@ export function HistoryFileView({
     source === null || place.kind === "none" || (place.kind === "group" && group === null) ? (
       <View style={{ gap: 12, paddingTop: pad.top, paddingHorizontal: pad.side }}>
         {head}
-        <T size={14} tone="muted" testID="history-file-not-yours">
+        <T tone="muted" testID="history-file-not-yours">
           This chat's history opens for the people in it, from their own Tex.
         </T>
       </View>
     ) : waiting || chat === null ? (
       <View style={{ gap: 12, paddingTop: pad.top, paddingHorizontal: pad.side }}>
         {head}
-        <ActivityIndicator size="small" />
+        <Loading words="Loading the file" />
       </View>
     ) : kind === "conversations" ? (
       <ScrollView style={styles.fill} contentContainerStyle={{ gap: 12, paddingTop: pad.top, paddingBottom: pad.bottom + 24, paddingHorizontal: pad.side }} testID="conversations-file">
@@ -127,7 +128,7 @@ export function HistoryHead({ whose, kind = "history" }: { whose: string | null;
         {kind === "conversations" ? "Conversations" : "History"}
       </T>
       {whose !== null ? (
-        <T size={14} tone="muted" numberOfLines={1} style={styles.whose}>
+        <T tone="muted" numberOfLines={1} style={styles.whose}>
           {whose}
         </T>
       ) : null}

@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, texChatType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { chatBlocks, type ChatBlock, type ChatInline } from "./appChatMarkdown";
 import { textPieces } from "./appChatText";
 import { radii } from "../../design/tokens/radii";
@@ -81,7 +81,6 @@ type Open = (href: string, path: string, url: string) => void;
 type InkStyle = { color: string };
 
 function BlockView({ block, ink, styles, open }: { block: ChatBlock; ink: InkStyle; styles: Styles; open: Open }) {
-  const colors = useColors();
   switch (block.kind) {
     case "paragraph":
       return (
@@ -123,7 +122,7 @@ function BlockView({ block, ink, styles, open }: { block: ChatBlock; ink: InkSty
           style={styles.card}
           testID="tex-notecard"
         >
-          <Icon name="file" size={16} color={colors.muted} />
+          <Icon name="file" size={16} />
           <View style={styles.cardText}>
             <Text style={styles.cardTitle} numberOfLines={1}>
               {block.title}

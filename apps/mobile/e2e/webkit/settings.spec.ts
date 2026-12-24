@@ -170,7 +170,7 @@ test("a phone opens settings on its list, and a row pushes its page", async ({ p
   // The workspace's own rows, matched by testID so the section list's previews can never satisfy it.
   await expect(page.getByTestId("overview-identity")).toContainText("Address");
   await expect(page.getByTestId("settings-sections")).toHaveCount(0);
-  await page.getByLabel("Back", { exact: true }).tap();
+  await page.getByLabel("Back to Settings", { exact: true }).tap();
   await expect(page.getByTestId("settings-sections")).toBeVisible();
   await expect(page.getByTestId("overview-identity")).toHaveCount(0);
 
@@ -183,6 +183,8 @@ test("a phone opens settings on its list, and a row pushes its page", async ({ p
 
   // Closing leaves the console exactly where it was — the note behind the
   // overlay was never navigated away from.
+  // A section has its Back and the list its Close, never both.
+  await page.getByLabel("Back to Settings", { exact: true }).tap();
   await page.getByLabel("Close settings", { exact: true }).tap();
   await expect(page.getByTestId("settings-overlay")).toHaveCount(0);
   await expect(page.getByTestId("note-scroll")).toBeVisible();
@@ -305,7 +307,7 @@ test.describe("at a pointer width", () => {
  * of defect this directory exists for, and the reason the two examples in this
  * file's header shipped past a green suite.
  *
- * The fixture reads `?checkout=` exactly as `(app)/console/_layout.tsx` does,
+ * The fixture reads `?checkout=` exactly as `(app)/(workspace)/_layout.tsx` does,
  * and hands it to the same overlay. Context is free now (2026-10-20), so the
  * Plan row is listed only for such a return, from a checkout opened before the
  * switch; the rest of the priced path is dormant.

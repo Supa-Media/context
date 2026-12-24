@@ -4,6 +4,7 @@
  * `ready` resends the whole desired state rather than flushing a queue.
  */
 
+import { errorWords } from "../../browser/errorWords";
 import { decodeLineState, type LineState } from "../../lineState";
 import {
   PROTOCOL_VERSION,
@@ -140,7 +141,7 @@ export interface HostSink extends ExtrasSink {
 }
 
 /** `setCommenter`, `setLists` and `listsChanged` are comments and lists: see `./extras.ts`. */
-export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" | "setLists" | "listsChanged"> {
+export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" | "setNoteUx" | "setLists" | "listsChanged"> {
   /** Authoritative text. A no-op when it is the echo of the last `change`. */
   setDoc: (text: string, revision?: string) => void;
   setRevision: (revision: string) => void;
@@ -666,7 +667,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
             )
             .catch((error: unknown) =>
               reply({
-                error: error instanceof Error ? error.message : "That image could not be stored.",
+                error: errorWords(error, "That image could not be stored."),
               }),
             );
           return;
@@ -683,7 +684,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           submit({ formId, values })
             .then((outcome) => reply(outcome.ok, outcome.message))
             .catch((error: unknown) =>
-              reply(false, error instanceof Error ? error.message : "That didn’t send."),
+              reply(false, errorWords(error, "That didn’t send.")),
             );
           return;
         }
@@ -708,7 +709,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
             .catch((error: unknown) =>
               reply({
                 ok: false,
-                message: error instanceof Error ? error.message : "Responses are unavailable.",
+                message: errorWords(error, "Responses are unavailable."),
               }),
             );
           return;
@@ -725,7 +726,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           cast({ formId, responseId, vote })
             .then((outcome) => reply(outcome.ok, outcome.message))
             .catch((error: unknown) =>
-              reply(false, error instanceof Error ? error.message : "That vote didn’t send."),
+              reply(false, errorWords(error, "That vote didn’t send.")),
             );
           return;
         }
@@ -741,7 +742,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           update({ formId, responseId, values })
             .then((outcome) => reply(outcome.ok, outcome.message))
             .catch((error: unknown) =>
-              reply(false, error instanceof Error ? error.message : "Those changes didn’t save."),
+              reply(false, errorWords(error, "Those changes didn’t save.")),
             );
           return;
         }
@@ -818,7 +819,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           retract({ formId, responseId })
             .then((outcome) => reply(outcome.ok, outcome.message))
             .catch((error: unknown) =>
-              reply(false, error instanceof Error ? error.message : "That response wasn’t deleted."),
+              reply(false, errorWords(error, "That response wasn’t deleted.")),
             );
           return;
         }

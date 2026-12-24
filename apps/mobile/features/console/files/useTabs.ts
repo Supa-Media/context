@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { FileBrowser } from "./browser";
 import type { NoteLinkOpen } from "./noteLinks";
 import { emptyTabs, tabsReducer, tabsToClose, type TabsState } from "./tabs";
+import { findEntry } from "./tree";
 
 /**
  * The tab strip, wired to the file browser.
@@ -55,6 +56,8 @@ export function useTabs(
    * context for it must not keep the strip either.
    */
   contextKey: string | null,
+  /** A phone: deleting the open note goes back to its folder, not on to another note. */
+  phone = false,
 ): {
   state: TabsState;
   activate: (path: string) => void;
@@ -85,6 +88,8 @@ export function useTabs(
    */
   const openPath = files.editor.path;
   const status = files.editor.status;
+  /** Where each deleted note's tab was, until it is opened again. */
+  const placeOf = useRef(new Map<string, number>());
   // A note lent to a folder page's side peek is not opened in a tab: the page is still the folder.
   const lent = files.beside ?? null;
 
@@ -96,7 +101,11 @@ export function useTabs(
     // of it: with the last-tab rule added at the foot of this file, a phantom
     // tab appearing and vanishing is a *deselect* nobody asked for.
     if (openPath === null || openPath === "" || openPath === lent) return;
-    dispatch({ type: "opened", path: openPath, mode: "preview" });
+    // Undo of a delete: the tab goes back where it was, and is not taken by the next preview.
+    const place = placeOf.current.get(openPath);
+    placeOf.current.delete(openPath);
+    if (place !== undefined) dispatch({ type: "opened", path: openPath, mode: "pinned", at: place });
+    else dispatch({ type: "opened", path: openPath, mode: "preview" });
   }, [openPath, lent]);
 
   // Typing pins the tab; saving clears its dot. Both are derived from the
@@ -122,6 +131,23 @@ export function useTabs(
     dispatch({ type: "renamed", from: renamed.from, to: renamed.to });
   }, [renamed]);
 
+  /** This person deleted the open note: on to the next tab, or back in its folder on a phone. */
+  const left = files.left ?? null;
+  useEffect(() => {
+    if (left === null) return;
+    const place = state.tabs.findIndex((tab) => tab.path === left.path);
+    if (place >= 0) placeOf.current.set(left.path, place);
+    const removed = { type: "removed", path: left.path, next: !phone } as const;
+    dispatch(removed);
+    // Opened here, in the same step as the strip moves, so the address never passes through "nothing open".
+    const next = phone
+      ? left.folder === "" ? null : left.folder
+      : state.activePath === left.path ? tabsReducer(state, removed).activePath : null;
+    files.landed?.(next !== null && files.select(next) ? next : null);
+    // Once for each delete: the rest is read as it stood on the press.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left]);
+
   /**
    * A note that stopped existing cannot stay open.
    *
@@ -130,13 +156,24 @@ export function useTabs(
    * folder *is* loaded and does not contain it — an unloaded folder means "we
    * have not looked", not "it is gone", and closing on that would shut every
    * tab whenever a folder collapsed.
+   *
+   * **The note on screen goes only when a list that held it stops holding it.**
+   * One read by its address can be newer than the list: a note Tex made a
+   * minute ago is not in the tree this device saved yesterday, and "not listed
+   * yet" read as "deleted" closed it as it opened (2026-12-22).
    */
   const listings = files.listings;
   const editorPath = files.editor.path;
   // The open note in the trash, or being looked for after it left, stays open (`useTrashedNote`).
   const keptOpen = files.keptOpen ?? null;
+  const openNoteListed = useRef<string | null>(null);
   useEffect(() => {
+    if (openNoteListed.current !== editorPath) openNoteListed.current = null;
+    if (editorPath !== null && findEntry(listings, editorPath) !== null) {
+      openNoteListed.current = editorPath;
+    }
     for (const path of tabsToClose(state.tabs, listings)) {
+      if (path === editorPath && openNoteListed.current !== editorPath) continue;
       if (path === keptOpen && editorPath === keptOpen) continue;
       // Not the note a rename is carrying while the editor is still on its
       // old name: a listing that lands mid-move without it is behind, not
@@ -179,6 +216,7 @@ export function useTabs(
     // first key, A->B resets and B->A does not — which is this file's own bug
     // back, on the most ordinary navigation a context rail produces.
     openContext.current = contextKey;
+    placeOf.current.clear();
     dispatch({ type: "reset" });
   }, [contextKey]);
 

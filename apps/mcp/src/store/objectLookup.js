@@ -407,7 +407,7 @@ export function objectFirstGrep(options) {
     }
     if (settledBehind(answer)) return null;
     const served = answer?.served === true;
-    log("workspace_object_grep", { workspaceId, served, read: served ? answer.read ?? null : null, ms: Date.now() - started });
+    log("workspace_object_grep", { workspaceId, served, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ms: Date.now() - started });
     return served ? answer : null;
   };
 }

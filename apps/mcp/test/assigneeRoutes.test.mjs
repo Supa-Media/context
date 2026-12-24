@@ -32,7 +32,7 @@ function world({ enabled = true, orgCore = false } = {}) {
     objects: { get: (key) => { const id = /^notes\/(.+)\.md$/.exec(key)?.[1]; return notes.has(id) ? { body: new TextEncoder().encode(notes.get(id).text) } : null; } },
     inbox: () => inbox,
     isBot: (name) => ["workhorse", "grok bot"].includes(name.toLowerCase()),
-    delegateOf: (handle) => ({ ada: "grok-bot" })[handle] ?? null,
+    delegateOf: (handle) => ({ ada: "grok-bot", cal: "tex" })[handle] ?? null,
     enabled: () => enabled,
     orgCore: () => orgCore,
     defer: (work) => work(),
@@ -100,4 +100,16 @@ test("the switch off tells nobody", { skip }, () => {
   save("p1", PATH, page("owner: linus"), true);
   save("p1", PATH, page("assignee: Ada"));
   assert.equal(inbox.check("grok-bot").length, 0);
+});
+
+test("a project assigned to a person whose assistant is Tex is an ask on them, in nobody's queue, until the line moves", { skip }, () => {
+  const { inbox, save, sql } = world();
+  save("p1", PATH, page("owner: linus"), true);
+  save("p1", PATH, page("assignee: Cal"));
+  const open = () => sql.exec("SELECT owed_by, handled_by FROM ws_obligations WHERE receipt IS NULL").toArray().map((row) => [row.owed_by, row.handled_by]);
+  assert.deepEqual(open(), [["@cal", "@cal"]]);
+  assert.deepEqual(sql.exec("SELECT bot FROM ws_bot_asks").toArray(), []);
+  assert.equal(inbox.check("tex").length, 0);
+  save("p1", PATH, page("assignee: Workhorse"));
+  assert.deepEqual(open(), []);
 });

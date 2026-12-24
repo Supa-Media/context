@@ -288,7 +288,7 @@ function mockConsoleData(): never {
 export const { layout } = require("../../features/design/tokens") as typeof import("../../features/design/tokens");
 
 export const ConsoleLayout = (
-  require("../../app/(app)/console/_layout") as { default: () => unknown }
+  require("../../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 
 /* -------------------------------------------------------------------------- */

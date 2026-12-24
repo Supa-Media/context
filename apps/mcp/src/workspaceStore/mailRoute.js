@@ -19,6 +19,7 @@
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { FILE_SHAPES } from "./rows.js";
 
 const { botCardPaths } = areaRoutines;
 const { mailJoinName } = areaBots;
@@ -59,7 +60,7 @@ export function mailRoute(sql, { rows, facts, areasRoot, holderOf, mailOf = mail
     const root = areasRoot();
     if (root === null || typeof rows?.filesUnder !== "function") return [];
     const abouts = rows
-      .filesUnder(`${root}/`)
+      .filesUnder(`${root}/`, null, null, FILE_SHAPES.ABOUTS)
       .map((row) => row.path)
       .filter((path) => typeof path === "string" && (path === `${root}/about.md` || path.endsWith("/about.md")) && !/\/mail\//.test(path))
       .slice(0, MAX_AREAS_READ);

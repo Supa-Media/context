@@ -32,16 +32,16 @@ export const PROVIDERS: ReadonlyArray<ProviderSpec> = [
   {
     value: "r2",
     label: "Cloudflare R2",
-    detail: "No egress fees. Conditional writes work, so concurrent edits are safe.",
+    detail: "Safe when two people edit at once",
     endpointPlaceholder: "https://<account-id>.r2.cloudflarestorage.com",
     defaultRegion: "auto",
-    regionHint: "R2 uses `auto`.",
+    regionHint: "Always auto on R2",
     conditionalWrite: "yes",
   },
   {
     value: "s3",
     label: "Amazon S3",
-    detail: "Conditional writes work. Turn on bucket versioning for point-in-time recovery.",
+    detail: "Safe when two people edit at once",
     endpointPlaceholder: "https://s3.us-east-1.amazonaws.com",
     defaultRegion: "us-east-1",
     conditionalWrite: "yes",
@@ -49,7 +49,7 @@ export const PROVIDERS: ReadonlyArray<ProviderSpec> = [
   {
     value: "b2",
     label: "Backblaze B2",
-    detail: "Works, but cannot detect a concurrent edit — two clients writing the same note at once can lose one.",
+    detail: "Two edits at the same moment can lose one",
     endpointPlaceholder: "https://s3.us-west-004.backblazeb2.com",
     defaultRegion: "us-west-004",
     conditionalWrite: "no",
@@ -57,7 +57,7 @@ export const PROVIDERS: ReadonlyArray<ProviderSpec> = [
   {
     value: "s3-compatible",
     label: "Anything S3-compatible",
-    detail: "Wasabi, MinIO, Storj, your own. We check what it actually supports rather than assuming.",
+    detail: "Wasabi, MinIO, Storj. We check what it supports",
     endpointPlaceholder: "https://s3.example.com",
     defaultRegion: "us-east-1",
     conditionalWrite: "no",
@@ -223,13 +223,13 @@ export function needsAddressingChoice(values: ConnectFormValues): boolean {
 export const ADDRESSING_OPTIONS = [
   {
     value: "path" as const,
-    label: "The bucket is in the path",
-    detail: "Path-style: https://host/<bucket>/note.md. Most self-hosted and compatible endpoints.",
+    label: "In the path",
+    detail: "host/bucket. Most self-hosted ones",
   },
   {
     value: "host" as const,
-    label: "The bucket is in the hostname",
-    detail: "Virtual-hosted: https://<bucket>.host/note.md. Common on Amazon S3.",
+    label: "In the hostname",
+    detail: "bucket.host. Common on Amazon S3",
   },
 ];
 

@@ -37,6 +37,15 @@ jest.mock("../features/offline/mirrorStore", () => ({
   mirrorSupported: () => mockDeviceFirst,
 }));
 
+// The same retries, with waits a test can sit through.
+jest.mock("../features/console/files/fileBrowser/retryRead", () => {
+  const real = jest.requireActual<typeof import("../features/console/files/fileBrowser/retryRead")>("../features/console/files/fileBrowser/retryRead");
+  return {
+    ...real,
+    retryUnfinishedRead: (options: Parameters<typeof real.retryUnfinishedRead>[0]) => real.retryUnfinishedRead({ ...options, delays: [5, 5, 5, 5] }),
+  };
+});
+
 const actions: Record<string, (args: never) => Promise<unknown>> = {};
 const bound: Record<string, (args: never) => Promise<unknown>> = {};
 
@@ -282,6 +291,14 @@ describe("online, the mirror answers first when the bucket is slow", () => {
     await settle(30);
   }
 
+  /** Past every retry's wait, shortened by the mock of `retryRead` above. */
+  async function retriesSpent() {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    await settle(30);
+  }
+
   test("the copy is shown, marked, then replaced by the bucket's version", async () => {
     await settle();
     await syncNow();
@@ -344,12 +361,40 @@ describe("online, the mirror answers first when the bucket is slow", () => {
     await pastTheGlance();
     browser.setDraft("Typed before the bucket answered.\n");
     await settle();
+    // Every try answers the same: the reason is said only once the tries are spent (`retryRead.ts`).
+    actions[fn("readNote")] = async () => {
+      throw new ConvexError({ code: "STORAGE_UNSAFE", message: "Later." });
+    };
     read.refuse("STORAGE_UNSAFE");
-    await settle(30);
+    await retriesSpent();
     expect(browser.editor.path).toBe(OTHER);
     expect(browser.editor.draft).toBe("Typed before the bucket answered.\n");
     expect(browser.notFound).toBeNull();
     expect(browser.notice).not.toBeNull();
+  });
+
+  // Dev, 2026-12-24: a note this device had no copy of stayed blank, because the open asked once.
+  test("a note with no copy opens by itself once the server can finish the read", async () => {
+    await settle();
+    let asked = 0;
+    let answer: (note: OpenNote) => void = () => {};
+    actions[fn("readNote")] = async () => {
+      asked += 1;
+      if (asked < 3) throw new ConvexError({ code: "STORAGE_UNSAFE", message: "Later." });
+      return new Promise((resolve) => (answer = resolve as (note: OpenNote) => void));
+    };
+    act(() => void browser.select(OTHER));
+    await retriesSpent();
+    // Still on its way: the page draws loading, not an empty editor under a notice.
+    expect(browser.opening).toBe(OTHER);
+    expect(browser.notice).toBeNull();
+    answer(bucket.get(OTHER)!);
+    await settle(30);
+    expect(asked).toBe(3);
+    expect(browser.editor.path).toBe(OTHER);
+    expect(browser.editor.draft).toBe("Nobody opened this on this device.\n");
+    expect(browser.opening).toBeNull();
+    expect(browser.notice).toBeNull();
   });
 
   test("a refusal about access still takes the copy away, typing or not", async () => {

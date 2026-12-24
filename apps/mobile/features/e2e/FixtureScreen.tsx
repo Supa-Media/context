@@ -54,6 +54,7 @@ import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
+import { AgentMailFixture } from "./AgentMailFixture";
 import { BotChatFixture } from "./BotChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
 import { WhatsNewFixture } from "./WhatsNewFixture";
@@ -117,6 +118,7 @@ export interface FixtureParams {
   fork?: string | string[];
   /** No `screen`: `1` draws the open note as moved to the trash. */
   trashed?: string | string[];
+  line?: string | string[];
   /**
    * Which of the visual board's optional surfaces to draw.
    *
@@ -153,8 +155,26 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** The visual frame with a folder open that lists nothing, as its owner sees it or as somebody shown none of it. */
+function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
+  const path = "3-resources/books";
+  const listings = {
+    ...data.files.listings,
+    [path]: { path, folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: true },
+  };
+  return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
+}
+
+/** The visual frame on a note the server never got to; `note-trying` is after Try again was pressed, `note-long-name` one with no space to break at. */
+function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
+  const path = at === "note-long-name" ? "1-projects/2026_Q4_board_budget_final_version_reviewed.md" : (data.files.selectedPath ?? "");
+  const editor = { ...data.files.editor, path: null, draft: "", baseline: "" };
+  return { ...data, files: { ...data.files, editor, selectedPath: path, didntOpen: path, opening: at === "note-trying" ? path : null } };
+}
+
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
+  if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
   if (first(params.screen) === "vault-import") return <VaultImportFixture />;
   if (first(params.screen) === "ai") return <AiLibraryFixture at={first(params.at)} />;
   // The staff console's Features tab on invented flags and groups; `at=empty` draws it with no groups.
@@ -266,6 +286,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
         nextMeeting={first(params.meeting) === "soon"}
+        trashed={first(params.trashed) ?? null}
+        line={first(params.line) ?? null}
         shape={{
           ...(tabs === undefined ? {} : { tabs: fixtureTabs(Number(tabs)) }),
           // The empty states drawn in the real window: a missing note, and nothing open (guide 7).
@@ -273,7 +295,12 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
             ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: "1-projects/old-plan.md", notFound: "1-projects/old-plan.md" } }) }
             : first(params.at) === "nothing"
               ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: null } }) }
-              : {}),
+              // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
+              : first(params.at) === "note-didnt-open" || first(params.at) === "note-long-name" || first(params.at) === "note-trying"
+                ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
+              : first(params.at) === "empty-folder" || first(params.at) === "unshared-folder"
+                ? { data: (d: ConsoleData) => emptyFolder(d, first(params.at) === "empty-folder") }
+                : {}),
         }}
       />
     );
@@ -321,6 +348,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.tex) === "fake" && texInNoteFixture() === null) setTexInNoteFixture(fakeNoteRunFetch());
   // The console, and whatever a return from Stripe said on the way in.
   return (
-    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) === "1"} />
+    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) ?? null} line={first(params.line) ?? null} />
   );
 }

@@ -16,6 +16,7 @@ import { test } from "node:test";
 
 import { callTool } from "../src/tools/dispatch.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { restoredText } from "../src/tools/notes/versions.js";
 import { translateV2Params } from "../src/tools/v2/translate.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
@@ -104,6 +105,14 @@ test("a restore keeps the comments and mail the note has now, and never strands 
   const back = await callTool("write_note", { path: "projects/plan.md", restore: first }, store, "team");
   assert.notEqual(back.isError, true, text(back));
   assert.equal(await bodyNow(store, "projects/plan.md"), commented.replace("Codex: sure?\n", "Codex: sure?\n- 2026-09-28T07:30:12Z Dev: yes\n"));
+});
+
+test("a restore puts comments in the middle of a note back where they were, and the text below them once", () => {
+  const block = (reply) => `\`\`\`comments\nk7f2 "words"\n- 2026-09-27T07:30:12Z Codex: ${reply}\n\`\`\``;
+  const note = (reply, below) => `# Plan\n\nWords.\n\n${block(reply)}\n\n${below}\n`;
+  assert.equal(restoredText(note("sure?", "Old below."), note("yes", "New below.")), note("yes", "Old below."));
+  assert.equal(restoredText("# Plan\n\nBefore.\n", note("yes", "New below.")), `# Plan\n\nBefore.\n\n${block("yes")}\n`);
+  assert.equal(restoredText(note("sure?", "Old below."), "# Plan\n"), "# Plan\n\nWords.\n\nOld below.\n");
 });
 
 test("versions of a note this caller may not see are not found, in the same words as a read", async () => {

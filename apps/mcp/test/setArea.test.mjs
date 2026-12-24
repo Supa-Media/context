@@ -14,47 +14,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { toolSetArea, metricLine, cardSlug } from "../src/tools/notes/setArea.js";
-import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { metricLine, cardSlug } from "../src/tools/notes/setArea.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
-import { noteProperties } from "../src/lists/properties.js";
-import { createMemoryStore } from "./gmailSync/fixtures.mjs";
-import { withServedTree } from "./servedTree.mjs";
+import { FINANCE, RULES, run, said, world } from "./setAreaWorld.mjs";
 
-const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "data", vis: "team" }, { prefix: "bots", vis: "team" }];
-
-async function world(notes = {}) {
-  const base = createMemoryStore();
-  for (const [key, text] of Object.entries(notes)) await base.put(key, text);
-  const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "data", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
-    async setAccess(change) {
-      return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
-    },
-  });
-  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", role: "owner" };
-  const served = store.treeFacts;
-  store.treeFacts = async (request) =>
-    request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request);
-  store.treeEntries = async () => (await base.list({})).objects;
-  const hookCalls = [];
-  Object.defineProperty(store, "botHookUrl", { value: "https://mcp.example.com/api/bot-hook", configurable: true });
-  store.botHooks = async (request) => {
-    hookCalls.push(request);
-    if (request.action === "set") return { host: "bot.example.com", headerEnds: request.header ? "1234" : null, keyMade: !request.signingKey };
-    if (request.action === "test") return { ok: true, status: 200 };
-    if (request.action === "ticket") return { ticket: "tkt_abcdefghijklmnop0123", minutes: 10 };
-    return { error: "unknown" };
-  };
-  const text = async (key) => (await (await base.get(key))?.text()) ?? null;
-  const props = async (key) => noteProperties((await text(key)) ?? "");
-  return { store, hookCalls, text, props };
-}
-
-const run = (store, args) => toolSetArea(store, "team", RULES, new PrivacyOverrides(), args);
-const said = (result) => result.content.map((part) => part.text).join("\n");
-
-const FINANCE = "---\nowner: \"@nora\"\nmetric: Old number\ntarget: 5\n---\n\n# Finance\n\nKeeps spending in check.\n";
 const METRIC = "---\nmetric: Monthly cost\nsource: stripe\n---\n\n# Monthly cost\n";
 
 test("metricLine drops commas the way the panel does, and cardSlug names a card", () => {
@@ -277,7 +240,7 @@ test("a person is never a delegate, a bot owner has none, and helper is gone", a
   const { store, props } = await world({ "areas/finance/about.md": "---\nowner: \"@nora\"\ndelegate: Finance\n---\n\n# Finance\n" });
   const person = await run(store, { area: "areas/finance", delegate: "@ana" });
   assert.equal(person.isError, true);
-  assert.match(said(person), /never a delegate/);
+  assert.match(said(person), /never a person/);
   assert.equal((await run(store, { area: "areas/finance", helper: "Finance" })).isError, true);
   // A bot taking the area holds it outright: its delegate goes.
   assert.equal((await run(store, { area: "areas/finance", owner: "Finance" })).isError, undefined);

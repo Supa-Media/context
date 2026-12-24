@@ -126,7 +126,7 @@ class CaretWidget extends WidgetType {
       const face =
         shown !== null
           ? shown.kind === "bot"
-            ? botNode(shown.bot, "cm-presence-owner")
+            ? botNode(shown.bot, "cm-presence-owner", "colour")
             : unboundNode(faceNode(shown.person, "cm-presence-owner"))
           : this.name.startsWith("@")
             ? faceNode(this.name, "cm-presence-owner")

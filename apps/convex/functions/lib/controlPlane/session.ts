@@ -26,6 +26,7 @@ import {
   type RunGrantInfo,
 } from "./liveGrants";
 import { TEX_MACHINE_RUN_CLIENT_ID } from "../texMachineRules";
+import { askerOf } from "../textGroupReach";
 import { resolveHelperGrant, type HelperInfo } from "./helperGrants";
 import { userIsStaff } from "../admin";
 
@@ -420,9 +421,13 @@ export function gatewayEditorClearance(
 
 export const editorClearanceForGatewayReturns = v.union(
   v.null(),
-  v.object({ workspaceId: v.id("workspaces"), actorUserId: v.id("users"), clientId: v.string(), texChatId: v.optional(v.string()) }),
+  v.object({ workspaceId: v.id("workspaces"), actorUserId: v.id("users"), clientId: v.string(), texChatId: v.optional(v.string()), chatNotAsked: v.optional(v.literal(true)) }),
 );
 
+/**
+ * `chatNotAsked` marks a home-only chat's grant that is no account holder's own ask (`askerOf`): a routine's, or a
+ * guest's standing on the sponsor's. A website's caller refuses it (`websites/agentSite.ts`).
+ */
 export async function editorClearanceForGatewayHandler(
   ctx: QueryCtx,
   args: ObjectType<typeof ownerClearanceForGatewayArgs>,
@@ -436,7 +441,14 @@ export async function editorClearanceForGatewayHandler(
   );
   if (workspaceId === null) return null;
   const chatId = await texChatIdOf(ctx, live);
-  return { workspaceId, actorUserId: live.grant.userId, clientId: live.grant.clientId, ...(chatId === null ? {} : { texChatId: chatId }) };
+  const chatNotAsked = live.grant.texGroup?.homeOnly === true && askerOf(live.grant) === null;
+  return {
+    workspaceId,
+    actorUserId: live.grant.userId,
+    clientId: live.grant.clientId,
+    ...(chatId === null ? {} : { texChatId: chatId }),
+    ...(chatNotAsked ? { chatNotAsked: true as const } : {}),
+  };
 }
 
 /**

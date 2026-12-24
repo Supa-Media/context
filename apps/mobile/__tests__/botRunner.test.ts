@@ -300,7 +300,7 @@ describe("the panel", () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
     expect(strip(one("bot-run-value-helpers", container).textContent)).toBe("6");
     await press(one("bot-run-row-helpers", container));
-    for (const invalid of ["0", "7", "13", "1.5", "1e1"]) {
+    for (const invalid of ["0", "21", "23", "1.5", "1e1"]) {
       await type(one("bot-run-helpers-field", container), invalid);
       await press(one("bot-run-helpers-save", container));
       expect(one("bot-run-helpers-field", container).getAttribute("aria-invalid")).toBe("true");
@@ -438,7 +438,7 @@ describe("the panel", () => {
 describe("the Bots page list", () => {
   test("its own Cloudflare bot that needs it says Needs you and why under its name", async () => {
     const container = await page(fakeIO(status("idle", 0, { ok: false, why: "stuck", words: "Its mail has waited 40 minutes and no run has started." })));
-    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you · Mail waiting 40 min");
+    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you: Mail waiting 40 min");
     expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you, Mail waiting 40 min");
   });
 

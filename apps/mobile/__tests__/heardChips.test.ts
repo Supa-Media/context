@@ -64,7 +64,7 @@ beforeEach(() => {
 describe("How did you hear about us?", () => {
   test("asks with the five choices, optional, and one tap sends the answer and marks it", async () => {
     const view = mount();
-    expect(view.text()).toContain("How did you hear about us? Optional");
+    expect(view.text()).toContain("How did you hear about us?Optional");
     for (const label of ["Search", "ChatGPT or another AI", "X", "A friend or invite", "Other"]) expect(view.text()).toContain(label);
     await view.press("welcome-heard-x");
     expect(mockAnswers).toEqual([{ answer: "x" }]);

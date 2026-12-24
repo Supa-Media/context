@@ -31,6 +31,14 @@ export interface SetupAnswer {
   current?: RunSettings;
   active?: { harness: string; model: string };
   ok?: boolean;
+  /** Account pool returned by environment-status. */
+  signIns?: Array<{
+    harness: string;
+    accounts: Array<{ account: string; connected: boolean; resting: boolean; restingUntil: number | null }>;
+  }>;
+  /** Browser/device details returned by environment-login-start. */
+  url?: string;
+  account?: string;
 }
 export type ManagedSetup = (body: Record<string, string>) => Promise<SetupAnswer>;
 

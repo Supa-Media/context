@@ -30,7 +30,7 @@ const PASS_SHAPE = /^[0-9a-f]{64}$/;
 export interface AppShotRequest {
   origin: string;
   pass: string;
-  /** An app path on that origin, `/console/...`. */
+  /** An app path on that origin, `/console/...` or `/mail/...`. */
   to: string;
   width: number;
   height: number;
@@ -85,10 +85,10 @@ function appOrigin(value: unknown): string | null {
   return url.origin;
 }
 
-/** An app path the gateway built: under `/console/`, on the same origin, nothing that could leave it. */
+/** An app path the gateway built: under `/console/` or `/mail/`, on the same origin, nothing that could leave it. */
 export function appPath(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2_000) return null;
-  if (!value.startsWith("/console/") || value.includes("\\") || [...value].some((ch) => ch.charCodeAt(0) < 0x20)) return null;
+  if (!/^\/(?:console|mail)\//.test(value) || value.includes("\\") || [...value].some((ch) => ch.charCodeAt(0) < 0x20)) return null;
   try {
     if (new URL(value, "https://app.invalid").origin !== "https://app.invalid") return null;
   } catch {

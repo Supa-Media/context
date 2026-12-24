@@ -472,7 +472,7 @@ from the list makes Share's link open an app screen. `homeSite.test.ts` reads
 homepage was `app/index.tsx` every page a visitor opened mounted a new copy of
 it: `‹` and Recent stayed dimmed on a phone, and in-tab edits were dropped
 anyway. The homepage is drawn by `app/(home)/_layout.tsx`, which Expo Router
-keeps across its screens' pushes (the way `(app)/console/_layout` keeps the
+keeps across its screens' pushes (the way `(app)/(workspace)/_layout` keeps the
 console); `app/(home)/index.tsx` draws nothing and is only the history entry,
 and `HomeShell` reads the page with `useGlobalSearchParams`. Moving it back
 into the index screen fails `e2e/webkit/homeNavigation.spec.ts`.

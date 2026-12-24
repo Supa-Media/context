@@ -15,6 +15,7 @@ import { test } from "node:test";
 
 import { POSITION_MAIL_PATH, handlePositionMail } from "../src/http/positionMailRoute.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
+import { MAIL_ROWS_ON } from "./mailRowsWorld.mjs";
 
 const session = (over = {}) => ({ actorClientId: "context_console", workspaceId: "ws-a", actorUserId: "u1", scope: "team", role: "member", ...over });
 const post = (body) => new Request(`https://mcp.example.com/@acme${POSITION_MAIL_PATH}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
@@ -47,6 +48,19 @@ test("a reader with several seats writes as the first", async () => {
   const response = await handlePositionMail(post({ workspaceId: "ws-a", to: "pos-4", text: "Hello" }), d.store, session(), POSITION_MAIL_PATH, {}, d.with);
   assert.deepEqual(await response.json(), { ok: true, path: "inbox/mail/direct/pos-2--pos-4.md", from: "pos-2" });
   assert.equal(d.sent[0].mail.position, "pos-2");
+});
+
+test("with new Agent Mail on, the panel's line is given a subject: the one passed, or its own first words", async () => {
+  const d = deps();
+  d.store.env = MAIL_ROWS_ON;
+  const mail = async (body) => {
+    await handlePositionMail(post({ workspaceId: "ws-a", to: "pos-4", ...body }), d.store, session(), POSITION_MAIL_PATH, {}, d.with);
+    return d.sent.at(-1).mail;
+  };
+  assert.deepEqual(await mail({ text: "Can you check [the build]?\nIt is red." }), { to: "role:pos-4", text: "Can you check [the build]?\nIt is red.", position: "pos-1", topic: "Can you check the build?", standing: true });
+  assert.deepEqual(await mail({ text: "It is red.", topic: "The build" }), { to: "role:pos-4", text: "It is red.", position: "pos-1", topic: "The build" });
+  const bad = await handlePositionMail(post({ workspaceId: "ws-a", to: "pos-4", text: "x", topic: 4 }), d.store, session(), POSITION_MAIL_PATH, {}, d.with);
+  assert.equal(bad.status, 400);
 });
 
 test("a reader with no seat is told so, and nothing is sent", async () => {

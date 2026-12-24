@@ -4,6 +4,39 @@ import { Platform } from "react-native";
 import { browseHref, noteHref } from "./nav";
 import type { CleanPathIndex } from "@context/shared/src/cleanUrls.cjs";
 
+type AddressParams = Readonly<Record<string, string | string[] | undefined>>;
+
+/**
+ * What a console address may carry and still be about its note alone: the note,
+ * a thread to open once, and a note link's card title and signature (`?t=`,
+ * `?k=`, `infra/router/src/noteLinkCards.ts`), which mean nothing for the next
+ * note and are dropped when the address moves on.
+ */
+const NOTE_PARAMS: ReadonlySet<string> = new Set(["note", "slug", "comment", "t", "k"]);
+
+export function onlyNamesNote(params: AddressParams): boolean {
+  return Object.keys(params).every((key) => NOTE_PARAMS.has(key));
+}
+
+/** The parameters beside the note, as a query string: a string, so it is the same value on every render. */
+function restOf(params: AddressParams): string {
+  return Object.entries(params)
+    .filter(([key]) => !NOTE_PARAMS.has(key))
+    .flatMap(([key, value]) =>
+      (Array.isArray(value) ? value : value === undefined ? [] : [value]).map(
+        (one) => `${encodeURIComponent(key)}=${encodeURIComponent(one)}`,
+      ),
+    )
+    .join("&");
+}
+
+/** `href` with `rest` in its query: before an anchor, after a query it already has. */
+function withRest(href: string, rest: string): string {
+  if (rest === "") return href;
+  const [address, anchor] = href.split("#");
+  return `${address}${address!.includes("?") ? "&" : "?"}${rest}${anchor === undefined ? "" : `#${anchor}`}`;
+}
+
 /**
  * Write the open note into `/console/@slug?note=…`.
  *
@@ -110,6 +143,15 @@ export function useNoteUrl(
   cleanUrls = false,
   /** The workspace's clean path map, so a pushed address is the note's own clean path. */
   index: CleanPathIndex | null = null,
+  /**
+   * The address's own parameters, for a clean address that is not `pushable`.
+   *
+   * There the note is path segments, not a query key, so `setParams` cannot
+   * clear it: Expo Router fills the missing segment with the word, and a note
+   * link with a card title landed on `/console/<workspace>/undefined?t=…`
+   * (2026-12-22). The address is rebuilt instead, with the rest put back.
+   */
+  params: AddressParams = {},
 ): (note: string | null, mode: "push" | "replace") => void {
   /*
     Typed to the one method used. `useNavigation`'s default is React
@@ -120,14 +162,17 @@ export function useNoteUrl(
   */
   const navigation = useNavigation<{ setParams: (params: { note?: string }) => void }>();
   const router = useRouter();
+  const rest = restOf(params);
   return useCallback(
     (note: string | null, mode: "push" | "replace") => {
-      if (cleanUrls && Platform.OS === "web" && pushable && slug !== null) {
+      if (cleanUrls && Platform.OS === "web" && slug !== null) {
         const href =
           note === null
             ? browseHref(slug, { cleanUrls: true })
             : noteHref(slug, note, undefined, { cleanUrls: true, index });
-        if (mode === "push") {
+        if (!pushable) {
+          router.replace(withRest(href, rest));
+        } else if (mode === "push") {
           router.push(href);
         } else {
           router.replace(href);
@@ -140,6 +185,6 @@ export function useNoteUrl(
       }
       navigation.setParams({ note: note ?? undefined });
     },
-    [cleanUrls, index, navigation, pushable, router, slug],
+    [cleanUrls, index, navigation, pushable, rest, router, slug],
   );
 }

@@ -7,8 +7,9 @@
 
 import { useState } from "react";
 import type { AddDone } from "./addBotMemory";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
+import { CloseButton } from "../../../../design/components/CloseButton";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
@@ -101,7 +102,7 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} accessibilityLabel="Add a bot" testID="add-bot-panel">
       <View style={styles.head}>
         <View style={styles.ghost} aria-hidden>
-          <Icon name="plus" size={16} color={colors.muted} />
+          <Icon name="plus" size={16} />
         </View>
         <View style={styles.headText}>
           <Text variant="tree" style={styles.title} numberOfLines={1}>
@@ -111,9 +112,7 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
             {done === null ? `Step ${at + 1} of ${steps.length}` : google ? "Direct mail" : d.runsOn === "cloudflare" ? "Starts on its first mail" : "Not checking in yet"}
           </Text>
         </View>
-        <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="add-bot-close">
-          <Icon name="close" size={16} color={colors.muted} />
-        </Pressable>
+        <CloseButton onPress={onClose} testID="add-bot-close" />
       </View>
 
       {done !== null ? (
@@ -177,7 +176,6 @@ const makeStyles = (colors: Colors) =>
     ghost: { width: 36, height: 36, borderRadius: radii.pill, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
     headText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     title: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
-    iconButton: { padding: space.x1, borderRadius: radii.sm },
     stepHead: { gap: space.x2 },
     progress: { flexDirection: "row", gap: space.x1 },
     bar: { flex: 1, height: 3, backgroundColor: colors.line },

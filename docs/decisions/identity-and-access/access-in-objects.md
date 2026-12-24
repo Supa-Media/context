@@ -68,6 +68,18 @@ person object, the row is written behind with the mint's usual checks, the
 object keeps the connection, and if it does not the row is revoked and the
 mint fails, so no token goes out that the authority does not hold.
 
+Every read in the app waits for its own sign-in, so that mint makes as few
+trips as those checks allow (2026-12-23): one read answers who has a live
+session and where their connections are decided, the mutation that writes the
+grant answers the row the object keeps, and the door's ticket is made while
+the grant is. The order that matters is kept: the door is called only after
+the grant is answered, the ticket opens only the signed-in person's own
+object, and a refused grant leaves a ticket nobody holds, which expires.
+Attacked in `apps/convex/__tests__/consoleMintDoor.test.ts`.
+The object keeps the app's connection without a refresh-token index: that hash
+is of a value nobody was given, so the index could never be asked for, and
+writing it made a new object, for good, on every mint.
+
 Some grants stay decided by the control plane, never held by an object: the
 texting grants, and the ones the texting assistant's own scheduled turns run
 under. Each job grant is minted for one run after the same questions the
@@ -160,6 +172,33 @@ Tests: `apps/convex/__tests__/textGroupHome.test.ts` ("a member of the pin
 named on a home holds its names"), `apps/mcp/test/personObject.test.mjs` ("the
 app's own client holds the names its grants on rows give it"),
 `apps/convex/__tests__/accessHandOff.test.ts`. Each was sabotage-checked.
+
+## A bot's login goes with its connection (2026-12-23)
+
+Which bot a connection is lives in the workspace's object, and the connection
+in its person's, so neither knows alone that a login is over. A login used to
+go only when its own connection unbound itself; the rest stayed, and at 200 a
+bot signing in on a new connection was refused (SUPA-292). Now
+(`apps/mcp/src/workspaceStore/botLogins.js`):
+
+- **Revoked**: the person's object tells every workspace in its `reach` at
+  once, whichever door revoked it. The call is best effort.
+- **Expired or gone**: the workspace asks its members' objects about the
+  connections it holds logins for, once a day, and at once when a bot would be
+  refused for want of room. The first run cleared what had piled up.
+- **An access token past its time is not an ended connection**, because an AI
+  client refreshes it. Only the app's own client and a managed bot run never
+  do.
+- **Nothing is guessed.** A connection nobody names is cleared only when every
+  member's object is the one copy of their connections, answered, and does not
+  hold it.
+- **The count is an owner's**: `manage area { bot_logins: true }` answers
+  counts and never a name or an id, judged in the gateway and again in the
+  object.
+
+Test: `apps/mcp/test/botLoginsEnd.test.mjs`, sabotage-checked: clearing by
+expiry alone, clearing on a silent member, and dropping the object's own owner
+check each fail it.
 
 ## What a simplification would cost
 

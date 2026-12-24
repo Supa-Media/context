@@ -90,21 +90,17 @@ export function laysOutAfterDryRun(scaffoldReason: string | undefined): boolean 
 }
 
 /**
- * The line in the top corner of each screen — the canvas's, board by board.
- *
- * Not "Step n of m" across the run: the handle is the only screen that is a
- * step in anything (A-03 says "Step 1 of 1"), and from the fork on the most
- * useful thing to say is the name that is now yours. The report says what the
- * probe left behind, which is why it does not repeat the canvas's "read-only":
- * the probe writes one temporary object and removes it (`PointAtBucket`).
+ * How far along this is, for the page's bar: the phone comes first
+ * (`PhoneCheckScreen`), then the username, then where the notes live. The
+ * report on a bucket somebody brought says what the probe left behind instead.
  */
-export function headerLabel(step: StepKey, slug: string | null): string {
+export function headerLabel(step: StepKey): string {
   switch (step) {
     case "name":
-      return "Step 1 of 1";
+      return "2 of 3";
     case "fork":
     case "storage":
-      return slug === null ? "Name claimed" : `@${slug} · claimed`;
+      return "3 of 3";
     case "dryrun":
       return "Nothing of yours changed";
   }
@@ -113,11 +109,11 @@ export function headerLabel(step: StepKey, slug: string | null): string {
 export function stepTitle(key: StepKey, shape?: FlowShape): string {
   switch (key) {
     case "name":
-      return "Pick your handle";
+      return "Pick a username";
     case "fork":
-      return "Where should we start you?";
+      return "Where should notes live?";
     case "storage":
-      return shape?.route === "byo" ? "Show us what's already there" : "Setting up your workspace";
+      return shape?.route === "byo" ? "Your own bucket" : "Setting up your workspace";
     case "dryrun":
       return "Here's what's in your bucket";
   }

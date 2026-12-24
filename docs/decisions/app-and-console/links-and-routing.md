@@ -139,6 +139,21 @@ happens on purpose: a `?note=` naming a file the context genuinely does not have
 lands on the editor's own refusal and stays there, which is where a stale link,
 a note deleted from another device, and a hand-typed path all land.
 
+### A saved list cannot close a note the link just opened
+
+A note can be read by its address before the file list this device holds has
+heard of it: one Tex made a minute ago is not in the tree saved yesterday. The
+tab strip closed any tab its folder's list did not hold, so the note opened,
+closed, and the address went back to the workspace (2026-12-22). A list now
+closes the note on screen only if it held that note while it was open and then
+stopped (`useTabs`). `trashedFromFolderPage.test.ts` fails without it.
+
+The same report showed the address as `/console/<workspace>/undefined?t=…&k=…`.
+On a clean address the note is path segments, and clearing those with
+`setParams` writes the word. An address carrying anything beside the note is
+rebuilt instead, with the rest put back; a note link's `t` and `k` belong to its
+note and go with it (`useNoteUrl`, `noteUrlAnchor.test.ts`).
+
 ### A note link is a path with a keyword in front, because a scheme has a host
 
 `context://note/@supa/1-projects/context-lc-file-page-persistence/overview.md`

@@ -11,7 +11,7 @@ import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, pointerType as t, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { useRightClick } from "./rightClick";
 import { crumbsFor, type Crumb } from "./crumbs";
 import { NameField } from "./NameField";
@@ -156,7 +156,6 @@ export function Breadcrumb({
   };
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const windowWidth = useWindowDimensions().width;
   const compact = densityFor(windowWidth) === "compact";
   /*
@@ -194,14 +193,12 @@ export function Breadcrumb({
             direction="back"
             enabled={history.canBack}
             onPress={history.onBack}
-            colors={colors}
             styles={styles}
           />
           <Step
             direction="forward"
             enabled={history.canForward}
             onPress={history.onForward}
-            colors={colors}
             styles={styles}
           />
         </View>
@@ -370,13 +367,11 @@ function Step({
   direction,
   enabled,
   onPress,
-  colors,
   styles,
 }: {
   direction: "back" | "forward";
   enabled: boolean;
   onPress: () => void;
-  colors: Colors;
   styles: ReturnType<typeof makeStyles>;
 }) {
   return (
@@ -395,7 +390,6 @@ function Step({
       <Icon
         name={direction === "back" ? "chevronLeft" : "chevronRight"}
         size={13}
-        color={colors.chromeMuted}
       />
     </PressRow>
   );

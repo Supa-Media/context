@@ -149,6 +149,8 @@ export const darkColors = {
   /** Hairline separators. RN has no `currentColor`, so these are literal rgba. */
   line: "rgba(237,232,224,0.07)",
   lineStrong: "rgba(237,232,224,0.14)",
+  /** The edge of something you fill in or tick, dark enough to find it by: a text box, a check box, a switch that is off. */
+  controlLine: "#777067",
 
   text: "#EDE8E0",
   text2: "#C3BCB2",
@@ -193,11 +195,9 @@ export const darkColors = {
   critWash: "rgba(240,140,124,0.09)",
   /**
    * The status marks as the approved pages mock draws them (Sayo, Dec 9, artifact "Context pages, drawn to the
-   * guide"): the amber of the waiting underline, and the solid swipe behind a blocked or failed status. Status only.
+   * guide"): the amber of a waiting status. Status only.
    */
-  statusWarn: "#DFAC52",
-  critSwipe: "#7A2E24",
-  warnSwipe: "rgba(223,172,82,0.32)",
+  statusWarn: "#E5AE4C",
 
   /**
    * Iris — "somebody else's access" — `graphColors.shared`'s family, as a
@@ -244,7 +244,7 @@ export const darkColors = {
    */
   chromeSurface: "#191715",
   pageSurface: "#100F0E",
-  /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
+  /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22), and the one sign-in (Dev, 2026-12-24). Other screens outside it keep `pageSurface`. */
   noteSheet: "#1C1A17",
   /** Links to notes: regular weight, no underline at rest. */
   noteLink: "#657CE6",
@@ -256,7 +256,7 @@ export const darkColors = {
   contextTile: "#E3D9C6",
   /** Context's mark, a touch brighter on the dark page. */
   contextMark: "#3651DB",
-  /** The # mark on an empty page (`features/design/components/EmptyState.tsx`): Tex blue on the dark board. */
+  /** The ground of Tex's own face (`console/faces/TexFace.tsx`): Tex blue on the dark board. */
   emptyMark: "#3550E0",
   /**
    * The fill of a card or floating control lying on a screen: Home's tiles and
@@ -266,11 +266,10 @@ export const darkColors = {
    */
   cardSurface: "#191715",
   /**
-   * A menu that opens over the page with a head of its own (the Areas seat
-   * menu): the approved prototype's `.st-menu`, a white card in light and the
-   * card shade in dark. Not `cardSurface`, which a phone turns gray.
+   * A menu or a dialog over the page: the page's own paper in light, and a step
+   * lighter than it in dark (Dev, 2026-12-24).
    */
-  menuSurface: "#201E1B",
+  menuSurface: "#262320",
   /** The top seat of an Areas chart: the prototype's `--rootSurface`, a step off the page. */
   rootSurface: "#2B2825",
   /**
@@ -355,6 +354,8 @@ export const darkColors = {
    * and out of a dozen times an hour. Obsidian barely tints it.
    */
   scrim: "rgba(10,9,8,0.60)",
+  /** The page while a menu is open on a phone: still there, faded back. */
+  pageFade: "rgba(28,26,23,0.72)",
 
   /**
    * The avatar for somebody with no name yet — a homepage visitor. A flat,
@@ -482,6 +483,7 @@ export const lightColors: Colors = {
   /** Hairline separators — black at low alpha, mirroring the dark palette's white. */
   line: "rgba(26,23,20,0.09)",
   lineStrong: "rgba(26,23,20,0.18)",
+  controlLine: "#91897C",
 
   /**
    * Ink, and its two quieter voices.
@@ -523,9 +525,7 @@ export const lightColors: Colors = {
   critText: "#962E21",
   critBorder: "rgba(178,58,43,0.28)",
   critWash: "rgba(178,58,43,0.08)",
-  statusWarn: "#C27C0E",
-  critSwipe: "#F7B3A8",
-  warnSwipe: "rgba(222,168,62,0.42)",
+  statusWarn: "#B06A00",
 
   sharedWash: "rgba(106,70,184,0.10)",
   sharedText: "#55329E",
@@ -535,7 +535,7 @@ export const lightColors: Colors = {
   /** Beige, a step darker than the page (Dev, 2026-12-22). Do not flatten it to the page's paper again. */
   chromeSurface: "#F4F1EA",
   pageSurface: "#FFFDF9",
-  /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
+  /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22), and the one sign-in (Dev, 2026-12-24). Other screens outside it keep `pageSurface`. */
   noteSheet: "#FBF8F1",
   /** Links to notes: regular weight, no underline at rest. */
   noteLink: "#3B5BDB",
@@ -547,7 +547,6 @@ export const lightColors: Colors = {
   contextTile: "#EDE4D3",
   /** Context's mark: the app icon's blue. */
   contextMark: "#2A45CF",
-  /** The # mark on an empty page (`features/design/components/EmptyState.tsx`): Tex blue on paper. */
   emptyMark: "#2A45CF",
   cardSurface: "#FFFDF9",
   menuSurface: "#FFFDF9",
@@ -608,7 +607,8 @@ export const lightColors: Colors = {
   chromePressed: "#E4DFD4",
 
   /** See the dark palette's note: a tint here, not a blackout. */
-  scrim: "rgba(26,23,20,0.22)",
+  scrim: "rgba(26,23,20,0.28)",
+  pageFade: "rgba(251,248,241,0.72)",
 
   /** The same picture in both worlds; see the dark palette. */
   anonymousGround: "#CCD5D7",
@@ -867,29 +867,48 @@ export const castKeyboardLooks = {
 } as const;
 
 /**
- * The ground behind the Supa mark, the face everybody has until they choose a
- * picture (Dev2, 2026-09-28: "for the background color, use anything").
- * Which one a person gets is a hash of their handle (`faces/defaultFace.ts`),
- * so it never changes unless they upload a photo or choose a workspace icon.
- * The same in both themes, like a photo would be. Each is `[ground, ink]`:
- * the mark is drawn in near-black on light grounds and in white on dark ones.
+ * The nine grounds behind the brush drawing everybody has until they choose a
+ * picture (Dev, 2026-12-24). Which one a person gets is a hash of their handle
+ * (`faces/defaultFace.ts`), so it never changes unless they upload a photo or
+ * choose a workspace icon. The same in both themes, like a photo would be, and
+ * each at 4.8 to 1 or better under the drawing.
  */
-export const DEFAULT_FACE_GROUNDS: ReadonlyArray<readonly [string, "dark" | "light"]> = [
-  // Twelve hues a step apart round the wheel, at mixed depths, so two people
-  // side by side are told apart at a glance (Dev2, 2026-09-28: the first
-  // eight were too alike, mostly teal and orange).
-  ["#E5484D", "light"], // red
-  ["#F76B15", "dark"], // orange
-  ["#FFC53D", "dark"], // yellow
-  ["#99D52A", "dark"], // lime
-  ["#30A46C", "light"], // green
-  ["#12A594", "light"], // teal
-  ["#7CE2FE", "dark"], // sky
-  ["#0588F0", "light"], // blue
-  ["#3E63DD", "light"], // indigo
-  ["#8E4EC6", "light"], // purple
-  ["#D6409F", "light"], // pink
-  ["#8D6E63", "light"], // brown
+export const DEFAULT_FACE_GROUNDS: readonly string[] = [
+  "#b5472f", // rust
+  "#94630a", // ochre
+  "#5f7a2a", // moss
+  "#2f7d52", // green
+  "#1f7a7a", // teal
+  "#2a6fb0", // blue
+  "#6c5bc8", // iris
+  "#8a6850", // umber
+  "#5b7386", // slate
+];
+/** The brush drawing on every one of them. */
+export const DEFAULT_FACE_INK = "#FFFDF9";
+
+/** The white and the pupil of a bot character's eyes, the same in light and dark. */
+export const EYE_WHITE = "#FBFAF6";
+export const PUPIL = "#1A1714";
+
+/**
+ * The inks a bot's character is drawn in (`faces/botCharacter.ts`), each `[light, dark]`: at least 3 to 1 on the page and
+ * the frame in light, and 6 to 1 on the page in dark (Seyi, 2026-12-22). Which one a bot gets is a hash of its name, so it is
+ * the bot's for good. Tex's blue is not one of them. Order is identity: add at the end, never reorder.
+ */
+export const BOT_INKS: ReadonlyArray<readonly [light: string, dark: string]> = [
+  ["#DB4A36", "#E26E5E"], // tomato
+  ["#E06617", "#EA6B19"], // tangerine
+  ["#BD7D06", "#C78405"], // marigold
+  ["#7F8F22", "#899834"], // moss
+  ["#2E9A54", "#41A363"], // leaf
+  ["#128F88", "#36A09A"], // teal
+  ["#1D8BCB", "#3899D1"], // sky
+  ["#8256C8", "#A282D6"], // plum
+  ["#BE4DAE", "#CB71BE"], // orchid
+  ["#E0517E", "#E4668D"], // rose
+  ["#A4683F", "#B68665"], // clay
+  ["#787168", "#969089"], // graphite
 ];
 
 /**

@@ -91,6 +91,7 @@ function fixture(waiting = "Finance", flags = ["mcp.review-sheet-once"]) {
   let writes = 0;
   let lifecycleReads = 0;
   let lifecycleGets = 0;
+  let lifecycleHeads = 0;
   let afterLifecycleRead;
   const policyPath = "organization/policies/product/launch.md";
   const policyKey = "notes/policy.md";
@@ -157,6 +158,7 @@ escalate_after: 30m
         list: notes.list,
         treeManifest: notes.treeManifest,
         async head(key) {
+          if (key === path) lifecycleHeads += 1;
           return key === path ? { etag: version, size: content.length } : notes.get(key);
         },
         async get(key) {
@@ -201,6 +203,7 @@ escalate_after: 30m
     },
     writes: () => writes,
     lifecycleGets: () => lifecycleGets,
+    lifecycleHeads: () => lifecycleHeads,
     queue: () => queue,
     readFeedback: (args) => callToolForSession({ name: "manage", arguments: args }, forSession(ops), ops),
     hidePolicy: () => { policyVisible = false; },
@@ -365,6 +368,29 @@ test("with mcp.review-sheet-once off, each rule's checks read the sheet themselv
   assert.ok(lifecycleGets() - before > 1);
 });
 
+test("with mcp.authority-markdown-reads on, a review pass reads the stored sheet alone and finds the same decision", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleGets, lifecycleHeads } = fixture("Finance", ["mcp.review-sheet-once", "mcp.authority-markdown-reads"]);
+  await act({ action: "configure", expectedVersion: 0, chart });
+  // Opened through `read_note` (an action that writes): the decision id hashes that read's etag.
+  const { id } = await act({ action: "open", ...gate });
+  const heads = lifecycleHeads();
+  const gets = lifecycleGets();
+  // The pass reads the stored text alone, so the etag, and the id hashed from it, are the same.
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  assert.equal(lifecycleGets() - gets, 1);
+  // `read_note` asks whether the note is there before reading it; the stored-text read does not.
+  assert.equal(lifecycleHeads() - heads, 0);
+});
+
+test("without mcp.authority-markdown-reads, a review pass reads the sheet through read_note (the rollback)", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleHeads } = fixture("Finance", ["mcp.review-sheet-once"]);
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id } = await act({ action: "open", ...gate });
+  const heads = lifecycleHeads();
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  assert.ok(lifecycleHeads() - heads > 0);
+});
+
 test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {
   const { act, onLifecycleRead, calls, writes, setPositions } = fixture("launch");
   await act({ action: "configure", expectedVersion: 0, chart });
@@ -450,11 +476,33 @@ test("a position review asked under a policy carries its escalate_after (SUPA-23
   assert.deepEqual([seen.policy, seen.escalatesAt, seen.escalated], ["product/launch", asked.escalatesAt, []]);
   // Not yet due: the lead above has nothing on its seat.
   assert.deepEqual((await act({ action: "chart", position: "lead" })).positionReviews, []);
+  // The manager reads a report's inbox; a report, or a peer under the same lead, cannot read the manager's or each other's.
+  assert.equal((await act({ action: "chart", position: "reviewer" })).inbox.served, true);
+  await assert.rejects(review({ action: "chart", position: "lead" }));
+  await assert.rejects(review({ action: "chart", position: "other" }));
   // A policy that does not exist, a half-named one, or one the caller cannot read refuses the request.
   await assert.rejects(review({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "other" }], area: "product", decision: "nope" }), /Policy/);
   await assert.rejects(review({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "other" }], area: "product" }), /Policy|Invalid/);
   hidePolicy();
   await assert.rejects(review({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "other" }], area: "product", decision: "launch" }), /Policy/);
+});
+
+// SUPA-299: a bot that heads a seat reads that seat's inbox. A bound bot is never the workspace owner's human session,
+// so before the parent-chain check only the seat's own holder could read it, and this test failed.
+test("a bot manager reads its report's seat inbox; a peer bot cannot (SUPA-299)", { skip: !DatabaseSync }, async () => {
+  const { act, review, other, client, setPositions } = fixture();
+  const read = [];
+  client.positionInbox = async ({ position }) => (read.push(position), { served: true, threads: [] });
+  const team = { ...chart, positions: [...chart.positions, { id: "helper", kind: "bot", actor: "helper-bot", parent: "reviewer", areas: [] }] };
+  setPositions(team.positions);
+  assert.equal((await act({ action: "configure", expectedVersion: 0, chart: team })).version, 1);
+  assert.equal((await review({ action: "chart", position: "helper" })).inbox.served, true);
+  assert.deepEqual(read, ["helper"]);
+  // A peer under the same lead, and the report reading up, are refused before the inbox is read.
+  await assert.rejects(other({ action: "chart", position: "helper" }));
+  await assert.rejects(other({ action: "chart", position: "reviewer" }));
+  await assert.rejects(review({ action: "chart", position: "lead" }));
+  assert.deepEqual(read, ["helper"]);
 });
 
 // SUPA-274: with one review open, every check-in of an eligible runner read the sheet of every rule's project

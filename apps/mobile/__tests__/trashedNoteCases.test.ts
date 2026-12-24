@@ -3,19 +3,16 @@
  */
 
 /**
- * The other ways the open note reaches the trash keep it on screen as a
- * trashed note too (design A, `fileBrowser/useTrashedNote.ts`): a bulk delete
- * that picks it or a folder holding it, and a reload on `?note=` that finds
- * it in the trash rather than nowhere. (A delete waiting in this device's
- * queue: `trashedNoteQueued.test.ts`.)
+ * A bulk delete that takes the open note closes it, and opens it again on Undo
+ * or a refusal (`useLeaving`); a reload on `?note=` that finds the note in the
+ * trash opens it there rather than nowhere (`useTrashedNote`). (A delete
+ * waiting in this device's queue: `trashedNoteQueued.test.ts`.)
  *
  * Sabotage:
- *  - put back `closeIfWithin(paths)` for every bulk delete and the first case
- *    finds the editor closed;
- *  - settle with `result.to` alone and the folder case reads the folder's key
- *    rather than the note's inside it;
- *  - drop the `drawn` clear and a refused bulk delete leaves the note trashed;
- *  - drop `restoredInPlace` from the step's undo and Undo leaves it trashed;
+ *  - drop `leave(paths)` from `destroyMany` and the first two cases find the
+ *    editor open;
+ *  - drop the `drawn` reopen and a refused bulk delete leaves it closed;
+ *  - drop the reopen from the step's undo and Undo leaves it closed;
  *  - drop the `shownTrashed` ask in `openNote` and the reload says "That file
  *    does not exist";
  *  - drop the `markTrashed` in `showTrashedInstead` and the reload opens with
@@ -167,43 +164,37 @@ async function openNote() {
 }
 
 describe("a bulk delete that takes the open note", () => {
-  test("keeps it open, in the trash, and the toast is for the batch", async () => {
+  test("closes it on the press, and the line is for the batch", async () => {
     await openNote();
     act(() => browser.destroyMany([NOTE, OTHER]));
-    expect(browser.trashed).toMatchObject({ path: NOTE, trash: null, byYou: true });
+    expect(browser.editor.path).toBeNull();
     await settle();
 
-    expect(browser.editor.path).toBe(NOTE);
-    expect(browser.selectedPath).toBe(NOTE);
-    expect(browser.trashed).toMatchObject({ path: NOTE, trash: TRASH });
-    expect(browser.toasts.map((toast) => toast.message)).toEqual(["Moved 2 items to trash."]);
-    expect(tabs.state.tabs.map((tab) => tab.path)).toEqual([NOTE]);
-    // Its room is left: nobody types in a note in the trash.
-    expect(roomPathOf(browser)).toBeNull();
+    expect(browser.selectedPath).toBeNull();
+    expect(browser.trashed).toBeNull();
+    expect(browser.toasts).toEqual([expect.objectContaining({ message: "Moved 2 items to trash", icon: "trash" })]);
+    expect(tabs.state.tabs).toEqual([]);
   });
 
-  test("a folder holding it settles at the note's own key inside the folder's trash", async () => {
+  test("and so does one of a folder holding it", async () => {
     await openNote();
     act(() => browser.destroyMany(["1-projects", "2-areas"]));
     await settle();
-
-    expect(browser.editor.path).toBe(NOTE);
-    expect(browser.trashed).toMatchObject({ path: NOTE, trash: `.context/trash/stamp/1-projects/offsite-plan.md` });
+    expect(browser.editor.path).toBeNull();
+    expect(tabs.state.tabs).toEqual([]);
   });
 
-  test("refused, it leaves the note an ordinary one", async () => {
+  test("refused, the note comes back", async () => {
     actions[fn("trashEntry")] = async () => {
       throw new Error("nope");
     };
     await openNote();
     act(() => browser.destroyMany([NOTE, OTHER]));
     await settle();
-
-    expect(browser.trashed).toBeNull();
     expect(browser.editor.path).toBe(NOTE);
   });
 
-  test("its Undo brings the open note back in place", async () => {
+  test("its Undo opens the note again", async () => {
     await openNote();
     act(() => browser.destroyMany([NOTE, OTHER]));
     await settle();
@@ -212,7 +203,6 @@ describe("a bulk delete that takes the open note", () => {
     await settle();
 
     expect(named("restoreTrashEntry")).toContainEqual({ workspaceId: "w1", from: TRASH, to: NOTE });
-    expect(browser.trashed).toBeNull();
     expect(browser.editor.path).toBe(NOTE);
     expect(tabs.state.tabs.map((tab) => tab.path)).toEqual([NOTE]);
   });
@@ -284,7 +274,7 @@ describe("the route's room", () => {
   test("is joined for the path `roomPathOf` gives, not the editor's own", () => {
     const { readFileSync } = require("node:fs") as typeof import("node:fs");
     const { join } = require("node:path") as typeof import("node:path");
-    const route = readFileSync(join(__dirname, "../app/(app)/console/[slug]/index.tsx"), "utf8");
+    const route = readFileSync(join(__dirname, "../features/console/BrowseScreen.tsx"), "utf8");
     expect(route).toContain("notePath: roomPathOf(data.files),");
   });
 });

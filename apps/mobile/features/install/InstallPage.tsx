@@ -195,7 +195,7 @@ const makeStyles = (colors: Colors) =>
     wrap: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 16, paddingTop: 24, paddingBottom: 72 },
     nav: { minHeight: 44, flexDirection: "row", alignItems: "center", marginBottom: 40 },
     brand: { fontFamily: fonts.display, fontSize: t.lede, fontWeight: "600", color: colors.text, textDecorationLine: "none" },
-    title: { fontFamily: fonts.reading, fontSize: t.page, lineHeight: leading(t.page, 1.2), fontWeight: "500", color: colors.text, marginBottom: 8 },
+    title: { fontFamily: fonts.reading, fontSize: t.title, lineHeight: leading(t.title, 1.2), fontWeight: "500", color: colors.text, marginBottom: 8 },
     titleNarrow: { fontSize: t.title, lineHeight: leading(t.title, 1.2) },
     lead: { fontFamily: fonts.body, fontSize: t.body, lineHeight: leading(t.body, 1.5), color: colors.text2, marginBottom: 24, maxWidth: 580 },
     tabs: { marginBottom: 22 },

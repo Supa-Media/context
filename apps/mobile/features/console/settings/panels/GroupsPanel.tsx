@@ -1,10 +1,11 @@
+import { errorWords } from "../../files/browser/errorWords";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { FormError, TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii } from "../../../design/tokens";
 import { RowButton, RowButtons, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
 import { useArming } from "../../useArming";
@@ -140,7 +141,7 @@ function GroupRow({
     try {
       await action();
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
+      setFailure(errorWords(error, "That didn’t work. Try again."));
     } finally {
       setBusy(false);
     }
@@ -210,7 +211,6 @@ function MemberChip({
   member: ConsoleGroupMember;
   onRemove?: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={[styles.chip, member.live ? null : styles.chipDead]}>
@@ -233,7 +233,7 @@ function MemberChip({
           style={styles.chipRemove}
           testID={`group-drop-${member.userId}`}
         >
-          <Icon name="close" size={12} color={colors.text2} />
+          <Icon name="close" size={12} />
         </PressRow>
       )}
     </View>
@@ -261,7 +261,7 @@ function NewGroup({ slug, actions }: { slug: string; actions: GroupActions }) {
       await actions.create(label);
       setLabel("");
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
+      setFailure(errorWords(error, "That didn’t work. Try again."));
     } finally {
       setBusy(false);
     }

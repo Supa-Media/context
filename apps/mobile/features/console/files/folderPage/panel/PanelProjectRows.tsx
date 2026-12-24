@@ -148,7 +148,7 @@ export function ProjectHealthLine({ item, now, done = false, source }: { item: F
 
 /** How a pull request's state is drawn: live is done, merged and staging on the way, held is stopped, the rest are words. */
 const STATE_TONE: Record<PrState, StatusTone> = {
-  open: "ok",
+  open: "track",
   draft: "quiet",
   held: "blocked",
   merged: "done",

@@ -213,6 +213,17 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       }
     });
 
+    it("moves Agent Mail's old address to its own, and writes the workspace one way", () => {
+      for (const [from, to] of [
+        ["/console/@lumio?mail=1", `${ORIGIN}/mail/lumio`],
+        ["/console/lumio?mail=1&note=a.md", `${ORIGIN}/mail/lumio`],
+        ["/mail/@Lumio/", `${ORIGIN}/mail/lumio`],
+        ["/mail/%40lumio/inbox/mail/direct/pos-1--pos-4.md?thread=t_8f2a", `${ORIGIN}/mail/lumio/inbox/mail/direct/pos-1--pos-4.md?thread=t_8f2a`],
+      ] as const)
+        expect(route(makeUrl(from), null, null, { cleanUrls: true })).toEqual({ kind: "redirect", location: to });
+      for (const kept of ["/mail/lumio", "/mail/lumio/Projects/Plan.md?view=asks", "/mail/@lumio/Plan%20B.md", "/mail", "/console/lumio?mail=0"]) expect([kept, route(makeUrl(kept), null, null, { cleanUrls: true }).kind]).toEqual([kept, "proxy"]);
+    });
+
     it("leaves the path to the app with the flag off", () => {
       expect(route(makeUrl("/console/@lumio/settings"))).toEqual({
         kind: "proxy",
@@ -274,6 +285,20 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
         expect(decision.kind).not.toBe("site-preview");
       },
     );
+
+    // Production sent `/spelling/en-US.aff` to a lowercase address that is no file, so the editor had no dictionary.
+    it.each(["en-US.aff", "en-US.dic", "en-GB.aff", "en-GB.dic", "en-US.license.txt"])(
+      "serves the spelling dictionary /spelling/%s from the app, its case kept",
+      (file) => {
+        const path = `/spelling/${file}`;
+        expect(route(makeUrl(path), null, null, { cleanUrls: true })).toEqual({ kind: "proxy", upstream: "expo", path });
+      },
+    );
+
+    it("still reads a workspace named spelling, and its pages, as a site", () => {
+      expect(route(makeUrl("/spelling"), null, null, { cleanUrls: true }).kind).toBe("clean-site");
+      expect(cleanUrlRedirect(makeUrl("/spelling/Rules"))).toBe(`${ORIGIN}/spelling/rules`);
+    });
 
     it("keeps Worker-owned agent docs and public pages serving their real handlers", () => {
       expect(route(makeUrl("/agents"), null, null, { cleanUrls: true })).toEqual({

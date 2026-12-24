@@ -215,7 +215,7 @@ describe("an operation with an inverse offers it", () => {
     await settle();
 
     expect(browser.toasts).toHaveLength(1);
-    expect(browser.toasts[0]!.message).toBe("Moved note.md to trash.");
+    expect(browser.toasts[0]!.message).toBe("Moved note to trash");
     expect(calls.filter((call) => call.name === name("deleteEntry"))).toEqual([]);
 
     await act(async () => browser.toasts[0]!.undo!());

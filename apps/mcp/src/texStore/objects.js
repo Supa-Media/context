@@ -124,9 +124,11 @@ function passes(meta, onlyIf) {
  *   so a workspace object can keep its person's Tex notes (`TEX_TABLES`) apart
  *   from its own notes in the same SQLite (`workspaceStore/texHost.js`).
  *   `onPut` is told of every put that landed: whether the key is new, and whether its bytes changed (a workspace
- *   object counts its notes created and edited with it, `observability/callCounts.js`). It never stops a write.
+ *   object counts its notes created and edited with it, `observability/callCounts.js`), with the etag and the bytes
+ *   that landed, in the same synchronous step as the write, so what a listener writes commits with the note. It never
+ *   stops a write. `onDelete` is told of every key a `delete` removed, the same way.
  */
-export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, onPut = null } = {}) {
+export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, onPut = null, onDelete = null } = {}) {
   if (!TABLE.test(tables?.objects ?? "") || !TABLE.test(tables?.chunks ?? "") || tables.objects === tables.chunks) throw new TypeError("not a pair of table names");
   for (const statement of schemaFor(tables)) sql.exec(statement);
   const O = tables.objects;
@@ -181,7 +183,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     );
     if (typeof onPut === "function") {
       try {
-        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag });
+        onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes });
       } catch {
         // Counting never fails a write.
       }
@@ -235,7 +237,16 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     /** Removes each key given; a missing one is not an error, as in R2. */
     delete(keys) {
       guard();
-      for (const key of Array.isArray(keys) ? keys : [keys]) remove(checkKey(key));
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        remove(checkKey(key));
+        if (typeof onDelete === "function") {
+          try {
+            onDelete(key);
+          } catch {
+            // Telling a listener never fails a delete.
+          }
+        }
+      }
     },
 
     /**

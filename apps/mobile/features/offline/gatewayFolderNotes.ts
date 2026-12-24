@@ -15,7 +15,7 @@
 
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
-import type { ListNote } from "../console/files/listBlock/model";
+import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";
 import { tableListNotes, type FolderNotesPage } from "./serverLists";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
@@ -34,6 +34,18 @@ export function folderNotesUrl(mcpEndpoint: string): string | null {
   return `${parsed.origin}/files/folder-notes`;
 }
 
+/** Reject malformed index metadata without discarding the ordinary list row. */
+function indexedLifecycle(value: unknown): IndexedLifecycle | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const { path, own, etag, sealed, text } = value as Record<string, unknown>;
+  if (typeof path !== "string" || typeof own !== "boolean" || (etag !== null && typeof etag !== "string")) return undefined;
+  if (sealed !== undefined && typeof sealed !== "boolean") return undefined;
+  // No words only where there is no sheet, or it is sealed; anything else is a shape this build does not know.
+  if (text !== null && typeof text !== "string") return undefined;
+  if ((text === null) !== (etag === null || sealed === true)) return undefined;
+  return { path, own, etag, ...(sealed === undefined ? {} : { sealed }), text };
+}
+
 /** The gateway's answer as a page, or `null` for a body this build cannot read. */
 export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   if (!body || typeof body !== "object") return null;
@@ -43,11 +55,13 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   const rows: FolderNotesPage["notes"] = [];
   for (const note of notes) {
     if (!note || typeof note !== "object") return null;
-    const { path, updatedAt, props, text } = note as Record<string, unknown>;
+    const { path, updatedAt, props, text, lifecycle } = note as Record<string, unknown>;
+    const indexed = indexedLifecycle(lifecycle);
     if (typeof path !== "string" || typeof props !== "string") return null;
     rows.push({
       path,
       props,
+      ...(indexed === undefined ? {} : { lifecycle: indexed }),
       ...(typeof updatedAt === "number" && Number.isFinite(updatedAt) ? { updatedAt } : {}),
       // An about's words, where the answer carried them (`words`); a row without them is read by name as before.
       ...(typeof text === "string" ? { text } : {}),
@@ -114,13 +128,15 @@ export async function postWithGrant(options: {
   return answer;
 }
 
-/** What one folder page asked of the gateway came to: the page, handed back (`409`: notes not in the object), or none. */
+/** What one folder page asked of the gateway came to: the page, handed back (no grant, or `409`: notes not in the object), or none. */
 export type GatewayFolderPage = { page: FolderNotesPage } | { handedBack: true } | null;
 
 /**
- * One page through the gateway with the console grant: refused once, re-minted once, never a loop. `handedBack` only
- * for the gateway's `409 not_object` (a workspace whose notes are not in its object yet): the one answer the control
- * plane may give instead. Anything else that fails is `null`, never a reason to ask the control plane the same thing.
+ * One page through the gateway with the console grant: refused once, re-minted once, never a loop. `handedBack` for
+ * the two cases the control plane may answer instead: the gateway's `409 not_object` (a workspace whose notes are not
+ * in its object yet), and no grant to ask with, so the gateway was never asked (2026-12-23: a person's hourly grants
+ * ran out, and every page opened after drew its folder empty). Anything else that fails is `null`, never a reason to
+ * ask the control plane the same thing.
  */
 export async function folderPageThroughGateway(options: {
   url: string;
@@ -145,8 +161,17 @@ export async function folderPageThroughGateway(options: {
     ...(level && options.fronts === true ? { fronts: true } : {}),
     ...(level && options.words === true ? { words: true } : {}),
   });
-  const answer = await postWithGrant({ url: options.url, token: options.token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
-  if (answer?.status === 409) return { handedBack: true };
+  let ungranted = false;
+  const token = async (refresh: false | { rejected: string }) => {
+    try {
+      return await options.token(refresh);
+    } catch (error) {
+      if (refresh === false) ungranted = true;
+      throw error;
+    }
+  };
+  const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
+  if (ungranted || answer?.status === 409) return { handedBack: true };
   const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
   return page === null ? null : { page };
 }
@@ -230,6 +255,43 @@ export async function frontNotesThroughGateway(options: {
   const byPath = new Map<string, ListNote>();
   for (const page of pages) for (const note of page ?? []) byPath.set(note.path, note);
   return [...byPath.values()];
+}
+
+/**
+ * Every `about.md` beneath `folder` with its front matter, however deep, in one call (`folderNotesRoute.js` `abouts`):
+ * what the org chart needs of the areas, without their other notes. `null` where the control plane should be asked for
+ * the folder instead: handed back, no grant, or a gateway from before `abouts` (400). A gateway that does not answer
+ * throws, for `folderPageThroughGateway`'s reason.
+ */
+export async function aboutNotesThroughGateway(options: {
+  url: string;
+  token: (refresh: false | { rejected: string }) => Promise<string>;
+  folder: string;
+  fetchImpl?: typeof fetch;
+}): Promise<ListSource | null> {
+  let handedBack = false;
+  const token = async (refresh: false | { rejected: string }) => {
+    try {
+      return await options.token(refresh);
+    } catch (error) {
+      if (refresh === false) handedBack = true;
+      throw error;
+    }
+  };
+  const folderNotes = async (folder: string, subfolders: boolean, cursor: string | undefined): Promise<FolderNotesPage> => {
+    const body = JSON.stringify({ folder, subfolders, abouts: true, ...(cursor === undefined ? {} : { cursor }) });
+    const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+    if (answer?.status === 409 || answer?.status === 400) handedBack = true;
+    const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
+    if (page === null) throw new Error("about_notes_unavailable");
+    return page;
+  };
+  try {
+    return await tableListNotes({ readNotes: async () => [], folderNotes }, options.folder, true);
+  } catch (error) {
+    if (handedBack) return null;
+    throw error;
+  }
 }
 
 function parentOf(path: string): string {

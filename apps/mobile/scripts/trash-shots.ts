@@ -5,7 +5,7 @@
 /**
  * Screenshots of the Trash page (design A, Dev2 2026-10-17, project file
  * `trash-page/`): the page beside the tree with its Trash row, the empty
- * trash, and an open trashed note's erase line, at 1440 and 390, for the
+ * trash, and an open trashed note's trash line, at 1440 and 390, for the
  * design check. `shared-grant-shots.ts`'s technique: the shipped components,
  * rendered by react-dom into a real DOM, written as self-contained `.html`, and
  * photographed by Playwright (`capture-chaos-shots.mjs`).
@@ -98,7 +98,7 @@ const { StyleSheet, View } = require("react-native") as {
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
 const { TrashPage } = require("../features/console/trash/TrashPage") as typeof import("../features/console/trash/TrashPage");
 const { TrashRouteProvider } = require("../features/console/trash/TrashRouteContext") as typeof import("../features/console/trash/TrashRouteContext");
-const { TrashedByline, InTrashPill } = require("../features/console/files/noteEditor/trashed") as typeof import("../features/console/files/noteEditor/trashed");
+const { TrashedLine } = require("../features/console/files/noteEditor/trashed") as typeof import("../features/console/files/noteEditor/trashed");
 const { DocumentPage } = require("../features/console/panes/browsePane/DocumentPage") as typeof import("../features/console/panes/browsePane/DocumentPage");
 const { Text } = require("../features/design/components/Text") as typeof import("../features/design/components/Text");
 
@@ -232,10 +232,9 @@ const trashedNote = (viewport: Viewport) =>
       createElement(
         View as never,
         { style: { paddingTop: 32, gap: 12 } },
-        createElement(InTrashPill, { style: { alignSelf: "flex-start" } }),
         createElement(Text, { variant: "noteTitle" }, "Interview questions for the senior editor role and the follow-up panel"),
-        createElement(TrashedByline, {
-          trashed: { byYou: false, byName: "@kola-ade-from-the-riverside-studio", at: NOW - 3 * DAY, eraseAt: NOW + 27 * DAY },
+        createElement(TrashedLine, {
+          trashed: { byYou: false, byName: "@kola-ade-from-the-riverside-studio", at: NOW - 3 * DAY, eraseAt: NOW + 27 * DAY, whileOpen: false },
         }),
       ),
     ),

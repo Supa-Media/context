@@ -3,12 +3,13 @@ import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
+import { TouchSlop } from "./TouchSlop";
 
 /** The drawn track: 36 wide by 22 high. */
-export const SWITCH_WIDTH = 36;
-export const SWITCH_HEIGHT = 22;
-/** The knob is 16 with a 3px inset on every side: 22 − 2 × 3 = 16 high, and the travel is the 30 inside the inset less the knob. */
-export const SWITCH_KNOB = 16;
+export const SWITCH_WIDTH = 44;
+export const SWITCH_HEIGHT = 26;
+/** The knob is 15, with 5.5 of air on every side. */
+export const SWITCH_KNOB = 15;
 /** The press target: 44 × 44, reached with `hitSlop` so the drawn part keeps its size. */
 export const SWITCH_HIT = 44;
 const SWITCH_HIT_SLOP = {
@@ -42,7 +43,7 @@ const SWITCH_HIT_SLOP = {
  *
  * ## Geometry
  *
- * 36×22 with a 16px knob and a 3px inset (a 1px outline plus 2px of padding):
+ * 44×26 with a 15px knob and a 5.5px inset (a 1.5px outline plus 4px of padding):
  * the knob's travel is the padding, so there is no offset constant to keep in
  * step with the width. `hitSlop` takes the press target to 44×44 without the
  * drawn control having to grow — the same trick the icon buttons use.
@@ -92,6 +93,7 @@ export function Switch({
       testID={testID}
       style={[styles.hit, style]}
     >
+      <TouchSlop y={SWITCH_HIT_SLOP.top} />
       <View
         aria-hidden
         testID={testID === undefined ? undefined : `${testID}-track`}
@@ -110,14 +112,14 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
   },
-  /* A 1px outline and 2px of padding make the knob's inset 3px from the outer edge. Off has no fill: the track is the outline. */
+  /* A 1.5px outline and 4px of padding make the knob's inset. Off has no fill: the track is the outline. */
   track: {
     width: SWITCH_WIDTH,
     height: SWITCH_HEIGHT,
     borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.muted,
-    padding: 2,
+    borderWidth: 1.5,
+    borderColor: colors.controlLine,
+    padding: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-start",
@@ -131,7 +133,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     width: SWITCH_KNOB,
     height: SWITCH_KNOB,
     borderRadius: radii.pill,
-    backgroundColor: colors.muted,
+    backgroundColor: colors.controlLine,
   },
   knobOn: {
     backgroundColor: colors.switchKnob,

@@ -4,6 +4,7 @@ export const authoritySchema = {
   properties: {
     action: { type: "string", enum: ["chart", "open", "read", "vote", "retry", "configure", "request", "revise", "withdraw", "simulate", "owed", "claim"] },
     id: word,
+    next: { type: "string", maxLength: 400 },
     offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
     project: word,
     step: word,
@@ -70,7 +71,7 @@ export const authoritySchema = {
 export const projectAuthorityDefinition = {
   name: "project_authority",
   title: "Project authority",
-  description: "Org chart. Mail, decisions, reviews. Use chart with position and offset for mail and the reviews it owes. Configure the chart or open, read, vote on and retry a decision. Reviews: request (position, topic, revision, require), vote (id rv-…, position, revision, outcome, under, key), revise, withdraw, read. simulate runs the org through its own policies and chart (seed, hours, perDay; fork with policies, seats or options to compare the same day twice); read-only. owed lists what you and the positions under yours owe (role mail, tags, reviews), working or waiting; claim (id) marks one of yours as being worked on.",
+  description: "Org chart. Mail, decisions, reviews. Use chart with position and offset for mail and the reviews it owes. Configure the chart or open, read, vote on and retry a decision. Reviews: request (position, topic, revision, require), vote (id rv-…, position, revision, outcome, under, key), revise, withdraw, read. simulate runs the org through its own policies and chart (seed, hours, perDay; fork with policies, seats or options to compare the same day twice); read-only. owed lists what you and the positions under yours owe (role mail, tags, reviews), working or waiting, with next for the rest when there is more; claim (id) marks one of yours as being worked on.",
   inputSchema: authoritySchema,
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };

@@ -8,9 +8,10 @@ import { settingsStrokes, type SettingsIconName } from "./settingsDrawings";
 /** Every settings icon is drawn at this size. */
 export const SETTINGS_ICON_SIZE = 20;
 
-/** A settings row's icon: the file list's brush, in Tex blue. Decorative: the row says the words. */
-export const SettingsIcon = memo(function SettingsIcon({ name, size = SETTINGS_ICON_SIZE }: { name: SettingsIconName; size?: number }) {
-  const ink = texColors[useScheme()].ink;
+/** A settings row's icon: the file list's brush, in Tex blue unless it sits in a link and takes its `color`. Decorative: the row says the words. */
+export const SettingsIcon = memo(function SettingsIcon({ name, size = SETTINGS_ICON_SIZE, color }: { name: SettingsIconName; size?: number; color?: string }) {
+  const scheme = useScheme();
+  const ink = color ?? texColors[scheme].ink;
   const { width } = inkFor(size);
   return (
     <Svg width={size} height={size} viewBox={JOB_ICON_VIEW_BOX} fill="none" aria-hidden testID={`settings-icon-${name}`}>

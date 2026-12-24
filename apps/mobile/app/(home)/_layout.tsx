@@ -12,7 +12,7 @@ import { RootScreen } from "../../features/home/RootScreen";
  * **A layout, not the index screen, and that is the fix.** Moving between the
  * site's pages pushes `/?page=` so the browser's Back and the bar's `‹` both
  * have somewhere to go, and each push is a new screen for this route. A layout
- * is kept across its screens' pushes, the way `(app)/console/_layout` keeps
+ * is kept across its screens' pushes, the way `(app)/(workspace)/_layout` keeps
  * the console, so one homepage lasts the whole visit. See `(home)/index.tsx`.
  */
 export default function HomeLayout() {

@@ -33,10 +33,10 @@ export function MachineAskCard({ ask, page }: { ask: MachineAsk; page: TexPageSt
     <View style={styles.card} testID={`tex-ask-${ask.job}`}>
       {wide ? <Figure mood="stuck" size={56} /> : null}
       <View style={styles.text}>
-        <T size={11} weight="600" tone="warn">
+        <T size={13} weight="600" tone="warn">
           Needs you
         </T>
-        <T size={18} serif line={1.3}>
+        <T size={20} serif weight="600" line={1.25}>
           {`${ask.who} wants to run “${ask.title}” on your ${ask.machineName}`}
         </T>
         <T size={13} tone="muted">
@@ -107,7 +107,7 @@ const makeStyles = (colors: Colors) =>
       marginBottom: 16,
       borderWidth: 1,
       borderColor: colors.warnBorder,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       backgroundColor: colors.surface,
     },
     text: { flex: 1, minWidth: 0, gap: 8 },

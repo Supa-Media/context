@@ -43,10 +43,9 @@ test("the list opens as a page, centred on the same line as the note", async ({ 
   const title = await heading.boundingBox();
   if (note === null || title === null) throw new Error("nothing drawn");
 
-  // A page of rows is wider than a page of prose (800 and 640, `frame.ts`), and
-  // both are centred, so its text starts half the difference to the left. One
-  // point of tolerance for sub-pixel rounding, and no more.
-  expect(Math.abs(note.x - title.x - 80)).toBeLessThan(1.5);
+  // The note's own measure, so the two start on the same line. One point of
+  // tolerance for sub-pixel rounding, and no more.
+  expect(Math.abs(note.x - title.x)).toBeLessThan(1.5);
 
   // And it is genuinely centred rather than merely indented — there is as much
   // room to its right as to its left, within the region it was given.
@@ -62,5 +61,5 @@ test("it says it is a file, and that the file is yours", async ({ page }) => {
   // The sentence the whole design rests on, on the glass rather than in a
   // component test: a rendering that hides what it is rendering is how a
   // product ends up owning somebody's data by accident.
-  await expect(page.getByText(/a note in your own storage/)).toBeVisible();
+  await expect(page.getByText(/activity\.md, in your own storage/)).toBeVisible();
 });

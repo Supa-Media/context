@@ -157,8 +157,8 @@ export function rowText(entry: ActivityEntry): { title: string; meta: string } {
         return many ? `${who} added ${entry.n} notes to ${here}` : `${who} added ${called(first)}`;
       case "revised":
         return many
-          ? `${who} revised ${entry.n} notes in ${here}`
-          : `${who} revised ${called(first)}`;
+          ? `${who} changed ${entry.n} notes in ${here}`
+          : `${who} changed ${called(first)}`;
       case "archived":
         return `${who} archived ${called(first)}`;
       case "moved":
@@ -181,6 +181,25 @@ export function rowText(entry: ActivityEntry): { title: string; meta: string } {
   })();
   if (entry.note) return { title, meta: entry.note };
   return { title, meta: folder === "" ? called(last) : displayPath(folder) };
+}
+
+/**
+ * The same row as `activity.md`'s own page says it, where there is room: "You"
+ * for the reader's own hand, and what it was done with, or where, before the
+ * time of day. The page names the day above the row.
+ */
+export function pageRow(entry: ActivityEntry, me: string | null | undefined): { title: string; value: string } {
+  const { title, meta } = rowText(entry);
+  const who = actorLabel(entry);
+  const mine = me != null && entry.by === me && who === me;
+  const via = clientOf(entry.via);
+  const detail = entry.note ?? (via !== null && who !== via ? `With ${via}` : meta);
+  const at = new Date(entry.at);
+  const time = Number.isFinite(at.getTime()) ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+  return {
+    title: mine && title.startsWith(who) ? `You${title.slice(who.length)}` : title,
+    value: [detail, time].filter((part) => part !== null && part !== "").join(" · "),
+  };
 }
 
 /** Which mark a row draws. A closed set — see the shared module's `KINDS`. */
@@ -469,9 +488,12 @@ export interface ActivityView {
 
 /** What the list says when there is nothing in it. Never an empty box. */
 export function emptyLine(shared: boolean): string {
-  return shared
-    ? "Nothing yet. This fills in as people and their AI clients work in this context."
-    : "Nothing yet. This fills in as you and your AI clients work — every client that writes a note leaves a line here.";
+  return `Nothing yet. ${emptyValue(shared)}`;
+}
+
+/** The same, under a row that says "Nothing yet". */
+export function emptyValue(shared: boolean): string {
+  return shared ? "What people and their AI apps change shows up here" : "What you and your AI apps change shows up here";
 }
 
 /** A row's own name, for the accessibility label that has to say what it opens. */

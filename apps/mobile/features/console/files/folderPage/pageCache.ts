@@ -35,6 +35,7 @@ import type { FolderListSource, ListNote, ListSource } from "../listBlock/model"
 import { ABOUT_NOTE } from "../paths";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { PanelBody } from "./panel/usePanelBody";
+import { forgetAllIndexed } from "./projects/indexedLifecycles";
 import { forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
 
 export interface FolderRead {
@@ -47,6 +48,8 @@ interface SourceCache {
   readonly front: Map<string, readonly ListNote[]>;
   readonly folders: Map<string, FolderRead>;
   readonly bodies: Map<string, PanelBody>;
+  /** When each body was last kept, on `bodyTick`'s clock: a row tells from it whether a bulk read refreshed its sheet. */
+  readonly bodyAt: Map<string, number>;
   readonly reading: Map<string, Promise<unknown>>;
 }
 
@@ -56,6 +59,8 @@ const MAX_KEPT = 400;
 let caches = new WeakMap<FolderListSource, SourceCache>();
 /** Bumped by `forgetPageCache`: a read that started before it files nothing. */
 let generation = 0;
+/** Bumped by every body kept (`rememberBody`, `touchBody`). */
+let bodyTick = 0;
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -66,7 +71,7 @@ const TAB_FRONTS = 200;
 function cacheOf(source: FolderListSource): SourceCache {
   let cache = caches.get(source);
   if (cache === undefined) {
-    cache = { front: new Map(), folders: new Map(), bodies: new Map(), reading: new Map() };
+    cache = { front: new Map(), folders: new Map(), bodies: new Map(), bodyAt: new Map(), reading: new Map() };
     caches.set(source, cache);
     if (source.readBody !== undefined && source.tabKey !== undefined) tabKeys.set(source.readBody, source.tabKey);
     // A reload draws what this tab last read, and reads again behind it.
@@ -117,6 +122,9 @@ function changed(): void {
   for (const listener of [...listeners]) listener();
 }
 
+/** Something a page draws from landed beside this cache (`projects/indexedLifecycles.ts`): its readers draw again. */
+export const rememberedElsewhere = changed;
+
 function keep<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key);
   map.set(key, value);
@@ -129,6 +137,7 @@ function keep<V>(map: Map<string, V>, key: string, value: V): void {
  */
 export function forgetPageCache(): void {
   caches = new WeakMap();
+  forgetAllIndexed();
   forgetTabPages();
   generation += 1;
   changed();
@@ -237,8 +246,35 @@ export function rememberFront(source: FolderListSource, folder: string, notes: r
 }
 
 export function rememberBody(source: FolderListSource, path: string, body: PanelBody): void {
-  keep(cacheOf(source).bodies, path, body);
+  const cache = cacheOf(source);
+  keep(cache.bodies, path, body);
+  keep(cache.bodyAt, path, (bodyTick += 1));
   changed();
+}
+
+/** Say a kept body is still current (a whole listing named it as missing again), without drawing anything new. */
+function touchBody(source: FolderListSource, path: string): void {
+  keep(cacheOf(source).bodyAt, path, (bodyTick += 1));
+}
+
+/** The body clock now: a body kept after this moment has a `bodyKeptAt` above it. */
+export function bodyClock(): number {
+  return bodyTick;
+}
+
+/** When `path`'s body was last kept for `source`, on `bodyClock`'s clock; 0 if never. */
+export function bodyKeptAt(source: FolderListSource | undefined, path: string): number {
+  return source === undefined ? 0 : (peek(source)?.bodyAt.get(path) ?? 0);
+}
+
+/**
+ * Every folder read in flight for `source`, settled. A page re-reads its folder at once on a change, and that one bulk
+ * read brings every row's lifecycle sheet (`rememberLifecycles`), so a row waits for it rather than reading its own
+ * (SUPA-203, 2026-12-23: a Projects page's rows each read their sheet by name on every change, about 150 at once).
+ */
+export async function folderReadsSettled(source: FolderListSource): Promise<void> {
+  const going = [...cacheOf(source).reading].filter(([key]) => key.startsWith("folder\u0000")).map(([, read]) => read);
+  if (going.length > 0) await Promise.allSettled(going);
 }
 
 /** One read at a time per key: a page and the press that preloaded it share it. */
@@ -349,7 +385,13 @@ function rememberLifecycles(
     if (slash === -1) expected.add(`${prefix}${withoutTextExtension(rest)}.${LIFECYCLE_SHEET}`);
     else expected.add(`${prefix}${rest.slice(0, slash)}/${LIFECYCLE_SHEET}`);
   }
-  for (const path of expected) if (!named.has(path) && cachedBody(source, path) === undefined) rememberBody(source, path, { kind: "missing" });
+  for (const path of expected) {
+    if (named.has(path)) continue;
+    const kept = cachedBody(source, path);
+    if (kept === undefined) rememberBody(source, path, { kind: "missing" });
+    // Still missing: this listing answered it again, so its row does not ask by name (SUPA-203).
+    else if (kept.kind === "missing") touchBody(source, path);
+  }
 }
 
 /** A project's lifecycle sheet's name (`projects/lifecycle.ts` `LIFECYCLE_FILE`). */

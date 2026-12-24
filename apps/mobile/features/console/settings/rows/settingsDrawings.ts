@@ -54,6 +54,8 @@ const FROM_CONTEXT = {
   card: "card",
   plus: "plus",
   book: "book",
+  search: "search",
+  note: "page",
 } as const;
 
 /** The built-in folders' drawings a settings row uses. */

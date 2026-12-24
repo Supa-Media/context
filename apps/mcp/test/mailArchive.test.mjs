@@ -258,12 +258,22 @@ test("a second move in a month adds to the copy, and never widens it", async () 
   assert.deepEqual([writes[0].expected_etag, writes[0].confirm_team_publish], ["a1", undefined]);
 });
 
-test("a copy that does not read back the same stops the move, and the live note is untouched", async () => {
+test("a save that adds dates to the copy does not stop the move", async () => {
   const { held, run } = context({ [PATH]: { text: TEXT, visibility: "team" } });
   const set = held.set.bind(held);
-  held.set = (path, value) => set(path, isArchivedPath(path) ? { ...value, text: value.text.slice(1) } : value);
+  held.set = (path, value) => set(path, isArchivedPath(path) ? { ...value, text: `---\ncreated: 2026-12-22\nmodified: 2026-12-22\n---\n${value.text}` } : value);
+  const { json } = await run({ dry_run: false });
+  assert.equal(json.notes[0].archived, true, json.notes[0].skipped);
+  assert.equal(held.get(PATH).text.includes("Rotate the logs"), false);
+});
+
+test("a copy that does not read back with the same mail stops the move, and the live note is untouched", async () => {
+  const { held, run } = context({ [PATH]: { text: TEXT, visibility: "team" } });
+  const set = held.set.bind(held);
+  held.set = (path, value) => set(path, isArchivedPath(path) ? { ...value, text: value.text.replace(OLD[0], OLD[0].slice(0, -1)) } : value);
   const { json } = await run({ dry_run: false });
   assert.match(json.notes[0].skipped, /did not read back/);
+  assert.equal(json.notes[0].step, "read_back");
   assert.equal(held.get(PATH).text, TEXT);
 });
 

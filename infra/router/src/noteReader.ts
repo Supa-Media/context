@@ -22,6 +22,7 @@
 
 import { isNotePath, kindOf } from "@context/shared/src/fileKinds.cjs";
 import type { Env } from "./env";
+import { mailAheadAddress, withMailAhead } from "./mailAhead";
 
 /** The app's MCP endpoint when the build names none (`MCP_ENDPOINT` in the app's `placeholderData.ts`). */
 export const DEFAULT_MCP_ENDPOINT = "https://mcp.context.lc/mcp";
@@ -44,6 +45,12 @@ function decoded(segment: string): string | null {
   }
 }
 
+/** The workspace a path segment names, with or without its `@`, or `null`. */
+export function slugOf(segment: string): string | null {
+  const name = decoded(segment);
+  return name === null ? null : SLUG.exec(name.toLowerCase())?.[1] ?? null;
+}
+
 /**
  * The note a console address opens, or `null`: `/console/@slug?note=<path>`,
  * or `/console/<slug>/<note path>`. The script is handed the answer on its
@@ -52,8 +59,7 @@ function decoded(segment: string): string | null {
 export function noteReaderAddress(url: URL): { slug: string; path: string } | null {
   const segments = url.pathname.split("/").filter(Boolean);
   if (segments[0] !== "console" || segments.length < 2) return null;
-  const slugSegment = decoded(segments[1]!);
-  const slug = slugSegment === null ? null : SLUG.exec(slugSegment.toLowerCase())?.[1] ?? null;
+  const slug = slugOf(segments[1]!);
   if (slug === null) return null;
   let path: string | null = null;
   if (segments.length === 2) {
@@ -83,7 +89,7 @@ export function convexClientUrl(convexOrigin: string | undefined): string | null
   }
 }
 
-function attribute(value: string): string {
+export function attribute(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
@@ -112,19 +118,23 @@ export function withNoteReader(
 
 /**
  * The shell `served` for `request`, with the reader added when the request is
- * a GET navigation to a note's console address and the answer is the shell.
+ * a GET navigation to a note's console address and the answer is the shell,
+ * or with Agent Mail's early start at its address (`mailAhead.ts`).
  * Anything else is `served`, untouched.
  */
 export async function withNoteReaderShell(request: Request, served: Response, env: Pick<Env, "NOTE_READER" | "CONVEX_ORIGIN" | "MCP_ENDPOINT">): Promise<Response> {
   if (!isNoteReaderOn(env) || request.method !== "GET" || served.status !== 200) return served;
   if (!(served.headers.get("Content-Type") ?? "").startsWith("text/html")) return served;
-  const note = noteReaderAddress(new URL(request.url));
-  if (note === null) return served;
+  const url = new URL(request.url);
+  const note = noteReaderAddress(url);
+  const mail = note === null ? mailAheadAddress(url) : null;
+  if (note === null && mail === null) return served;
   // The shell is the document `styleNonce.ts` gave the shell's enforced policy; anything else passes untouched.
   if (!served.headers.has("Content-Security-Policy")) return served;
   const html = await served.text();
   const mcpEndpoint = env.MCP_ENDPOINT?.trim() || DEFAULT_MCP_ENDPOINT;
-  const body = html.includes('<div id="root">') ? withNoteReader(html, { convexUrl: convexClientUrl(env.CONVEX_ORIGIN), mcpEndpoint }, note) : null;
+  const addresses = { convexUrl: convexClientUrl(env.CONVEX_ORIGIN), mcpEndpoint };
+  const body = !html.includes('<div id="root">') ? null : note !== null ? withNoteReader(html, addresses, note) : withMailAhead(html, addresses, mail!);
   const headers = new Headers(served.headers);
   headers.delete("Content-Length");
   return new Response(body ?? html, { status: served.status, statusText: served.statusText, headers });

@@ -8,7 +8,7 @@ By Urkel, Dec 9, 2026. Part of the [Context UI/UX guide](./README.md). Added Dec
 
 ```csv
 Part,Rule
-Page,"The note sheet is #FBF8F1 in light; the rest of the app stays #FFFDF9 (call 10a). In dark the sheet is #1C1A17, one step deeper than the app's #201E1B, so it reads as a sheet the same way"
+Page,"Every page in the console is one sheet, `noteSheet`: #FBF8F1 in light, #1C1A17 in dark. Notes, folders, mail and activity share it, and so does the tab in front (Dev, 2026-12-22, widening call 10a, which gave it to notes only)"
 Title,"Libron 600, 32/40 (28/34 on a phone) (call 10b); its lines balance. A note named only by its file shows that name here, as a field"
 Details line,"One line under the title, 13 in Instrument Sans, muted: owner, date and status first, three values at most, then '3 more'. The status is plain words with its mark (section 7). 'Add a property' shows on a new note, and under the pointer on any other; on a phone it is in •••"
 Body,"Libron 16/24 (17/26 on a phone); paragraphs 16 apart; one column 640 wide at most, gutters 20 on a phone"

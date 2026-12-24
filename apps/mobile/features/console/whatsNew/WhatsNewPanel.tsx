@@ -3,12 +3,12 @@ import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useW
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DEVLOG_EXPLORING_DISCLAIMER, DEVLOG_SECTIONS, type DevlogWeek } from "@context/shared";
-import { PressRow } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
+import { CloseButton } from "../../design/components/CloseButton";
+import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { layout, leading, pointerType, radii, space, touchType } from "../../design/tokens";
+import { leading, pointerType, space, touchType } from "../../design/tokens";
 import { PLATFORM_ORIGIN } from "../../site/host";
 import { DEVLOG_ROUTE, savedOn, shippedLines, type WhatsNewState } from "./whatsNew";
 import { densityFor } from "../../app/frame";
@@ -68,11 +68,9 @@ export function WhatsNewPanel({
         ]}
         testID="whats-new-panel"
       >
-        <View style={styles.head}>
+        <View style={[styles.head, phone && styles.headPhone]}>
           {phone ? (
-            <PressRow accessibilityLabel="Back" onPress={onClose} radius={radii.pill} style={styles.headButton}>
-              <Icon name="chevronLeft" size={18} />
-            </PressRow>
+            <BackButton to="your notes" onPress={onClose} bare touch />
           ) : null}
           <Text style={styles.title} testID="whats-new-title">
             What's new
@@ -83,14 +81,9 @@ export function WhatsNewPanel({
             </Text>
           ) : null}
           {phone ? null : (
-            <TextLink
-              label="Close"
-              tone="quiet"
-              accessibilityLabel="Close what's new"
-              onPress={onClose}
-              style={styles.close}
-              testID="whats-new-close"
-            />
+            <View style={styles.close}>
+              <CloseButton onPress={onClose} label="Close what's new" testID="whats-new-close" />
+            </View>
           )}
         </View>
 
@@ -203,6 +196,7 @@ function Link({ label, onPress, testID }: { label: string; onPress: () => void; 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    close: { marginLeft: "auto" },
     panel: { position: "absolute", backgroundColor: colors.ground, outlineStyle: "none" } as never,
     side: {
       top: 0,
@@ -224,15 +218,10 @@ const makeStyles = (colors: Colors) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
-    headButton: {
-      width: layout.minTouchTarget,
-      height: layout.minTouchTarget,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+    /** The chevron's ink stands over the page's own left edge. */
+    headPhone: { paddingLeft: 0 },
     /** The side panel's own title: sans 17 semibold, the mock's side-panel bar. */
     title: { fontSize: touchType.lede, lineHeight: leading(touchType.lede, 1.3), fontWeight: "600", color: colors.text },
-    close: { marginLeft: "auto" },
     headMeta: { flexShrink: 1, flexGrow: 1 },
     scroll: { flex: 1 },
     body: { padding: space.x4, gap: space.x3 },

@@ -18,14 +18,18 @@ export const GOOGLE_START_PATH = "/auth/google/start";
 /** Wrong mailed codes allowed against one Google sign-in. */
 export const MAX_EMAIL_CODE_TRIES = 5;
 
-/** Everything here is off unless `CONTEXT_ONE_SIGNIN` is exactly "on": unset is today's behaviour. */
+/** The switch's value for the one sign-in without Google, whatever Google client the deployment holds (Dev, 2026-12-24). */
+export const ONE_SIGNIN_NO_GOOGLE = "no-google";
+
+/** Off unless `CONTEXT_ONE_SIGNIN` is exactly "on" or "no-google": unset is the old sign-in page. */
 export function oneSignInOn(env: Record<string, string | undefined> = process.env): boolean {
-  return env[ONE_SIGNIN_ENV_VAR] === "on";
+  const value = env[ONE_SIGNIN_ENV_VAR];
+  return value === "on" || value === ONE_SIGNIN_NO_GOOGLE;
 }
 
-/** Google is offered when the flag is on and the OAuth client is set. */
+/** Google is offered only when the flag is "on" itself and the OAuth client is set. */
 export function googleOn(env: Record<string, string | undefined> = process.env): boolean {
-  return oneSignInOn(env) && Boolean(env.AUTH_GOOGLE_ID) && Boolean(env.AUTH_GOOGLE_SECRET);
+  return env[ONE_SIGNIN_ENV_VAR] === "on" && Boolean(env.AUTH_GOOGLE_ID) && Boolean(env.AUTH_GOOGLE_SECRET);
 }
 
 /** Google runs these mailboxes, so its verification of one is reading it. Any other domain is only a claim. */

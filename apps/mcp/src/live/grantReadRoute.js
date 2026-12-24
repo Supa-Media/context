@@ -18,8 +18,8 @@
  * - 404 `share_unavailable` for every refusal alike: no such note, a note held back, no grant, a grant taken back, a
  *   reader who is a member. Final: the app does not ask Convex again for one of these.
  * - 409 `not_object` where the object cannot be the judge yet (the flag off, the workspace not on its object, a mark
- *   open, a reader who has blocked somebody, since the object's grant rows do not say who wrote each grant yet, the
- *   reserved reviewer, a file that is not a Markdown note): the app asks Convex, as before.
+ *   open, a reader who has blocked somebody where the object's grant rows do not say who wrote each grant, or where the
+ *   control plane did not name who they blocked, the reserved reviewer, a file that is not a Markdown note): the app asks Convex, as before.
  */
 
 import { json } from "../http/responses.js";
@@ -98,8 +98,11 @@ async function grantViewFor(request, session, deps, { list }) {
   }
   // The token's person is the session's, or the object is not asked at all.
   if (reader === null || reader.userId !== session.actorUserId) return notServed();
-  // Blocks are filtered by who wrote each grant, which only Convex's rows record yet; the reviewer reaches nothing.
-  if (reader.blocks || reader.reviewer) return notServed();
+  // The reviewer reaches nothing. A reader with blocks is judged here only when the control plane names who they
+  // blocked: the object drops the grants those people wrote (`grantView.js` `blockedGrantNames`).
+  if (reader.reviewer) return notServed();
+  const blocked = reader.blocked ?? null;
+  if (reader.blocks && (blocked === null || blocked.length === 0)) return notServed();
   // An id that names no workspace is refused like any other, and no object is opened (and so made) for it.
   if (reader.workspace !== true) return unavailable();
 
@@ -110,6 +113,7 @@ async function grantViewFor(request, session, deps, { list }) {
     answer = await client.grants.view({
       userId: reader.userId,
       emails: reader.emails,
+      blocked: reader.blocks ? blocked : [],
       ...(locator.noteId !== undefined ? { noteId: locator.noteId } : { path: locator.path }),
       list,
     });

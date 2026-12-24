@@ -9,12 +9,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
+import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { Button, ButtonGroupContext } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { pointerType, radii, space, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { MAIL_BAR } from "./MailThread";
 import { owedTitle, type OwedItem } from "./owedInbox";
 import type { OwedAsk } from "./useOwed";
@@ -62,7 +64,6 @@ export function ReviewPane({
   onBack?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [read, setRead] = useState<Read>({ status: "reading" });
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ words: string; problem: boolean } | null>(null);
@@ -115,11 +116,7 @@ export function ReviewPane({
   const where = `Review for ${item.position === null ? "your position" : seatWords(item.position.id)}`;
   const close =
     onClose !== undefined ? (
-      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Agent Mail" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, hovered && styles.hover]} testID="mail-close">
-        <Text variant="treeMeta" style={styles.quietWord}>
-          Close
-        </Text>
-      </Pressable>
+      <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
     ) : null;
   const head = wide ? (
     <View style={styles.head}>
@@ -136,10 +133,7 @@ export function ReviewPane({
   ) : (
     <View style={styles.phoneHead}>
       {onBack !== undefined ? (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Owed" style={styles.back} testID="mail-back">
-          <Icon name="chevronLeft" size={20} color={colors.accent} />
-          <Text style={styles.backWord}>Owed</Text>
-        </Pressable>
+        <BackButton alone to="Owed" onPress={onBack} touch testID="mail-back" />
       ) : null}
       <Text style={styles.phoneTitle} numberOfLines={2} role="heading" aria-level={1}>
         {title}
@@ -182,7 +176,7 @@ export function ReviewPane({
               style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.link, !wide && styles.linkPhone, hovered && styles.hover]}
               testID="review-open-thread"
             >
-              <Icon name="chevronRight" size={16} color={colors.noteLink} />
+              <Icon name="chevronRight" size={16} />
               <Text variant="tree" style={styles.linkWord} numberOfLines={2}>
                 {about}
               </Text>
@@ -256,18 +250,14 @@ export function ReviewPane({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    pane: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.ground },
+    pane: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.noteSheet },
     head: { height: MAIL_BAR, flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
     title: { fontWeight: "600", fontSize: touchType.lede, flexShrink: 1 },
     hover: { backgroundColor: colors.chrome },
     muted: { color: colors.muted },
     fact: { color: colors.text2 },
-    quiet: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
-    quietWord: { color: colors.text2 },
     phoneHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: space.x1 },
-    back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
-    backWord: { color: colors.noteLink, fontSize: touchType.ui },
     phoneTitle: { fontSize: touchType.h3, fontWeight: "700", color: colors.text },
     phoneMeta: { fontSize: pointerType.ui },
     scroll: { flex: 1 },

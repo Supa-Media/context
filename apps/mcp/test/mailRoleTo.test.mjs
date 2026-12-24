@@ -85,7 +85,7 @@ test("a role held by a person with no delegate bot is refused, and the refusal s
   const { store, text } = await world();
   const refused = await send(store, FINANCE_MAIL, "role:finance");
   assert.equal(refused.isError, true, said(refused));
-  assert.match(said(refused), /role finance is held by @ben, who has no delegate bot; name them with to/);
+  assert.match(said(refused), /role finance is held by @ben, who has no executive assistant or other bot acting for them; name them with to/);
   assert.doesNotMatch(await text(FINANCE_MAIL), /Can you take this/);
 });
 
@@ -230,4 +230,50 @@ test("an alias two positions claim fails closed", async () => {
   store.mailPositionChart = async () => ({ version: 5, authorityStale: false, deliverySeat: { id: "pos-17" },
     chart: { positions: [seat("pos-17"), seat("pos-18")] } });
   assert.equal((await send(store, PRODUCT_MAIL, "role:cto")).isError, true);
+});
+
+// Linus's role:cto and role:pos-3 (2026-12-22): "pos-3 is no role here". A reader whose chart read came back empty (no
+// chart, or a chart without the seat the live notes name) fell through to the legacy area aliases, which cannot know a
+// `pos-N`, and was told the position does not exist. It is refused for its real reason, and an empty read is retried once.
+test("a position ID the chart read could not show is refused for that reason, never as no role", async () => {
+  const { store, text } = await world();
+  const original = await text(PRODUCT_MAIL);
+  for (const view of [
+    { version: 14, authorityStale: false, issues: [], chart: null },
+    { version: 14, authorityStale: false, issues: [], chart: { positions: [] } },
+    { version: 14, authorityStale: false, issues: [], deliverySeat: { id: "pos-3" }, chart: { positions: [{ id: "pos-9", kind: "bot", actor: "tally" }] } },
+  ]) {
+    store.mailPositionChart = async () => view;
+    for (const asked of ["role:pos-3", "role:cto"]) {
+      const sent = await send(store, PRODUCT_MAIL, asked);
+      if (asked === "role:cto" && !view.deliverySeat) continue;
+      assert.equal(sent.isError, true);
+      assert.doesNotMatch(said(sent), /no role here/, asked);
+    }
+  }
+  assert.equal(await text(PRODUCT_MAIL), original);
+});
+
+test("an empty chart read for a position ID is read again once before it is refused", async () => {
+  const { store, text } = await world();
+  let reads = 0;
+  store.mailPositionChart = async () => ++reads === 1
+    ? { version: 14, authorityStale: false, issues: [], chart: null }
+    : { version: 14, authorityStale: false, issues: [], deliverySeat: { id: "pos-3" }, chart: { positions: [{ id: "pos-3", aliases: ["cto"], kind: "bot", actor: "tally" }] } };
+  const sent = await send(store, PRODUCT_MAIL, "role:pos-3");
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.equal(reads, 2);
+  assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:pos-3");
+});
+
+test("a position Tex holds takes mail as its person's does, and one with nobody above it is refused aloud", async () => {
+  const { store, text } = await world();
+  const seat = { id: "pos-9", kind: "bot", actor: "tex", parent: "pos-1", title: "Assistant", path: "organization/positions/assistant.md" };
+  const lead = { id: "pos-1", kind: "human", actor: "acct-ana", handle: "@ana", parent: null, title: "Lead", path: "organization/positions/lead.md" };
+  store.mailPositionChart = async () => ({ version: 2, authorityStale: false, issues: [], deliverySeat: { id: "pos-9" }, chart: { positions: [seat, lead] } });
+  const sent = await send(store, PRODUCT_MAIL, "role:pos-9");
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:pos-9");
+  store.mailPositionChart = async () => ({ version: 2, authorityStale: false, issues: [], deliverySeat: { id: "pos-9" }, chart: { positions: [seat] } });
+  assert.equal((await send(store, PRODUCT_MAIL, "role:pos-9")).isError, true);
 });

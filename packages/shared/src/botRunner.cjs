@@ -14,17 +14,26 @@
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
- * - `helper_limit:` maximum concurrent helpers per run, from 1 to 6 (default 6).
+ * - `helper_limit:` maximum concurrent helpers per run, from 1 to 20 (default 6).
  * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`),
  *   `claude` (`claude-code`, `claude-haiku`) for a `codex` card, or `none`. `fallback_model:` the model it starts
  *   with: a Codex model, `gpt-6.1-terra` when the card names none, or for a Claude fallback a Claude model,
- *   `claude-haiku-5-5` when the card names none. A fallback needs the bot's sign-in for it (ChatGPT for Codex,
- *   Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
+ *   its `claude_model:` when it names none, then Sonnet, or Opus for a card on a large model (`claude-haiku` is
+ *   Haiku). A fallback needs the bot's sign-in for it (ChatGPT for Codex, Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
+ * - `fallbacks:` the ranked list of harnesses tried after the card's own, in order (`[codex, claude]`), each with the
+ *   same model rules as `fallback:`, plus `google` (`antigravity`, `gemini-4-neon-medium` unless the card names another
+ *   Antigravity model). When the card has it, it replaces `fallback:`; `none` or `[]` is no fallback
+ *   (SUPA-300). A card with `fallback:` alone keeps the one backup it had. `fallback_model:` may be a list, one model
+ *   for each backup (`[claude-sonnet-5-5, gpt-6.1-terra]`): each takes the first one it can run. A card with the list
+ *   runs on its environment's accounts before any sign-in of its own (`sharesAccounts`); a list of only its own harness
+ *   (`fallbacks: [claude]` on a Claude bot) means those accounts and no other harness.
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
  *
  * Pure and dependency-free.
  */
+
+const { CLASS_DEFAULTS, tierOf } = require("./modelClasses.cjs");
 
 const RUNS_ON = Object.freeze(["self-hosted", "cloudflare"]);
 const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencode", "deepseek-cli", "hermes", "grok"]);
@@ -46,8 +55,11 @@ const DEFAULT_BATCH_MINUTES = 15;
 const MAX_WARM_MINUTES = 60;
 const MIN_HELPER_LIMIT = 1;
 // Six fits one standard-1 container (4 GiB): about 0.5 GiB per Claude Code helper plus about 1 GiB for the run. Ten
-// helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers").
-const MAX_HELPER_LIMIT = 6;
+// helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers"). Ten is
+// allowed again now that a bot above 6 helpers gets a bigger box (BOX_SCALING, Seyi, 12:05 PM ET Dec 23, 2026). Twenty
+// is allowed since Seyi's 3:24 PM ET Dec 23, 2026 approval ("Ok lets just do it, we need Torvalds working harder") of 20
+// helpers for Torvalds on Standard-4 (12 GiB, rated for 22).
+const MAX_HELPER_LIMIT = 20;
 const DEFAULT_HELPER_LIMIT = 6;
 
 /**
@@ -55,24 +67,38 @@ const DEFAULT_HELPER_LIMIT = 6;
  * projects/bot-box-scaling/brief.md). `perHour` is US dollars per running hour, Cloudflare Containers pricing of
  * Dec 17, 2026. The runner starts a run on `boxFor(...).instance` and the bot's Run panel shows `boxParts`, so both
  * read this one table and this one flag.
+ *
+ * SUPA-317 (brief projects/helper-classes-and-budgets/brief.md): every helper is light and a heavy command takes one of
+ * the box's `heavySlots` while it runs, under the bound 1 GiB + 0.5 GiB x live light processes (the main run and each
+ * helper) + 1.5 GiB x held heavy slots <= memory (`infra/bot-runner/src/heavy-lock.sh`). `besideHeavy` is the helpers
+ * that fit beside the main run and one heavy slot: (memory - 1 - 1.5) / 0.5 - 1.
  */
 const BOXES = Object.freeze([
-  Object.freeze({ instance: "standard-1", label: "Standard-1", vcpu: 0.5, memoryGiB: 4, helpers: 6, perHour: 0.07 }),
-  Object.freeze({ instance: "standard-2", label: "Standard-2", vcpu: 1, memoryGiB: 6, helpers: 10, perHour: 0.13 }),
-  Object.freeze({ instance: "standard-3", label: "Standard-3", vcpu: 2, memoryGiB: 8, helpers: 14, perHour: 0.22 }),
-  Object.freeze({ instance: "standard-4", label: "Standard-4", vcpu: 4, memoryGiB: 12, helpers: 22, perHour: 0.4 }),
+  Object.freeze({ instance: "standard-1", label: "Standard-1", vcpu: 0.5, memoryGiB: 4, helpers: 6, besideHeavy: 2, heavySlots: 1, perHour: 0.07 }),
+  // Nine, not the rule of thumb's ten: 10 helpers go to standard-3 (8 GiB), which has room for heavy builds and tests
+  // beside the helpers (Seyi, 12:05 PM ET Dec 23, 2026: "lets get bigger boxes and raise the cap to 10").
+  Object.freeze({ instance: "standard-2", label: "Standard-2", vcpu: 1, memoryGiB: 6, helpers: 9, besideHeavy: 6, heavySlots: 1, perHour: 0.13 }),
+  Object.freeze({ instance: "standard-3", label: "Standard-3", vcpu: 2, memoryGiB: 8, helpers: 14, besideHeavy: 10, heavySlots: 2, perHour: 0.22 }),
+  Object.freeze({ instance: "standard-4", label: "Standard-4", vcpu: 4, memoryGiB: 12, helpers: 22, besideHeavy: 18, heavySlots: 4, perHour: 0.4 }),
 ]);
 /**
- * The off switch: while false every run gets BOXES[0], today's box. It stays false until a memory peak from a heavy
- * run is recorded; any box above standard-1 is its own spend line, and over $20 a month needs Seyi's yes.
+ * The off switch: while false every run gets BOXES[0], today's box. Turned on by Seyi at 12:05 PM ET on Dec 23, 2026
+ * ("yeah lets get bigger boxes and raise the cap to 10"), so a bot whose helper_limit is above 6 runs on a bigger box.
+ * Set it back to false to put every run on standard-1.
  */
-const BOX_SCALING = false;
+const BOX_SCALING = true;
 
-/** The smallest box that holds a helper limit; BOXES[0] whenever `scaling` is off. */
-function boxFor(helperLimit, scaling = BOX_SCALING) {
+/**
+ * The smallest box that holds a helper limit; BOXES[0] whenever `scaling` is off. With helper classes on (SUPA-317,
+ * the `runner.helper-classes` flag, `classes`), the limit must fit beside one heavy slot: up to 2 on standard-1, 3 to 6
+ * on standard-2, 7 to 10 on standard-3, and more on standard-4, where a heavy command waits for helpers to drop to 18.
+ * Off, the flat count of before.
+ */
+function boxFor(helperLimit, scaling = BOX_SCALING, classes = true) {
   if (scaling !== true) return BOXES[0];
   const limit = Number.isInteger(helperLimit) && helperLimit > 0 ? helperLimit : 0;
-  return BOXES.find((box) => box.helpers >= limit) ?? BOXES[BOXES.length - 1];
+  const fits = (box) => (classes === false ? box.helpers : box.besideHeavy) >= limit;
+  return BOXES.find(fits) ?? BOXES[BOXES.length - 1];
 }
 
 /** The Run panel's Box line, in its spec's order (projects/bot-box-scaling/ui-spec.md): size, memory, vCPU, cost, helpers. */
@@ -95,6 +121,8 @@ const MODELS = Object.freeze([
   { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", provider: "openai", inPerM: 1, outPerM: 5 },
   { id: "gpt-6-luna", label: "GPT-6 Luna", provider: "openai", inPerM: 0.1, outPerM: 0.5 },
   { id: "gpt-5.5", label: "GPT-5.5", provider: "openai", inPerM: 5, outPerM: 30 },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6", provider: "anthropic", inPerM: 4, outPerM: 20 },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", provider: "anthropic", inPerM: 2, outPerM: 10 },
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", inPerM: 4, outPerM: 20 },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", inPerM: 2, outPerM: 10 },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", provider: "anthropic", inPerM: 0.1, outPerM: 0.5 },
@@ -171,9 +199,11 @@ function runsOnCloudflare(props) {
   // Never send a new client or a malformed harness through the Claude default.
   if (props?.harness != null && !HARNESSES.includes(word(props.harness))) return false;
   if (settings.harness === "antigravity") {
+    const hasOwnAccount = /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
+    const hasEnvironment = typeof props.environment === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
     return settings.runsOn === "cloudflare" && props.billing === "subscription" &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(settings.model) &&
-      /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
+      (hasOwnAccount || hasEnvironment);
   }
   if (settings.harness === "codex" && (props.billing !== "subscription" || props.model !== settings.model)) return false;
   return settings.runsOn === "cloudflare" && CLOUD_HARNESSES.includes(settings.harness);
@@ -181,10 +211,34 @@ function runsOnCloudflare(props) {
 
 /** The model a fallback to Codex starts with when the card names none. */
 const DEFAULT_FALLBACK_MODEL = "gpt-6.1-terra";
-/** The model a fallback to Claude starts with when the card names none. */
-const DEFAULT_CLAUDE_FALLBACK_MODEL = "claude-haiku-5-5";
+/** The model a fallback to Antigravity starts with when the card names none it could be. */
+const DEFAULT_GOOGLE_FALLBACK_MODEL = "gemini-4-neon-medium";
+/** The `fallbacks:` words that name Antigravity. */
+const GOOGLE_FALLBACKS = Object.freeze(["google", "antigravity"]);
 /** The `fallback:` words that name Claude Code. */
 const CLAUDE_FALLBACKS = Object.freeze(["claude", "claude-code", "claude-haiku"]);
+
+const listWords = (value) =>
+  (Array.isArray(value) ? value : typeof value === "string" ? value.replace(/^\s*\[|\]\s*$/g, "").split(",") : []).map(word).filter(Boolean);
+
+/**
+ * The model a fallback to Claude starts with when `fallback_model:` names none: Haiku when the card's word is
+ * `claude-haiku`, else its `claude_model:`, else Opus for a card on a large model and Sonnet for the rest: a smaller one
+ * only ever by name (Seyi, 2026-12-24).
+ */
+function claudeFallbackModel(p, said, model) {
+  if (said === "claude-haiku") return CLASS_DEFAULTS.anthropic.small;
+  if (modelOf(p.claude_model)?.provider === "anthropic") return word(p.claude_model);
+  return ["large", "ultra"].includes(tierOf(model, modelOf)) ? CLASS_DEFAULTS.anthropic.large : CLASS_DEFAULTS.anthropic.medium;
+}
+
+/** The first model `fallback_model:` names that `provider` runs, or `otherwise`. */
+function fallbackModel(p, provider, otherwise) {
+  const named = listWords(p.fallback_model);
+  // Antigravity's own model ids are not on our list; the account's sealed model list decides whether it may run one.
+  if (provider === "google") return named.find((id) => modelOf(id) === null && /^[a-z0-9][a-z0-9._-]{0,127}$/.test(id)) ?? otherwise;
+  return named.find((id) => modelOf(id)?.provider === provider) ?? otherwise;
+}
 
 /**
  * What a Cloudflare run starts when its own harness is unavailable, out of quota or keeps failing: the settings of the
@@ -197,17 +251,54 @@ function fallbackOf(props) {
   const settings = runSettings(p);
   if (settings.runsOn !== "cloudflare") return null;
   if (settings.harness === "codex") {
-    if (!CLAUDE_FALLBACKS.includes(word(p.fallback))) return null;
-    const namedClaude = modelOf(p.fallback_model);
-    const claudeModel = namedClaude !== null && namedClaude.provider === "anthropic" ? namedClaude.id : DEFAULT_CLAUDE_FALLBACK_MODEL;
-    return { ...settings, harness: "claude-code", model: claudeModel, billing: CLAUDE_SIGN_IN, plan: null };
+    return CLAUDE_FALLBACKS.includes(word(p.fallback)) ? fallbackSettings(settings, word(p.fallback), p) : null;
   }
   const said = word(p.fallback);
   const wanted = said === "codex" || (said === "" && settings.harness === "antigravity");
   if (!wanted) return null;
-  const named = modelOf(p.fallback_model);
-  const model = named !== null && named.provider === "openai" ? named.id : DEFAULT_FALLBACK_MODEL;
-  return { ...settings, harness: "codex", model, billing: CHATGPT_SIGN_IN, plan: null };
+  return { ...settings, harness: "codex", model: fallbackModel(p, "openai", DEFAULT_FALLBACK_MODEL), billing: CHATGPT_SIGN_IN, plan: null };
+}
+
+/** One fallback harness's settings, from a `fallback:` word, or null for a word that names none. */
+function fallbackSettings(settings, said, p) {
+  if (CLAUDE_FALLBACKS.includes(said)) {
+    return { ...settings, harness: "claude-code", model: fallbackModel(p, "anthropic", claudeFallbackModel(p, said, settings.model)), billing: CLAUDE_SIGN_IN, plan: null };
+  }
+  if (GOOGLE_FALLBACKS.includes(said)) {
+    return { ...settings, harness: "antigravity", model: fallbackModel(p, "google", DEFAULT_GOOGLE_FALLBACK_MODEL), billing: ANTIGRAVITY_SIGN_IN, plan: null };
+  }
+  if (said !== "codex") return null;
+  return { ...settings, harness: "codex", model: fallbackModel(p, "openai", DEFAULT_FALLBACK_MODEL), billing: CHATGPT_SIGN_IN, plan: null };
+}
+
+/**
+ * The ranked fallbacks a Cloudflare run tries after the card's own harness, in order: the card's `fallbacks:` list
+ * when it has one (its own harness, repeats and unknown words left out), otherwise `fallbackOf`'s one backup or none,
+ * so a card with only `fallback:` keeps today's order exactly (SUPA-300).
+ */
+function fallbacksOf(props) {
+  const p = props && typeof props === "object" ? props : {};
+  const settings = runSettings(p);
+  if (settings.runsOn !== "cloudflare") return [];
+  if (p.fallbacks === undefined || p.fallbacks === null) {
+    const one = fallbackOf(p);
+    return one === null ? [] : [one];
+  }
+  const ranked = [];
+  for (const said of listWords(p.fallbacks)) {
+    const next = fallbackSettings(settings, said, p);
+    if (next === null || next.harness === settings.harness || ranked.some((kept) => kept.harness === next.harness)) continue;
+    ranked.push(next);
+  }
+  return ranked;
+}
+
+/**
+ * Whether a bot runs on its environment's accounts before any sign-in of its own: only when its card has a `fallbacks:`
+ * list (naming its own harness is enough), because it changes whose plan its work is billed to.
+ */
+function sharesAccounts(props) {
+  return listWords(props?.fallbacks).some((said) => said !== "none");
 }
 
 /** Dollars, estimated at list price, for tokens in and out on `model`. Zero for a model not on the list. */
@@ -241,8 +332,10 @@ function spendDay(at = Date.now()) {
 
 module.exports = {
   fallbackOf,
+  fallbacksOf,
+  sharesAccounts,
   DEFAULT_FALLBACK_MODEL,
-  DEFAULT_CLAUDE_FALLBACK_MODEL,
+  DEFAULT_GOOGLE_FALLBACK_MODEL,
   CLAUDE_SIGN_IN,
   CHATGPT_SIGN_IN,
   ANTIGRAVITY_SIGN_IN,

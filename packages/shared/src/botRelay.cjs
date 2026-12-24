@@ -180,7 +180,10 @@ function setupAnswer({ holder, bot, card, checkPath, failed, webhook, workspace,
   );
   const logo = typeof avatar === "string" ? avatar.trim() : "";
   if (logo !== "") done.push(`- Logo: your card shows ${logo}. To change it, do the picture step again.`);
-  else steps.push(pictureStep(card, workspace, kind));
+  else
+    steps.push(
+      `${pictureStep(card, workspace, kind)}\n  No picture, or you would rather be one of Context's characters? Skip that: you already have a character and color of your own. To pick, manage { ${contextArg(workspace)}action: "area", args: { bot: { name: ${quoted(holder)}, character: "random" } } }, or name a character and a color.`,
+    );
   // How it starts Claude Code or any agent from now on: as its helper, shown as its sub-agent (`botHelpers.cjs`).
   steps.push(`Save this to your memory too: ${helperStep(workspace)}`);
   steps.push(

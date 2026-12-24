@@ -33,4 +33,4 @@ function readQuietHours(value) {
   return { from, until };
 }
 
-module.exports = { readQuietHours };
+module.exports = { minutesOf, readQuietHours };

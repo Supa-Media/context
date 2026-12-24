@@ -101,10 +101,10 @@ const makeStyles = (colors: Colors) =>
       textDecorationLine: "none",
       paddingVertical: 8,
     },
-    linkHover: { textDecorationLine: "underline" },
+    linkHover: { color: colors.text },
     quietBox: { minHeight: 44, justifyContent: "center", alignSelf: "center" },
     quiet: { fontSize: t.ui, fontWeight: "500", color: colors.muted },
-    quietHover: { color: colors.text2 },
+    quietHover: { color: colors.text },
     pressed: { opacity: 0.82 },
     disabled: { opacity: 0.5 },
   });

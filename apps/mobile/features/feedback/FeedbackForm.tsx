@@ -1,5 +1,6 @@
 import { describeForPerson, reportDevice } from "./device";
 import { DialogActions } from "../design/components/Dialog";
+import { CheckBox } from "../design/components/CheckBox";
 import { useState, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../design/components/Button";
@@ -186,9 +187,7 @@ function Item({
 }) {
   const styles = useThemedStyles(makeStyles);
   const box = (
-    <View style={[styles.box, checked ? styles.boxOn : null, fixed ? styles.boxFixed : null]}>
-      {checked ? <Text style={[styles.tick, fixed ? styles.tickFixed : null]}>✓</Text> : null}
-    </View>
+    <CheckBox on={checked} fixed={fixed} />
   );
   return (
     <View style={[styles.item, first ? styles.itemFirst : null]} testID={testID}>
@@ -239,19 +238,6 @@ const makeStyles = (colors: Colors) =>
     itemFirst: { borderTopWidth: 0 },
     itemRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     itemText: { flex: 1, minWidth: 0, gap: 1 },
-    box: {
-      width: 16,
-      height: 16,
-      borderRadius: 4,
-      borderWidth: 1.5,
-      borderColor: colors.muted,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-    boxFixed: { backgroundColor: colors.surface3, borderColor: colors.surface3 },
-    tick: { fontSize: t.label, lineHeight: 13, color: colors.ink, fontWeight: "700" },
-    tickFixed: { color: colors.muted },
     thumb: {
       width: 64,
       height: 40,

@@ -34,6 +34,8 @@ import { toolFillDates } from "./fillDates.js";
 import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
+import { toolAsks } from "./asks.js";
+import { toolMailPins } from "./mailPins.js";
 import { toolDataSync } from "./dataSync.js";
 import { toolManageMembers } from "./members.js";
 import { toolManageUsername } from "./username.js";
@@ -96,13 +98,17 @@ import { positionMemoryMove } from "./notes/positionMemorySave.js";
 import { toolImageUploadLinks } from "../notes/imageUploads.js";
 import { toolRemember } from "./notes/remember.js";
 import { toolCommentNote } from "./notes/comment.js";
-import { toolMailNote, toolReadMail } from "./notes/mail.js";
+import { toolMailNote } from "./notes/mail.js";
+import { toolReadMail } from "./notes/mailRead.js";
+import { toolSearchMail } from "./notes/mailSearch.js";
 import { toolSiteAction } from "./notes/site.js";
 import { toolEvaluateLists } from "./evaluateLists.js";
 import { toolConnectApp, toolSlackApi } from "./connectors.js";
 import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
 import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
+import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
+import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/lifecycleSweep.js";
 import { flagOn } from "../flags.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
 import { reportOpenedNote } from "../search/quality.js";
@@ -139,6 +145,31 @@ function pathsNamed(value, found = []) {
   return found;
 }
 
+/**
+ * One orient call's store with its reads batched (`ORIENT_BATCHED_READS_FLAG`): marked `orientBatchedReads` for the
+ * callers that batch (`personSeat.js`, `botCards.js`, `orient/lifecycleSweep.js`), and which folder does each job
+ * (`treeFacts({ask: "jobs"})`) asked once, where every area owner's seat and every bot card lookup asked it again
+ * (21 times in one overview of ten person-owned areas, `test/orientBatchedReads.test.mjs`). A failed answer is not
+ * remembered. The view lives for this call only.
+ */
+export function batchedReadsView(view) {
+  const oriented = Object.assign(Object.create(view), { orientBatchedReads: true });
+  if (typeof view.treeFacts === "function") {
+    let jobs = null;
+    const treeFacts = (request) => {
+      if (request?.ask !== "jobs" || Object.keys(request).length !== 1) return view.treeFacts(request);
+      jobs ??= view.treeFacts(request).catch((error) => {
+        jobs = null;
+        throw error;
+      });
+      return jobs;
+    };
+    // Defined, not assigned: a store below may hold `treeFacts` read-only.
+    Object.defineProperty(oriented, "treeFacts", { value: treeFacts, enumerable: false, writable: false, configurable: true });
+  }
+  return oriented;
+}
+
 export async function callTool(name, args, store, scope, options = {}) {
   // A part's etag (`;part`, `notes/readPart.js`) is made plain here for every tool, and a whole-note save made from one is refused.
   {
@@ -154,7 +185,21 @@ export async function callTool(name, args, store, scope, options = {}) {
     if (refusal !== undefined) return toolError(refusal);
   }
   try {
-    const result = await runTool(name, args, TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store, scope, options);
+    const view = TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store;
+    // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
+    // what it remembers lives only as long as this call.
+    let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
+    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
+    if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
+    if (name === "orient" && flagOn(options.session, "mcp.orient-parallel-binding")) {
+      oriented = Object.create(oriented);
+      oriented.orientParallelBinding = true;
+    }
+    if (name === "orient" && flagOn(options.session, "mcp.orient-bound-held")) {
+      oriented = Object.create(oriented);
+      oriented.orientHeldBinding = true;
+    }
+    const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).
@@ -204,7 +249,7 @@ async function runTool(name, args, store, scope, options = {}) {
   let memoryMove;
   switch (name) {
     case "orient":
-      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot, block: args.block });
+      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot, block: args.block, onAsks: options.onAsks });
     case "scope_info":
       return toolScopeInfo(store, scope, rules, overrides, args.path, args.workspaces === true);
     case "list_notes":
@@ -302,6 +347,8 @@ async function runTool(name, args, store, scope, options = {}) {
       // Exact lines, or note paths by pattern, in this one workspace (`grepNotes.js`).
       if (typeof args.grep === "string") return toolGrepNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
       if (typeof args.glob === "string") return toolGlobNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
+      // Agent mail's messages (`notes/mailSearch.js`).
+      if (args.mail === true) return toolSearchMail(store, scope, rules, overrides, args);
       // A range of days: what the notes say is on each, across workspaces (`searchDates.js`).
       if (args.from !== undefined || args.to !== undefined) return toolSearchDated(store, scope, rules, overrides, args);
       // `boost` ranks a named workspace's hits up and never filters (`search.js`). `asker_text` is reduced here to one
@@ -441,6 +488,10 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolProjectIds(store, scope, args, rules, overrides);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
+    case "asks":
+      return toolAsks(store, scope, rules, overrides, args, options.session);
+    case "mail_pins":
+      return toolMailPins(store, scope, rules, overrides, args);
     case "data_sync":
       // The routed caller's session (`tools/session.js` passes it for this tool only), never a caller's own `options.session`.
       return toolDataSync(store, args, options.session);

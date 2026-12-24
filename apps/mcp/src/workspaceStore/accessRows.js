@@ -5,8 +5,9 @@
  *
  * Until the access writers move onto the object, the control plane still decides every access change and sends
  * the result with its push (`ws.apply` `access`): the whole set of rows that carry a setting, each as its base and
- * its grantees in the `nodeAccess` shape (`{kind, id, role}`), at the workspace's access version. The object keeps
- * the set, renders the rules from it exactly as `apps/convex/functions/lib/nodes/readerRules.ts` does (the same
+ * its grantees in the `nodeAccess` shape (`{kind, id, role}`, and `grantedBy` on a person's grant), at the workspace's
+ * access version. The object keeps the set, renders the rules from it exactly as
+ * `apps/convex/functions/lib/nodes/readerRules.ts` does (the same
  * `renderAccess`, `privacy/rowAccess.js`, and the same overlays: private pending paths, `accounts` only in the pinned
  * workspace, the pinned workspace's sealed chat homes), and records whether its rendering equals the rules the push
  * carried. Nothing serves the rendered rules yet: the pushed rules stay what every read is judged by, so a
@@ -21,6 +22,8 @@
 
 import { renderAccess } from "../privacy/rowAccess.js";
 import { WorkspaceRowRefused } from "./rows.js";
+import { chatRulesFrom, chatTokens } from "./chatRules.js";
+import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 
 /**
  * The pinned workspace's chat homes folder (`@context/shared` `CHAT_HOMES_FOLDER`), written out so the object's own
@@ -43,6 +46,8 @@ const SCHEMA = [
 export const PENDING_TTL_MS = 60 * 60 * 1000;
 /** The most access rows one set carries: far past any real workspace, under the object's 10 GB. */
 export const MAX_ACCESS_ROWS = 100_000;
+/** The most records whose live paths are asked one at a time; past it, all of them are read in one statement. */
+const ONE_BY_ONE = 100;
 /** The most pending entries a set carries (`lib/nodes/pendingAccess.ts` `PENDING_MAX`). */
 const MAX_PENDING = 100;
 
@@ -59,7 +64,13 @@ function checkGrantee(grantee) {
   if (!GRANTEE_KINDS.has(grantee.kind)) throw new WorkspaceRowRefused("not a grantee kind");
   if (!text(grantee.id, 320)) throw new WorkspaceRowRefused("a grantee names who it is");
   if (!ROLES.has(grantee.role)) throw new WorkspaceRowRefused("a grant is to view or to edit");
-  return { kind: grantee.kind, id: grantee.id, role: grantee.role };
+  const checked = { kind: grantee.kind, id: grantee.id, role: grantee.role };
+  // Who wrote a `user` or `email` grant (`nodeAccess.grantedBy`), kept for the block rule an outsider's grants are
+  // resolved by (SUPA-93 step 2). Absent when the grant names no writer, and on any other kind of grantee.
+  if (grantee.grantedBy === undefined || grantee.grantedBy === null) return checked;
+  if (grantee.kind !== "user" && grantee.kind !== "email") return checked;
+  if (!text(grantee.grantedBy, 64)) throw new WorkspaceRowRefused("a grant's writer is an account id");
+  return { ...checked, grantedBy: grantee.grantedBy };
 }
 
 function checkAccessRow(row) {
@@ -126,6 +137,9 @@ export function checkAccessSet(set) {
     // Kept only as sent: a set without the map (an older control plane's) leaves every home's key to it.
     ...(set.sealsChats === true && set.chatHomes !== undefined && set.chatHomes !== null ? { chatHomes: checkChatHomes(set.chatHomes) } : {}),
     moving: Number.isFinite(set.moving) && set.moving > 0 ? set.moving : 0,
+    // Whether every person's grant here carries who wrote it, where its grant names a writer (`accessSet.ts`
+    // `granters`). An older control plane's set says nothing, and is taken as carrying none.
+    granters: set.granters === true,
   };
 }
 
@@ -176,6 +190,20 @@ export function renderedRules(judged, audience) {
   const folders = rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })).sort((a, b) => (a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : 0));
   const notes = [...overrides].map(([path, visibility]) => ({ path, visibility })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return { folders, notes };
+}
+
+/**
+ * What the object renders for one parity audience. `member` and `guest` as `renderedRules`. `setup` is Tex's setup
+ * read (the member rules narrowed to the setup folders, `setupRules.js`). `chat` and `chatView` are a Tex chat's
+ * reading (`chatRules.js`) for the `chatNames` the control plane sends beside its rules: the renderings `ws.open` answers.
+ */
+export function renderedFor(judged, audience, sent) {
+  if (audience === "setup") return setupHeldRules(renderedRules(judged, "member"), membersTokensOf(judged)) ?? { folders: [], notes: [] };
+  if (audience === "chat" || audience === "chatView") {
+    const tokens = chatTokens(sent?.chatNames);
+    return tokens === null ? { folders: [], notes: [] } : chatRulesFrom(renderedRules(judged, "guest"), tokens);
+  }
+  return renderedRules(judged, audience);
 }
 
 /**
@@ -235,18 +263,14 @@ export function workspaceAccess(sql) {
     };
   };
 
+  const recordOf = (row) => ({ token: row.token, kind: row.kind, path: row.path, base: row.base ?? null, grantees: JSON.parse(row.grantees) });
+
   const held = () => {
     const header = meta("access:set");
     if (header === null) return null;
-    const { version, pending, accounts, sealsChats, moving } = JSON.parse(header);
-    const rows = all(sql.exec("SELECT * FROM ws_access ORDER BY kind, token")).map((row) => ({
-      token: row.token,
-      kind: row.kind,
-      path: row.path,
-      base: row.base ?? null,
-      grantees: JSON.parse(row.grantees),
-    }));
-    return { version, rows, pending, accounts, sealsChats, moving };
+    const { version, pending, accounts, sealsChats, moving, granters } = JSON.parse(header);
+    const rows = all(sql.exec("SELECT * FROM ws_access ORDER BY kind, token")).map(recordOf);
+    return { version, rows, pending, accounts, sealsChats, moving, granters: granters === true };
   };
 
   return {
@@ -363,6 +387,24 @@ export function workspaceAccess(sql) {
       const set = held();
       return set === null ? null : judgedAccessRows(set, livePaths(), now);
     },
+    /**
+     * `judged`, for only the rows that can give the account `userId` a name: those whose grantees mention them or the
+     * workspace's members. Each row is judged on its own, so `accessNamesFor` for that account answers the same from
+     * these as from all of them. A mention check asks this for each person named, and building the whole set each time
+     * kept the object busy for as long as reading every record takes (SUPA-203). The text match only narrows what is
+     * read: who is granted is still `accessNamesFor`'s to say. Null with no set held.
+     */
+    judgedNaming(userId, now = Date.now()) {
+      const header = meta("access:set");
+      if (header === null) return null;
+      const { accounts } = JSON.parse(header);
+      const rows = all(
+        // full-scan-ok: one pass over the access rows, where `judged` read and parsed them all; only the matches are parsed
+        sql.exec("SELECT * FROM ws_access WHERE instr(grantees, ?) > 0 OR instr(grantees, ?) > 0", JSON.stringify(String(userId)), '"members"'),
+      ).map(recordOf);
+      // Pending paths carry no grantee, so they name nobody.
+      return judgedAccessRows({ rows, pending: [], accounts }, rows.length > ONE_BY_ONE ? livePaths() : livePath, now);
+    },
     /** The rules one audience would be judged by, rendered here from `set` (the held one by default), or null with none. */
     render(audience, set = held(), now = Date.now()) {
       if (set === null) return null;
@@ -382,7 +424,7 @@ export function workspaceAccess(sql) {
           audiences[audience] = { skipped: "version" };
           continue;
         }
-        audiences[audience] = compareRules(renderedRules(judged, audience), rules);
+        audiences[audience] = compareRules(renderedFor(judged, audience, rules), rules);
       }
       return { version: checked.version, audiences };
     },

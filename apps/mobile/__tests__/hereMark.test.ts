@@ -12,7 +12,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { HereMark } from "../features/design/components/HereMark";
+import { claimSwipe, HereMark } from "../features/design/components/HereMark";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,5 +31,20 @@ describe("HereMark", () => {
     expect(wrap?.textContent).toBe("plan");
     act(() => root.unmount());
     container.remove();
+  });
+});
+
+describe("when the where-you-are mark swipes on", () => {
+  test("the first mark of a group and every new seed swipe on; the same seed redrawn does not", () => {
+    expect(claimSwipe("test-group", "a.md")).toBe(true);
+    expect(claimSwipe("test-group", "a.md")).toBe(false);
+    expect(claimSwipe("test-group", "b.md")).toBe(true);
+    expect(claimSwipe("test-group", "a.md")).toBe(true);
+  });
+
+  test("groups are apart: the account menu's mark does not reset the tree's", () => {
+    expect(claimSwipe("test-tree", "a.md")).toBe(true);
+    expect(claimSwipe("test-account", "a.md")).toBe(true);
+    expect(claimSwipe("test-tree", "a.md")).toBe(false);
   });
 });

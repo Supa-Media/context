@@ -10,6 +10,7 @@ import { useMirrorSync } from "../../offline/useMirrorSync";
 import { useNodeFeed } from "../../offline/useNodeFeed";
 import { useMirrorStatuses } from "../../offline/mirrorStatus";
 import { mirrorActionsFor } from "./mirrorActions";
+import { useSendWaitingMail } from "./useSendWaitingMail";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
 import { queuedOpSender, queuedWriteSender } from "../files/queuedWrite";
@@ -72,6 +73,8 @@ export function useOfflineUpkeep({
   useBackgroundDrain({ openWorkspaceId: selectedContextId, write: sendQueuedTo, op: sendQueuedOpTo });
   // The same for shared notes: typing a closed note left on the device, in any context.
   useSendClosedNotes(MCP_ENDPOINT);
+  // And mail written on Agent Mail while offline.
+  useSendWaitingMail(MCP_ENDPOINT);
 
   /*
     Every note of every context this person can reach, on the device, kept in

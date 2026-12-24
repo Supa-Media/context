@@ -14,4 +14,7 @@ export const brandColors = {
   googleGreen: "#34A853",
   googleYellow: "#FBBC05",
   googleRed: "#EA4335",
+  stripe: "#635BFF",
+  cloudflare: "#F38020",
+  shopify: "#7AB55C",
 } as const;
