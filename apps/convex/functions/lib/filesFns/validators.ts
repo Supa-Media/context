@@ -412,6 +412,8 @@ export const activityEntryValidator = v.object({
   vis: v.union(v.literal("team"), v.literal("private")),
   by: v.union(v.string(), v.null()),
   via: v.union(v.string(), v.null()),
+  /** The bot a login bound as one made this change as; absent on a line with none. */
+  bot: v.optional(v.string()),
   note: v.union(v.string(), v.null()),
   /** `[from, to]` per move on a `moved` or `archived` line. See `ActivityEntry.moves`. */
   moves: v.optional(v.array(v.array(v.string()))),
