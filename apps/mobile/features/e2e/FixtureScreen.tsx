@@ -98,7 +98,7 @@ export interface FixtureParams {
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
-  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. */
+  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` opens a sheet from a comment on it. */
   open?: string | string[];
   /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (on for everyone). */
   lifecycle?: string | string[];
@@ -179,7 +179,7 @@ function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
-  if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture />;
+  if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture sheet={first(params.open) === "sheet"} />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
   // Every page opened from a link, a sign-in or a way back from another app, one state at a time: `LINK_PAGES` lists them.
   if (first(params.screen) === "agent-guide") return <AgentGuideFixture at={first(params.at)} />;

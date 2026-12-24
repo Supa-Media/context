@@ -96,6 +96,10 @@ cells wrote a quotation, never an instruction.
 A cell's threads are kept in the sheet's hidden `comments` column, one cell
 per row, in a note's comment log (Dev, 2026-11-27). See
 [comments](./comments.md#a-sheets-cells-have-threads-kept-in-a-comments-column).
+An ask made in one opens the sheet inside Agent Mail at that cell, as an ask in
+a note's comment opens the note (Dev, 2026-12-24): `openBeside` lends the editor
+to anything that opens as a document, never only `.md`
+(`__tests__/besideNote.test.ts`, `e2e/webkit/agentMailPage.spec.ts`).
 
 ## What is deliberately not built
 

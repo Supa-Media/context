@@ -50,7 +50,7 @@ import { RowMenu } from "./RowMenu";
 import { useSheetHistory } from "./useSheetHistory";
 import { CellComments } from "./CellComments";
 import { isNotesColumn, threadOn } from "./cellNotes";
-import { cellNodeIn, useCellComments } from "./useCellComments";
+import { cellNodeIn, openAtCell, useCellComments, useWantedCell } from "./useCellComments";
 import type { TexInNoteHost } from "../comments/tex/contract";
 import { isApplePlatform } from "../../../design/applePlatform";
 import type { EditorKeys } from "./CellEditor";
@@ -165,6 +165,11 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
     setMenu(null);
     setRowMark(null);
   }, [path]);
+  useWantedCell(path, notes.threads, (at) => {
+    setSelection({ row: at.row, col: at.column });
+    const { row, column, thread } = at;
+    return openAtCell(() => cellNodeIn(gridRef.current, row, column), () => notes.setOpen({ row, column, thread: thread.id, prefill: "" }));
+  });
 
   // The editor's state, read synchronously: a blur that follows an Enter must find it already closed.
   const editRef = useRef<GridEditing | null>(null);

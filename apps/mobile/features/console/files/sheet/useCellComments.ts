@@ -4,10 +4,11 @@
  * note's words have them (`comments/seltool.ts`). The comment UI itself is `CellComments`.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "react-native";
 import type { OpenCell } from "./cellCommentsProps";
-import { cellThreadsOf, markedCells, threadOn, type CellThread } from "./cellNotes";
+import { takeWantedThread } from "../comments/wantedThread";
+import { cellThreadsOf, markedCells, threadById, threadOn, type CellThread } from "./cellNotes";
 
 interface SheetShape {
   columns: { name: string; type: string }[];
@@ -60,10 +61,53 @@ export function useCellComments(
   return { threads, marked, open, setOpen, start, pressed, onKey };
 }
 
+/** A thread asked for from Agent Mail opens once this sheet holds it, as a note's does (`comments/wantedThread.ts`). Called after the sheet's own reset for a new path, which would close it again. `show` answers how to stop. */
+export function useWantedCell(path: string, threads: readonly CellThread[], show: (at: CellThread) => () => void): void {
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), [path]);
+  useEffect(() => {
+    const wanted = takeWantedThread(path, (id) => threadById(threads, id) !== null);
+    const at = wanted === null ? null : threadById(threads, wanted);
+    if (at !== null) stop.current = show(at);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `show` is this render's; only a new sheet or thread asks again
+  }, [path, threads]);
+}
+
 /** The drawn cell for a row and column, found by the key the grid writes on it (`SheetGrid`'s `dataSet`). */
 export function cellNodeIn(root: View | null, row: number, column: string): HTMLElement | null {
   const node = root as unknown as HTMLElement | null;
   if (node === null || typeof node.querySelector !== "function") return null;
   const key = `${row}\t${column}`.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return node.querySelector<HTMLElement>(`[data-sheet-cell="${key}"]`);
+}
+
+/** How long a cell far down a long sheet is waited for. */
+const WAIT_MS = 10_000;
+
+/**
+ * Bring a cell to the middle of what scrolls it, then `open` what is on it. A long sheet draws its rows a few at a time,
+ * so a cell far down is waited for, and nothing opens beside a cell that isn't there. A press or a scroll meanwhile
+ * is the person going elsewhere, and ends the wait; so does calling what this answers.
+ */
+export function openAtCell(cell: () => HTMLElement | null, open: () => void): () => void {
+  if (typeof document === "undefined") return () => {};
+  const until = Date.now() + WAIT_MS;
+  let frame = 0;
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    for (const each of ["pointerdown", "wheel"]) document.removeEventListener(each, stop, true);
+  };
+  const look = () => {
+    const node = cell();
+    if (node === null && Date.now() < until) {
+      frame = requestAnimationFrame(look);
+      return;
+    }
+    stop();
+    node?.scrollIntoView?.({ block: "center", inline: "center" });
+    open();
+  };
+  for (const each of ["pointerdown", "wheel"]) document.addEventListener(each, stop, { capture: true, passive: true });
+  frame = requestAnimationFrame(look);
+  return stop;
 }
