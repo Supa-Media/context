@@ -84,7 +84,10 @@ export const plainTableStyles = `
     padding: 1px 0;
     border: 0;
     text-align: left;
+    /* A row is a list here and its line is the phone's width, so a word too long for it breaks rather than the page scrolling. */
+    overflow-wrap: anywhere;
   }
+  .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row].cm-lp-grid-prose { min-width: 0; }
   .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-column="0"] { font-weight: 600; padding-right: 44px; }
   .cm-lp-grid-plain .cm-lp-grid-table td[data-lp-row]:not([data-lp-column="0"])::before {
     content: attr(data-lp-label);

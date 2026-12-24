@@ -69,6 +69,26 @@ export const tableStyles = `
   color: var(--lp-content);
 }
 /*
+  WORDS WRAP BETWEEN WORDS, NEVER INSIDE ONE. The editor's line wrapping sets
+  word-break: break-word on everything in a note, which makes every letter a
+  place a line may break -- so a table wider than the measure squeezed each
+  column down to a letter or two and drew "Kn / ow / wh / ere" (Sayo,
+  2026-12-24). Normal puts a column's floor back at its longest word;
+  break-word still breaks one word too long for any column, and only that.
+*/
+.cm-lp-grid-table th, .cm-lp-grid-table td {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+/*
+  A column of phrases gets a floor of its own (tableCsvView.ts
+  proseColumns), so a sentence reads as a few words to a line rather than
+  one, and a table with more such columns than fit scrolls sideways in its
+  own box (.cm-lp-grid) instead. Scoped up so it wins over a csv block's
+  narrower cell floor.
+*/
+.cm-lp-grid .cm-lp-grid-table [data-lp-row].cm-lp-grid-prose { min-width: 10em; }
+/*
   The outer columns lose their side padding, so the grid's own edges line up
   with the paragraph above it. Without this a table reads as indented from the
   text around it by however much cell padding happens to be, which is the one
