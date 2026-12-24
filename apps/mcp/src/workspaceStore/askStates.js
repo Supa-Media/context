@@ -10,7 +10,7 @@
  *     the note (the runner's ack lands there too). A webhook that answered anything else, or nothing, did not deliver:
  *     the wake is tried again with backoff (`RETRY_BACKOFF_MS`), and the ask stays queued.
  *   - **accepted**: the bot acked it in its thread (`[ack]`).
- *   - **done**: answered or closed in its thread, or closed by finished work. Accepted or done by a bot, a backup or a
+ *   - **done**: answered or closed in its thread, closed by finished work, or its thread ended and was archived. Accepted or done by a bot, a backup or a
  *     role holder is never a person's approval: only their own words are.
  *   - A due time, when the ask says one ("by 3 PM", `askDue.js`), Eastern.
  *
@@ -109,6 +109,16 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
 
   /** Whether the bot answered or closed something in this note since `at` (the queue's log, `botEvents.js`). */
   const answeredSince = (bot, noteKey, at) => tableExists(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
+
+  /**
+   * Whether the ask's thread ended and was moved to the archive (`mail/archive.js`), by its mail row. A thread that
+   * ended by going quiet after an answer has no close line, and nobody writes in the archive, so nothing else would
+   * settle the ask (Steve's t_kq3q, 2026-12-24). A thread still open in its copy (`rowsOf`'s reason "archived") went on
+   * somewhere else and is not ended.
+   */
+  const archivedThread = (row) =>
+    typeof row.note_id === "string" && row.note_id !== "" && row.thread_key !== "" && tableExists(sql, "ws_mail_threads") &&
+    all(sql.exec("SELECT 1 AS hit FROM ws_mail_threads WHERE id = ? AND archived IS NOT NULL AND state = 'closed' AND reason IS NOT 'archived'", `${row.note_id}:${row.thread_key}`)).length > 0;
 
   function deadLetter(row, at, reason) {
     const principal = principalOf(bots(), row.bot, { facts, areasRoot });
@@ -266,6 +276,11 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         // Its note is gone: nothing is left to answer, and nothing to list.
         if (pathOf(row) === null) {
           sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'gone' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
+          continue;
+        }
+        // Its thread ended and is in the archive: nobody can answer or close it there. Queued or not, it is done.
+        if (archivedThread(row)) {
+          sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'archived' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
           continue;
         }
         // A dropped dead letter already left the queue; only a later answer settles it.
