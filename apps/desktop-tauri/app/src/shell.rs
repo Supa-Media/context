@@ -54,7 +54,8 @@ impl Shell {
     }
 
     /// Runs on the main thread, before the event loop. Nothing here may wait on
-    /// the network or the keychain: the window is up first.
+    /// the network or the keychain, and the window is not made here: it waits for
+    /// the event loop to turn, in `finish_starting`.
     pub fn start(app: &AppHandle, flags: Flags) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
         let settings = Arc::new(SettingsStore::open(&flags.data_dir));
         let secret = |what| -> Arc<dyn SecretStore> {
@@ -112,21 +113,27 @@ impl Shell {
         }));
         app.manage(shell.clone());
 
-        window::create(&shell)?;
         // Before the launch is over, or a press on a notification that started
         // the app is lost.
         notices::prepare(&shell);
-        if let Some(link) = &shell.flags.link {
-            window::open_link(&shell, link);
-        }
-
         tauri::async_runtime::spawn(shell.clone().finish_starting());
         Ok(shell)
     }
 
-    /// Everything the first screen does not need, once the window is up. Until
-    /// `start` returns the window cannot draw, so none of this is in it.
+    /// One piece to a turn of the event loop. WebKit's process can only be told
+    /// what to do, and the window can only draw, between turns.
     async fn finish_starting(self: Arc<Self>) {
+        self.on_main(|shell| {
+            if let Err(why) = window::create(shell) {
+                eprintln!("[desktop] there is no window: {why}");
+                std::process::exit(1);
+            }
+            if let Some(link) = &shell.flags.link {
+                window::open_link(shell, link);
+            }
+        })
+        .await;
+        // Everything from here on, the first screen does not need.
         self.on_main(|shell| {
             if let Err(why) = menu::install(shell) {
                 eprintln!("[desktop] no menu: {why}");

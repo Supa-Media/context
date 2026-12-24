@@ -71,9 +71,10 @@ a private WebKit call, asked for by name before it is sent: without it the app
 starts as it did before.
 
 The application menu, the menu bar icon and the sign-in wait until the window is
-up (`Shell::finish_starting`). The window cannot draw until `Shell::start`
-returns, so nothing the first screen does not need belongs in it. Notifications
-are the exception: macOS delivers the press that started the app only to a
+up. `Shell::finish_starting` does one piece to a turn of the event loop,
+the window included. A process that has started does nothing until the app's main
+thread is free to tell it what to do, so a launch done in one go hands back most
+of the head start. Notifications are the exception: macOS delivers the press that started the app only to a
 delegate set before launching ends.
 
 ### The window opens on a picture of the last screen

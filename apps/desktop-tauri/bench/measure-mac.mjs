@@ -105,6 +105,8 @@ async function launchOutside(arm, n) {
   const rust = arm === "signed" || arm.startsWith("branch");
   const program = inside(arm === "signed" ? "Context Preview.app" : rust ? "Branch.app" : "Context.app");
   const env = { ...process.env };
+  // Not packaged as far as it knows, so it would look for a developer's console.
+  if (arm.startsWith("branch")) env.CONTEXT_DESKTOP_UI_URL = "https://context.lc/console";
   if (arm === "branch-plain") env.CONTEXT_DESKTOP_NO_HEAD_START = "1";
   if (arm === "branch-look") env.CONTEXT_DESKTOP_INIT_SCRIPT = join(here, "look.js");
   const args = rust ? ["--fake-signals", `--user-data-dir=${data}`] : [`--user-data-dir=${data}`];
