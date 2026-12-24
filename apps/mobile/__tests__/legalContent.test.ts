@@ -77,6 +77,8 @@ describe("the privacy policy says how long diagnostics are kept", () => {
     expect(text).toContain("is 12 months, and deletion runs on PostHog's schedule");
     expect(text).toContain("Sentry keeps crash reports, and the copy of a feedback report sent to it, for up to 90 days");
     expect(text).toContain("can last longer than the reports themselves");
+    // The longest in Sentry's table on any plan: ours could not be read.
+    expect(text).toContain("Sentry keeps performance timings for up to 90 days, and may keep a sample of them for up to 13 months.");
   });
 
   // Nothing deletes a waitlist row (`apps/convex/functions/lib/schema/waitlist.ts`): build that before promising it here.

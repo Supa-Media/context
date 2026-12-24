@@ -133,7 +133,8 @@ recordings 30 days and events 12 months; its first cleanup is due on
 2027-04-03, so older events are still there until then. Sentry's plan could not
 be read: its [published table](https://docs.sentry.io/security-legal-pii/security/data-retention-periods/)
 keeps errors and feedback 30 days on the Developer plan and 90 on the others,
-performance timings have a row of their own, and an issue's summary outlasts
+performance timings at most 90 days in full and, on Business and Enterprise,
+13 months as a sample, and an issue's summary outlasts
 its events. The privacy policy names both, and replay, under "Diagnostics and
 feedback", and the periods under "Retention and deletion"
 (`apps/mobile/features/legal/content.ts`): change a setting and that text
