@@ -132,7 +132,7 @@ export function RecipientPicker({
             <Text style={styles.chipText} numberOfLines={1}>
               {picked.label}
             </Text>
-            <Pressable accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
+            <Pressable role="button" accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
               <Icon name="close" size={14} />
             </Pressable>
           </View>

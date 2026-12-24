@@ -94,6 +94,7 @@ export function Dialog({
   const placed = anchor === undefined || onPhone ? null : placeAnchored(anchor, frame);
   return (
     <Modal
+      aria-label={accessibleName ?? title}
       transparent
       animationType="fade"
       onRequestClose={dismissable ? onClose : () => {}}
@@ -104,6 +105,7 @@ export function Dialog({
     >
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.avoid}>
       <Pressable
+        tabIndex={-1}
         style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
         onPress={dismissable ? onClose : undefined}

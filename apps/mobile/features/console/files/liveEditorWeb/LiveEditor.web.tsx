@@ -64,6 +64,7 @@ import { useColors } from "../../../design/theme";
 import type { LiveEditorProps, MenuOpen } from "./contract";
 import { ensureStyles } from "./stylesheet";
 import { mountEditor } from "./mount";
+import { setEditorName } from "../editorName";
 import { showTitleNote } from "./titleLine";
 import { showPropertySlot } from "./propertySlot";
 import { showStarterAskSlot } from "./starterAskSlot";
@@ -374,6 +375,11 @@ export function LiveEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The text box carries the note's name, and the new one when another note opens here.
+  useEffect(() => {
+    view.current?.dispatch({ effects: setEditorName.of(accessibilityLabel) });
+  }, [accessibilityLabel]);
+
   // Tex in this note appears or goes: the editor's Tex facet follows. The
   // first answer is the one the editor was built with, so nothing is sent then.
   const hasTex = texInNote !== null && texInNote !== undefined;
@@ -647,7 +653,6 @@ export function LiveEditor({
       <div
         ref={host}
         className="cm-lp-root"
-        aria-label={accessibilityLabel}
         style={{ flex: 1, minHeight: 0, overflow: "hidden" }}
       />
       {menuAt === null || view.current === null ? null : (

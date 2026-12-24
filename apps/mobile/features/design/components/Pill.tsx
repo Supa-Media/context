@@ -114,7 +114,7 @@ export function Pill({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
-      {...(expanded === undefined ? (selected ? { accessibilityState: { selected: true } } : {}) : { accessibilityState: { expanded }, "aria-expanded": expanded })}
+      {...(expanded === undefined ? (selected ? { accessibilityState: { selected: true }, "aria-pressed": true } : {}) : { accessibilityState: { expanded }, "aria-expanded": expanded })}
       style={({ pressed }) => [styles.press, pressed && styles.pressed, style]}
       testID={testID}
     >

@@ -89,10 +89,11 @@ export function AccountSheet({
   };
 
   return (
-    <Modal transparent visible animationType={reduced ? "none" : "slide"} onRequestClose={onDismiss}>
-      <Pressable style={styles.scrim} accessible={false} accessibilityLabel="Close menu" onPress={onDismiss}>
+    <Modal aria-label={title} transparent visible animationType={reduced ? "none" : "slide"} onRequestClose={onDismiss}>
+      <Pressable tabIndex={-1} style={styles.scrim} accessible={false} accessibilityLabel="Close menu" onPress={onDismiss}>
         {/* Swallows presses inside the sheet, so only the scrim dismisses. */}
         <Pressable
+          tabIndex={-1}
           style={[styles.sheet, { paddingBottom: insets.bottom + space.x2 }]}
           accessible={false}
           onPress={() => {}}

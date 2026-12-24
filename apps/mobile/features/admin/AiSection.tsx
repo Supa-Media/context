@@ -141,7 +141,8 @@ export function AiTab({
       {compact ? (
         <AiPhonePicker place={place} rail={RAIL} counts={counts} onView={(key) => go(railPlace(key))} />
       ) : (
-        <View style={styles.rail} role="tablist" aria-label="AI">
+        <View style={styles.rail}>
+          <View role="tablist" aria-label="AI" aria-orientation="vertical" style={styles.tabs}>
           {RAIL.map((item) => (
             <RailRow
               key={item.key}
@@ -153,6 +154,7 @@ export function AiTab({
               testID={`admin-ai-view-${item.key}`}
             />
           ))}
+          </View>
           <TextLink label="Files: the ai/ folder ›" onPress={() => go({ view: "files", part: "attention" })} style={styles.files} testID="admin-ai-view-files" />
         </View>
       )}
@@ -194,6 +196,8 @@ const makeStyles = (colors: Colors) =>
     frame: { flexDirection: "row", gap: space.x5, alignItems: "flex-start" },
     frameCompact: { flexDirection: "column", gap: space.x3, alignItems: "stretch" },
     rail: { width: 200, flexShrink: 0, gap: 2, paddingTop: space.x1 },
+    // The rail lays its tabs out itself, as if this were not here.
+    tabs: { display: "contents" },
     railRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 7, paddingHorizontal: space.x3, borderRadius: radii.sm },
     railOn: { backgroundColor: colors.rowSelected },
     files: { marginTop: space.x5, paddingHorizontal: space.x3 },

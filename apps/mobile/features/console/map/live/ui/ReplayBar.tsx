@@ -52,6 +52,7 @@ export function ReplayBar({ page, compact = false, docked = false }: { page: Map
                 onPress={() => page.dispatch({ type: "length", length })}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: replay.length === length }}
+                aria-checked={replay.length === length}
                 accessibilityLabel={`Replay takes ${lengthSpoken(length)}`}
                 style={[styles.speed, replay.length === length && styles.speedOn]}
                 testID={`map-replay-length-${length}`}

@@ -45,7 +45,7 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
     <ScreenScroll style={styles.ground} contentContainerStyle={styles.scroll}>
       <View style={styles.wrap}>
         <View style={styles.nav}>
-          <Link href="/" style={styles.brand} accessibilityLabel="Context home">
+          <Link href="/" style={styles.brand} accessibilityLabel="Context.lc home">
             Context.lc
           </Link>
         </View>

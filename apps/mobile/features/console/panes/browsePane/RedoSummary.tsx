@@ -67,6 +67,7 @@ export function RedoSummary({ summary }: { summary: MeetingSummary }) {
         role="button"
         accessibilityLabel={summary.pending ? "Writing summary" : "Redo summary"}
         accessibilityState={{ disabled: summary.pending, expanded: open }}
+        aria-expanded={open}
         disabled={summary.pending}
         onPress={openPanel}
         testID={TRIGGER_TESTID}
@@ -81,8 +82,8 @@ export function RedoSummary({ summary }: { summary: MeetingSummary }) {
           {summary.message}
         </Text>
       )}
-      <Modal transparent visible={open} animationType="none" onRequestClose={close}>
-        <Pressable style={styles.scrim} accessibilityLabel="Close redo summary" onPress={close}>
+      <Modal aria-label="Redo summary" transparent visible={open} animationType="none" onRequestClose={close}>
+        <Pressable tabIndex={-1} style={styles.scrim} accessibilityLabel="Close redo summary" onPress={close}>
           <Pressable
             onPress={() => {}}
             role="dialog"

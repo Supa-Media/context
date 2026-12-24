@@ -66,6 +66,7 @@ export function ProjectsButton({ count, area, folder, verdict, open, phone, onPr
   const words = `${open ? "Hide" : "Show"} ${projectsCount(count)} in progress for ${area}${verdict === null ? "" : `; ${verdict.words}`}`;
   return (
     <Pressable
+      role="button"
       onPress={onPress}
       accessibilityLabel={words}
       aria-expanded={open}
@@ -99,6 +100,7 @@ export function ProjectRows({ area, projects, inset, phone, faceOf, onOpen }: { 
         return (
           <Pressable
             key={project.folder}
+            role="link"
             onPress={() => onOpen(project.folder)}
             accessibilityLabel={`${project.name}, project in progress`}
             testID={`area-project-${project.folder}`}
