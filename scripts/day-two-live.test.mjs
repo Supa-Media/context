@@ -1,5 +1,9 @@
 /** The day-two follow-up check's own helpers (`day-two-live.mjs`, SUPA-237). */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { CASES, casesFor, dayOneProblems, dayTwoProblems, localTime, phoneFor, remindersFor, run, runCase, textsToday } from "./day-two-live.mjs";
 
@@ -85,4 +89,57 @@ test("it runs on a preview only, and names the cases that failed", async () => {
   const quiet = { log: () => {} };
   await run({ MODE: "day1" }, quiet, async () => true);
   await assert.rejects(run({ MODE: "day2" }, quiet, async (_, name) => name !== "silent"), /1 of 12 failed \(silent\)/);
+});
+
+/** The shell of day-two-preview.yml's "Read the preview's texting Worker origin" step, dedented. */
+function originStep() {
+  const text = readFileSync(new URL("../.github/workflows/day-two-preview.yml", import.meta.url), "utf8");
+  const step = text.indexOf("- name: Read the preview's texting Worker origin");
+  assert.notEqual(step, -1, "the step must exist");
+  const at = text.indexOf("run: |", step);
+  assert.notEqual(at, -1, "the step must have a run block");
+  const lines = text.slice(text.indexOf("\n", at) + 1).split("\n");
+  const indent = lines[0].length - lines[0].trimStart().length;
+  const body = [];
+  for (const line of lines) {
+    if (line.trim() !== "" && line.length - line.trimStart().length < indent) break;
+    body.push(line.slice(indent));
+  }
+  return body.join("\n");
+}
+
+/** That step run with a stub `curl`: `answer` is Cloudflare's body, or "fails" for a read that errors. Every value is fake. */
+function readOrigin(pr, answer) {
+  const dir = mkdtempSync(join(tmpdir(), "day-two-"));
+  try {
+    const curl = join(dir, "curl");
+    writeFileSync(curl, '#!/usr/bin/env bash\ntouch "$CALLED"\n[ "$ANSWER" = "fails" ] && exit 22\nprintf "%s" "$ANSWER"\n');
+    chmodSync(curl, 0o755);
+    const [out, called] = [join(dir, "env"), join(dir, "called")];
+    writeFileSync(out, "");
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, PR: pr, ANSWER: answer, CALLED: called, GITHUB_ENV: out, CLOUDFLARE_API_TOKEN: "fake-token", CLOUDFLARE_ACCOUNT_ID: "fake-account" };
+    const ran = spawnSync("bash", ["-e", "-c", originStep()], { env, encoding: "utf8" });
+    return { status: ran.status, log: ran.stdout, env: readFileSync(out, "utf8"), asked: existsSync(called) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("day-two-preview.yml names that pull request's preview, and masks the subdomain before anything else prints", () => {
+  const ran = readOrigin("12", JSON.stringify({ result: { subdomain: "fake-sub" } }));
+  assert.equal(ran.status, 0);
+  assert.equal(ran.log, "::add-mask::fake-sub\n");
+  assert.equal(ran.env, "PREVIEW_NAME=pr12\nPREVIEW_AGENT_ORIGIN=https://context-agent-pr12.fake-sub.workers.dev\n");
+});
+
+test("day-two-preview.yml stops on a bad pull request number before asking, and on no subdomain or a failed read", () => {
+  for (const pr of ["", "0", "12; echo x", "main"]) {
+    const ran = readOrigin(pr, "{}");
+    assert.deepEqual([ran.status, ran.asked, ran.env], [1, false, ""], pr);
+  }
+  for (const answer of [JSON.stringify({ result: null }), "fails"]) {
+    const ran = readOrigin("12", answer);
+    assert.notEqual(ran.status, 0);
+    assert.equal(ran.env, "");
+  }
 });
