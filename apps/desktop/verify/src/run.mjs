@@ -1,0 +1,217 @@
+#!/usr/bin/env node
+/**
+ * Run one shell through every check and write down what happened.
+ *
+ *   pnpm --filter @context/desktop verify --electron
+ *   pnpm --filter @context/desktop verify --app path/to/Context.app --out result.json
+ *
+ * `--from-electron` also opens an Electron profile with this shell, which is
+ * the upgrade every installed Mac will go through. `--runs N` sets how many
+ * launches are timed.
+ */
+
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { newMeetingId } from "@context/meetings";
+import * as judge from "./judge.mjs";
+import { Origin, probeBundle } from "./server.mjs";
+import { launch, memoryOf, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const option = (name, fallback = null) => (flag(name) ? argv[argv.indexOf(name) + 1] : fallback);
+const extra = argv.flatMap((each, index) => (each === "--shell-arg" ? [argv[index + 1]] : []));
+
+const shell = shellFrom({ app: option("--app"), electron: flag("--electron"), args: extra });
+const runs = Number(option("--runs", "5"));
+const script = await probeBundle();
+
+const rows = [];
+const profiles = [];
+
+function profile() {
+  const path = mkdtempSync(join(tmpdir(), "desktop-verify-"));
+  profiles.push(path);
+  return path;
+}
+
+/**
+ * One check's own pair of origins and the ways to use them.
+ *
+ * Nothing is shared between checks, so several run at once and an offline
+ * check can take its server away without another one noticing.
+ */
+async function bench() {
+  const home = await new Origin(script).start();
+  const stranger = await new Origin(script).start();
+  const say = [];
+
+  function page(scenario, more = {}) {
+    const query = new URLSearchParams({ scenario, foreign: stranger.url, collector: home.url, meeting: newMeetingId(), ...more });
+    return `${home.url}/?${query}`;
+  }
+
+  /** Launch on a page, wait for its report, stop. */
+  async function visit(scenario, { on = profile(), more, reports = [scenario], signal, limitMs, with: using = shell } = {}) {
+    home.forget();
+    const running = launch(using, { profile: on, url: page(scenario, more) });
+    const seen = {};
+    for (const kind of reports) {
+      const answer = await Promise.race([home.report(kind, limitMs), running.ended.then(() => home.reports.find((each) => each.kind === kind) ?? null)]);
+      seen[kind] = answer?.body ?? null;
+      if (answer === null) {
+        say.push(`      no "${kind}" report; the shell said: ${running.output.trim().slice(-600) || "nothing"}`);
+        break;
+      }
+    }
+    const all = [...home.reports];
+    await running.stop(signal);
+    return { seen, all, running };
+  }
+
+  async function smoke(flags, { on = profile(), url }) {
+    const running = launch(shell, { profile: on, url, flags });
+    const ended = await within(running.ended, 75_000);
+    if (ended === null) await running.stop("SIGKILL");
+    return { code: ended === null ? null : running.code, report: smokeReport(running.output), elapsedMs: Date.now() - running.startedAtMs, output: running.output };
+  }
+
+  return { home, page, visit, smoke, say, close: () => Promise.all([home.stop(), stranger.stop()]) };
+}
+
+const checks = {
+  async launch({ page, smoke, note, say }) {
+    const url = page("ready");
+    const result = await smoke(["--smoke"], { url });
+    note(judge.judgeSmoke({ ...result, expectedUrl: url }));
+    if (result.report === null) say.push(result.output.trim().slice(-1_500));
+    if (process.platform === "darwin") note(judge.judgeDock(result.report));
+  },
+  async bridge({ visit, note }) {
+    const { seen } = await visit("bridge", { limitMs: 60_000 });
+    note(judge.judgeBridge(seen.bridge, { packaged: !shell.source }));
+    if (process.platform === "darwin") note(judge.judgeSpelling(seen.bridge));
+  },
+  async recording({ visit, note }) {
+    const { seen } = await visit("record");
+    note(judge.judgeCaptureRefused(seen.record));
+  },
+  async isolation({ visit, note }) {
+    const kinds = ["attack-top", "permissions", "attack-frame-same", "attack-frame-foreign", "still-here"];
+    const { seen, all } = await visit("attack", { reports: kinds, limitMs: 60_000 });
+    note(judge.judgeAttack("the console page", seen["attack-top"], { bridge: true }));
+    note(judge.judgeAttack("a frame inside the page", seen["attack-frame-same"], { bridge: false }));
+    note(judge.judgeAttack("another site's frame", seen["attack-frame-foreign"], { bridge: false }));
+    note(judge.judgePermissions(seen.permissions));
+    const escapes = all.filter((each) => each.kind === "escaped").map((each) => each.body);
+    note(judge.judgeNavigation({ escapes, stillHere: seen["still-here"] ?? null }));
+  },
+  async address({ smoke, note }) {
+    for (const url of ["http://example.com/", "file:///etc/passwd", "not a url"]) {
+      const result = await smoke(["--smoke"], { url });
+      note([{ id: `launch: refuses to open ${url}`, ok: result.code !== 0 && result.code !== null, detail: `exit ${result.code}` }]);
+    }
+  },
+  async restart({ visit, note }) {
+    for (const [how, signal] of [["quitting", "SIGTERM"], ["a crash", "SIGKILL"]]) {
+      const on = profile();
+      const mark = `m${Date.now()}`;
+      const { seen: first } = await visit("write", { on, more: { mark }, reports: ["written"], signal });
+      const { seen: second } = await visit("read", { on });
+      note(judge.judgeRestart({ written: first.written, read: second.read, mark, how, crashed: signal === "SIGKILL" }));
+    }
+  },
+  async offline({ home, page, smoke, note }) {
+    const on = profile();
+    const url = page("ready");
+    const seed = await smoke(["--smoke-load"], { on, url });
+    await home.stop();
+    const offline = await smoke(["--smoke-load"], { on, url });
+    const fresh = await smoke(["--smoke-load"], { url });
+    await home.start();
+    note(judge.judgeOffline({ seed: seed.report, offline: offline.report, offlineCode: offline.code, fresh: fresh.report, freshCode: fresh.code }));
+  },
+  async upgrade({ visit, note }) {
+    if (!flag("--from-electron")) return;
+    const on = profile();
+    const electron = shellFrom({ electron: true, args: extra });
+    const { seen: before } = await visit("write", { on, more: { mark: "old" }, reports: ["written"], with: electron });
+    const { seen: after } = await visit("read", { on });
+    const pending = after.read?.outbox?.value?.pending;
+    const was = before.written?.outbox?.value?.pending;
+    note([{ id: "upgrade: meetings the Electron app had queued are kept", ok: was >= 1 && pending === was, detail: `${was} before, ${pending} after` }]);
+  },
+};
+
+const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+
+async function measure({ home, page }) {
+  const cold = [];
+  const memory = [];
+  const on = profile();
+  for (let index = 0; index < runs; index += 1) {
+    const before = webkitHelpers();
+    home.forget();
+    const running = launch(shell, { profile: on, url: page("ready") });
+    const ready = await home.report("ready", 60_000);
+    if (ready === null) {
+      await running.stop();
+      return { failed: "the page never reported" };
+    }
+    cold.push(ready.atMs - running.startedAtMs);
+    // Settled, not mid-start: both shells do their first work in this window.
+    await new Promise((resolve) => setTimeout(resolve, 4_000));
+    memory.push(memoryOf(running.pid, before));
+    await running.stop();
+  }
+  return {
+    launchToPageMs: { median: median(cold.slice(1).length > 0 ? cold.slice(1) : cold), first: cold[0], all: cold },
+    memoryMb: median(memory.map((each) => each.mb)),
+    processes: memory.at(-1).processes,
+    sizeMb: shell.source ? null : Math.round(sizeOf(shell.bundle ?? shell.command) / 1024 / 102.4) / 10,
+  };
+}
+
+const only = option("--only")?.split(",");
+
+/** Run each check, a few at a time, printing a check's rows together. */
+async function runChecks(names, atOnce) {
+  const queue = [...names];
+  const worker = async () => {
+    for (let name = queue.shift(); name !== undefined; name = queue.shift()) {
+      const tools = await bench();
+      const found = [];
+      try {
+        await checks[name]({ ...tools, note: (each) => found.push(...each) });
+      } catch (error) {
+        found.push({ id: `${name}: the check itself ran`, ok: false, detail: error.stack });
+      }
+      await tools.close();
+      rows.push(...found);
+      console.log([`\n${name}`, ...found.map(line), ...tools.say].join("\n"));
+    }
+  };
+  await Promise.all(Array.from({ length: atOnce }, worker));
+}
+
+const line = (row) => `${row.ok ? "PASS" : "FAIL"}  ${row.id}${row.ok ? "" : ` (${row.detail})`}`;
+
+await runChecks(Object.keys(checks).filter((name) => !only || only.includes(name)), Number(option("--at-once", "3")));
+
+// Alone, after everything else has gone: a timing taken beside other work is not a timing.
+let measured = null;
+if (runs > 0 && !only) {
+  const tools = await bench();
+  measured = await measure(tools);
+  await tools.close();
+  console.log(`\nmeasured  ${JSON.stringify(measured)}`);
+}
+
+for (const path of profiles) rmSync(path, { recursive: true, force: true, maxRetries: 5 });
+
+const failed = rows.filter((each) => !each.ok).length;
+const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured };
+if (option("--out")) writeFileSync(option("--out"), `${JSON.stringify(result, null, 2)}\n`);
+console.log(`\n${shell.name}: ${rows.length - failed} passed, ${failed} failed`);
+process.exit(failed === 0 && rows.length > 0 ? 0 : 1);
