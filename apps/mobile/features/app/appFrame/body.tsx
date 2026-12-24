@@ -115,6 +115,8 @@ export function frameBody({
       <View
         style={[styles.editor, !compact && styles.editorCard]}
         testID="frame-note-card"
+        // Where "skip to the main content" goes: past the bar and the file tree.
+        role="main"
         {...(regions.scrim ? INERT : null)}
         importantForAccessibility={regions.scrim ? "no-hide-descendants" : "auto"}
       >

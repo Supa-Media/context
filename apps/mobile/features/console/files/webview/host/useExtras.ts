@@ -40,7 +40,12 @@ export function useExtras(
   commentModerator: boolean,
   folderLists: FolderLists,
   canOpenNotes: boolean,
+  /** What a screen reader calls the text box. */
+  name: string,
 ): void {
+  useEffect(() => {
+    bridge.setNoteName(name);
+  }, [bridge, name]);
   useEffect(() => {
     bridge.setCommenter(commenter ?? null, commentModerator);
   }, [bridge, commenter, commentModerator]);

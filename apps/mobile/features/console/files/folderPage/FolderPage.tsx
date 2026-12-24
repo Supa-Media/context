@@ -827,7 +827,7 @@ export function FolderPage({
             <RowExtrasProvider extras={extras} edit={rowEdit} holding={holding} onArea={onSelect}>
               {ranked ? (
                 couldNotLoad ?? (waiting ? (
-                  <View style={styles.waiting} accessibilityLabel="Loading" testID="projects-waiting" />
+                  <View style={styles.waiting} role="status" accessibilityLabel="Loading" testID="projects-waiting" />
                 ) : (
                 <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
                   {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}

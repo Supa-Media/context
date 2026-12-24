@@ -413,6 +413,8 @@ export type ToGuest =
   | { v: number; type: "bots"; faces: BotFaceMap }
   /** Whether the editor's new controls are on (`noteUx.ts`). Resent on `ready` while on; absent, they are off. */
   | { v: number; type: "note-ux"; on: boolean }
+  /** What a screen reader calls the text box (`editorName.ts`). Desired state, resent on `ready`. */
+  | { v: number; type: "note-name"; name: string }
   /**
    * Whether this surface can read notes for a ```list block. `false` leaves
    * every list as its source, which is what the guest did before lists
@@ -707,6 +709,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "commenter",
   "bots",
   "note-ux",
+  "note-name",
   "lists",
   "list-loaded",
   "lists-changed",

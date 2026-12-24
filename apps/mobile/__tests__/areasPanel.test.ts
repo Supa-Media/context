@@ -112,7 +112,7 @@ describe("the Areas side panel", () => {
     // The goal's shape is picked from a dropdown beside its number, never typed (the owner, 2026-11-26).
     expect(strip(one("area-panel-goal-shape").textContent)).toBe("At most");
     expect((one("area-panel-goal") as HTMLInputElement).value).toBe("$600");
-    expect(one("area-row-areas/finance").getAttribute("aria-selected")).toBe("true");
+    expect(one("area-row-areas/finance").getAttribute("aria-current")).toBe("true");
     // Another area replaces it; the panel's own sub-area row shows that one.
     await press(one("area-panel-sub-areas/finance/payroll"));
     expect(strip(one("area-panel").textContent)).toContain("Payroll");

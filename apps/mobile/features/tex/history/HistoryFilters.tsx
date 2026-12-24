@@ -24,6 +24,7 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
       key={s}
       accessibilityRole="button"
       accessibilityState={{ selected: shown[s] }}
+      aria-pressed={shown[s]}
       onPress={() => toggle(s)}
       style={styles.toggle}
       testID={`tex-history-show-${s}`}
