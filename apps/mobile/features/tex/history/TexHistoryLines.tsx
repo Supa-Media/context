@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Loading } from "../../design/components/Loading";
+import { Loading, type LoadingPlace } from "../../design/components/Loading";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { More, T, useWide } from "../page/TexPageParts";
 import type { TexPageSource } from "../page/texPageSource";
@@ -110,10 +110,19 @@ function MiniLines({ history, openFull }: { history: HistoryRead; openFull: (cho
 }
 
 /** The lines, or what stands where they would: nothing asked, reading, a failed read, an empty day. */
-export function HistoryState({ history, children }: { history: HistoryRead; children: ReactNode }) {
+export function HistoryState({
+  history,
+  wait = "line",
+  children,
+}: {
+  history: HistoryRead;
+  /** Where the first wait sits: `pane` when the lines are all the scroller holds (the History page and file), so it is mid-pane. */
+  wait?: LoadingPlace;
+  children: ReactNode;
+}) {
   const { waiting, read, days } = history;
   if (waiting) return null;
-  if (read === null) return <Loading words="Loading the history" />;
+  if (read === null) return <Loading words="Loading the history" place={wait} />;
   if (read.kind !== "ok")
     return (
       <T size={13} tone="muted" testID="tex-history-failed">
