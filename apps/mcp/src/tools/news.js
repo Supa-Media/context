@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-24",
+    text: "orient { for, check: true, work: true, block: { id, version, done: true } } settles a comment in the bot's work list that needs no reply, so it is not listed again until a newer line comes. A person's comment, or one asked of a position, is settled by a reply.",
+  },
+  {
+    date: "2026-12-24",
     newTool: true,
     text:
       'manage action mail_pins keeps the chats a person pinned to the top of Agent Mail: args { op: "list" }, or { op: "pin", chat } and { op: "unpin", chat }, where chat is a position ("pos-4"), a person\'s @handle, a bot\'s mail name or a mail note\'s path. Pins are theirs alone.',

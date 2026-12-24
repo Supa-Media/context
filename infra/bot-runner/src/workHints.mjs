@@ -44,3 +44,19 @@ export function correctiveHint(error) {
   if (process.env.COORDINATOR === "1") return coordinatorHint(error?.message);
   return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
 }
+
+/**
+ * Saves a settled comment in Context, and what `work` says when it did not take. A comment that asks nothing has no reply
+ * to close it, so without this it came back on every run (Closer and Bug Basher, 2026-12-24: each woken again for five
+ * they had settled).
+ */
+export async function settleComment(call, claim) {
+  const [id, version] = claim.split(":");
+  try {
+    const answer = await call({ block: { id, version, done: true } });
+    return answer?.settled === true ? "" : " (for this run only: a person's comment, or one asked of a position, is settled by a reply in its thread)";
+  } catch {
+    // The bot's own reply answers it too, and then the row is gone: nothing is lost by not saving.
+    return "";
+  }
+}
