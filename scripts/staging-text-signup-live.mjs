@@ -201,6 +201,15 @@ export function sourceProblem({ channel, ref, name }, expected) {
   return name === expected.name ? null : "the saved name is not the one texted";
 }
 
+/**
+ * Whether the first text gave Tex the name: the account is made already (Tex may finish in one turn, which deletes the
+ * setup row), or the row holds the name and offers a username. Otherwise Tex is waiting for the name.
+ */
+export function nameReadBy(links, setups, phone) {
+  if (linkFor(links, phone) !== null) return true;
+  return parseLines(setups).some((row) => row?.phone === phone && typeof row.name === "string" && row.step === "handle");
+}
+
 /** One of `SOURCE_CASES`, end to end from its own fresh number. */
 async function sourceCase(label, env, { origin, preview, admitOnPreview, previewChatTarget, log }) {
   const phone = freshPhone();
@@ -211,13 +220,12 @@ async function sourceCase(label, env, { origin, preview, admitOnPreview, preview
   const first = SOURCE_CASES[label].text(who.name);
   await chat.send("first text", first);
   await chat.answered("first text", first);
-  // A name read from the first text already has a username offered; otherwise Tex is waiting for the name.
-  const asked = parseLines(chat.table("textSetups")).find((row) => row.phone === phone);
-  const nameRead = typeof asked?.suggested === "string";
+  const nameRead = nameReadBy(chat.table("phoneLinks"), chat.table("textSetups"), phone);
   if (!nameRead) {
     await chat.send("name", who.name);
     await chat.answered("name", who.name);
   }
+  // Tex may have set them up in that one turn; "yes" then only agrees with the username it took.
   await chat.send("yes", "yes");
   const link = await chat.setUp(SET_UP_TIMEOUT_MS);
   if (link === null) throw new StepError("set up: no account was linked to the number.");
