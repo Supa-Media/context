@@ -404,6 +404,52 @@ describe("a marker from the workspace's object", () => {
     expect([...(await readIndex(store, "private", W))!.entries.values()].some((entry) => entry.body)).toBe(false);
   });
 
+  describe("online only switched on and back off within one run loses no note", () => {
+    let onlineOnly = false;
+    beforeEach(() => { onlineOnly = false; });
+    const choosing = (extra: Partial<MirrorSyncDeps> = {}) => walking({ onlineOnly: () => onlineOnly, keepsBody: () => !onlineOnly, ...extra });
+    const held = async () => [...((await readIndex(store, "private", W))?.entries.values() ?? [])].filter((entry) => entry.body).length;
+    const recovers = async () => {
+      onlineOnly = false;
+      changePages = [page({ since: 0, privacy: NEXT }), page({ since: 0, privacy: NEXT })];
+      await syncAll(choosing(), [target]);
+      expect(await held()).toBe(bucket.length);
+    };
+    /** On while the run reads, so the run drops what it holds, and off again before the next one. */
+    const reading = (): MirrorSyncDeps => choosing({ readNotes: async (w, paths) => { onlineOnly = true; return await walking().readNotes(w, paths); } });
+
+    test("from a catch-up", async () => {
+      await syncAll(choosing(), [target]);
+      changePages = [edited()];
+      await syncAll(reading(), [target]);
+      expect(await held()).toBe(0);
+      expect(await marker()).toBeUndefined();
+      await recovers();
+    });
+
+    test("from a whole list", async () => {
+      await syncAll(reading(), [target]);
+      expect(await held()).toBe(0);
+      expect(await marker()).toBeUndefined();
+      await recovers();
+    });
+
+    test("on only while the run chose what to download, or a refresh read the list", async () => {
+      await syncAll(choosing(), [target]);
+      const late: Remote = { path: "late.md", text: "late\n", etag: "l1" };
+      bucket.push(late);
+      const named = () => [page({ since: 0, privacy: NEXT, entries: [entryOf(late)] })];
+      const asking = (): MirrorSyncDeps => choosing({ changes: async (w, cursor) => { const answer = await walking().changes!(w, cursor); onlineOnly = true; return answer; }, needed: async () => { onlineOnly = false; return () => new Set(); } });
+      changePages = named();
+      await syncAll(asking(), [target]);
+      await recovers();
+      bucket.push({ path: "later.md", text: "later\n", etag: "l2" });
+      changePages = [page({ since: 0, privacy: NEXT, entries: [entryOf(bucket.at(-1)!)] })];
+      await refreshMetadata(asking(), target);
+      await recovers();
+    });
+  });
+
   test("a run overtaken by a newer listing leaves the marker to it", async () => {
     await syncContext(walking(), target);
     const read = walking().readNotes;

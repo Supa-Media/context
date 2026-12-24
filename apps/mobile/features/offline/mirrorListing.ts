@@ -19,7 +19,7 @@ import type { ChangeCursor, IncompleteReason } from "./mirror";
 import type { Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
 import { readIndex } from "./mirror";
-import type { ChangesPage, ManifestEntry, ManifestPage, MirrorSyncDeps } from "./mirrorSync";
+import type { ChangesPage, ManifestEntry, ManifestPage, MirrorSyncDeps } from "./mirrorSyncTypes";
 
 /**
  * Manifest pages one run will follow. Ten thousand entries a page, so this is

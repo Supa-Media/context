@@ -549,7 +549,9 @@ export function useMirrorSync(options: {
         }
         runRefresh(workspaceId, async () => {
           const store = await openMirrorStore();
-          if (store !== null) await refreshMetadata(engine(store), target);
+          if (store === null) return;
+          await loadDownloadChoices(kvRef.current!);
+          await refreshMetadata(engine(store), target);
         });
       }),
     [engine, freshener, runRefresh, serverDeps],
