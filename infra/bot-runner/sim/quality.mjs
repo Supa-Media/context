@@ -1,39 +1,40 @@
 /**
- * How good each finished project is, out of 100, by who looked at it: every specialist seat that commented counts, more
- * when the comment changed the project, and a person's review counts most (`QUALITY` in `org.mjs` holds the weights).
+ * How good each finished project is, out of 100, by who looked at it (`QUALITY` in `org.mjs` holds the weights): a
+ * person's review counts most, then every specialist whose comment changed the project, as far as that specialist was
+ * close to a person at the time (`contact.mjs`), then every other comment.
  *
  * Who commented comes from the policy simulator's own events. Whether a comment changed anything is drawn from the
- * seed, the project and the seat, so the same project meets the same luck before and after a policy change.
+ * seed, the project and the seat, so the same project meets the same luck before and after a policy change. A yes that
+ * comes after the code is merged (`late`, `closing.mjs`) changed nothing; a no still did.
  */
-import { seeded } from "./clock.mjs";
+import { luckOf } from "./clock.mjs";
+import { Closeness } from "./contact.mjs";
 import { QUALITY } from "./org.mjs";
 
 const REVIEW = /^(Brief for|Escalated|Release) (p\d+)/;
-const drawn = (text) => {
-  let hash = 2166136261;
-  for (const letter of text) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
-  return seeded(hash).next();
-};
 
-/** project id → `{ people, specialists: Map(seat → "changed" | "commented") }`, from one run's events. */
-export function reviewsOf(result, positions) {
+/** project id → `{ people, specialists: Map(seat → { changed, factor }) }`, from one month's events and contacts. */
+export function reviewsOf(month, positions) {
   const people = new Set(positions.filter((each) => each.kind === "human").map((each) => each.id));
-  const reviews = new Map(result.projects.map((project) => [project.id, { people: new Set(), specialists: new Map() }]));
-  const comment = (project, seat, against = false) => {
+  const closeness = new Closeness(month.contacts);
+  const reviews = new Map(month.projects.map((project) => [project.id, { people: new Set(), specialists: new Map() }]));
+  const comment = ({ at, late }, project, seat, against = false) => {
     const review = reviews.get(project);
-    if (people.has(seat)) review.people.add(seat);
-    else if (against || drawn(`${result.seed} ${project} ${seat}`) < QUALITY.changeShare) review.specialists.set(seat, "changed");
-    else if (!review.specialists.has(seat)) review.specialists.set(seat, "commented");
+    if (people.has(seat)) return review.people.add(seat);
+    const changed = against || review.specialists.get(seat)?.changed || (!late && luckOf(`${month.seed} ${project} ${seat}`).next() < QUALITY.changeShare);
+    return review.specialists.set(seat, { changed, factor: closeness.at(seat, at).factor });
   };
-  for (const event of result.events) {
-    if (event.type === "vote") comment(event.project, event.from, event.outcome !== "approve");
+  for (const event of month.events) {
+    if (event.type === "vote") comment(event, event.project, event.from, event.outcome !== "approve");
     const [, , project] = (event.type === "mail" && REVIEW.exec(event.text)) || [];
-    if (project) comment(project, event.to);
+    if (project) comment(event, project, event.to);
   }
   return reviews;
 }
 
 export function qualityOf({ people, specialists }) {
-  const points = [...specialists.values()].reduce((sum, what) => sum + QUALITY[what], people.size > 0 ? QUALITY.person : 0);
+  const comments = [...specialists.values()];
+  const counted = comments.filter((each) => each.changed).map((each) => each.factor).sort((a, b) => b - a).slice(0, QUALITY.counted);
+  const points = (people.size > 0 ? QUALITY.person : 0) + counted.reduce((sum, factor) => sum + QUALITY.changed * factor, 0) + (comments.length - counted.length) * QUALITY.commented;
   return Math.min(100, points);
 }

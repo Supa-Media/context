@@ -63,6 +63,13 @@ export function seeded(seed) {
   };
 }
 
+/** The generator a name always gives, so what is drawn for it never depends on what was drawn before. */
+export function luckOf(name) {
+  let hash = 2166136261;
+  for (const letter of name) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+  return seeded(hash);
+}
+
 export class Clock {
   #heap = [];
   #order = 0;
