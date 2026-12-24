@@ -18,6 +18,7 @@
  */
 
 import comments from "../../../../../packages/shared/src/comments.cjs";
+import { roleThreadOf } from "../commentRoleKeys.js";
 import { docAskKey } from "../docAskLines.js";
 import { mailReader } from "../mailRows/reader.js";
 import { standing } from "../mailRows/reads.js";
@@ -43,10 +44,11 @@ function ready(sql) {
 
 /** When the last comment was written in the thread a comment ask was made in, or null for an ask on a page's own line. */
 function lastComment(store, row) {
-  if (!row.thread.startsWith("c")) return null;
+  const asked = roleThreadOf(row.thread);
+  if (asked === null && !row.thread.startsWith("c")) return null;
   try {
     const { threads } = comments.parseComments(new TextDecoder().decode(store.objects.get(`notes/${row.note_id}.md`).body));
-    const thread = threads.find(({ id, events }) => events.some(({ kind, author, at }) => kind === "comment" && docAskKey(row.owed_by, `${id}|${author}|${at}`, true) === row.thread));
+    const thread = threads.find(({ id, events }) => asked !== null ? id === asked : events.some(({ kind, author, at }) => kind === "comment" && docAskKey(row.owed_by, `${id}|${author}|${at}`, true) === row.thread));
     const last = Math.max(...(thread?.events ?? []).map((event) => Date.parse(event.at)).filter(Number.isFinite));
     return Number.isFinite(last) ? last : null;
   } catch {

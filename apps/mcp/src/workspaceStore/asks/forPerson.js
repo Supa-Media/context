@@ -18,7 +18,7 @@
  * - Judged for the connection checking in, so an ask in a note it can't open is not here. Reviews are the person's to
  *   decide, and an ask the bot made itself is not here.
  * - **Once.** An assistant whose link holds the person's `mail` power also has their role mail routed to its own queue
- *   (`positionMail.js`). Those are here too, under the person's name, and `listedOnce` takes them out of that queue's
+ *   (`positionMail.js`), and the comments that ask that person's position (`commentRoles.js`). Those are here too, under the person's name, and `listedOnce` takes them out of that queue's
  *   items, so none is shown twice and none is in neither.
  */
 
@@ -26,6 +26,7 @@ import { serveMailRowAsk } from "../mailRows/reads.js";
 import { mailReader } from "../mailRows/reader.js";
 import { handlesKept } from "../mailRows/sameChat.js";
 import { delegateOfPrincipal } from "../principals.js";
+import { roleThreadOf } from "../commentRoleKeys.js";
 import { cardsIn, withLooks } from "./looks.js";
 
 /** Asks one check-in lists for one person; `more` says how many others wait. */
@@ -76,7 +77,7 @@ export function asksOf(store, bot, { account, handle }, judge, now) {
 const waitingOn = (store, bot, judge, now) =>
   !store?.mailRows || !store.sql || !judge ? [] : peopleOf(store, bot).map((person) => ({ person, waiting: asksOf(store, bot, person, judge, now) })).filter(({ waiting }) => waiting.length > 0);
 
-export const threadOf = ({ thread, key }) => (thread === null ? key : thread.slice(thread.indexOf(":") + 1));
+export const threadOf = ({ thread, key }) => (thread === null ? (roleThreadOf(key) ?? key) : thread.slice(thread.indexOf(":") + 1));
 
 const shownFor = (found, now) =>
   found.map(({ person, waiting }) => {
@@ -92,6 +93,6 @@ export const asksForPeople = (store, bot, judge, { now = Date.now() } = {}) => s
 export function listedOnce(store, bot, judge, items, { now = Date.now() } = {}) {
   const found = waitingOn(store, bot, judge, now);
   const key = (account, note, thread) => JSON.stringify([account, note, thread]);
-  const theirs = new Set(found.flatMap(({ person, waiting }) => waiting.filter((each) => each.source === "mail").map((each) => key(person.account, each.note, threadOf(each)))));
+  const theirs = new Set(found.flatMap(({ person, waiting }) => waiting.filter((each) => each.source === "mail" || roleThreadOf(each.key) !== null).map((each) => key(person.account, each.note, threadOf(each)))));
   return { forPeople: shownFor(found, now), items: items.filter((item) => !item.owedBy || !theirs.has(key(item.owedBy, item.note, item.thread))) };
 }
