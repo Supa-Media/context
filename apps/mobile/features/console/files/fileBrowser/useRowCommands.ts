@@ -34,6 +34,7 @@ import { namesIn } from "../tree";
 import { applyNoteCreate } from "../optimistic";
 import { asAnotherName, collision, folderLabel } from "./copy";
 import { moveToFreeName } from "./moveToFreeName";
+import { crossOut } from "../crossedOut";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { CreateAndMoveValues } from "./useCreateAndMove";
 import type { FileActionsValues } from "./useFileActions";
@@ -416,6 +417,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
 
   const archive = useCallback(
     (path: string) => {
+      crossOut(path);
       if (viaQueue(path)) return queueRemovalOf(path, "archive");
       const row = drawRemoval(path);
       void run(async () => {
