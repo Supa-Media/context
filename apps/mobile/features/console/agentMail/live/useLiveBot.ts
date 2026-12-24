@@ -19,7 +19,7 @@ import { areasFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import type { FolderListSource, ListNote } from "../../files/listBlock/model";
 import type { MailParty } from "../data/types";
 import type { BotView } from "../ports";
-import { OUTSIDE_HINT, POSITIONS, botFiles, botOf, outsideFacts, statusOf } from "./botFiles";
+import { OUTSIDE_HINT, POSITIONS, botFiles, botOf, outsideFacts, seatsOf, statusOf } from "./botFiles";
 
 const NONE: readonly ListNote[] = [];
 
@@ -57,6 +57,7 @@ export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party:
   const view: BotView = {
     status: statusOf(managed ? (live?.run ?? null) : null, managed ? null : health, paused),
     paused,
+    seat: seatsOf(bot, notes).map((each) => each.title).join(", "),
     files: botFiles(party, bot, notes),
     helpers: helpersOf(bot, deep),
     facts: [],

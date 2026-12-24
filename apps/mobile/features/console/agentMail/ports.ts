@@ -45,6 +45,8 @@ export interface BotView {
   trouble?: ReactNode;
   /** Its mail waits until it is resumed. */
   paused: boolean;
+  /** The positions its notes say it holds, for a chat that names none. */
+  seat?: string;
   /** Each answers why it did not work, or null. Absent where the reader may not. */
   onWake?: () => Promise<string | null>;
   onPause?: () => Promise<string | null>;

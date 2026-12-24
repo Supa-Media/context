@@ -55,7 +55,8 @@ export function filesIn(about: string, notes: readonly ListNote[]): BotFile[] {
 
 export function botFiles(party: MailParty, bot: Bot, notes: readonly ListNote[]): BotView["files"] {
   const seat = seatNoteOf(party, notes);
-  return filesOf(bot, seat === null ? [] : [{ title: party.seat, path: seat }], notes);
+  // A chat that names no position still shows the ones its bot's notes say it holds, as the Bots page does.
+  return filesOf(bot, seat === null || party.seat === "" ? seatsOf(bot, notes) : [{ title: party.seat, path: seat }], notes);
 }
 
 export function filesOf(bot: Bot, seats: readonly { title: string; path: string }[], notes: readonly ListNote[]): BotView["files"] {

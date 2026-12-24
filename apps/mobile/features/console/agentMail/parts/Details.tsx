@@ -69,7 +69,7 @@ export function Details({
           <BotDetails
             face={<MailFace party={one} size={72} />}
             name={shownName(one)}
-            seat={seatLine(one)}
+            seat={seatOf(one, bot)}
             sign={botStateOf(one)}
             bot={bot}
             file={file}
@@ -80,6 +80,12 @@ export function Details({
       </ScrollView>
     </View>
   );
+}
+
+/** The position under the name: the one the chat names, else the ones its notes say it holds, never the name again. */
+export function seatOf(party: MailParty, bot: BotView | null | undefined): string {
+  const named = party.seat !== "" ? party.seat : (bot?.seat ?? "");
+  return named === "" ? "" : seatLine({ ...party, seat: named });
 }
 
 const makeStyles = (colors: Colors) =>

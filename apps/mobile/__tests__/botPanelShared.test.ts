@@ -13,7 +13,10 @@ import { describe, expect, test } from "@jest/globals";
 import { act } from "react";
 import { botsOf } from "../features/console/files/folderPage/areas/bots";
 import type { ListNote } from "../features/console/files/listBlock/model";
-import { filesOf, seatsOf } from "../features/console/agentMail/live/botFiles";
+import type { MailParty } from "../features/console/agentMail/data/types";
+import { botFiles, filesOf, seatsOf } from "../features/console/agentMail/live/botFiles";
+import { seatOf } from "../features/console/agentMail/parts/Details";
+import type { BotView } from "../features/console/agentMail/ports";
 import type { BotPanelOrg } from "../features/console/files/folderPage/areas/botPanelOrg";
 import { CARD, fakeIO, notesWith, page, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
@@ -43,6 +46,18 @@ describe("the positions a bot holds", () => {
   test("a position that names another bot's card is never this one's, whatever its holder says", () => {
     expect(seatsOf(bot, [seat("product", { title: "Product lead", holder: "Steve Jobs", actor: "[[bots/wren/steve-jobs/about]]" })])).toEqual([]);
     expect(seatsOf(bot, [seat("product", { title: "Product lead", holder: "Steve Jobs" })])).toHaveLength(1);
+  });
+
+  test("Agent Mail shows them too where the chat names no position, and never a position as its own line", () => {
+    const party: MailParty = { id: "steve-jobs", name: "Steve Jobs", seat: "", kind: "bot" };
+    const notes = [seat("product", { title: "Product lead", pos: "pos-3", holder: "Steve Jobs" }), seat("support", { title: "Support lead", pos: "pos-5", holder: "Muse" })];
+    const view = { seat: "Product lead" } as BotView;
+    expect(botFiles(party, bot, notes).map((group) => group.of)).toEqual(["Product lead", "Steve Jobs"]);
+    expect(botFiles({ ...party, seat: "Support lead" }, bot, notes).map((group) => group.of)).toEqual(["Support lead", "Steve Jobs"]);
+    expect(seatOf(party, view)).toBe("Product lead");
+    expect(seatOf({ ...party, seat: "Support lead" }, view)).toBe("Support lead");
+    expect(seatOf({ ...party, name: "Product lead" }, view)).toBe("");
+    expect(seatOf(party, undefined)).toBe("");
   });
 });
 
