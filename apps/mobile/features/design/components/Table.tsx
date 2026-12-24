@@ -100,7 +100,7 @@ export function nextSort(sorted: Sorted | null, key: string, first: SortDirectio
 }
 
 /** One row; `cells` line up with the head's `columns`. A plain string is drawn as the column wants it. */
-export function TableRow({ columns, cells, last = false, onPress, label, inset = space.x5, testID }: { columns: readonly Column[]; cells: readonly ReactNode[]; last?: boolean; onPress?: () => void; label?: string; testID?: string } & Inset) {
+export function TableRow({ columns, cells, last = false, onPress, label, expanded, inset = space.x5, testID }: { columns: readonly Column[]; cells: readonly ReactNode[]; last?: boolean; onPress?: () => void; label?: string; /** A row that opens in place: whether it is open, for a screen reader. */ expanded?: boolean; testID?: string } & Inset) {
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -127,6 +127,7 @@ export function TableRow({ columns, cells, last = false, onPress, label, inset =
     <Pressable
       role="row"
       accessibilityLabel={label}
+      {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
