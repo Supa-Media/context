@@ -50,6 +50,7 @@ type OpenNoteDeps =
     | "dispatch"
     | "editorRef"
     | "openRun"
+    | "selectedPathRef"
     | "setNavigations"
     | "setNotice"
     | "setOpening"
@@ -72,7 +73,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
     reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setDidntOpen, setNotFound,
     settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, renamingRef, unsentCreates,
-    saveLedger,
+    saveLedger, selectedPathRef,
   } = deps;
 
   // A read that left before this device's own save landed shows that save (`saveLedger.ts`, bug 1).
@@ -117,6 +118,9 @@ export function useOpenNote(deps: OpenNoteDeps) {
   /** Not found, and shown in the trash instead (`openMissing`): nothing left to refuse. */
   const shownTrashed = async (error: unknown, path: string, current: () => boolean): Promise<boolean> =>
     toFileError(error).code === "FILE_NOT_FOUND" && openMissing.current !== null && (await openMissing.current(path, current));
+
+  /** The note last asked for, while the editor may still hold the one before it. See `followRename`. */
+  const headedTo = useRef<string | null>(null);
 
   /**
    * Put a note in the editor, from the bucket if it can be reached and from the
@@ -164,6 +168,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
       openRun.current += 1;
       const mine = openRun.current;
       let unanswered = false;
+      headedTo.current = path;
       setOpening(path);
       setUnreadable(null);
       setDidntOpen((shut) => (shut === path ? shut : null));
@@ -455,6 +460,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         leaveBlankNew(path);
         const epoch = workspaceGenerationRef.current.epoch;
         const mine = ++openRun.current;
+        headedTo.current = path;
         setSelectedPath(path);
         setNavigations((count) => count + 1);
         setOpening(path);
@@ -641,9 +647,22 @@ export function useOpenNote(deps: OpenNoteDeps) {
   const followRename = useCallback(
     (from: string, to: string, prepare?: () => Promise<void>, onLeave?: (path: string, text: string) => Promise<void>): void => {
       if (workspaceId === null || editorRef.current.path !== from) return;
+      const shown = editorRef.current;
+      /*
+        Somebody has gone to another note and it is still being read, so the
+        editor holds this one for a moment longer. It takes its new name and
+        nothing else: selecting it would bring them back, and a new `openRun`
+        would drop the note they asked for (SUPA-341).
+      */
+      const next = headedTo.current;
+      if (next !== null && next !== from && next !== to && selectedPathRef.current === next) {
+        editorRef.current = { ...shown, path: to };
+        dispatch({ type: "renamed", from, to });
+        if (shown.draft !== shown.baseline) void onLeave?.(to, shown.draft);
+        return;
+      }
       const epoch = workspaceGenerationRef.current.epoch;
       const mine = ++openRun.current;
-      const shown = editorRef.current;
       // Identity follows the committed move immediately. Keep its content
       // until the canonical destination read can carry/rebase the draft.
       editorRef.current = { ...shown, path: to };

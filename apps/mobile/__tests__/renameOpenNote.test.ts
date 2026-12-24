@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
+import { ConvexError } from "convex/values";
 import { createRoot } from "react-dom/client";
 import type { FileBrowser } from "../features/console/files/browser";
 import type { FolderListing, OpenNote } from "../features/console/files/types";
@@ -347,5 +348,64 @@ describe("renaming the open note", () => {
     expect(seen).not.toContain(null);
     expect(browser.editor.path).toBe(FROM);
     expect(tabs.state.tabs.map((tab) => tab.path)).toEqual([FROM]);
+  });
+
+  /** A link pressed as the rename runs, its note made and shown (`useLinkedNote.ts`, SUPA-341). */
+  describe("and going to another note meanwhile", () => {
+    const MADE = `${FOLDER}/Romans 8.md`;
+    let releaseRead: () => void;
+    let releaseWrite: (result?: Error) => void;
+
+    beforeEach(async () => {
+      actions[fn("readNote")] = async (args: never) => {
+        const { path } = args as { path: string };
+        if (path !== MADE && path !== OTHER) return read(path);
+        return new Promise((resolve) => (releaseRead = () => resolve(read(path))));
+      };
+      actions[fn("writeNote")] = (args: never) =>
+        new Promise((resolve, reject) => {
+          const { path, text } = args as { path: string; text: string };
+          releaseWrite = (error) => {
+            files.set(path, text);
+            if (error !== undefined) reject(error);
+            else resolve({ path, etag: `etag:${path}` });
+          };
+        });
+      unmount = mount();
+      await settle();
+      await open(FROM);
+      await act(async () => browser.rename(FROM, "Launch plan"));
+      await settle();
+    });
+    const land = async (release: () => void) => {
+      await act(async () => release());
+      await settle();
+    };
+
+    test("a rename that lands while the next note is being read does not bring them back", async () => {
+      await act(async () => void browser.select(OTHER));
+      await settle();
+      expect(browser.editor.path).toBe(FROM);
+      await land(() => releaseMove!());
+      expect(browser.selectedPath).toBe(OTHER);
+      expect(tabs.state.tabs.map((tab) => tab.path)).toContain(TO);
+      await land(() => releaseRead());
+      expect(browser.selectedPath).toBe(OTHER);
+      expect(browser.editor.path).toBe(OTHER);
+    });
+
+    test.each([
+      ["made", undefined],
+      ["found already there", new ConvexError({ code: "CONFLICT", message: "Taken." })],
+    ])("a rename that lands while the link's note is being written still opens it, %s", async (_, refusal) => {
+      await act(async () => void browser.createLinkedNote!(FOLDER, "Romans 8", (path) => void browser.select(path)));
+      await settle();
+      await land(() => releaseMove!());
+      expect(browser.selectedPath).toBe(TO);
+      await land(() => releaseWrite(refusal));
+      await land(() => releaseRead());
+      expect(browser.selectedPath).toBe(MADE);
+      expect(browser.editor.path).toBe(MADE);
+    });
   });
 });
