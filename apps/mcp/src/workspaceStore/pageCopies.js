@@ -29,6 +29,10 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS ws_page_copies (
   locked INTEGER NOT NULL DEFAULT 0,
   open INTEGER NOT NULL DEFAULT 0
 )`;
+const INDEXES = [
+  `CREATE INDEX IF NOT EXISTS ws_page_copies_note ON ws_page_copies (note_id)`,
+  `CREATE INDEX IF NOT EXISTS ws_page_copies_open ON ws_page_copies (copy_id) WHERE open = 1`,
+];
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const NOBODY = Object.freeze({ team: false, list: Object.freeze([]) });
@@ -170,6 +174,7 @@ export const PAGE_COPY_WRITE_OPS = { "ws.write.pageCopy": pageCopy, "ws.write.or
 /** The table, and `noted`, the object's `onPut`: a passphrase put on a note, or taken off, by its bytes. Answers whether a flush is owed. */
 export function pageCopies(sql) {
   sql.exec(SCHEMA);
+  for (const index of INDEXES) sql.exec(index);
   return {
     noted(store, key, change, now = Date.now()) {
       const noteId = change?.changed === true ? NOTE_KEY.exec(key)?.[1] : undefined;
