@@ -19,10 +19,15 @@ export function rememberScroll(page: string, y: number): void {
   if (offsets.size > MAX_PAGES) offsets.delete(offsets.keys().next().value as string);
 }
 
+/** Where a page was left, or its top. */
+export function leftAt(page: string): number {
+  return offsets.get(page) ?? 0;
+}
+
 /** Where a page opens: where it was left when going back up to it, else the top. */
 export function scrollFor(from: string | null, to: string): number {
   if (from === null || slideDirection(from, to) !== "back") return 0;
-  return offsets.get(to) ?? 0;
+  return leftAt(to);
 }
 
 /** `scrollFor`, decided once per page change, so a re-render never moves a page under somebody's thumb. */

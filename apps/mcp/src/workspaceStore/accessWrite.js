@@ -279,12 +279,15 @@ function namedGrantees(ctx, body) {
 }
 
 /**
- * The access set the object may decide by, or null (`NOT_READY`): none held, a chunked move part way, or a rendering
- * never shown equal to the control plane's rules at the version held (unless the object minted that version itself).
+ * The access set the object may decide by, or null (`NOT_READY`): none held, a chunked move part way, a rendering never
+ * shown equal to the control plane's rules at the version held (unless the object minted that version itself), or rules
+ * held that are newer than it (a push in several calls sends its set last): a rendering from it would be refused, or
+ * would undo what they say.
  */
 export function judgingSet(ctx) {
   const set = ctx.access?.set() ?? null;
   if (set === null || set.moving > 0) return null;
+  if (set.version < (ctx.rows.rules("member")?.accessVersion ?? 0)) return null;
   const parity = ctx.access.parity();
   const shownEqual =
     ctx.access.minted() === set.version ||
