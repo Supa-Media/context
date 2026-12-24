@@ -3,14 +3,10 @@ import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle }
 import { densityFor } from "../../app/frame";
 import { motion, space, texChatType, typeFor } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
-import { useFlagOrDefaultWhereConnected } from "../../flags/useFlag";
 import { useReducedMotion } from "../useReducedMotion";
 import { HashLoader } from "./HashLoader";
 import { useDrawsMark } from "./LoadingGroup";
 import { Text } from "./Text";
-
-/** The rollback switch for the shared loading state (packages/shared/src/texShared/flags.cjs). */
-export const LOADING_FLAG = "design.kit-loading";
 
 /**
  * The one loading state (UI/UX guide, section 7, "States every screen designs": keep the last content, or stay
@@ -26,9 +22,6 @@ export const LOADING_FLAG = "design.kit-loading";
  *   screen reader hears.
  * - Several on one page share one mark: see `LoadingGroup`.
  * - Under reduced motion the # stands still, so the words are shown with it (section 6), even when `wordless`.
- *
- * Behind `design.kit-loading` (on for everyone, the console's off row the rollback): off, it shows at once and a pane
- * wait sits at the side as a line, as the hand-drawn ones did.
  *
  * It says what is waiting, never zero or empty: `words` is what is happening ("Loading your mail", "Opening").
  */
@@ -52,30 +45,28 @@ export function Loading({
 }) {
   const styles = useThemedStyles(makeStyles);
   const reduced = useReducedMotion();
-  const on = useFlagOrDefaultWhereConnected(LOADING_FLAG);
+  const pane = place === "pane";
   const type = typeFor(densityFor(useWindowDimensions().width));
-  const alone = (wordless || (place === "pane" && on)) && !reduced;
+  const alone = (wordless || pane) && !reduced;
   const [quietOver, setQuietOver] = useState(false);
   const { draws, onWidth } = useDrawsMark();
-  const shown = (quietOver && draws) || !on;
   useEffect(() => {
-    if (!on) return;
     const timer = setTimeout(() => setQuietOver(true), motion.loadingQuietMs);
     return () => clearTimeout(timer);
-  }, [on]);
+  }, []);
   return (
     <View
-      onLayout={place === "pane" ? (event) => onWidth(event.nativeEvent.layout.width) : undefined}
-      style={[place === "pane" && on ? styles.pane : styles.line, style]}
+      onLayout={pane ? (event) => onWidth(event.nativeEvent.layout.width) : undefined}
+      style={[pane ? styles.pane : styles.line, style]}
       accessible
       role="status"
       aria-busy
       accessibilityLabel={words}
       {...(testID === undefined ? {} : { testID })}
     >
-      {shown ? (
-        <View style={place === "pane" && on ? styles.stack : styles.row}>
-          <HashLoader size={place === "pane" && on ? PANE_MARK : LINE_MARK} still={reduced} testID={testID === undefined ? undefined : `${testID}-spinner`} />
+      {quietOver && draws ? (
+        <View style={pane ? styles.stack : styles.row}>
+          <HashLoader size={pane ? PANE_MARK : LINE_MARK} still={reduced} testID={testID === undefined ? undefined : `${testID}-spinner`} />
           <Text style={alone ? styles.heard : [styles.words, { fontSize: size === "chat" ? texChatType.bubble : type.ui }]}>{words}</Text>
         </View>
       ) : null}
