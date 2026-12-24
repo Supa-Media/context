@@ -105,11 +105,13 @@ export const changes = (name) => !NO_CHANGE.has(name);
 /** What one `claude -p` turn did, from its stream-json output, its exit code and whether the loop cut it off. */
 export function turnOutcome({ stdout = "", code = null, cut = false }) {
   const messages = new Map();
-  let result = null, sessionId = null, acted = false, context = 0, calls = 0, changed = false;
+  let result = null, sessionId = null, acted = false, context = 0, calls = 0, refused = 0, tools = false, changed = false;
   for (const line of String(stdout).split("\n")) {
     let row;
     try { row = JSON.parse(line); } catch { continue; }
     if (row?.type === "system" && row.subtype === "init" && typeof row.session_id === "string") sessionId = row.session_id;
+    // What it could call as the turn began: a server that did not answer has no tool here.
+    if (row?.type === "system" && row.subtype === "init" && Array.isArray(row.tools)) tools ||= ["mcp__context__", "mcp__threads__"].every((server) => row.tools.some((name) => String(name).startsWith(server)));
     if (row?.type === "assistant" && Array.isArray(row.message?.content)) changed ||= row.message.content.some((c) => c?.type === "tool_use" && changes(c.name));
     if (row?.type === "assistant" && row.message?.usage) {
       acted ||= !row.error;
@@ -118,22 +120,24 @@ export function turnOutcome({ stdout = "", code = null, cut = false }) {
       if (size > 0) context = size;
     }
     // Tool calls that came back with an answer: a run that has none never reached Context or its threads.
-    if (row?.type === "user" && Array.isArray(row.message?.content)) calls += row.message.content.filter((c) => c?.type === "tool_result" && c.is_error !== true).length;
+    if (row?.type === "user" && Array.isArray(row.message?.content)) for (const c of row.message.content) if (c?.type === "tool_result") c.is_error === true ? refused++ : calls++;
     if (row?.type === "result") result = row;
   }
   const text = typeof result?.result === "string" ? result.result.trim() : "";
   const usage = noUsage();
   if (result?.usage) addUsage(usage, result.usage);
   else for (const each of messages.values()) addUsage(usage, each);
-  return { ok: !cut && code === 0 && result !== null && result.is_error !== true, cut, acted, limited: result?.is_error === true && LIMIT.test(text), sessionId, context, calls, changed, text, usage };
+  return { ok: !cut && code === 0 && result !== null && result.is_error !== true, cut, acted, limited: result?.is_error === true && LIMIT.test(text), sessionId, context, calls, offered: tools && refused === 0, changed, text, usage };
 }
 
 /**
  * Whether a run that is over never reached its tools: no call was answered in any turn, and it failed or left work it was
- * shown. The first Codex coordinator (2026-12-24) had no tools, said so, and ended clean with its work untouched.
+ * shown. The first Codex coordinator (2026-12-24) had no tools, said so, and ended clean with its work untouched. A run
+ * that was `offered` them all and used none chose to: Steve Jobs left nine rows it had settled, and was an ordinary bot
+ * for three hours for it.
  */
-export function unreached({ turns, calls, failed, limited, snapshot }) {
-  if (turns === 0 || calls > 0 || limited) return false;
+export function unreached({ turns, calls, offered = false, failed, limited, snapshot }) {
+  if (turns === 0 || calls > 0 || offered || limited) return false;
   return failed || Boolean(snapshot && (snapshot.people.length || snapshot.work.length || snapshot.threads.some((t) => t.ended)));
 }
 

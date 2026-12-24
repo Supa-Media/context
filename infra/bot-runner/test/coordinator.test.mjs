@@ -481,6 +481,13 @@ test("a run that never reached its tools ends as a failure and forgets its sessi
   // Every call refused is the same as none.
   const refused = loop(t, { snapshots: [{ work }], claude: 'emit({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "no" }] } });' + mute("No.") });
   assert.equal((await refused.run()).failed, true);
+  // Offered every tool and using none is a choice, as with rows it settled that came back (Steve Jobs, 2026-12-24).
+  const init = (...tools) => `emit({ type: "system", subtype: "init", tools: ${JSON.stringify(tools)} });`;
+  const quiet = init("mcp__threads__start_thread", "mcp__context__fetch") + mute("They are settled already.");
+  assert.equal((await loop(t, { snapshots: [{ work }], claude: quiet }).run()).failed, false);
+  assert.equal((await loop(t, { snapshots: [{ work }], claude: init("mcp__threads__start_thread") + mute("No Context.") }).run()).failed, true);
+  const no = 'emit({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "no" }] } });';
+  assert.equal((await loop(t, { snapshots: [{ work }], claude: no + quiet }).run()).failed, true);
   assert.equal((await loop(t, { snapshots: [{}], claude: mute("Nothing to do.") }).run()).failed, false);
   assert.equal((await loop(t, { snapshots: [{ work }], claude: 'say("Left it for later.");' }).run()).failed, false);
   const call = (status) => JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", status, error: status === "failed" ? { message: "no" } : null } });
