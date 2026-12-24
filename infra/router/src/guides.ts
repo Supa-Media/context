@@ -203,18 +203,16 @@ already keep.
 
 ## What actually happens in a session
 
-**1. The agent orients.** Connected clients are instructed to call \`orient\`
-first. \`orient\` returns your front page, recent activity, and a map of the
-context — plus the workspaces this connection reaches. That is the whole
-"loading your context" step. No export, no paste, no summary written by hand.
-
-**2. The agent searches before it asks.** \`search\` finds notes in your
-workspaces. If the answer may already be in your notes, the agent searches
-them instead of asking you to re-explain. \`fetch\` then reads one note by path.
-
-**3. The agent writes back what it learns.** \`write\` creates and updates
-notes, and passes the etag back so a concurrent edit is caught. The next
-agent — a different tool, a different day — starts where this one stopped.
+1. **The agent orients.** Connected clients are instructed to call \`orient\`
+   first. \`orient\` returns your front page, recent activity, and a map of the
+   context — plus the workspaces this connection reaches. That is the whole
+   "loading your context" step. No export, no paste, no summary written by hand.
+2. **The agent searches before it asks.** \`search\` finds notes in your
+   workspaces. If the answer may already be in your notes, the agent searches
+   them instead of asking you to re-explain. \`fetch\` then reads one note by path.
+3. **The agent writes back what it learns.** \`write\` creates and updates
+   notes, and passes the etag back so a concurrent edit is caught. The next
+   agent — a different tool, a different day — starts where this one stopped.
 
 That loop is the entire mechanism. Orient, search, fetch, write back. Nothing
 is filed or tagged by a person in between.
@@ -356,13 +354,16 @@ a{color:#2A45CF}
 code,pre{font-family:ui-monospace,monospace;font-size:.9em}
 pre{padding:12px 14px;background:#F4F0EA;overflow:auto}
 p,li{margin:.4em 0}
+footer{margin-top:32px;border-top:1px solid #E4DED4}
+footer a{display:inline-block;padding:12px 0;font-size:.85rem;color:#3B5BDB;text-decoration:none}
+footer a:hover,footer a:focus-visible{text-decoration:underline}
 </style>
 </head>
 <body>
-<p><a href="/guides/${page.slug}.md">Markdown</a></p>
 <main>
 ${markdownToHtml(page.markdown)}
 </main>
+<footer><a href="/guides/${page.slug}.md">Markdown</a></footer>
 </body>
 </html>
 `;

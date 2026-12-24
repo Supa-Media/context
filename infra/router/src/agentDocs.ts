@@ -288,22 +288,21 @@ export function markdownToHtml(markdown: string): string {
       i += 1;
       continue;
     }
-    if (/^- /.test(line)) {
+    const marker = [/^- /, /^\d+\. /].find((candidate) => candidate.test(line));
+    if (marker) {
       const items: string[] = [];
-      while (i < lines.length && /^- /.test(lines[i] ?? "")) {
-        items.push(`<li>${inline((lines[i] ?? "").slice(2))}</li>`);
+      while (i < lines.length && marker.test(lines[i] ?? "")) {
+        // An indented line under an item is the rest of that item.
+        const item = [(lines[i] ?? "").replace(marker, "")];
         i += 1;
+        while (i < lines.length && /^\s+\S/.test(lines[i] ?? "")) {
+          item.push((lines[i] ?? "").trim());
+          i += 1;
+        }
+        items.push(`<li>${inline(item.join(" "))}</li>`);
       }
-      out.push(`<ul>${items.join("")}</ul>`);
-      continue;
-    }
-    if (/^\d+\. /.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\d+\. /.test(lines[i] ?? "")) {
-        items.push(`<li>${inline((lines[i] ?? "").replace(/^\d+\. /, ""))}</li>`);
-        i += 1;
-      }
-      out.push(`<ol>${items.join("")}</ol>`);
+      const tag = line.startsWith("- ") ? "ul" : "ol";
+      out.push(`<${tag}>${items.join("")}</${tag}>`);
       continue;
     }
     const buf: string[] = [];

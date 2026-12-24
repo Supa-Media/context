@@ -58,6 +58,34 @@ describe("guide pages", () => {
     expect(html).toContain("<h1>Connect to Context over MCP</h1>");
   });
 
+  const article = (slug: string) => /<main>([\s\S]*)<\/main>/.exec(renderGuidePageHtml(page(slug)))![1]!;
+
+  it("a list item's wrapped lines stay inside the item", () => {
+    expect(article("mcp-configuration")).toContain(
+      "That shares the server address with the team. It does not share the sign-in — each person runs <code>/mcp</code> and signs in as themselves.</li>",
+    );
+    expect(article("claude-code")).toContain("(email, or a calendar change that tells someone — each waits for your yes).</li>");
+  });
+
+  it("zero-curation's three steps are one numbered list", () => {
+    const lists = article("zero-curation").match(/<ol>[\s\S]*?<\/ol>/g)!;
+    expect(lists).toHaveLength(1);
+    expect(lists[0]!.match(/<li><strong>The agent /g)).toHaveLength(3);
+  });
+
+  it("no page shows raw bold marks, and bold that wraps a line is bold", () => {
+    for (const p of GUIDE_PAGES) expect(article(p.slug)).not.toContain("**");
+    expect(article("mcp-configuration")).toContain("<strong>Add custom connector</strong>");
+  });
+
+  it("the markdown link sits below the article", () => {
+    for (const p of GUIDE_PAGES) {
+      const html = renderGuidePageHtml(p);
+      const link = `<footer><a href="/guides/${p.slug}.md">Markdown</a></footer>`;
+      expect(html.indexOf(link)).toBeGreaterThan(html.indexOf("</main>"));
+    }
+  });
+
   it("the sitemap lists all six addresses", () => {
     expect(GUIDE_PATHS).toHaveLength(6);
     for (const path of GUIDE_PATHS) expect(SITEMAP_XML).toContain(`https://context.lc${path}</loc>`);
