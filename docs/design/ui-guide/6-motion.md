@@ -13,7 +13,7 @@ Speed,Token,It means,Used for
 120 ms,quickMs,Under your finger,"A press, a hover, a tick; a menu, question or Undo line leaving"
 200 ms,layoutMs,Changes or makes room,"A row, notice or panel arriving or going; a menu or question arriving; a switch; a page on a computer; a page with Close"
 280 ms,crossMs,Crosses the screen,"A page on a phone"
-1400 ms,highlightMs,A highlight,"The highlighter swiping on behind what you picked; moving to a new pick it takes 1000. The one slow thing in the app (Dev, Dec 24)"
+1000 ms,highlightMs,A highlight,"The highlighter swiping on behind what you picked. The one slow thing in the app (Dev, Dec 24)"
 ```
 
 One curve for all of them: `cubic-bezier(0.2, 0, 0, 1)`. It starts fast and settles soft.
@@ -23,15 +23,14 @@ One curve for all of them: `cubic-bezier(0.2, 0, 0, 1)`. It starts fast and sett
 ```csv
 What,Arrives,Leaves,Component
 "Press, hover, a tick",120,120,"Button, CheckBox"
-"Switch, tab",200,,"Switch, ViewSwitch"
+"Switch",200,,Switch
 "A row, notice or panel making room (it never pops)",200,200,"Reveal; Settle for a block that grows; useArrivals and useDepartures for a list"
 "Menu, question, the Undo line",200,120,"Menu, Dialog, Toast, UndoLine"
 "A page with Close","200, rising 12",120,"PageModal, Overlay"
 "A page on a phone, deeper or back","280, a third of the screen",At once,"PageSlide, PushedPage"
 "The same on a computer","200, a nudge of 24",At once,PageSlide
 "A cross-out","200 on a task, 120 on a row being archived",At once,
-"A highlight swiping on, left to right",1400,At once,HereMark
-"The highlighter moving behind a new pick",1000,,"SwipeChoice (not built yet, see below)"
+"A highlight swiping on behind a pick, left to right",1000,At once,"HereMark; SwipeChoice and ViewSwitch when they move (not built yet, see below)"
 "A status mark drawing on",280,120,"SketchMark (not built yet, see below)"
 "A back swipe or a dragged row",Follows the finger,Settles in 200,
 "Waiting","Quiet for 1 second, then the # (section 7)",At once,Loading

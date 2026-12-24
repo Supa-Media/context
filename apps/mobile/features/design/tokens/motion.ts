@@ -7,7 +7,8 @@
  * - **layoutMs**, something changes or makes room: a row, notice or panel arriving or going, a menu or question
  *   arriving, a switch, a page on a computer.
  * - **crossMs**, something crosses the screen: a page on a phone.
- * - **highlightMs**, the highlighter swiping on behind what you picked. It is the one place the app takes its time.
+ * - **highlightMs**, the highlighter swiping on behind what you picked. It is the one place the app takes its time:
+ *   the length every highlight had in the mock when Dev asked for its slow motion to be the real speed.
  *
  * The three were 600, 1000 and 1400 for a few hours on Dec 24, 2026: the playable mock's slow motion, which Dev had
  * asked to be the real speed. Felt in the app, a menu was "very slow to pop up", and Dev said what had been meant:
@@ -22,7 +23,7 @@ export const motion = {
   quickMs: 120,
   layoutMs: 200,
   crossMs: 280,
-  highlightMs: 1400,
+  highlightMs: 1000,
   /**
    * How long a wait stays quiet before the loading state says what is happening (UI guide, section 7: "after about
    * 1 second, say what is happening"), so a quick answer never flashes a spinner. Drawn by `Loading`.

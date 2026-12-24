@@ -38,7 +38,7 @@ describe("the three speeds", () => {
   });
 
   test("only a highlight is slow: the mark behind what you picked, and nothing else", () => {
-    expect(motion.highlightMs).toBe(1400);
+    expect(motion.highlightMs).toBe(1000);
     const design = join(__dirname, "..", "features", "design");
     const slow = sources(design)
       .filter((path) => !path.endsWith(join("tokens", "motion.ts")) && readFileSync(path, "utf8").includes("motion.highlightMs"))
