@@ -382,6 +382,30 @@ describe("renaming the open note", () => {
       await settle();
     };
 
+    test("the server's list, refused while the rename settles, is asked for again", async () => {
+      const refused = new ConvexError({ code: "STORAGE_FAILED", message: "Your bucket did not complete that request. Try again." });
+      const asked = jest.fn(async () => ({ paths: [OTHER] })).mockRejectedValueOnce(refused);
+      actions[fn("notePaths")] = asked;
+      let paths: readonly string[] | null = null;
+      await act(async () => void (paths = await browser.readNotePaths!()));
+      expect(paths).toEqual([OTHER]);
+      expect(asked).toHaveBeenCalledTimes(2);
+    });
+
+    test("a server that is down, or says no, gives no list to make a note from", async () => {
+      const no = jest.fn(async () => Promise.reject(new ConvexError({ code: "FILE_NOT_FOUND", message: "No." })));
+      actions[fn("notePaths")] = no;
+      let paths: readonly string[] | null = [];
+      await act(async () => void (paths = await browser.readNotePaths!()));
+      expect(paths).toBeNull();
+      expect(no).toHaveBeenCalledTimes(1);
+      const down = jest.fn(async () => Promise.reject(new ConvexError({ code: "STORAGE_FAILED", message: "Try again." })));
+      actions[fn("notePaths")] = down;
+      await act(async () => void (paths = await browser.readNotePaths!()));
+      expect(paths).toBeNull();
+      expect(down).toHaveBeenCalledTimes(3);
+    });
+
     test("a rename that lands while the next note is being read does not bring them back", async () => {
       await act(async () => void browser.select(OTHER));
       await settle();
