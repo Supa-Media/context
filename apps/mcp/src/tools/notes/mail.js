@@ -43,7 +43,7 @@ import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
 import { isArchivedPath } from "../../mail/archive.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
-import { AGENT_MAIL_NOTE, fileLine, threadLineRequest } from "./mailThread.js";
+import { AGENT_MAIL_NOTE, fileLine, rootOf, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
@@ -138,6 +138,23 @@ export async function mailboxFor(store, args, path) {
 /** One save's lines are a millisecond apart (`moreLines.js`), which no two sends are: they count as the one send they were. */
 const sends = (events) => events.filter((event, index) => event.kind !== "mail" || events[index - 1]?.from !== event.from || Date.parse(event.at) - Date.parse(events[index - 1].at) !== 1);
 
+/** How many lines a sender may add to a thread after a person's newest line there, whatever the hourly count: a reply, its answer and a correction. */
+const REPLIES_PER_PERSON_LINE = 3;
+
+/**
+ * Whether a line answering `replyTo` is a reply a person is waiting for: it goes to them or to everyone, never to another
+ * agent, a person wrote in the thread within the hour, and `from` has sent fewer than `REPLIES_PER_PERSON_LINE` there
+ * since. A person's lines are the ones signed `@handle`, which `mailName` lets no agent join as, so agents alone never
+ * pass the hourly count this way.
+ */
+function answersPerson({ events, from, to, replyTo, now }) {
+  const root = replyTo && (to === EVERYONE || to.startsWith("@")) ? rootOf(events, replyTo) : null;
+  if (!root) return false;
+  const thread = events.filter((event) => event.kind === "mail" && (event.at === root || event.replyTo === root));
+  const newest = thread.findLastIndex((event) => event.from.startsWith("@") && event.from !== from && !SILENT_KINDS.includes(event.mailKind) && Date.parse(event.at) > now - 60 * 60_000);
+  return newest !== -1 && thread.slice(newest + 1).filter((event) => event.from === from).length < REPLIES_PER_PERSON_LINE;
+}
+
 /**
  * Whether one line may be sent, from the note's own mail: null, or why not.
  *
@@ -147,13 +164,14 @@ const sends = (events) => events.filter((event, index) => event.kind !== "mail" 
  *   for nothing, so an agent never stops another.
  * - Loop guards: at most `MAX_PER_PAIR_PER_HOUR` lines from one sender to
  *   one recipient an hour, and asks at most `MAX_ASK_DEPTH` deep, so two
- *   agents answering or asking each other forever stop here.
+ *   agents answering or asking each other forever stop here. A reply a person
+ *   is waiting for is never held by the count (`answersPerson`).
  */
-export function mailGuard({ events, from, to, mailKind, role, now, settles = false }) {
+export function mailGuard({ events, from, to, mailKind, role, now, settles = false, replyTo = null }) {
   if (mailKind === "interrupt" && role !== "tex") return "only Tex or the person can interrupt an agent; send this as a note or an ask instead";
   if (mailKind === "interrupt" && to === EVERYONE) return "an interrupt goes to one name that joined, never to everyone";
   // A close is not counted: it asks nobody, and thirty old asks in one note may be closed at once.
-  if (mailKind !== "close" && !settles && pairCount(sends(events), from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
+  if (mailKind !== "close" && !settles && !answersPerson({ events, from, to, replyTo, now }) && pairCount(sends(events), from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
     return `you already sent ${MAX_PER_PAIR_PER_HOUR} messages to ${to} on this note in the last hour; wait, or tell the person what you need`;
   }
   if (mailKind === "ask" && askDepth(events, from) > MAX_ASK_DEPTH) {
@@ -466,7 +484,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (used === null && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) {
         return toolError(`mail.used is required in this mail: say the share of your weekly usage this work took, a whole percent from 0 to ${MAX_USED} (0 when it took next to none), then send again`);
       }
-      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now(), settles: args[SETTLES] === true });
+      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now(), settles: args[SETTLES] === true, replyTo });
       if (refused) return toolError(refused);
       const unnamed = unnamedAskVerdict({ mailKind, to, replyTo });
       if (unnamed?.error) return toolError(unnamed.error);

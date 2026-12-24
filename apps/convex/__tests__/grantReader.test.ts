@@ -7,13 +7,14 @@ import type { Id } from "../_generated/dataModel";
  * `/gateway/grant-reader` (`functions/lib/gatewayRoutes/grantReader.ts`, `functions/grantReader.ts`): who a
  * session's own access token belongs to, for the workspace object that judges their grant
  * (`apps/mcp/src/workspaceStore/grantView.js`). Proves: a live token names its person, their confirmed addresses,
- * whether they have blocked anybody, whether they are the reserved reviewer, and whether the workspace asked about
+ * whether they have blocked anybody and who, whether they are the reserved reviewer, and whether the workspace asked about
  * exists; only the app's own client's token names anybody; a dead, revoked or unknown token
  * names nobody; a body with no token is a 400; and the route takes nothing but the token, so nobody's facts can be
  * asked for by id.
  *
  * Sabotage record (each broken by hand, the named test failed, then restored):
- *  - `blocks: blocked.size > 0` → `blocks: false` → "a reader who blocked somebody says so".
+ *  - `blocks: blocked.size > 0` → `blocks: false` → "a reader who blocked somebody says so, and names who".
+ *  - `blocked: [...blocked].sort()` → `blocked: []` → the same test (SUPA-93 step 2: the object applies the block rule).
  *  - `grant === null ||` removed from the first check → "a dead, revoked or unknown token names nobody" (it throws).
  *  - `|| grant.clientId !== CONSOLE_CLIENT_ID` removed → "only the app's own client's token names its person".
  */
@@ -55,11 +56,11 @@ describe("who reads through a grant", () => {
     await grantFor(t, ada, home, TOKEN);
     const answer = await readerOf(t, { accessToken: TOKEN, workspaceId: home });
     expect(answer.status).toBe(200);
-    expect(answer.body.reader).toMatchObject({ userId: ada, blocks: false, reviewer: false, workspace: true });
+    expect(answer.body.reader).toMatchObject({ userId: ada, blocks: false, blocked: [], reviewer: false, workspace: true });
     expect((answer.body.reader as { emails: string[] }).emails).toContain("ada@example.invalid");
   });
 
-  test("a reader who blocked somebody says so", async () => {
+  test("a reader who blocked somebody says so, and names who", async () => {
     const t = setupTest();
     const ada = await createUser(t, "ada@example.invalid");
     const bo = await createUser(t, "bo@example.invalid");
@@ -69,7 +70,7 @@ describe("who reads through a grant", () => {
       const { insertBlock } = await import("../functions/lib/blocks");
       await insertBlock(ctx, ada, bo);
     });
-    expect((await readerOf(t, { accessToken: TOKEN, workspaceId: home })).body.reader).toMatchObject({ userId: ada, blocks: true });
+    expect((await readerOf(t, { accessToken: TOKEN, workspaceId: home })).body.reader).toMatchObject({ userId: ada, blocks: true, blocked: [bo] });
   });
 
   test("a dead, revoked or unknown token names nobody", async () => {

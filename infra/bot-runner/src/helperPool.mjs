@@ -4,16 +4,19 @@ import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
 import { helperSpawnOf } from "./budget.mjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
 import { messageEnv } from "./helperMessages.mjs";
+import { killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
+import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
+import { messagesPrompt } from "./threadMessages.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 /** How much of a helper's stderr is kept, after scrubbing: enough to read the last error, never a transcript. */
 export const STDERR_TAIL = 500;
-/** How often the pool reads each running helper's resident memory (SUPA-241). */
+/** How often the pool reads each running helper's processes: memory, its limit, and whether they are busy. */
 export const MEMORY_SAMPLE_MS = 5000;
 /** How many failed helpers a run keeps diagnostics for (helper-stats.json is read by every poll). */
 export const MAX_FAILURES = 8;
@@ -86,7 +89,7 @@ export function helperOutcome({ code = null, signal = null, killed = null, sawRe
     reason,
     exit: Number.isInteger(code) ? code : null,
     signal: typeof signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(signal) ? signal : null,
-    killed: killed === "deadline" || killed === "shutdown" || killed === "idle" ? killed : null,
+    killed: killed === "deadline" || killed === "shutdown" || killed === "idle" || killed === "memory" || killed === "stopped" ? killed : null,
     reported: sawResult,
     reportChars: text.length,
     subtype: typeof subtype === "string" && /^[a-z0-9_]{1,40}$/.test(subtype) ? subtype : null,
@@ -103,33 +106,25 @@ export function allHelpersFailed(stats) {
 }
 
 /**
- * Resident memory, in KiB, of every process in each of the given process groups, read from /proc. A helper runs in
- * its own process group (`detached`), so its total counts the Claude Code process and every tool it started (builds,
- * browsers), which is what fills a box (SUPA-241). Numbers only; a process that ends mid-read is skipped.
+ * One reading of every running helper: raises the run's largest single-helper memory (KiB), marks a helper whose
+ * processes are busy as progressing, and stops one past `limitMiB` (0 for none), so a runaway build takes down its
+ * own helper and not the box, where the coordinator runs too.
  */
-export function groupRss(groups, proc = "/proc") {
-  const out = new Map();
-  let names;
-  try { names = readdirSync(proc); } catch { return out; }
-  for (const name of names) {
-    if (!/^\d+$/.test(name)) continue;
-    try {
-      const stat = readFileSync(join(proc, name, "stat"), "utf8");
-      // After the command name's closing parenthesis: state, ppid, pgrp.
-      const group = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]);
-      if (!groups.has(group)) continue;
-      const rss = /^VmRSS:\s+(\d+) kB/m.exec(readFileSync(join(proc, name, "status"), "utf8"));
-      if (rss) out.set(group, (out.get(group) ?? 0) + Number(rss[1]));
-    } catch { /* the process ended */ }
+export function sampleHelpers(stats, children, limitMiB = 0) {
+  const running = [...children].filter((child) => Number.isSafeInteger(child.pid));
+  if (!running.length) return;
+  const table = processTable();
+  for (const child of running) {
+    child.watch ??= { groups: new Set() };
+    const { rss, own, busy } = readThread(table, child.watch, child.pid);
+    stats.helperRssPeakKiB = Math.max(stats.helperRssPeakKiB ?? 0, rss);
+    if (busy) child.thread?.progress();
+    if (limitMiB > 0 && own > limitMiB * 1024 && !child.killedBy) {
+      child.killedBy = "memory";
+      child.memoryMiB = Math.round(own / 1024);
+      stop(child);
+    }
   }
-  return out;
-}
-
-/** Raises the run's largest single-helper memory reading, in KiB, from one sample of the running helpers. */
-export function sampleMemory(stats, children, proc = "/proc") {
-  const groups = new Set([...children].map((child) => child.pid).filter(Number.isSafeInteger));
-  if (!groups.size) return;
-  for (const kib of groupRss(groups, proc).values()) stats.helperRssPeakKiB = Math.max(stats.helperRssPeakKiB ?? 0, kib);
 }
 
 function publish(file, value) {
@@ -138,15 +133,12 @@ function publish(file, value) {
 }
 
 function stop(child) {
-  // Each CLI and its tool descendants have their own process group.
-  try {
-    process.kill(-child.pid, "SIGKILL");
-  } catch {
-    /* already stopped */
-  }
+  if (!child.pid) return;
+  child.watch ??= { groups: new Set() };
+  killThread(child.pid, child.watch.groups);
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail, extraEnv = {}, idleMs = 0) {
+async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0) {
   const began = Date.now();
   const [program, args] = helperSpawnOf(command, detail.group);
   const child = spawn(program, args, {
@@ -154,6 +146,9 @@ async function execute(command, input, children, usage, stats, save, model, deta
     stdio: ["pipe", "pipe", "pipe"],
     env: { ...process.env, ...extraEnv, MODEL: model },
   });
+  child.thread = thread;
+  child.group = detail.group;
+  if (child.pid) preferForOom(child.pid);
   children.add(child);
   let spawned = false;
   child.once("spawn", () => {
@@ -170,9 +165,10 @@ async function execute(command, input, children, usage, stats, save, model, deta
   // Only a bounded tail is kept in memory; it is scrubbed before it is written anywhere.
   let stderr = "";
   let lastProgress = Date.now();
+  const progressed = () => { lastProgress = Date.now(); thread.progress(); };
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk) => {
-    lastProgress = Date.now();
+    progressed();
     stderr = (stderr + chunk).slice(-8 * STDERR_TAIL);
   });
   child.stderr.on("error", () => {});
@@ -186,7 +182,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
   });
   child.stdin.on("error", () => {});
   child.stdin.end(input);
-  child.stdout.on("data", () => { lastProgress = Date.now(); });
+  child.stdout.on("data", progressed);
   // A hung helper is killed on its own, never the pool: see HELPER_IDLE_TIMEOUT_SECONDS.
   const idleWatch = idleMs > 0 ? setInterval(() => {
     if (Date.now() - lastProgress < idleMs || child.killedBy) return;
@@ -203,7 +199,6 @@ async function execute(command, input, children, usage, stats, save, model, deta
     subtype = null;
   try {
     for await (const line of createInterface({ input: child.stdout })) {
-      lastProgress = Date.now();
       let event;
       try {
         event = JSON.parse(line);
@@ -213,17 +208,21 @@ async function execute(command, input, children, usage, stats, save, model, deta
       if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content.filter((item) => item?.type === "tool_use")) {
           detail.toolCalls++;
-          if (typeof part.id === "string") tools.set(part.id, { name: stderrTail(part.name, 80), path: stderrTail(part.input?.path ?? part.input?.file_path ?? part.input?.id ?? part.id, 160) });
+          if (typeof part.id === "string") tools.set(part.id, { command: part.input?.command, name: stderrTail(part.name, 80), path: stderrTail(part.input?.path ?? part.input?.file_path ?? part.input?.id ?? part.id, 160) });
         }
       }
       if (event?.type === "user" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content) {
-          if (part?.type !== "tool_result" || part.is_error !== true || !tools.has(part.tool_use_id) || stats.toolFailures.length >= 32) continue;
-          const content = typeof part.content === "string" ? part.content : Array.isArray(part.content) ? part.content.filter((p) => p?.type === "text").map((p) => p.text).join(" ") : "";
-          stats.toolFailures.push({ ...tools.get(part.tool_use_id), errorMessage: stderrTail(content, 160) });
+          if (part?.type !== "tool_result" || !tools.has(part.tool_use_id)) continue;
+          const { command, ...tool } = tools.get(part.tool_use_id);
           tools.delete(part.tool_use_id);
+          const content = typeof part.content === "string" ? part.content : Array.isArray(part.content) ? part.content.filter((p) => p?.type === "text").map((p) => p.text).join(" ") : "";
+          if (part.is_error !== true) thread.opened(openedPull(command, content));
+          else if (stats.toolFailures.length < 32) stats.toolFailures.push({ ...tool, errorMessage: stderrTail(content, 160) });
         }
       }
+      if (event?.type === "item.completed" && event.item?.type === "command_execution" && event.item.status !== "failed")
+        thread.opened(openedPull(event.item.command, event.item.aggregated_output));
       if (event?.type === "item.completed" && event.item?.status === "failed" && stats.toolFailures.length < 32)
         stats.toolFailures.push({ name: stderrTail(event.item.tool ?? event.item.type, 80), path: stderrTail(event.item.arguments?.path ?? event.item.id, 160), errorMessage: stderrTail(event.item.error?.message, 160) });
       if (event?.type === "item.completed" && ["mcp_tool_call", "command_execution", "file_change", "collab_tool_call", "web_search"].includes(event.item?.type)) detail.toolCalls++;
@@ -245,7 +244,10 @@ async function execute(command, input, children, usage, stats, save, model, deta
           report = event.result?.response ?? event.result;
         for (const field of Object.keys(usage)) {
           const count = event.usage?.[field];
-          if (Number.isSafeInteger(count) && count > 0) usage[field] += count;
+          if (!Number.isSafeInteger(count) || count <= 0) continue;
+          usage[field] += count;
+          // The same counts by the model that spent them, since each has its own price.
+          (stats.usageByModel[model] ??= Object.fromEntries(Object.keys(usage).map((key) => [key, 0])))[field] += count;
         }
       }
     }
@@ -255,6 +257,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
       report = lastText;
     const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError });
     if (child.killedBy === "idle" && outcome.status === "failed") outcome.idleSeconds = child.idleSeconds;
+    if (child.killedBy === "memory" && outcome.status === "failed") outcome.memoryMiB = child.memoryMiB;
     return outcome;
   } finally {
     detail.minutes = Math.max(0, Math.round((Date.now() - began) / 60000));
@@ -281,7 +284,7 @@ export function notesOf(dir, env = process.env, deadline = Number(env.POOL_DEADL
   } catch { return null; }
 }
 
-export async function supervise(dir, snapshot, command, limit, notes = notesOf(dir)) {
+export async function supervise(dir, snapshot, command, limit, notes = notesOf(dir), limitMiB = threadMemoryLimit()) {
   const children = new Set(),
     active = new Map();
   const usage = {
@@ -291,7 +294,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     cache_read_input_tokens: 0,
   };
   const helper = JSON.parse(process.env.AGENTS).helper.prompt;
-  const stats = { running: 0, started: 0, peak: 0, failed: 0, usage, models: {}, failures: [], details: [], toolFailures: [] };
+  const stats = { running: 0, started: 0, peak: 0, failed: 0, usage, usageByModel: {}, models: {}, failures: [], details: [], toolFailures: [] };
   const save = () => {
     try {
       stats.allFailed = allHelpersFailed(stats) || undefined;
@@ -299,7 +302,20 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     } catch { /* reporting must not terminate active helpers */ }
   };
   save();
-  const sampler = setInterval(() => { try { sampleMemory(stats, children); } catch { /* reporting only */ } }, MEMORY_SAMPLE_MS);
+  const board = threadBoard(dir);
+  stepsFolder(dir);
+  // What each running thread reported goes to threads.json and to its note, scrubbed like everything else it says.
+  const reports = new Map();
+  const report = (group) => {
+    const said = readSteps(dir, group);
+    said.steps = said.steps.map((step) => ({ ...step, text: stderrTail(step.text, 80) })).filter((step) => step.text);
+    reports.get(group)?.(said);
+  };
+  const sampler = setInterval(() => {
+    try { sampleHelpers(stats, children, limitMiB); } catch { /* the next reading tries again */ }
+    for (const group of reports.keys()) report(group);
+    board.flush();
+  }, MEMORY_SAMPLE_MS);
   sampler.unref?.();
   const stopping = () => existsSync(join(dir, "model-exit"));
   // Past this the run is about to be stopped: no group starts, and a running helper is stopped with its last report
@@ -307,6 +323,14 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const deadline = Number(process.env.POOL_DEADLINE_MS);
   const late = () => Number.isSafeInteger(deadline) && deadline > 0 && Date.now() >= deadline;
   const idleMs = helperIdleTimeoutMs();
+  // A thread its coordinator stopped (`work stop`), also while the pool waits for the last ones to finish.
+  const stopWanted = () => {
+    for (const child of children) {
+      if (child.killedBy || !stopAsked(dir, child.group)) continue;
+      child.killedBy = "stopped";
+      stop(child);
+    }
+  };
   try {
     while (!stopping()) {
       if (late()) {
@@ -326,6 +350,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         await sleep(1000);
         continue;
       }
+      stopWanted();
       for (const [group, tasks] of groups) {
         if (active.size >= limit || stopping() || late()) break;
         if (!Number.isSafeInteger(group) || active.has(group)) continue;
@@ -347,13 +372,19 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           JSON.stringify(tasks);
         const detail = { group, model, claims: tasks.map((task) => stderrTail(task.claim, 120)), toolCalls: 0, status: "running" };
         stats.details.push(detail);
+        const thread = board.add({ group, model, tasks });
+        let shown = null;
+        reports.set(group, (said) => { thread.report(said); shown?.update(said); });
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
-        const job = noted.then((note) => execute(command, input + (note?.path
-          ? "\nYour progress note is " + JSON.stringify(note.path) + ". At each milestone update its Progress checklist (- [x] for done, - [ ] for pending) and progress: line with a short, non-secret status. Preserve existing mail.\n"
-          : ""), children, usage, stats, save, model, detail, messageEnv(dir, note), idleMs))
+        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + (note?.path
+          ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
+          : ""), children, usage, stats, save, model, detail, thread, messageEnv(dir, note, group), idleMs); })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
             detail.status = result.status;
+            report(group);
+            reports.delete(group);
+            thread.finish(result);
             await noted.then((note) => note?.finish(result)).catch(() => {});
             if (result.status === "failed") {
               stats.failed++;
@@ -378,11 +409,13 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
       catch { /* the runner still reads the pool's results */ }
       save();
       let timer;
+      const stops = setInterval(stopWanted, 1000);
       const reached = await Promise.race([
         Promise.allSettled(active.values()).then(() => false),
         new Promise((resolve) => { timer = setTimeout(() => resolve(true), deadline - Date.now()); }),
       ]);
       clearTimeout(timer);
+      clearInterval(stops);
       if (reached) stopAll(children, "deadline");
     }
   } finally {

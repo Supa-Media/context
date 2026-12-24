@@ -16,7 +16,8 @@ import { baseName } from "../../files/paths";
 import { seatLine, shownName, shownSides } from "../data/names";
 import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
-import { Bar, Key, Working } from "./Bits";
+import { Loading } from "../../../design/components/Loading";
+import { Bar, Key, listInset } from "./Bits";
 import { MailFace } from "./Faces";
 import { useMailLook } from "./look";
 
@@ -76,7 +77,7 @@ export function Details({
               <Text role="heading" aria-level={2} style={styles.name}>{shownName(one)}</Text>
               {seatLine(one) === "" ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{seatLine(one)}</Text>}
             </View>
-            {bot === undefined ? <View style={styles.pad}><Working words="Loading" /></View> : bot === null ? null : <Bot bot={bot} file={file} onFile={onFile} />}
+            {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? null : <Bot bot={bot} file={file} onFile={onFile} />}
           </>
         )}
         {onBotPage === null && onNote === null ? null : (

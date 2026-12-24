@@ -1,0 +1,430 @@
+// SUPA-325: a bot whose card says `coordinator: on`. Its main process is a loop that wakes a small model for one short
+// turn at a time, answers people while its threads work, and ends only when they have. The first test runs the shipped
+// run command, ledger, helper pool, loop and thread tools with a stand-in `claude`; the rest drive the loop directly.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+import { coordinate, loadSession } from "../src/coordinator.mjs";
+import { claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
+import { SESSION_LIMIT_TOKENS, againOf, eventText, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
+import { TOOLS, callTool, respond } from "../src/coordinatorTools.mjs";
+import { coordinatorOn } from "../src/coordinatorPlan.mjs";
+import { harnesses } from "../src/harnesses.js";
+import { leftoverCommand, itemsOf, mcpConfigOf, orchestrationEnv, resultCommand, runCommand } from "../src/scripts.js";
+process.env.BOX_MEMORY_MIB ??= "12288";
+
+const src = fileURLToPath(new URL("../src/", import.meta.url));
+const linux = { skip: process.platform !== "linux", timeout: 60_000 };
+const scratch = (t, name) => {
+  const base = mkdtempSync(join(tmpdir(), name));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  return base;
+};
+async function until(ready, what, ms = 20_000) {
+  for (const end = Date.now() + ms; !ready(); await sleep(25)) assert.ok(Date.now() < end, "timed out: " + what);
+}
+
+/** The box of a real run: a Context that lists `tasks`, and a stand-in `claude` whose turns are `turnSource`. */
+async function box(t, tasks, turnSource) {
+  const base = scratch(t, "coordinator-run-");
+  const dir = join(base, "run"), home = join(base, "home"), lib = join(base, "lib"), bin = join(base, "bin");
+  for (const d of [join(home, "work"), lib, bin]) mkdirSync(d, { recursive: true });
+  const world = { tasks, reads: 0 };
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const ask = JSON.parse(body).params.arguments;
+    if (ask.answer) world.tasks = world.tasks.filter((x) => x.id !== ask.answer);
+    if (ask.ack) for (const x of world.tasks) if (x.id === ask.ack) x.state = "accepted";
+    world.reads += 1;
+    const list = { snapshot: "s" + world.reads, total: world.tasks.length, tasks: world.tasks };
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ result: { content: [{ type: "text", text: JSON.stringify(list) }] } }));
+  });
+  server.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}/mcp`;
+  const local = (text) => text.replaceAll("/usr/local/lib/", lib + "/").replaceAll("/tmp/botrun", dir).replaceAll("/home/bot", home)
+    .replace("burst: 3_000, gap: 15_000", "burst: 50, gap: 100").replace("poll: 500", "poll: 50");
+  for (const file of readdirSync(src).filter((name) => name.endsWith(".mjs") || name.endsWith(".sh"))) writeFileSync(join(lib, file), local(readFileSync(join(src, file), "utf8")));
+  writeFileSync(join(lib, "context-work.mjs"), local(readFileSync(join(src, "work.mjs"), "utf8")));
+  writeFileSync(join(bin, "claude"), local(`#!/usr/bin/env node
+const fs = require("node:fs"), { execFileSync } = require("node:child_process"), { spawn } = require("node:child_process");
+const args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), base = ${JSON.stringify(base)};
+const emit = (row) => console.log(JSON.stringify(row));
+const context = (ask) => fetch(${JSON.stringify(url)}, { method: "POST", body: JSON.stringify({ params: { arguments: ask } }) });
+const usage = { input_tokens: 10, output_tokens: 1 };
+(async () => {
+  if (!args.includes("--tools")) {
+    fs.writeFileSync(base + "/thread-input", input);
+    while (!fs.existsSync(base + "/thread-done")) await new Promise((r) => setTimeout(r, 25));
+    emit({ type: "result", result: "Opened pull request 7", is_error: false, usage });
+    return;
+  }
+  const mcp = JSON.parse(fs.readFileSync(args[args.indexOf("--mcp-config") + 1], "utf8")).mcpServers.threads;
+  const server = spawn(mcp.command, mcp.args, { env: mcp.env, stdio: ["pipe", "pipe", "inherit"] });
+  const lines = require("node:readline").createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+  let n = 0;
+  const tool = async (name, args) => {
+    server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "tools/call", params: { name, arguments: args } }) + "\\n");
+    const { result } = JSON.parse((await lines.next()).value);
+    fs.appendFileSync(base + "/tools", name + ": " + result.content[0].text + "\\n");
+    return result;
+  };
+  fs.appendFileSync(base + "/wakes", JSON.stringify({ input, model: args[args.indexOf("--model") + 1], resumed: args.includes("--resume") }) + "\\n");
+  emit({ type: "system", subtype: "init", session_id: args[args.indexOf(args.includes("--resume") ? "--resume" : "--session-id") + 1] });
+  emit({ type: "assistant", message: { id: "m" + Date.now(), content: [{ type: "text", text: "ok" }], usage } });
+  ${turnSource}
+  server.kill();
+  emit({ type: "result", result: "Answered.", is_error: false, usage });
+})();
+`), { mode: 0o755 });
+  const env = {
+    PATH: bin + ":" + process.env.PATH, HOME: home, MODEL: "claude-opus-5-6", BOX_MEMORY_MIB: "12288",
+    ITEMS: '{"type":"mail","unified":"1"}', MCP_CONFIG: mcpConfigOf(url), RESTART_RETRY: "0", RELIABLE_ASKS: "1", PERSON_FIRST: "1", HUMAN_REPLY_SLOT: "1",
+    ...orchestrationEnv(harnesses["claude-code"], { bot: "worker" }, { coordinator: true, modelClasses: { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-6" }, cardPath: "bots/ada/worker/about.md" }, true),
+    COORDINATOR_HOME: join(home, ".coordinator"),
+  };
+  const shell = (command, extra = {}) => execFileSync("bash", ["-c", local(command[2])], { env: { ...env, ...extra }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const log = (name) => (existsSync(join(base, name)) ? readFileSync(join(base, name), "utf8").trim().split("\n") : []);
+  return { base, dir, home, world, shell, log, wakes: () => log("wakes").map((line) => JSON.parse(line)) };
+}
+const mail = (id, from, extra = {}) => ({ id, version: "1", kind: "mail", note: "inbox/direct.md", thread: "t_" + id, from, disposition: "actionable", ...extra });
+
+test("a person who writes while a thread works is answered at once, and the run ends when the thread has", linux, async (t) => {
+  const b = await box(t, [mail("a", "@ada")], `
+    const people = [...input.matchAll(/^- (\\{"key":"([ab]):1".*"thread":"t_.*)$/gm)].map((m) => JSON.parse(m[1])).filter((p) => !p.onIt);
+    for (const p of people) {
+      fs.appendFileSync(base + "/answered", p.key + "\\n");
+      if (p.key === "a:1") { await context({ ack: "a" }); await tool("start_thread", { name: "Fix the export", brief: "Fix it and reply to @ada.", size: "large", keys: [p.key] }); }
+      else await context({ answer: "b" });
+    }
+    if (input.includes("Ended: settle it now")) { await context({ answer: "a" }); await tool("finish_thread", { thread: "t-1", evidence: "pull request 7" }); }`);
+  b.shell(runCommand());
+  await until(() => existsSync(join(b.base, "thread-input")), "the thread");
+  assert.match(readFileSync(join(b.base, "thread-input"), "utf8"), /"name":"Fix the export","brief":"Fix it and reply to @ada\."/);
+  assert.match(readFileSync(join(b.base, "thread-input"), "utf8"), /thread-message 1 lists them/, "a coordinator's thread can message the others");
+  await sleep(600);
+  const quiet = b.wakes().length;
+  await sleep(600);
+  assert.equal(b.wakes().length, quiet, "no model turn while nothing happens");
+
+  // The 7:39 PM gap of Dec 23, 2026: the main session had gone, helpers worked on, and a person waited 21 minutes.
+  b.world.tasks.push(mail("b", "@ada"));
+  writeFileSync(join(b.dir, "inbox", "9.json"), JSON.stringify({ type: "mail", note: "inbox/direct.md", thread: "t_b", from: "@ada", human: "1", unified: "1" }));
+  await until(() => b.log("answered").includes("b:1"), "the second answer", 8_000);
+  assert.equal(existsSync(join(b.dir, "exit")), false, "the thread is still working");
+  assert.equal(existsSync(join(b.dir, "human-slot.ready")), false, "no reply slot beside a coordinator");
+
+  writeFileSync(join(b.base, "thread-done"), "");
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+  assert.equal(readFileSync(join(b.dir, "exit"), "utf8").trim(), "0");
+  assert.deepEqual(b.log("answered"), ["a:1", "b:1"], "each message answered once");
+  assert.match(b.log("tools").join("\n"), /start_thread: Started t-1: Fix the export\nfinish_thread: Settled t-1\./);
+  assert.ok(b.wakes().every((w) => w.model === "claude-haiku-5-5"), "the card's small model");
+  assert.deepEqual(b.wakes().map((w) => w.resumed), b.wakes().map((_, i) => i > 0), "one session goes on");
+  assert.deepEqual(itemsOf(b.shell(leftoverCommand())), [], "nothing is left for another run");
+  const result = JSON.parse(b.shell(resultCommand()));
+  assert.equal(result.num_turns, b.wakes().length);
+  assert.equal(result.usage.input_tokens, 10 * (b.wakes().length + 1), "every turn's tokens and the thread's are counted");
+});
+
+test("a person the coordinator never answers is asked about twice, then left to the runner's own retry", linux, async (t) => {
+  const b = await box(t, [mail("a", "@ada")], "");
+  b.shell(runCommand());
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+  assert.equal(b.wakes().length, 2);
+  assert.match(b.wakes()[1].input, /People still waiting/);
+  assert.ok(itemsOf(b.shell(leftoverCommand())).some((item) => item.type === "owed" && item.thread === "t_a"));
+});
+
+test("a task the coordinator made itself outlives a run that ended before it was done", linux, async (t) => {
+  const b = await box(t, [mail("a", "@ada")], `
+    if (input.includes('"thread":"t_a"')) { await context({ answer: "a" }); await tool("start_thread", { name: "Tidy the notes", brief: "Tidy them.", size: "small" }); }
+    if (input.includes("Ended: settle it now") && fs.existsSync(base + "/second")) await tool("finish_thread", { thread: "t-1", evidence: "all tidy now" });`);
+  writeFileSync(join(b.base, "thread-done"), "");
+  b.shell(runCommand());
+  await until(() => existsSync(join(b.dir, "exit")), "the first run's end");
+  const kept = JSON.parse(readFileSync(join(b.home, ".coordinator", "tasks.json"), "utf8"));
+  assert.deepEqual(kept.map((x) => [x.name, x.brief]), [["Tidy the notes", "Tidy them."]]);
+  assert.ok(itemsOf(b.shell(leftoverCommand())).some((item) => item.type === "continuation"), "the runner starts another run for it");
+  writeFileSync(join(b.base, "second"), "");
+  const before = b.wakes().length;
+  b.shell(runCommand());
+  await until(() => existsSync(join(b.dir, "exit")) && b.wakes().length > before, "the second run's end");
+  assert.match(b.wakes()[before].input, /"name":"Tidy the notes".*"remains":"The last run ended while a thread was on this/);
+});
+
+test("a person who says stop has the thread stopped and is answered, with the thread still able to run for hours", linux, async (t) => {
+  const b = await box(t, [mail("a", "@ada")], `
+    if (input.includes('"key":"a:1"') && !fs.existsSync(base + "/tools")) { await context({ ack: "a" }); await tool("start_thread", { name: "Fix the export", brief: "Fix it.", size: "large", keys: ["a:1"] }); }
+    if (input.includes('"key":"b:1"')) { await tool("nudge_thread", { thread: "t-1", text: "Stop here" }); await tool("stop_thread", { thread: "t-1" }); await context({ answer: "b" }); }
+    if (input.includes("Ended: settle it now")) await context({ answer: "a" });`);
+  b.shell(runCommand());
+  await until(() => existsSync(join(b.base, "thread-input")), "the thread");
+  b.world.tasks.push(mail("b", "@ada"));
+  writeFileSync(join(b.dir, "inbox", "9.json"), JSON.stringify({ type: "mail", note: "inbox/direct.md", thread: "t_b", from: "@ada", human: "1", unified: "1" }));
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end", 40_000);
+  assert.match(b.log("tools").join("\n"), /stop_thread: /);
+  const [thread] = JSON.parse(readFileSync(join(b.dir, "threads.json"), "utf8")).threads;
+  assert.deepEqual([thread.name, thread.state, thread.reason], ["Fix the export", "failed", "killed-stopped"]);
+  assert.match(b.wakes().at(-1).input + b.wakes().at(-2).input, /t-1 "Fix the export": failed \(killed-stopped\)/);
+});
+
+// ── The loop alone, with a stand-in work command ──
+
+const FAST = { poll: 10, turn: 400, turnForPerson: 5000, kill: 50, burst: 20, gap: 20, refresh: 2000, refreshForPerson: 2000, backoff: [10, 10, 10], limited: 50, last: 500 };
+/** A box with no real ledger: `snapshots` are answered in order (the last one repeats), and `claude` is a node script. */
+function loop(t, { snapshots, claude }) {
+  const base = scratch(t, "coordinator-loop-");
+  const dir = join(base, "run"), home = join(base, "home");
+  for (const d of [join(dir, "inbox"), join(dir, "signals"), home]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(dir, "prompt.txt"), "RULES");
+  writeFileSync(join(dir, "mcp.json"), mcpConfigOf("http://127.0.0.1:1/mcp"));
+  const full = snapshots.map((s) => ({ people: [], threads: [], work: [], moreWork: 0, running: 0, free: 6, late: false, moved: "", ...s }));
+  writeFileSync(join(base, "snapshots"), JSON.stringify(full));
+  writeFileSync(join(dir, "work"), `#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.argv[2] !== "snapshot") process.exit(0);
+const all = JSON.parse(fs.readFileSync(${JSON.stringify(join(base, "snapshots"))}, "utf8"));
+console.log(JSON.stringify(all[0]));
+if (all.length > 1) fs.writeFileSync(${JSON.stringify(join(base, "snapshots"))}, JSON.stringify(all.slice(1)));
+`, { mode: 0o755 });
+  const bin = join(base, "claude");
+  writeFileSync(bin, `#!/usr/bin/env node
+const fs = require("node:fs"), args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), dir = ${JSON.stringify(dir)};
+const count = fs.existsSync(dir + "/turns") ? fs.readFileSync(dir + "/turns", "utf8").trim().split("\\n").length : 0;
+fs.appendFileSync(dir + "/turns", JSON.stringify({ args, input }) + "\\n");
+const emit = (row) => fs.writeSync(1, JSON.stringify(row) + "\\n");
+const say = (text, size = 100) => { emit({ type: "assistant", message: { id: "m" + count, content: [], usage: { input_tokens: size, output_tokens: 1 } } }); emit({ type: "result", result: text, is_error: false, usage: { input_tokens: size, output_tokens: 1 } }); };
+${claude}
+`, { mode: 0o755 });
+  const out = [];
+  const env = { PATH: process.env.PATH, HOME: home, COORDINATOR_HOME: join(home, ".coordinator"), MODEL: "claude-opus-5-6", HELPER_MODELS: '{"small":"claude-haiku-5-5"}' };
+  return { dir, home: env.COORDINATOR_HOME, out, env, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
+    run: (extra = {}) => coordinate({ dir, env: { ...env, ...extra }, times: FAST, claude: bin, emit: (text) => out.push(text) }) };
+}
+const working = { id: "t-1", name: "Build", state: "working", ended: false, keys: ["x:1"] };
+
+test("a turn is stopped at its limit, and the next one is told so", linux, async (t) => {
+  const l = loop(t, { snapshots: [{}], claude: 'if (count === 0) { emit({ type: "assistant", message: { id: "a", content: [], usage: { input_tokens: 5 } } }); setTimeout(() => {}, 60000); } else say("done");' });
+  const started = Date.now();
+  const { turns, failed } = await l.run();
+  assert.ok(Date.now() - started < 10_000);
+  assert.deepEqual([turns, failed], [2, false]);
+  assert.match(l.turns()[1].input, /cut off at its time limit/);
+});
+
+test("a person still waiting when a turn was cut off gets a longer turn that only answers them, then the rest", linux, async (t) => {
+  const waiting = { people: [{ key: "a:1", from: "@ada" }], work: [{ key: "w:1" }] };
+  const l = loop(t, { snapshots: [waiting, waiting, waiting, { work: [{ key: "w:1" }], late: true }], claude: 'const slow = args.includes("--resume") && /only answer them/.test(input) ? 900 : 60000; if (!input.includes("a:1")) say("rest"); else { emit({ type: "assistant", message: { id: "a", content: [], usage: { input_tokens: 5 } } }); setTimeout(() => say("answered"), slow); }' });
+  const { turns, failed } = await l.run();
+  assert.deepEqual([turns, failed], [3, false]);
+  const [first, second, third] = l.turns().map((x) => x.input);
+  assert.match(first, /w:1/);
+  assert.ok(second.includes("a:1") && !second.includes("w:1"));
+  assert.match(third, /w:1/);
+});
+
+test("signals wake it once each, a thread's end is not told twice, and a burst is one wake", linux, async (t) => {
+  const l = loop(t, { snapshots: [{ threads: [working] }], claude: 'say("ok");' });
+  const lastRun = join(l.dir, "inbox", "0.json");
+  writeFileSync(lastRun, JSON.stringify({ type: "signal", signal: "pr_merged", thread: "t-1", at: "2026-01-02T03:04:05Z", unified: "1" }));
+  const soon = new Date(Date.now() + 60_000).toISOString();
+  const signal = (signal, at) => JSON.stringify({ type: "signal", signal, thread: "t-1", at, unified: "1" });
+  const done = l.run();
+  await until(() => existsSync(join(l.dir, "turns")), "the first turn");
+  await sleep(300);
+  const first = l.turns().length;
+  assert.match(l.turns()[0].input, /A thread of your last run \(its t-1, not one listed below\) /);
+  assert.equal(existsSync(lastRun), false, "a signal it was shown is not left for the next run");
+  writeFileSync(join(l.dir, "inbox", "1.json"), signal("quiet", soon));
+  writeFileSync(join(l.dir, "signals", "2.json"), signal("quiet", soon));
+  writeFileSync(join(l.dir, "signals", "3.json"), signal("checks_red", soon));
+  await sleep(1200);
+  const told = l.turns().slice(first).filter((x) => /Thread t-1/.test(x.input));
+  assert.equal(told.length, 1);
+  assert.equal(told[0].input.match(/quiet for 10 minutes/g).length, 1);
+  assert.match(told[0].input, /red checks/);
+  writeFileSync(join(l.dir, "helper-1.json"), '{"status":"done"}');
+  await done;
+});
+
+test("a full session is replaced by a new one that starts from the last turns' records", linux, async (t) => {
+  const l = loop(t, { snapshots: [{}], claude: `say("Told Ada the export is fixed.", ${SESSION_LIMIT_TOKENS + 1});` });
+  await l.run();
+  const first = loadSession(l.home);
+  await l.run();
+  const [one, two] = l.turns();
+  assert.ok(one.args.includes("--session-id") && two.args.includes("--session-id"), "neither resumed");
+  assert.notEqual(loadSession(l.home).id, first.id);
+  assert.match(two.input, /Your session was trimmed[\s\S]*Told Ada the export is fixed\./);
+});
+
+test("a kept session that is gone starts a new one in the same wake", linux, async (t) => {
+  const l = loop(t, { snapshots: [{}], claude: 'if (args.includes("--resume")) process.exit(1); say("ok");' });
+  mkdirSync(l.home, { recursive: true });
+  writeFileSync(join(l.home, "session.json"), JSON.stringify({ id: "11111111-2222-4333-8444-555555555555", context: 10, recaps: [{ at: "x", text: "Said hello." }] }));
+  const { turns, failed } = await l.run();
+  assert.deepEqual([turns, failed], [1, false]);
+  assert.match(l.turns()[1].input, /Said hello\./);
+});
+
+test("a model at its limit ends the run as limited, but never while a thread runs", linux, async (t) => {
+  const claude = 'emit({ type: "result", result: "You\'ve hit your limit", is_error: true }); process.exit(1);';
+  const idle = loop(t, { snapshots: [{}], claude });
+  assert.equal((await idle.run()).failed, true);
+  assert.equal(JSON.parse(idle.out.at(-1)).limited, true);
+  assert.equal(JSON.parse(idle.out.at(-1)).model, "claude-haiku-5-5", "whose prices its own tokens are counted at");
+  const busy = loop(t, { snapshots: [{ threads: [working] }], claude });
+  let ended = false;
+  const done = busy.run().then(() => { ended = true; });
+  await sleep(800);
+  assert.equal(ended, false);
+  writeFileSync(join(busy.dir, "helper-1.json"), '{"status":"done"}');
+  await done;
+});
+
+// ── Codex ──
+
+/** A stand-in `codex exec`: keeps each session's file with its running token total, as the real one does. */
+const CODEX_STAND_IN = `#!/usr/bin/env node
+const fs = require("node:fs"), args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), home = process.env.CODEX_HOME;
+const id = args.includes("resume") ? args.at(-2) : require("node:crypto").randomUUID();
+const day = home + "/sessions/2027/01/02", file = day + "/rollout-2027-01-02T03-04-05-" + id + ".jsonl";
+if (args.includes("resume") && !fs.existsSync(file)) { console.error("no rollout found"); process.exit(1); }
+fs.mkdirSync(day, { recursive: true });
+const before = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\\n").length : 0;
+const count = (n) => ({ input_tokens: 1000 * n, cached_input_tokens: 800 * n, cache_write_input_tokens: 0, output_tokens: 20 * n });
+fs.appendFileSync(file, JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: { total_token_usage: count(before + 1), last_token_usage: count(1) } } }) + "\\n");
+fs.appendFileSync(process.env.TURNS, JSON.stringify({ args, input, config: fs.readFileSync(home + "/config.toml", "utf8"), auth: fs.readFileSync(home + "/auth.json", "utf8") }) + "\\n");
+const say = (row) => fs.writeSync(1, JSON.stringify(row) + "\\n");
+say({ type: "thread.started", thread_id: id });
+say({ type: "item.completed", item: { type: "agent_message", text: "Told Ada it is fixed." } });
+say({ type: "turn.completed", usage: count(before + 1) });
+`;
+
+test("a Codex bot's session goes on across runs, in a home of its own, and each turn's tokens are counted once", linux, async (t) => {
+  const l = loop(t, { snapshots: [{}], claude: "" });
+  const bin = join(l.dir, "codex"), codexHome = join(l.dir, "helpers-codex"), turns = join(l.dir, "codex-turns");
+  writeFileSync(bin, CODEX_STAND_IN, { mode: 0o755 });
+  mkdirSync(codexHome);
+  writeFileSync(join(codexHome, "auth.json"), '{"placeholder":true}');
+  const run = async () => {
+    rmSync(join(l.dir, "coordinator-codex"), { recursive: true, force: true }); // swept with every run
+    return coordinate({ dir: l.dir, env: { ...l.env, HELPER_HARNESS: "codex", CODEX_HOME: codexHome, HELPER_MODELS: '{"small":"gpt-small"}', TURNS: turns }, times: FAST, claude: bin, emit: (text) => l.out.push(text) });
+  };
+  const one = await run(), two = await run();
+  assert.deepEqual([one.failed, two.failed], [false, false]);
+  for (const { usage } of [one, two]) assert.deepEqual(usage, { input_tokens: 200, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 800 });
+  const [first, second] = readFileSync(turns, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(first.args, ["exec", "--json", "--skip-git-repo-check", "--model", "gpt-small", "-"]);
+  assert.deepEqual(second.args.slice(0, 2), ["exec", "resume"]);
+  assert.equal(second.args.at(-2), loadSession(l.home, "codex").id);
+  assert.equal(first.auth, '{"placeholder":true}');
+  assert.match(first.config, /developer_instructions = "RULES"/);
+  assert.equal(existsSync(join(codexHome, "config.toml")), false, "the helpers' own home is left alone");
+  assert.equal(loadSession(l.home, "claude-code").id, null, "another harness never opens it");
+  assert.equal(loadSession(l.home, "claude-code").recaps.length, 2, "but knows what was said");
+});
+
+test("Codex's own tools are off, its sandbox read-only, and no call waits for an approval nobody can give", () => {
+  const config = codexConfig({ prompt: 'Say "hi"\nthen stop', servers: { context: { url: "https://context.invalid/mcp" }, threads: { command: "node", args: ["/x.mjs"], env: { A: "b\"c" } } } });
+  for (const line of ['sandbox_mode = "read-only"', 'approval_policy = "never"', "shell_tool = false", "unified_exec = false", "enabled = false", 'web_search = "disabled"', 'developer_instructions = "Say \\"hi\\"\\nthen stop"', 'A = "b\\"c"', 'bearer_token_env_var = "CONTEXT_TOKEN"'])
+    assert.ok(config.split("\n").includes(line), line);
+  assert.equal(config.match(/default_tools_approval_mode = "approve"/g).length, 2);
+  const command = harnesses.codex.command(60);
+  const loop = command.slice(command.indexOf('"${COORDINATOR:-0}" = 1')).split('exit "$status"')[0];
+  assert.match(loop, /coordinator\.mjs/);
+  assert.doesNotMatch(loop, /humanReply\.mjs/);
+});
+
+test("a Codex turn that fails, meets a limit or is cut off is told apart", () => {
+  const rows = (...list) => list.map((row) => JSON.stringify(row)).join("\n");
+  const started = { type: "thread.started", thread_id: "11111111-2222-4333-8444-555555555555" };
+  const limited = codexOutcome({ stdout: rows(started, { type: "turn.failed", error: { message: "You've hit your usage limit." } }), code: 1 }, null, null);
+  assert.deepEqual([limited.ok, limited.acted, limited.limited], [false, false, true]);
+  const cut = codexOutcome({ stdout: rows(started, { type: "item.started", item: { type: "mcp_tool_call" } }), code: null, cut: true }, { total_token_usage: { input_tokens: 10, output_tokens: 1 }, last_token_usage: { input_tokens: 10 } }, null);
+  assert.deepEqual([cut.ok, cut.acted, cut.limited, cut.context, cut.usage.input_tokens], [false, true, false, 10, 10]);
+});
+
+// ── What it may use, and what it is told ──
+
+test("a turn has no built-in tool: only Context and the thread tools, everything else denied", () => {
+  const args = claudeArgs({ model: "m", prompt: "p", mcpConfig: "c", session: { id: "i", resume: true } });
+  assert.equal(args[args.indexOf("--tools") + 1], "");
+  assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
+  assert.deepEqual(args.slice(args.indexOf("--allowedTools") + 1), ["mcp__context", "mcp__threads"]);
+  assert.ok(args.includes("--strict-mcp-config"));
+  assert.ok(!args.join(" ").includes("bypassPermissions"));
+});
+
+test("coordinator mode needs the card, a unified Claude Code or Codex run and the switch", () => {
+  const run = { coordinator: true, harness: "claude-code" };
+  for (const harness of ["claude-code", "codex", undefined]) assert.equal(coordinatorOn(undefined, { ...run, harness }, true), true);
+  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", { ...run, coordinator: "on" }, true], ["1", run, false], ["1", { ...run, harness: "antigravity" }, true], ["1", { ...run, fallback: true }, true]])
+    assert.equal(coordinatorOn(value, each, unified), false);
+  const env = (coordinator) => orchestrationEnv(harnesses["claude-code"], { bot: "worker" }, { coordinator }, true);
+  assert.equal(env(true).COORDINATOR, "1");
+  assert.match(env(true).PROMPT, /You are the coordinator/);
+  assert.equal(env(undefined).COORDINATOR, "0");
+  assert.match(env(undefined).PROMPT, /You orchestrate helpers/);
+});
+
+test("the wake says who waits first, how far each thread is, and what ended", () => {
+  const text = wakeText({
+    events: [{ type: "mail", from: "@ada", note: "n.md", thread: "t_1" }],
+    snapshot: { people: [{ key: "a:1", from: "@ada" }], work: [], moreWork: 0, free: 3, late: false,
+      threads: [{ id: "t-1", name: "Build", state: "working", minutes: 4, steps: [{ text: "Test", state: "done" }, { text: "Fix\nit", state: "doing" }, { text: "Ship", state: "todo" }] }, { id: "t-2", name: "Look", state: "failed", ended: true, reason: "killed-idle", report: "x".repeat(2000) }] },
+  });
+  assert.match(text, /New mail from @ada \(note n\.md, thread t_1\)\.[\s\S]*People waiting[\s\S]*Your threads:/);
+  assert.match(text, /- t-1 "Build": working, 1 of 3 done, now: Fix it, 4 min/);
+  assert.match(text, /- t-2 "Look": failed \(killed-idle\)\. Ended: settle it now\.\n {2}Its report: "x{1500}" \(cut/);
+  assert.equal(stepsText([]), "");
+  assert.equal(eventText({ type: "signal", signal: "budget", thread: "" }), "You are close to today's spending limit.");
+});
+
+test("it wakes itself again only for an unanswered person or work that moves", () => {
+  const snapshot = { people: [], threads: [], work: [], free: 1, late: false, moved: "b" };
+  const ask = (over, more) => againOf({ snapshot: { ...snapshot, ...over }, before: { moved: "a" }, asked: new Map(), idle: 0, ...more });
+  assert.equal(ask({}), null);
+  assert.equal(ask({ people: [{ key: "k" }] }), "people");
+  assert.equal(ask({ people: [{ key: "k" }] }, { asked: new Map([["k", 2]]) }), null);
+  assert.equal(ask({ work: [{}] }), "work");
+  assert.equal(ask({ work: [{}], free: 0 }), null);
+  assert.equal(ask({ work: [{}], late: true }), null);
+  assert.equal(ask({ threads: [{ ended: true }] }, { before: { moved: "b" }, idle: 1 }), null, "a turn that moved nothing twice rests");
+});
+
+test("a turn's tokens are counted whether or not it was cut off", () => {
+  const assistant = JSON.stringify({ type: "assistant", message: { id: "a", usage: { input_tokens: 5, cache_read_input_tokens: 50, output_tokens: 2 } } });
+  const cut = turnOutcome({ stdout: assistant + "\n" + assistant, code: null, cut: true });
+  assert.deepEqual([cut.ok, cut.acted, cut.context, cut.usage.input_tokens], [false, true, 55, 5]);
+  assert.equal(turnOutcome({ stdout: '{"type":"result","result":"You\'ve reached your weekly limit","is_error":true}', code: 1 }).limited, true);
+});
+
+test("the thread tools pass each argument whole, never through a shell, and answer in the protocol", async (t) => {
+  const dir = scratch(t, "coordinator-tools-");
+  const calls = [];
+  const answers = { snapshot: { threads: [{ id: "t-1", ended: false, keys: ["a:1"] }, { id: "t-2", ended: true, state: "failed", keys: ["b:1"], name: "N", brief: "B", size: "large" }], people: [], work: [{ key: "b:1" }] }, thread: { dispatched: [3] } };
+  const work = async (list) => { calls.push(list); return { ok: true, out: JSON.stringify(answers[list[0]] ?? "ok"), error: "" }; };
+  const nasty = 'say "$(rm -rf ~)" `x`\n; done';
+  assert.deepEqual(await callTool("start_thread", { name: "N", brief: nasty, size: "small", keys: ["a:1"] }, { dir, work }), { ok: true, text: "Started t-3: N" });
+  assert.deepEqual(calls.at(-1), ["thread", "small", "N", nasty, "a:1"]);
+  assert.equal((await callTool("finish_thread", { thread: "t-1", evidence: "it is done" }, { dir, work })).ok, false, "still working");
+  assert.equal((await callTool("finish_thread", { thread: "t-2", evidence: "it is done" }, { dir, work })).ok, false, "a failed thread did not do its work");
+  await callTool("restart_thread", { thread: "t-2", change: "Use the other file" }, { dir, work });
+  assert.deepEqual(calls.at(-1), ["thread", "large", "N", "B\n\nThe last attempt fell short. Use the other file", "b:1"]);
+  assert.equal((await callTool("check_pull_request", { repo: "x/y --web", number: 1 }, { dir, gh: async () => assert.fail("never called") })).ok, false);
+  assert.equal((await callTool("read_report", { thread: "t-1/../../x" }, { dir, work })).ok, false);
+  assert.equal(await respond({ method: "notifications/initialized" }, { dir }), null);
+  assert.equal((await respond({ id: 1, method: "tools/list" }, { dir })).result.tools, TOOLS);
+  assert.equal((await respond({ id: 2, method: "tools/call", params: { name: "bash" } }, { dir, work })).result.isError, true);
+});

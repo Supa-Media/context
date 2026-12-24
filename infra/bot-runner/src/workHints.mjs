@@ -1,0 +1,46 @@
+// What a refused `work` command says to do next (`work.mjs`). Copied into the box beside it (`Dockerfile`).
+/** A work refusal in the words of the coordinator's own tools: it has no shell to run `work` in. */
+const threadHints = new Map([
+  ["Stale", "That key isn't in your work list now. Use check_work and copy the key exactly."],
+  ["Stale claim", "That work changed or was already answered since the thread took it."],
+  ["Unavailable", "A thread already has that work."],
+  ["No claim", "No thread holds that work. Use check_work."],
+  ["Helper running", "That thread is still working. Nudge it, stop it, or wait for it to end."],
+  ["Helper limit", "Every thread slot is busy. The work stays on your list; you are woken when a thread ends."],
+  ["Build limit", "As many threads are on code as this box allows. The work stays on your list; you are woken when one ends."],
+  ["Late", "This run is nearly over and starts no more threads. The work stays on your list for the next run, which starts by itself."],
+  ["Evidence required", "Say in a few words what proves it: a link, a run, a reply."],
+  ["Blocker required", "A blocker needs who it waits on, what would clear it, a deadline (YYYY-MM-DD) and what was tried."],
+  ["Thread name", "Give the thread a short name and a brief that says what to do."],
+  ["No thread", "There is no such running thread. Use check_work for their ids."],
+  ["Can't nudge", "Threads on this harness can't be messaged while they work. Stop it and start it again with the new brief."],
+  ["Can't stop", "Threads on this harness can't be stopped from here."],
+]);
+const coordinatorHint = (message) => threadHints.get(message) ?? "Context didn't answer. Try once more, or leave it for your next wake.";
+
+// CLI errors can come from the filesystem, network or workspace. Never print their text.
+const hints = new Map([
+  ["No claim", "No matching claim. Run work claimed and copy its exact claim field. Only for new assignments, claim the key from work list before dispatch."],
+  ["Stale claim", "Run work claimed. Once its helper stops, use work retry OLD_KEY with the reason. Recheck current work and previous results before dispatch."],
+  ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
+  ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
+  ["Helper running", "Check work helpers and wait for the helper to exit before recording outcomes."],
+  ["Build limit", "As many helpers are on code steps as this box allows at once. Dispatch that code step after one of their outcomes is recorded, and dispatch other work now."],
+  ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
+  ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
+  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
+  ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
+  ["Fast path", "This run answers a person's messages only, with no helpers: claim each row, reply in its thread yourself, then record it. Hand longer digging on with work retry KEY 'what remains'; the follow-up run takes it."],
+  ["Short run", "This run is past 15 minutes and takes only people's messages now. Finish what you have claimed, record every outcome, save MEMORY.md and end your turn; the next run starts right away and takes this row."],
+  ["Late", "No new helper groups this late in the run. Keep waiting with work helpers until it says wrap up, record every finished outcome, save MEMORY.md and end your turn; the next run picks up the rest."],
+  ["Lock files", "heavy-lock: cannot open the lock files; the dispatch did not run. Keep working on what you hold and try again in a minute."],
+  ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
+  ["Unknown command", "Use work overview, budget, list, dispatch, thread, nudge, stop, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
+]);
+
+export function correctiveHint(error) {
+  // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)").
+  if (error?.message === "Light full" && typeof error.hint === "string") return error.hint;
+  if (process.env.COORDINATOR === "1") return coordinatorHint(error?.message);
+  return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
+}

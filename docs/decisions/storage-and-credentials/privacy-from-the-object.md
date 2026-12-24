@@ -92,6 +92,13 @@ open, and one added there is missing.
    keeps each writer through its own writes (a grant kept as it was keeps its writer; one added or given another role
    names the actor, as `setAccess` does) and never sends a writer on to the mirror or the share list. Tests:
    `apps/convex/__tests__/accessSetGranters.test.ts`, `apps/mcp/test/accessWrite.test.mjs`.
+   *Landed (2026-12-24, second PR):* the object's grant view (`ws.grants.view`, `workspaceStore/grantView.js`) takes
+   the caller's blocked accounts and leaves out a row's view and edit names when every grant naming the caller on it
+   was written by one of them (a grant with no writer is kept), as `blockedGrantNames` does. The control plane's
+   reader answer (`/gateway/grant-reader`) names who the caller blocked, so a reader with blocks is judged by the
+   object instead of sent back to Convex; a held set without `granters` is not served to such a reader, and the
+   gateway asks Convex as before. Still behind `shares.granted-in-objects`. Tests:
+   `apps/mcp/test/grantView.test.mjs`, `apps/mcp/test/grantReadRoute.test.mjs`, `apps/convex/__tests__/grantReader.test.ts`.
 4. **The rules do not change.** Guests never see `team`; a listed row opens only through its token; an edit grant
    adds the edit name; the reviewer account reaches nothing; a member never takes this path. Same engine, different
    source.
@@ -101,6 +108,12 @@ open, and one added there is missing.
    workspaces, Convex's guest view (names after the block rule, guest rules) with the object's, counts only, to zero
    differences; then a flag that defaults off (`shares.grants-from-object`) turns it on for staff, then everyone
    after a clean week.
+   *Dry run added (2026-12-24):* `workspaceObjectAccessParity.dryRun` with `grants: true` (workflow input `grants`,
+   `lib/grants/grantsParity.ts`) asks, for every `user` and `email` grantee in each object-home workspace's access set
+   and every row naming them, Convex's `authorizeGrant` and the object's `ws.grants.view` for the same person, and
+   counts each pair `equal`, `skipped` (the object declines) or a difference by kind (`convex-only`, `object-only`,
+   `path`, `kind`, `names`, `edit`). The person's facts come from `grantReader.readerOf` named by grantee, which no
+   gateway route can do. Counts only. Tests: `apps/convex/__tests__/grantsParity.test.ts`.
 
 **Rollback.** Turn the flag off: `guestViewOf` reads Convex's rows again, which stay written until
 `files.tree-copy-stopped` is on.

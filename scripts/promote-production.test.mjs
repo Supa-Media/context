@@ -21,9 +21,9 @@ const green = sha => ({ head_sha: sha, head_branch: 'main', status: 'completed',
 
 /**
  * CI and staging runs keyed by sha, the commits on main newest first, and
- * any production runs already open for a sha.
+ * any production runs already open for a sha. `jobs` is keyed by run id.
  */
-function github({ commits = [TIP], ci = {}, staging = {}, production = {}, tip = TIP } = {}) {
+function github({ commits = [TIP], ci = {}, staging = {}, production = {}, jobs = {}, tip = TIP } = {}) {
   production.queued ??= [];
   const calls = [];
   const request = async (url, init = {}) => {
@@ -47,6 +47,9 @@ function github({ commits = [TIP], ci = {}, staging = {}, production = {}, tip =
       const sha = url.searchParams.get('head_sha');
       if (!sha) return { ok: true, status: 200, json: async () => ({ workflow_runs: production.queued ?? [] }) };
       return { ok: true, status: 200, json: async () => ({ workflow_runs: production[sha] ?? [] }) };
+    }
+    if (path.includes('/actions/runs/') && path.endsWith('/jobs')) {
+      return { ok: true, status: 200, json: async () => ({ jobs: jobs[path.split('/').at(-2)] ?? [] }) };
     }
     if (path.includes('/actions/runs/') && path.endsWith('/cancel') && init.method === 'POST') {
       calls.push({ cancel: path });
@@ -182,6 +185,27 @@ test('a queued deploy of another commit is cancelled, and one that has started i
     '/repos/example/app/actions/runs/5/cancel',
     '/repos/example/app/actions/runs/6/cancel',
   ]);
+});
+
+test('a deploy that shows as queued between its jobs is not cancelled', async () => {
+  const gh = github({
+    ci: { [TIP]: [green(TIP)] },
+    production: {
+      queued: [
+        { id: 21, head_sha: OLDER, status: 'queued' },
+        { id: 22, head_sha: 'd'.repeat(40), status: 'queued' },
+        { id: 23, head_sha: 'e'.repeat(40), status: 'queued' },
+      ],
+    },
+    jobs: {
+      21: [{ status: 'completed', conclusion: 'success' }, { status: 'queued' }],
+      22: [{ status: 'in_progress' }, { status: 'queued' }],
+      23: [{ status: 'queued' }],
+    },
+  });
+  const result = await promote(env, { ...quiet, request: gh.request });
+  assert.equal(result.promoted, true);
+  assert.deepEqual(gh.calls.filter(call => call.cancel).map(call => call.cancel), ['/repos/example/app/actions/runs/23/cancel']);
 });
 
 test('the newest commit already deploying still cancels a queued older deploy', async () => {

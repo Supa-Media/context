@@ -1,7 +1,7 @@
 /** The small pieces the page's columns share. */
 
 import type { ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon, type IconName } from "../../../design/components/Icon";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
@@ -65,18 +65,8 @@ export function Head({ words, first = false, inset = 0, end = null }: { words: s
   return end === null ? head : <View>{head}<View style={[bits.headEnd, { right: inset }]}>{end}</View></View>;
 }
 
-/** A quiet live line, such as "Loading more". */
-export function Working({ words, testID }: { words: string; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const look = useMailLook();
-  const colors = useColors();
-  return (
-    <View style={bits.working} role="status" testID={testID}>
-      <ActivityIndicator size="small" color={colors.accent} />
-      <Text style={[styles.muted, { fontSize: look.sub }]}>{words}</Text>
-    </View>
-  );
-}
+/** A loading line's inset at a list's foot, so the kit's `Loading` lines up with the rows above it. */
+export const listInset = { paddingHorizontal: 10 } as const;
 
 /** A read that did not answer, and the way to ask again. */
 export function DidNotLoad({ what, retry }: { what: string; retry: () => void }) {
@@ -101,7 +91,6 @@ const bits = StyleSheet.create({
   firstHead: { marginTop: 0 },
   // Laid over the heading's own line, so its coming and going moves no row.
   headEnd: { position: "absolute", bottom: space.x1, height: 18, justifyContent: "center" },
-  working: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: space.x3, paddingHorizontal: 10 },
   failed: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x3, paddingVertical: space.x2 },
 });
 const makeStyles = (colors: Colors) =>

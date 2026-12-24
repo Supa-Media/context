@@ -69,18 +69,35 @@ test("the MCP call reads text from JSON and event-stream answers, and refuses er
   await assert.rejects(mcpCall("http://x", async () => ({ ok: true, text: async () => '{"result":{"isError":true}}' }))("fetch", {}));
 });
 
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { harnesses } from "../src/harnesses.js";
 
-test("only a live note turns on the hook, through the helper's own settings file", () => {
+test("a Claude Code helper gets the hook through its own settings file, and its note's mail only with a live note", () => {
   const dir = mkdtempSync(join(tmpdir(), "helper-messages-"));
-  assert.deepEqual(messageEnv(dir, null), {});
-  assert.deepEqual(messageEnv(dir, { path: "bots/o/b/helpers/h.md", live: false }), {});
-  const env = messageEnv(dir, { path: "bots/o/b/helpers/h.md", started: "2026-12-23T10:00:00.000Z", live: true });
-  assert.deepEqual(env, { HELPER_SETTINGS: join(dir, "helper-settings.json"), HELPER_NOTE: "bots/o/b/helpers/h.md", HELPER_NOTE_SINCE: "2026-12-23T10:00:00.000Z", HELPER_MCP_CONFIG: join(dir, "mcp.json") });
+  const nudgesOnly = { HELPER_SETTINGS: join(dir, "helper-settings.json"), HELPER_GROUP: "3", HELPER_RUN_DIR: dir };
+  assert.deepEqual(messageEnv(dir, null, 3), nudgesOnly);
+  assert.deepEqual(messageEnv(dir, { path: "bots/o/b/helpers/h.md", live: false }, 3), nudgesOnly);
+  assert.deepEqual(messageEnv(dir, null, 3, "codex"), {});
+  const env = messageEnv(dir, { path: "bots/o/b/helpers/h.md", started: "2026-12-23T10:00:00.000Z", live: true }, 3);
+  assert.deepEqual(env, { ...nudgesOnly, HELPER_NOTE: "bots/o/b/helpers/h.md", HELPER_NOTE_SINCE: "2026-12-23T10:00:00.000Z", HELPER_MCP_CONFIG: join(dir, "mcp.json") });
   const settings = JSON.parse(readFileSync(env.HELPER_SETTINGS, "utf8"));
   assert.equal(settings.hooks.PostToolUse[0].hooks[0].command, "node /usr/local/lib/helperMessages.mjs");
   assert.match(harnesses["claude-code"].helper, /\$\{HELPER_SETTINGS:\+--settings "\$HELPER_SETTINGS"\}/);
+});
+
+test("a coordinator's nudge reaches its own thread at the next tool call, once, and is never said to be a person's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "helper-nudges-"));
+  for (const [group, name, value] of [["3", "2", { text: "Skip the docs." }], ["3", "1", { text: "Use the\nold table." }], ["4", "1", { text: "Not yours." }], ["3", "3", "not a nudge"]]) {
+    mkdirSync(join(dir, "thread-nudges", group), { recursive: true });
+    writeFileSync(join(dir, "thread-nudges", group, name + ".json"), JSON.stringify(value));
+  }
+  // The hook as Claude Code runs it, with no note.
+  const hook = () => execFileSync(process.execPath, [new URL("../src/helperMessages.mjs", import.meta.url).pathname], { encoding: "utf8", env: { PATH: process.env.PATH, HELPER_GROUP: "3", HELPER_RUN_DIR: dir } });
+  const context = JSON.parse(hook()).hookSpecificOutput.additionalContext;
+  assert.equal(context, 'Your bot\'s coordinator, which gave you this task, says:\n"Use the\\nold table."\n"Skip the docs."');
+  assert.equal(hook(), "");
+  assert.ok(existsSync(join(dir, "thread-nudges", "4", "1.json")), "another thread's nudge stays");
 });

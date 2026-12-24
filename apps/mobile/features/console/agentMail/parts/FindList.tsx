@@ -12,7 +12,8 @@ import type { ChatRow, MailApi, MailParty, PeopleMap, SearchHit, SearchPage } fr
 import { canBeWritten, namesOf, peopleKnown, seatLine, shownName } from "../data/names";
 import { everyone } from "../data/ahead";
 import { join, marked, rowTime } from "../data/words";
-import { Bar, DidNotLoad, Head, Key, Working } from "./Bits";
+import { Loading } from "../../../design/components/Loading";
+import { Bar, DidNotLoad, Head, Key, listInset } from "./Bits";
 import { ChatFace, MailFace, TexFace } from "./Faces";
 import { useMailLook } from "./look";
 import { ChatLine, nearEnd } from "./MailList";
@@ -165,7 +166,7 @@ export function FindList({
               return <HitLine key={`${hit.message}:${hit.thread}`} hit={hit} q={words} parties={parties} now={now} onPress={() => onHit(hit, parties)} />;
             })}
             {settled && found.length + hits.length === 0 && !tex ? <Head words={mode === "new" ? `Nobody called “${words}”` : `Nothing holds “${words}”`} first inset={10} /> : null}
-            {answer === null || early !== null ? <Working words="Looking" /> : null}
+            {answer === null || early !== null ? <Loading style={listInset} words="Looking" /> : null}
           </>
         )}
       </ScrollView>

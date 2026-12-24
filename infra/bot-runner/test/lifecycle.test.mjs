@@ -70,7 +70,7 @@ test("credential cleanup and snapshot failures are distinct, even when the sink 
         return { id: "private-handle" };
       },
     };
-    const result = await keepWorkspace(box, { get: async () => null, put: async () => {} }, { harness: "codex", report });
+    const result = await keepWorkspace(box, { get: async (key) => key === "boxImage" ? "fixture" : null, put: async () => {} }, { harness: "codex", report });
     assert.equal(result.kept, failure === "none");
     assert.equal(snapshots, ["secret", "sweep"].includes(failure) ? 0 : 1);
     assert.deepEqual(events.filter(e => e.outcome !== "started").map(e => e.reason), {

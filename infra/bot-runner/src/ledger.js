@@ -10,7 +10,7 @@ import { codexFailureWords } from "../../../packages/shared/src/botRunErrors.cjs
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { workspaceOf } from "./workspace.js";
 
-const { costOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
+const { costOf, modelOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
 
 /**
  * Items wait this long so a burst of mail becomes one run, unless the bot's card sets `batch_minutes` (1 to 30). A
@@ -97,7 +97,8 @@ export function raise(ledger, usd) {
   return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false };
 }
 
-const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? ""]);
+// A runner's signal (`signals.js`) is one event: another of its kind for the same thread, at another time, is not a repeat.
+const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? "", item.signal ?? "", item.type === "signal" ? item.at ?? "" : ""]);
 
 /** A duplicate may still promote a waiting task to urgent. Unversioned changes in a live run must always signal. */
 export function coversSignal(queue, item) {
@@ -109,8 +110,11 @@ export function coversSignal(queue, item) {
 // Leave headroom under both the Durable Object value limit and the Linux per-variable limit for ITEMS.
 // Context retains the actual assignments. These are bounded signals to re-read them.
 function boundSignals(signals) {
-  const list = signals.slice(-MAX_QUEUE);
-  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) list.shift();
+  const list = [...signals];
+  // A runner's own signal goes before any mail does: a burst of them never pushes a person's line out.
+  const drop = () => list.splice(Math.max(0, list.findIndex((item) => item.type === "signal")), 1);
+  while (list.length > MAX_QUEUE) drop();
+  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) drop();
   return list;
 }
 
@@ -155,6 +159,20 @@ export function usageCost(model, usage) {
   const tokensOut = n(u.output_tokens);
   const weightedIn = n(u.input_tokens) + 1.25 * n(u.cache_creation_input_tokens) + 0.1 * n(u.cache_read_input_tokens);
   return { tokensIn, tokensOut, costUsd: costOf(model, weightedIn, tokensOut) };
+}
+
+/**
+ * What a run cost. A coordinator run (SUPA-325) spans models: its own turns on the small one, each thread on its own. So
+ * its tokens are priced per model (`usageByModel`); any with no model we know, and every other run, at the run's.
+ */
+export function runCost(run, { usage, usageByModel } = {}) {
+  if (!run.coordinator || !usageByModel || typeof usageByModel !== "object") return usageCost(run.model, usage);
+  const total = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
+  for (const [model, each] of Object.entries(usageByModel)) {
+    const cost = usageCost(modelOf(model) ? model : run.model, each);
+    for (const key of Object.keys(total)) total[key] += cost[key];
+  }
+  return { ...total, costUsd: round(total.costUsd) };
 }
 
 /** What the panel shows, its health and kept workspace included: never a key, never a line of mail. */

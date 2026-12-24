@@ -10,6 +10,8 @@ export const AGY_LOGIN_DIR = "/tmp/agy-login";
 export const AGY_RUN = "/usr/local/bin/agy-run";
 export const PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 export const RUN_DIR = "/tmp/botrun";
+/** The coordinator's loop in the image (`Dockerfile`, `coordinator.mjs`). */
+export const COORDINATOR_SCRIPT = "/usr/local/lib/coordinator.mjs";
 export const SYSTEM_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
 
 /** The image's name in `wrangler.jsonc` (`containers[].images`). */

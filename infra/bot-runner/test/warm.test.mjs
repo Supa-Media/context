@@ -95,7 +95,7 @@ test("nothing is parked when it is off, the workspace wasn't kept clean, or a bo
 
 test("the next run reuses the parked box, with its own intercepts registered on it", async () => {
   const container = box();
-  const store = storage();
+  const store = storage({ boxImage: container.images[IMAGE] });
   await park(container, store, exportsOf(), ended(), { kept: true }, 1000);
   container.calls.length = 0;
   const opened = await openBox(container, store, exportsOf(), plan, INSTANCE, 2000);
@@ -103,6 +103,16 @@ test("the next run reuses the parked box, with its own intercepts registered on 
   assert.ok(!container.calls.some((call) => call[0] === "destroy" || call[0] === "start"));
   assert.ok(container.calls.some((call) => call[0] === "https" && call[1] === "api.github.com" && call[2] === "inject"));
   assert.equal(store.map.has("warm"), false, "a warm box takes one run");
+});
+
+test("a box parked before a deploy is not reused after it", async () => {
+  const container = box();
+  const store = storage({ boxImage: container.images[IMAGE] });
+  await park(container, store, exportsOf(), ended(), { kept: true }, 1000);
+  container.images = { [IMAGE]: "registry.example.test/bot-runner@sha256:bbbb" };
+  container.calls.length = 0;
+  assert.equal((await openBox(container, store, exportsOf(), plan, INSTANCE, 2000)).warm, false);
+  assert.ok(container.calls.some((call) => call[0] === "destroy"));
 });
 
 test("a box past its minutes, on another network or size, or without the marker starts cold", async () => {
@@ -115,7 +125,7 @@ test("a box past its minutes, on another network or size, or without the marker 
     [plan, INSTANCE, 2000, true],
   ]) {
     const container = box();
-    const store = storage();
+    const store = storage({ boxImage: container.images[IMAGE] });
     await park(container, store, exportsOf(), ended(), { kept: true }, 1000);
     if (wipe) container.marker = "another box";
     container.calls.length = 0;

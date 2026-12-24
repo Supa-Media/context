@@ -16,7 +16,8 @@ import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import { ConflictResolver } from "../../files/ConflictResolverEntry";
 import { commenterFor } from "../../files/comments/model";
 import type { Presence } from "../../presence/usePresence";
-import { DidNotLoad, Working } from "../parts/Bits";
+import { Loading } from "../../../design/components/Loading";
+import { DidNotLoad } from "../parts/Bits";
 import type { PageLink } from "../parts/MailWords";
 import { PageEditor } from "../parts/PageEditor";
 import type { PageHead } from "../ports";
@@ -61,7 +62,7 @@ export function LivePage({ page, onHead, presence }: { page: PageLink; onHead: (
   }
   if (files === undefined || refused || files.unreadable === path) return <DidNotLoad what="This page" retry={() => setRound((n) => n + 1)} />;
   if (files.notFound === path) return <NotHere onHead={onHead} />;
-  if (files.editor.path !== path) return <View style={styles.say}><Working words="Loading" /></View>;
+  if (files.editor.path !== path) return <View style={styles.say}><Loading words="Loading" place="pane" /></View>;
   if (files.conflict !== null) return <ConflictResolver review={files.conflict} onKeepTheirs={files.useTheirs} onResolveWith={files.resolveWith} />;
   // Without the room the console keeps for this note, typing here could be written over by it.
   const canEdit = files.canEdit && presence !== undefined;

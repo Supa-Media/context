@@ -109,7 +109,7 @@ for (const [name, adapter] of Object.entries(harnesses)) {
               "sudo -n -u agy /usr/local/bin/agy-run",
               "node " + dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
+        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "threadSteps.mjs", "threadMessages.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(
@@ -164,6 +164,9 @@ for (const [name, adapter] of Object.entries(harnesses)) {
         assert.equal(readFileSync(dir+"/model-1","utf8"), "fixture-small");
         if (limit > 1) assert.equal(readFileSync(dir+"/model-2","utf8"), "fixture-medium");
         assert.deepEqual(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).models, limit > 1 ? { "fixture-small": 1, "fixture-medium": limit - 1 } : { "fixture-small": 1 });
+        const { usageByModel } = JSON.parse(readFileSync(dir+"/helper-stats.json","utf8"));
+        assert.deepEqual(Object.entries(usageByModel).map(([model, used]) => [model, used.input_tokens, used.output_tokens]).sort(),
+          limit > 1 ? [["fixture-medium", 5 * (limit - 1), 2 * (limit - 1)], ["fixture-small", 5, 2]] : [["fixture-small", 5, 2]]);
         assert.equal(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).running, 0);
         assert.deepEqual(result.helpers, [limit, limit, 0]);
         // The model's own output is counted, so a run with no transcript still shows whether it wrote anything.
@@ -213,7 +216,7 @@ for (const [name, adapter] of Object.entries(harnesses))
               "sudo -n -u agy /usr/local/bin/agy-run",
               "node " + dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
+        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "threadSteps.mjs", "threadMessages.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(

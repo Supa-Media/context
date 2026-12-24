@@ -18,5 +18,10 @@ export const motion = {
   layoutMs: 200,
   /** A highlight or status mark swiping on, left to right (UI guide, section 6). */
   drawMs: 280,
+  /**
+   * How long a wait stays quiet before the loading state says what is happening (UI guide, section 7: "after about
+   * 1 second, say what is happening"), so a quick answer never flashes a spinner. Drawn by `Loading`.
+   */
+  loadingQuietMs: 1000,
   ease: "cubic-bezier(0.2, 0, 0, 1)",
 } as const;

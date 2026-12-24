@@ -155,14 +155,16 @@ test("a sign-in's object is kept in memory while the person signs in", async () 
   const { readFile } = await import("node:fs/promises");
   const config = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(config, /"compatibility_flags": \[[^\]]*"durable_object_io_tasks_prevent_eviction"/, "without it a pending monitor() does not keep the object in memory");
-  const source = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
-  const start = source.slice(source.indexOf("async loginStart()"), source.indexOf("async loginFinish("));
+  const source = await readFile(new URL("../src/claudeLogin.js", import.meta.url), "utf8");
+  const start = source.slice(source.indexOf("function startClaudeLogin("), source.indexOf("function finishClaudeLogin("));
   assert.match(start, /waitUntil\(container\.monitor\(\)/);
   assert.match(start, /setInactivityTimeout\(keepAliveMs\("login"\)\)/);
   // An older sign-in's finish never ends a newer one: every end names its own sign-in.
-  const finish = source.slice(source.indexOf("async loginFinish("), source.indexOf("/** Ids and counts only"));
-  assert.doesNotMatch(finish, /this\.endLogin\(\)/);
-  assert.match(finish, /async endLogin\(loginId\) \{\n\s+if \(loginId !== undefined && \(await this\.read\("login"\)\)\?\.loginId !== loginId\) return;/);
+  const finish = source.slice(source.indexOf("function finishClaudeLogin("));
+  assert.match(finish, /runner\.endLogin\(loginId\)/);
+  assert.doesNotMatch(finish, /runner\.endLogin\(\)/);
+  const runner = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
+  assert.match(runner, /async endLogin\(loginId\) \{\n\s+if \(loginId !== undefined && \(await this\.read\("login"\)\)\?\.loginId !== loginId\) return;/);
 });
 
 test("sign-in: the code is never written to a pipe nobody reads, and the log names only what the screen shows", async () => {
@@ -301,8 +303,11 @@ test("one holder: direct asks hand off work and stale assignees do not block own
 test("one holder: a project goes to a bot, never to the person who owns it", async () => {
   const { ONE_HOLDER } = await import("../src/prompts.js");
   assert.match(ONE_HOLDER, /Never set a person as the assignee unless they are building it or asked to hold it/);
-  assert.match(ONE_HOLDER, /to the owner when the owner is a bot, or to the owner's executive assistant when the owner is a person/);
-  assert.match(ONE_HOLDER, /If the seat is empty, its bot has not checked in for over 2 hours, or Tex holds it \(Tex has no work list\), pass it to the CTO instead/);
+  assert.match(ONE_HOLDER, /The bot that merges the project's last change checks and closes it within 2 hours of that change going live/);
+  assert.match(ONE_HOLDER, /Late paperwork .* can't hold it open: mark that row skipped with the reason, never approved or done/);
+  assert.match(ONE_HOLDER, /A failed check, a reviewer's block or a HOLD still holds it open, and a check nobody ran is never recorded as passed/);
+  assert.match(ONE_HOLDER, /If that bot has not checked in for over 2 hours, or a person merged the last change, the CTO checks and closes it/);
+  assert.doesNotMatch(ONE_HOLDER, /to the owner's executive assistant when/, "Live no longer changes hands");
   assert.match(ONE_HOLDER, /a backlog project with no builder stays without one/);
   assert.doesNotMatch(ONE_HOLDER, /passes the project to the owner only for Live/);
   assert.doesNotMatch(ONE_HOLDER, /one bot or person whose turn it is/);
