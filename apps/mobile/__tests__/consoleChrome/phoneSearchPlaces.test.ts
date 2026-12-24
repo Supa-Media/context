@@ -17,7 +17,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { mountConsole, navigated } from "./fixtures";
+import { mockConsoleState, mountConsole, navigated } from "./fixtures";
 import { placeOpeners } from "../../features/console/layout/palette";
 import { useHomeTag } from "../../features/console/home/homeTag";
 
@@ -32,6 +32,33 @@ describe("a phone's search on the console", () => {
     openSearch(phone);
     expect(phone.find("search-look-in")).not.toBeNull();
     phone.unmount();
+  });
+
+  /*
+    SUPA-343, fix 4. SABOTAGE: passing `bar` or `accessory` to a phone's
+    Palette puts the second row and the time back; `scopes` left out of
+    `lookInFor` loses the workspaces.
+  */
+  test("every filter is in one row, with no time over the results", async () => {
+    for (const path of [null, "1-projects"]) {
+      mockConsoleState.selectedPath = path;
+      const app = mountConsole(390);
+      openSearch(app);
+      const input = app.find("palette-input") as HTMLInputElement;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "roadmap");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => void (await new Promise((done) => setTimeout(done, 400))));
+      const row = app.find("search-filters")!;
+      expect(row.querySelector('[data-testid="look-in-notes"]')).not.toBeNull();
+      const scopes = [...document.querySelectorAll('[data-testid^="palette-scope-"], [data-testid^="search-scope-"]')];
+      expect(scopes.length).toBeGreaterThan(1);
+      expect(scopes.every((each) => row.contains(each))).toBe(true);
+      expect(app.find("palette-timing")).toBeNull();
+      app.unmount();
+    }
+    mockConsoleState.selectedPath = null;
   });
 
   test("a folder found by search opens its page", () => {
