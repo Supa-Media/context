@@ -5,6 +5,7 @@
 //   the settle after the first line removed    → both "first line" tests fail.
 //   `if (!waited)` made `if (true)`            → three "second line" tests fail.
 //   the second listing replaced by the first   → "a moved note" fails.
+//   either `clearance === null` answer removed after a wait → its line's "no longer a member" test fails.
 //   the `queued.value === null` answer removed → "refused" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,6 +13,7 @@ import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
+import { ACCESS_HOMES } from "../src/workspaceStore/access.js";
 import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
@@ -66,7 +68,9 @@ async function workspace(count) {
   await ws.bodies.put(`notes/${ID(0)}.md`, "needle in the deal\n");
   for (let i = 1; i <= count; i += 1) await ws.bodies.put(`notes/${ID(i)}.md`, "needle\n");
   await ws.setHome(HOMES.OBJECT);
-  const grep = objectFirstGrep({ client: ws, home: HOMES.OBJECT, scope: "team", names: [], workspaceId: "ws_one", log: () => {} });
+  store.members.put("members", [{ userId: "u1", personalWorkspaceId: "wp1", role: "member", groups: [], at: 1 }]);
+  store.members.setHome(ACCESS_HOMES.OBJECT);
+  const grep = objectFirstGrep({ client: ws, home: HOMES.OBJECT, scope: "team", names: [], workspaceId: "ws_one", userId: "u1", log: () => {} });
   return { store, ws, search: (fields = {}) => grep({ pattern: "needle", limit: 500, ...fields }) };
 }
 
@@ -106,12 +110,22 @@ test("first line: rules that changed are the ones it answers by", { skip }, asyn
   assert.equal(answer.total, 3);
 });
 
-test("first line: a change still coming is left to the control plane", { skip }, async () => {
+test("first line: a change still coming is not answered from here", { skip }, async () => {
   const { store, search } = await workspace(3);
   const free = await holdFirst(store);
   const waiting = search();
   await pause();
   store.marks.open("a-change-is-coming");
+  free();
+  assert.equal(await waiting, null);
+});
+
+test("first line: a reader no longer a member is not answered from here", { skip }, async () => {
+  const { store, search } = await workspace(3);
+  const free = await holdFirst(store);
+  const waiting = search();
+  await pause();
+  store.members.remove("members", ["u1"], 2);
   free();
   assert.equal(await waiting, null);
 });
@@ -147,12 +161,22 @@ test("second line: a moved note is taken where it is now", { skip }, async () =>
   assert.ok(!paths.includes("open/0000.md") && !paths.includes("sealed/0000.md"));
 });
 
-test("second line: a change still coming is left to the control plane", { skip }, async () => {
+test("second line: a change still coming is not answered from here", { skip }, async () => {
   const { store, search } = await workspace(300);
   const free = holdSecond(store);
   const waiting = search();
   await pause(60);
   store.marks.open("a-change-is-coming");
+  await free();
+  assert.equal(await waiting, null);
+});
+
+test("second line: a reader no longer a member is not answered from here", { skip }, async () => {
+  const { store, search } = await workspace(300);
+  const free = holdSecond(store);
+  const waiting = search();
+  await pause(60);
+  store.members.remove("members", ["u1"], 2);
   await free();
   assert.equal(await waiting, null);
 });

@@ -32,6 +32,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
 import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/grep.js";
+import { waitForMarks } from "./marks.js";
 import { FILE_SHAPES } from "./rows.js";
 import { GREP_BUSY, limitWorkspaceGrep, takeWideGrepTurn } from "./grepConcurrency.js";
 
@@ -48,7 +49,7 @@ export const GREP_JUDGE_ROWS = 250;
 export const GREP_OBJECT_LINES_MAX = 500;
 
 const NOT_SERVED = Object.freeze({ served: false });
-/** A change was still coming when its turn came: the gateway asks the control plane instead (`serve.js` `settledAnswer`). */
+/** A change was still coming when its turn came: the gateway greps for itself, or says to try again. */
 const BEHIND = Object.freeze({ served: false, behind: true });
 /** A folder the reader may not see answers as an empty one. */
 const NOTHING = Object.freeze({ served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null });
@@ -163,6 +164,14 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, sett
     turn?.end();
     matcher.release();
   }
+}
+
+/**
+ * `ws.grep` for the reader `judgeNow` answers for. A grep may wait for its turn, so it settles again once that comes, as
+ * `serve.js` `settledAnswer` does before any answer.
+ */
+export function settledGrep(store, judgeNow, fields) {
+  return grepHere(store, judgeNow(), fields, { settle: async () => ((await waitForMarks(store.marks ?? null)) ? null : judgeNow()) });
 }
 
 /** The notes one ask is about that `judge` may see, in order from its cursor; null for a folder it may not see. */
