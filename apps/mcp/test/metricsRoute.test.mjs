@@ -281,6 +281,35 @@ test("metrics that share a sheet read it, and its source's about note, once betw
   assert.equal(count("ws.facts"), 2, "the metric notes in one read, the sources' about notes in another");
 });
 
+// Dev, 2026-12-24: asks of a page's 26 to 40 metrics took production about 7 seconds, nearly all of it waiting for one
+// call to the workspace object after another.
+// SABOTAGE: set `SHEETS_AT_ONCE` to 1 → nothing overlaps; drop `once` from `askCache` → the shared sheet is read twice;
+// drop `has` → a sheet nobody keeps is looked up before it is read.
+test("sheets are read side by side, each once, and only a kept one is checked for a change", { skip }, async () => {
+  const w = await world();
+  let open = 0;
+  let most = 0;
+  const get = w.ns.get.bind(w.ns);
+  w.ns.get = (...args) => {
+    const stub = get(...args);
+    return { ...stub, fetch: async (request) => {
+      const op = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op;
+      if (op === "get") most = Math.max(most, (open += 1));
+      await new Promise((done) => setTimeout(done, 5));
+      const answer = await stub.fetch(request);
+      if (op === "get") open -= 1;
+      return answer;
+    } };
+  };
+  w.ns.ops.length = 0;
+  const { body } = await ask(w, w.alice.token, metrics("merged", "revenue", "per-pr"));
+  assert.ok(body.readings.every((each) => each.latest.status !== "error"), JSON.stringify(body));
+  const count = (op) => w.ns.ops.filter((each) => each === op).length;
+  assert.equal(most, 2, "the two sheets are read at the same time");
+  assert.equal(count("get"), 2, `each sheet once: ${w.ns.ops.join(" ")}`);
+  assert.equal(count("head"), 0, "nothing was kept, so nothing is checked");
+});
+
 // SABOTAGE: drop `ctx.waitUntil` in `handleMetrics`, or key the shared sheets without their columns → these fail.
 test("an ask is finished behind an app that gave up on it", { skip }, async () => {
   const w = await world();

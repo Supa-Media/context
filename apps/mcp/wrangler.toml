@@ -146,8 +146,9 @@ USAGE_WORKSPACE = "supa"
 CONTEXT_BUG_ROUTING = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
-# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
+CONTEXT_PLANNING_CLOSES = "on"
 
 # One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
 # areas reach their person card's delegate. "on" for everyone, or a list of
@@ -677,8 +678,9 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 CONTEXT_BUG_ROUTING = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
-# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11). Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
+CONTEXT_PLANNING_CLOSES = "on"
 # SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
@@ -850,17 +852,15 @@ ALLOWED_ORIGINS = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 APP_ORIGIN = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
-# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried.
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried. Below it, planning closes itself once about.md has its facts (`src/projects/planningClose.js`, SUPA-357).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
-# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`): on in previews so they can be tried; off in staging
-# and production until Grok Bot says yes for Seyi.
+CONTEXT_PLANNING_CLOSES = "on"
+# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`), as in production.
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Batched object reads (`src/http/batchReads.js`): `/files/read-many` as one lookup and one read. On in previews so
 # they can be tried; off in staging and production until it is turned on for @supa first.
 CONTEXT_BATCH_READS = "on"
-# Date keys on every note (`src/notes/addedDates.js`): a save adds a missing `created` and `modified`, and
-# `fill_dates` backfills them from version history. On in previews so it can be tried; off in staging and production
-# until it is turned on for @supa first (`on`, or a list of workspace names).
+# Date keys on every note (`src/notes/addedDates.js`): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # Forms A3: rows landing in a form's answer sheet wake its handlers (`formRows.js`), as in production.
 CONTEXT_FORMS_WAKE = "on"
@@ -905,21 +905,9 @@ class_name = "LiveTicket"
 name = "GMAIL_PUSH_MAILBOX"
 class_name = "GmailPushMailbox"
 
-# Tex's chat and job objects are the preview's Tex Worker's, made there by its own first deploy
-# (its own wrangler config), as staging's and production's are their Tex Worker's. A preview's first deploy puts this
-# gateway up without these bindings, since that Worker does not exist yet, and again with them once it does
-# (packages/sandbox/src/bootstrap.mjs, .github/workflows/deploy-preview.yml). Staging's Tex Worker can't stand in: it
-# reads and writes through staging's gateway and control plane, which know none of a preview's people.
-[[env.preview.durable_objects.bindings]]
-name = "TEX_CHAT"
-class_name = "TexChat"
-script_name = "context-agent-__PREVIEW__"
-
-[[env.preview.durable_objects.bindings]]
-name = "TEX_JOB"
-class_name = "TexJob"
-script_name = "context-agent-__PREVIEW__"
-
+# Not bound here: Tex's chat and job objects (TEX_CHAT, TEX_JOB). They are the preview's Tex Worker's own, no code in
+# this gateway reads them, and a binding by class name would make that Worker keep a Durable Object namespace for each
+# (the account allows 500; packages/sandbox/src/config.mjs `stripTexObjects`).
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_QUALITY_KEY"
 class_name = "SearchQualityKey"
