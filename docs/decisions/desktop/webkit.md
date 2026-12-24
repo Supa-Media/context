@@ -26,5 +26,20 @@ things broke or could break, and each is fixed for every engine rather than behi
 drops into a folder, the top bar moves the window and the tab row does not, typing, Cmd+Z, Cmd+A, C and V, Cmd+K,
 pasting a picture and Tab reaching the buttons all work, and `localStorage` and IndexedDB survive a restart.
 `localStorage` holds about 5.2 million Latin characters there, and half that once a value holds any other.
-Still unproven on a Mac: a Japanese or Chinese input method (Option+E is not one: its Enter arrives plain), the file
-chooser, a drop from Finder, dictation, whether a service worker registers, and live typing on the real gateway.
+A picture picked nine seconds after the chooser opened still arrives. A file dropped on Agent Mail or on a note reaches
+the page, and one dropped where nothing takes it leaves the page alone. With Apple's Japanese keyboard in the Tex chat
+box, the Enter that picks a word arrives after composition ends, with `isComposing` false and `keyCode` 229, and sends
+nothing; the next Enter sends. Two accounts typing in one note on a preview's gateway, the Rust app on Linux beside
+Chrome, kept every word on both sides.
+
+**What does not carry over.**
+- **The service worker does not open the app offline.** It registers and holds the page, but WebKit does not ask it at a
+  cold launch, so the shell must keep its own copy of the console. A shell that does was relaunched on that Mac with the
+  server gone and opened.
+- **Dictation is refused**, as it is in the Electron shell: the page may not use the microphone. The button says so and
+  nothing crashes. Allowing it would need the shell to say yes and a speech recognition reason in its `Info.plist`.
+- **macOS corrects spelling as you type** in plain boxes, as it does in Safari, where Electron did not. A field whose
+  text must stay exact needs `autoCorrect={false}`; the note editor already has it off.
+
+Still unproven on a Mac: a Chinese or Korean input method (the test Mac selected them but typed plain letters), and
+macOS's own dictation key.
