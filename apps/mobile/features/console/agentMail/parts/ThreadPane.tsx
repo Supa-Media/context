@@ -1,7 +1,7 @@
 /** One thread: its subject, its messages, and the box to answer it. A page it links to opens over the messages. */
 
 import { useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
@@ -88,6 +88,7 @@ export function ThreadPane({
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const colors = useColors();
+  const { width } = useWindowDimensions();
   const [closing, setClosing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const thread = held?.thread ?? null;
@@ -97,7 +98,7 @@ export function ThreadPane({
   const box = held?.thread?.title == null ? who : boxName(who, look.compact);
   const closed = thread?.state === "closed";
   /** On a computer a topic in focus heads its page with one line: who it is with, then its subject. */
-  const line = alone && !look.compact;
+  const line = alone && !look.compact && width >= ONE_LINE_FROM;
   const trouble = troubleWords(parties);
   const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${box}` : `Reply to ${box}`;
   /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
@@ -167,6 +168,9 @@ export function WriteBox({ start = false, children }: { start?: boolean; childre
   return <View style={[styles.write, start && styles.writeStart, look.compact && styles.writeTouch]}>{children}</View>;
 }
 WriteBox.Composer = Composer;
+
+/** Narrower than this a computer's window stacks the name over the subject, as a phone does. */
+const ONE_LINE_FROM = 620;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
