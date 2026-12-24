@@ -50,7 +50,7 @@ const gateway = (backups: Id[], more: Record<string, unknown> = {}) => ({
 });
 
 /** The rows over a gateway that answers `order` and `order-save` with what it is given, and every ask made of it. */
-async function rows(answers: { order: unknown | (() => unknown); save?: { status: number; body: unknown }; run?: Partial<RunSettings>; readOnly?: boolean; environments?: string[] }) {
+async function rows(answers: { order: unknown | (() => unknown); save?: { status: number; body: unknown } | Promise<{ status: number; body: unknown }>; run?: Partial<RunSettings>; readOnly?: boolean; environments?: string[] }) {
   const asks: Record<string, unknown>[] = [];
   const writes: unknown[] = [];
   const io = botRunIOOver(async (body) => {
@@ -76,8 +76,19 @@ async function rows(answers: { order: unknown | (() => unknown); save?: { status
     await act(async () => at.click());
     await act(() => new Promise((done) => setTimeout(done, 0)));
   };
+  /** One key on a control, down (`times` of it, as a held key repeats) and up. True when the page may still act on it, as it scrolls for Space. */
+  const key = async (id: string, name: string, times = 1) => {
+    const at = find(id)!;
+    let left = false;
+    await act(async () => {
+      for (let i = 0; i < times; i += 1) left = at.dispatchEvent(new KeyboardEvent("keydown", { key: name, repeat: i > 0, bubbles: true, cancelable: true })) || left;
+    });
+    await act(async () => void (at.isConnected ? at : document).dispatchEvent(new KeyboardEvent("keyup", { key: name, bubbles: true, cancelable: true })));
+    await act(() => new Promise((done) => setTimeout(done, 0)));
+    return left;
+  };
   const list = () => [...page.querySelectorAll('[data-testid="bot-run-order-list"] > *')].map((each) => each.getAttribute("data-testid")!.replace("bot-run-order-", ""));
-  return { page, asks, writes, find, press, list, text: (id: string) => find(id)?.textContent ?? null, off: (id: string) => find(id)!.getAttribute("aria-disabled") === "true" };
+  return { page, asks, writes, find, press, key, list, text: (id: string) => find(id)?.textContent ?? null, off: (id: string) => find(id)!.getAttribute("aria-disabled") === "true" };
 }
 const opened = async (answers: Parameters<typeof rows>[0]) => {
   const page = await rows(answers);
@@ -171,6 +182,50 @@ describe("ranking", () => {
     expect(document.activeElement).toBe(page.find("bot-run-order-use-codex"));
     await page.press("bot-run-order-save");
     expect(page.asks.at(-1)).toMatchObject({ op: "order-save", backups: [] });
+  });
+});
+
+describe("the keyboard", () => {
+  const ticked = (page: Awaited<ReturnType<typeof opened>>, id: Id) => page.find(`bot-run-order-use-${id}`)!.getAttribute("aria-checked");
+
+  test("Space ticks and unticks a backup once, held or not, without scrolling the page; Enter and a tap still do", async () => {
+    const page = await opened({ order: gateway(["codex", "google"]) });
+    const box = "bot-run-order-use-codex";
+    await act(async () => page.find(box)!.focus());
+    expect(await page.key(box, " ")).toBe(false);
+    expect([ticked(page, "codex"), page.list()]).toEqual(["false", ["claude", "google"]]);
+    expect(document.activeElement).toBe(page.find(box));
+    // Held down, the repeats neither tick it back nor scroll.
+    expect(await page.key(box, " ", 4)).toBe(false);
+    expect([ticked(page, "codex"), page.list()]).toEqual(["true", ["claude", "google", "codex"]]);
+    expect(document.activeElement).toBe(page.find(box));
+    await page.key(box, "Enter");
+    expect(ticked(page, "codex")).toBe("false");
+    expect(document.activeElement).toBe(page.find(box));
+    await page.press(box);
+    expect(ticked(page, "codex")).toBe("true");
+  });
+
+  test("while a save is on its way the tick is off: no key or tap changes it", async () => {
+    let answer: (said: { status: number; body: unknown }) => void = () => {};
+    const page = await opened({ order: gateway(["codex", "google"]), save: new Promise((done) => (answer = done)) });
+    await page.press("bot-run-order-up-google");
+    await page.press("bot-run-order-save");
+    const box = "bot-run-order-use-codex";
+    expect([page.off(box), page.find(box)!.tabIndex]).toEqual([true, -1]);
+    await page.key(box, " ");
+    await page.key(box, "Enter");
+    await page.press(box);
+    expect([ticked(page, "codex"), page.list()]).toEqual(["true", ["claude", "google", "codex"]]);
+    await act(async () => answer({ status: 500, body: {} }));
+    expect(page.off(box)).toBe(false);
+    await page.key(box, " ");
+    expect(ticked(page, "codex")).toBe("false");
+  });
+
+  test("the arrows and Save are the browser's own buttons, which it presses with Space without scrolling", async () => {
+    const page = await opened({ order: gateway(["codex", "google"]) });
+    for (const id of ["bot-run-order-up-google", "bot-run-order-down-codex", "bot-run-order-save"]) expect(page.find(id)!.tagName).toBe("BUTTON");
   });
 });
 

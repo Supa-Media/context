@@ -8,10 +8,11 @@
  */
 
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { CheckBox } from "../../../../design/components/CheckBox";
 import { Icon } from "../../../../design/components/Icon";
+import { PressRow } from "../../../../design/components/PressRow";
 import { Text } from "../../../../design/components/Text";
 import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -273,10 +274,10 @@ function Row({ provider, number, line, hint, use, children }: { provider: Provid
         {hint === undefined ? null : <Text variant="treeMeta">{hint}</Text>}
         {use === undefined ? null : (
           <View ref={use.target}>
-            <Pressable role="checkbox" aria-checked={use.on} aria-disabled={use.busy} disabled={use.busy} accessibilityLabel={`Use ${provider.name} as a backup`} onPress={use.press} style={styles.use} testID={`bot-run-order-use-${provider.id}`}>
+            <PressRow role="checkbox" ariaChecked={use.on} disabled={use.busy} accessibilityLabel={`Use ${provider.name} as a backup`} onPress={use.press} style={styles.use} testID={`bot-run-order-use-${provider.id}`}>
               <CheckBox on={use.on} />
               <Text variant="treeMeta" style={styles.useWord}>Use as backup</Text>
-            </Pressable>
+            </PressRow>
           </View>
         )}
       </View>
@@ -331,7 +332,8 @@ const makeStyles = (colors: Colors) =>
     number: { width: space.x4, color: colors.text },
     who: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     name: { color: colors.text },
-    use: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x2, minHeight: layout.minTouchTarget },
+    // PressRow draws the focus ring; the browser's own outline would be a second frame, as in `Button`.
+    use: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x2, minHeight: layout.minTouchTarget, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
     useWord: { color: colors.text },
     arrow: { ...ARROW, borderColor: colors.controlLine },
     arrowOff: { ...ARROW, borderColor: colors.controlLine, borderStyle: "dashed" },
