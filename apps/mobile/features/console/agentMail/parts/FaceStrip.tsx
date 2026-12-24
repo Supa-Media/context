@@ -42,7 +42,7 @@ function Mark({ mark, testID }: { mark: FaceMark | null; testID: string }) {
   if (mark === null) return null;
   return (
     <View style={[styles.mark, look.compact && styles.markTouch]} testID={`${testID}-waits`}>
-      {mark === "yours" ? <Icon name="reply" size={14} color={colors.text} /> : <StatusIcon tone="waiting" size={14} />}
+      {mark === "yours" ? <Icon name="reply" size={12} color={colors.text} /> : <StatusIcon tone="waiting" size={14} />}
     </View>
   );
 }

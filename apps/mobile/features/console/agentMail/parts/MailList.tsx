@@ -330,7 +330,7 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onC
         </View>
         {/* The three dots take their place, and the row's words keep theirs. */}
         <View style={[styles.end, holds.dots && styles.under]}>
-          {mine ? <Icon name="reply" size={14} color={colors.text} /> : null}
+          {mine ? <Icon name="reply" size={16} color={colors.text} /> : null}
           {time === "" ? null : <Text style={[fresh ? styles.ink : styles.muted, fresh && styles.bold, styles.unread, { fontSize: look.seat, lineHeight: 20 }]}>{time}</Text>}
         </View>
       </PressRow>
