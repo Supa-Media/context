@@ -101,9 +101,10 @@ what its comments are worth, and a builder's sets how many pull requests are don
 **Waits** (`closing.mjs`). Real projects wait after the work is done, not before it: most briefs are approved after the
 first merge, and two thirds of a project's life comes after its last one, waiting for the last check and closing. The
 policy simulator has no such steps, so each of its projects is laid out again with those waits (`PRACTICE`), fitted to 44
-timed projects with a few that take days. The 2-hour closing rule was left out of the fit, to check it: for the real projects
-it works out at 11.1 hours on average, for the simulated ones about 12. `--policy close-in-2-hours` tries that rule, and
-`--policy briefs-first` runs the policies as written, with no brief approved late. Not modeled: CI waits, merge conflicts, and work whose size depends on its quality.
+timed projects with a few that take days. Since context#1457 the bot that merges a project's last change closes it within
+2 hours, so that is the normal case here, assuming every bot does it in time; `--policy close-by-owner` is how it was
+when those projects were timed. The rule was left out of the fit, to check it: for the real projects it works out at 11.1
+hours on average, for the simulated ones about 12. `--policy briefs-first` runs the policies as written, with no brief approved late. Not modeled: CI waits, merge conflicts, and work whose size depends on its quality.
 
 ## Adding to it
 

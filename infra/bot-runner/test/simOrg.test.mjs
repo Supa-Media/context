@@ -54,10 +54,11 @@ test("the times the runner showed replace the policy simulator's guesses, and sl
   assert.equal(measured.seats.birch.medianMs, 3 * 60_000);
   assert.ok(BOTS.every(({ mail }) => measured.seats[mail]), "a bot nobody asked has no times");
   const seat = (options) => monthOf({ seed: 1, measured: measuredBy(options) }).projects;
-  const middle = (projects) => projects.filter((each) => each.shippedAt).map((each) => each.shippedAt - each.arriveAt).sort((a, b) => a - b).at(projects.length / 4);
-  const usual = middle(seat({}));
-  assert.ok(middle(seat({ minutes: 600 })) > usual + 5 * HOUR, "slower answers change nothing");
-  assert.ok(middle(seat({ hours: 20 })) > usual + 5 * HOUR, "slower builds change nothing");
+  // The three quarters mark: a brief that comes late holds nothing up, so only the others wait for an answer.
+  const threeQuarters = (projects) => projects.filter((each) => each.shippedAt).map((each) => each.shippedAt - each.arriveAt).sort((a, b) => a - b).at(-projects.length / 5);
+  const usual = threeQuarters(seat({}));
+  assert.ok(threeQuarters(seat({ minutes: 600 })) > usual + 5 * HOUR, "slower answers change nothing");
+  assert.ok(threeQuarters(seat({ hours: 20 })) > usual + 5 * HOUR, "slower builds change nothing");
 });
 
 test("the two take turns until they agree", async () => {
@@ -145,6 +146,9 @@ test("a late brief is approved after the last merge, and its votes change nothin
   assert.ok(late.shippedAt > at(5 + 1.15 + 7) && late.times.ship === Math.round(late.shippedAt / HOUR));
   // The deploy waits for nobody, and the rule closes the project 2 hours after its merge, approved or not.
   assert.equal(ruled.shippedAt, at(5));
+  // Asked an hour and a half after the merge, the vote would come after the project closed, so it never does.
+  const skipped = laid({ briefsLate: 1, closeWithinHours: 2, asksLate: { medianHours: 1.5, p90Hours: 1.6 } });
+  assert.deepEqual([skipped.times["Brief for p1"] !== undefined, skipped.times.vote, skipped.late], [true, undefined, 1]);
   // One that closes after the month is still open when it ends.
   run.hours = 10;
   assert.equal(laid({ briefsLate: 1 }).shippedAt, null);
@@ -153,20 +157,20 @@ test("a late brief is approved after the last merge, and its votes change nothin
   assert.equal(laid({ briefsLate: 1, closeWithinHours: 2 }).shippedAt, at(6));
 });
 
-test("the simulated projects wait where the timed ones did, and the 2-hour rule lands near its real estimate", () => {
+test("before the 2-hour rule projects wait where the timed ones did, and the rule lands near its real estimate", () => {
   const measured = measuredBy();
   const under = (name) => summaryOf([1, 2, 3, 4, 5, 6].map((seed) => monthOf({ seed, measured, change: name && POLICY_CHANGES[name].change })), positions, measured);
-  const [now, ruled, written] = [null, "close-in-2-hours", "briefs-first"].map(under);
+  const [ruled, before, written] = [null, "close-by-owner", "briefs-first"].map(under);
   const near = (found, target, share, what) => assert.ok(Math.abs(found - target) <= share * target, `${what}: ${found} beside ${target}`);
-  near(now.timed.building, TIMED.building, 0.15, "until the last merge");
-  near(now.timed.approving, TIMED.approving, 0.2, "a late yes");
-  near(now.timed.after.average, TIMED.after.average, 0.15, "after the last merge");
-  near(now.timed.after.median, TIMED.after.median, 0.15, "after the last merge, middle case");
-  near(now.timed.after.overDay, TIMED.after.overDay, 0.2, "over a day after it");
+  near(before.timed.building, TIMED.building, 0.15, "until the last merge");
+  near(before.timed.approving, TIMED.approving, 0.2, "a late yes");
+  near(before.timed.after.average, TIMED.after.average, 0.15, "after the last merge");
+  near(before.timed.after.median, TIMED.after.median, 0.15, "after the last merge, middle case");
+  near(before.timed.after.overDay, TIMED.after.overDay, 0.2, "over a day after it");
   // Not fitted: the real projects, each closed 2 hours after its last merge, average 11.1 hours.
   near(ruled.timed.average, 11.1, 0.2, "with the rule");
   assert.equal(written.timed.approving, 0);
-  assert.ok(PRACTICE.briefsLate > 0.5 && written.quality.mean > now.quality.mean + 2, "a yes after the merge is worth as much as one before it");
+  assert.ok(PRACTICE.briefsLate > 0.5 && written.quality.mean > ruled.quality.mean + 2, "a yes after the merge is worth as much as one before it");
 });
 
 test("a check-in before a project makes specialists close, at the price of a person's time and a wait", () => {
@@ -214,12 +218,14 @@ test("more projects than one policy run takes are split into streams with no pro
   const known = new Set(month.projects.map((each) => each.id));
   assert.ok(month.events.every((event) => event.project === undefined || known.has(event.project)));
   const reviews = reviewsOf(month, positions);
-  assert.ok(month.projects.filter((each) => each.shippedAt).every((each) => reviews.get(each.id).specialists.size > 0));
+  assert.ok(month.projects.filter((each) => each.shippedAt).every((each) => reviews.has(each.id)));
 });
 
 test("what holds projects back is measured by taking each wait away", () => {
   const limits = limitsOf({ measured: measuredBy() });
-  assert.ok(limits.closing.hours < 0.6 * limits.now.hours, "most of a project's life comes after its last merge");
+  const before = limitsOf({ measured: measuredBy(), change: POLICY_CHANGES["close-by-owner"].change });
+  assert.ok(before.closing.hours < 0.6 * before.now.hours, "most of a project's life came after its last merge");
+  assert.ok(limits.closing.hours < limits.now.hours && limits.closing.hours > 0.8 * limits.now.hours, "the rule leaves little to gain there");
   assert.ok(limits.pulls.hours < limits.now.hours);
   assert.ok(limits.setAside.finished > limits.now.finished);
   assert.ok(limits.started.finished > 1.15 * limits.now.finished);

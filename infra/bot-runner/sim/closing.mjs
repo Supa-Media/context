@@ -65,15 +65,19 @@ export function asPractised(run, practice) {
     // The rule closes a project without its paperwork, but never before its deploy was watched or a person released it.
     if (practice.closeWithinHours) shippedAt = Math.min(shippedAt, mergedAt + Math.max(practice.closeWithinHours * HOUR, released));
     const liveAt = Math.min(approvedAt, shippedAt - released);
-    plans.set(project.id, { late: waits.late, approvals: askedAt - project.arriveAt, build: started - build, live: liveAt - live, ship: shippedAt - project.shippedAt });
+    plans.set(project.id, { late: waits.late, approvals: askedAt - project.arriveAt, build: started - build, live: liveAt - live, ship: shippedAt - project.shippedAt, closed: shippedAt });
     if (shippedAt > end) return { ...project, shippedAt: null };
     return { ...project, shippedAt, mergedAt, hours: { building: (mergedAt - project.arriveAt) / HOUR, approving: (liveAt - mergedAt) / HOUR, deploying: DEPLOY / HOUR, closing: (shippedAt - liveAt - DEPLOY) / HOUR } };
   });
-  const events = run.events.map((event) => {
+  const events = run.events.flatMap((event) => {
     const approval = approvals.get(event);
     const plan = plans.get(approval ?? event.project ?? NAMED.exec(event.text ?? "")?.[0]);
     if (!plan) return event;
-    if (approval) return { ...event, at: event.at + plan.approvals, ...(plan.late && { late: true }) };
+    if (approval) {
+      const at = event.at + plan.approvals;
+      // Late paperwork is skipped once the project is closed: nobody asks for it or answers it any more.
+      return plan.late && at > plan.closed ? [] : { ...event, at, ...(plan.late && { late: true }) };
+    }
     return { ...event, at: event.at + (event.type === "ship" ? plan.ship : event.type === "build" || event.type === "killed" ? plan.build : plan.live) };
   });
   return { ...run, projects, events: events.filter((event) => event.at <= end) };
