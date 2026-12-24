@@ -30,6 +30,34 @@ weigh() {
   [ "$size" -le "$budget" ] || { echo "::error::$(basename "$file") is over its budget of $budget bytes."; return 1; }
 }
 
+# The newest version of the app anybody can have installed, like 0.2.4. The
+# runner's releases are tagged differently and do not count.
+newest_release() {
+  local tags
+  tags="$(git ls-remote --tags https://github.com/Supa-Media/context 'v*')"
+  sed -nE 's#.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' <<<"$tags" | sort -V | tail -n 1 | grep .
+}
+
+# `$1` with its last number one higher.
+after() { echo "${1%.*}.$((${1##*.} + 1))"; }
+
+# The version a release build gets: `<major>.<minor>.<run>` in the deploy
+# workflow, as the Electron app is numbered, and otherwise one past the newest.
+# An installed app ignores anything not above its own number, so that fails.
+release_version() {
+  local newest version
+  newest="$(newest_release)"
+  version="$(after "$newest")"
+  if [ -n "${RELEASE_RUN:-}" ]; then
+    version="$(node -p 'require(process.argv[1]).version.split(".").slice(0, 2).join(".")' "$repo_root/apps/desktop/package.json").$RELEASE_RUN"
+  fi
+  if [ "$version" = "$newest" ] || [ "$(printf '%s\n%s\n' "$newest" "$version" | sort -V | tail -n 1)" != "$version" ]; then
+    echo "::error::$version is not above $newest, the newest release, so no installed app would take it." >&2
+    return 1
+  fi
+  echo "$version"
+}
+
 # Read a Mac script's two arguments into arch, target, before, kind, name, app.
 # shellcheck disable=SC2034 # read by the scripts that source this
 mac_build() {

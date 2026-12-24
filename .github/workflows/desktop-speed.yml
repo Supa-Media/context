@@ -1,15 +1,9 @@
 # Times the Mac app against the ways the Rust app could start, on one Mac runner.
-# Run by hand, and on pushes to the speed branch that touch the bench itself.
-# It reads the public release and the public web build, and holds no secrets.
+# Run by hand. It reads the public release and the public web build, and holds no secrets.
 name: Desktop speed
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["claude/project-thread-2ugdhn"]
-    paths:
-      - "apps/desktop-tauri/bench/**"
-      - ".github/workflows/desktop-speed.yml"
 
 permissions:
   contents: read

@@ -15,13 +15,17 @@ set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 mac_build "$1" "${2:-preview}"
-extra=()
-[ "$kind" = release ] || extra=(--config ../packaging/preview.conf.json)
+if [ "$kind" = release ]; then
+  version="$(release_version)"
+  extra=(--config "{\"version\":\"$version\"}")
+else
+  extra=(--config ../packaging/preview.conf.json)
+fi
 
 rustup target add "$target"
 build_runner "$target"
 (cd "$tauri_folder/app" && APPLE_SIGNING_IDENTITY="-" tauri build --target "$target" --bundles app \
-  --config ../packaging/bundle.conf.json --config ../packaging/mac.conf.json ${extra[@]+"${extra[@]}"} -- --locked)
+  --config ../packaging/bundle.conf.json --config ../packaging/mac.conf.json "${extra[@]}" -- --locked)
 built="$tauri_folder/target/$target/release/bundle/macos/$name.app"
 codesign --verify --deep --strict "$built"
 
@@ -38,6 +42,8 @@ if [ "$kind" = preview ]; then
   [ "$links" = 0 ] || { echo "::error::A preview must leave context:// links to the installed app."; exit 1; }
 else
   [ "$(plist CFBundleIdentifier)" = lc.context.desktop ]
+  [ "$(plist CFBundleShortVersionString)" = "$version" ]
+  echo "Version $version"
   [ "$links" = 1 ]
 fi
 rm -rf "$app"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the last Electron release on this CI Mac and say what it leaves behind.
 #
-#   bash packaging/old-release.sh 0.1.79
+#   bash packaging/old-release.sh 0.2.4
 #
 # `crates/migrate` has to look in the folder and the keychain entry that app
 # really used. Both are named by Electron from what electron-builder put in the

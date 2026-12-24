@@ -27,20 +27,21 @@ sign() { quietly codesign --force --deep --sign "$identity" "$1"; }
 version_of() { plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist" 2> /dev/null || echo none; }
 running() { pgrep -fl "^$installed/" || true; }
 
+newest="$(newest_release)"
 bash "$(dirname "$0")/build-mac.sh" arm64 release > "$work/build.log" 2>&1 || { tail -40 "$work/build.log"; exit 1; }
 sign "$app"
 (cd "$repo_root/apps/desktop" \
   && CONTEXT_DESKTOP_SIGNED=true pnpm run build > /dev/null \
   && CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --mac dir --arm64 --config electron-builder.yml \
-    --publish never --config.extraMetadata.version=0.1.900 --config.directories.output="$work/electron" > /dev/null)
+    --publish never --config.extraMetadata.version="$newest" --config.directories.output="$work/electron" > /dev/null)
 electron="$work/electron/mac-arm64/Context.app"
 printf 'provider: generic\nurl: http://127.0.0.1:8123/\nupdaterCacheDirName: context-rehearsal\n' \
   > "$electron/Contents/Resources/app-update.yml"
 next="$work/next/Context.app"
 mkdir "$work/next"
 ditto "$electron" "$next"
-plutil -replace CFBundleShortVersionString -string 0.1.901 "$next/Contents/Info.plist"
-plutil -replace CFBundleVersion -string 0.1.901 "$next/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$(after "$(after "$newest")")" "$next/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$(after "$(after "$newest")")" "$next/Contents/Info.plist"
 sign "$electron"
 sign "$next"
 
@@ -106,6 +107,12 @@ update_to "$next" || control=1
 [ "$control" = 0 ] || echo "The control failed: an ordinary Electron update breaks here too."
 update_to "$app"
 [ "$control" = 0 ]
+# The helper can also put an app beside the old name.
+[ "$(find /Applications -maxdepth 1 -iname '*context*' | wc -l | tr -d ' ')" = 1 ] || {
+  find /Applications -maxdepth 1 -iname '*context*'
+  echo "::error::The update left more than one Context app."
+  exit 1
+}
 [ ! -e "$installed/Contents/Frameworks/Electron Framework.framework" ]
 "$installed/Contents/MacOS/Context" --smoke --fake-signals "--user-data-dir=$work/data"
 echo "And the new app opens."

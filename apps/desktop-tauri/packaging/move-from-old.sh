@@ -2,7 +2,7 @@
 # Put the signed new app where the last Electron release was, as its updater
 # would, and check that macOS and the person's things both accept it.
 #
-#   bash packaging/move-from-old.sh 0.1.79 "out/Context.app"
+#   bash packaging/move-from-old.sh 0.2.4 "out/Context.app"
 #
 # Needs both apps really signed by Apple's certificate, so only the signing
 # workflow can run it. Two questions no other test can answer: does the new app

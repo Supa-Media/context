@@ -38,6 +38,8 @@ jobs:
         with: { node-version: 22, package-manager-cache: false }
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
+        env:
+          RELEASE_RUN: ${{ github.run_number }}
         run: bash apps/desktop-tauri/packaging/build-mac.sh "$ARCH" "$KIND"
       - name: Pack it for the next job
         working-directory: apps/desktop-tauri/packaging/out
@@ -98,7 +100,7 @@ jobs:
       # Not for a preview, which leaves the installed app alone.
       - name: Replace the last Electron release with it
         if: inputs.kind == 'release' && matrix.arch == 'arm64'
-        run: bash apps/desktop-tauri/packaging/move-from-old.sh 0.1.79 apps/desktop-tauri/packaging/out/Context.app
+        run: bash apps/desktop-tauri/packaging/move-from-old.sh 0.2.4 apps/desktop-tauri/packaging/out/Context.app
       - uses: actions/upload-artifact@v4
         with:
           name: context-rust-${{ inputs.kind }}-${{ matrix.arch }}

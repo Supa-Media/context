@@ -67,7 +67,7 @@ jobs:
       - name: Install the Electron app's own Electron
         run: pnpm install --filter @context/desktop --frozen-lockfile
       - name: See what the last Electron release leaves on a Mac
-        run: bash apps/desktop-tauri/packaging/old-release.sh 0.1.79
+        run: bash apps/desktop-tauri/packaging/old-release.sh 0.2.4
       - name: Make a test signing identity
         run: bash apps/desktop-tauri/packaging/test-identity.sh "$CONTEXT_TEST_IDENTITY"
       - name: Test the move and the updater
