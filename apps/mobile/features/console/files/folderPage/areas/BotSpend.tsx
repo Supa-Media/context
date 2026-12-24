@@ -48,9 +48,9 @@ export function BotSpend({ run, now, editable, onRaise }: BotSpendProps) {
           {spend.of.replace(/, estimated$/, "")}
         </RowText>
         {!editable ? null : spend.raised ? (
-          <Text variant="treeMeta" style={styles.ok} testID="bot-spend-raised">
+          <RowText style={styles.ok} testID="bot-spend-raised">
             Raised for today
-          </Text>
+          </RowText>
         ) : (
           <TextLink label={busy ? "Raising…" : "Raise"} accessibilityLabel="Raise the limit for today" onPress={() => void raise()} disabled={busy} style={[styles.raise, compact && styles.raiseTouch, spend.paused && styles.hot]} testID="bot-spend-raise" />
         )}

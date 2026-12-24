@@ -283,18 +283,22 @@ describe("the panel", () => {
 
   test("on a phone every row's words are the phone's size, on a computer the tree's, so the panel is never in two sizes", async () => {
     // Settings, Limits and More stayed at 13 under 16 above them once the phone's rows went back to 16 (#1599's review).
-    const sizes = async (width: number) => {
+    // A trouble line in place of the status stayed at 13 too.
+    const trouble = "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel.";
+    const sizes = async (width: number, health?: { ok: false; why: "no sign-in"; words: string }) => {
       Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
       act(() => void window.dispatchEvent(new Event("resize")));
-      const { container } = await panel({ run: fakeIO(status("idle", 1)) });
+      const { container } = await panel({ run: fakeIO(status("idle", 1, health)) });
+      if (health !== undefined) expect(all("bot-run-health-reason", container)).toHaveLength(1);
       if (all("bot-panel-card", container).length === 0) await press(one("bot-panel-more", container));
-      const rows = ["bot-run-row-", "bot-spend-limit", "bot-spend", "bot-panel-card", "bot-panel-tab-", "agent-mail-bot-status"].map((id) => `[data-testid^="${id}"]`).join(", ");
+      const rows = ["bot-run-row-", "bot-spend-limit", "bot-spend", "bot-panel-card", "bot-panel-tab-", "agent-mail-bot-status", "bot-panel-health"].map((id) => `[data-testid^="${id}"]`).join(", ");
       const words = Array.from(container.querySelectorAll<HTMLElement>(rows)).flatMap((row) => Array.from(row.querySelectorAll<HTMLElement>("*"))).filter((each) => each.children.length === 0 && strip(each.textContent) !== "");
       expect(words.length).toBeGreaterThan(25);
       return new Set(words.map((each) => getComputedStyle(each).fontSize));
     };
     try {
       expect(await sizes(390)).toEqual(new Set(["16px"]));
+      expect(await sizes(390, { ok: false, why: "no sign-in", words: trouble })).toEqual(new Set(["16px"]));
       expect(await sizes(1440)).toEqual(new Set(["13px"]));
     } finally {
       delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;

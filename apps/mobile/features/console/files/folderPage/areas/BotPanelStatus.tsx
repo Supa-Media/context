@@ -12,7 +12,6 @@ import { StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Button } from "../../../../design/components/Button";
 import { StatusWords } from "../../../../design/components/StatusWords";
-import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -20,6 +19,7 @@ import { appKey, appOf, reachOf, relays } from "@context/shared/src/botApps.cjs"
 import { agoLabel, timeLabel } from "../../mail/model";
 import { healthWordsTone, type BotHealth } from "./botHealth";
 import type { Bot } from "./bots";
+import { RowText, useRowLink, useRowVariant } from "./RowText";
 import { RunHealthLine } from "./RunHealthLine";
 import type { HealthFix } from "./runHealth";
 import type { RunStatus } from "./runSetup";
@@ -55,10 +55,12 @@ export interface BotPanelStatusProps {
 export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup }: BotPanelStatusProps) {
   const styles = useThemedStyles(makeStyles);
   const [copied, setCopied] = useState<string | null>(null);
+  const variant = useRowVariant();
+  const link = useRowLink();
   if (asking) {
     return (
       <View style={styles.box} testID="bot-panel-health">
-        <Text variant="tree" style={styles.muted} testID="bot-panel-loading">{`Checking on ${bot.name}…`}</Text>
+        <RowText style={styles.muted} testID="bot-panel-loading">{`Checking on ${bot.name}…`}</RowText>
       </View>
     );
   }
@@ -67,21 +69,21 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
     return (
       <View style={styles.box} testID="bot-panel-health">
         {paused ? (
-          <Text variant="tree" style={styles.reason}>
-            <StatusWords tone="waiting" variant="tree" testID="bot-run-paused">
+          <RowText style={styles.reason}>
+            <StatusWords tone="waiting" variant={variant} testID="bot-run-paused">
               Paused
             </StatusWords>
             {" at today’s limit, owner mailed"}
-          </Text>
+          </RowText>
         ) : null}
         <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} />
         {paused || !live.run.health.ok ? null : (
-          <Text variant="tree" style={styles.reason} testID="bot-panel-status">
-            <StatusWords tone="ok" variant="tree">
+          <RowText style={styles.reason} testID="bot-panel-status">
+            <StatusWords tone="ok" variant={variant}>
               {live.run.state === "running" ? "Running" : "Answering"}
             </StatusWords>
             {` ${live.run.lastRunAt === null ? `${live.run.runsToday} ${live.run.runsToday === 1 ? "run" : "runs"} today` : `last run ${agoLabel(new Date(live.run.lastRunAt).toISOString())}`}`}
-          </Text>
+          </RowText>
         )}
       </View>
     );
@@ -89,12 +91,12 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   if (managedCard) {
     return (
       <View style={styles.box} testID="bot-panel-health">
-        <Text variant="tree" style={styles.reason} testID="bot-panel-status">
-          <StatusWords tone="quiet" variant="tree">
+        <RowText style={styles.reason} testID="bot-panel-status">
+          <StatusWords tone="quiet" variant={variant}>
             No answer
           </StatusWords>
           {" from the runner. New mail still starts a run."}
-        </Text>
+        </RowText>
       </View>
     );
   }
@@ -108,7 +110,7 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
         {/* Its fix sits on the same line, after why (mock v3). */}
         <View style={styles.inline}>
           <Line health={h} why={shortWhy(h, lastCallAt)} />
-          {h.bad && mayChange ? <TextLink label="Set it up again" onPress={showSteps} testID="bot-panel-fix" /> : null}
+          {h.bad && mayChange ? <TextLink style={link} label="Set it up again" onPress={showSteps} testID="bot-panel-fix" /> : null}
         </View>
       </View>
     );
@@ -125,20 +127,20 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   return (
     <View style={styles.box} testID="bot-panel-health">
       {/* Not set up waits on its person: the amber mark, as Needs you (UI guide section 2). */}
-      <StatusWords tone="waiting" variant="tree" testID="bot-panel-status" accessibilityLabel={h.word}>
+      <StatusWords tone="waiting" variant={variant} testID="bot-panel-status" accessibilityLabel={h.word}>
         {h.word}
       </StatusWords>
-      <Text variant="tree" style={styles.reason} testID="bot-panel-first-step">{mayChange ? first : `${h.why}`}</Text>
+      <RowText style={styles.reason} testID="bot-panel-first-step">{mayChange ? first : `${h.why}`}</RowText>
       {!mayChange ? (
-        <Text variant="treeMeta" style={styles.muted}>{`${bot.whose || "Its person"} sets it up.`}</Text>
+        <RowText style={styles.muted}>{`${bot.whose || "Its person"} sets it up.`}</RowText>
       ) : poke ? (
         <View style={styles.actions}>
-          <Button label="Add Poke key" kind="primary" size="sm" onPress={showSetup} testID="bot-panel-add-key" />
+          <Button label="Add Poke key" kind="primary" size={variant === "treeTouch" ? "lg" : "sm"} onPress={showSetup} testID="bot-panel-add-key" />
         </View>
       ) : (
         <View style={styles.actions}>
-          <Button label={copied ?? "Copy setup prompt"} kind="primary" size="sm" onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="bot-panel-copy-prompt" />
-          <TextLink label="Show it" onPress={showSteps} testID="bot-panel-show-steps" />
+          <Button label={copied ?? "Copy setup prompt"} kind="primary" size={variant === "treeTouch" ? "lg" : "sm"} onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="bot-panel-copy-prompt" />
+          <TextLink style={link} label="Show it" onPress={showSteps} testID="bot-panel-show-steps" />
         </View>
       )}
     </View>
@@ -158,8 +160,9 @@ export function shortWhy(health: BotHealth, lastCallAt: number | null): string {
 
 /** The word with its mark, then why, on one wrapping line. */
 function Line({ health, why }: { health: BotHealth; why: string }) {
+  const variant = useRowVariant();
   return (
-    <StatusWords tone={healthWordsTone(health.tone)} variant="tree" testID="bot-panel-status">
+    <StatusWords tone={healthWordsTone(health.tone)} variant={variant} testID="bot-panel-status">
       {`${health.word}, ${why}`}
     </StatusWords>
   );

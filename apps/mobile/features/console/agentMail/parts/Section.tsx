@@ -34,7 +34,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { paddingBottom: space.x5 },
     head: { color: colors.text, fontWeight: "600", lineHeight: 20, paddingHorizontal: space.x5, paddingBottom: space.x1 },
-    row: { flexDirection: "row", alignItems: "baseline", gap: space.x3, minHeight: 36, paddingVertical: 6, paddingHorizontal: space.x5 },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 36, paddingVertical: 6, paddingHorizontal: space.x5 },
     rowTouch: { minHeight: 48 },
     ink: { color: colors.text },
     muted: { color: colors.muted },

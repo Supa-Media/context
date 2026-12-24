@@ -6,9 +6,9 @@
 
 import { StyleSheet, View } from "react-native";
 import { StatusWords } from "../../../../design/components/StatusWords";
-import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowText, useRowLink, useRowVariant } from "./RowText";
 import { FIX_LABEL, healthLine, type HealthFix } from "./runHealth";
 import type { RunHealth } from "./runSetup";
 import { FreshUndo, type FreshControl } from "./WorkspaceRow";
@@ -16,19 +16,21 @@ import { FreshUndo, type FreshControl } from "./WorkspaceRow";
 export function RunHealthLine({ health, fresh, onFix }: { health: RunHealth; fresh: FreshControl; onFix: (fix: HealthFix) => void }) {
   const styles = useThemedStyles(makeStyles);
   const line = healthLine(health);
+  const variant = useRowVariant();
+  const link = useRowLink();
   if (line === null) return null;
   const asked = line.fix === "fresh" && fresh.fresh !== "no";
   return (
     <View role="alert" testID="bot-run-health">
       <View style={styles.line}>
         {/* One Text, as the Bots list draws it, so the swipe and the reason share a baseline. */}
-        <Text variant="tree" style={styles.reason} testID="bot-run-health-reason">
-          <StatusWords tone="waiting" variant="tree" testID="bot-run-health-word">
+        <RowText style={styles.reason} testID="bot-run-health-reason">
+          <StatusWords tone="waiting" variant={variant} testID="bot-run-health-word">
             Needs you
           </StatusWords>
           {` ${line.reason.charAt(0).toLowerCase()}${line.reason.slice(1)}${line.fix === null || asked ? "" : " "}`}
-        </Text>
-        {line.fix === null || asked ? null : <TextLink label={FIX_LABEL[line.fix]} onPress={() => onFix(line.fix!)} testID="bot-run-health-fix" />}
+        </RowText>
+        {line.fix === null || asked ? null : <TextLink style={link} label={FIX_LABEL[line.fix]} onPress={() => onFix(line.fix!)} testID="bot-run-health-fix" />}
       </View>
       {line.fix === "fresh" ? <FreshUndo control={fresh} testID="bot-run-health-undo" /> : null}
     </View>
