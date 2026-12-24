@@ -1,0 +1,28 @@
+[package]
+name = "context-messages"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Copies this Mac's Messages history into the person's own storage"
+publish = false
+
+[dependencies]
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+
+# macOS ships SQLite; linking Apple's copy keeps the app small and reads
+# `chat.db` with the library that wrote it. Elsewhere (the tests on Linux) the
+# source is compiled in.
+[target.'cfg(target_os = "macos")'.dependencies]
+rusqlite = { version = "0.37", features = ["hooks"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rusqlite = { version = "0.37", features = ["hooks", "bundled"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }
