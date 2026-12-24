@@ -696,5 +696,9 @@ running" while six were, and a "pause that" in the message reached nobody.
   something; the daemon writes `{type: "steer", alreadyRepliedToHuman: true, ...}` to the main inbox. `fromPerson`
   refuses it, so it never asks for a reply. `work` shows each steer once in its next answer (`steers.mjs`),
   `next-asks` prints it marked, and an unseen one is carried to the next run once.
+- **It answers until the last helper is done, not only while the main session lives** (2026-12-24). The run script
+  stopped the slot when the main session ended, before waiting for its helpers, so a person who wrote then waited for
+  the slowest helper. It now stops the slot after that wait; a directive given in that time reaches the next run once.
+  Reversing it: `infra/bot-runner/test/humanReplySlot.test.mjs` fails.
 
 `HUMAN_REPLY_SLOT=0` turns the slot off. Reversing it: `infra/bot-runner/test/humanReplyFork.test.mjs` fails.
