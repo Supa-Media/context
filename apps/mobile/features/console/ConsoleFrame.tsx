@@ -380,7 +380,7 @@ export function ConsoleFrame({
   }, [actionsEntry]);
 
   /*
-    The phone as three lists and two drawers (`phoneShell/PhoneShell.tsx`), behind a flag. `phonePage` is what the
+    The phone as three lists and two drawers (`phoneShell/PhoneShell.tsx`). `phonePage` is what the
     Notes tab is on: its own list, an open note, or a page that brings its own way back.
   */
   const mapped = mapRoute?.open === true || trashRoute?.open === true || orgRoute?.open === true || params.vaultOpen === true;

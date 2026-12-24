@@ -368,8 +368,8 @@ describe("native is unaffected", () => {
    * this one is not, which is why it ships to the web alone.
    *
    * The third export is the opener the phone shell's note menu presses (its
-   * "Find in note", in the mock approved on Dec 24, 2026, behind the staff
-   * flag `app.phone-shell`). It takes the place the bar is drawn in, because
+   * "Find in note", in the mock approved on Dec 24, 2026). It takes the place
+   * the bar is drawn in, because
    * a bar inside a phone's note scrolls away with it
    * (`phoneShell/findPlace.test.ts`).
    */

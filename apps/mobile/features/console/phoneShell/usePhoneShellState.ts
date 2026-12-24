@@ -1,13 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
-import { useFlagOnceKnown } from "../../flags/useFlag";
 import type { Side } from "./dragTrackContract";
 import type { PhoneShellApi, ToolsPane } from "./PhoneShellContext";
 
-/** The flag that draws the phone shell in place of today's phone (`flags.cjs`). */
-export const PHONE_SHELL_FLAG = "app.phone-shell";
-
-/** For the review fixture, which has no control plane to ask for flags. */
+/** For the review fixture's own screen (`?screen=phone-shell`); see `HELD`. */
 export const PhoneShellForced = createContext(false);
 
 export interface PhoneShellState extends PhoneShellApi {
@@ -25,42 +21,22 @@ export interface PhoneShellState extends PhoneShellApi {
 
 /**
  * The browser only, for now. The app's half of the swipes (`DragTrack.tsx`, `PushedPage.tsx`) is written and has not
- * been run on a phone, and a flag that could leave the app unusable for everyone it is on for is not one to turn on
- * unseen. Tried on a device, this becomes `true` and goes.
+ * been run on a phone, and a layout that could leave the app unusable is not one to turn on unseen. Tried on a device,
+ * this becomes `true` and goes.
  */
 const HERE = Platform.OS === "web";
 
-const REMEMBERED = "context.phoneShell";
-
 /**
- * Whether this device drew the shell last time. Read only until the flag answers, so a phone that has it does not
- * open on the old screens and swap; it is a drawing choice, never permission for anything.
+ * Where the shell is held back to its own screen: a fixture build (`EXPO_PUBLIC_E2E_FIXTURE`) and a test run
+ * (`jest.setup.js` sets `EXPO_PUBLIC_PHONE_SHELL` to `off`). Their other screens are what the specs and suites of the
+ * phone before this one drive, and that phone is still what the apps, a visitor and the demo get.
  */
-function remembered(): boolean {
-  try {
-    return (globalThis as { localStorage?: Storage }).localStorage?.getItem(REMEMBERED) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function remember(on: boolean): void {
-  try {
-    const kept = (globalThis as { localStorage?: Storage }).localStorage;
-    if (on) kept?.setItem(REMEMBERED, "1");
-    else kept?.removeItem(REMEMBERED);
-  } catch {
-    // Storage is off: the next launch waits for the flag.
-  }
-}
+const HELD = process.env.EXPO_PUBLIC_E2E_FIXTURE === "1" || process.env.EXPO_PUBLIC_PHONE_SHELL === "off";
 
 export function usePhoneShellState({ phone, signedIn, page }: { phone: boolean; signedIn: boolean; page: string }): PhoneShellState {
   const forced = useContext(PhoneShellForced);
-  const known = useFlagOnceKnown(PHONE_SHELL_FLAG);
-  const on = HERE && phone && (forced || (signedIn && (known ?? remembered())));
-  useEffect(() => {
-    if (known !== undefined && signedIn) remember(known);
-  }, [known, signedIn]);
+  // No flag: only staff use Context on a phone, so there is nobody to keep it from (Dev2, 2026-12-24).
+  const on = HERE && phone && (forced || (signedIn && !HELD));
 
   const [side, setSide] = useState<Side>("page");
   const [pane, setPane] = useState<ToolsPane>("tex");
