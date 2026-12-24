@@ -137,22 +137,28 @@ written as an escape now, which a regular expression reads the same way.
 
 ### What the numbers say
 
-Ten launches each on one test Mac, signed out, the apps taking turns, medians of
-the nine after the first (2026-12-24):
+Ten launches each on a test Mac, signed out, the apps taking turns, medians of
+the nine after the first (2026-12-24, two runs):
 
 | | Electron | Rust before the head start | Rust with it |
 |---|---|---|---|
-| Window | 1.8 s | 0.8 s | 0.9 s |
-| Finished page | 2.7 s | 3.8 s | 3.7 s |
+| Window, first run | 1.8 s | 0.8 s | 0.9 s |
+| Window, second run | 1.3 s | 0.5 s | 0.5 s |
+| Finished page, first run | 2.7 s | 3.8 s | 3.7 s |
+| Finished page, second run | 1.9 s | 3.0 s | 3.1 s |
 
-The window is about twice as fast and the finished page is slower. Launch by
-launch, the head start and the local fonts took 0.2 s off the finished page, and
-were quicker in seven of nine. They did nothing for the window.
+The window is at least twice as fast, and the finished page about a second
+slower. The head start and the local fonts show no clear gain either way.
 
-What is left is not in this app. WebKit starts its page process from nothing at
-each launch, and reads all 11 MB of the console's scripts again, because it
-keeps no compiled copy for a page as Chromium does. Loading less script at
-launch is the next real gain, and it would help the website as well.
+Nor does it matter where the console's code comes from. The app's files, the
+console's service worker, WebKit's own disk cache and the plain hosted page gave
+3.0, 3.2, 3.2 and 2.9 s, with ranges that overlap, on a very fast network. The
+kept copy earns its place on a slow network and with none.
+
+What is left is the console's own code running. WebKit starts its page process
+from nothing at each launch and reads the console's scripts again; nothing in
+these runs suggests it keeps a compiled copy. Loading less script at launch is
+the next real gain, and it would help the website as well.
 
 ### Measuring it
 
