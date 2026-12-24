@@ -1,9 +1,9 @@
 // Each store belongs to one workspace object. Only root scans share this queue.
 const tails = new WeakMap();
 
-/** `run` in its turn, or `value: null` where the turn did not come within `waitMs` (2 minutes were seen on 2026-12-24). */
+/** `run(waited)` in its turn, or `value: null` where the turn did not come within `waitMs` (2 minutes were seen on 2026-12-24). */
 export async function limitWorkspaceGrep(store, enabled, run, { waitMs = WIDE_GREP_WAIT_MS } = {}) {
-  if (!enabled) return { value: await run(), queueWaitMs: 0 };
+  if (!enabled) return { value: await run(false), queueWaitMs: 0 };
   const previous = tails.get(store);
   let release;
   const done = new Promise(resolve => { release = resolve; });
@@ -14,7 +14,7 @@ export async function limitWorkspaceGrep(store, enabled, run, { waitMs = WIDE_GR
     if (previous) inTurn = await inTime(previous, waitMs);
     const queueWaitMs = Date.now() - waitingAt;
     if (!inTurn) return { value: null, queueWaitMs };
-    return { value: await run(), queueWaitMs };
+    return { value: await run(previous !== undefined), queueWaitMs };
   } finally {
     const leave = () => {
       if (tails.get(store) === done) tails.delete(store);

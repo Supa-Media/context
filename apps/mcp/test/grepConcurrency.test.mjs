@@ -71,7 +71,9 @@ test("the line is bounded in length and in time, and the switch turns it off", a
   const held = await Promise.all(Array.from({ length: WIDE_GREPS }, () => takeWideGrepTurn(store)));
   assert.equal(await takeWideGrepTurn(store, { waitMs: 5 }), null, "a wait ends");
   const waiting = Array.from({ length: WIDE_GREPS_WAITING }, () => takeWideGrepTurn(store));
-  assert.deepEqual(await search(store), { served: true, error: GREP_BUSY });
+  const { queueWaitMs, ...refused } = await search(store);
+  assert.deepEqual(refused, { served: true, error: GREP_BUSY });
+  assert.ok(queueWaitMs >= 0);
   assert.equal(store.listed, 0, "a refused search lists nothing");
   const off = grepHere(store, JUDGE, { pattern: "x" }, { concurrencyEnabled: false, yieldTo: async () => {} });
   await tick();

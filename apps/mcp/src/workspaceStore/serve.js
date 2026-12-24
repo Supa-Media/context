@@ -554,7 +554,13 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.grep":
         // `search` with `grep`, over this object's own notes for one reader (`grepHere.js`).
         if (!store.objects || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => grepHere(store, judgeFor(rows, fields, store.members ?? null), fields)));
+        // It may wait for its turn, so it settles again once that comes, as every answer here does first.
+        return Response.json(
+          await settledAnswer(store, () => {
+            const judge = () => judgeFor(rows, fields, store.members ?? null);
+            return grepHere(store, judge(), fields, { settle: async () => ((await waitForMarks(store.marks ?? null)) ? null : judge()) });
+          })
+        );
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
