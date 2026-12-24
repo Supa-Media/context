@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { Loading } from "../../../design/components/Loading";
 import { Text } from "../../../design/components/Text";
+import { useFieldEdge } from "../../../design/fieldEdge";
 import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -34,6 +35,7 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
   const colors = useColors();
   const look = useMailLook();
   const fieldFont = useFieldFont(areasType.value);
+  const { edge, marks } = useFieldEdge();
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ q: string; found: readonly MailParty[] } | null>(() => {
     const held = everyone.held(api);
@@ -80,9 +82,10 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
     ));
   return (
     <>
-      <View style={[styles.field, look.compact && styles.fieldTouch]}>
+      <View style={[styles.field, look.compact && styles.fieldTouch, edge]}>
         <Icon name="search" size={16} color={colors.muted} />
         <TextInput
+          {...marks}
           value={q}
           onChangeText={setQ}
           onKeyPress={(event) => event.nativeEvent.key === "Escape" && (q === "" ? onEscape() : setQ(""))}

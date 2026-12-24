@@ -150,18 +150,15 @@ describe("a managed run's helper: Seen once its hook handed a line over (SUPA-27
 });
 
 describe("the bot's panel and a helper's thread", () => {
-  test("the helpers are one quiet line, closed until pressed", async () => {
+  test("the helpers at work are one row each, and the ended are folded", async () => {
     await openPanel();
-    expect(strip(one("bot-panel-helpers").textContent)).toBe("1 helper working · Helpers");
-    expect(all(`bot-panel-helper-${LIVE}`)).toHaveLength(0);
-    await press(one("bot-panel-helpers-toggle"));
-    expect(strip(one(`bot-panel-helper-${LIVE}`).textContent)).toBe("Draft pricing notes · Working · 12 min");
+    expect(strip(one(`bot-panel-helper-${LIVE}`).textContent)).toBe("Draft pricing notesWorking · 12 min");
     expect(strip(one("bot-panel-helpers").textContent)).toContain("1 done earlier today");
+    expect(all(`bot-panel-helper-${ENDED}`)).toHaveLength(0);
   });
 
   test("a helper opens its thread; a line goes straight into its note, to the helper, with no chat ticket", async () => {
     const { notes, calls } = await openPanel();
-    await press(one("bot-panel-helpers-toggle"));
     await press(one(`bot-panel-helper-${LIVE}`));
     await settle();
     expect(all("bot-chat")).toHaveLength(1);
@@ -190,7 +187,6 @@ describe("the bot's panel and a helper's thread", () => {
 
   test("an ended helper's thread has no box, only when it ended", async () => {
     await openPanel();
-    await press(one("bot-panel-helpers-toggle"));
     await press(one("bot-panel-helpers-ended"));
     await press(one(`bot-panel-helper-${ENDED}`));
     await settle();

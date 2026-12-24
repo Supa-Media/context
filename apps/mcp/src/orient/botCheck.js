@@ -358,11 +358,16 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
     if (answer === null) answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...(work ? { work } : {}) })) : null;
-    // Where that time went, as `inside:check_waited` and `inside:check_worked` in the step trace (`store/objectBots.js`).
+  } catch {
+    answer = null;
+  }
+  // Where that time went, as `inside:check_waited` and `inside:check_worked` in the step trace (`store/objectBots.js`).
+  // In its own `try`: the check-in is recorded by now, so an error here would lose its answer and any notice in it.
+  try {
     phaseTook(store, "check_waited", answer?.trip?.waited);
     phaseTook(store, "check_worked", answer?.trip?.worked);
   } catch {
-    answer = null;
+    // Timing never fails a check-in.
   }
   // Behind this answer, the asks in it that a standing rule or their age settles are closed (`asks/ruleRun.js`). A managed
   // bot's work list has no lines to say so in, so it is woken for them instead.

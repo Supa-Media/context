@@ -19,6 +19,7 @@
  */
 import { iconPaths } from "./icons";
 import { darkColors, darkSeriesColors, lightColors, lightSeriesColors, type Colors } from "../../design/tokens/colors";
+import { motion } from "../../design/tokens/motion";
 import { radii } from "../../design/tokens/radii";
 import { darkShadows, lightShadows, type Shadows } from "../../design/tokens/shadows";
 import { pointerType as t } from "../../design/tokens/typography";
@@ -154,7 +155,7 @@ ${ROOT_VARS}
 .sc .pn{border:none;border-top:1px solid var(--line);background:none;min-width:0;margin-top:8px}
 .sc .pnh{display:flex;align-items:center;gap:8px;padding:10px 0 4px;min-height:40px;flex-wrap:wrap}
 .sc .pnh .tg{display:flex;align-items:center;gap:6px;border:none;background:none;padding:2px 4px 2px 0;font:600 var(--t-lede)/1.3 var(--f);color:var(--text);text-align:left;min-width:0}
-.sc .pnh .tg .car{width:14px;height:14px;color:var(--dim);transition:transform .15s}
+.sc .pnh .tg .car{width:14px;height:14px;color:var(--dim);transition:transform ${motion.quickMs}ms ${motion.ease}}
 .sc .pn.shut .pnh .tg .car{transform:rotate(-90deg)}
 .sc .pnh .meta{font-size:var(--t-meta);color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .sc .pnh .acts{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
@@ -183,8 +184,8 @@ ${ROOT_VARS}
 .sc .stw.warn,.sc .stw.bad,.sc .stw.acc{color:var(--text)}
 .sc .stw svg.si{width:16px;height:16px;stroke-width:12;stroke:var(--ok)}.sc .stw.warn svg.si{stroke:var(--warn)}.sc .stw.bad svg.si{stroke:var(--bad)}
 /* The app's switch (Switch.tsx): an outline when off, Tex blue when on. */
-.sc .sw{position:relative;width:44px;height:26px;box-sizing:border-box;border-radius:var(--r-pill);border:1.5px solid var(--control);background:none;padding:0;flex:none;transition:background .15s}
-.sc .sw::after{content:"";position:absolute;top:50%;left:4px;width:15px;height:15px;margin-top:-7.5px;border-radius:50%;background:var(--control);transition:left .15s}
+.sc .sw{position:relative;width:44px;height:26px;box-sizing:border-box;border-radius:var(--r-pill);border:1.5px solid var(--control);background:none;padding:0;flex:none;transition:background ${motion.layoutMs}ms ${motion.ease}}
+.sc .sw::after{content:"";position:absolute;top:50%;left:4px;width:15px;height:15px;margin-top:-7.5px;border-radius:50%;background:var(--control);transition:left ${motion.layoutMs}ms ${motion.ease}}
 .sc .sw[aria-checked=true]{background:var(--sw-on);border-color:var(--sw-on)}
 .sc .sw[aria-checked=true]::after{left:22px;background:var(--sw-knob)}
 .sc .needs{display:flex;flex-direction:column}
@@ -203,7 +204,7 @@ ${ROOT_VARS}
 .sc .legend span{display:inline-flex;align-items:center;gap:6px}
 .sc .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
 .sc .lgt{border:none;background:none;padding:2px 0;font-size:var(--t-meta);color:var(--dim);display:inline-flex;align-items:center;gap:4px;margin-top:4px}
-.sc .lgt .car{width:12px;height:12px;transition:transform .15s}
+.sc .lgt .car{width:12px;height:12px;transition:transform ${motion.quickMs}ms ${motion.ease}}
 .sc .lgt[aria-expanded=false] .car{transform:rotate(-90deg)}
 .sc .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start}
 .sc .fun{display:flex;flex-direction:column;gap:6px}
@@ -305,7 +306,7 @@ ${ROOT_VARS}
 @media (max-width:1100px){.sc .body{grid-template-columns:210px minmax(0,1fr)}.sc .body.props{grid-template-columns:210px minmax(0,1fr) 320px}.sc .body.noside.props{grid-template-columns:minmax(0,1fr) 320px}}
 @media (max-width:820px){
   .sc .body,.sc .body.props,.sc .body.noside,.sc .body.noside.props{grid-template-columns:minmax(0,1fr)}
-  .sc .side{position:fixed;z-index:15;left:0;top:56px;bottom:0;width:min(280px,85vw);background:var(--chrome);box-shadow:var(--shadow);transform:translateX(-105%);transition:transform .2s;padding-left:max(8px,env(safe-area-inset-left,0px))}
+  .sc .side{position:fixed;z-index:15;left:0;top:56px;bottom:0;width:min(280px,85vw);background:var(--chrome);box-shadow:var(--shadow);transform:translateX(-105%);transition:transform ${motion.layoutMs}ms ${motion.ease};padding-left:max(8px,env(safe-area-inset-left,0px))}
   .sc .app.sideopen .side{transform:none}
   .sc .app.sideopen .scrim{display:block;position:fixed;inset:56px 0 0 0;z-index:14;background:var(--scrim)}
   .sc .side[hidden]{display:block!important}
@@ -335,12 +336,17 @@ ${ROOT_VARS}
 .sc input[type=checkbox]{appearance:none;width:22px;height:22px;margin:0;flex:none;display:inline-grid;place-content:center;vertical-align:middle;border:1.5px solid var(--control);border-radius:6px;background:none;cursor:pointer}
 .sc input[type=checkbox]:checked{background:var(--sw-on);border-color:var(--sw-on)}
 .sc input[type=checkbox]:checked::after{content:"";width:11px;height:6px;margin-top:-3px;border:solid var(--sw-knob);border-width:0 0 2px 2px;transform:rotate(-45deg)}
-.sc .hash{display:block;width:28px;height:28px;margin:0 auto}
-.sc .hash svg{display:block;width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:9;stroke-linecap:round;animation:hash-rest 3s linear infinite}
-.sc .hash path{stroke-dasharray:84;stroke-dashoffset:84;animation:hash-write 3s linear infinite}
-.sc .hash path:nth-child(2){animation-delay:.24s}.sc .hash path:nth-child(3){animation-delay:.48s}.sc .hash path:nth-child(4){animation-delay:.72s}
-.sc .sub .hash,.sc .ppb .hash{width:18px;height:18px;margin:0}
-@keyframes hash-write{0%{stroke-dashoffset:84}9%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:0}}
+.sc .hash{display:none}
+.sc .hash.on{--at:calc(${motion.loadingQuietMs}ms + var(--since,0ms));display:block;width:28px;height:28px;margin:0 auto;opacity:0;animation:hash-show ${motion.layoutMs}ms linear var(--at) forwards}
+.sc .hash svg{display:block;width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:9;stroke-linecap:round;animation:hash-rest 3s linear var(--at) infinite}
+.sc .hash path{stroke-dasharray:90 110;stroke-dashoffset:100;animation:hash-write 3s linear var(--at) infinite both}
+.sc .hash path:nth-child(2){animation-name:hash-write2}.sc .hash path:nth-child(3){animation-name:hash-write3}.sc .hash path:nth-child(4){animation-name:hash-write4}
+.sc .sub .hash.on,.sc .ppb .hash.on{width:18px;height:18px;margin:0}
+@keyframes hash-show{to{opacity:1}}
+@keyframes hash-write{0%{stroke-dashoffset:100}9%,100%{stroke-dashoffset:0}}
+@keyframes hash-write2{0%,8%{stroke-dashoffset:100}17%,100%{stroke-dashoffset:0}}
+@keyframes hash-write3{0%,16%{stroke-dashoffset:100}25%,100%{stroke-dashoffset:0}}
+@keyframes hash-write4{0%,24%{stroke-dashoffset:100}33%,100%{stroke-dashoffset:0}}
 @keyframes hash-rest{0%,80%{opacity:1}96%,100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.sc .hash svg,.sc .hash path{animation:none}.sc .hash path{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){.sc *{transition:none!important}}

@@ -251,6 +251,7 @@ jobs:
           node --test scripts/staging-sign-in-alerts-live.test.mjs
           node --test scripts/staging-about-you-live.test.mjs
           node --test scripts/first-five-live.test.mjs
+          node --test scripts/day-two-live.test.mjs
           # What a manual job prints into its own public log is the same rule:
           # the image probe repeats a provider's prose, and prose quotes ids.
           node --test scripts/image-model-probe.test.mjs
@@ -264,6 +265,7 @@ jobs:
           # throwaway repository: a break in a reached file fails, and an unrelated change runs nothing.
           node --test scripts/precheck-tests.test.mjs
           node --test scripts/cloudflare-retry.test.mjs
+          node --test scripts/apple-alert-key.test.mjs
           node scripts/check-secrets-allowlist.mjs
           node scripts/check-no-identifiers.mjs --self-test
           node scripts/check-no-identifiers.mjs
@@ -372,7 +374,7 @@ jobs:
         run: node packages/sandbox/src/trust.mjs && node --test packages/sandbox/src/trust.test.mjs packages/sandbox/src/build-artifact.test.mjs
 
       - name: Preview namespace routing and isolation
-        run: node --test packages/sandbox/src/pool-*.test.mjs packages/sandbox/src/legacy-auth.test.mjs scripts/preview-do-route.test.mjs packages/sandbox/src/routing.test.mjs packages/sandbox/src/namespaces.test.mjs packages/sandbox/src/preview-isolation.test.mjs
+        run: node --test packages/sandbox/src/pool-*.test.mjs packages/sandbox/src/legacy-auth.test.mjs scripts/preview-do-route.test.mjs scripts/preview-room.test.mjs packages/sandbox/src/routing.test.mjs packages/sandbox/src/namespaces.test.mjs packages/sandbox/src/preview-isolation.test.mjs
 
       - name: Every benchmark folder checks, and the list of benchmarks is current
         run: node packages/bench/scripts/registry.mjs --check

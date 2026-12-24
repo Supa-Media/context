@@ -103,7 +103,7 @@ async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   );
   const reading = { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: "acct-ada" };
   /** One request from Ada's connection, as `botCheckAnswer` answers it; `full` stands for the full orient. */
-  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {} } = {}) => {
+  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {}, timer = null } = {}) => {
     const took = [];
     ops.length = 0;
     statements = 0;
@@ -113,7 +113,7 @@ async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
       ...(oneTrip ? { orientOneTripCheck: true } : {}),
       ...(held ? { orientHeldBinding: true } : {}),
       ...(cut ? { orientCheckOnce: true } : {}),
-      phase: Object.assign((_name, run) => run(), { took: (name, ms) => Number.isFinite(ms) && took.push(name) }),
+      phase: Object.assign((_name, run) => run(), { took: timer ?? ((name, ms) => Number.isFinite(ms) && took.push(name)) }),
       actor: { name: "@ada", formerNames, workspaceId: WS, grantId: "g1", clientId },
       objectReading: reading,
       objectBots: objectFirstBots({ ...reading, log: () => {} }),
@@ -300,4 +300,20 @@ test("with both flags on, a lost answer still tells its handover notice once, on
   assert.equal(told.bodies[0].id, told.bodies[1].id);
   assert.match(told.text, /your ask in \S+ \(thread t_paint\) passed from anvil to quill/);
   assert.match((await w.checkIn({ cut: true })).text, /^Nothing new/);
+});
+
+// Bug Basher's review of context#1702. Sabotage: drop the `try` around the timing in `orient/botCheck.js` → fails.
+test("an error in the timing loses neither the answer nor a waiting notice, in either kind of check-in", { skip }, async () => {
+  for (const oneTrip of [true, false]) {
+    const w = await settled();
+    w.handOver();
+    let threw = 0;
+    const timer = () => {
+      threw += 1;
+      throw new Error("the timer broke");
+    };
+    const told = await w.checkIn({ oneTrip, timer });
+    assert.ok(threw > 0, "the timer was used");
+    assert.match(told.text, /your ask in \S+ \(thread t_paint\) passed from anvil to quill/, `one trip ${oneTrip}`);
+  }
 });

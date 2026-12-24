@@ -1,14 +1,15 @@
 /**
  * The bot card's Cloudflare run lines that `manage set_area { bot }` sets (`tools/notes/setArea.js`): `batch_minutes`
  * (how long its mail waits so a burst is one run), `helper_limit` (concurrent helpers), `warm_minutes` (how long its box stays running after a run) and `environment` (which of its person's environments a run gets,
- * `botEnvironment.cjs`). Only the bot's own person sets them; the caller checks that.
+ * `botEnvironment.cjs`), and `computer` (for a bot that runs on a lent computer, which one: `any` or a machine's id).
+ * Only the bot's own person sets them; the caller checks that. `runs_on` itself is a card line written like any other.
  */
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 
 /** The run line keys `bot` asks to change. */
-export const RUN_LINE_KEYS = Object.freeze(["batch_minutes", "helper_limit", "warm_minutes", "environment"]);
+export const RUN_LINE_KEYS = Object.freeze(["batch_minutes", "helper_limit", "warm_minutes", "environment", "computer"]);
 
 /** `{lines: [[key, value]], words}` for the card and the answer, or `{error}`; null for a cleared line. */
 export function runLines(bot) {
@@ -39,6 +40,15 @@ export function runLines(bot) {
     }
     lines.push(["environment", name]);
     words.push(name === null ? "no environment" : `environment ${name}`);
+  }
+  if (bot.computer !== undefined) {
+    // "any" or one machine's id; never a word that is no id, which would read as no computer at all.
+    const named = bot.computer === null || bot.computer === "" ? null : typeof bot.computer === "string" ? botRunner.computerOf(bot.computer) : null;
+    if (bot.computer !== null && bot.computer !== "" && named === null) {
+      return { error: "invalid: bot.computer is \"any\" or one computer's id (letters, digits, - and _, up to 64); null to clear it. Pass one, then try again." };
+    }
+    lines.push(["computer", named]);
+    words.push(named === null || named === botRunner.ANY_COMPUTER ? "any of its owner's computers that admits it" : `computer ${named}`);
   }
   return { lines, words };
 }

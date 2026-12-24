@@ -8,12 +8,13 @@
  *  3. The curve is one curve, and its numbers (for `Easing.bezier`) are the same curve as its CSS string.
  *  4. A page on a phone crosses a third of the screen at the slowest of the three; on a computer it is a small nudge
  *     at the middle speed, never a third of a wide window.
- *  5. The design system holds no speed of its own: every animation in it reads a token, so another speed cannot
- *     arrive by somebody typing a number.
+ *  5. The app holds no speed of its own: every animation in it reads a token, so another speed cannot arrive by
+ *     somebody typing a number, and nothing springs or overshoots. A loop keeps its own beat, and the replays on the
+ *     website keep the pace they were recorded at.
  *
  * SABOTAGE: set `layoutMs` to 1000 and 1 fails; point `HereMark` at `crossMs`, or anything else at `highlightMs`,
  * and 2 fails; change `easeBezier` and 3 fails; return `width / 3` for every width in `pageArrival` and 4 fails;
- * write `duration: 140` in `Toast.tsx` and 5 fails.
+ * write `duration: 140` in `Toast.tsx`, or `Animated.spring` in `TexChatRow.tsx`, and 5 fails.
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -43,7 +44,7 @@ describe("the three speeds", () => {
     const slow = sources(design)
       .filter((path) => !path.endsWith(join("tokens", "motion.ts")) && readFileSync(path, "utf8").includes("motion.highlightMs"))
       .map((path) => path.slice(design.length + 1));
-    expect(slow).toEqual([join("components", "HereMark.tsx")]);
+    expect(slow.sort()).toEqual([join("components", "HereMark.tsx"), join("components", "sketch", "SketchBox.tsx")]);
   });
 
   test("share one curve, the same as numbers and as CSS", () => {
@@ -67,19 +68,21 @@ describe("a page arriving", () => {
   });
 });
 
-describe("the design system", () => {
-  const root = join(__dirname, "..", "features", "design");
+describe("the app", () => {
+  const root = join(__dirname, "..", "features");
+  /** Replays and the drawn showroom keep their own pace; the bundle is built from sources read here; the tokens are the speeds. */
+  const LEFT_OUT = [join("home", "cast"), join("site", ""), join("design", "tokens", "motion.ts"), "bundle.generated.ts"];
 
   test("holds no speed of its own", () => {
-    // An animation's length written as a number, or a CSS time inside a transition or animation.
-    const typed = /\bduration:\s*\d|(?:transition|animation)[^\n;]*?\b\d+(?:\.\d+)?m?s\b/;
+    // An animation's length written as a number, a spring, an overshoot, or a CSS time inside a transition or animation.
+    const typed = /\bduration:\s*\d|Animated\.spring|Easing\.(?:back|bounce|elastic)|(?:transition|animation)[^\n;]*?\b\d*\.?\d+m?s\b/;
     const found = sources(root)
-      .filter((path) => !path.endsWith(join("tokens", "motion.ts")))
+      .filter((path) => !LEFT_OUT.some((part) => path.slice(root.length + 1).includes(part)))
       .flatMap((path) =>
         readFileSync(path, "utf8")
           .split("\n")
           .map((line, index) => ({ line, at: `${path.slice(root.length + 1)}:${index + 1}` }))
-          .filter(({ line }) => !/^\s*(\*|\/\/|\/\*)/.test(line) && typed.test(line))
+          .filter(({ line }) => !/^\s*(\*|\/\/|\/\*)/.test(line) && !/\binfinite\b/.test(line) && typed.test(line))
           .map(({ at }) => at),
       );
     expect(found).toEqual([]);

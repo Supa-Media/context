@@ -65,6 +65,8 @@ function entryOf(row) {
   const entry = narrowNote({ state: "keyed", key: row.key, etag: row.etag, ...(typeof row.noteId === "string" ? { noteId: row.noteId } : {}) });
   // The note's Markdown, where an edit's lookup asked for it (`workspaceStore/lookupBody.js`): only ever for this key.
   const body = row.body;
+  // Its stored version and size, where a metrics ask's lookup asked for them (`withSheets`).
+  if (entry !== null && typeof row.stored?.etag === "string" && Number.isFinite(row.stored.size)) entry.stored = { etag: row.stored.etag, size: row.stored.size };
   if (entry === null || !body || typeof body.text !== "string" || body.meta?.key !== entry.key || typeof body.meta.etag !== "string") return entry;
   return { ...entry, body: { meta: body.meta, text: body.text } };
 }
@@ -334,10 +336,10 @@ export function objectFirstHooks(hooks, options) {
    * reader, as the control plane would say (no row, gone, hidden from them), so it is not asked. A new note's Tex home
    * (`texHomes`) matters only to a write, which keeps `lookup`. A notes-home object is keyed by its own layout.
    */
-  const lookupRead = async (paths) => {
+  const lookupRead = async (paths, { withSheets = false } = {}) => {
     let answer;
     try {
-      answer = await client.rows.lookup({ paths, ...judged, ...place });
+      answer = await client.rows.lookup({ paths, ...judged, ...place, ...(withSheets === true ? { withSheets: true } : {}) });
     } catch (error) {
       log("workspace_object_lookup_failed", { workspaceId, error: String(error?.message ?? error) });
       throw new WorkspaceBusy("lookup failed");
@@ -412,7 +414,7 @@ export function objectFirstGrep(options) {
     }
     if (settledBehind(answer)) return null;
     const served = answer?.served === true;
-    log("workspace_object_grep", { workspaceId, served, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ...(answer?.error === GREP_BUSY ? { busy: true } : {}), ms: Date.now() - started });
+    log("workspace_object_grep", { workspaceId, served, indexed: served && answer.indexed === true, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ...(answer?.error === GREP_BUSY ? { busy: true } : {}), ms: Date.now() - started });
     return served ? answer : null;
   };
 }

@@ -63,6 +63,23 @@ describe("events before the SDK is ready", () => {
     expect(client.setCapturing).toHaveBeenCalledWith(false);
     expect(client.stopRecording).toHaveBeenCalled();
   });
+  test("a page that is never recorded stops the recording, whether the SDK is ready before it or after", async () => {
+    for (const opensFirst of [true, false]) {
+      jest.resetModules();
+      const { ready, telemetry, client } = setup();
+      if (opensFirst) telemetry.stopRecordingForVisit();
+      const started = telemetry.initObservability();
+      ready();
+      await started;
+      expect(client.stopRecording).toHaveBeenCalledTimes(opensFirst ? 1 : 0);
+      const { createAnalyticsClient } = require("../features/observability/runtime");
+      expect(createAnalyticsClient.mock.lastCall[0].replaySampleRate).toBe(opensFirst ? 0 : 1);
+      if (!opensFirst) telemetry.stopRecordingForVisit();
+      expect(client.stopRecording).toHaveBeenCalledTimes(1);
+      // Only the recording: screens and events are still counted.
+      expect(client.setCapturing).not.toHaveBeenCalledWith(false);
+    }
+  });
   test("logging out discards pending events from the previous account", async () => {
     const { calls, ready, telemetry, client } = setup();
     telemetry.setObservabilityUser("fixture-user");

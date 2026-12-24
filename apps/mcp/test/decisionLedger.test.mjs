@@ -115,6 +115,60 @@ test("the workspace decision ledger saves a whole transition and rejects stale w
   assert.equal(isWorkspaceObjectKey(".context/decisions/vote-1"), false);
 });
 
+test("the due list leaves out decisions from an earlier chart, and only those (SUPA-203)", { skip: !DatabaseSync }, () => {
+  const db = new DatabaseSync(":memory:");
+  const ledger = workspaceDecisionLedger({ exec(query, ...binds) {
+    const statement = db.prepare(query);
+    if (/^SELECT|RETURNING/.test(query)) return { toArray: () => statement.all(...binds) };
+    statement.run(...binds);
+    return { toArray: () => [] };
+  } });
+  const due = (limit = 10) => ledger.pending(100, limit).map(({ decisionId }) => decisionId).sort();
+  const decision = (chartRevision, more = {}) => ({ proposal: { chartRevision }, route: { status: "pending" }, delivery: "none", nextAttemptAt: 1, ...more });
+  ledger.create("early", decision("1"));
+  // No chart to compare with: still tried, as before.
+  assert.deepEqual(due(), ["early"]);
+  ledger.create("chart", { rules: ["a"] });
+  ledger.create("unmarked", { nextAttemptAt: 2 });
+  assert.deepEqual(due(), ["early", "unmarked"]);
+
+  ledger.replace("chart", 1, { rules: ["b"] });
+  for (const id of ["now-1", "now-2", "now-3"]) ledger.create(id, decision("2", { nextAttemptAt: 3 }));
+  ledger.create("not-yet", decision("2", { nextAttemptAt: 101 }));
+  const rows = () => db.prepare("SELECT * FROM ws_decisions ORDER BY id").all();
+  const before = rows();
+  assert.deepEqual(due(), ["now-1", "now-2", "now-3", "unmarked"]);
+  // Small batches still go round every due decision, and never reach the one left out.
+  const seen = [due(1), due(1), due(1), due(1)].flat().sort();
+  assert.deepEqual(seen, ["now-1", "now-2", "now-3", "unmarked"]);
+  // Listing writes to no decision.
+  assert.deepEqual(rows(), before);
+
+  // The first chart put back is version 3, so what was opened under version 1 stays out.
+  ledger.replace("chart", 2, { rules: ["a"] });
+  assert.deepEqual(due(), ["unmarked"]);
+});
+
+test("the approvals a chart leaves undelivered are those opened under it and still waiting (SUPA-203)", { skip: !DatabaseSync }, () => {
+  const db = new DatabaseSync(":memory:");
+  const ledger = workspaceDecisionLedger({ exec(query, ...binds) {
+    const statement = db.prepare(query);
+    if (/^SELECT|RETURNING/.test(query)) return { toArray: () => statement.all(...binds) };
+    statement.run(...binds);
+    return { toArray: () => [] };
+  } });
+  const add = (id, chartRevision, status, delivery, nextAttemptAt = 1) =>
+    ledger.create(id, { proposal: { chartRevision }, route: { status }, delivery, nextAttemptAt });
+  add("a-pending", "2", "approved", "pending");
+  add("b-queued", "2", "approved", "queued");
+  add("c-older", "1", "approved", "queued");
+  add("d-open", "2", "pending", "none");
+  add("e-held", "2", "approved", "held", null);
+  add("f-done", "2", "approved", "acknowledged", null);
+  assert.deepEqual(ledger.undelivered(2).map((row) => ({ ...row })), [{ id: "a-pending", delivery: "pending" }, { id: "b-queued", delivery: "queued" }]);
+  assert.deepEqual(ledger.undelivered(3), []);
+});
+
 test("the control plane door refuses decision ledger calls even with a workspace ticket", async () => {
   const secret = "test-secret";
   const controlPlane = { openTexStoreTicket: async () => ({ workspaceId: "one", owners: [] }) };

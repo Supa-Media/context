@@ -6,6 +6,7 @@
 //  2. `kept.has(at)` made always false in `once` → "far fewer statements" fails.
 //  3. `kind` left out of the key in `once` → "it holds only" fails.
 //  4. `once: true` never sent by `botCheck.js` → "only with its flag" fails.
+//  5. `waited` and `worked` swapped, in `tripOf` or in `botCheck.js` → "waiting and work are not mixed up" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -179,4 +180,20 @@ test("the gateway asks for it only with its flag, and times waiting apart from w
   assert.deepEqual(sent.map((fields) => fields.once), [undefined, undefined, true]);
   assert.deepEqual([...new Set(took.map(([name]) => name))], ["check_waited", "check_worked"]);
   assert.ok(took.every(([, ms]) => Number.isFinite(ms) && ms >= 0), JSON.stringify(took));
+});
+
+test("waiting and work are not mixed up, in either kind of check-in", async (t) => {
+  let now = 1_000;
+  t.mock.method(Date, "now", () => now);
+  // Sent at 1000, begun by the object at 1300, back at 1800.
+  const slow = (answer) => async () => ((now = 1_800), { served: true, ...answer, arrived: 1_300 });
+  const check = { items: [], cursor: 1, previousAt: 900 };
+  const client = { botsState: async () => null, botsCheck: slow(check), botsCheckIn: slow({ bot: "anvil", check }) };
+  const objectBots = objectFirstBots({ client, home: "object", scope: "team", names: [], workspaceId: "ws_times", userId: "acct-ada" });
+  const took = [];
+  const phase = Object.assign((_name, run) => run(), { took: (name, ms) => took.push([name, ms]) });
+  await botCheckAnswer({ phase, objectBots }, "anvil", null, now, async () => [{ bot: "anvil", name: "anvil" }]);
+  assert.deepEqual(took, [["check_waited", 300], ["check_worked", 500]]);
+  now = 1_000;
+  assert.deepEqual((await objectBots.checkIn("anvil", { actor: { clientId: "c", grantId: "g", name: "@anvil" } })).answer.trip, { waited: 300, worked: 500 });
 });

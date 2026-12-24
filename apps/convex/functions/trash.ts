@@ -5,7 +5,7 @@
  * trash").
  *
  * `listTrash` answers the Trash page: each thing in the trash this caller may
- * see, judged by its own name as it stood when it was trashed
+ * see, judged by the setting it took to the trash
  * (`lib/trash/bin.ts`, `rulesAsTrashed`), with when it is erased. Restore is
  * the ordinary `restoreTrash` operation, with the trash key answered here.
  *

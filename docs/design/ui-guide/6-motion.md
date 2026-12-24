@@ -24,25 +24,30 @@ One curve for all of them: `cubic-bezier(0.2, 0, 0, 1)`. It starts fast and sett
 What,Arrives,Leaves,Component
 "Press, hover, a tick",120,120,"Button, CheckBox"
 "Switch",200,,Switch
-"A row, notice or panel making room (it never pops)",200,200,"Reveal; Settle for a block that grows; useArrivals and useDepartures for a list"
+"A row, notice or panel making room (it never pops)",200,200,"Reveal; Settle for a block that grows; useArrivals and useDepartures for a list; SideRoom for the panel at either side of the page"
 "Menu, question, the Undo line",200,120,"Menu, Dialog, Toast, UndoLine"
-"A page with Close","200, rising 12",120,"PageModal, Overlay"
+"A page with Close","200, rising 12",120,"PageModal, Overlay (ArrivingPage)"
 "A page on a phone, deeper or back","280, a third of the screen",At once,"PageSlide, PushedPage"
 "The same on a computer","200, a nudge of 24",At once,PageSlide
-"A cross-out","200 on a task, 120 on a row being archived",At once,
-"A highlight swiping on behind a pick, left to right",1000,At once,"HereMark; SwipeChoice and ViewSwitch when they move (not built yet, see below)"
-"A status mark drawing on",280,120,"SketchMark (not built yet, see below)"
+"A cross-out","200 on a task, 120 on a row being archived",At once,CrossOut
+"A highlight swiping on behind a pick, left to right",1000,At once,"HereMark; SketchBox behind a choice, a tab or a picked row (SwipeChoice, ViewSwitch, PickedName)"
+"A status mark drawing on",280,120,"StatusWords, StatusIcon"
 "A back swipe or a dragged row",Follows the finger,Settles in 200,
 "Waiting","Quiet for 1 second, then the # (section 7)",At once,Loading
 "The Undo line",Stays 8 seconds,,UndoLine
-"Something live: dots while somebody types",Its own beat (300),,"The only motion that loops"
+"Something live: dots while somebody types, a bot at work, the live map","Its own beat (300 a dot, 800 half a breath)",,"The only motion that loops"
 ```
 
 ## Pages
 
-- **On a phone, deeper comes from the right and back comes from the left.** A third of the screen, at the slowest speed. Only the arriving page moves.
-- **A page with Close fades in where it is,** rising 12. It never slides up from the bottom (section 5, call 9 A).
-- **On a computer a page fades in with a small nudge** (24) at the middle speed: a third of a wide window is a long way to throw a page of text. A side panel makes room at the same speed.
+- **On a phone, deeper comes from the right and back comes from the left.** A third of the screen, at the slowest of the three speeds. Only the arriving page moves; the one it replaces is gone at once. A page pushed over the app (a bot's chat, `PushedPage`) arrives the same way, and so do the pages inside it (the bot's settings); going back, the page under it arrives from the left.
+- **A page with Close fades in where it is,** rising 12, and fades away at the quick speed. It never slides up from the bottom (section 5, call 9 A). Settings is one (`Overlay`), and so is a task with its own way through (`PageModal`); both draw it with `ArrivingPage`.
+- **Two pages of words are never on the screen together.** A page over the app covers it at once with its own ground, and only what is on the ground fades or moves. Closed half way down, it stays half way down as it goes.
+- **Back is wherever you came from.** On a phone that is the page before (`phoneHistory`), on a computer the page behind the bar's Back (`computerHistory`), whatever opened it.
+- **A window made wider or narrower is not a navigation.** A chat that moves from the phone's page to the side panel does not arrive again.
+- **On a computer a page fades in with a small nudge** (24) at the middle speed: a third of a wide window is a long way to throw a page of text. A side panel makes room at the same speed; what is in it keeps its width, and the page moves off it.
+- **In a browser the browser moves the page** (`element.animate`), on a phone and a computer alike. Its clock starts when the page is painted, so a note that is slow to draw still gets its whole slide, and nothing is left on the page afterwards, so a picture opened to fill the window still fills the window.
+- **Settings' own pages arrive as pages do,** under a bar that stays: a section from the right, the list back from the left.
 - **A tab changes its list at once.** Only the highlighter moves.
 
 ## Popups
@@ -55,8 +60,21 @@ What,Arrives,Leaves,Component
 
 ## Swipes
 
-- **A back swipe follows the finger.** Let go past 40% of the width, or flick, and the page goes back; otherwise it returns. Either way it settles at the middle speed.
-- **A held row lifts** (depth, not a border) and follows the finger. The others make room at the middle speed.
+- **A back swipe follows the finger.** The page comes off to the right like a sheet of paper, its top bar with it, and Home comes up from the left under it, faint at first. Let go past 40% of the width, or flick, and the page goes; let go sooner, or flick back, and it returns. Either way it settles at the middle speed (`EdgeSwipeHome`).
+- **Home is there when it lands.** It does not slide in as well: the swipe has already carried it into place. A page that cannot be left (a note that would not save) comes back, and says why.
+- **A held row lifts** (depth, not a border) and follows the finger or the pointer: a copy of it on the menu's ground with the menu's shadow, a hair larger (`liftDragged`). Rows in the sidebar, rows and cards on a folder page all lift the same way.
+- **The others make room at the middle speed,** where the list has an order (the sidebar): the rows it passes close up behind it and open a gap in front, its own height (`roomFor`). Into a folder, nothing moves and the folder is washed. Put down, it is in its place at once.
+
+## Actions
+
+- **A press answers under the finger,** the moment it lands, so a quick tap shows too. The main button gives by a pixel, and a hover washes in, both at the quick speed (`useQuickEase`).
+- **A switch slides** as its track fills; the value has already changed when the knob sets off. **A tick is drawn** from its short end as its box fills.
+- **The highlighter swipes on** behind what was just picked, in its own time, and the old one is gone at once. What was picked when the page opened is simply marked. In a palette, where the arrow keys move, the mark is there at once: it says where you are, not what you picked.
+- **Checking off a task** draws the tick, then a line through the words as they grey. The fifth in a minute skips the line and only greys.
+- **Archiving one note** draws a line through its name, then it slides off to the right as the list closes up. Several together slide away with no line. A move or a delete closes up where it was.
+- **A status that changes** fades, icon and words together, and the new icon is drawn on. Words that change under the same status (a count, a time) are not a change of status.
+- **Copy** draws a tick as its word turns to "Copied" (`CopiedTick`).
+- **Only a change moves.** None of this plays as a page opens or a list scrolls.
 
 ## Rules
 
@@ -64,21 +82,22 @@ What,Arrives,Leaves,Component
 - **Start fast, settle soft.** The change answers at once and eases into place. No bounce, overshoot, wobble or spring.
 - **Only the thing that changed moves.** The rest of the page holds still; a list never re-animates what was already there.
 - **Never animate to stall.** No shimmer skeletons, no spinner that plays while the answer is already in hand. A pane stays quiet until it has an answer (section 7).
-- **Reduced motion:** every animation becomes an instant change. A drag still follows the finger. Nothing is lost when motion is off. Something that moves as it arrives (a menu, the Undo line, a page) reads the answer the whole app shares, `useSharedReducedMotion`, so it knows on its first frame; `useReducedMotion` asks again per component and starts at reduced, which is right for a loop and too late for an arrival.
+- **Reduced motion:** every animation becomes an instant change. A drag still follows the finger. Nothing is lost when motion is off. Something that moves as it arrives (a menu, the Undo line, a page) reads the answer the whole app shares, `useSharedReducedMotion`, which a browser gives on the first frame; `useReducedMotion` asks again per component and starts at reduced, which is right for a loop and too late for an arrival.
 - **No looping motion** anywhere in the interface, except something live (recording, someone typing, a bot working, the # while a page loads).
 
 ## Not in the code yet (Dec 24, 2026)
 
 Each line goes when its change lands.
 
-- On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. In a browser they move as written above.
-- A page with Close, and a page pushed on a phone, slide up from the bottom. A page on a computer changes at once.
-- On a phone the top bar changes at once while the page under it slides in.
-- On a phone a note that is slow to draw can lose the first half of its slide: the clock starts before the first frame is painted (filmed Dec 24).
+- On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. A page with Close and a page pushed on a phone slide up from the bottom there, the platform's way. In a browser all of these move as written above.
+- On a phone the top bar and the bottom bar change at once while the page between them slides in. So does the bar over settings. Under a back swipe the top bar goes with its page.
+- The live map opens and closes at once. So does a page inside a settings section.
 - A folder closing in the sidebar takes its rows away at once; opening it takes the middle speed.
-- The back swipe jumps Home when the finger lifts; nothing follows it.
-- A press, a switch, a pick, a tick, a cross-out, archiving and a status change do not move.
-- Odd speeds: Tex's hand-back (1400, and 320 with a bounce), a tapback (a spring), the run card (700 and 800), the note placeholder (700), the map's live ring (1600).
+- The map and Agent Mail are not swiped away. A card on a board inside a note is still the browser's own flat picture of it when dragged.
+- On iOS and Android a press and a hover change at once, and a note archived from a list leaves with no line through it.
+- A folder's row on a phone runs a thin line along its foot while the page is on its way (Dev2, Oct 16, 1100 a sweep); the mock is quiet for a second, then draws the #.
+- A note archived in the sidebar loses its row at once; in a folder's list it is crossed out first. A step finished in a project's row of steps is crossed out at once.
+- From Sayo's picks below: Tex writing into a note word by word, the empty page drawing its #, and a finished project circled in green.
 
 ## See it, and call 6
 

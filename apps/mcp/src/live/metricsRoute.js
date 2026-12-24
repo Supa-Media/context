@@ -21,10 +21,13 @@
  * object answers 409 `not_object`, and the app works the metric out as before. Parsed sheets are kept between requests
  * by their etags (`data/sheetCache.js`), with no time limit; the logs carry counts and timing only.
  *
- * Metrics that read the same sheet are worked out one after another, and a sheet is let go once the last of them is
- * done: a few synced sheets are too large for that cache, and holding them all at once took about 117 MB for one ask
- * of a large workspace, most of what an isolate has. Only the columns those metrics name are kept of each
- * (`data/narrowSheet.js`).
+ * Most of an ask is waiting on the workspace's object, 0.5 to 5 seconds a call when it is busy (production, 2026-12-24:
+ * 13 and 20 seconds for 40 metrics, where the app waits 8). So every sheet is found in one lookup, which says each
+ * one's size and carries the small ones' text (`workspaceStore/lookupBody.js` `withSheets`), and the rest are read side
+ * by side. Metrics that read the same sheets are worked out one after another, and a sheet is let go once the last of
+ * them is done. Before it reads, an ask takes room for all its sheets, out of one amount every ask in this isolate
+ * shares (`data/sheetRoom.js`), and waits for it when there is none; one larger than all of it works a group at a
+ * time, alone. Only the columns those metrics name are kept of each sheet (`data/narrowSheet.js`).
  */
 
 import { canSee } from "../privacy/engine.js";
@@ -34,8 +37,10 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { factProps } from "../tree/facts.js";
-import { metricInputs, workMetric } from "../orient/areaMetrics.js";
+import { keptSheetOf, metricInputs, workMetric } from "../orient/areaMetrics.js";
+import { MAX_SHEET_BYTES } from "../sheets/csv.js";
 import { sheetCacheFor } from "../data/sheetCache.js";
+import { isolateSheetRoom, SHEET_ROOM_BYTES } from "../data/sheetRoom.js";
 
 export const METRICS_PATH = "/files/metrics";
 /** The answer's shape; a change to it is a new version, and the app reads only the ones it knows. */
@@ -100,28 +105,42 @@ export function readingOf(path, worked) {
   return { path, found: true, latest, now: worked.latest?.now === true, periods, newest: Number.isFinite(worked.newest) ? worked.newest : null };
 }
 
-/** The notes in an order that keeps those reading the same sheets together. */
+/** The notes in groups that read the same sheets. */
 function bySheet(notes, sheets) {
-  const keyOf = ({ note }) => [...sheets.get(note.path)].sort().join("\n");
-  return notes.map((each) => ({ each, key: keyOf(each) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ each }) => each);
+  const groups = new Map();
+  for (const each of notes) {
+    const key = [...sheets.get(each.note.path)].sort().join("\n");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(each);
+  }
+  return [...groups.values()];
 }
 
 /**
  * One ask's sheets, each read once and held only until the last metric that names it is `done`, over `shared`. A sheet
- * is kept there with the columns it was read for, since another ask may name others. `chars` counts the text read.
+ * is kept there with the columns it was read for, since another ask may name others. `chars` counts the text read,
+ * and each sheet read is a `step`.
  */
-function askCache(shared, sheets, columns) {
+function askCache(shared, sheets, columns, versionOf, step) {
   const kept = (path) => (columns.has(path) ? `${path}\u0000${[...columns.get(path)].sort().join("\u0000")}` : path);
   let chars = 0;
+  let read = 0;
   const left = new Map();
   for (const paths of sheets.values()) for (const path of paths) left.set(path, (left.get(path) ?? 0) + 1);
   const holding = new Map();
+  const reading = new Map();
   const hold = (path, sheet) => {
     if (left.get(path) > 0) holding.set(path, sheet);
     return sheet;
   };
   return {
+    versionOf,
     held: (path) => holding.get(path),
+    has: (path) => shared.has(kept(path)),
+    once: (path, read) => {
+      if (!reading.has(path)) reading.set(path, read().finally(() => reading.delete(path)));
+      return reading.get(path);
+    },
     chars: () => chars,
     get: (path, etag) => {
       const sheet = shared.get(kept(path), etag);
@@ -129,6 +148,7 @@ function askCache(shared, sheets, columns) {
     },
     set: (path, etag, sheet, size) => {
       chars += size;
+      step("sheet", { n: (read += 1), chars: size });
       hold(path, sheet);
       shared.set(kept(path), etag, sheet, size);
     },
@@ -143,10 +163,36 @@ function askCache(shared, sheets, columns) {
 }
 
 /**
+ * Every sheet at `paths` found in one lookup: `view`, the store to read them from, `versionOf` a sheet, and `bytes`,
+ * all of them together. One whose size the lookup did not say counts as the largest a sheet may be. `paths` are only
+ * those the reader's own `canSee` passed, and `sheetAt` judges each again before it reads.
+ */
+async function findSheets(store, paths) {
+  const versions = new Map();
+  const unknown = { view: store, versionOf: () => null, bytes: paths.length * MAX_SHEET_BYTES };
+  if (paths.length === 0 || typeof store.oneRead !== "function") return unknown;
+  const view = store.oneRead(store);
+  let bytes = 0;
+  try {
+    await view.prime(paths, { withSheets: true });
+    for (const path of paths) {
+      const row = await view.noteAt(path);
+      if (row?.stored) versions.set(path, row.stored.etag);
+      bytes += row === null ? 0 : (row.stored?.size ?? MAX_SHEET_BYTES);
+    }
+  } catch {
+    // The view remembers a failed lookup, which would hide every metric: each sheet is then found on its own.
+    return unknown;
+  }
+  return { view, versionOf: (path) => versions.get(path) ?? null, bytes };
+}
+
+/**
  * Serves the readings for `session` on `store` and logs how it went: counts and timing, never a path or a value. The
  * line as it starts is what shows an ask that never finished: one the app gave up on, or one that ran out of memory,
  * leaves no other (Dev, 2026-12-24: five stretches of production had no finished read at all). An ask the app gave up
- * on is still finished behind it, so its line says how long it took.
+ * on is still finished behind it, so its line says how long it took. The steps between (Dev, 2026-12-24: two more
+ * asks that never finished, after two fixes) say how far one that died had got.
  */
 export function handleMetrics(request, store, session, ctx) {
   const answer = answerMetrics(request, store, session);
@@ -157,9 +203,10 @@ export function handleMetrics(request, store, session, ctx) {
 async function answerMetrics(request, store, session) {
   const started = Date.now();
   console.log(JSON.stringify({ event: "metric_readings_started" }));
+  const step = (name, counts = {}) => console.log(JSON.stringify({ event: "metric_readings_step", step: name, ...counts, ms: Date.now() - started }));
   let outcome;
   try {
-    outcome = await serveMetrics(request, store, session);
+    outcome = await serveMetrics(request, store, session, step);
   } catch (error) {
     console.log(JSON.stringify({ event: "metric_readings", status: 500, ms: Date.now() - started }));
     throw error;
@@ -168,7 +215,7 @@ async function answerMetrics(request, store, session) {
   return outcome.response;
 }
 
-async function serveMetrics(request, store, session) {
+async function serveMetrics(request, store, session, step) {
   const done = (response, counts = {}) => ({ response, counts });
   if (request.method !== "POST") return done(json({ error: "method_not_allowed" }, 405));
   if (!hasScope(session, SCOPE_READ)) return done(json({ error: "forbidden" }, 403));
@@ -178,10 +225,12 @@ async function serveMetrics(request, store, session) {
   if (objectReader(store?.objectReading ?? {}) === null) return done(notServed());
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return done(json({ error: "unavailable" }, 503));
+  step("session");
   const { rules, overrides } = privacy;
   const seen = paths.filter((path) => METRIC_NOTE.test(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups));
   const props = seen.length === 0 ? new Map() : await factProps(store, seen);
   if (props === null) return done(notServed());
+  step("props", { n: props.size });
 
   const at = Date.now();
   const notes = [];
@@ -191,14 +240,34 @@ async function serveMetrics(request, store, session) {
   }
   const groups = session.grantedGroups;
   const { links, sheets, columns } = await metricInputs(store, session.scope, rules, overrides, notes, { groups });
-  const cache = askCache(sheetCacheFor(session.workspaceId), sheets, columns);
+  step("inputs", { n: columns.size });
+  const named = [...new Set([...sheets.values()].flat().concat(notes.map(({ note }) => keptSheetOf(note.path))))];
+  const { view, versionOf, bytes: size } = await findSheets(store, named.filter((path) => canSee(path, session.scope, rules, overrides, groups)));
+  step("found", { n: named.length, chars: size });
+  const room = await isolateSheetRoom.take(size);
+  step("room", { n: room.waited });
+  const cache = askCache(sheetCacheFor(session.workspaceId), sheets, columns, versionOf, (name, counts) => {
+    room.touch();
+    step(name, counts);
+  });
   const dates = new WeakMap();
   const worked = new Map();
-  for (const { note, dataFolder } of bySheet(notes, sheets)) {
-    const each = await workMetric(store, session.scope, rules, overrides, note, dataFolder, { at, periods: METRIC_PERIODS, groups, cache, links, columns, dates }).catch(() => null);
+  const work = async ({ note, dataFolder }) => {
+    const each = await workMetric(view, session.scope, rules, overrides, note, dataFolder, { at, periods: METRIC_PERIODS, groups, cache, links, columns, dates }).catch(() => null);
     worked.set(note.path, each === null ? { path: note.path, found: true, latest: { value: null, status: "error" }, now: false, periods: [], newest: null } : readingOf(note.path, each));
     cache.done(note.path);
+  };
+  const workGroup = async (group) => {
+    for (const each of group) await work(each);
+  };
+  const all = bySheet(notes, sheets);
+  try {
+    if (size <= SHEET_ROOM_BYTES) await Promise.all(all.map(workGroup));
+    else for (const group of all) await workGroup(group);
+  } finally {
+    room.release();
   }
+  step("worked", { n: worked.size });
 
   const readings = [];
   let bytes = 0;
