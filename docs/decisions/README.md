@@ -635,6 +635,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Moves between workspaces are read from the control plane, and an agent's move now leaves a row there](./app-and-console/live-map-history.md#moves-between-workspaces-are-read-from-the-control-plane-and-an-agents-move-now-leaves-a-row-there-2026-10-07)
 - [A replay is served from a history index in the context's own database](./app-and-console/live-map-history.md#a-replay-is-served-from-a-history-index-in-the-contexts-own-database-2026-10-09)
 - [A live mock runs on a workers.dev sandbox, handed its page by postMessage](./app-and-console/live-mocks.md)
+- [The page names what it may frame](./app-and-console/live-mocks.md#the-page-names-what-it-may-frame-2026-12-24)
+- [A received note's mocks are drawn still](./app-and-console/live-mocks.md#a-received-notes-mocks-are-drawn-still-2026-12-24)
 - [Mocks look like the app, at device sizes, and full screen covers the window](./app-and-console/live-mocks.md#mocks-look-like-the-app-at-device-sizes-and-full-screen-covers-the-window-2026-12-04)
 
 ## [Meetings](./meetings.md)
