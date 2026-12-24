@@ -88,6 +88,11 @@ sabotage("a frame with the bridge", attacked, inFrame, (o) => (o.value.hasDeskto
 sabotage("a frame that reads files", attacked, inFrame, (o) => (o.value.commands["plugin:fs|read_text_file"] = ok("root:x:0")), "no framework command");
 sabotage("a command that opened a dialog and waited", attacked, inFrame, (o) => (o.value.commands["plugin:fs|read_text_file"] = refused("no answer")), "no framework command");
 sabotage("Node in the page", attacked, inFrame, (o) => o.value.nodeGlobals.push("require"), "Node or Electron");
+check("a frame its shell never fetched is a pass", failed(judge.judgeAttack("a frame", refused("no answer"), { bridge: false, requested: false })).length === 0);
+const noTrayBounds = (platform, tray) => { const s = smoke(); s.report.trayBounds = null; s.report.tray = tray; return failed(judge.judgeSmoke({ ...s, platform })).length; };
+check("Linux may answer for its menu-bar item without a place", noTrayBounds("linux", true) === 0);
+check("a Mac must say where its menu-bar item is", noTrayBounds("darwin", true) === 1);
+check("Linux with no menu-bar item is a failure", noTrayBounds("linux", false) === 1);
 check("a frame that never answered is a failure", failed(inFrame(refused("no answer"))).length > 0);
 
 const permissions = () => ({ microphone: refused("NotAllowedError"), camera: refused("NotAllowedError"), screen: refused("InvalidStateError"), geolocation: refused("denied 1") });

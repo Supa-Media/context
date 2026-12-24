@@ -8,12 +8,12 @@
  * `--from-electron` also opens an Electron profile with this shell, which is
  * the upgrade every installed Mac will go through. `--runs N` sets how many
  * launches are timed. `--name` is what the app calls itself to the page: the
- * released Electron app says "@context/desktop", and its replacement "Context".
+ * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
 import { Gateway } from "./gateway.mjs";
@@ -91,7 +91,7 @@ async function bench() {
     return { code: ended === null ? null : running.code, report: smokeReport(running.output), elapsedMs: Date.now() - running.startedAtMs, output: running.output };
   }
 
-  return { home, page, visit, smoke, say, close: () => Promise.all([home.stop(), stranger.stop()]) };
+  return { home, stranger, page, visit, smoke, say, close: () => Promise.all([home.stop(), stranger.stop()]) };
 }
 
 const checks = {
@@ -104,19 +104,19 @@ const checks = {
   },
   async bridge({ visit, note }) {
     const { seen } = await visit("bridge", { limitMs: 60_000 });
-    note(judge.judgeBridge(seen.bridge, { name: shell.source ? null : option("--name", "Context") }));
+    note(judge.judgeBridge(seen.bridge, { name: shell.source ? null : option("--name", "context-desktop") }));
     if (process.platform === "darwin") note(judge.judgeSpelling(seen.bridge));
   },
   async recording({ visit, note }) {
     const { seen } = await visit("record");
     note(judge.judgeCaptureRefused(seen.record));
   },
-  async isolation({ visit, note }) {
+  async isolation({ stranger, visit, note }) {
     const kinds = ["attack-top", "permissions", "attack-frame-same", "attack-frame-foreign", "still-here"];
     const { seen, all } = await visit("attack", { reports: kinds, limitMs: 60_000 });
     note(judge.judgeAttack("the console page", seen["attack-top"], { bridge: true }));
     note(judge.judgeAttack("a frame inside the page", seen["attack-frame-same"], { bridge: false }));
-    note(judge.judgeAttack("another site's frame", seen["attack-frame-foreign"], { bridge: false }));
+    note(judge.judgeAttack("another site's frame", seen["attack-frame-foreign"], { bridge: false, requested: stranger.requests.some((each) => each.includes("scenario=frame")) }));
     note(judge.judgePermissions(seen.permissions));
     const escapes = all.filter((each) => each.kind === "escaped").map((each) => each.body);
     note(judge.judgeNavigation({ escapes, stillHere: seen["still-here"] ?? null }));
@@ -151,11 +151,14 @@ const checks = {
   async home({ note, say }) {
     if (!process.env.CI || process.platform !== "darwin" || shell.source) return;
     const support = join(homedir(), "Library/Application Support");
-    const running = launch(shell, { flags: ["--smoke"] });
-    if ((await within(running.ended, 60_000)) === null) await running.stop("SIGKILL");
-    const wrote = filesNamed(support, "outbox.json");
-    say.push(`      its files are in: ${wrote.map((each) => each.path.replace(support, "")).join(", ") || "nowhere this check looked"}`);
-    note([{ id: "files: kept in one folder", ok: wrote.length === 1, detail: `${wrote.length} found` }]);
+    const kept = () => ["outbox.json", "instance.lock"].flatMap((name) => filesNamed(support, name));
+    // Left open rather than `--smoke`, which can end before the first write.
+    const running = launch(shell, {});
+    for (let waited = 0; waited < 60 && kept().length === 0; waited += 1) await new Promise((resolve) => setTimeout(resolve, 500));
+    await running.stop();
+    const folders = new Set(kept().map((each) => dirname(each.path).replace(support, "")));
+    say.push(`      its files are in: ${[...folders].join(", ") || "nowhere this check looked"}`);
+    note([{ id: "files: kept in one folder", ok: folders.size === 1, detail: `${folders.size} found` }]);
   },
   async offline({ home, page, smoke, note }) {
     const on = profile();
