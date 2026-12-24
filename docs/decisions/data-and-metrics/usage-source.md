@@ -83,7 +83,8 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   lists each account made in the last 31 days and when it first connected an AI app, if within 24 hours: a grant of a
   client registered through OAuth, never `context_*` (the app, Tex, the bot runner), and one revoked since still counts
   (`apps/convex/functions/lib/firstDayConnections.ts`). Which app is never exported. `sign-ups.csv` gets `ai_day1` (1,
-  0, or empty while the 24 hours run), `ai_minutes` for those who did, and `staff`. The share is
+  0, or empty while the 24 hours run, even for somebody who has connected already), `ai_minutes` for those who did,
+  and `staff`. The share is
   `count(person where ai_day1 = 1 and staff = 0) / count(person where ai_day1 >= 0 and staff = 0)`; asking for
   `ai_day1 >= 0` leaves out the accounts still in their first day and the rows older than the export reaches.
 - **The console's Active people page names who the count counts** (SUPA-188), without turning a sheet's id back
