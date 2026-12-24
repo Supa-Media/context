@@ -25,8 +25,6 @@ export function useBackupStatus(): {
   download: (() => Promise<MessagesBackupDownload>) | null;
   /** Null off the Mac app and on one from before Delete the backup: turns this Mac's backup off and starts it over. */
   forget: (() => Promise<void>) | null;
-  /** Null on a Mac app that cannot text. */
-  setSending: ((enabled: boolean) => void) | null;
   openFullDiskAccess: () => void;
 } {
   const [bridge] = useState(() => getDesktopBridge());
@@ -87,21 +85,6 @@ export function useBackupStatus(): {
       bridge?.imessage?.forget === undefined
         ? null
         : () => bridge.imessage!.forget!().then(() => bridge.imessage!.status().then(setStatus, () => {})),
-    setSending:
-      bridge?.imessage?.setSending === undefined || status?.sending === undefined
-        ? null
-        : (enabled) => {
-            const member = bridge.imessage;
-            if (member?.setSending === undefined) return;
-            setChanging(true);
-            // macOS may say no: the status read back is what is true, whatever the answer was.
-            void member
-              .setSending(enabled)
-              .catch(() => {})
-              .then(() => member.status())
-              .then(setStatus, () => {})
-              .finally(() => setChanging(false));
-          },
     openFullDiskAccess: () => {
       void bridge?.imessage?.requestFullDiskAccess().catch(() => {});
     },
