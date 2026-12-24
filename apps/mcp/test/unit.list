@@ -316,8 +316,8 @@ test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
 test/trashKeepsAccess.test.mjs
-test/trashOwnName.test.mjs
 test/accessBetweenCalls.test.mjs
+test/trashOwnName.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
@@ -639,6 +639,7 @@ test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
 test/delegateSeat.test.mjs
 test/delegateBar.test.mjs
+test/texSeatLine.test.mjs
 test/seatInObject.test.mjs
 test/bindingRefresh.test.mjs
 test/mailRedeliver.test.mjs
@@ -777,3 +778,4 @@ test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
 test/checkInReadsOnce.test.mjs
+test/texSeatGrant.test.mjs

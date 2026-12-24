@@ -19,14 +19,14 @@
   /** The app's palette, by its token names (`design/tokens/colors.ts`). */
   var LIGHT = {
     ground: "#FFFDF9", noteSheet: "#FBF8F1", surface2: "#F7F4ED", chipFill: "rgba(26,23,20,0.05)", chrome: "#F4F1EA", chromeSurface: "#F4F1EA", well: "#EDE9E1",
-    text: "#1A1714", text2: "#4A443C", muted: "#635C52", chromeMuted: "#7A7264", heroDim: "#7A7264",
+    text: "#1A1714", text2: "#4A443C", muted: "#635C52", chromeMuted: "#756E60", heroDim: "#7A7264",
     accent: "#2A45CF", noteLink: "#3B5BDB", line: "rgba(26,23,20,0.09)", lineStrong: "rgba(26,23,20,0.18)",
     markWash: "rgba(255,229,0,0.42)", tapeWash: "rgba(122,114,100,0.13)",
   };
   var DARK = {
     ground: "#100F0E", noteSheet: "#1C1A17", surface2: "#201E1B", chipFill: "rgba(237,232,224,0.05)", chrome: "#262421", chromeSurface: "#191715", well: "#0A0908",
     text: "#EDE8E0", text2: "#C3BCB2", muted: "#A79F95", chromeMuted: "#8D857B", heroDim: "#7A736A",
-    accent: "#8A9BF2", noteLink: "#657CE6", line: "rgba(237,232,224,0.07)", lineStrong: "rgba(237,232,224,0.14)",
+    accent: "#8A9BF2", noteLink: "#7087EA", line: "rgba(237,232,224,0.07)", lineStrong: "rgba(237,232,224,0.14)",
     markWash: "rgba(255,226,64,0.26)", tapeWash: "rgba(232,220,192,0.12)",
   };
   var LIGHT_SHADOW = "0 6px 20px -6px rgba(16,16,28,0.18), 0 1px 3px rgba(16,16,28,0.10)";
