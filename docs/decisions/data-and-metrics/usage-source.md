@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (eleven now) must
+- **Owners only, checked every run.** Every sheet it writes (twelve now) must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -105,6 +105,35 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   calls go back as far as those records do (30 days of turns). Wrote and
   called start the day this shipped: rebuilding them would mean reading every
   customer's editing history, which the usage source never does.
+
+- **`staff` on the older rows of `sign-ups.csv`** (Growth lead, 2026-12-24, SUPA-347; blank rather than 0, the DevOps
+  lead). An account the export lists (the last 31 days') is marked 1 or 0 every run. An older row becomes 1 when its
+  person is on today's staff list, and otherwise keeps what it holds: blank means nobody could judge it, and a staff
+  account deleted since keeps its 1. So `staff = 0` counts only the judged rows.
+
+## Weekly sign-up cohorts in the same source
+
+*Approved by the CTO and the DevOps lead, 2026-12-24 (@supa SUPA-350): who comes back, by the week they signed up.*
+
+- **One row per sign-up week, product and channel, in `cohorts.csv`**, worked out by the run from `sign-ups.csv` and
+  `activity.csv` (`apps/mcp/src/data/sync/usageCohorts.js`), so the control plane is asked for nothing new. Columns:
+  `id`, `week` (its Monday, UTC), `product` (`tex` for the `tex` channel, else `context`), `channel` (`unknown` when
+  blank), `signed_up`, `day1_active`, `week2_active`, `week2_percent`, `week4_active`, `week4_percent`.
+- **Came back** is texting Tex or writing in the app on any of days 8 to 14 (week 2) or 22 to 28 (week 4) after the
+  sign-up day. Staff and synthetic accounts (`staff` 1) are left out, test users as everywhere; a
+  blank `staff` is counted.
+- **Never a small count.** Under 5 people, zero included, a count reads `<5`, and a percentage is written only when both
+  its counts are at least 5. There is no total row: a total less its other rows would give a hidden one back.
+- **Empty until it is fair.** A cell stays empty until everyone who signed up that week has had those days in full.
+  It stays empty for good when those days began before the app's saves were recorded (the first `wrote` or `called` day in
+  `activity.csv`), so a week nobody was watching never reads as a week nobody came back.
+- **Worked out whole every run**, not merged, so a group nobody is in any more (a channel put right, an account now
+  staff) leaves. A week is counted only while every day of it is inside the 400 days both sheets keep.
+- **Owners only and optional**, like the rest: removing `cohorts.csv` is its off switch.
+
+**What a simplification would cost.** Merging the rows instead of rewriting them leaves a stale group beside its
+correction, counted twice. Adding a total row, or a percentage beside `<5`, names a hidden count. Test:
+`apps/mcp/test/dataSyncUsageCohorts.test.mjs`.
 
 ## The app's own vitals in the same source
 

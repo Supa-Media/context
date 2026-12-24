@@ -71,6 +71,7 @@ import { bindSharedDocument, followNote } from "./sharedBinding";
 import { runEditorMenuAction } from "./contextMenu";
 import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
+import { noteUxOn } from "../noteUx";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
 import { takeWantedThread } from "../comments/wantedThread";
@@ -662,6 +663,7 @@ export function LiveEditor({
             canDictate: onDictate !== undefined,
             canList: view.current.state.facet(listHost)?.current != null,
             canComment: canComment(view.current.state),
+            canHighlight: noteUxOn(),
             spelling: menuAt.spelling ?? null,
             spellingHint: menuAt.spellingHint === true,
             spellingLearns: menuAt.spellingLearns === true,
