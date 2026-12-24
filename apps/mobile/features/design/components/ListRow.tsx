@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { pointerType, radii, space, touchType } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
+import { useTurnedOn } from "../useEased";
 import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons/names";
@@ -65,6 +66,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const start = face !== undefined ? ROW_FACE + GAP : icon !== undefined ? ROW_ICON + GAP : 0;
+  const justPicked = useTurnedOn(picked);
   const name = (
     <Text numberOfLines={2} style={[styles.name, touch && styles.nameTouch, fresh && styles.fresh, picked && styles.picked]}>
       {title}
@@ -84,7 +86,7 @@ export function ListRow({ title, sub, face, icon, side, fresh = false, picked = 
       ) : null}
       <View style={[styles.words, idle && styles.idle]}>
         {picked ? (
-          <SketchBox look="pick" color={colors.pickWash} seed={`list:${title}`} style={styles.pick}>
+          <SketchBox look="pick" color={colors.pickWash} seed={`list:${title}`} arrives={justPicked} style={styles.pick}>
             {name}
           </SketchBox>
         ) : (

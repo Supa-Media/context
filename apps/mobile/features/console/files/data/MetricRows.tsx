@@ -11,6 +11,7 @@ import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { Text } from "../../../design/components/Text";
 import { pointerType, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useTurnedOn } from "../../../design/useEased";
 import { FileGlyph } from "./Marks";
 import { Spark, ValueText } from "./Parts";
 import type { MetricView } from "./views";
@@ -61,6 +62,7 @@ const METRIC_COLUMNS: readonly Column[] = [{ label: "Name" }, { label: "Latest",
 function DesktopRow({ metric, onOpen, selected, asFiles, last }: { metric: MetricView; onOpen: (path: string) => void; selected: boolean; asFiles: boolean; last: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const justPicked = useTurnedOn(selected);
   const broken = metric.problem !== null && metric.parts.length === 0;
   const name = (
     <Text style={[styles.nameText, selected && styles.nameOn]} numberOfLines={1}>
@@ -79,7 +81,7 @@ function DesktopRow({ metric, onOpen, selected, asFiles, last }: { metric: Metri
         <View key="name" style={styles.name}>
           {asFiles ? <FileGlyph size={16} color={colors.accent} /> : null}
           {selected ? (
-            <SketchBox look="pick" color={colors.pickWash} seed={`metric:${metric.path}`} style={styles.pick}>
+            <SketchBox look="pick" color={colors.pickWash} seed={`metric:${metric.path}`} arrives={justPicked} style={styles.pick}>
               {name}
             </SketchBox>
           ) : (

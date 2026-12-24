@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Animated, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
-import { useThemedStyles, type Colors } from "../theme";
+import { motion } from "../tokens/motion";
+import { useColors, useThemedStyles, type Colors } from "../theme";
+import { useEased } from "../useEased";
 import { FocusRing } from "./FocusRing";
 import { TouchSlop } from "./TouchSlop";
 
@@ -10,6 +12,8 @@ export const SWITCH_WIDTH = 36;
 export const SWITCH_HEIGHT = 22;
 /** The knob is 16, with 3 of air on every side. */
 export const SWITCH_KNOB = 16;
+const SWITCH_INSET = 3;
+const SWITCH_TRAVEL = SWITCH_WIDTH - SWITCH_KNOB - SWITCH_INSET * 2;
 /** The press target: 44 × 44, reached with `hitSlop` so the drawn part keeps its size. */
 export const SWITCH_HIT = 44;
 const SWITCH_HIT_SLOP = {
@@ -43,10 +47,15 @@ const SWITCH_HIT_SLOP = {
  *
  * ## Geometry
  *
- * 36×22 with a 16px knob and a 3px inset (a 1.5px outline plus 1.5px of padding):
- * the knob's travel is the padding, so there is no offset constant to keep in
- * step with the width. `hitSlop` takes the press target to 44×44 without the
+ * 36×22 with a 16px knob and a 3px inset (a 1.5px outline plus 1.5px of padding),
+ * so the knob travels what is left of the width, worked out from those three. `hitSlop` takes the press target to 44×44 without the
  * drawn control having to grow — the same trick the icon buttons use.
+ *
+ * ## Moving
+ *
+ * The knob slides across and the track fills as it goes (`layoutMs`, the UI
+ * guide's section 6), whoever changed it. It answers the press at once: the
+ * value has already changed when the knob sets off.
  */
 export function Switch({
   value,
@@ -70,7 +79,10 @@ export function Switch({
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const [focused, setFocused] = useState(false);
+  const over = useEased(value, motion.layoutMs);
+  const between = (off: string, on: string) => over.interpolate({ inputRange: [0, 1], outputRange: [off, on] });
 
   return (
     <Pressable
@@ -94,19 +106,31 @@ export function Switch({
       style={[styles.hit, style]}
     >
       <TouchSlop y={SWITCH_HIT_SLOP.top} />
-      <View
+      <Animated.View
         aria-hidden
         testID={testID === undefined ? undefined : `${testID}-track`}
-        style={[styles.track, value && styles.trackOn, disabled && styles.disabled]}
+        style={[
+          styles.track,
+          { backgroundColor: between(`${colors.switchOn}00`, colors.switchOn), borderColor: between(colors.controlLine, colors.switchOn) },
+          disabled && styles.disabled,
+        ]}
       >
-        <View style={[styles.knob, value && styles.knobOn]} />
-      </View>
+        <Animated.View
+          style={[
+            styles.knob,
+            {
+              backgroundColor: between(colors.controlLine, colors.switchKnob),
+              transform: [{ translateX: over.interpolate({ inputRange: [0, 1], outputRange: [0, SWITCH_TRAVEL] }) }],
+            },
+          ]}
+        />
+      </Animated.View>
       <FocusRing visible={focused && !disabled} radius={radii.pill} />
     </Pressable>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
+const makeStyles = (_colors: Colors) => StyleSheet.create({
   hit: {
     alignSelf: "flex-start",
     flexGrow: 0,
@@ -118,25 +142,15 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     height: SWITCH_HEIGHT,
     borderRadius: radii.pill,
     borderWidth: 1.5,
-    borderColor: colors.controlLine,
     padding: 1.5,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-start",
   },
-  trackOn: {
-    backgroundColor: colors.switchOn,
-    borderColor: colors.switchOn,
-    justifyContent: "flex-end",
-  },
   knob: {
     width: SWITCH_KNOB,
     height: SWITCH_KNOB,
     borderRadius: radii.pill,
-    backgroundColor: colors.controlLine,
-  },
-  knobOn: {
-    backgroundColor: colors.switchKnob,
   },
   disabled: {
     opacity: 0.5,
