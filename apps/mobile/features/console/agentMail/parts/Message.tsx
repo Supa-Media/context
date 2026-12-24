@@ -56,7 +56,7 @@ export function Message({
   const { text, files } = splitAttached(message.text);
   const long = text.length > LONG;
   const at = messageTime(message.at, now);
-  const small = { fontSize: pointerType.meta, lineHeight: 18 };
+  const small = { fontSize: look.meta, lineHeight: look.compact ? 18 : 16 };
   const words = (
     <>
       {text === "" ? null : (
@@ -136,18 +136,18 @@ export function ClosedHere({ message, me, people, now, onOpenPage }: { message: 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    theirs: { marginBottom: space.x6 },
-    mine: { alignSelf: "flex-end", maxWidth: "85%", marginBottom: space.x5 },
-    meta: { flexDirection: "row", alignItems: "center", gap: space.x2, marginBottom: 6 },
+    theirs: { marginBottom: space.x4 },
+    mine: { alignSelf: "flex-end", maxWidth: "85%", marginBottom: space.x4 },
+    meta: { flexDirection: "row", alignItems: "center", gap: space.x2, marginBottom: space.x1 },
     end: { justifyContent: "flex-end" },
-    bubble: { backgroundColor: colors.surface3, borderRadius: radii.tile, paddingVertical: 10, paddingHorizontal: space.x4 },
+    bubble: { backgroundColor: colors.surface3, borderRadius: radii.tile, paddingVertical: space.x2, paddingHorizontal: space.x3 },
     forMe: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.lineStrong },
-    sent: { textAlign: "right", marginTop: 6 },
+    sent: { textAlign: "right", marginTop: space.x1 },
     refused: { alignItems: "flex-end", marginTop: 6 },
     again: { flexDirection: "row", gap: space.x4 },
     warn: { color: colors.warnText, textAlign: "right" },
     name: { color: colors.text, fontWeight: "600", fontSize: pointerType.ui },
     muted: { color: colors.muted },
-    files: { marginTop: space.x3 },
-    wait: { marginTop: space.x3 },
+    files: { marginTop: space.x2 },
+    wait: { marginTop: space.x2 },
   });
