@@ -101,7 +101,8 @@ export function messagesOf(dir) {
 export function messagesPrompt(group, env = process.env) {
   if (!threadMessagesOn(env)) return "";
   return `\nOther threads of your bot may be working beside you. Only when your work depends on one of theirs, or theirs on yours (the same files, a result you need, a change that breaks theirs), message it: thread-message ${group} lists them, and thread-message ${group} t-NUMBER "text" sends (at most ${MAX_MESSAGES} messages in all, ${MAX_MESSAGE_TEXT} characters each, no secrets). ` +
-    "It reads the message at its next step, and an answer reaches you the same way, so carry on meanwhile. Don't send thanks, progress or anything your report will say.\n";
+    ((env.HELPER_HARNESS || "claude-code") === "claude-code" ? "It reads the message at its next step, and an answer reaches you the same way, so carry on meanwhile."
+      : "Your coordinator gets the message, not the thread itself, and no answer reaches you while you work, so say what should happen and carry on.") + " Don't send thanks, progress or anything your report will say.\n";
 }
 
 function main([group, to, ...words], env = process.env) {

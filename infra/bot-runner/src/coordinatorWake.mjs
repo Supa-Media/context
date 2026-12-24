@@ -66,7 +66,7 @@ export function wakeText({ snapshot, messages = [], events = [], recaps = [], st
   if (focus) return [...lines, "", "Someone was still waiting when your last turn ran out of time. In this turn only answer them: an answer, or an ack and a thread. The rest of your work is in the next turn."].join("\n").slice(0, MAX_WAKE);
   if (messages.length) {
     lines.push("", "Messages between your threads (copies for you; step in only where they are stuck, disagree or got it wrong):");
-    for (const m of messages) lines.push(`- ${one(m.from, 10)} to ${one(m.to, 10)}: ${JSON.stringify(one(m.text, 500))}${m.unread ? ` ${one(m.to, 10)} never read it, so it is yours: answer ${one(m.from, 10)} with nudge_thread if it still runs, or act on it.` : ""}`);
+    for (const m of messages) lines.push(`- ${one(m.from, 10)} to ${one(m.to, 10)}: ${JSON.stringify(one(m.text, 500))}${m.unread ? ` ${one(m.to, 10)} never read it, so it is yours: act on it, or pass it on with nudge_thread (where that is refused, restart the thread it matters to, if it matters enough).` : ""}`);
   }
   lines.push("", snapshot.work.length ? `Work not started, in order (${plural(snapshot.free, "thread slot")} free${snapshot.late ? ", but this run is nearly over: start nothing new" : ""}):` : "No other work is waiting.");
   for (const w of snapshot.work) lines.push("- " + JSON.stringify(w));
