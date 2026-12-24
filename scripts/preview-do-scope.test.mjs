@@ -104,11 +104,18 @@ test("a field or argument named require does not switch sharing off, and a loade
   assert.equal(isolated("export const f = (path) => require(path);\n"), true);
   assert.equal(isolated("import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nexport const f = (path) => require(path);\n"), true);
   assert.equal(isolated("export function f({ require }) { const g = () => { const require = globalThis.load; return require; }; return g; }\n"), true);
+  // A loader handed on under another name: as a value, or as a parameter's or a destructuring's default.
+  assert.equal(isolated("export const o = { require: require };\n"), true);
+  assert.equal(isolated("export const f = (r = require) => (path) => r(path);\n"), true);
+  assert.equal(isolated("export const f = ({ r = require }) => (path) => r(path);\n"), true);
+  assert.equal(isolated("export const load = globalThis.require;\n"), true);
   // A bundler follows CommonJS's `module.require` like `require`, however it is written.
   const commonjs = (source) => isolated('export { default } from "./load.cjs";\n', { "apps/mcp/src/load.cjs": source });
   assert.equal(commonjs("module.exports = { load: (args) => args.require };\n"), false);
   assert.equal(commonjs('module.exports = module.require("./state.js");\n'), true);
   assert.equal(commonjs('module.exports = (module).require("./state.js");\n'), true);
+  assert.equal(commonjs('const load = module.require;\nmodule.exports = load("./state.js");\n'), true);
+  assert.equal(commonjs('module.exports = module?.require("./state.js");\n'), true);
   assert.equal(commonjs('module.exports = module["require"]("./state.js");\n'), true);
   assert.equal(commonjs('const name = "require";\nmodule.exports = module[name]("./state.js");\n'), true);
   // A computed method name runs outside the method's own parameters.

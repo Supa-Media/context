@@ -21,21 +21,21 @@ const globalInput = (path) =>
 
 const loadTrustedModule = createRequire(import.meta.url);
 
-/** Whether an expression is CommonJS's `module`, however many parentheses are around it. */
-function isModule(ts, node) {
+/** Whether an expression is one of `names`, however many parentheses are around it. */
+function isNamed(ts, node, ...names) {
   while (ts.isParenthesizedExpression(node)) node = node.expression;
-  return ts.isIdentifier(node) && node.text === "module";
+  return ts.isIdentifier(node) && names.includes(node.text);
 }
 
 /**
  * Whether this `require` is only a name: a property (`{ require: [...] }`, `args.require`), or a value a parameter
  * or a destructuring declares (`const { require } = args`). Neither is Node's loader. A plain
  * `const require = createRequire(...)` is a loader, so it is not covered here and stays unproven. So is
- * `module.require`, which a bundler follows like `require`.
+ * `module.require`, which a bundler follows like `require`, and `globalThis.require`.
  */
 function onlyAName(ts, node) {
   const { parent } = node;
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return !isModule(ts, parent.expression);
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return !isNamed(ts, parent.expression, "module", "globalThis");
   if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent)) && parent.name === node) return true;
   if (ts.isBindingElement(parent) && (parent.name === node || parent.propertyName === node)) return true;
   if (ts.isParameter(parent) && parent.name === node) return true;
@@ -80,7 +80,7 @@ function imports(ts, path, source) {
     } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL") {
       const [target, base] = node.arguments ?? [];
       if (base && ts.isPropertyAccessExpression(base) && ts.isMetaProperty(base.expression) && base.name.text === "url") add(target);
-    } else if (ts.isElementAccessExpression(node) && isModule(ts, node.expression)) {
+    } else if (ts.isElementAccessExpression(node) && isNamed(ts, node.expression, "module")) {
       // `module["require"]`, or a computed key that could be it.
       const key = unwrap(node.argumentExpression);
       if (!ts.isStringLiteralLike(key) || key.text === "require") throw new Error();
