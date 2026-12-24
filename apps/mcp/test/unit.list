@@ -771,3 +771,4 @@ test/mailSendCost.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
+test/checkInReadsOnce.test.mjs
