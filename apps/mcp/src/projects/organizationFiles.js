@@ -61,9 +61,14 @@ export async function organizationFiles({ store, session, markdownReads = false 
   })).filter(Boolean);
   if (!opened.length) return { ...empty, canCreate };
   const areaNotes = areaReads ? await areaReads : [];
+  const needsCards = opened.some(({ properties }) => properties.kind === "bot" && typeof properties.actor === "string" && properties.actor.trim().startsWith("["));
+  const botNotes = needsCards ? (await mapInBatches(await paths("bots", (path) => path.endsWith("/about.md")), 8, async ({ key: path }) => {
+    const note = await open(store, scope, path, markdownReads);
+    return note ? { path, properties: note.properties } : null;
+  })).filter(Boolean) : [];
   const { positions, issues } = positionsFromNotes(opened, areaNotes, numbered, (note) => ({
     etag: note.etag,
     noteWritable: permissions.noteWritable(note.opened),
-  }));
+  }), botNotes, store?.env?.CONTEXT_POSITION_ACTOR_LINKS === "on");
   return { positions, issues, canCreate };
 }

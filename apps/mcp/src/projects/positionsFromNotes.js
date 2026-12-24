@@ -9,6 +9,8 @@
  * (pos-N) whose slug stays an alias. A seat's areas come from `<areas>/<name>/about.md` naming it with `position:`.
  * Pure.
  */
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import { indexByName, parseLinks, resolveLink } from "../links.js";
 import { canonicalPositionIds, positionNumber } from "./positionIds.js";
 import { positionSlugOf } from "./positionPaths.js";
 
@@ -69,7 +71,12 @@ export function positionOfNote({ path, properties: props }, numbered) {
  * @param {(note: object) => object} [extra] fields to add to each position (the gateway's etag and writability)
  * @returns {{positions: object[], issues: string[]}}
  */
-export function positionsFromNotes(positionNotes, areaNotes, numbered, extra = () => ({})) {
+export function positionsFromNotes(positionNotes, areaNotes, numbered, extra = () => ({}), botNotes = [], actorLinks = false) {
+  const cards = botFolders.botCardsOf(botNotes.filter(({ properties }) =>
+    (typeof properties?.bot === "string" && properties.bot.trim() !== "") || properties?.kind === "agent"
+  ).map(({ path, properties }) => ({ path, props: properties })), "bots");
+  const cardByPath = new Map(cards.map((card) => [card.path, card]));
+  const names = indexByName(botNotes.map((note) => note.path));
   const positions = new Map();
   const duplicates = new Set();
   const issues = new Set();
@@ -78,6 +85,19 @@ export function positionsFromNotes(positionNotes, areaNotes, numbered, extra = (
     if (seat.issue) {
       issues.add(seat.issue);
       continue;
+    }
+    if (seat.kind === "bot" && seat.actor && seat.actor.startsWith("[")) {
+      const links = parseLinks(seat.actor);
+      const isWholeLink = /^(?:\[\[[^\]\n]+\]\]|\[[^\]\n]*\]\([^\n]*\))$/.test(seat.actor);
+      const target = actorLinks && isWholeLink && links.length === 1 ? resolveLink(links[0], note.path, names, { strict: true }) : null;
+      const card = cardByPath.get(target);
+      const mail = card && botFolders.cardMailName(card);
+      if (!mail || cards.filter((each) => botFolders.cardMailName(each) === mail).length !== 1) {
+        issues.add(`Position ${seat.id} has an invalid or ambiguous bot card link.`);
+        seat.actor = null;
+      } else {
+        seat.actor = mail;
+      }
     }
     if (positions.has(seat.id)) duplicates.add(seat.id);
     positions.set(seat.id, { ...seat, ...extra(note) });

@@ -31,9 +31,9 @@ const ASK_PATHS = 1_000;
 const sources = new WeakMap();
 
 /** The object's `workspaceFacts`, registered as its org chart's source (`workspaceStore.js` builds its store with it). */
-export function orgChartFacts(sql, objects, orgCore) {
+export function orgChartFacts(sql, objects, orgCore, actorLinks) {
   const facts = workspaceFacts(sql, objects);
-  registerOrgSource(sql, { facts, orgCore });
+  registerOrgSource(sql, { facts, orgCore, actorLinks });
   return facts;
 }
 
@@ -42,11 +42,11 @@ export function orgChartFacts(sql, objects, orgCore) {
  * its CONTEXT_ORG_CORE. A test of a reader that holds no notes passes
  * `seats`, a function answering the positions the notes would.
  */
-export function registerOrgSource(sql, { facts = null, orgCore = "", seats = null }) {
+export function registerOrgSource(sql, { facts = null, orgCore = "", actorLinks = "", seats = null }) {
   // A `pos:` is a position's permanent ID wherever CONTEXT_ORG_CORE is set; the object does not know its own name to
   // narrow a list of workspaces by, and production runs it `on`.
   const value = typeof orgCore === "string" ? orgCore.trim().toLowerCase() : "";
-  sources.set(sql, { facts, numbered: value !== "" && value !== "off", seats });
+  sources.set(sql, { facts, numbered: value !== "" && value !== "off", actorLinks: actorLinks === "on", seats });
 }
 
 function grantsRow(sql) {
@@ -83,7 +83,7 @@ const lastRead = new WeakMap();
 
 /**
  * The seats the notes describe now: `positionsFromNotes` positions. Empty when this object has no facts source.
- * Only the position notes and the areas' `about.md` are listed, and their front matter is parsed again only when one
+ * Position notes and the areas' and bots' `about.md` notes are listed, and their front matter is parsed again only when one
  * of them changed (a save changes its etag), so a busy mail watch reading the chart per line costs one indexed query.
  */
 export function seatsFromNotes(sql) {
@@ -91,7 +91,7 @@ export function seatsFromNotes(sql) {
   if (typeof source?.seats === "function") return source.seats();
   if (!source?.facts || !hasTable(sql, "ws_rows")) return [];
   const areasRoot = source.facts.jobs?.({}, () => true, () => true)?.jobs?.areas ?? "areas";
-  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes. Each is keyed by
+  // The path index walks the position notes and the areas' and bots' `about.md` notes. Each is keyed by
   // its text's own version, the one the facts compare (`facts.js`): a row's version can lag a save that landed
   // (`collabReplace.js` `recordVersion` never fails the save), and a key on it would keep the old seats until another
   // position note changed.
@@ -100,19 +100,21 @@ export function seatsFromNotes(sql) {
     : "r.etag";
   const under = (prefix, only = "") =>
     all(sql.exec(`SELECT r.path AS path, ${textVersion} AS etag FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
-  const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/", ` AND ${IS_ABOUT.replace("path", "r.path")}`)];
+  const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/", ` AND ${IS_ABOUT.replace("path", "r.path")}`), ...under("bots/", ` AND ${IS_ABOUT.replace("path", "r.path")}`)];
   const key = areasRoot + "\n" + rows.map((row) => `${row.path}\t${row.etag ?? ""}`).join("\n");
   const cached = lastRead.get(sql);
   if (cached?.key === key) return cached.seats;
   const paths = rows.map((row) => row.path);
   const positionPaths = preferFolders(paths.filter((path) => path.startsWith(POSITIONS_ROOT) && isPositionNotePath(path)));
   const areaPaths = paths.filter((path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
-  const props = propsOf(source.facts, [...positionPaths, ...areaPaths]);
+  const botPaths = paths.filter((path) => path.startsWith("bots/") && path.endsWith("/about.md"));
+  const props = propsOf(source.facts, [...positionPaths, ...areaPaths, ...botPaths]);
   const positionNotes = positionPaths.filter((path) => props.has(path)).map((path) => ({ path, properties: props.get(path) }));
   const areaNotes = areaPaths
     .filter((path) => props.has(path))
     .map((path) => ({ position: props.get(path).position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.get(path).metrics }));
-  const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered).positions;
+  const botNotes = botPaths.filter((path) => props.has(path)).map((path) => ({ path, properties: props.get(path) }));
+  const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered, undefined, botNotes, source.actorLinks).positions;
   lastRead.set(sql, { key, seats });
   return seats;
 }

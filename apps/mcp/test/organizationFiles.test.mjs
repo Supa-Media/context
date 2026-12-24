@@ -25,6 +25,7 @@ function fixture(extra = {}, scopes = ["context:read"]) {
     defaultWorkspaceId: "ws", scopes,
   }, null, "token");
   const store = withPrivacyAuthority({
+    env: { CONTEXT_POSITION_ACTOR_LINKS: "on" },
     actor: { workspaceId: session.workspaceId, userId: session.actorUserId },
     async treeManifest({ folder }) {
       listed.push(folder);
@@ -40,7 +41,7 @@ function fixture(extra = {}, scopes = ["context:read"]) {
     },
   }, {
     rules: {
-      accessVersion: 1, etag: "privacy", folders: [root, "areas"].map((prefix) => ({ prefix, visibility: "team" })),
+      accessVersion: 1, etag: "privacy", folders: [root, "areas", "bots"].map((prefix) => ({ prefix, visibility: "team" })),
       notes: [root + "/hidden.md", "areas/hidden/about.md"].map((path) => ({ path, visibility: "private" })),
     },
   });
@@ -88,6 +89,16 @@ test("does not read the areas tree when there are no visible positions", async (
   });
   assert.deepEqual((await organizationFiles({ store, session })).positions, []);
   assert.deepEqual(listed, [root]);
+});
+
+test("the gateway resolves a linked bot card to the mail name", async () => {
+  const { session, store } = fixture({
+    [root + "/reviewer.md"]: position("bot", '"[[bots/seyi/forge/about]]"'),
+    "bots/seyi/forge/about.md": "---\nbot: Forge\nmail_name: forge-mail\n---\n",
+  });
+  const chart = await organizationFiles({ store, session });
+  assert.equal(chart.positions.find((p) => p.id === "reviewer").actor, "forge-mail");
+  assert.deepEqual(chart.issues, []);
 });
 
 test("omits invalid positions, duplicate IDs and reporting cycles", async () => {
