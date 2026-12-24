@@ -79,6 +79,8 @@ export type PresenceAction =
   | { type: "unavailable" }
   | { type: "connected" }
   | { type: "dropped" }
+  /** The first connection has gone `FIRST_OPEN_MS` without a welcome. */
+  | { type: "slow" }
   | { type: "frame"; notePath: string; frame: ServerFrame };
 
 export function presenceReducer(state: PresenceState, action: PresenceAction): PresenceState {
@@ -125,6 +127,12 @@ export function presenceReducer(state: PresenceState, action: PresenceAction): P
         attempts: state.attempts + 1,
       };
     }
+
+    case "slow":
+      // Still trying: only what is said changes. The next welcome is live, as after any loss.
+      return state.you === null && (state.phase === "connecting" || state.phase === "live")
+        ? { ...state, phase: "reconnecting" }
+        : state;
 
     case "frame": {
       // The guard this file exists for: a frame for a note we are no longer
@@ -282,6 +290,13 @@ export function shownMembers(state: PresenceState): PresenceMember[] {
  * that no ordinary retry was going to fix.
  */
 export const FIRST_OPEN_TRIES = 3;
+
+/**
+ * How long a first connection may take before the header says so, whatever its
+ * attempts are doing. One that hangs fails only at `CONNECT_DEADLINE_MS`, so
+ * counting failures alone kept quiet for a minute (Steve Jobs, 2026-12-24).
+ */
+export const FIRST_OPEN_MS = 10_000;
 
 /** What the header says. Empty when there is nothing worth saying. */
 export function presenceSummary(state: PresenceState): string {

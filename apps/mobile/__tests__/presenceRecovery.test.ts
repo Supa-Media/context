@@ -166,7 +166,8 @@ describe("presence recovers from stalled connections", () => {
 
   SABOTAGE: making every drop "reconnecting" fails the first test; leaving a
   drop "connecting" however often it fails fails the second; doing so after a
-  welcome fails the third.
+  welcome fails the third. Never sending `slow` from the room fails the two
+  about a connection that hangs.
 */
 describe("what the header says while a connection opens, fails or is lost", () => {
   test("nothing while the first connection is still opening, a failed attempt included", async () => {
@@ -188,6 +189,41 @@ describe("what the header says while a connection opens, fails or is lost", () =
       if (attempt < 2) await advance(1_000);
     }
     expect(said).toBe("Reconnecting");
+  });
+
+  test("Reconnecting after ten seconds when the first connection hangs, and nothing before", async () => {
+    await mount();
+    await advance(9_900);
+    expect(said).toBe("");
+    await advance(200);
+    expect(said).toBe("Reconnecting");
+    // Only the word: the attempt it is about is still running, and can still succeed.
+    expect(sockets).toHaveLength(1);
+    await event(() => sockets[0].welcome());
+    expect(said).toBe("");
+    await advance(60_000);
+    expect(sockets[0].sent.length).toBeGreaterThan(0);
+  });
+
+  test("the same when the socket opens and the room never answers", async () => {
+    await mount();
+    await event(() => { sockets[0].readyState = Socket.OPEN; sockets[0].onopen?.(); });
+    expect(said).toBe("");
+    await advance(10_100);
+    expect(said).toBe("Reconnecting");
+  });
+
+  test("nothing at ten seconds on a connection that opened in time, or for a note since closed", async () => {
+    await mount();
+    await advance(9_000);
+    await event(() => sockets[0].welcome());
+    await advance(2_000);
+    expect(said).toBe("");
+    await mount("notes/b.md");
+    await advance(9_000);
+    await mount("notes/c.md");
+    await advance(2_000);
+    expect(said).toBe("");
   });
 
   test("Reconnecting at once when an open connection is lost, until it is back", async () => {

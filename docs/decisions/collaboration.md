@@ -249,8 +249,9 @@ the first save of something typed in it, so until then the gateway answers its
 room as it answers any missing note, and joining it said "Reconnecting" over
 an empty page for as long as it stayed empty (SUPA-343, M10, 2026-12-24;
 `isUnsaved`, `useNoteRoom`). "Reconnecting" is for a connection that was open
-and is lost, or a first one that has failed three times; before that a first
-connection is still opening and the header says nothing (`FIRST_OPEN_TRIES`).
+and is lost, or a first one that has failed three times or taken ten
+seconds; before that a first connection is still opening and the header says
+nothing (`FIRST_OPEN_TRIES`, `FIRST_OPEN_MS`).
 `newNoteTakenName.test.ts` and `presenceRecovery.test.ts` hold both.
 
 The durable HTTP path follows the same rule: a 401 is retried once with the
