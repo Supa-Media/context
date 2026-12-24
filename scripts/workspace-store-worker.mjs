@@ -164,11 +164,15 @@ export function gatewayName(env) {
 
 /**
  * The config without its bindings to classes `gateway` does not hold yet, and those classes' names. A class missing
- * from any other Worker stays in, so Cloudflare still refuses it by name.
+ * from any other Worker stays in, so Cloudflare still refuses it by name. A list that shows the gateway holding
+ * nothing at all was not a good read of a live gateway, so it stops the deploy instead of dropping every binding.
  */
 export function withoutNewClasses(config, namespaces, gateway) {
   const bound = config.durable_objects.bindings;
   const wanted = bound.filter((binding) => binding.script_name === gateway).map((binding) => ({ className: binding.class_name, scriptName: gateway }));
+  if (wanted.length > 0 && !namespaces.some((namespace) => namespace.script === gateway)) {
+    throw new Error(`the account's class list shows none for ${gateway}, so what it holds is not known; nothing deployed`);
+  }
   const leftOut = new Set(missingFrom(namespaces, wanted).map((entry) => entry.className));
   const bindings = bound.filter((binding) => binding.script_name !== gateway || !leftOut.has(binding.class_name));
   return { config: { ...config, durable_objects: { ...config.durable_objects, bindings } }, leftOut: [...leftOut] };

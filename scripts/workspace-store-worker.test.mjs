@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { CLASS_NAME, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName, withoutNewClasses } from "./workspace-store-worker.mjs";
-import { boundElsewhere } from "./wait-durable-object-home.mjs";
+import { boundElsewhere, listNamespaces } from "./wait-durable-object-home.mjs";
+import { erasedBotStores, wipeBotStores } from "../apps/mcp/src/workspaceStore/botStores.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -207,6 +208,27 @@ test("a gateway class that is not live yet is left out before the gateway deploy
   assert.ok(names(withoutNewClasses(config, [live[0]], "context-mcp-staging")).includes("TEX_CHAT"));
 });
 
+test("a class list that could not be read, or shows the gateway holding nothing, stops the deploy", async () => {
+  const config = storeConfig(fakeGateway());
+  const answer = (status, body) => ({ token: "t", account: "a", fetchImpl: async () => new Response(JSON.stringify(body), { status }) });
+  await assert.rejects(listNamespaces(answer(500, {})), /answered 500/);
+  await assert.rejects(listNamespaces(answer(200, { success: false })), /namespace list/);
+  assert.throws(() => withoutNewClasses(config, [], "context-mcp-staging"), /not known; nothing deployed/);
+  assert.throws(() => withoutNewClasses(config, [{ script: "context-agent-staging", class: "TexChat" }], "context-mcp-staging"), /not known/);
+});
+
+test("while the binding is left out, the objects lose no bot's store: emptying one is owed, not dropped", async () => {
+  const stores = [{ bot: "note-1", name: "sample", erased: 1 }];
+  const deleted = [];
+  const sql = { exec: (query, ...args) => (query.startsWith("DELETE") && deleted.push(args), { toArray: () => (query.startsWith("SELECT") ? stores : []) }) };
+  const erased = erasedBotStores(sql, {}, { byNoteId: () => null, workspaceId: () => "ws_sample" });
+  await erased.run();
+  assert.ok(erased.wake() > Date.now(), "tried again later");
+  assert.equal(await wipeBotStores(sql, {}, "ws_sample"), 1, "a workspace's deletion waits");
+  assert.deepEqual(deleted, []);
+  assert.equal(await wipeBotStores({ exec: () => ({ toArray: () => [] }) }, {}, "ws_sample"), 0, "with no bot store, nothing waits");
+});
+
 test("both deploys leave new classes out before the gateway and add them after it", () => {
   for (const [file, env, gatewayStep] of [["deploy-mcp.yml", "production", "- name: Deploy gateway\n"], ["deploy-staging.yml", "staging", "- name: Deploy staging Worker\n"]]) {
     const workflow = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
@@ -214,5 +236,8 @@ test("both deploys leave new classes out before the gateway and add them after i
     const gateway = workflow.indexOf(gatewayStep);
     const after = workflow.indexOf(`workspace-store-worker.mjs deploy ${env} GATEWAY_SECRET`);
     assert.ok(before !== -1 && before < gateway && gateway < after, file);
+    // Required: a binding still refused after the gateway is live fails the run.
+    const step = workflow.slice(workflow.lastIndexOf("- name:", after), workflow.indexOf("- name:", after));
+    assert.doesNotMatch(step, /continue-on-error|\|\| true/, file);
   }
 });
