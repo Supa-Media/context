@@ -133,7 +133,9 @@ export function HistoryFileLines({
             </T>
           </Pressable>
         ) : null}
-        <HistoryState history={history}>{days.map((d) => <HistoryDayLines key={d.key} day={d} look={look ?? (phone ? "phone" : "file")} />)}</HistoryState>
+        <HistoryState history={history} wait="pane">
+          {days.map((d) => <HistoryDayLines key={d.key} day={d} look={look ?? (phone ? "phone" : "file")} />)}
+        </HistoryState>
         {history.read?.kind === "ok" && !history.waiting ? (
           <View style={styles.upToDate} testID="history-file-up-to-date">
             <View style={styles.dot} />
