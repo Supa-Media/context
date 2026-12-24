@@ -168,6 +168,26 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
 attacks and that rule.
 
+## Lending a computer to a group chat ends
+
+Behind `tex.no-group-lending`. Seyi, 2026-12-24: "same tex, except let's get rid of the lending computer for long work stuff".
+
+- **The control plane decides, in one place** (`apps/convex/functions/texMachineChats.ts`). With the flag on for the person
+  asking or for a computer's owner, that computer is not listed for the chat, so no job starts there, and lending it is
+  refused (`LENDING_OFF`). Either person is enough: in a chat where only one of them is staff, the flag still holds for
+  whatever touches that person. Between two people without the flag, lending works as before.
+- **A part already running is finished or stopped, not abandoned.** Reading, stopping or messaging a run asks with
+  `started: true`, which leaves the flag out. Otherwise the job would lose sight of the run and start the same work again
+  in the cloud while the computer carried on.
+- **The rows stay.** Nothing is deleted, so turning the flag off brings back what each person lent. An owner can still
+  take a computer back. Emptying the table and dropping it is a later step that needs the owner's own yes.
+- **The words follow the asker's own flag**: the computers tool drops lending. A stale answer there changes only what is
+  said. The app's screens follow in a pull request of their own; until then their lend button is refused.
+- **Turning it off goes in one order: this flag first, then Tex's `TEX_NO_GROUP_LENDING`.** Tex's own flag is what moves a
+  refused part to the cloud, so with only this one on, a group job whose next part was due on a lent computer ends refused.
+
+The tests are `apps/convex/__tests__/noGroupLending.test.ts` and `apps/mcp/test/machineNoLending.test.mjs`.
+
 ## Flags
 
 `bots.engine-choice`, `bots.own-computers`, `bots.one-home`, `bots.on-tex`, `bots.work-list` and `tex.no-group-lending`,
