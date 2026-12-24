@@ -188,6 +188,11 @@ of those 7 is not shown).
    member's `rowNames` up to date. `files.tree-copy-stopped` stays off until it does.
 9. **An entry only suggests.** It carries no rule and opens nothing. `ws.grants.view` judges every item on every list,
    with the block rule, and an item it refuses or cannot answer is not listed. No privacy rule changes.
+10. **An open list follows.** An entry kept or removed in the person's object tells the app the list changed, as a
+    `sharedToMe` change does today, so a new grant shows without a reload. An address entry has no such signal; it shows
+    the next time the list is read.
+11. **Deletion takes the entries with it.** Deleting an account removes its table. Deleting a workspace removes its
+    entries from every recipient, address lookups included.
 
 **Cost.** Only `user` and `email` grantees send anything (at most 100 on a row), batched per recipient. `group`,
 `members` and `accounts` grants send nothing. A rename or move sends nothing.
@@ -222,3 +227,7 @@ would show a grant that was taken back.
   nothing sent again.
 - A stale entry opens nothing and is not listed, including for a blocked sharer or a removed grant.
 - An object-made grant to a member brings their `rowNames` up to date.
+- The backfill can run twice, and resumes after a restart.
+- A new grant to an account appears in an open list without a reload.
+- Deleting an account or a workspace removes its entries.
+- A `group` or `members` grant sends nothing.
