@@ -15,14 +15,17 @@ export const FUNNEL_LABELS: Readonly<Record<string, string>> = {
   "in-a-shared-workspace": "In a shared workspace",
 };
 
-export type FunnelRow = { label: string; count: number; pct: number; width: number };
+/** `isFloor`: the read behind the step filled, so there are at least this many. */
+export type FunnelStep = { step: string; count: number; isFloor?: boolean };
+
+export type FunnelRow = { label: string; count: number; isFloor: boolean; pct: number; width: number };
 
 /** Each step's bar is a share of the first step, as the mock draws it. */
-export function funnelRows(steps: readonly { step: string; count: number }[]): FunnelRow[] {
+export function funnelRows(steps: readonly FunnelStep[]): FunnelRow[] {
   const first = steps[0]?.count ?? 0;
-  return steps.map(({ step, count }) => {
+  return steps.map(({ step, count, isFloor = false }) => {
     const share = first > 0 ? count / first : 0;
-    return { label: FUNNEL_LABELS[step] ?? step, count, pct: Math.round(share * 100), width: share * 100 };
+    return { label: FUNNEL_LABELS[step] ?? step, count, isFloor, pct: Math.round(share * 100), width: share * 100 };
   });
 }
 
@@ -32,8 +35,8 @@ export type CensusLike = {
   staffLeftOut?: boolean;
   accounts: { total: { count: number; isFloor: boolean }; newInWindow: number };
   contexts: { total: { count: number; isFloor: boolean }; personal: number; shared: number };
-  growthFunnel?: { step: string; count: number }[];
-  waitlist: { growthFunnel?: { step: string; count: number }[] };
+  growthFunnel?: FunnelStep[];
+  waitlist: { growthFunnel?: FunnelStep[] };
   texAccess?: { canText: number; phoneButOff: number };
 };
 
@@ -78,6 +81,7 @@ export type PersonLike = {
   joinedAt: number | null;
   from: "waitlist" | "friend" | "ad" | "staff" | "direct" | null;
   invitedBy: string | null;
+  /** AI apps they connected, without Context's own clients. */
   clients: number;
   lastSeenAt: number | null;
   archived?: boolean;

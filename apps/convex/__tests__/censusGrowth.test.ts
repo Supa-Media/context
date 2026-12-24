@@ -102,12 +102,12 @@ describe("the census's growth slice", () => {
 
     const report = await as.query(api.functions.admin.censusReport, {});
     expect(report.growthFunnel).toEqual([
-      { step: "signed-up", count: 4 },
-      { step: "texted-tex", count: 1 },
+      { step: "signed-up", count: 4, isFloor: false },
+      { step: "texted-tex", count: 1, isFloor: false },
       // The member and the solo account; a client is not a shared workspace.
-      { step: "connected-a-client", count: 2 },
+      { step: "connected-a-client", count: 2, isFloor: false },
       // The owner of the shared workspace and its member; the texter is not in it.
-      { step: "in-a-shared-workspace", count: 2 },
+      { step: "in-a-shared-workspace", count: 2, isFloor: false },
     ]);
   });
 
@@ -120,6 +120,7 @@ describe("the census's growth slice", () => {
     expect(report.growthFunnel.find((row) => row.step === "in-a-shared-workspace")).toEqual({
       step: "in-a-shared-workspace",
       count: 0,
+      isFloor: false,
     });
   });
 

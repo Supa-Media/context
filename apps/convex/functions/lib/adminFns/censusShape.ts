@@ -12,6 +12,7 @@
 
 import { v } from "convex/values";
 import { populationValidator } from "./census";
+import { growthRowValidator } from "./censusGrowth";
 import { censusWaitlistValidator } from "./censusWaitlist";
 
 export const censusReportValidator = v.object({
@@ -77,7 +78,7 @@ export const censusReportValidator = v.object({
   }),
   funnel: v.array(v.object({ step: v.string(), count: v.number() })),
   /** Everyone, against four thresholds counted independently (`lib/adminFns/censusGrowth.ts`). */
-  growthFunnel: v.array(v.object({ step: v.string(), count: v.number() })),
+  growthFunnel: v.array(growthRowValidator),
   /** Who may text Tex: `canText` has a texting link; `phoneButOff` has a sign-in phone and none. */
   texAccess: v.object({ canText: v.number(), phoneButOff: v.number() }),
   roster: v.array(

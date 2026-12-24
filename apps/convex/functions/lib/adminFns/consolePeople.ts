@@ -19,6 +19,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { handleForUser } from "../identities";
+import { isOutsideClient } from "../outsideGrants";
 import { invitesOff, invitesTo, type InviteStatus } from "../referrals";
 import { attachedEmailsOf } from "../signInEmails";
 import { dayWindow, featureLabel, newBudget, usageBetween, usd } from "./aiCostsRead";
@@ -129,7 +130,8 @@ export const peopleUsageValidator = v.object({
       /** The newest use of any of this person's grants, active or revoked; rounded down to the minute. */
       lastSeenAt: v.union(v.number(), v.null()),
       /** Active grants only, newest use first. */
-      clients: v.array(v.object({ name: v.string(), lastUsedAt: v.union(v.number(), v.null()) })),
+      /** `own`: one of Context's own clients (the app, Tex), not an AI app the person connected. */
+      clients: v.array(v.object({ name: v.string(), lastUsedAt: v.union(v.number(), v.null()), own: v.boolean() })),
     }),
   ),
 });
@@ -373,7 +375,7 @@ export async function peopleUsageHandler(ctx: QueryCtx): Promise<PeopleUsage> {
         name = client?.clientName ?? grant.clientId;
         names.set(grant.clientId, name);
       }
-      named.push({ name, lastUsedAt: grant.lastUsedAt === undefined ? null : minuteOf(grant.lastUsedAt) });
+      named.push({ name, lastUsedAt: grant.lastUsedAt === undefined ? null : minuteOf(grant.lastUsedAt), own: !isOutsideClient(grant.clientId) });
     }
     clients.push({ userId, lastSeenAt: person.lastSeenAt, clients: named });
   }

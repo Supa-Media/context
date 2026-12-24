@@ -124,6 +124,13 @@ describe("console Growth page", () => {
     expect(waiting).toContain('aria-pressed="true" data-act="aud" data-v="wait"');
   });
 
+  it("prints a step whose read filled as at least that many, and no other step", () => {
+    const steps = census.growthFunnel!.map((s) => ({ ...s, isFloor: s.step === "connected-a-client" }));
+    const html = render({ census: { ...census, growthFunnel: steps }, usage, people: [ana] });
+    expect(html).toContain('<span class="t">40+ · 33%</span>');
+    expect(html.match(/\d\+ · /g)).toHaveLength(1);
+  });
+
   it("escapes a name that holds markup", () => {
     const html = render({ census, usage, people: [hostile] });
     expect(html).not.toContain("<script>alert");
