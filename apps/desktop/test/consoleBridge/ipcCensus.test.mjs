@@ -692,9 +692,10 @@ export async function runIpcCensusChecks(check) {
     */
     // 39 → 40: today's meetings for the menu bar, gated and rebuilt (`consoleBridge/calendarChannel.test.mjs`).
     // 40 → 44: Let Tex use this Mac, status and switch (v10), its id and folder picker (v12), gated (`consoleBridge/machineChannel.test.mjs`).
+    // 44 → 45: Send texts, which this shell refuses: texting is the Rust app's (`messages-send.md`).
     check(
       "...and the census adds up, so neither side can drift unnoticed",
-      registrations + gatedAsync + gatedSync === 44,
+      registrations + gatedAsync + gatedSync === 45,
     );
   }
 }
