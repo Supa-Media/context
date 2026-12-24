@@ -204,6 +204,10 @@ describe("Settings › Messages", () => {
     }
     // A backup an earlier app made can still be seen and deleted.
     expect(has(mounted.container, "messages-delete")).toBe(true);
+    press(mounted.container, "messages-delete");
+    await settle();
+    expect(mounted.container.textContent).toContain("an earlier Mac app copied");
+    expect(mounted.container.textContent).not.toContain("this Mac stops backing up");
     press(mounted.container, "messages-switch");
     await settle();
     expect(shell.imessageSetEnabledCalls).toEqual([false]);
@@ -225,6 +229,12 @@ describe("Settings › Messages", () => {
     mounted = mount(createElement(MessagesPanel, { owned: true }));
     await settle();
     expect(has(mounted.container, "this-machine-connect")).toBe(true);
+    mounted.unmount();
+
+    installShell(liveShell({ phase: "not_allowed" }));
+    mounted = mount(createElement(MessagesPanel, { owned: true }));
+    await settle();
+    expect(mounted.container.textContent).toContain("In Settings › Meetings, disconnect it");
     mounted.unmount();
   });
 

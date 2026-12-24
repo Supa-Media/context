@@ -49,7 +49,7 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
     return <SettingsRow icon="phone" title="Back up Messages" value="Turn it on in the Mac app" valueTestID="messages-not-on-mac" />;
   }
   if (backup.status === null) {
-    return <SettingsRow icon="phone" title="Back up Messages" value="Asking this Mac" valueTestID="messages-loading" />;
+    return <SettingsRow icon="phone" title="Messages" value="Asking this Mac" valueTestID="messages-loading" />;
   }
   const here = backupOnThisMac(backup.status);
   if (here.kind === "outdated") {
