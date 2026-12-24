@@ -95,6 +95,10 @@ jobs:
         run: bash apps/desktop-tauri/packaging/signing-keychain.sh --delete
       - name: Start it
         run: bash apps/desktop-tauri/packaging/smoke-mac.sh apps/desktop-tauri/packaging/out/*.dmg
+      # Not for a preview, which leaves the installed app alone.
+      - name: Replace the last Electron release with it
+        if: inputs.kind == 'release' && matrix.arch == 'arm64'
+        run: bash apps/desktop-tauri/packaging/move-from-old.sh 0.1.79 apps/desktop-tauri/packaging/out/Context.app
       - uses: actions/upload-artifact@v4
         with:
           name: context-rust-${{ inputs.kind }}-${{ matrix.arch }}

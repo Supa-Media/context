@@ -112,3 +112,35 @@ jobs:
           path: apps/desktop-tauri/packaging/out/*.dmg
           if-no-files-found: error
           retention-days: 7
+
+  # The one update that cannot be tried twice: the Electron app replacing itself
+  # with this one, through its own updater.
+  update:
+    name: Electron updates into it (Mac)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      CONTEXT_TEST_IDENTITY: Context test signing
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop-tauri
+            apps/machine-runner
+      - name: Install the Electron app
+        run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - name: Make a test signing identity
+        run: bash apps/desktop-tauri/packaging/test-identity.sh "$CONTEXT_TEST_IDENTITY"
+      - name: Install the Electron app and let it update
+        run: bash apps/desktop-tauri/packaging/rehearse-update.sh "$CONTEXT_TEST_IDENTITY"
