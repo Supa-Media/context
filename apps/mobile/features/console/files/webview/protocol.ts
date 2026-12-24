@@ -304,7 +304,7 @@ export type ToGuest =
    * is a nice-to-have for one link style, and a bucket's entire key list across
    * a `postMessage` on every note open is not a trade worth making for it.
    */
-  | { v: number; type: "links"; path: string | null; paths?: readonly string[] }
+  | { v: number; type: "links"; path: string | null; paths?: readonly string[]; makes?: boolean } // `makes`: answer a pressed name with `missing-note`
   /**
    * A key on the accessory bar was pressed. Run it against the real editor.
    *
@@ -478,6 +478,12 @@ export type ToHost =
    * host checks it is a tag before acting; see the `open-tag` case.
    */
   | { v: number; type: "open-tag"; tag: string }
+  /**
+   * A name the guest has no note for was tapped. The host asks the server and
+   * opens, asks which, or makes it. No reply: what comes of it is a note being
+   * opened, and a new note arrives in the next `links`.
+   */
+  | { v: number; type: "missing-note"; target: string }
   /**
    * The link key was pressed over these words, and the selection is saved in
    * the guest until an `applyLink` or `cancelLink` command answers. Sent only

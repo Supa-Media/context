@@ -8,11 +8,12 @@ import {
   type Tooltip,
   type ViewUpdate,
 } from "@codemirror/view";
-import { indexByName, linkAnchor, parseLinks, resolveLink, styleOf } from "@context/shared/src/links";
+import { indexByName, linkAnchor, looseName, parseLinks, resolveLink, styleOf } from "@context/shared/src/links";
 
 import { webUrl } from "./webUrl";
 import { tagUnder } from "./tagUnder";
 import { linkHoldGesture, type HeldLink } from "./linkHold";
+import { noteUxOn } from "./noteUx";
 
 export { webUrl } from "./webUrl";
 export {
@@ -155,6 +156,12 @@ export interface NoteLinkContext {
    * them, and the tag takes the caret like any other text.
    */
   onOpenTag?: (tag: string) => void;
+  /**
+   * A bare name this surface has no note for was clicked or tapped: find it on
+   * the server, or make it (`useLinkedNote.ts`). Absent where this person
+   * can't add notes, and the click then takes the caret.
+   */
+  onMissing?: (target: string) => void;
   /** A link was held on a touch screen: show its menu. Absent means a hold is the platform's selection. */
   onHold?: (link: HeldLink) => void;
 }
@@ -285,6 +292,10 @@ export const refreshNoteLinks = StateEffect.define<null>();
 
 const linkMark = Decoration.mark({ class: "cm-note-link" });
 const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
+const makesNoteMark = Decoration.mark({ class: "cm-note-link-unresolved cm-note-link-makes" });
+
+/** What a press landed on: a note, a web address, a tag, or a name with no note (`missing`). */
+type LinkTarget = { from: number; to: number; path?: string; anchor?: string; url?: string; tag?: string; missing?: string };
 
 /**
  * The extension.
@@ -295,6 +306,13 @@ const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
  * `refreshNoteLinks`, so a late list is drawn as it lands.
  */
 export function noteLinks(ref: NoteLinkRef): Extension {
+  /** Whether pressing a name nothing answers to does something here. */
+  const canMake = (): boolean => ref.current.onMissing !== undefined;
+
+  /** A name is unresolved because nothing has it, or because several notes do and none is nearest. */
+  const tied = (name: string): boolean =>
+    [...indexByName(ref.current.paths ?? []).keys()].some((known) => looseName(known) === looseName(name));
+
   const spansOf = (view: EditorView): NoteLinkSpan[] =>
     noteLinksIn(view.state.doc.toString(), ref.current);
 
@@ -317,7 +335,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
     const marks = [
       ...noteLinksIn(text, ref.current).map((span) => linkMark.range(span.from, span.to)),
       ...unresolvedNoteLinksIn(text, ref.current).map((span) =>
-        unresolvedMark.range(span.from, span.to),
+        (canMake() ? makesNoteMark : unresolvedMark).range(span.from, span.to),
       ),
     ];
     return Decoration.set(marks, true);
@@ -368,7 +386,13 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         name.textContent = missing.name;
         const hint = document.createElement("span");
         hint.className = "cm-note-link-hint";
-        hint.textContent = "No note has this name, or more than one does";
+        hint.textContent = !noteUxOn()
+          ? "No note has this name, or more than one does"
+          : tied(missing.name)
+            ? "Two notes have this name"
+            : canMake()
+              ? "No note yet. Click to create it"
+              : "No note has this name";
         dom.append(name, hint);
         return { dom };
       },
@@ -437,22 +461,27 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   const targetUnder = (
     view: EditorView,
     under: EventTarget | null,
-  ): { from: number; to: number; path?: string; anchor?: string; url?: string; tag?: string } | null => {
+  ): LinkTarget | null => {
     // Only the link's words are the link (`onLinkText`), and the words say
     // which link they are; see `linkTextPos` for why not the coordinates.
     const pos = linkTextPos(view, under);
     if (pos === null) return ref.current.onOpenTag === undefined ? null : tagUnder(view, under);
     const note = noteLinkAt(spansOf(view), pos);
     if (note !== null) return note;
+    if (canMake()) {
+      const missing = unresolvedNoteLinksIn(view.state.doc.toString(), ref.current).find((span) => pos >= span.from && pos <= span.to);
+      if (missing !== undefined) return { from: missing.from, to: missing.to, missing: missing.name };
+    }
     if (ref.current.onOpenUrl === undefined) return null;
     return webLinkAt(view.state, pos);
   };
 
   /** Follow what `targetUnder` found. */
-  const follow = (target: { path?: string; anchor?: string; url?: string; tag?: string }, mode: NoteLinkOpen): void => {
+  const follow = (target: Omit<LinkTarget, "from" | "to">, mode: NoteLinkOpen): void => {
     if (target.path !== undefined) ref.current.onOpen(target.path, mode, target.anchor);
     else if (target.url !== undefined) ref.current.onOpenUrl?.(target.url, mode);
     else if (target.tag !== undefined) ref.current.onOpenTag?.(target.tag);
+    else if (target.missing !== undefined) ref.current.onMissing?.(target.missing);
   };
 
   /*
@@ -470,8 +499,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
     recognisers has an opinion, and it is not ambiguous, so there is nothing to
     ask about.
   */
-  let tap: { x: number; y: number; path?: string; anchor?: string; url?: string; tag?: string; startedAt: number } | null =
-    null;
+  let tap: (Omit<LinkTarget, "from" | "to"> & { x: number; y: number; startedAt: number }) | null = null;
   const forget = () => {
     tap = null;
   };
@@ -491,6 +519,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
       if (span === null) return false;
       // The link is unfolded to its source and somebody is working inside it.
       if (editing(view, span)) return false;
+      // Only a plain click makes a note: there is nothing yet to open behind.
+      if (span.missing !== undefined && opensBehind(event, navigatorAgent())) return false;
       /*
         Handled on `mousedown` rather than on `click`: the browser has already
         moved the caret by then, and preventing the default here is what stops
@@ -533,6 +563,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         anchor: span.anchor,
         url: span.url,
         tag: span.tag,
+        missing: span.missing,
         startedAt: Date.now(),
       };
       // Deliberately `false`: the touch keeps behaving like a touch — the note
@@ -608,7 +639,7 @@ export function onLinkText(view: EditorView, under: EventTarget | null): boolean
 function linkElement(view: EditorView, under: EventTarget | null): Element | null {
   const element =
     under instanceof Element ? under : under instanceof Node ? under.parentElement : null;
-  const link = element?.closest(".cm-note-link, .cm-lp-link") ?? null;
+  const link = element?.closest(".cm-note-link, .cm-note-link-unresolved, .cm-lp-link") ?? null;
   return link !== null && view.contentDOM.contains(link) ? link : null;
 }
 
@@ -676,6 +707,7 @@ const linkTheme = EditorView.theme({
     textDecorationLine: "none",
     cursor: "text",
   },
+  ".cm-note-link-makes, .cm-note-link-makes .cm-lp-link": { cursor: "pointer" },
   // On the outer span alone: opacity multiplies, and faded twice the words fell under what can be read.
   ".cm-note-link-unresolved": { opacity: "var(--lp-missing)" },
   ".cm-note-link:hover, .cm-note-link:focus-visible, .cm-note-link-unresolved:hover, .cm-note-link-unresolved:focus-visible": {

@@ -121,6 +121,7 @@ export function LiveEditor({
   accessibilityLabel,
   onOpenNote,
   onOpenTag,
+  onMissingNote,
   onLinkHold,
   notePath,
   notePaths,
@@ -203,6 +204,7 @@ export function LiveEditor({
     onScrollBy,
     onOpenNote,
     onOpenTag,
+    onMissingNote,
     onLinkHold,
     onSubmitForm,
     onReadFormResponses,
@@ -227,6 +229,7 @@ export function LiveEditor({
     onScrollBy,
     onOpenNote,
     onOpenTag,
+    onMissingNote,
     onLinkHold,
     onSubmitForm,
     onReadFormResponses,
@@ -338,6 +341,7 @@ export function LiveEditor({
           */
           onOpenNote: (path, mode, anchor) => handlers.current.onOpenNote?.(path, mode, anchor),
           onOpenTag: (tag) => handlers.current.onOpenTag?.(tag),
+          onMissingNote: (target) => handlers.current.onMissingNote?.(target),
           onLinkHold: (link) => handlers.current.onLinkHold?.(link),
           /*
             A web link leaves the app, so it is asked about first, with the
@@ -447,6 +451,8 @@ export function LiveEditor({
     [bridge],
   );
 
+  /** Whether pressing a name with no note does something for this person. */
+  const makesNotes = onMissingNote !== undefined;
   const collaboration = presence?.collaboration;
   /** Whether the guest was last handed an offline draft (`offlineDraft.ts`). */
   const drafting = useRef(false);
@@ -512,8 +518,8 @@ export function LiveEditor({
     relative link in it as plain prose.
   */
   useEffect(() => {
-    bridge.setLinks(notePath ?? null, notePaths);
-  }, [bridge, notePath, notePaths]);
+    bridge.setLinks(notePath ?? null, notePaths, makesNotes);
+  }, [bridge, notePath, notePaths, makesNotes]);
 
   /*
     Whether a plugin can be asked for suggestions right now.

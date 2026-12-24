@@ -838,6 +838,7 @@ export function mountGuest(
           ...links.current,
           path: message.path,
           paths: message.paths,
+          onMissing: message.makes === true ? (target) => bridge.post({ v: PROTOCOL_VERSION, type: "missing-note", target }) : undefined,
         };
         // The decorations are built by a view plugin keyed on document and
         // viewport changes, and this is neither: without being told the note

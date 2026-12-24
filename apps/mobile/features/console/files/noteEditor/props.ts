@@ -165,6 +165,8 @@ export interface NoteEditorProps {
    * drawn but take the caret like any other text.
    */
   onOpenTag?: (tag: string) => void;
+  /** A name with no note here was pressed: find it on the server or make it. Absent where this person can't. */
+  onMissingNote?: (target: string) => void;
   /** Paths the console knows of, for bare `[[name]]` links. Usually partial. */
   notePaths?: readonly string[];
   /**

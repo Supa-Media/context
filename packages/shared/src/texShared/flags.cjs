@@ -248,7 +248,7 @@ const FLAGS = Object.freeze({
   },
   "notes.editor-ux": {
     label: "Highlight and links that make the note",
-    description: "The note editor offers Highlight on the phone's writing bar, in the right-click menu and on a shortcut (SUPA-341). Off for everyone until QA passes.",
+    description: "The note editor offers Highlight on the phone's writing bar, in the right-click menu and on a shortcut, and pressing a link to a note that doesn't exist makes the note (SUPA-341). Off for everyone until QA passes.",
     added: "2026-12-24",
     expires: "2026-12-31",
   },

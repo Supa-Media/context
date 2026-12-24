@@ -36,6 +36,8 @@ export interface HeldLink {
   path?: string;
   anchor?: string;
   url?: string;
+  /** A name no note has yet: there is nothing to open, only words to edit. */
+  missing?: string;
   /** Whether Remove link can keep words: a bare address has none apart from itself. */
   removable: boolean;
 }
@@ -48,7 +50,7 @@ interface Held {
   label: string;
 }
 
-type Span = { from: number; to: number; path?: string; anchor?: string; url?: string; tag?: string };
+type Span = { from: number; to: number; path?: string; anchor?: string; url?: string; tag?: string; missing?: string };
 
 /** How soon after a still touch a selection inside the link counts as the platform's hold. */
 const HOLD_MIN_MS = 250;
@@ -94,6 +96,7 @@ export function holdLink(view: EditorView, span: Span): HeldLink {
     ...(span.path === undefined ? {} : { path: span.path }),
     ...(span.anchor === undefined ? {} : { anchor: span.anchor }),
     ...(span.url === undefined ? {} : { url: span.url }),
+    ...(span.missing === undefined ? {} : { missing: span.missing }),
     removable: label !== null,
   };
 }
@@ -206,14 +209,15 @@ export function decodeHeldLink(value: unknown): HeldLink | null {
   const link = value as Record<string, unknown>;
   if (typeof link.label !== "string" || link.label.length > 500 || typeof link.removable !== "boolean") return null;
   const optional = (key: string): boolean => link[key] === undefined || typeof link[key] === "string";
-  if (!optional("path") || !optional("anchor") || !optional("url")) return null;
+  if (!optional("path") || !optional("anchor") || !optional("url") || !optional("missing")) return null;
   if (link.url !== undefined && webUrl(link.url as string) !== link.url) return null;
-  if (link.path === undefined && link.url === undefined) return null;
+  if (link.path === undefined && link.url === undefined && link.missing === undefined) return null;
   return {
     label: link.label,
     removable: link.removable,
     ...(link.path === undefined ? {} : { path: link.path as string }),
     ...(link.anchor === undefined ? {} : { anchor: link.anchor as string }),
     ...(link.url === undefined ? {} : { url: link.url as string }),
+    ...(link.missing === undefined ? {} : { missing: link.missing as string }),
   };
 }

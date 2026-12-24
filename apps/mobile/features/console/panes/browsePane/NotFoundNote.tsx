@@ -33,6 +33,7 @@ export function NotFoundNote({
   ensureListing,
   onOpen,
   onSearch,
+  onCreate,
   onBack,
   notices,
 }: {
@@ -46,6 +47,8 @@ export function NotFoundNote({
   ensureListing: (path: string) => void;
   onOpen: (path: string) => void;
   onSearch?: (words: string) => void;
+  /** Make the note at this address. Absent where this person can't. */
+  onCreate?: () => void;
   /** Absent where there is nowhere to go back to, or on a phone, which has its own ‹. */
   onBack?: () => void;
   notices?: ReactNode;
@@ -70,6 +73,15 @@ export function NotFoundNote({
           <SettingsPage title={NOT_FOUND_TITLE}>
             <SettingsGroup>
               <SettingsRow icon="note" title={displayName(baseName(path))} value={where === "" ? null : where} wrap testID="note-not-found-address" />
+              {/* Only in a folder that is there: making it would refuse, or leave a folder behind. */}
+              {onCreate === undefined || folder !== nearest ? null : (
+                <SettingsRow
+                  icon="plus"
+                  title="Create this note"
+                  value={`In ${folder === "" ? rootLabel : folderLabel(baseName(folder))}`}
+                  control={<RowButton label="Create" accessibilityLabel={`Create ${displayName(baseName(path))}`} onPress={onCreate} testID="note-not-found-create" />}
+                />
+              )}
               {onSearch === undefined || words === "" ? null : (
                 <SettingsRow
                   icon="search"

@@ -89,6 +89,7 @@ export function noteDocument(view: NoteView) {
     notePaths,
     onOpenLink,
     onOpenTag,
+    onMissingNote,
     onSuggest,
     onPickSuggestion,
     voice,
@@ -542,6 +543,7 @@ export function noteDocument(view: NoteView) {
           */
           onOpenNote={onOpenLink === undefined ? undefined : onOpenLink}
           onOpenTag={onOpenTag}
+          onMissingNote={onMissingNote}
           onLinkHold={setHeldLink}
           onSuggest={onSuggest}
           onPickSuggestion={onPickSuggestion}
