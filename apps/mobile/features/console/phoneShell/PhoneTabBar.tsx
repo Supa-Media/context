@@ -135,7 +135,8 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       backgroundColor: colors.menuSurface,
       boxShadow: shadows.floating,
     },
-    tab: { flexBasis: layout.phoneTabKeyWidth, flexShrink: 1, minWidth: layout.minTouchTarget, height: layout.phoneTabKeyHeight, borderRadius: radii.pill, alignItems: "center", justifyContent: "center" },
+    // A width and not a basis: a browser sizes the capsule from its keys' widths, and reads a basis as none.
+    tab: { width: layout.phoneTabKeyWidth, flexShrink: 1, minWidth: layout.minTouchTarget, height: layout.phoneTabKeyHeight, borderRadius: radii.pill, alignItems: "center", justifyContent: "center" },
     tabOn: { backgroundColor: colors.chipFill },
     pressed: { opacity: 0.6 },
     word: { fontFamily: fonts.body, fontSize: touchType.meta, lineHeight: 16, fontWeight: "600", color: colors.muted },

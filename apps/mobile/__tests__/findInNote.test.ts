@@ -366,12 +366,18 @@ describe("native is unaffected", () => {
    * surface nobody decided on. A touch entry point is still an open decision:
    * `keymap.ts` requires every command to be reachable without a keyboard, and
    * this one is not, which is why it ships to the web alone.
+   *
+   * The third export is the opener the phone shell's note menu presses (its
+   * "Find in note", in the mock approved on Dec 24, 2026, behind the staff
+   * flag `app.phone-shell`). It takes the place the bar is drawn in, because
+   * a bar inside a phone's note scrolls away with it
+   * (`phoneShell/findPlace.test.ts`).
    */
-  test("the module exports the extension and its closer, and nothing else", () => {
+  test("the module exports the extension, its opener and its closer, and nothing else", () => {
     const exported = Object.keys(
       require("../features/console/files/findInNote") as Record<string, unknown>,
     );
-    expect(exported.sort()).toEqual(["closeFindPanel", "findInNote"]);
+    expect(exported.sort()).toEqual(["closeFindPanel", "findInNote", "openFind"]);
   });
 
   test("editorSetup.ts — compiled into both hosts — never imports @codemirror/search or findInNote", () => {

@@ -660,9 +660,9 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   if (inShell) {
     const over = mode !== null || (place === null && follow.finding === null) ? null : filePane ?? details ?? middle;
     return (
-      <View ref={root} onLayout={measure} style={styles.page} testID="agent-mail">
-        <PushedPage over={over === null ? null : <View style={[styles.page, edges]}>{over}</View>} onBack={stepBack}>
-          <View style={[styles.page, edges]}>{listColumn}</View>
+      <View ref={root} onLayout={measure} style={[styles.page, styles.shellPage]} testID="agent-mail">
+        <PushedPage over={over === null ? null : <View style={[styles.page, styles.shellPage, edges]}>{over}</View>} onBack={stepBack}>
+          <View style={[styles.page, styles.shellPage, edges]}>{listColumn}</View>
         </PushedPage>
       </View>
     );

@@ -70,12 +70,13 @@ import {
 import {
   EditorView,
   keymap,
+  panels,
   runScopeHandlers,
   type Command,
   type Panel,
   type ViewUpdate,
 } from "@codemirror/view";
-import type { Extension } from "@codemirror/state";
+import { Compartment, type Extension } from "@codemirror/state";
 
 /**
  * ⌘F/Ctrl-F opens the find bar and closes it again; Escape closes it from the
@@ -94,6 +95,45 @@ export function findInNote(): Extension {
     keymap.of([{ key: "Mod-f", run: toggleFind, scope: "editor search-panel" }]),
     keymap.of(searchKeymap),
     findTheme,
+    place.of([]),
+  ];
+}
+
+/** Where the bar is drawn when it is not over the note's own corner: nothing, until `openFind` is given a place. */
+const place = new Compartment();
+
+const UNDER = "cm-ctx-find-under";
+const FINDING = "cm-ctx-finding";
+
+/**
+ * Open the find bar. Given `under`, it is drawn inside that element and not over the note's corner: the phone's place
+ * for it, below its top keys and outside the note's scroller, so it stays put while the note moves beneath it.
+ *
+ * The bar then lives in a box of this module's own inside `under`, which carries the editor's custom properties
+ * (`cm-lp-root`) because the bar's colours are named in them and the box is outside the editor that declares them.
+ */
+export function openFind(view: EditorView, under: HTMLElement | null): boolean {
+  if (under !== null) view.dispatch({ effects: place.reconfigure(findUnder(boxIn(under))) });
+  return openSearchPanel(view);
+}
+
+function boxIn(under: HTMLElement): HTMLElement {
+  const had = under.querySelector<HTMLElement>(`:scope > .${UNDER}`);
+  if (had !== null) return had;
+  const box = document.createElement("div");
+  box.className = `cm-lp-root ${UNDER}`;
+  under.append(box);
+  return box;
+}
+
+function findUnder(box: HTMLElement): Extension {
+  return [
+    panels({ topContainer: box }),
+    // A match is brought to the middle of the page, clear of the bar above it and the keyboard below.
+    search({ scrollToMatch: (range) => EditorView.scrollIntoView(range, { y: "center" }) }),
+    // While the bar is up the note starts below it, so the bar covers none of the note's first lines.
+    EditorView.editorAttributes.of((view) => (searchPanelOpen(view.state) ? { class: FINDING } : null)),
+    underTheme,
   ];
 }
 
@@ -125,8 +165,9 @@ const toggleFind: Command = (view) => {
 };
 
 function fieldHasFocus(view: EditorView): boolean {
-  const field = view.dom.querySelector(`.${BAR} [main-field]`);
-  return field !== null && field === view.root.activeElement;
+  // Asked of what has the caret and not of the editor's own element: the bar may be drawn outside it (`openFind`).
+  const active = view.root.activeElement;
+  return active !== null && active.matches(`.${BAR} [main-field]`);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -236,11 +277,25 @@ class FindPanel implements Panel {
       separator(),
       iconButton(CHEVRON_UP, "Previous match", () => findPrevious(this.view)),
       iconButton(CHEVRON_DOWN, "Next match", () => findNext(this.view)),
-      iconButton(CROSS, "Close find", () => closeSearchPanel(this.view)),
+      iconButton(CROSS, "Close find", () => this.close()),
     );
 
     this.dom.addEventListener("keydown", (event) => this.keydown(event));
     this.draw();
+  }
+
+  /**
+   * Put the bar away from its own key. Drawn outside the note (`openFind`), the caret does not follow into the note:
+   * on a phone that raises the keyboard, and the last match would stay selected under the Comment chip.
+   */
+  private close(): boolean {
+    const view = this.view;
+    if (view.dom.contains(this.dom)) return closeSearchPanel(view);
+    const active = view.root.activeElement;
+    if (active instanceof HTMLElement && this.dom.contains(active)) active.blur();
+    const closed = closeSearchPanel(view);
+    view.dispatch({ selection: { anchor: view.state.selection.main.head } });
+    return closed;
   }
 
   mount(): void {
@@ -524,25 +579,27 @@ const findTheme = EditorView.theme({
     background: "var(--lp-link)",
     color: "var(--lp-bg)",
   },
-  /*
-    Under a finger the bar is the field, the count and three keys of 44, across
-    the screen below the page's own keys, and it stays there as the note scrolls
-    beneath it. Match case, whole word and pattern are a keyboard's, and are not
-    drawn. The field is 16: smaller, and a phone's browser zooms the page when
-    it takes the caret.
-  */
-  "@media (pointer: coarse)": {
-    ".cm-panels.cm-panels-top": {
-      position: "fixed",
-      top: "calc(env(safe-area-inset-top, 0px) + 56px)",
-      left: "12px",
-      right: "12px",
-    },
-    ".cm-ctx-find": { margin: "0", padding: "0 0 0 12px", gap: "0", font: "16px/1.3 var(--lp-ui)" },
-    ".cm-ctx-find-field": { flex: "1", width: "auto", height: "44px", padding: "0", fontFamily: "var(--lp-ui)", fontSize: "16px" },
-    ".cm-ctx-find-count": { fontFamily: "var(--lp-ui)", fontSize: "13px", padding: "0 8px" },
-    ".cm-ctx-find-sep, .cm-ctx-find-option": { display: "none" },
-    ".cm-ctx-find-button": { minWidth: "44px", height: "44px" },
-    ".cm-ctx-find-button svg": { width: "18px", height: "18px" },
-  },
+});
+
+/**
+ * The bar in a place of its own on a phone (`openFind`): the field, the count and three keys of 44 across the screen,
+ * in the interface's face. Match case, whole word and pattern are a keyboard's, and are not drawn. The field is 16:
+ * smaller, and a phone's browser zooms the page when it takes the caret.
+ *
+ * `&` is the box as well as the editor, because CodeMirror puts the editor's theme classes on a panel container it
+ * was handed.
+ */
+const underTheme = EditorView.theme({
+  [`&.${UNDER}`]: { height: "auto" },
+  [`&.${UNDER} .cm-panels.cm-panels-top`]: { position: "static", width: "auto", maxWidth: "none" },
+  [`&.${UNDER} .cm-ctx-find`]: { margin: "0", padding: "0 0 0 12px", gap: "0", font: "16px/1.3 var(--lp-ui)" },
+  [`&.${UNDER} .cm-ctx-find-field`]: { flex: "1", width: "auto", height: "44px", padding: "0", fontFamily: "var(--lp-ui)", fontSize: "16px" },
+  [`&.${UNDER} .cm-ctx-find-count`]: { fontFamily: "var(--lp-ui)", fontSize: "13px", padding: "0 8px" },
+  [`&.${UNDER} .cm-ctx-find-sep, &.${UNDER} .cm-ctx-find-option`]: { display: "none" },
+  [`&.${UNDER} .cm-ctx-find-button`]: { minWidth: "44px", height: "44px" },
+  [`&.${UNDER} .cm-ctx-find-button svg`]: { width: "18px", height: "18px" },
+  // The bar's own height and a little air.
+  [`&.${FINDING}`]: { paddingTop: "52px" },
+  // Stepping through matches selects each one, and a selection is what the phone's Comment chip answers.
+  [`&.${FINDING} .cm-cmt-float`]: { display: "none" },
 });

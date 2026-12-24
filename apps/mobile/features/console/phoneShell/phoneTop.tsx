@@ -1,8 +1,9 @@
-import { useRef, useState, type RefObject } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../design/components/Text";
 import { layout, motion, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { offerFindPlace } from "../files/editorReach";
 import { baseName, displayName } from "../files/paths";
 import { useNameGone } from "./noteLine";
 import type { HomeView } from "../home/homeView";
@@ -34,15 +35,31 @@ function NameInBar({ name }: { name: string }) {
   // Where the Back key is on the screen, so the band can start at the screen's own corner from inside it.
   const corner = useRef<View | null>(null);
   const [at, setAt] = useState({ x: 0, y: 0 });
+  // Find in note is drawn here, below the keys and outside the note, so it stays while the note scrolls (`editorReach.ts`).
+  const find = useRef<View | null>(null);
+  const [finding, setFinding] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "web" || find.current === null) return undefined;
+    const place = find.current as unknown as HTMLElement;
+    const withdraw = offerFindPlace(place);
+    // The band stands behind the bar while it is up, so the note passes under both and not between them.
+    const watch = new MutationObserver(() => setFinding(place.querySelector("[role=search]") !== null));
+    watch.observe(place, { childList: true, subtree: true });
+    return () => {
+      watch.disconnect();
+      withdraw();
+    };
+  }, []);
   const measure = () => corner.current?.measureInWindow((x, y) => setAt((was) => (was.x === x && was.y === y ? was : { x, y })));
   // The page's own colour behind the keys, fading out under them, so the note's lines do not run through the name.
   return (
     <View ref={corner} onLayout={measure} style={styles.corner} pointerEvents="none">
-      <View aria-hidden style={[styles.band, { left: -at.x, top: -at.y, width, paddingTop: at.y }, gone && name !== "" && styles.shown]} testID="phone-name-in-bar">
-        <Text numberOfLines={1} style={styles.name}>
+      <View aria-hidden style={[styles.band, { left: -at.x, top: -at.y, width, paddingTop: at.y }, finding && styles.behindFind, (finding || (gone && name !== "")) && styles.shown]} testID="phone-name-in-bar">
+        <Text numberOfLines={1} style={[styles.name, !gone && styles.unsaid]}>
           {name}
         </Text>
       </View>
+      <View ref={find} style={[styles.find, { left: space.x3 - at.x, width: width - space.x3 * 2 }]} pointerEvents="auto" testID="phone-find-place" />
     </View>
   );
 }
@@ -53,6 +70,14 @@ const FADES = {
   WebkitMaskImage: "linear-gradient(black 70%, transparent)",
   transitionProperty: "opacity",
   transitionDuration: `${motion.layoutMs}ms`,
+} as object;
+
+/** The find bar's height and the air under it (pt), as `findInNote.ts` draws it. */
+const FIND_BAR = 52;
+/** A taller band fades over the same last stretch, not over the same share of itself. */
+const FOOT_FADE = {
+  maskImage: "linear-gradient(black calc(100% - 20px), transparent)",
+  WebkitMaskImage: "linear-gradient(black calc(100% - 20px), transparent)",
 } as object;
 
 /** The capsule of two keys, the page's edge and a little air (pt). */
@@ -85,5 +110,11 @@ const makeStyles = (colors: Colors) =>
     // Both ends clear of the wider one, the capsule, so the name is in the middle of the screen.
     band: { position: "absolute", paddingHorizontal: ENDS, paddingBottom: space.x5, backgroundColor: colors.noteSheet, opacity: 0, ...FADES },
     shown: { opacity: 1 },
+    // The find bar's height more, and the fade kept to the foot.
+    behindFind: { paddingBottom: space.x5 + FIND_BAR, ...FOOT_FADE },
+    // The note's own title is still on the page: the bar does not say it twice.
+    unsaid: { opacity: 0 },
+    // Under the keys: the rest of the bar's height below them.
+    find: { position: "absolute", top: layout.minTouchTarget + (layout.phoneTopBar - layout.minTouchTarget) / 2 },
     name: { height: layout.minTouchTarget, lineHeight: layout.minTouchTarget, textAlign: "center", fontSize: touchType.ui, fontWeight: "600", color: colors.text },
   });

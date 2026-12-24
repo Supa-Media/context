@@ -32,6 +32,13 @@ one Send. A tap beside a phone menu closes it and presses nothing under it (`Tap
 title (34), one ground and one place for their top keys. Find in note has a bar for a finger: the field, the count and
 three keys of 44.
 
+**What the second found (2026-12-24), now rules.** Find in note is drawn below the top keys and outside the note
+(`openFind`, `editorReach.ts`'s find place): a note's scroller is itself moved by the browser, so nothing inside it can
+be pinned, and a bar in the note covered its title and then left the screen with it. While it is up the note starts
+below it, the phone's Comment chip is held back, and closing it leaves no match selected and the caret out of the note.
+A tab is 76 wide wherever there is room and gives way only on the narrowest phone. Every page that is not a note is on
+the ground, chats included, and a page's keys sit in one place.
+
 **How it is built.** `features/console/phoneShell/` goes around the console's own frame and swaps three of its slots (the
 top left, the top right and the bottom bar). Every page is still drawn by what drew it before, so a note, a chat and
 Settings are not forked. The swipe's rules are numbers in `drag.ts`, shared by the browser (touch events writing
@@ -56,4 +63,5 @@ half of the swipes has been tried on a device (`HERE` in `usePhoneShellState.ts`
 from its highlighted words are in the browser only. Project pages and the org chart are drawn in the mock and not built.
 
 **Held by:** `__tests__/phoneShell/` (the swipe's rules, the lists, the menu, that the shell draws nothing with the
-flag off, and in `browserHalves.test.ts` the three things the browser's halves got wrong once).
+flag off, in `browserHalves.test.ts` the three things the browser's halves got wrong once, and in `findPlace.test.ts`
+where the find bar is drawn and what closing it leaves).

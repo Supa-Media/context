@@ -1,7 +1,7 @@
-import { openSearchPanel } from "@codemirror/search";
 import { EditorView } from "@codemirror/view";
 import { addToThread, sendComment } from "../comments/extension";
-import type { EditorReach, NoteHeading } from "../editorReach";
+import { findPlace, type EditorReach, type NoteHeading } from "../editorReach";
+import { openFind } from "../findInNote";
 
 const FENCE = /^\s{0,3}(```|~~~)/;
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*$/;
@@ -31,7 +31,7 @@ function* linesOf(view: EditorView) {
 /** What the mounted editor lets the rest of the page do (`editorReach.ts`). */
 export function reachOf(view: EditorView): EditorReach {
   return {
-    find: () => void openSearchPanel(view),
+    find: () => void openFind(view, findPlace()),
     headings: () => headingsIn(linesOf(view)),
     // Clear of the bar floating over the top of a phone's note.
     goTo: (at) => view.dispatch({ effects: EditorView.scrollIntoView(Math.min(at, view.state.doc.length), { y: "start", yMargin: 112 }) }),

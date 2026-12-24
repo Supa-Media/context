@@ -87,7 +87,7 @@ export function PhoneMailList({
   useBotCards();
   useBotStates();
   const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex: tex !== null, pins, rows: list.rows ?? [] }), [asks, waiting, tex, pins, list.rows]);
-  const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.noteSheet} />;
+  const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.ground} />;
 
   const draw = (line: Line) => {
     if (line.draw === "head") return <PhoneSection>{line.words}</PhoneSection>;
@@ -144,6 +144,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     root: { flex: 1, minHeight: 0, backgroundColor: colors.ground },
     mark: { width: FACE, alignItems: "center" },
-    top: { position: "absolute", top: 0, left: 0, right: 0, height: layout.phoneTopBar, flexDirection: "row", alignItems: "center", paddingHorizontal: space.x3 },
+    // The right end where the search key over Notes is.
+    top: { position: "absolute", top: 0, left: 0, right: 0, height: layout.phoneTopBar, flexDirection: "row", alignItems: "center", paddingLeft: space.x3, paddingRight: space.x4 },
     grow: { flex: 1 },
   });

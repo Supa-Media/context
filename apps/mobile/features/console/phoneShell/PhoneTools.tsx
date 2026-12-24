@@ -71,7 +71,7 @@ export function PhoneTools({
   ];
   return (
     <View ref={root} style={[styles.root, { paddingTop: insets.top + space.x1, paddingBottom: Math.max(insets.bottom, keyboard, space.x2) }]}>
-      <ViewSwitch options={options} value={shown} onChange={onPane} label="Beside this note" minOptionHeight={layout.minTouchTarget} labelSize={touchType.ui} style={styles.head} testID="phone-tools-pane" />
+      <ViewSwitch options={options} value={shown} onChange={onPane} label="Beside this note" minOptionHeight={layout.minTouchTarget} minOptionWidth={layout.minTouchTarget} labelSize={touchType.ui} style={styles.head} testID="phone-tools-pane" />
       {tex === null || !met ? null : (
         <View style={shown === "tex" ? styles.pane : styles.away}>
           <TexChatTab

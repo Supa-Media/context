@@ -67,3 +67,19 @@ export function openThreadElsewhere(thread: string): boolean {
 }
 
 export const threadsTaken = (): boolean => taker !== null;
+
+/*
+  Where the find bar is drawn when the page has a place for it outside the note. The phone shell has one below its top
+  keys; elsewhere there is none, and the bar sits over the note's own corner.
+*/
+let under: HTMLElement | null = null;
+
+/** Offer the place; the answer takes it back, unless another has since been offered. */
+export function offerFindPlace(place: HTMLElement): () => void {
+  under = place;
+  return () => {
+    if (under === place) under = null;
+  };
+}
+
+export const findPlace = (): HTMLElement | null => under;
