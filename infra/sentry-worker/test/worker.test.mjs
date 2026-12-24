@@ -341,6 +341,25 @@ await worker.fetch(badRequest, { POSTHOG_PROJECT_TOKEN: "phc_fixture" }, { waitU
 await Promise.all(disabled);
 check("worker telemetry is disabled by default", captured.length === 1);
 
+const brokerPending = [];
+const failingBroker = new ContextTokenBroker({
+  storage: { get: async () => { throw new Error("Fictional private note title"); } },
+  waitUntil: (promise) => brokerPending.push(promise),
+}, { POSTHOG_ERRORS_ENABLED: "true", POSTHOG_PROJECT_TOKEN: "phc_fixture" });
+const brokerFailure = await failingBroker.fetch(new Request("https://internal/token"));
+await Promise.all(brokerPending);
+check("broker failures retain their retryable response", brokerFailure.status === 503);
+check("enabled broker telemetry reports its fixed source", captured.length === 2 && captured[1].body.properties.$exception_source === "incident-token-broker");
+check("broker telemetry excludes private error details", !JSON.stringify(captured).includes("Fictional private note title"));
+
+const disabledBroker = new ContextTokenBroker({
+  storage: { get: async () => { throw new Error("private"); } },
+  waitUntil: (promise) => disabled.push(promise),
+}, { POSTHOG_PROJECT_TOKEN: "phc_fixture" });
+await disabledBroker.fetch(new Request("https://internal/token"));
+await Promise.all(disabled);
+check("broker telemetry is disabled by default", captured.length === 2);
+
 if (failures) {
   console.error(`\n${failures} FAILURES`);
   process.exit(1);

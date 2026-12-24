@@ -22,13 +22,13 @@ export default {
       // Report a fixed description only: exception messages, stacks and request
       // details may contain private Context data. Leave the existing response
       // and Sentry webhook in place during the migration's dual run.
-      if (ctx?.waitUntil) ctx.waitUntil(captureFailure(env));
+      if (ctx?.waitUntil) ctx.waitUntil(captureFailure(env, "incident-inbox"));
       return json({ error: "unavailable" }, 503);
     }
   },
 };
 
-async function captureFailure(env) {
+async function captureFailure(env, source) {
   if (env.POSTHOG_ERRORS_ENABLED !== "true" || !/^phc_[A-Za-z0-9]+$/.test(env.POSTHOG_PROJECT_TOKEN || "")) return;
   try {
     await fetch("https://us.i.posthog.com/capture/", {
@@ -38,7 +38,7 @@ async function captureFailure(env) {
         api_key: env.POSTHOG_PROJECT_TOKEN,
         event: "$exception",
         distinct_id: "context-incident-inbox",
-        properties: { $exception_list: [{ type: "Error", value: "[redacted]" }], $exception_source: "incident-inbox" },
+        properties: { $exception_list: [{ type: "Error", value: "[redacted]" }], $exception_source: source },
       }),
       signal: AbortSignal.timeout(3_000),
     });
@@ -68,6 +68,7 @@ export class ContextTokenBroker {
       return json({ accessToken: token });
     } catch (error) {
       console.error("context_token_refresh_failed", error instanceof Error ? error.name : "unknown");
+      if (this.state.waitUntil) this.state.waitUntil(captureFailure(this.env, "incident-token-broker"));
       return json({ error: "unavailable" }, 503);
     }
   }
