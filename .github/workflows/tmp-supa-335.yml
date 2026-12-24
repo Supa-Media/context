@@ -1,0 +1,37 @@
+name: SUPA-335 real registry run (temporary)
+on:
+  push:
+    branches: [torvalds/supa-335-runner-image]
+permissions:
+  contents: read
+jobs:
+  fallback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the step's own shell out of deploy-mcp.yml
+        run: |
+          python3 - <<'PY'
+          import yaml
+          d = yaml.safe_load(open('.github/workflows/deploy-mcp.yml'))
+          s = [x for j in d['jobs'].values() for x in j.get('steps', []) if x.get('name') == 'Choose a base image registry that answers']
+          assert len(s) == 1
+          open('/tmp/step.sh', 'w').write(s[0]['run'])
+          PY
+          cat /tmp/step.sh
+      - name: Amazon reachable
+        working-directory: infra/bot-runner
+        run: |
+          bash -e /tmp/step.sh
+          grep ^FROM Dockerfile
+          git checkout Dockerfile
+          docker image prune -af
+      - name: Amazon unreachable, then build the image
+        working-directory: infra/bot-runner
+        run: |
+          echo "127.0.0.1 public.ecr.aws" | sudo tee -a /etc/hosts
+          ! docker pull public.ecr.aws/docker/library/node:24-trixie-slim
+          bash -e /tmp/step.sh
+          grep -x "FROM mirror.gcr.io/library/node:24-trixie-slim" Dockerfile
+          docker build -t bot-runner-check .
