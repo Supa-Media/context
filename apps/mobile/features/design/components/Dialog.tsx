@@ -1,4 +1,4 @@
-import { Children, createContext, useContext, type ReactNode } from "react";
+import { Children, createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -9,12 +9,15 @@ import {
   useWindowDimensions,
   type NativeSyntheticEvent,
   type TargetedEvent,
+  type ViewStyle,
 } from "react-native";
 import { densityFor } from "../../app/frame";
-import { fonts, leading, pointerType as t, radii } from "../tokens";
+import { arriveAlone, leaveBehind } from "../leaving";
+import { fonts, leading, motion, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
 import { Button, ButtonGroupContext, DialogButtonSizeContext } from "./Button";
 import { Icon } from "./Icon";
+import { useSharedReducedMotion } from "./Reveal";
 import { Text } from "./Text";
 
 /**
@@ -33,6 +36,11 @@ import { Text } from "./Text";
  *
  * Its actions go in `DialogActions`, which sizes every Button in it: 36 and
  * bottom right on a computer, 48 and an equal share of the width on a phone.
+ *
+ * **How it moves** (UI guide, section 6), in a browser: the page dims and the
+ * card rises 8 at the middle speed; when it is answered or dismissed both go
+ * at the quick one (`leaveBehind`), while the app carries on. On iOS and
+ * Android it keeps the platform's fade.
  */
 export function Dialog({
   title,
@@ -92,10 +100,30 @@ export function Dialog({
   // dialog follows the window on its own.
   const onPhone = sheet ?? (anchor === undefined && densityFor(frame.width) === "compact");
   const placed = anchor === undefined || onPhone ? null : placeAnchored(anchor, frame);
+  const reduced = useSharedReducedMotion();
+  const moving = arriving !== null && !reduced ? arriving : null;
+  const scrim = useRef<View>(null);
+  // A question that takes over from another finds the page still dimmed by it, and goes on from however much of
+  // that was left, rather than dimming the page again from nothing.
+  const [dimmed, setDimmed] = useState(false);
+  const canMove = useRef(moving !== null);
+  canMove.current = moving !== null;
+  useLayoutEffect(() => {
+    const left = arriveAlone("popup");
+    if (left !== null && canMove.current) {
+      setDimmed(true);
+      (scrim.current as unknown as HTMLElement | null)?.animate?.([{ opacity: left }, { opacity: 1 }], { duration: motion.layoutMs, easing: motion.ease });
+    }
+    return () =>
+      leaveBehind(scrim.current, {
+        part: { find: (within) => within.querySelector('[role="dialog"], [role="alertdialog"]'), to: SETTLED_BACK },
+      });
+  }, []);
   return (
     <Modal
       transparent
-      animationType="fade"
+      // In a browser the dimming and the card's rise are the app's own (`arriving`), not the platform's fade.
+      animationType={arriving === null ? "fade" : "none"}
       onRequestClose={dismissable ? onClose : () => {}}
       visible
       // An iPad turned sideways keeps the dialog: the consent dialog was built
@@ -104,7 +132,8 @@ export function Dialog({
     >
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.avoid}>
       <Pressable
-        style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim]}
+        ref={scrim}
+        style={[styles.scrim, onPhone && styles.phoneScrim, placed !== null && styles.anchoredScrim, !dimmed && moving?.scrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
         onPress={dismissable ? onClose : undefined}
         {...(Platform.OS === "web" ? { onFocus: intoFirstField } : {})}
@@ -117,6 +146,7 @@ export function Dialog({
             width !== undefined && !onPhone && { maxWidth: width },
             onPhone && styles.phoneCard,
             placed !== null && [styles.anchored, placed],
+            moving?.card,
           ]}
           onPress={() => {}}
           accessibilityLabel={accessibleName ?? title}
@@ -156,6 +186,21 @@ export function Dialog({
 }
 
 const ORIENTATIONS: ("portrait" | "landscape")[] = ["portrait", "landscape"];
+
+/** Where a card starts from and goes back to: 8 lower and a touch smaller. */
+const SETTLED_BACK = "translateY(8px) scale(.98)";
+const ARRIVE = { animationDuration: `${motion.layoutMs}ms`, animationTimingFunction: motion.ease };
+/**
+ * The dimming and the card's rise, in a browser. Made by `StyleSheet.create`,
+ * the only place react-native-web turns keyframes into a rule (see `Menu.web`).
+ */
+const arriving =
+  Platform.OS === "web"
+    ? StyleSheet.create({
+        scrim: { animationKeyframes: { from: { opacity: 0 }, to: { opacity: 1 } }, ...ARRIVE },
+        card: { animationKeyframes: { from: { transform: SETTLED_BACK }, to: { transform: "none" } }, ...ARRIVE },
+      } as unknown as Record<"scrim" | "card", ViewStyle>)
+    : null;
 
 /**
  * Whether the dialog around is the phone's; `DialogActions` reads it.
