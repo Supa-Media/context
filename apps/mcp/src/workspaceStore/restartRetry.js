@@ -78,6 +78,9 @@ export const READ_OPS = Object.freeze(
     "ws.trash.list",
     "ws.trash.due",
     "ws.share.list",
+    // `open` may write the bot's row, the same one however often it is asked (`botStores.js`).
+    "ws.botstore.open",
+    "ws.botstore.list",
     "ws.shares.digest",
     "ws.grants.view",
     "ws.invites.find",

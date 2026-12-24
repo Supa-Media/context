@@ -64,6 +64,7 @@ import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibili
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
+import { BOT_STORES_PATH, handleBotStores } from "../live/botStoresRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
 import { MAIL_NOTES_PATH, askMailAhead, handleMailNotes } from "../live/mailNotesRoute.js";
 import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
@@ -316,6 +317,8 @@ export async function route(request, env, ctx) {
     const projectListRoute = path === PROJECT_LIST_PATH;
     // The console's Trash list, from the workspace's object (`live/trashListRoute.js`).
     const trashListRoute = path === TRASH_LIST_PATH;
+    // The bots' own chats, for Download as folders (`live/botStoresRoute.js`).
+    const botStoresRoute = path === BOT_STORES_PATH;
     // The file panel's whole-tree walk, from the workspace's object (`live/treeManifestRoute.js`).
     const treeManifestRoute = path === TREE_MANIFEST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
@@ -344,6 +347,7 @@ export async function route(request, env, ctx) {
       folderNotesRoute ||
       projectListRoute ||
       trashListRoute ||
+      botStoresRoute ||
       treeManifestRoute ||
       mailNotesRoute ||
       attachmentRoute ||
@@ -477,6 +481,7 @@ export async function route(request, env, ctx) {
         return handleProjectList(request, store, session, Date.now(), env?.CONTEXT_PROJECT_INDEX);
       }
       if (trashListRoute) return handleTrashList(request, store, session);
+      if (botStoresRoute) return handleBotStores(request, store, session);
       if (treeManifestRoute) return handleTreeManifest(request, store, session);
       if (mailNotesRoute) {
         const answer = handleMailNotes(request, store, session, laps);

@@ -1,4 +1,5 @@
 import { radii } from "../../../../design/tokens/radii";
+import { motion } from "../../../../design/tokens/motion";
 /**
  * Tables: the monospace fallback, the laid-out grid, its editing chrome and
  * menus, and the horizontal rule that follows them in the sheet.
@@ -196,7 +197,7 @@ export const tableStyles = `
   */
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
+  transition: opacity ${motion.quickMs}ms ${motion.ease};
 }
 .cm-lp-grid-frame:hover .cm-lp-grid-controls,
 .cm-lp-grid-frame:focus-within .cm-lp-grid-controls {
@@ -249,7 +250,7 @@ export const tableStyles = `
     table every time a pointer crosses it.
   */
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity ${motion.quickMs}ms ${motion.ease};
 }
 .cm-lp-grid-table tr:hover .cm-lp-grid-handle,
 .cm-lp-grid-strip:hover .cm-lp-grid-handle,

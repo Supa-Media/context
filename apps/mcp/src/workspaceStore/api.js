@@ -200,6 +200,11 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // The stamp folder the daily emptying erases next (`dueStampFolder`), for the control plane once its copy has stopped.
       due: async () => await ask("ws.trash.due", {}),
     },
+    // The bots that keep a store of their own (`botStores.js`): one bot's id by its mail name, and the stores a reader may copy.
+    botStores: {
+      open: async ({ bot, handles, ...reader }) => await ask("ws.botstore.open", { bot, handles, ...reader }),
+      list: async ({ handles, ...reader }) => await ask("ws.botstore.list", { handles, ...reader }),
+    },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
       route: async (body) => await ask("ws.bugs.route", body),

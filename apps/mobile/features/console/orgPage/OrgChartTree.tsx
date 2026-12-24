@@ -5,6 +5,7 @@ import { SketchBox } from "../../design/components/sketch/SketchBox";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useTurnedOn } from "../../design/useEased";
 import { pointerType, radii, space } from "../../design/tokens";
 import { BotAvatar, useBotIdentity } from "../faces/BotAvatar";
 import { PersonFace } from "../faces/PersonFace";
@@ -125,6 +126,7 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
   const bot = useBotIdentity(position.kind === "human" ? null : said);
   const holder = said === null || position.kind === "human" ? said : (bot?.name ?? handleWords(said));
   const selected = ctx.selected === id;
+  const justPicked = useTurnedOn(selected);
   const folded = ctx.isFolded(id);
   const title = (
     <Text variant="rowTitle" style={styles.title}>
@@ -155,7 +157,7 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
         <View style={styles.words}>
           {/* The highlighter behind its name is the one thing that says a position is open. */}
           {selected ? (
-            <SketchBox look="pick" color={colors.pickWash} seed={`org:${id}`} style={styles.pick}>
+            <SketchBox look="pick" color={colors.pickWash} seed={`org:${id}`} arrives={justPicked} style={styles.pick}>
               {title}
             </SketchBox>
           ) : (
