@@ -10,7 +10,9 @@ and the app's panel all need to know what each helper is doing, so the pool says
 - **Progress is output, a tool call or real CPU.** A long silent build counts as progress, so it never reads as quiet.
 - **A checklist through one command.** `thread-steps` (`threadSteps.mjs`) works in every harness. The pool copies the
   list and status into the helper's note, at most one save a minute and one at the end, so the helper spends no Context
-  call on it and a night of many threads does not overload the workspace's object (2026-12-23).
+  call on it and a night of many threads does not overload the workspace's object (2026-12-23). The note itself is first
+  saved a minute after its thread starts, in one call with the others started around then, so a thread that ends sooner
+  is a single save, the whole note as it ended; it is not in the panel, and takes no mail, before that (2026-12-24).
 - **A helper is all of its processes.** Claude Code starts each command in a process group of its own, so counting or
   killing only the helper's first group missed every build it ran. The pool follows the process tree and the groups it
   has seen, both to measure and to stop.
