@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { useColors } from "../../design/theme";
 import type { Read } from "./texPageSource";
 import type { ViewProps } from "./TexPageBody";
@@ -8,6 +8,7 @@ import { actionPieces, clock, draftReason, endedLine, turnHead, turnTail, VERDIC
 import type { AdvisorAsk, ListItems, ListKind, ListPage, MailCheck, Turn, TurnAction, Verdict } from "./texPageTypes";
 import { useTexList } from "./useTexPage";
 import { radii } from "../../design/tokens/radii";
+import { Loading } from "../../design/components/Loading";
 
 /** Where a turn's action link leads: the advisor's or email check's view, or the job's page. */
 function openAction(action: TurnAction, go: ViewProps["go"]): void {
@@ -132,7 +133,7 @@ function ListBody<K extends ListKind>({
   open?: boolean;
   render: (item: ListItems[K]) => ReactNode;
 }) {
-  if (read === null) return <ActivityIndicator size="small" />;
+  if (read === null) return <Loading words="Loading the list" />;
   if (read.kind !== "ok") return <Quiet>Couldn&apos;t load this right now.</Quiet>;
   const { items, cursor } = read.value;
   if (items.length === 0) return <Quiet>{empty}</Quiet>;

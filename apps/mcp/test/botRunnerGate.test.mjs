@@ -385,6 +385,7 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
   try {
     const answer = await (await serveRunnerGate(start({ spentUsd: 10 }), on, failing.deps)).json();
     assert.equal(answer.skip, "limit");
+    assert.equal(answer.mailed, false, "the runner is told the person's notice did not go out");
   } finally {
     console.log = original;
   }

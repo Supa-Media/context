@@ -134,7 +134,7 @@ export function ThreadPane({
       </View>
       {page === null ? null : (
         <View style={styles.over}>
-          <PagePane page={page} Page={Page} onBack={() => onPage(null)} onFull={() => onFull(page)} onClose={alone ? null : onHide} />
+          <PagePane page={page} Page={Page} onBack={() => onPage(null)} onOpen={onPage} onFull={() => onFull(page)} onClose={alone ? null : onHide} />
         </View>
       )}
       </View>

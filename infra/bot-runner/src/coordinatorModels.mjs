@@ -9,7 +9,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addUsage, noUsage, turnOutcome } from "./coordinatorWake.mjs";
+import { addUsage, changes, noUsage, turnOutcome } from "./coordinatorWake.mjs";
 
 const entries = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 
@@ -99,7 +99,7 @@ const CODEX_LIMIT = /usage.limit|quota|rate.limit|too many requests|\b429\b/i;
 
 /** What one `codex exec` turn did. `counts` is the session's total and last request, `before` its total before the turn. */
 export function codexOutcome({ stdout = "", code = null, cut = false }, counts, before) {
-  let sessionId = null, text = "", acted = false, done = null, error = "", calls = 0;
+  let sessionId = null, text = "", acted = false, done = null, error = "", calls = 0, changed = false;
   for (const line of String(stdout).split("\n")) {
     let row;
     try { row = JSON.parse(line); } catch { continue; }
@@ -109,6 +109,7 @@ export function codexOutcome({ stdout = "", code = null, cut = false }, counts, 
       if (row.type === "item.completed" && row.item?.type === "agent_message" && typeof row.item.text === "string") text = row.item.text.trim();
     }
     if (row?.type === "item.completed" && row.item?.type === "mcp_tool_call" && row.item.status === "completed" && !row.item.error) calls += 1;
+    if (row?.type?.startsWith?.("item.") && row.item?.type === "mcp_tool_call") changed ||= changes(`mcp__${row.item.server}__${row.item.tool}`);
     if (row?.type === "turn.completed") done = row;
     if (row?.type === "turn.failed") error = String(row.error?.message ?? "failed");
   }
@@ -117,7 +118,7 @@ export function codexOutcome({ stdout = "", code = null, cut = false }, counts, 
   const same = before && Object.keys(total).every((key) => total[key] >= (Number(before[key]) || 0));
   const usage = Object.fromEntries(Object.entries(total).map(([key, value]) => [key, value - (same ? Number(before[key]) || 0 : 0)]));
   return {
-    ok: !cut && code === 0 && done !== null && !error, cut, acted, limited: CODEX_LIMIT.test(error), sessionId, calls,
+    ok: !cut && code === 0 && done !== null && !error, cut, acted, limited: CODEX_LIMIT.test(error), sessionId, calls, changed,
     context: Math.max(0, Number(counts?.last_token_usage?.input_tokens) || 0), text: error || text, usage: addUsage(noUsage(), usage), total,
   };
 }

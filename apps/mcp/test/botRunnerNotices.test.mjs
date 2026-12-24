@@ -96,7 +96,7 @@ test("a pause reaches the person in a mail note nobody joined, and the manager a
   const [told, ...rest] = await lines(OWN);
   assert.equal(rest.length, 0);
   assert.equal(told.from, "ledger");
-  assert.match(told.text, /I've paused: I spent \$10 of my \$10 limit today\..*Raise for today/);
+  assert.match(told.text, /Automatic notice, sent by Context for me: .*I've paused: I spent \$10 of my \$10 limit today\..*Raise for today/);
   const [asked, ...others] = await lines("inbox/mail/direct/pos-2--pos-7.md");
   assert.equal(others.length, 0);
   assert.deepEqual([asked.from, asked.to, asked.mailKind], ["ledger", "role:pos-2", "ask"], "a plain note would wake no bot");
@@ -129,7 +129,7 @@ test("an alert reaches the person, and a second one while its thread is open joi
   }
   const told = await lines(OWN);
   assert.equal(told.length, 2);
-  assert.match(told[0].text, /My mail has waited/);
+  assert.match(told[0].text, /Automatic notice, sent by Context for me: .*mail waiting.*You don't need to do anything/, "says who sent it, and that nothing is needed");
   assert.equal(told[1].replyTo, told[0].at);
 });
 

@@ -197,8 +197,8 @@ export interface ConsoleBridgeDeps {
    *
    * Two members rather than one because they are asked at different moments
    * and cost different things: the console asks `localAgent()` on mount to
-   * decide which road a question takes, and that answer must be cheap and
-   * synchronous-ish, while `askLocalAgent` runs a subprocess for as long as an
+   * decide which road a question takes, and that answer must be cheap (it
+   * waits only for the one look for `claude` a launch makes), while `askLocalAgent` runs a subprocess for as long as an
    * answer takes.
    *
    * Neither carries a credential in either direction, and that is the property
@@ -206,7 +206,7 @@ export interface ConsoleBridgeDeps {
    * holds its own login, the grant it needs to reach this context is written
    * to a file by the shell, and the page is never handed either.
    */
-  localAgent: () => LocalAgentStatus;
+  localAgent: () => LocalAgentStatus | Promise<LocalAgentStatus>;
   askLocalAgent: (request: LocalAgentAsk) => Promise<LocalAgentReply>;
   /** Today's meetings for the menu bar (version 9), already rebuilt by `upcomingFrom`. */
   setUpcoming: (upcoming: UpcomingMeetings) => void;
@@ -588,7 +588,7 @@ export function createConsoleBridge(deps: ConsoleBridgeDeps): ConsoleBridge {
     deps.requestImessageFullDiskAccess(),
   );
 
-  handle(BRIDGE_CHANNELS.agentStatus, () => ({ ...deps.localAgent() }));
+  handle(BRIDGE_CHANNELS.agentStatus, async () => ({ ...(await deps.localAgent()) }));
   // Rebuilt field by field rather than forwarded; `localAgentAskFrom` says why.
   handle(BRIDGE_CHANNELS.agentAsk, (payload) => deps.askLocalAgent(localAgentAskFrom(payload)));
 

@@ -173,8 +173,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const exempt = spent >= limitUsd && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
   if (spent >= limitUsd && !exempt) {
-    if (body.pausedMailed !== true) await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }));
-    return end("limit", { paused: true, limitUsd, mailed: true });
+    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
+    return end("limit", { paused: true, limitUsd, mailed });
   }
 
   // Resolve the authorized environment before choosing a harness credential.
@@ -353,13 +353,14 @@ export function cardsWithoutLimit(cards) {
 /**
  * The bot tells its person, and its manager when its card names one, that it stopped at its limit (`notices.js`). Once a
  * day; best effort. One failed notice never stops the other, and each is logged with the mail step's own reason.
+ * Answers whether the person's own was written: the runner tries again when it was not.
  */
 async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
   await bind(store, { bot, name: card.name }).catch(() => null);
   const to = { store, session, callTool };
   const topic = "Paused at my daily limit";
   const paused = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today.`;
-  const text = `${paused} Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
+  const text = `${paused} You don't need to do anything if my work can wait: I start again after midnight ET. To let me go on now, open my panel on the Bots page and press Raise for today.`;
   const failed = [];
   const owed = await noticeToPerson(to, card, owner, { text, topic });
   if (owed !== null) failed.push(`${owner}: ${owed}`);
@@ -370,6 +371,7 @@ async function mailPause(store, session, card, { workspaceId, bot, spent, limitU
   }
   if (failed.length > 0) log({ event: "pause_mail_failed", workspaceId, bot, why: `pause mail not delivered to ${failed.join("; ")}` });
   else log({ event: "pause_mail", workspaceId, bot, mailed: true });
+  return owed === null;
 }
 
 /** Ids and reasons only: never a token, a key or a card's text. */

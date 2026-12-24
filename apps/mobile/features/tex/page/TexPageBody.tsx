@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { TexComputerState } from "../useTexComputer";
 import { Back, NowContext, T, WIDE_PX, WideContext } from "./TexPageParts";
@@ -17,6 +17,7 @@ import type { TexPageSource } from "./texPageSource";
 import type { TexPageState } from "./useTexPage";
 import type { SubView } from "./texPageTypes";
 import type { HistoryChoice } from "../history/historyChoice";
+import { Loading } from "../../design/components/Loading";
 
 /** Where on the page the person is: the chat, and a sub-page or a job, or neither for the first screen. */
 export interface Place {
@@ -106,9 +107,7 @@ export function TexPageBody({
     body = <Notice title="Tex's page can't be reached right now" line="Try again in a moment." />;
   } else if (overview === null) {
     body = (
-      <View style={styles.wait}>
-        <ActivityIndicator size="small" />
-      </View>
+      <Loading words="Loading Tex" place="pane" />
     );
   } else if (place.job) {
     body = (
@@ -234,5 +233,4 @@ const makeStyles = (colors: Colors) =>
     pg: { width: "100%", maxWidth: 720, alignSelf: "center", paddingTop: 18, paddingHorizontal: 18, paddingBottom: 30, gap: 22 },
     pgWide: { paddingTop: 30, paddingHorizontal: 32, paddingBottom: 40 },
     pgFill: { flex: 1, minHeight: 0, gap: 12, paddingBottom: 12 },
-    wait: { paddingVertical: 60, alignItems: "center" },
   });

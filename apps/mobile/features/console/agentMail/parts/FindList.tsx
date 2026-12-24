@@ -156,7 +156,7 @@ export function FindList({
                 <MailFace party={party} size={look.face} />
                 <View style={[styles.words, styles.beside]}>
                   <Text numberOfLines={1} style={[styles.ink, styles.shrink, { fontSize: look.row, lineHeight: 20 }]}>{shownName(party)}</Text>
-                  {seatLine(party) === "" ? null : <Text numberOfLines={1} style={[styles.muted, styles.seat, { fontSize: look.sub, lineHeight: 20 }]}>{seatLine(party)}</Text>}
+                  {seatLine(party) === "" ? null : <Text numberOfLines={1} style={[styles.muted, styles.seat, { fontSize: look.seat, lineHeight: 20 }]}>{seatLine(party)}</Text>}
                 </View>
               </PressRow>
             ))}

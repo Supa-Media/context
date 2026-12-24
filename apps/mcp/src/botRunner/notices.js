@@ -10,6 +10,8 @@
  * - A manager that is a bot is asked, because a plain note wakes no bot. It is asked at its position, since a new line
  *   to a seated bot by name is refused (SUPA-275), or, with no position, in its own
  *   mail, which the mail step files in the one note between the two bots.
+ * - Every notice opens by saying it is automatic: the bot itself does not know it was sent, so a reply asking what it
+ *   meant met a bot with no answer (2026-12-24).
  * - The topic is `standing`: a second notice while the thread is open is a line in it, not a clash of topics.
  */
 
@@ -24,10 +26,13 @@ function refusalOf(answer) {
   return (said || "refused").slice(0, 300);
 }
 
+/** How every notice opens. */
+export const AUTOMATIC = "Automatic notice, sent by Context for me:";
+
 /** Sends one line as the bot: null when it was written, else why not. */
-async function send({ store, session, callTool }, path, args) {
+async function send({ store, session, callTool }, path, { text, ...args }) {
   try {
-    const answer = await callTool({ name: "write", arguments: { action: "mail", path, args: { used: 0, standing: true, ...args } } }, store, session);
+    const answer = await callTool({ name: "write", arguments: { action: "mail", path, args: { used: 0, standing: true, text: `${AUTOMATIC} ${text}`, ...args } } }, store, session);
     return answer?.isError === true ? refusalOf(answer) : null;
   } catch (error) {
     return String(error?.message ?? "threw").slice(0, 300);
