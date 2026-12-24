@@ -40,7 +40,7 @@
 const MAX_FLAG_DAYS = 7;
 /** How soon before `expires` the console shows a flag as due. */
 const FLAG_DUE_DAYS = 2;
-/** Date the 7-day cap took effect; older flags were grandfathered to expire 2026-12-24. */
+/** Date the 7-day cap took effect; flags added before it keep the 90-day cap. */
 const SEVEN_DAY_RULE_START = "2026-12-17";
 
 const FLAG_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -68,13 +68,13 @@ const FLAGS = Object.freeze({
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",
     added: "2026-11-08",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
   },
   "notes.app-visibility-in-objects": {
     label: "App visibility in objects",
     description: "The app changes a note's visibility through the gateway in the workspace object, not through Convex.",
     added: "2026-11-29",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
     staff: true,
   },
@@ -82,7 +82,7 @@ const FLAGS = Object.freeze({
     label: "Shared with me from objects",
     description: "The app's Shared with me list follows the person's own object instead of holding a live Convex query.",
     added: "2026-11-29",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
     staff: true,
   },
@@ -90,7 +90,7 @@ const FLAGS = Object.freeze({
     label: "Share cards and access lists from objects",
     description: "A share link finds its note, and the share dialog reads who has access, from the workspace object instead of Convex's tree copy.",
     added: "2026-11-29",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
     staff: true,
   },
@@ -98,7 +98,7 @@ const FLAGS = Object.freeze({
     label: "Granted notes judged in objects",
     description: "A note or folder granted to somebody outside the workspace is judged and read in the workspace object, not from Convex's copy of the rows.",
     added: "2026-11-29",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
     staff: true,
   },
@@ -106,7 +106,7 @@ const FLAGS = Object.freeze({
     label: "Share links copied into objects",
     description: "Making or revoking a share sends its workspace's live shares, with only a hash of each link, to the workspace object. Nothing reads them yet.",
     added: "2026-12-10",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
     staff: true,
   },
@@ -134,14 +134,14 @@ const FLAGS = Object.freeze({
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
     added: "2026-12-09",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
   },
   "tex.mail-arrived": {
     label: "Tex hears about new mail at once",
     description: "When new mail lands in a person's own mailbox and they text Tex, Context sends Tex one typed signal per message (ids, arrival time, read, sent by them, who started the thread, their last reply to the sender; never a body, subject or address), so Tex's look-ahead can text them about an important unread mail within minutes.",
     added: "2026-12-09",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
   },
   "tex.group-rule-a": {
@@ -176,21 +176,21 @@ const FLAGS = Object.freeze({
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
     added: "2026-12-06",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
   },
   "onboarding.text-tex": {
     label: "Text Tex after web sign-up",
     description: "A fresh web sign-up with a phone ends on a screen that opens a first text to Tex (or shows a QR and the number), instead of going straight to the console.",
     added: "2026-12-09",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
   },
   "urls.clean-urls": {
     label: "Clean URLs",
     description: "Published sites use /<workspace>/<path> and console notes use /console/<workspace>/<path> with zero percent-encoding and 301 redirects from legacy URLs.",
     added: "2026-12-16",
-    expires: "2026-12-24",
+    expires: "2026-12-30",
     defaultOn: true,
   },
   "mcp.mail-footer-markdown": {

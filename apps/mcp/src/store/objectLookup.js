@@ -25,6 +25,7 @@
  * writes that did not (`workspaceObjectMarks.report`) was empty before this went.
  */
 
+import { GREP_BUSY } from "../workspaceStore/grepConcurrency.js";
 import { narrowNote } from "../controlPlane/noteIds.js";
 import { isPlumbing, READS_AS_CHAT, READS_AS_GUEST } from "../privacy/engine.js";
 import { HOMES } from "../workspaceStore/api.js";
@@ -411,7 +412,7 @@ export function objectFirstGrep(options) {
     }
     if (settledBehind(answer)) return null;
     const served = answer?.served === true;
-    log("workspace_object_grep", { workspaceId, served, indexed: served && answer.indexed === true, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ms: Date.now() - started });
+    log("workspace_object_grep", { workspaceId, served, indexed: served && answer.indexed === true, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ...(answer?.error === GREP_BUSY ? { busy: true } : {}), ms: Date.now() - started });
     return served ? answer : null;
   };
 }

@@ -29,6 +29,7 @@ import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
 import { GREP_SLICE_BYTES, GREP_SLICE_NOTES, grepHere } from "../src/workspaceStore/grepHere.js";
+import { takeWideGrepTurn, WIDE_GREPS } from "../src/workspaceStore/grepConcurrency.js";
 import { compareKeys } from "../src/tree/served.js";
 import { partsOf, workspaceGrepIndex } from "../src/workspaceStore/grepIndex.js";
 import { compileGlob, compileGrep, matchingLines, matchingLinesOfBytes, planGrep } from "../src/search/grep.js";
@@ -278,6 +279,13 @@ async function pagesOf(ws, scope, ask, index) {
 }
 const withNotes = (pages) => pages.map(({ notes }) => notes).filter((notes) => notes.length > 0);
 
+/** Every place in the wide line taken, over one store object (a line belongs to it), until `end()`. */
+async function lineFull(store) {
+  const turns = [];
+  for (let n = 0; n < WIDE_GREPS; n += 1) turns.push(await takeWideGrepTurn(store));
+  return () => turns.forEach((turn) => turn.end());
+}
+
 /** Notes whose numbers, paths and matches are in no order together. */
 function scattered(count, text, tops = ["\u{1f600}", "\uffee"]) {
   const ws = workspace();
@@ -508,4 +516,45 @@ test("rules that change while others are let in are not answered from the index"
     matcher.release();
     assert.equal(answer, null, `${audience}, ${settled}`);
   }
+});
+
+test("a search the index cannot narrow waits in line, and is judged again after; any other does not wait", { skip }, async () => {
+  const ws = scattered(30, (n) => `needle ${n}\n`);
+  const store = { ...ws.store, grepIndex: ws.index, grepIndexServes: true, grepConcurrencyEnabled: true };
+  const judge = judgeFor(ws.rows, { scope: "team", groups: [] });
+  let settled = 0;
+  const settle = async () => ((settled += 1), judge);
+  const end = await lineFull(store);
+  assert.equal((await grepHere(store, judge, { pattern: "needle" }, { settle })).indexed, true, "answered while the line is full");
+  assert.equal((await grepHere(store, judge, { pattern: "n", folder: "projects" }, { settle })).indexed, true, "a folder is not the whole workspace");
+  assert.equal(settled, 0);
+  let answer = null;
+  const waiting = grepHere(store, judge, { pattern: "ne" }, { settle }).then((given) => (answer = given));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(answer, null, "still in line");
+  end();
+  await waiting;
+  assert.equal(answer.indexed, true);
+  assert.equal(settled, 1, "judged by what holds once its turn came");
+  assert.equal((await takeWideGrepTurn(store)).waitedMs, 0, "and its place given back");
+});
+
+test("where the index stands aside, the reader is judged again before today's grep answers", { skip }, async () => {
+  const ws = scattered(10, (n) => `needle ${n}\n`);
+  const aside = { grep: async () => null };
+  const judge = judgeFor(ws.rows, { scope: "team", groups: [] });
+  const store = { ...ws.store, grepIndex: aside, grepIndexServes: true, grepConcurrencyEnabled: false };
+  const none = { ...judge, clearance: null };
+  assert.deepEqual(await grepHere(store, judge, { pattern: "needle" }, { settle: async () => none }), { served: false });
+  assert.deepEqual(await grepHere(store, judge, { pattern: "needle" }, { settle: async () => null }), { served: false, behind: true });
+});
+
+test("a grep before the first build makes nothing: today's grep answers, and the build is the alarm's", { skip }, async () => {
+  const ws = workspace();
+  ws.row(1, "projects/a.md");
+  ws.text(1, "needle\n");
+  const answer = await page(ws, "team", { pattern: "needle" });
+  assert.equal(answer.indexed, undefined);
+  assert.equal(answer.notes.length, 1);
+  assert.deepEqual(ws.sql.exec("SELECT name FROM sqlite_master WHERE name LIKE 'ws\\_grep%' ESCAPE '\\'").toArray(), []);
 });

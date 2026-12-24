@@ -30,6 +30,9 @@ test("the deploy passes PostHog's token and switch only when there is a token", 
   assert.equal(run("Deploy worker", { POSTHOG_PROJECT_TOKEN: "", POSTHOG_ERRORS_ENABLED: "" }), "exec wrangler deploy\n");
   assert.equal(run("Deploy worker", { POSTHOG_PROJECT_TOKEN: "phc_fake", POSTHOG_ERRORS_ENABLED: "" }),
     "exec wrangler deploy --var POSTHOG_PROJECT_TOKEN:phc_fake --var POSTHOG_ERRORS_ENABLED:true\n");
+  const frames = { POSTHOG_ERRORS_ENABLED: "", ERROR_SOURCE_MAP: "worker.js/fake/1-9,12-40" };
+  assert.match(run("Deploy worker", { ...frames, POSTHOG_PROJECT_TOKEN: "phc_fake" }), / --var ERROR_SOURCE_MAP:worker\.js\/fake\/1-9,12-40\n$/);
+  assert.equal(run("Deploy worker", { ...frames, POSTHOG_PROJECT_TOKEN: "" }), "exec wrangler deploy\n");
   assert.match(run("Deploy worker", { POSTHOG_PROJECT_TOKEN: "phc_fake", POSTHOG_ERRORS_ENABLED: "false" }), /POSTHOG_ERRORS_ENABLED:false\n$/);
 });
 

@@ -212,7 +212,9 @@ export function grepIndexBuilder(store, { sql, meter, open, owed = () => 0, now 
     wake() {
       if (!looked) {
         looked = true;
-        const left = isStarted() && cells(sql.exec(`SELECT 1 FROM ${GREP_LOG}_dirty_rows UNION ALL SELECT 1 FROM ${GREP_LOG}_dirty_keys LIMIT 1`)).length > 0;
+        const logged = () => cells(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", `${GREP_LOG}_dirty_keys`)).length > 0;
+        // Tables with no log are a drop that stopped halfway: built again from scratch.
+        const left = isStarted() && (!logged() || cells(sql.exec(`SELECT 1 FROM ${GREP_LOG}_dirty_rows UNION ALL SELECT 1 FROM ${GREP_LOG}_dirty_keys LIMIT 1`)).length > 0);
         if (left) wakeBy(now());
       }
       return wakeAt;
