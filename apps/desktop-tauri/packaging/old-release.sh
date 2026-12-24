@@ -24,7 +24,8 @@ entries="$(security dump-keychain 2>/dev/null | grep -E '"(svce|acct)"<blob>="@c
 echo "In the keychain:"
 echo "${entries:-nothing}"
 expected="$support/@context/desktop"
-[ -f "$expected/outbox.json" ] || { echo "::error::v$version did not use $expected"; exit 1; }
+# A smoke test can exit while the file is still under its temporary name.
+[ -n "$(find "$expected" -maxdepth 1 -name 'outbox.json*' 2> /dev/null)" ] || { echo "::error::v$version did not use $expected"; exit 1; }
 # The names crates/migrate/src/safe_storage.rs asks for.
 for name in '"svce"<blob>="@context/desktop Safe Storage"' '"acct"<blob>="@context/desktop Key"'; do
   grep -qF "$name" <<<"$entries" || { echo "::error::v$version made no keychain entry with $name"; exit 1; }

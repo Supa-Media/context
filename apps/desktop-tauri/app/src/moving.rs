@@ -4,7 +4,6 @@
 //! this app's keychain, and hands the old window's storage to the new window.
 
 use std::io;
-use std::path::Path;
 use std::sync::Arc;
 
 use context_connection::{KeychainStore, SecretStore};
@@ -66,7 +65,7 @@ fn replaced_the_old_app() -> bool {
 /// AppImage says that it is one.
 #[cfg(not(target_os = "macos"))]
 fn replaced_the_old_app() -> bool {
-    let installed = std::env::current_exe().is_ok_and(|exe| exe.starts_with(Path::new("/usr")));
+    let installed = std::env::current_exe().is_ok_and(|exe| exe.starts_with("/usr"));
     packaged() && (installed || std::env::var_os("APPIMAGE").is_some())
 }
 
