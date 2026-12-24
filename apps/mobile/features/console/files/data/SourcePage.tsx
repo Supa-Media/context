@@ -228,7 +228,7 @@ export function SourcePage({
 
 /**
  * A url source's address, its dataset and how its last run went, as its about.md and its sync object say: the
- * run's own sentence when it failed, stopped or wrote only some sheets, never anything the address answered.
+ * run's own sentence when it failed or stopped, never anything the address answered.
  */
 export function urlSyncLine(status: string, sync: SyncState | undefined, now: number): string {
   if (sync?.said !== undefined && (sync.stopped === true || (sync.failedAt !== undefined && (sync.syncedAt === undefined || sync.failedAt >= sync.syncedAt)))) {
@@ -237,7 +237,7 @@ export function urlSyncLine(status: string, sync: SyncState | undefined, now: nu
     if (!earlier) return sync.said;
     return [sync.said, `last synced ${ago(sync.syncedAt, now)}`, ...(sync.rows === undefined ? [] : [rowsWords(sync.rows)])].join(" · ");
   }
-  if (sync?.syncedAt !== undefined) return [`${sync.partial === true ? "Partly synced" : "Synced"} ${ago(sync.syncedAt, now)}`, sync.rows === undefined ? "" : rowsWords(sync.rows), sync.partial === true ? (sync.said ?? "") : ""].filter((part) => part !== "").join(" · ");
+  if (sync?.syncedAt !== undefined) return [`Synced ${ago(sync.syncedAt, now)}`, sync.rows === undefined ? "" : rowsWords(sync.rows)].filter((part) => part !== "").join(" · ");
   return sync?.known === true ? "Not synced yet. Press Sync now to run it." : status;
 }
 

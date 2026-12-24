@@ -75,9 +75,7 @@ export interface SyncState {
   readonly failedAt?: number;
   /** It runs no more until an editor presses Sync now: its about.md moved, or its person can no longer edit. */
   readonly stopped?: boolean;
-  /** The last run wrote some of its sheets and not others; `said` names the ones it could not. */
-  readonly partial?: boolean;
-  /** The last run's own sentence: why it failed or stopped, or what a partial run could not write. */
+  /** The last run's own sentence: why it failed or stopped. */
   readonly said?: string;
   readonly rows?: number;
 }
@@ -112,7 +110,6 @@ export function sourceStatus(source: DataSource, sheets: ReadonlyMap<string, She
   }
   if (sync?.syncedAt !== undefined) {
     const when = ago(sync.syncedAt, now);
-    if (sync.partial === true) return { tone: "quiet", text: `Partly synced ${when}`, short: `partly synced ${when}` };
     return { tone: "ok", text: `Synced ${when}`, short: when };
   }
   // A url source says only what its sync object says: a row's own date is the source's, not when it was fetched.

@@ -85,14 +85,13 @@ export function syncStateOf(sync: SourceSync | undefined): SyncState {
   const last = sync?.last ?? null;
   if (last === null) return { known: sync !== undefined, ...(sync !== undefined && sync.armed === false ? { stopped: true } : {}) };
   // A failed or stopped run keeps the last good sync's time and rows, so the status still says when it last synced.
-  // A partial run wrote the sheets it has, so it is a sync, with its sentence naming the ones it could not write.
+  // A partial run wrote the sheets it has, so the page reads it as a sync, as it did when such a run came back ok.
   const wrote = last.outcome === "ok" || last.outcome === "partial";
   const good = wrote ? null : (sync?.synced ?? null);
   const rows = last.rows ?? good?.rows;
   return {
     known: true,
     ...(wrote ? { syncedAt: last.at } : { failedAt: last.at }),
-    ...(last.outcome === "partial" ? { partial: true } : {}),
     ...(good === null ? {} : { syncedAt: good.at }),
     ...(last.outcome === "stopped" || sync?.armed === false ? { stopped: true } : {}),
     ...(last.said === undefined ? {} : { said: last.said }),
