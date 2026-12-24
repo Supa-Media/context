@@ -117,7 +117,7 @@ impl Host {
             ch::MACHINE_ID => Ok(json!(s.machine.id().await.filter(|id| is_machine_id(id)))),
             ch::MACHINE_PICK_FOLDERS => Ok(json!(s.platform.pick_folders().await.map(folders))),
 
-            ch::SPELLING_CHECK => Ok(json!(self.spelling(&payload))),
+            ch::SPELLING_CHECK => Ok(json!(self.spelling(&payload).await)),
             ch::OFFLINE_STORE => match &s.offline {
                 Some(offline) => offline.call(payload).await,
                 None => return Err(UnknownChannel),
@@ -140,7 +140,7 @@ impl Host {
         }
     }
 
-    fn spelling(&self, payload: &Value) -> SpellingCheck {
+    async fn spelling(&self, payload: &Value) -> SpellingCheck {
         let word = payload["word"].as_str().unwrap_or("");
         if word.is_empty()
             || word.chars().count() > SPELLING_WORD_MAX
@@ -148,7 +148,7 @@ impl Host {
         {
             return SpellingCheck::default();
         }
-        let mut check = self.services.platform.check_spelling(word);
+        let mut check = self.services.platform.check_spelling(word).await;
         check.suggestions.truncate(SPELLING_SUGGESTIONS_MAX);
         check
     }
