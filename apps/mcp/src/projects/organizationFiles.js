@@ -23,6 +23,39 @@ async function open(store, scope, path, markdownReads = false) {
   return { opened: answer.opened, properties: noteProperties(answer.opened.text), etag };
 }
 
+/**
+ * Each of `paths`' front matter in one ask of the workspace's object (`ws.facts` `props`, judged there as this
+ * reader's reads are, and kept there until a note's text changes): `Map<path, {properties, etag}>`. Only for the
+ * gateway's own read-only callers (`markdownReads`), which hand no etag to a client: the etag is the version the
+ * facts were read at, as a stored-Markdown read's is the stored object's. A note the facts do not answer for (not on
+ * the object, sealed, too long, unparsable) is absent, and the caller opens it as before. Empty where this session
+ * does not read the object, or the ask fails.
+ *
+ * Why (@supa, 2026-12-24): an orient's chart opened every position note and every area's `about.md` one at a time,
+ * about a hundred trips to the object for front matter it already keeps parsed.
+ */
+async function frontMatters(store, paths, markdownReads) {
+  const found = new Map();
+  if (!markdownReads || typeof store?.objectFacts !== "function" || paths.length === 0) return found;
+  for (let at = 0; at < paths.length; at += FACTS_PATHS) {
+    const answer = await store.objectFacts({ ask: "props", paths: paths.slice(at, at + FACTS_PATHS) }).catch(() => null);
+    for (const row of Array.isArray(answer?.props) ? answer.props : []) {
+      if (typeof row?.path !== "string" || row.sealed === true || typeof row.props !== "string" || typeof row.version !== "string" || row.version === "") continue;
+      try {
+        const properties = JSON.parse(row.props)?.properties;
+        // Null-prototype, as `noteProperties` makes it.
+        if (properties && typeof properties === "object" && !Array.isArray(properties)) found.set(row.path, { properties: Object.assign(Object.create(null), properties), etag: row.version });
+      } catch {
+        // Unparsable facts: the note is opened instead.
+      }
+    }
+  }
+  return found;
+}
+
+/** Paths one facts ask names (`workspaceStore/facts.js` `PROPS_ASK_PATHS`). */
+const FACTS_PATHS = 1_000;
+
 /** The org chart as this reader sees it, read from the notes (`positionsFromNotes.js`). */
 export async function organizationFiles({ store, session, markdownReads = false }) {
   const numbered = orgCoreOn(store?.env, session?.workspaceSlug);
@@ -52,13 +85,17 @@ export async function organizationFiles({ store, session, markdownReads = false 
     const jobs = await factJobs(store).catch(() => null);
     const areasRoot = jobs?.jobs?.areas ?? "areas";
     const areaPaths = await paths(areasRoot, (path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"), { only: "abouts" });
+    const kept = await frontMatters(store, areaPaths.map(({ key }) => key), markdownReads);
     return (await mapInBatches(areaPaths, 8, async ({ key: path }) => {
-      const props = (await open(store, scope, path, markdownReads))?.properties;
+      const props = (kept.get(path) ?? (await open(store, scope, path, markdownReads)))?.properties;
       return props ? { position: props.position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.metrics } : null;
     })).filter(Boolean);
   })());
+  const keptPositions = await frontMatters(store, positionNotes.map(({ key }) => key), markdownReads);
   const opened = (await mapInBatches(positionNotes, 8, async ({ key: path }) => {
-    const note = await open(store, scope, path, markdownReads);
+    const fact = keptPositions.get(path);
+    // The facts answer only for a note that is not sealed, which is all `noteWritable` reads of an opened note.
+    const note = fact ? { ...fact, opened: { path, encrypted: false } } : await open(store, scope, path, markdownReads);
     if (!note) return null;
     // A failure surfaces when it is awaited below, never as an unhandled rejection.
     if (!positionOfNote({ path, properties: note.properties }, numbered).issue) startAreaReads().catch(() => {});

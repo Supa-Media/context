@@ -31,7 +31,7 @@ import { internalQuery, type ActionCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { usernameOf } from "./lib/adminFns/people";
 import { TEXTS_CLIENT_ID } from "./lib/feedback/agentReport";
-import { bugFolder, bugNotePath, renderBugNote } from "./lib/feedback/bugNote";
+import { bugFolder, bugNotePath, renderBugNote, type BugNoteDetails } from "./lib/feedback/bugNote";
 import { folderJobsOf } from "./lib/nodes/folderJobs";
 import { setAccessRow } from "./lib/nodes/setAccess";
 import { recordAudit } from "./lib/audit";
@@ -126,7 +126,7 @@ export interface BugDestination {
 export async function fileBugNote(
   ctx: ActionCtx,
   where: BugDestination,
-  report: { message: string; texts?: string; eventId: string; now: number },
+  report: { message: string; texts?: string; eventId: string; now: number; details?: BugNoteDetails },
 ): Promise<boolean> {
   const path = bugNotePath(where.folder, report);
   return await fileTeamNote(ctx, where, path, renderBugNote({ ...report, handle: where.handle, team: where.team }), "bug_note");

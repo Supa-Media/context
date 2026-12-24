@@ -128,6 +128,7 @@ import { authorizeLiveRelay } from "./live/relayAuthorization.js";
 import { route } from "./http/route.js";
 import { NoteCapReached } from "./store/noteCap.js";
 import { countInbound } from "./observability/callCounts.js";
+import { captureGatewayError } from "./observability/errorCapture.js";
 import { WorkspaceBusy } from "./store/objectLookup.js";
 
 export { presenceClientKey } from "./live/relayAuthorization.js";
@@ -220,7 +221,8 @@ export const TexTexts = {
       // Decide, the last look, a chat's day, its events, warm and the sticker look are answered in Tex's own Worker, on the
       // chat's home sign-in over `TexMcp` (`docs/decisions/texting-assistant/tex-service.md`); none of them is here.
       return await openTextsSession(request, env, ctx);
-    } catch {
+    } catch (error) {
+      captureGatewayError(env, ctx, "tex-texts", error);
       // The Worker reads anything but a linked answer as "ask Convex".
       return json({ error: "server_error" }, 500);
     }
@@ -235,7 +237,8 @@ export const TexMcp = {
   async fetch(request, env, ctx) {
     try {
       return await serveTexMcp(request, env, ctx);
-    } catch {
+    } catch (error) {
+      captureGatewayError(env, ctx, "tex-mcp", error);
       return json({ error: "server_error" }, 500);
     }
   },
@@ -335,6 +338,7 @@ const gatewayWorker = {
       } catch {
         console.error("unhandled", "unknown");
       }
+      captureGatewayError(env, ctx, "gateway", error);
       return json({ error: "server_error" }, 500);
     }
   },

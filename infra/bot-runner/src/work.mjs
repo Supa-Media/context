@@ -306,7 +306,7 @@ export function dispatchedGroups(dir) {
   for (const [claim, job] of Object.entries(state.jobs)) {
     if (!job.dispatch || job.status !== "claimed") continue;
     if (!groups.has(job.group)) groups.set(job.group, []);
-    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}), ...(job.name ? { name: job.name, brief: job.brief } : {}), ...(job.remains ? { remains: job.remains } : {}) } : null);
+    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}), ...(job.name ? { name: job.name, brief: job.brief, description: job.description, resume: job.resume } : {}), ...(job.remains ? { remains: job.remains } : {}) } : null);
   }
   return groups;
 }
@@ -588,7 +588,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       for (const { claim, kind, note, thread, step } of tasks) {
         const remains = action === "dispatch" && state.jobs[claim]?.remains;
         state.jobs[claim] = { status: "claimed", group, route: { kind, note, thread, step },
-          dispatch: action === "dispatch", ...(named ? { name: named.name, brief: named.brief, at: Date.now() } : {}), ...(size ? { size } : {}), ...(remains ? { remains } : {}) };
+          dispatch: action === "dispatch", ...named?.job, ...(size ? { size } : {}), ...(remains ? { remains } : {}) };
       }
     }
     save();

@@ -1,0 +1,43 @@
+# What a bot is doing about your message
+
+Approved by Seyi on December 24, 2026 from the Agent Mail mock ("when I message a bot, I want to see when its read, and
+I also want to see that it is working, similar to how claude does it"; SUPA-290). The words are short on purpose: the
+first mock's sentences were turned down as too wordy.
+
+## Read is kept by thread, by the bot, through a message
+
+- One note holds many threads, so a note's receipt can't say a message was read. `ws_mail_bot_reads`
+  (`apps/mcp/src/workspaceStore/mailRows/botReads.js`) keeps, for each bot and thread, the newest message handed over and
+  when that one was first reached. A list of threads hands over none.
+- Only a connection bound as the bot moves its mark. "Not read" is said only of a message sent after the bot's marks
+  begin; where nothing is known, nothing is said.
+- People's own marks (`seen.js`) stay private to them.
+- Reversing it fails "opening one thread leaves the others unread" in `apps/mcp/test/mailBotReads.test.mjs`.
+
+## Every sign is known, and ends by itself
+
+| Word | What is true |
+| --- | --- |
+| Read 2:15 PM | The bot was handed this message then |
+| Writing | Its reply slot is answering |
+| Working, or its own step | Its run was started for this thread, or holds it |
+| Stopped | The run failed or was stopped, and left this message unanswered |
+| Paused | The bot is paused or out of budget |
+| Not picked up yet | Not read 5 minutes after sending, or 45 for a bot run outside Context |
+
+- Which threads a run is on is `infra/bot-runner/src/workSignal.js`: the box says it and the runner checks it. Each entry
+  says until when it holds. A run that dies without a word stops saying "Working" then, and the page counts that down on
+  its own clock (`agentMail/data/signs.ts`).
+- A bot run outside Context never says it is working: nothing there tells us.
+
+## A step is shown only to someone who may read the work it is about
+
+A step is the bot's own words. One helper can hold work from several notes, and its step may be about any of them, so
+the runner sends a step only where all of that helper's work is in the thread's own note. Whoever may read the thread may
+then read the step. Reversing it fails "attack: a step is never sent for a helper that holds work in two notes" in
+`infra/bot-runner/test/workSignal.test.mjs`.
+
+## Only the face moves
+
+The bot's own eyes look left, right and blink every 4 seconds; a bot with a picture fades to two thirds and back. It is a live
+indicator, the one kind of loop the UI guide allows, and it is still under reduced motion.
