@@ -336,7 +336,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/workspace-store-worker.mjs config "apps/mcp/$MCP_WRANGLER_CONFIG" production
-          node scripts/workspace-store-worker.mjs deploy production GATEWAY_SECRET CONTROL_PLANE_URL
+          node scripts/workspace-store-worker.mjs deploy production --before-gateway GATEWAY_SECRET CONTROL_PLANE_URL
           node scripts/workspace-store-worker.mjs gateway "apps/mcp/$MCP_WRANGLER_CONFIG" production
 
       # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
@@ -404,6 +404,17 @@ jobs:
           GMAIL_PUSH_SERVICE_ACCOUNT: ${{ vars.GMAIL_PUSH_SERVICE_ACCOUNT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # A class this gateway deploy added was left out of the objects' Worker above, as Cloudflare refuses a binding to
+      # a class that is not live. It is now, so this adds it. With nothing left out the tag matches and nothing deploys.
+      - name: Give the workspace objects the gateway's new classes
+        if: steps.config.outputs.found == 'true' && vars.WORKSPACE_STORE_WORKER == 'on'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
+          CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+        run: node scripts/workspace-store-worker.mjs deploy production GATEWAY_SECRET CONTROL_PLANE_URL
 
       # Push the Worker's secrets from GitHub on every deploy, so the live
       # gateway is reproducible from this repository rather than from whatever

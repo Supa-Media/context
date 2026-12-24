@@ -74,6 +74,7 @@
     {"name":"Setting someone new up","actions":["send.setup_step"],"cant":[]},
     {"name":"Your memory of them","actions":["manage.dream_now","write.save_session"],"cant":[]},
     {"name":"Areas and their bots","actions":["manage.area"],"cant":[{"where":"everywhere","what":"show a saved webhook's address or key","workaround":{"kind":"app_path","text":"Replace under the bot's Reach in the app's area panel"}},{"where":"everywhere","what":"send an area routine to its bot now, out of turn","workaround":{"kind":"app_path","text":"Run now on the routine's row under Routines in the app's area panel (an editor or owner; it waits like any run when the bot's share there is spent)"}}]},
+    {"name":"Bots that run on Tex","actions":[],"cant":[{"where":"group","what":"move a bot to or from Tex, or stop, restart, answer or approve a thread on its work list","workaround":{"kind":"words","text":"the bot's own person asks in their 1:1 with Tex, or uses the bot's page in the app"}}]},
     {"name":"Date properties","actions":["manage.fill_dates"],"cant":[]},
     {"name":"Project authority","actions":["manage.project_authority"],"appRoutes":["/files/project-authority"],"cant":[]},
     {"name":"Project ids","actions":["manage.project_ids"],"cant":[]},

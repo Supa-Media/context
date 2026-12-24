@@ -29,6 +29,8 @@ export const PREVIEW_NAMESPACES = 21;
 export const TEX_NAMESPACES = 8;
 /** How far the budget sits above what a finished preview really makes (12 without Tex, about 20 with). */
 export const BUDGET_SLACK = 1;
+/** One more for a preview made before BotStore (#1780) with a namespace per class or `v1`: it is finished without that class. */
+export const OLDER_LAYOUT_SLACK = BUDGET_SLACK + 1;
 /** What a preview saves by its objects' layout (`pool/objects.mjs`): `v1` makes four classes one, `v2` all eleven. */
 export const SHARED_OBJECT_SAVINGS = Object.freeze({ v1: 3, v2: 10 });
 /** Kept free for production and staging, which add a class with a migration and must never be the one refused. */
@@ -57,12 +59,14 @@ export function summarize(namespaces) {
 
 /**
  * Whether pull request `n`'s remaining preview budget fits above the reserve, and whether this deploy adds
- * namespaces, so it needs the place. A finished preview is only the budget's slack short and adds none.
+ * namespaces, so it needs the place. A finished preview is only the budget's slack short and adds none, or, in an
+ * older layout, at most the one class added since. In `v2` two short is half made, so it keeps the smaller slack.
  */
 export function headroomFor(summary, n, { recreate = false, shared = false, tex = true, objects = null } = {}) {
   const existing = recreate ? 0 : (summary.byPullRequest.get(String(n)) ?? 0);
   const needed = Math.max(0, PREVIEW_NAMESPACES - (shared ? POOL_BINDINGS.length : 0) - (tex ? 0 : TEX_NAMESPACES) - (SHARED_OBJECT_SAVINGS[objects] ?? 0) - existing);
-  return { ok: needed === 0 || summary.free - needed >= RESERVED_NAMESPACES, needed, existing, adds: needed > BUDGET_SLACK };
+  const slack = existing > 0 && objects !== "v2" ? OLDER_LAYOUT_SLACK : BUDGET_SLACK;
+  return { ok: needed === 0 || summary.free - needed >= RESERVED_NAMESPACES, needed, existing, adds: needed > slack };
 }
 
 /** The line the sweep logs, and its warning when headroom is low. */
