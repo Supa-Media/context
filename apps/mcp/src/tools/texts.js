@@ -85,15 +85,15 @@ const FROM_BACKUP = "This is from the copy it backed up before, which may be mis
 const STILL_INDEXING = "Older texts are still being indexed, so this may not reach back to the start.";
 
 export async function toolSearchTexts(store, args = {}) {
-  if (!store?.texts) return toolError(TEXTS_REFUSED.not_allowed);
   const query = typeof args.query === "string" && args.query.trim() !== "" ? args.query.trim().slice(0, 300) : null;
   const withWho = typeof args.with === "string" && args.with.trim() !== "" ? args.with.trim().slice(0, 100) : null;
   const since = dateArg(args.since, "since");
   if (since.error) return toolError(since.error);
+  if (!store?.texts) return toolError(TEXTS_REFUSED.not_allowed);
   const refused = searchRefusal({ query, withWho, since: since.value });
-  if (refused !== null) return toolError(refused);
   const limit = limitArg(args.limit, 50) ?? 20;
-  const { answer, why } = await askForTexts(store, "texts.search", { query, with: withWho, since: since.value, limit });
+  // A search with nothing to look for never wakes the Mac.
+  const { answer, why } = refused !== null ? { why: null } : await askForTexts(store, "texts.search", { query, with: withWho, since: since.value, limit });
   if (answer) {
     const chats = new Map(answer.chats.map((chat) => [chat.id, chat]));
     const back = answer.searchedBackTo === null ? [] : [`There was only time to look back to ${stamp(answer.searchedBackTo)}. Saying who it was with reaches further.`];
@@ -101,6 +101,7 @@ export async function toolSearchTexts(store, args = {}) {
   }
   const opened = await open(store, why);
   if (opened.error) return toolError(opened.error);
+  if (refused !== null) return toolError(refused);
   try {
     const { messages } = await searchTexts(opened.client, { query, withWho, since: since.value, limit });
     const chats = await chatsFor(opened.client, messages.map((m) => m.chat));
@@ -142,13 +143,13 @@ async function listed(store, { chats, names, notes, none }) {
 }
 
 export async function toolReadTexts(store, args = {}) {
-  if (!store?.texts) return toolError(TEXTS_REFUSED.not_allowed);
   const chat = typeof args.chat === "string" ? args.chat.trim() : "";
   if (!CHAT_ID.test(chat)) return toolError(`a conversation is named by the ${TEXTS_ID_PREFIX}<id> list or search gave.`);
   const since = dateArg(args.since, "since");
   if (since.error) return toolError(since.error);
   const before = dateArg(args.before, "before");
   if (before.error) return toolError(before.error);
+  if (!store?.texts) return toolError(TEXTS_REFUSED.not_allowed);
   const limit = limitArg(args.limit, 50) ?? 50;
   const { answer, why } = await askForTexts(store, "texts.read", { chat, since: since.value, before: before.value, limit });
   if (answer) return await read(store, { chat: answer.chat, records: answer.records, names: answer.names, notes: [] });
