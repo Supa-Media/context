@@ -1,7 +1,7 @@
 //! `--smoke`: start for real, say what came up, and exit with the verdict.
 //!
 //! The exit code is the contract, and the release step reads only that. The
-//! printed line has the Electron app's fields, so one launch test reads both.
+//! printed line has the Electron app's fields, but for the two about its mirror.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -88,8 +88,6 @@ fn judge(shell: &Arc<Shell>, load: bool) {
         "rendererDir": null,
         "rendererDirExists": true,
         "loaded": loaded,
-        "snapshotIsHtmlDocument": null,
-        "mirrorServed": false,
     });
     println!("[smoke] {report}");
 
