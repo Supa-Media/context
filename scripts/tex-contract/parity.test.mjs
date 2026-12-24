@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 const contract = (name) => require(join(ROOT, "packages/shared/src/texContract", name));
 
 test("every new contract module has its types", () => {
-  for (const name of ["texSteps", "capabilities", "texNumber", "texSettings", "texStateFiles", "reactEmoji", "engineChoice", "turnOwner", "workList", "botDoor", "planModel"]) {
+  for (const name of ["texSteps", "capabilities", "texNumber", "texSettings", "texStateFiles", "reactEmoji", "engineChoice", "turnOwner", "workList", "botDoor", "nodeRunner", "planModel"]) {
     assert.ok(existsSync(join(ROOT, `packages/shared/src/texContract/${name}.d.cts`)), `${name}.d.cts`);
   }
 });

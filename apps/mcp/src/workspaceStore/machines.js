@@ -36,7 +36,7 @@
  *     admit the bot now, by id; empty when none would. Any means any the
  *     bot's owner owns: a colleague's is picked only when it is named. Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
  *
- *   botMachineOrder(rows, botOwnerId) → rows, the bot owner's own first (pure).
+ *   botMachineOrder(rows, botOwnerId, busy?) → rows, the bot owner's own first, then the least busy (pure).
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
@@ -176,10 +176,13 @@ export function botOf(raw) {
   return { ownerId: raw.ownerId, name: typeof raw.name === "string" ? raw.name.slice(0, 100) : "" };
 }
 
-/** Machine rows in the order a bot tries them: its owner's own first, then by id. Pure; returns a new array. */
-export function botMachineOrder(rows, botOwnerId) {
+/**
+ * Machine rows in the order a bot tries them: its owner's own first, then the one with the least running (`busy(id)`),
+ * then by id. Without the count a computer with five slots takes five helpers while four others wait idle. Pure.
+ */
+export function botMachineOrder(rows, botOwnerId, busy = () => 0) {
   const mine = (row) => (row.ownerId === botOwnerId ? 0 : 1);
-  return [...rows].sort((a, b) => mine(a) - mine(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...rows].sort((a, b) => mine(a) - mine(b) || busy(a.id) - busy(b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -193,7 +196,7 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
   if (bot === null) return [];
   const named = want.machineId === undefined || want.machineId === null || want.machineId === "any" ? null : want.machineId;
   const picked = [];
-  for (const machine of botMachineOrder(machines.list(), bot.ownerId)) {
+  for (const machine of botMachineOrder(machines.list(), bot.ownerId, (id) => machines.liveRuns(id).length)) {
     if (named === null ? machine.ownerId !== bot.ownerId : machine.id !== named) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
     const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER }, online(machine.id) === true) === null);
