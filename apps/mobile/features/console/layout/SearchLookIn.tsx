@@ -361,7 +361,8 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       gap: space.x1 + 2,
       minHeight: 36,
-      paddingHorizontal: space.x3 + 1,
+      // Close enough that a workspace shows beside three counted kinds on a 390 phone.
+      paddingHorizontal: space.x2,
     },
     // The place in force is swiped with the highlighter (the owner, 2026-12-22, `sketch/`).
     chipText: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text2, fontWeight: "500" },
