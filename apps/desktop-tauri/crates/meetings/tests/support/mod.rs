@@ -258,7 +258,8 @@ impl Http for Whisper {
 pub struct Outbox {
     pub writes: Mutex<Vec<(String, WriteKind, Value)>>,
     pub drains: Mutex<usize>,
-    pub full: Mutex<bool>,
+    /// Kinds of write the disk has no room for.
+    pub no_room: Mutex<Vec<WriteKind>>,
     pub standing: Mutex<Standing>,
 }
 
@@ -275,7 +276,7 @@ impl Outbox {
 
 impl MeetingQueue for Outbox {
     fn queue(&self, id: &str, kind: WriteKind, body: Value, _: Option<&str>) -> Result<(), String> {
-        if *self.full.lock().unwrap() {
+        if self.no_room.lock().unwrap().contains(&kind) {
             return Err("no space left on device".into());
         }
         self.writes.lock().unwrap().push((id.into(), kind, body));

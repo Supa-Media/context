@@ -11,10 +11,11 @@ use std::time::Duration;
 use context_meetings::calendar::Upcoming;
 use context_meetings::collect::{Collectors, Refused, Windows};
 use context_meetings::consent::MeetingSettings;
+use context_meetings::controller::{Begin, BeginError, Controller};
 use context_meetings::detect::{CalendarEvent, WindowSignal};
 use context_meetings::gateway::{Standing, WriteKind};
 use context_meetings::permissions::PermissionStatus;
-use context_meetings::protocol::{new_meeting_id, Channel, MeetingState};
+use context_meetings::protocol::{new_meeting_id, Channel, MeetingSource, MeetingState};
 use context_meetings::service::Host;
 use context_meetings::{notices, Event, Service};
 use serde_json::{json, Value};
@@ -200,6 +201,25 @@ fn audio_and_words_never_reach_this_crates_own_files() {
         let text = String::from_utf8_lossy(&bytes);
         assert!(!text.contains("RIFF") && !text.contains("words from") && !text.contains(TOKEN));
     }
+}
+
+#[test]
+fn nothing_records_without_a_yes() {
+    let world = World::new();
+    let folder = tempfile::tempdir().unwrap();
+    let controller = Controller::new(world.deps(folder.path()));
+    let refused = controller.begin(Begin {
+        id: None,
+        title: "Uninvited".into(),
+        source: MeetingSource::of("zoom"),
+        attendees: vec![],
+        episode: None,
+        channels: BOTH.to_vec(),
+        notice: None,
+        queue_writes: true,
+    });
+    assert_eq!(refused, Err(BeginError::NotConsented));
+    assert_eq!(world.machine.with(Channel::Mic, |mic| mic.opens), 0);
 }
 
 #[test]
@@ -563,6 +583,8 @@ fn a_blocked_app_is_never_noticed_and_cannot_be_recorded() {
     desk.call(true);
     (0..4).for_each(|_| service.look());
     assert!(asks(&world).is_empty());
+    let seen = service.latest_detection().unwrap().result;
+    assert!(!seen.detected, "not even as evidence: {seen:?}");
     // Noticed first, blocked after.
     settings.lock().unwrap().blocklist.clear();
     (0..2).for_each(|_| service.look());
@@ -647,7 +669,7 @@ fn the_pages_writes_are_answered_from_the_outbox() {
     let refused = write(WriteKind::Session).unwrap();
     assert!(!refused.queued);
     assert_eq!(refused.rejected.unwrap().message, notices::NOT_TAKEN);
-    *world.outbox.full.lock().unwrap() = true;
+    *world.outbox.no_room.lock().unwrap() = vec![WriteKind::Notes];
     assert!(
         write(WriteKind::Notes).is_err(),
         "a write that is not on disk is not acknowledged"
@@ -676,7 +698,7 @@ fn a_full_disk_keeps_the_meeting_for_the_next_launch() {
     } = bench();
     service.record_now(None);
     let id = service.view().unwrap().id;
-    *world.outbox.full.lock().unwrap() = true;
+    *world.outbox.no_room.lock().unwrap() = vec![WriteKind::Finalize];
     service.end_meeting();
     drop(service);
     eventually("the next launch", || {
