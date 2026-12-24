@@ -307,8 +307,8 @@ missed would stay with somebody who left the position.
   nobody it tags by name, and the app's @ list does not offer positions.
 
 Off unless `CONTEXT_COMMENT_ROLES` covers the workspace, under
-`CONTEXT_ORG_CORE`: on in previews, off in staging and production until its QA
-passes. Turned off again, what was asked is kept and resolving still clears it.
+`CONTEXT_ORG_CORE`: on in previews, in production for `@supa` first, as the
+pilot, and off in staging. Turned off again, what was asked is kept and resolving still clears it.
 Reversing any of this fails `apps/mcp/test/commentRoles.test.mjs`.
 
 ## There is no comment email (removed by Dev2, 2026-12-16)
