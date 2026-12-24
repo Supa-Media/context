@@ -23,6 +23,21 @@ const browser = require("@sentry/browser") as typeof import("@sentry/browser");
 const client = require("../features/observability/client") as typeof import("../features/observability/client");
 const prefs = require("../features/observability/preferences") as typeof import("../features/observability/preferences");
 
+/** The parts of an envelope's lines these tests read. */
+interface Line {
+  type?: string;
+  event_id?: string;
+  transaction?: string;
+  timestamp: number;
+  start_timestamp: number;
+  request?: unknown;
+  exception?: unknown;
+  trace?: { transaction?: string };
+  contexts: { trace: { trace_id: string } };
+  breadcrumbs: Array<{ category?: string; data?: unknown }>;
+  spans: Array<{ description: string }>;
+}
+
 const MARKER = /fictional/i;
 const sent: string[] = [];
 /** What the SDK built before our option saw it: shows there was something to keep out. */
@@ -77,7 +92,7 @@ async function recordPage(): Promise<void> {
 }
 
 const records = () =>
-  sent.flatMap((body) => body.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, any>)).filter((line) => line.type === "transaction" && line.event_id);
+  sent.flatMap((body) => body.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Line)).filter((line) => line.type === "transaction" && line.event_id);
 
 test("an error report keeps the route, and not the page's query or the page before it", async () => {
   browser.withScope((scope) => {
@@ -87,7 +102,7 @@ test("an error report keeps the route, and not the page's query or the page befo
   });
   await browser.flush(2000);
   expect(sent.join("\n")).toMatch(/"boom"/);
-  const error = sent.flatMap((body) => body.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, any>)).find((line) => line.exception);
+  const error = sent.flatMap((body) => body.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Line)).find((line) => line.exception);
   expect(error!.request).toEqual({ url: "https://context.lc/console/:context", headers: { "User-Agent": expect.any(String) } });
   expect(error!.breadcrumbs.map((crumb: { data?: unknown }) => crumb.data)).toEqual(expect.arrayContaining([
     { from: "/console", to: "/console/:context" },
