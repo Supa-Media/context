@@ -1,157 +1,88 @@
 /**
- * The `attributedBody` heuristic, pinned against hand-built fixture blobs.
+ * The words of a text, out of `message.attributedBody`.
  *
- * There is no real macOS `chat.db` in this sandbox to extract a genuine blob
- * from, so every fixture here is built by this file's own `fixture()` helper
- * — which does not import the module under test, so a bug shared between the
- * two would not cancel out. What is real is the *shape*: both archiver
- * formats this app might meet spell the class name `NSString` in plain ASCII
- * immediately before a length-prefixed run of the string's own UTF-8 bytes,
- * and that is the one fact `extractAttributedBodyText` depends on.
+ * `archived` writes the bytes macOS writes: the class table, the type tag `+`,
+ * the length and the UTF-8 bytes, then the attributes after them. The Rust
+ * app's Mac test (`crates/messages/src/attributed_body.rs`) makes the same
+ * bytes with Apple's own archiver. The fixture here used to leave the tag out,
+ * which is how every such text came to be backed up as "+" with these passing.
  *
  * ## Sabotage record
  *
- * Measured by actually editing `src/core/imessage/attributedBody.ts` and
- * reverting:
+ * Run as a temporary local edit and reverted:
  *
- *   `lastIndexOfBytes` searching forward instead of backward           1 FAIL
- *
- * The low count is the finding, not a shortcoming of the check: an earlier,
- * stricter attempt at rejecting control-byte candidates (stop scanning at the
- * first in-bounds length, whether or not its content passed) was tried here
- * and *broke real decoding* — measured against the actual hex fixture in
- * `imessageSqlite.test.mjs`, where the true length byte sits a few bytes past
- * one that looks like a valid-but-wrong length on its own. The comment on
- * `tryReadAt` in the source carries that finding; the fixed algorithm favours
- * "keep scanning past a rejection" for the reason argued there.
+ *   a missing tag read as "+" rather than nothing        2
+ *   a two-byte length read the other way round           2
+ *   a length past the end not refused                    1
  */
 
 import { attributedBodyFromHex, extractAttributedBodyText } from "../src/core/imessage/attributedBody.ts";
+import { recordsFromRows } from "../src/core/messages/records.ts";
 
-const encoder = new TextEncoder();
+const raw = (text) => Buffer.from(text, "latin1");
+const BEFORE = raw(
+  "\x04\x0bstreamtyped\x81\xe8\x03\x84\x01@\x84\x84\x84\x12NSAttributedString\x00\x84\x84\x08NSObject\x00\x85\x92\x84\x84\x84\x08NSString\x01\x94\x84\x01+",
+);
+const AFTER = raw(
+  "\x86\x84\x02iI\x01\x05\x92\x84\x84\x84\x0cNSDictionary\x00\x94\x84\x01i\x01\x92\x84\x96\x96\x1d__kIMMessagePartAttributeName\x86",
+);
 
-function concat(...arrays) {
-  const total = new Uint8Array(arrays.reduce((sum, a) => sum + a.length, 0));
-  let offset = 0;
-  for (const array of arrays) {
-    total.set(array, offset);
-    offset += array.length;
-  }
-  return total;
+function lengthOf(bytes) {
+  if (bytes < 0x80) return Buffer.from([bytes]);
+  const out = Buffer.alloc(bytes < 0x10000 ? 3 : 5);
+  out[0] = bytes < 0x10000 ? 0x81 : 0x82;
+  if (bytes < 0x10000) out.writeUInt16LE(bytes, 1);
+  else out.writeUInt32LE(bytes, 1);
+  return out;
 }
 
-/**
- * A blob shaped like the streamtyped/bplist family this app targets: some
- * archiver noise, the literal bytes "NSString", `padding` more bytes of
- * archiver metadata, a one-byte length, then the string's own UTF-8 bytes.
- */
-function fixture(text, { padding = 3, prefix = "some archiver header " } = {}) {
-  const body = encoder.encode(text);
-  return concat(
-    encoder.encode(prefix),
-    encoder.encode("NSString"),
-    new Uint8Array(padding),
-    new Uint8Array([body.length]),
-    body,
-  );
-}
-
-/** The `0x81 <uint16-LE length>` long-string form. */
-function longFormFixture(text) {
-  const body = encoder.encode(text);
-  const length = new Uint8Array([0x81, body.length & 0xff, (body.length >> 8) & 0xff]);
-  return concat(encoder.encode("junk NSString "), length, body);
+function archived(text) {
+  const body = Buffer.from(text, "utf8");
+  return Buffer.concat([BEFORE, lengthOf(body.length), body, AFTER]);
 }
 
 export function runImessageAttributedBodyChecks(check) {
-  check("a plain ASCII string is recovered", extractAttributedBodyText(fixture("Hello there")) === "Hello there");
-  check(
-    "a UTF-8 string with real content is recovered byte-correctly",
-    extractAttributedBodyText(fixture("café ☕ déjà vu")) === "café ☕ déjà vu",
-  );
-  check(
-    "the scan is a bounded window, not one fixed offset — extra padding is still found",
-    extractAttributedBodyText(fixture("still findable", { padding: 8 })) === "still findable",
-  );
-  check(
-    "the long-string form (0x81 + uint16 length) is also recovered",
-    extractAttributedBodyText(longFormFixture("a longer message body")) === "a longer message body",
-  );
-  check(
-    "the LAST 'NSString' in the blob is used, not the first",
-    extractAttributedBodyText(concat(fixture("wrong one, this is the class table"), fixture("the real payload"))) ===
-      "the real payload",
-  );
+  const texts = {
+    "a short text": "Hello",
+    "a text of several lines": "two\nlines",
+    "accents and emoji": "caf\u00e9 \u2615 \u{1f44b}",
+    "a text that really is a plus": "+",
+    "a text that says NSString": "a NSString in the words",
+    "a text of 127 bytes": "x".repeat(127),
+    "a text of 128 bytes": "x".repeat(128),
+    "a text too long for one byte": "a longer message body ".repeat(40).trim(),
+    "a text too long for two": "x".repeat(70_000),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    check(`attributedBody: ${name} is read whole`, extractAttributedBodyText(archived(text)) === text);
+  }
 
-  check("no marker at all answers null", extractAttributedBodyText(encoder.encode("nothing to see here")) === null);
-  check("an empty blob answers null", extractAttributedBodyText(new Uint8Array(0)) === null);
-  check(
-    "a marker with no plausible length byte within the window answers null",
-    extractAttributedBodyText(concat(encoder.encode("NSString"), new Uint8Array(40).fill(0xff))) === null,
-  );
-  check(
-    "a would-be candidate containing control bytes is rejected rather than accepted verbatim",
-    extractAttributedBodyText(concat(encoder.encode("NSString"), new Uint8Array([0x03]), encoder.encode("a\x00b"))) === null,
-  );
+  check("attributedBody: a picture's placeholder is not a word", extractAttributedBodyText(archived("\uFFFC")) === null);
+  check("attributedBody: the words beside a picture are kept", extractAttributedBodyText(archived("\uFFFCLook at this")) === "Look at this");
+  check("attributedBody: only spaces is no text", extractAttributedBodyText(archived("   ")) === null);
 
-  check(
-    "leading and trailing whitespace in the recovered string is trimmed",
-    extractAttributedBodyText(fixture("  padded with spaces  ")) === "padded with spaces",
-  );
-  check("a string that is only whitespace answers null rather than an empty string", extractAttributedBodyText(fixture("   ")) === null);
+  const whole = archived("Hello there");
+  const ends = whole.indexOf("Hello there") + "Hello there".length;
+  let guessed = 0;
+  for (let cut = 0; cut < ends; cut += 1) if (extractAttributedBodyText(whole.subarray(0, cut)) !== null) guessed += 1;
+  check("ATTRIBUTEDBODY: A CUT-OFF BLOB IS NOTHING, never part of a text or a guess", guessed === 0);
 
-  // -- attributedBodyFromHex: the actual entry point sqlite.ts's rows use ----
-  const hex = Buffer.from(fixture("via hex")).toString("hex");
-  check("attributedBodyFromHex decodes the hex column sqlite3's query produces", attributedBodyFromHex(hex) === "via hex");
-  check("attributedBodyFromHex refuses null (what a NULL blob's hex() comes back as)", attributedBodyFromHex(null) === null);
-  check("attributedBodyFromHex refuses an empty string", attributedBodyFromHex("") === null);
-  check("attributedBodyFromHex refuses an odd-length string", attributedBodyFromHex("abc") === null);
-  check("attributedBodyFromHex refuses non-hex characters", attributedBodyFromHex("zz00") === null);
-  check("attributedBodyFromHex is case-insensitive, as sqlite3's hex() output always is uppercase", attributedBodyFromHex(hex.toUpperCase()) === "via hex");
+  const notText = Buffer.from(whole);
+  notText[whole.indexOf("Hello")] = 0xff;
+  const endless = Buffer.concat([BEFORE, Buffer.from([0x82, 0xff, 0xff, 0xff, 0xff]), raw("Hello"), AFTER]);
+  check("attributedBody: bytes that are not text are nothing", extractAttributedBodyText(notText) === null);
+  check("attributedBody: a length past the end is nothing", extractAttributedBodyText(endless) === null);
+  check("attributedBody: a name with no tag after it is nothing", extractAttributedBodyText(raw("NSString\x05Hello")) === null);
+  check("attributedBody: no name, and no bytes, are nothing", extractAttributedBodyText(raw("nothing here")) === null && extractAttributedBodyText(new Uint8Array(0)) === null);
 
-  // -- the shapes it CANNOT decode must degrade to nothing, never to garbage --
-  //
-  // The heuristic's own doc promises "an empty body, never a wrong one". These
-  // are the three ways a real blob defeats it, and each must answer `null`
-  // rather than a run of archiver structure that happens to decode.
-  const bplistClassesOnly = concat(
-    encoder.encode("bplist00"),
-    new Uint8Array([0xd4, 0x01, 0x02, 0x03, 0x04]),
-    encoder.encode("$classesNSMutableAttributedString"),
-    encoder.encode("NSString"),
-    // An `NSKeyedArchiver` offset table: the string itself lives elsewhere in
-    // `$objects`, reachable only by resolving UIDs, which this app does not do.
-    new Uint8Array([0xa2, 0x0b, 0x0c, 0x80, 0x02, 0x00, 0x08, 0x11, 0x1a, 0x23, 0x2d, 0x32, 0x37, 0x40]),
-    new Uint8Array(30),
-  );
-  check(
-    "a bplist blob whose NSString is only a CLASS NAME answers null — no text, rather than a slice of the offset table",
-    extractAttributedBodyText(bplistClassesOnly) === null,
-  );
-  check(
-    "a length byte naming more bytes than the blob actually holds answers null, never a truncated read past the end",
-    extractAttributedBodyText(concat(encoder.encode("NSString"), new Uint8Array(3), new Uint8Array([200]), encoder.encode("short"))) === null,
-  );
-  check(
-    "bytes that are not valid UTF-8 answer null rather than replacement characters",
-    extractAttributedBodyText(concat(encoder.encode("NSString"), new Uint8Array([0, 0, 0, 5, 0xff, 0xfe, 0xfd, 0xfc, 0xfb]))) === null,
-  );
+  const hex = archived("via hex").toString("hex");
+  check("attributedBodyFromHex reads sqlite3's hex, in either case", attributedBodyFromHex(hex) === "via hex" && attributedBodyFromHex(hex.toUpperCase()) === "via hex");
+  check("attributedBodyFromHex refuses what is not hex", [null, "", "abc", "zz00"].every((bad) => attributedBodyFromHex(bad) === null));
 
-  // THE failure mode that would matter: a blob this cannot read must never
-  // come back carrying the text of the blob decoded just before it. The
-  // function holds no state between calls and this is what says so — decoding
-  // a good blob, then a bad one, then the good one again.
-  const good = fixture("the previous message's own words");
-  const first = extractAttributedBodyText(good);
-  const undecodable = extractAttributedBodyText(bplistClassesOnly);
-  const again = extractAttributedBodyText(good);
-  check(
-    "AN UNDECODABLE BLOB NEVER INHERITS THE PREVIOUS ONE'S TEXT — no state survives a call",
-    first === "the previous message's own words" && undecodable === null && again === first,
-  );
-  check(
-    "...and the same holds through the hex entry point the rows actually use",
-    attributedBodyFromHex(Buffer.from(good).toString("hex")) === first &&
-      attributedBodyFromHex(Buffer.from(bplistClassesOnly).toString("hex")) === null,
-  );
+  const row = {
+    rowid: 1, guid: "G1", chat_guid: "C1", chat_identifier: "+15550100100", text: null, attributed_body_hex: hex,
+    date_ns: "814295520000000000", is_from_me: 0, sender_handle: "+15550100100", service: "iMessage",
+    associated_message_type: 0, associated_message_guid: null, date_edited_ns: null, date_retracted_ns: null, reply_to_guid: null,
+  };
+  check("A TEXT STORED ONLY IN attributedBody IS BACKED UP IN ITS OWN WORDS", recordsFromRows([row], [])[0]?.text === "via hex");
 }

@@ -121,9 +121,14 @@ function checkContacts(check) {
 }
 
 function checkCursor(check) {
+  const place = { version: 1, newest: 900, oldest: 1, changesAfterNs: "123", filesNewest: 9, filesOldest: 2 };
+  const older = normalizeBackupCursor(place);
+  check("cursor: texts an older build read as \"+\" are all sent once more", older.oldest === null && !historyDone(older));
+  check("cursor: ...and files are not", older.filesNewest === 9 && older.filesOldest === 2);
+  check("cursor: ...and only once", historyDone(normalizeBackupCursor({ ...older, oldest: 1 })));
   check("cursor: rubbish reads as fresh", JSON.stringify(normalizeBackupCursor("x")) === JSON.stringify(FRESH_BACKUP_CURSOR));
   check("cursor: a history position above the forward one reads as fresh", normalizeBackupCursor({ version: 1, newest: 5, oldest: 50, changesAfterNs: "0" }).oldest === null);
-  const kept = normalizeBackupCursor({ version: 1, newest: 900, oldest: 400, changesAfterNs: "123", chatsDigest: "a".repeat(64), peopleDigest: "zz" });
+  const kept = normalizeBackupCursor({ version: 1, newest: 900, oldest: 400, changesAfterNs: "123", textReading: 2, chatsDigest: "a".repeat(64), peopleDigest: "zz" });
   check("cursor: a good cursor is kept, a bad digest dropped", kept.newest === 900 && kept.oldest === 400 && kept.chatsDigest === "a".repeat(64) && kept.peopleDigest === null);
   check("cursor: history is done at row 1", historyDone({ ...kept, oldest: 1 }) && !historyDone(kept) && !historyDone(FRESH_BACKUP_CURSOR));
   check("cursor: later instants compare as numbers, not text", laterNs("9", "10") === "10");
@@ -368,9 +373,9 @@ async function checkFiles(check) {
     check("files: the videos walk copies videos only", sent.map((s) => s.id).sort().join() === [digestId("AT-2"), digestId("AT-4")].sort().join());
     check("files: ...on positions of its own, leaving the pictures walk where it was", report.cursor.videosOldest === 1 && report.cursor.filesOldest === null);
   }
-  const legacy = normalizeBackupCursor({ version: 1, newest: 900, oldest: 400, changesAfterNs: "123" });
+  const legacy = normalizeBackupCursor({ version: 1, newest: 900, oldest: 400, changesAfterNs: "123", textReading: 2 });
   check("files: a cursor from before files keeps its text positions and starts files fresh", legacy.newest === 900 && legacy.oldest === 400 && legacy.filesOldest === null && legacy.filesNewest === 0);
-  const broken = normalizeBackupCursor({ version: 1, newest: 900, oldest: 400, changesAfterNs: "123", filesNewest: 3, filesOldest: 50 });
+  const broken = normalizeBackupCursor({ version: 1, newest: 900, oldest: 400, changesAfterNs: "123", textReading: 2, filesNewest: 3, filesOldest: 50 });
   check("files: broken file positions start files fresh without touching texts", broken.newest === 900 && broken.filesOldest === null);
 }
 

@@ -14,7 +14,7 @@
  *   `writeJson` back to one fixed `${path}.tmp` and no queue      1 (24 of 25 writes threw ENOENT)
  */
 
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DesktopStore } from "../src/main/store.ts";
@@ -34,6 +34,21 @@ export async function runStoreChecks(check) {
     check("the last write asked for is the one on disk", onDisk.n === 24);
     const left = (await readdir(dir)).filter((name) => name.endsWith(".tmp"));
     check("no temporary file is left behind", left.length === 0);
+
+    // A queue that cannot be read whole is set aside before anything replaces it.
+    const kept = async () => (await readdir(dir)).filter((name) => name.startsWith("outbox.json.damaged-"));
+    check("a queue read whole is not set aside", (await store.readOutbox()).entries.length === 0 && (await kept()).length === 0);
+    const damaged = '{"version":1,"entries":[{"id":"the only copy of a meeting';
+    await writeFile(store.outboxPath, damaged);
+    const emptied = await store.readOutbox();
+    await store.writeOutbox(emptied);
+    const [aside] = await kept();
+    check("A DAMAGED QUEUE IS KEPT, not written over", aside !== undefined && (await readFile(join(dir, aside), "utf8")) === damaged);
+    await rm(join(dir, aside ?? "none"), { force: true });
+    const good = { id: "m:notes", sessionId: "m", kind: "notes", body: {} };
+    await writeFile(store.outboxPath, JSON.stringify({ version: 1, entries: [good, { id: 7 }] }));
+    check("one unreadable entry costs only itself", (await store.readOutbox()).entries.length === 1);
+    check("...and the file it was in is kept", (await kept()).length === 1);
 
     // A write that follows a failed one still runs.
     const blocked = new DesktopStore(join(dir, "outbox.json", "not-a-dir"));

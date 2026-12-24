@@ -33,20 +33,14 @@
  * something — reconnect, re-grant, or send us a bug report. The transcript
  * stays queued either way.
  *
- * **A `finalize` entry that has been stuck too long is not left stuck.** A
- * session in `finalizing` has no timeout at the gateway — most of the time it
- * is one request away from `complete` — so a lost response, a crash between
- * queuing `session` and `finalize`, or a deterministic refusal nobody has
- * looked at yet all look identical from here: a `finalize` entry that never
- * clears. `recoverStaleFinalize` is the glue around `checkFinalizeTimeout`
- * (`@context/meetings/recovery`, the pure rule): a first stale sighting gets
- * one forced retry, and a session still stuck a full timeout window after that
- * gets a queued `fail` — never a silent "Finalizing" forever.
+ * **A `finalize` the gateway keeps refusing is not left stuck.** It gets one
+ * forced retry, and if that is refused too, a queued `fail` a person can act
+ * on. The clock starts at the gateway's first refusal and never at the end of
+ * the meeting: a meeting ended on a flight has waited hours and has not been
+ * refused once. See `recoverStaleFinalize` in `outboxRecovery.ts`.
  */
 
 import {
-  FINALIZE_TIMEOUT_MS,
-  checkFinalizeTimeout,
   ERRORS,
   foreignSegmentSessions,
   segmentSessionId,
@@ -133,6 +127,13 @@ export interface OutboxEntry {
    * `retriedAt`. Only ever set on a `finalize` entry.
    */
   retriedAt?: number;
+  /**
+   * The first and the latest time the gateway itself refused this content.
+   * Never set by a request that did not reach it. The names are shared with
+   * the Rust app's queue, which reads this file.
+   */
+  refusedAt?: number;
+  answeredAt?: number;
 }
 
 export interface Outbox {
@@ -152,9 +153,16 @@ export function emptyOutbox(): Outbox {
  * entry it can read, because those are somebody's meetings.
  */
 export function normalizeOutbox(raw: unknown): Outbox {
-  if (typeof raw !== "object" || raw === null) return emptyOutbox();
+  return readOutboxFile(raw).outbox;
+}
+
+/** `normalizeOutbox`, and whether anything in the file had to be left behind. */
+export function readOutboxFile(raw: unknown): { outbox: Outbox; lost: boolean } {
+  if (typeof raw !== "object" || raw === null) return { outbox: emptyOutbox(), lost: true };
   const source = raw as { version?: unknown; entries?: unknown };
-  if (source.version !== OUTBOX_VERSION || !Array.isArray(source.entries)) return emptyOutbox();
+  if (source.version !== OUTBOX_VERSION || !Array.isArray(source.entries)) {
+    return { outbox: emptyOutbox(), lost: true };
+  }
   const entries = source.entries.filter((entry): entry is OutboxEntry => {
     // See below: `context` is read at send time rather than trusted here.
 
@@ -169,7 +177,7 @@ export function normalizeOutbox(raw: unknown): Outbox {
       candidate.body !== null
     );
   });
-  return { version: OUTBOX_VERSION, entries };
+  return { outbox: { version: OUTBOX_VERSION, entries }, lost: entries.length < source.entries.length };
 }
 
 function entryId(sessionId: string, kind: OutboxKind): string {
@@ -343,12 +351,14 @@ export function queueWrite(outbox: Outbox, input: QueueInput): Outbox {
     */
     context: input.context ?? null,
     body: merged,
-    updatedAt: input.now,
+    // Always later than the write it replaces: `reconcileDrain` reads this as
+    // "the content changed", and two writes can share a millisecond.
+    updatedAt: Math.max(input.now, existing.updatedAt + 1),
     ...(existing.state === "parked"
       ? {}
       : // New content is a new attempt at finalizing, so the timeout clock
         // (and whatever retry it already earned) restarts with it.
-        { attempts: 0, nextAttemptAt: input.now, lastError: undefined, retriedAt: undefined }),
+        { attempts: 0, nextAttemptAt: input.now, lastError: undefined, retriedAt: undefined, refusedAt: undefined, answeredAt: undefined }),
   };
   return { ...outbox, entries: outbox.entries.map((entry) => (entry.id === id ? next : entry)) };
 }
@@ -419,6 +429,8 @@ export type DrainResult =
        * than a code with no HTTP behind it.
        */
       status?: number;
+      /** True only when the gateway itself refused this write, and not a proxy, a sign-in page or this machine. */
+      byGateway?: boolean;
     };
 
 /**
@@ -448,10 +460,12 @@ export function applyDrain(
     if (entry.id !== entryId_) return [entry];
     if (result.ok) return [];
     const attempts = entry.attempts + 1;
+    const refused = result.byGateway ? { refusedAt: entry.refusedAt ?? now, answeredAt: now } : {};
     if (!result.retryable) {
       return [
         {
           ...entry,
+          ...refused,
           attempts,
           state: "parked" as const,
           parked: { code: result.code, message: result.message, noticedAt: now },
@@ -462,6 +476,7 @@ export function applyDrain(
     return [
       {
         ...entry,
+        ...refused,
         attempts,
         nextAttemptAt: now + backoffMs(attempts, jitter),
         lastError: result.message,
@@ -499,6 +514,9 @@ export function applyDrain(
  *  - **Refused or parked** — the drain's bookkeeping (the backoff it earned,
  *    the parked flag it set) is kept, over whatever content the queue now
  *    holds. A refusal is about the meeting, not about the bytes.
+ *  - **Queued by the drain itself** (the `fail` of `recoverStaleFinalize`):
+ *    added. It takes the place of a finalize the drain removed, so leaving it
+ *    out would lose both.
  *
  * Compared on `updatedAt` because `queueWrite` stamps it on every collapse,
  * which makes it exactly "the content changed" and nothing else.
@@ -529,7 +547,9 @@ export function reconcileDrain(before: Outbox, drained: Outbox, live: Outbox): O
     return [kept];
   });
 
-  return { ...live, entries };
+  const liveIds = new Set(live.entries.map((entry) => entry.id));
+  const added = drained.entries.filter((entry) => !wasById.has(entry.id) && !liveIds.has(entry.id));
+  return { ...live, entries: [...entries, ...added] };
 }
 
 /** Every entry for one session — what "this meeting has not been saved" means. */
@@ -586,71 +606,4 @@ export function dropMisaddressed(outbox: Outbox): { outbox: Outbox; dropped: num
 /** A person deleted a meeting. The only path that discards queued content. */
 export function forgetSession(outbox: Outbox, sessionId: string): Outbox {
   return { ...outbox, entries: outbox.entries.filter((entry) => entry.sessionId !== sessionId) };
-}
-
-/**
- * Act on every `finalize` entry that has been sitting too long, per
- * `checkFinalizeTimeout` — the pure rule this function is glue around.
- *
- * Called on a drain tick and once on launch, both with the same function:
- * "on app launch, any `finalizing` session older than the bound is handled
- * the same way" is true for free when launch is just another tick with a
- * queue that survived a restart on disk.
- *
- * **`retry`** forces the entry back to `pending` with its backoff cleared and
- * stamps `retriedAt`, so the very next drain sends it again regardless of how
- * much of its backoff window remains — a stuck entry does not get to wait out
- * a minute of exponential backoff on top of the ten it has already lost.
- *
- * **`fail`** queues a `session` write carrying a `fail` event — `session`
- * drains ahead of `finalize` in `KIND_ORDER`, so the gateway learns the
- * session failed before anything else about it is attempted — and then drops
- * the stale `finalize` entry. Left in place, that entry would ask this
- * function to fail the same session again on every future tick forever: once
- * a client has said `fail`, an entry proposing to retry the *original*
- * finalize is superseded, not merely postponed. A person pressing Retry from
- * here on queues a fresh finalize the ordinary way, through `end()`.
- */
-export function recoverStaleFinalize(
-  outbox: Outbox,
-  now: number,
-  options: { timeoutMs?: number } = {},
-): Outbox {
-  let next = outbox;
-  for (const entry of outbox.entries) {
-    if (entry.kind !== "finalize") continue;
-    const endedAt = typeof entry.body["endedAt"] === "string" ? (entry.body["endedAt"] as string) : null;
-    const outcome = checkFinalizeTimeout(
-      { state: "finalizing", endedAt },
-      now,
-      { timeoutMs: options.timeoutMs, retriedAt: entry.retriedAt ?? null },
-    );
-
-    if (outcome.action === "none") continue;
-
-    if (outcome.action === "retry") {
-      next = {
-        ...next,
-        entries: next.entries.map((candidate) =>
-          candidate.id === entry.id
-            ? { ...candidate, retriedAt: now, state: "pending" as const, nextAttemptAt: now, attempts: 0 }
-            : candidate,
-        ),
-      };
-      continue;
-    }
-
-    next = queueWrite(next, {
-      sessionId: entry.sessionId,
-      kind: "session",
-      context: entry.context,
-      body: {
-        id: entry.sessionId,
-        events: [{ type: "fail", at: new Date(now).toISOString(), reason: outcome.reason }],
-      },
-      now,
-    });
-    next = { ...next, entries: next.entries.filter((candidate) => candidate.id !== entry.id) };
-  }
-  return next;
 }
