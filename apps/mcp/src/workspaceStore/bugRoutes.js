@@ -59,7 +59,7 @@ export function bugLineText({ stage, report, ref, due, holder = null, missedBy =
     case "nudge":
       return `Reminder: bug report ${ref} (${report}) is due ${due} and has no answer yet.`;
     case "escalate":
-      return `[topic: Bug report ${short} escalated] ${missedBy} missed the 48-hour answer on bug report ${ref} (${report}). It is yours now; reply in this thread when it is answered.`;
+      return `[topic: Bug report ${short} escalated] ${missedBy} missed the 48-hour answer on bug report ${ref} (${report}). It is yours now.${attached} Reply in this thread when it is answered.`;
     case "close":
       return `Closed: bug report ${ref} ${holder ? `moved to ${holder}` : "is answered"}.`;
     case "flag":
@@ -73,7 +73,7 @@ export function bugLineText({ stage, report, ref, due, holder = null, missedBy =
 
 /** The readable fields of a row as one phrase: reference, filed, channel and answered, nothing else. */
 function fieldsText({ ref, filed, channel, answered }) {
-  const word = (value) => String(value ?? "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 40) || "none";
+  const word = (value) => String(value ?? "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 40) || "not listed";
   return `reference ${ref}, filed ${Number.isFinite(filed) ? iso(filed) : "unknown"}, channel ${word(channel)}, answered ${answered ? "yes" : "no"}`;
 }
 
@@ -143,15 +143,18 @@ export function bugRoutes(sql, deps) {
 
   /** The holder of `start` or the nearest area above it, skipping `not` (a mail name); the root's holder as the last resort. */
   function resolve(start, { not = null, can = () => true } = {}) {
+    let held = false;
     for (const area of chainOf(start, root())) {
       const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
       if (!about || about.sealed) continue;
       const holder = botOfArea(about.props, bots);
       const found = holder === null ? null : holderAt(area, holder, not);
+      if (found !== null) held = true;
       if (found !== null && can(found.holder)) return found;
     }
     const top = holderAt(null, BUG_ROOT_HOLDER, not);
-    return top === null || !can(top.holder) ? null : { ...top, root: true };
+    // `root` flags "nobody holds an area up to the root"; holders who merely cannot read the sheet are not that.
+    return top === null || !can(top.holder) ? null : { ...top, root: !held };
   }
 
   /** Whether `holder` reads the source. Only the bug sheet is judged; a note is read at the holder's own clearance. */
@@ -341,16 +344,25 @@ export function bugRoutes(sql, deps) {
   }
 
   /** Rule C.4: the miss is named, and the ask moves to the parent area's holder (or Hermes when nobody is above). */
-  function escalate(c, route) {
+  function escalate(c, route, report) {
     const seen = query("SELECT ref FROM ws_bug_misses WHERE ref = ? AND holder = ?", route.ref, route.holder)[0];
     if (seen === undefined) sql.exec("INSERT INTO ws_bug_misses (ref, holder, at) VALUES (?, ?, ?)", route.ref, route.holder, c.t);
     log(JSON.stringify({ event: "bug_route_missed", holder: route.holder }));
-    const p = resolve(parentOf(route.area, root()), { not: route.mail });
+    const can = (holder) => readsSource(report, c, holder);
+    const parent = parentOf(route.area, root());
+    // Same rule as the first ask: skip a holder who cannot read the sheet; when none can, ask the first choice with the readable fields.
+    let p = resolve(parent, { not: route.mail, can });
+    let fields = null;
+    if (p === null) {
+      p = resolve(parent, { not: route.mail });
+      if (p !== null) fields = { ref: report.ref, filed: report.filed, channel: report.channel, answered: report.answered };
+    }
     if (p !== null) {
       const opened = emit(c, route.ref, "escalate", { path: p.note, to: p.mail }, {
         mailKind: "ask",
         report: route.report,
         missedBy: route.holder,
+        fields,
       });
       setRoute(route.ref, { escalated: 1, nudged: 1, esc_holder: p.holder, esc_mail: p.mail, esc_note: p.note, esc_opened: opened });
       return;
@@ -393,7 +405,7 @@ export function bugRoutes(sql, deps) {
       const current = routeOf(report.ref);
       // A holder with no ask written yet (a move handed back) is not nudged or charged a miss until it has one.
       if (current.opened === "") continue;
-      if (current.escalated === 0 && c.t >= current.start + BUG_DUE_MS) escalate(c, current);
+      if (current.escalated === 0 && c.t >= current.start + BUG_DUE_MS) escalate(c, current, report);
       else if (current.escalated === 0 && current.nudged === 0 && c.t >= current.start + BUG_NUDGE_MS) nudge(c, current);
     }
     return { served: true, lines: c.lines, answered: c.answered };

@@ -418,8 +418,9 @@ test("a channel with no triage owner, or none listed, falls to the area holder a
 test("a triage owner who cannot read the sheet is skipped for the next holder who can", { skip }, () => {
   const w = world({ sheetOpen: () => false });
   w.setAbout(AREA, { owner: "Area Bot" });
-  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS, readers: ["Area Bot"] });
-  assert.deepEqual(out.lines.map((line) => [line.stage, line.to]), [["ask", "area-bot"]]);
+  w.setAbout(PARENT, { owner: "Parent Bot" });
+  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS, readers: ["Parent Bot"] });
+  assert.deepEqual(out.lines.map((line) => [line.stage, line.to]), [["ask", "parent-bot"]]);
   assert.doesNotMatch(out.lines[0].text, /readable fields/);
 });
 
@@ -436,4 +437,31 @@ test("a sheet the team's bots can open skips no one", { skip }, () => {
   const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS, readers: [] });
   assert.equal(out.lines[0].to, "tex-worker");
   assert.doesNotMatch(out.lines[0].text, /readable fields/);
+});
+
+test("the 48-hour escalation skips a parent who cannot read the sheet, or attaches the fields when none can", { skip }, () => {
+  const run = (readers) => {
+    const w = world({ sheetOpen: () => false });
+    w.setAbout(AREA, { owner: "Area Bot" });
+    w.setAbout(PARENT, { owner: "Parent Bot" });
+    const opts = { channels: CHANNELS, readers };
+    const rows = [report(REF, T0, false, "web")];
+    const [ask] = w.planAt(T0, rows, AREA, opts).lines;
+    assert.equal(ask.to, "area-bot");
+    w.deliver([ask]);
+    return w.planAt(T0 + BUG_DUE_MS, rows, AREA, opts).lines.filter((line) => line.stage === "escalate");
+  };
+  const skipped = run(["Area Bot", "Steve Jobs"]);
+  assert.deepEqual(skipped.map((line) => line.to), ["steve-jobs"]);
+  assert.doesNotMatch(skipped[0].text, /readable fields/);
+  const unread = run(["Area Bot"]);
+  assert.deepEqual(unread.map((line) => line.to), ["parent-bot"]);
+  assert.match(unread[0].text, /readable fields are: reference/);
+});
+
+test("holders who cannot read the sheet are not a missing holder: Hermes is not flagged", { skip }, () => {
+  const w = world({ sheetOpen: () => false });
+  w.setAbout(AREA, { owner: "Area Bot" });
+  const out = w.planAt(T0, [report(REF, T0, false, "tex")], AREA, { channels: CHANNELS, readers: ["Steve Jobs"] });
+  assert.deepEqual(out.lines.map((line) => [line.stage, line.to]), [["ask", "steve-jobs"]]);
 });

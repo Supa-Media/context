@@ -10,7 +10,7 @@ bot's own mailbox, with a due date, a nudge and an escalation, and it never drop
   Areas folder's `tex-bugs/` in the same workspace, read by its `reference:` and `filed:` front matter only. A note
   and a row with the same reference are one report, and one reference is one ask, ever.
 - **When.** The hourly usage sync, after it writes the sheet, hands the object each row's reference, filed time and
-  whether it is answered: nothing else leaves the sheet. A new report is routed within the hour.
+  whether it is answered: its channel too, so a report with no area can reach its channel's triage owner; nothing else leaves the sheet. A new report is routed within the hour.
 - **Whose.** The report's area is the usage source `about.md`'s `bug_area:` (a folder under the Areas folder). Its
   holder is read from that area's `about.md` when the ask is sent, never cached: its bot owner, or a person owner's
   delegate (`botMail.js` `botOfArea`), whose bot card gives it a mailbox. A blank holder falls to the parent area's,
