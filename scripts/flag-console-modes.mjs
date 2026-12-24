@@ -72,15 +72,32 @@ function npx(args) {
   return execFileSync("npx", args, { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 }).toString();
 }
 
-export function readRows(run = npx) {
-  let rows;
+/** One output line as a flag row, or null when it is anything else. */
+function flagRow(line) {
   try {
-    const out = run(["convex", "data", "featureFlags", "--limit", String(LIMIT), "--format", "jsonLines"]);
-    rows = out.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
+    const row = JSON.parse(line);
+    return typeof row?.flagId === "string" && MODES.has(row.mode) ? row : null;
   } catch {
-    // A parse error's message would quote the row, so it is dropped too.
+    // A parse error's message would quote the line, so it is dropped.
+    return null;
+  }
+}
+
+/**
+ * The table's rows. Anything but flag rows fails: the CLI exits 0 with empty output when it finds no documents, and
+ * output read as "no rows match" would report "no row" for every flag, which lets a flag launch.
+ */
+export function readRows(run = npx) {
+  let out;
+  try {
+    out = run(["convex", "data", "featureFlags", "--limit", String(LIMIT), "--format", "jsonLines"]);
+  } catch {
     throw new Error("reading featureFlags failed");
   }
+  const lines = out.split("\n").filter((line) => line.trim() !== "");
+  if (lines.length === 0) throw new Error("featureFlags returned no rows");
+  const rows = lines.map(flagRow);
+  if (rows.includes(null)) throw new Error("featureFlags returned a line that is not a flag row");
   if (rows.length >= LIMIT) throw new Error("featureFlags holds more rows than one read returns");
   return rows;
 }
