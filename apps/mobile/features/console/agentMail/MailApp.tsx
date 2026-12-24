@@ -129,7 +129,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   useEffect(() => {
     if (backAt === null) return;
     // A little after, so the server's clock says so too. A timer longer than this many milliseconds fires at once.
-    const timer = setTimeout(() => void store.readAsks(), Math.min(Math.max(backAt - (ports.now ?? Date.now)(), 0) + 1_000, 2_147_483_647));
+    const timer = setTimeout(() => void store.backAgain(), Math.min(Math.max(backAt - (ports.now ?? Date.now)(), 0) + 1_000, 2_147_483_647));
     return () => clearTimeout(timer);
   }, [backAt, ports.now, store]);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
@@ -517,6 +517,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       <ThreadPane
         key={open.thread}
         held={state.mail[open.thread]}
+        back={state.asks.sections?.later.find((each) => each.thread === open.thread)?.back_at ?? null}
         parties={open.parties}
         me={ports.me}
         people={people}

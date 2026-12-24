@@ -72,11 +72,11 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   // One put off says when it is back, and nothing else until then.
   const note = mine && back === null ? lookedWords(ask) : null;
   const says = ask.excerpt !== undefined && ask.thread !== null && ask.from !== me ? askedWords(ask, people) : null;
-  const words = back !== null ? backWords(back, now) : !mine ? `${owesWords(ask, me, people)}${late ? `. ${dueWords(ask.due_at!, now)}` : ""}` : late ? dueWords(ask.due_at!, now) : says !== null ? says : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
+  const words = back !== null ? backWords(back, now) : !mine ? `${late ? `${dueWords(ask.due_at!, now)}. ` : ""}${owesWords(ask, me, people)}` : late ? dueWords(ask.due_at!, now) : says !== null ? says : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
   // What kind of ask it is comes first: an approval holds something up until it is answered.
   const said = [ask.approval && back === null ? "Approval" : null, note?.words].filter(Boolean).join(". ") || null;
-  // On a phone the line has said it, and needs the room.
-  const time = back === null ? rowTime(ask.since, now) : look.compact ? "" : backDay(back, now);
+  // On a phone or beside a thread the line has said it, and needs the room.
+  const time = back === null ? rowTime(ask.since, now) : look.compact || narrow ? "" : backDay(back, now);
   const settles = ask.settles !== false;
   const pointer = !look.compact && pageOnComputer();
   // Its thread is open beside the list, with a box of its own to answer in.

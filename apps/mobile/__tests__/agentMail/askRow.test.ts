@@ -415,6 +415,7 @@ test("on a phone the row's key opens both, and the box is under the row", async 
 });
 
 describe("Later", () => {
+  const pause = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
   const heads = () => [...find("agent-mail-topics")!.querySelectorAll('[role="heading"]')].map((each) => each.textContent!.replace(/\s+/g, " ")).filter((each) => each !== "Needs you");
   const tomorrow = () => { const day = new Date(FAKE_NOW); return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 9).getTime(); };
   const put = async (which = "later:tomorrow") => {
@@ -435,6 +436,9 @@ describe("Later", () => {
     expect(find(ASK)!.textContent).toContain("Comes back tomorrow at 9:00 AM.");
     expect(find("agent-mail-ask-said")!.textContent).toBe("Comes back tomorrow at 9:00 AM.Undo");
     expect(chat()).not.toContain("Waiting on you");
+    await press(ASK);
+    expect(find("agent-mail-log")!.textContent).toContain("Comes back tomorrow at 9:00 AM.");
+    expect(find("agent-mail-log")!.textContent).not.toContain("Waiting on you");
     await press("agent-mail-ask-undo");
     expect(chat()).toContain("Waiting on you");
     expect(heads()).toEqual(["Your turn 3", "Waiting on others 3"]);
@@ -448,9 +452,13 @@ describe("Later", () => {
     const mail = await show(true);
     let answer = (_: string | null) => {};
     mail.api.later = () => new Promise((done) => (answer = done));
+    let reads = 0;
+    const list = mail.api.asks;
+    mail.api.asks = async (next) => ((reads += 1), await list(next));
     await put();
-    await act(async () => mail.push({ t: "mail", chat: BRAM.chat, thread: BRAM.thread, at: new Date().toISOString(), what: "message" }));
+    await act(async () => mail.push({ t: "asks", counts: { you: 2, directs: 2, team: 1 } }));
     await settle();
+    expect(reads).toBeGreaterThan(0);
     expect(heads()[1]).toBe("Later 1");
     await act(async () => answer("That isn't waiting on you any more."));
     await settle();
@@ -477,10 +485,15 @@ describe("Later", () => {
       const row = page.you.find((each) => each.thread === BRAM.thread)!;
       return back ? page : { ...page, you: page.you.filter((each) => each !== row), later: [{ ...row, back_at: new Date(FAKE_NOW - 950).toISOString() }], counts: { ...page.counts, you: 2 } };
     };
-    await act(async () => mail.push({ t: "mail", chat: FAKE_THREADS[0]!.chat, thread: FAKE_THREADS[0]!.thread, at: new Date().toISOString(), what: "message" }));
+    await act(async () => mail.push({ t: "asks", counts: { you: 2, directs: 2, team: 1 } }));
     await settle();
+    expect(heads()[1]).toBe("Later 1");
     back = true;
-    await act(async () => void (await new Promise((done) => setTimeout(done, 1_500))));
+    let chats = 0;
+    const list = mail.api.chats;
+    mail.api.chats = async (...asked) => ((chats += 1), await list(...asked));
+    await pause(1_500);
     expect(heads()[0]).toBe("Your turn 3");
+    expect(chats).toBeGreaterThan(0);
   });
 });

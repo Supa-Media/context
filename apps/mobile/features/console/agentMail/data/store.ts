@@ -693,6 +693,10 @@ export class MailStore {
     this.turnOf(ask);
     return problem;
   }
+  /** The time of one put off has come: the list and its chat's row are read again. */
+  async backAgain(): Promise<void> {
+    await Promise.all([this.readAsks(), this.readChats("inbox", { live: true })]);
+  }
   /** The chat of this ask says it is the reader's turn while any of its asks is. */
   private turnOf(ask: string): void {
     const { sections } = this.state.asks;
