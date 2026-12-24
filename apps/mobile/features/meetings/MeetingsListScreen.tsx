@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { useOptionalLocalSearchParams } from "../app/useOptionalLocalSearchParams";
 import { layout, radii } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
+import { BackButton } from "../design/components/BackButton";
 import { Button } from "../design/components/Button";
-import { Icon } from "../design/components/Icon";
 import { PageTitle } from "../design/components/PageTitle";
 import { Text } from "../design/components/Text";
 import { MeetingRow, RowDivider } from "./components/MeetingRow";
@@ -195,7 +195,7 @@ export function MeetingsListScreen({
           object on the same kind of screen: `chromeButton` is exactly
           `minTouchTarget`, so the visible circle is the whole target.
         */}
-        <BackButton />
+        <TopBack />
 
         <PageTitle style={styles.title}>
           Meetings
@@ -264,20 +264,12 @@ export function MeetingsListScreen({
  * screen to keep, and pushing would build a history where Back walks between
  * two screens forever.
  */
-function BackButton() {
+function TopBack() {
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   return (
     <View style={styles.topBar}>
-      <Pressable
-        onPress={() => (router.canGoBack() ? router.back() : router.replace(CONSOLE_ROOT))}
-        accessibilityRole="button"
-        accessibilityLabel="Back to your notes"
-        style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
-        testID="meetings-back"
-      >
-        <Icon name="chevronLeft" size={20} />
-      </Pressable>
+      <BackButton to="Notes" onPress={() => (router.canGoBack() ? router.back() : router.replace(CONSOLE_ROOT))} label="Back to your notes" touch testID="meetings-back" />
     </View>
   );
 }
@@ -368,15 +360,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
    * worth further in — the content container has already paid that padding and
    * the circle is 44pt of it.
    */
-  topBar: { flexDirection: "row", alignItems: "center", marginLeft: -10, marginBottom: -8 },
-  round: {
-    width: layout.chromeButton,
-    height: layout.chromeButton,
-    borderRadius: radii.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  roundPressed: { backgroundColor: colors.chromePressed },
+  topBar: { flexDirection: "row", alignItems: "center", marginBottom: -8 },
   title: {
     marginBottom: -6,
   },

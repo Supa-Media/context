@@ -9,6 +9,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
+import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { Button, ButtonGroupContext } from "../../design/components/Button";
@@ -114,11 +116,7 @@ export function ReviewPane({
   const where = `Review for ${item.position === null ? "your position" : seatWords(item.position.id)}`;
   const close =
     onClose !== undefined ? (
-      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Agent Mail" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, hovered && styles.hover]} testID="mail-close">
-        <Text variant="treeMeta" style={styles.quietWord}>
-          Close
-        </Text>
-      </Pressable>
+      <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
     ) : null;
   const head = wide ? (
     <View style={styles.head}>
@@ -135,10 +133,7 @@ export function ReviewPane({
   ) : (
     <View style={styles.phoneHead}>
       {onBack !== undefined ? (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Owed" style={styles.back} testID="mail-back">
-          <Icon name="chevronLeft" size={20} />
-          <Text style={styles.backWord}>Owed</Text>
-        </Pressable>
+        <BackButton alone to="Owed" onPress={onBack} touch testID="mail-back" />
       ) : null}
       <Text style={styles.phoneTitle} numberOfLines={2} role="heading" aria-level={1}>
         {title}
@@ -262,11 +257,7 @@ const makeStyles = (colors: Colors) =>
     hover: { backgroundColor: colors.chrome },
     muted: { color: colors.muted },
     fact: { color: colors.text2 },
-    quiet: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
-    quietWord: { color: colors.text2 },
     phoneHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: space.x1 },
-    back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
-    backWord: { color: colors.noteLink, fontSize: touchType.ui },
     phoneTitle: { fontSize: touchType.h3, fontWeight: "700", color: colors.text },
     phoneMeta: { fontSize: pointerType.ui },
     scroll: { flex: 1 },

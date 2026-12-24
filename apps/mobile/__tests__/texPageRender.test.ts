@@ -117,7 +117,7 @@ describe("the Tex page", () => {
   test("the first screen has a way out", async () => {
     exits = 0;
     await render(fixtureSource());
-    expect(byTestId("tex-exit")?.textContent).toBe("‹ Notes");
+    expect(byTestId("tex-exit")?.textContent).toBe("Notes");
     await press("tex-exit");
     expect(exits).toBe(1);
   });

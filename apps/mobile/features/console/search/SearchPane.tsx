@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, PressRow } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
+import { CloseButton } from "../../design/components/CloseButton";
 import { TextField } from "../../design/components/Input";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
@@ -164,16 +164,12 @@ export function SearchPane({
       <PaneHead
         title="Search"
         description="Every workspace you can reach, in one list."
-        leading={
-          <Button
-            label="Close"
-            leading={<Icon name="close" size={14} />}
-            onPress={onClose}
-            accessibilityLabel="Close search"
-            testID="search-close"
-          />
+        trailing={
+          <>
+            {count ? <Pill>{count}</Pill> : null}
+            <CloseButton label="Close search" onPress={onClose} testID="search-close" />
+          </>
         }
-        trailing={count ? <Pill>{count}</Pill> : undefined}
       />
 
       <TextField

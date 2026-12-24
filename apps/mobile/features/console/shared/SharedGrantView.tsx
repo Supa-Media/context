@@ -4,6 +4,7 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 
+import { BackButton } from "../../design/components/BackButton";
 import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Pill } from "../../design/components/Pill";
@@ -167,15 +168,7 @@ function GrantedFolder({
       <View style={styles.column}>
         <View style={styles.head}>
           {phone ? (
-            <PressRow
-              accessibilityLabel="Back to Shared with me"
-              onPress={onList}
-              radius={radii.pill}
-              style={styles.back}
-              testID="shared-grant-root"
-            >
-              <Icon name="chevronLeft" size={16} />
-            </PressRow>
+            <BackButton to="Shared with me" onPress={onList} touch testID="shared-grant-root" />
           ) : (
             <>
               <PressRow accessibilityLabel="Shared with me" onPress={onList} radius={radii.sm} style={styles.crumb} testID="shared-grant-root">
@@ -238,16 +231,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingBottom: space.x3 },
     column: { width: "100%", maxWidth: 760, alignSelf: "center", gap: space.x1 },
     crumb: { paddingHorizontal: 2 },
-    back: {
-      width: 36,
-      height: 36,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-    },
     grow: { flex: 1, minWidth: 0, color: colors.text },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingVertical: space.x2, paddingHorizontal: space.x2 },
     rowHover: { backgroundColor: colors.surface3 },

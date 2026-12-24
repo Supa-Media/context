@@ -24,6 +24,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type Role } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
+import { BackButton } from "../../../design/components/BackButton";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { place } from "../../../design/components/popoverPlacement";
@@ -168,21 +169,16 @@ export function OwnerPicker({
         >
           {whose === null ? null : (
             <View style={styles.step}>
-              <Pressable
+              <BackButton
+                to="all owners"
+                bare
                 onPress={() => {
                   setWhose(null);
                   setQuery("");
                   setFocus(0);
                 }}
-                accessibilityLabel="Back to all owners"
-                role="button"
-                style={styles.back}
                 testID="owner-picker-back"
-              >
-                <Text variant="tree" style={styles.muted} aria-hidden>
-                  ‹
-                </Text>
-              </Pressable>
+              />
               <Text variant="tree" style={styles.title} role="heading" testID="owner-picker-step">
                 {`Whose ${isolateForDisplay(whose)}?`}
               </Text>
@@ -331,6 +327,5 @@ const makeStyles = (colors: Colors) =>
     accent: { color: colors.accentText },
     push: { marginLeft: "auto" },
     step: { flexDirection: "row", alignItems: "center", gap: space.x1, marginBottom: 4 },
-    back: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     title: { color: colors.text, fontWeight: "600" },
   });

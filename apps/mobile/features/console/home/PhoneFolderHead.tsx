@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { ActivityEntry } from "../activity/activity";
 import { FaceView } from "../faces/PersonFace";
 import { AgentIdentityFace } from "../faces/AgentIdentityFace";
@@ -128,26 +129,10 @@ export function PhoneFolderButtons({
   return (
     <View style={styles.buttons}>
       {onNewFolder === undefined ? null : (
-        <Pressable
-          onPress={onNewFolder}
-          accessibilityRole="button"
-          accessibilityLabel="New folder inside"
-          style={({ pressed }) => [styles.round, pressed ? styles.pressed : null]}
-          testID="phone-folder-new-folder"
-        >
-          <Icon name="folderPlus" size={20} />
-        </Pressable>
+        <Button kind="icon" size="lg" label="New folder inside" onPress={onNewFolder} icon={({ size }) => <Icon name="folderPlus" size={size} />} testID="phone-folder-new-folder" />
       )}
       {onActions === undefined ? null : (
-        <Pressable
-          onPress={(event) => onActions(at(event))}
-          accessibilityRole="button"
-          accessibilityLabel="Folder actions"
-          style={({ pressed }) => [styles.round, pressed ? styles.pressed : null]}
-          testID="phone-folder-actions"
-        >
-          <Icon name="more" size={20} />
-        </Pressable>
+        <Button kind="icon" size="lg" label="Folder actions" onPress={(event) => onActions(at(event))} icon={({ size }) => <Icon name="more" size={size} />} hasPopup="menu" testID="phone-folder-actions" />
       )}
     </View>
   );
@@ -165,22 +150,13 @@ function ActorFace({ actor, first }: { actor: FolderActor; first: boolean }) {
   );
 }
 
-const makeStyles = (colors: Colors, shadows: Shadows) =>
+const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     head: { gap: space.x2 },
     top: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     counts: { color: colors.muted },
     pile: { flexDirection: "row" },
-    buttons: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0 },
-    round: {
-      width: 44,
-      height: 44,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.cardSurface,
-      boxShadow: shadows.floating,
-    },
+    buttons: { flexDirection: "row", alignItems: "center", flexShrink: 0, marginRight: -space.x3 },
     pressed: { opacity: 0.6 },
     face: {
       width: FACE,
