@@ -19,9 +19,9 @@
  * `privacy.md`, which the caller carries before and releases after
  * (`rowMoveStart.ts`).
  *
- * A move into or out of the trash (`trash: true`, `rowTrash.ts`) writes no
- * rules and so checks none: the trashed note keeps its rules at its own name
- * for Restore, and its links and pins stay where they are, as a trash made in
+ * A move into or out of the trash (`trash: true`, `rowTrash.ts`) checks no
+ * rules: the trashed row keeps its own setting for Restore, one with none comes
+ * back with a private one (`trashPin.ts`), and its links and pins stay where they are, as a trash made in
  * one go leaves them. The flag is refused unless one end of the move is under
  * `.context/trash`, or under `.context/old-copies`, where copies Context made
  * of mail and the rest are hidden the same way (`oldCopies.ts`).
@@ -44,6 +44,7 @@ import { refreshSnapshot } from "./accessBackfill";
 import { MAIN_ROLES, type MainRole, jobOfName } from "@context/shared/src/folderRoles.cjs";
 import { claimJobBeforeMove, jobOfRow, roleForNewFolder } from "./folderJobs";
 import { followFolderSettings } from "./settingsFollow";
+import { pinRestored } from "./trashPin";
 import { beginChunkedMove, overlapsRowMove } from "./rowMoveChunks";
 import { type ArchiveRefusal, archiveMoveRefusal } from "./archiveTwins";
 import { nodeAt, nodePaths, pathsBuilt } from "./paths";
@@ -261,6 +262,7 @@ export async function applyRowMove(
   const parentId = await standFolders(ctx, ws, ancestors, now);
   const oldParent = root.parentId;
 
+  if (trash) await pinRestored(ctx, root, to);
   await ctx.db.patch(root._id, { path: to, observedAt: now, parentId, name: nameOf(to) });
   for (const pair of pairs) if (pair.row._id !== root._id) await ctx.db.patch(pair.row._id, { path: pair.to, observedAt: now });
   const files = pairs.filter((pair) => pair.row.kind === "file");
