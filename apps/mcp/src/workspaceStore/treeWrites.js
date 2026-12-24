@@ -93,7 +93,7 @@ function trash(ctx, body) {
   // Who moved it, kept in the same transaction as the move (`trashMovers.js`): the Trash list says whose it is.
   trashMovers(ctx.sql).put(stampFolderOf(to), { trash: to, userId: typeof body.userId === "string" ? body.userId : null });
   // And the folder it was read by, which a restore holds it to (`trashCovers.js`).
-  if (cover !== null && ctx.access) trashCovers(ctx.sql).put(to, cover);
+  if (cover !== null) trashCovers(ctx.sql).put(to, cover);
   return {
     answer: { ok: true, to, count, at: moved.at },
     change: treeChange(moved, folders, removed, auditOf(body, "trash", count)),
