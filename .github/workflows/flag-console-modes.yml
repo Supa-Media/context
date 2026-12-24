@@ -1,0 +1,31 @@
+# The console mode (off, people, everyone or no row) of each flag SUPA-369 launches or removes. Read it again just
+# before each flag's pull request merges (`gh workflow run flag-console-modes.yml --ref main`): a setting can change.
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: only flag ids and modes are printed
+# (`scripts/flag-console-modes.mjs`). Read-only: one `convex data` read of one existing table, no new Convex function.
+# Manual only, from main (the production environment's branch policy).
+name: Flag console modes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Read each flag's console mode
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: node ../../scripts/flag-console-modes.mjs
