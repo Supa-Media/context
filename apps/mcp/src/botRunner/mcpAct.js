@@ -34,7 +34,7 @@ import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import noteAppLink from "../../../../packages/shared/src/noteAppLink.cjs";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { toolError, toolText } from "../tools/results.js";
-import { askOfBody, runAct, runnerOn } from "./appRoute.js";
+import { askOfBody, BUSY, runAct, runnerOn } from "./appRoute.js";
 import { runnerCard } from "./cards.js";
 
 const { noteLinkUrl } = noteAppLink;
@@ -109,7 +109,8 @@ async function keyLink(store, raw, session, { environment } = {}) {
   const where = environment === undefined ? "paste the key in its Keys row" : `paste a network secret for the ${environment} environment in its Add secret form`;
   if (!hasScope(session, SCOPE_READ)) return toolError("refused: this connection can't change how the bot runs");
   if (!runnerOn(store?.env)) return toolText(JSON.stringify(answerOf("key", { on: false })));
-  const card = await runnerCard(store, raw.bot).catch(() => null);
+  const card = await runnerCard(store, raw.bot).catch(() => undefined);
+  if (card === undefined) return toolError(`refused: ${BUSY}`);
   if (card === null) return toolError(`refused: no bot card is ${raw.bot}. Add the bot first.`);
   if (!card.mine) return toolError("refused: only the bot's own person changes how it runs.");
   const origin = typeof store?.appOrigin === "string" ? store.appOrigin : null;
