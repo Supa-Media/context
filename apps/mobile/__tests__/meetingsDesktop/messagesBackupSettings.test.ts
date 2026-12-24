@@ -234,7 +234,7 @@ describe("Settings › Messages", () => {
     installShell(liveShell({ phase: "not_allowed" }));
     mounted = mount(createElement(MessagesPanel, { owned: true }));
     await settle();
-    expect(mounted.container.textContent).toContain("In Settings › Meetings, disconnect it");
+    expect(mounted.container.textContent).toContain("Open your own workspace. In Settings › Meetings, disconnect this Mac");
     mounted.unmount();
   });
 
