@@ -141,9 +141,12 @@ correction, counted twice. Adding a total row, or a percentage beside `<5`, name
 *Approved by the DevOps lead and the CTO, 2026-12-24 (@supa SUPA-348): whether meeting Tex in somebody else's group
 chat brings people to Tex.*
 
-- **One row per week, in `guest-chats.csv`**: `week` (its Monday, UTC), `guests` (different guests who tagged Tex in a
-  group that week), `own_chat` (of them, who texted Tex 1:1 from the day of their first tag that week to 7 days after
-  it) and `final` (1 once every guest has had those days in full).
+- **One row per week, in `guest-chats.csv`**: `week` (its Monday, UTC), `guests` (different guests whose texts made Tex
+  start working in a group that week), `own_chat` (of them, who texted Tex 1:1 from the first day that happened that
+  week to 7 days after it) and `final` (1 once every guest has had those days in full).
+- **`guests` is not "guests who tagged Tex"** (corrected 2026-12-24; what is counted did not change). In a group Tex is
+  set up in, nearly every text starts a turn, tagged or not, and a turn that says nothing is still recorded. So
+  `guests` is the most who could have asked Tex something, and `own_chat` divided by it is not a conversion rate.
 - **Counted in the control plane, where the numbers stay** (`apps/convex/functions/lib/guestOwnChats.ts`). A guest is
   known only by the phone number in `textGroupUsage`; the count joins it to the account that number is linked to and
   that account's 1:1 turn marks. The answer is a week and two counts: no number, hash, account id, chat or name, not even
