@@ -5,6 +5,7 @@ import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
 import { BUSY_CARDS, BUSY_DIRECTS, BUSY_PEOPLE, BUSY_THREADS, BUSY_TITLES } from "../console/agentMail/fake/busy";
 import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
+import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
 import { FAKE_SIGNS, signThread } from "../console/agentMail/fake/signs";
@@ -23,8 +24,9 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
- * `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `busy` is the whole app window over mail in the
+ * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem.
+ * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
+ * `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
@@ -37,6 +39,8 @@ function BusyWindow() {
   const phone = densityFor(useWindowDimensions().width) === "compact";
   const ports = useMemo(() => fakePorts(fakeMail({ threads: BUSY_THREADS, named: BUSY_PEOPLE, directs: BUSY_DIRECTS, titles: BUSY_TITLES }), { Tex: FakeTex }), []);
   useEffect(() => {
+    const { bram, juniper, quill, tansy } = fakeBots();
+    learnFakeBots({ "tide-keeper": quill!, "log-keeper": tansy!, "buoy-bot": juniper!, ledger: juniper!, "knot-checker": bram!, deckhand: quill!, "sail-worker": juniper! });
     setBots(BUSY_CARDS.map((card) => ({ ...card, src: card.name === "Buoy" ? LOGOS["grok-bot"]! : card.name === "Ledger" ? LOGOS.finance! : null })));
     return clearBots;
   }, []);
@@ -52,10 +56,9 @@ function BusyWindow() {
 function OnePage({ at }: { at?: string }) {
   const prompts = useFakePrompts();
   const sign = at?.startsWith("sign-") ? FAKE_SIGNS[at.slice(5)] : undefined;
-  useEffect(() => {
-    if (sign !== undefined) learnBot(["marlow"], sign.bot());
-  }, [sign]);
   const ports = useMemo(() => {
+    learnFakeBots(fakeBots({ every: at === "problems" }));
+    if (sign !== undefined) learnBot(["marlow"], sign.bot());
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const mail = fakeMail({ threads: drawn, wait: at === "updating" ? 60_000 : 0 });

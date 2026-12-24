@@ -123,6 +123,15 @@ export function troubleOf(sign: BotSign | undefined, now = Date.now()): string |
   return [WORDS[sign.word], reason].filter(Boolean).join(", ");
 }
 
+/** What its details say it is doing. Null for one that runs elsewhere and is well: its check-ins say more there. */
+export function statusWords(sign: BotSign | undefined, now = Date.now()): string | null {
+  return troubleOf(sign, now) ?? (sign?.running === true ? "Working" : sign?.here === true ? "Free" : null);
+}
+
+/** "Tries Opus 5.6 again after 2:10 PM", while a bot is on its backup. */
+export const triesAgain = (sign: BotSign | undefined, now = Date.now()): string | null =>
+  sign?.first === undefined || sign.retryAt === undefined ? null : `Tries ${sign.first} again after ${at(sign.retryAt, now)}`;
+
 /** The one side a chat's sign is about: a chat with several shows none. */
 export const signedSide = (parties: readonly MailParty[]): MailParty | null => {
   const sides = shownSides(parties);
