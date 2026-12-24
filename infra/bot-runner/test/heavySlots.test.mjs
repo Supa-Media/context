@@ -31,11 +31,12 @@ function box(t, { memory = 8 * GiB, available = 7000 } = {}) {
   const fake = (file) => {
     // The real command: writes when it starts and ends, and sleeps FAKE_SLEEP seconds. NESTED runs pnpm again inside.
     writeFileSync(file, [
+      // Bash's own clock: the runner image's `date` ignores %3N's width and drops leading zeros, so its stamps misorder.
       "#!/bin/bash",
-      `echo "start $FAKE_ID $(date +%s%3N)" >> ${JSON.stringify(log)}`,
+      `echo "start $FAKE_ID \${EPOCHREALTIME//[.,]/}" >> ${JSON.stringify(log)}`,
       '[ -n "${NESTED:-}" ] && NESTED= pnpm install',
       'sleep "${FAKE_SLEEP:-0}" > /dev/null 2>&1 & wait $!',
-      `echo "end $FAKE_ID $(date +%s%3N)" >> ${JSON.stringify(log)}`,
+      `echo "end $FAKE_ID \${EPOCHREALTIME//[.,]/}" >> ${JSON.stringify(log)}`,
     ].join("\n") + "\n");
     chmodSync(file, 0o755);
   };

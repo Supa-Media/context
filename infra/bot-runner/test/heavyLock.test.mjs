@@ -24,12 +24,13 @@ function box(t) {
     symlinkSync(SCRIPT, join(shims, name));
     // The real command: writes when it starts and ends, and sleeps FAKE_SLEEP seconds. NESTED runs pnpm again inside.
     writeFileSync(join(bin, name), [
+      // Bash's own clock: the runner image's `date` ignores %3N's width and drops leading zeros, so its stamps misorder.
       "#!/bin/bash",
-      `echo "start $FAKE_ID $(date +%s%3N)" >> ${JSON.stringify(log)}`,
+      `echo "start $FAKE_ID \${EPOCHREALTIME//[.,]/}" >> ${JSON.stringify(log)}`,
       '[ -n "${NESTED:-}" ] && NESTED= pnpm install',
       // In the background, so a TERM ends this command at once, as it ends a real one.
       'sleep "${FAKE_SLEEP:-0}" > /dev/null 2>&1 & wait $!',
-      `echo "end $FAKE_ID $(date +%s%3N)" >> ${JSON.stringify(log)}`,
+      `echo "end $FAKE_ID \${EPOCHREALTIME//[.,]/}" >> ${JSON.stringify(log)}`,
     ].join("\n") + "\n");
     chmodSync(join(bin, name), 0o755);
   }
