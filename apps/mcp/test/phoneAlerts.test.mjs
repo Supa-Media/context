@@ -460,3 +460,61 @@ test("a sign-in that ran out ends its phone's alerts by itself, however lately t
   // Nor can a token of a sign-in that is over, or that never said when it ends, keep a phone.
   for (const over of [w.clock.now, null]) assert.deepEqual(await w.withPhone("ada", "late", "a3", over), { saved: false });
 });
+
+const keptOf = (w, who) => ["phones", "phones_sent"].flatMap((table) => w.personStore(who).sql.exec(`SELECT address FROM ${table}`).toArray().map((row) => `${table} ${row.address}`));
+
+test("turning off, signing out, handing over and deleting the account each delete every copy of the address", { skip }, async (t) => {
+  const ends = {
+    "turned off": (w) => w.client("ws_ada").access.phones.remove({ tokenHash: hash("a1"), address: phone("ada") }),
+    "signed out": (w) => w.client("ws_ada").access.phones.signedOut({ signIn: "s_ada" }),
+    "the account deleted": (w) => w.client("ws_ada").access.phones.signedOut({ all: true }),
+    "a new sign-in there": async (w) => {
+      await w.signIn("ada", { seed: "a9", session: "s_new" });
+      await w.client("ws_ada").access.phones.state({ tokenHash: hash("a9"), address: phone("ada") });
+    },
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const w = await world(t);
+    await w.withPhone("ada");
+    await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello")]));
+    assert.equal((await w.later()).length, 1);
+    assert.deepEqual(keptOf(w, "ada"), [`phones ${phone("ada")}`, `phones_sent ${phone("ada")}`]);
+    await end(w);
+    assert.deepEqual(keptOf(w, "ada"), [], name);
+  }
+});
+
+test("signed out while an alert is on its way: Expo's answer brings no copy back", { skip }, async (t) => {
+  const w = await world(t);
+  await w.withPhone("ada");
+  w.expo.answer = (body) => {
+    w.personStore("ada").person.phones.signedOut({ signIn: "s_ada" });
+    return Response.json({ data: body.map(() => ({ status: "ok", id: "late" })) });
+  };
+  await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello")]));
+  await w.later();
+  assert.deepEqual(keptOf(w, "ada"), []);
+});
+
+test("an address nobody ends is deleted by the object's own alarm, with no other alert to set it off", { skip }, async (t) => {
+  const day = 86_400_000;
+  // Its sign-in runs out first; or the app isn't opened for 30 days.
+  for (const [ends, over] of [[NOW + 5 * day, NOW + 5 * day], [NOW + 90 * day, NOW + 30 * day]]) {
+    const w = await world(t);
+    await w.withPhone("ada", "ada", "a1", ends);
+    await w.write(DIRECT, PAIR, noteOf([line("atlas", "ada", "hello")]));
+    assert.equal((await w.later()).length, 1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(w.alarmOf("ada") !== null && w.alarmOf("ada") <= NOW + day + 10_000);
+    w.clock.now += day;
+    await w.object("ada").alarm();
+    assert.deepEqual(keptOf(w, "ada"), [`phones ${phone("ada")}`]);
+    w.clock.now = over - 1000;
+    await w.object("ada").alarm();
+    assert.deepEqual(keptOf(w, "ada"), [`phones ${phone("ada")}`]);
+    w.clock.now = over;
+    await w.object("ada").alarm();
+    assert.deepEqual(keptOf(w, "ada"), []);
+    assert.equal(w.personStore("ada").person.phones.clearAt(), null);
+  }
+});

@@ -10,6 +10,8 @@
  * - **A phone never outlives its sign-in.** Each is kept with the time its sign-in runs out, so alerts stop then even if
  *   the app is never opened again to find out.
  * - **An address is a secret.** Whoever has one can send to that phone, so no answer, listing or log line carries it.
+ * - **An address that is over is deleted, not skipped.** The copy kept for Apple's answer (`phones_sent`) goes with its
+ *   phone, and the object's alarm clears a phone whose time is up (`clear`), so neither waits for another alert.
  *
  * Also here: the random id an alert carries instead of a link, and the thread it opens. An alert's payload passes
  * through Expo and Apple, and a link would show them the note's path.
@@ -39,6 +41,8 @@ export const MAX_PHONES = 10;
 export const PHONE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** Far past the hour an app token lives, so nothing signed out can save again. */
 export const ENDED_KEPT_MS = 2 * 24 * 60 * 60 * 1000;
+/** Expo keeps its answer about an alert for a day, so the address it went to is kept no longer. */
+export const RECEIPT_KEPT_MS = 24 * 60 * 60 * 1000;
 /** How long an alert still opens its thread. */
 export const ALERT_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 const ADDRESS = /^Expo(?:nent)?PushToken\[[A-Za-z0-9_-]{8,128}\]$/;
@@ -52,6 +56,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS phones (address TEXT PRIMARY KEY, platform TEXT NOT NULL, sign_in TEXT NOT NULL, ends INTEGER NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS phones_ended (sign_in TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS phones_alerts (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, told_at INTEGER, count INTEGER NOT NULL DEFAULT 0, UNIQUE (workspace_id, note_id, thread))`,
+  `CREATE TABLE IF NOT EXISTS phones_sent (ticket TEXT PRIMARY KEY, address TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS phones_sent_at ON phones_sent (at)`,
   `CREATE INDEX IF NOT EXISTS phones_ended_at ON phones_ended (at)`,
   `CREATE INDEX IF NOT EXISTS phones_alerts_at ON phones_alerts (at)`,
 ];
@@ -78,7 +84,12 @@ export function personPhones(sql, person) {
     return all(sql.exec(`SELECT 1 FROM phones_ended WHERE sign_in = ?`, connection.signIn)).length > 0 ? null : { id: connection.signIn, ends: connection.signInEnds };
   }
 
-  const drop = (address) => void sql.exec(`DELETE FROM phones WHERE address = ?`, address);
+  /** After any phone goes: what was kept of its address goes too. */
+  const forgetGone = () => void sql.exec(`DELETE FROM phones_sent WHERE address NOT IN (SELECT address FROM phones)`); // full-scan-ok: a day of one person's alerts
+  const drop = (address) => {
+    sql.exec(`DELETE FROM phones WHERE address = ?`, address);
+    forgetGone();
+  };
 
   return {
     signedIn: (tokenHash, now = Date.now()) => signInOf(tokenHash, now) !== null,
@@ -93,6 +104,7 @@ export function personPhones(sql, person) {
         held, platform, signIn.id, signIn.ends, now,
       );
       sql.exec(`DELETE FROM phones WHERE address NOT IN (SELECT address FROM phones ORDER BY at DESC, address LIMIT ?)`, MAX_PHONES); // full-scan-ok: at most MAX_PHONES (10) rows
+      forgetGone();
       return { saved: true };
     },
 
@@ -108,7 +120,10 @@ export function personPhones(sql, person) {
       const held = addressOf(address);
       const signIn = signInOf(tokenHash, now);
       // Kept from an earlier sign-in here whose sign-out never reached us: it ended when this one began.
-      if (signIn !== null) sql.exec(`DELETE FROM phones WHERE address = ? AND sign_in <> ?`, held, signIn.id);
+      if (signIn !== null) {
+        sql.exec(`DELETE FROM phones WHERE address = ? AND sign_in <> ?`, held, signIn.id);
+        forgetGone();
+      }
       return { saved: signIn !== null && all(sql.exec(`SELECT 1 FROM phones WHERE address = ? AND sign_in = ? AND ends > ? AND at > ?`, held, signIn.id, now, now - PHONE_KEPT_MS)).length > 0 };
     },
 
@@ -116,6 +131,7 @@ export function personPhones(sql, person) {
     signedOut({ signIn, all: everyone = false }, now = Date.now()) {
       if (everyone === true) {
         sql.exec(`DELETE FROM phones`);
+        forgetGone();
         sql.exec(`DELETE FROM phones_alerts`);
         return { removed: true };
       }
@@ -123,7 +139,26 @@ export function personPhones(sql, person) {
       sql.exec(`DELETE FROM phones_ended WHERE at < ?`, now - ENDED_KEPT_MS);
       sql.exec(`INSERT INTO phones_ended (sign_in, at) VALUES (?, ?) ON CONFLICT(sign_in) DO UPDATE SET at = excluded.at`, signIn, now);
       sql.exec(`DELETE FROM phones WHERE sign_in = ?`, signIn); // full-scan-ok: at most MAX_PHONES (10) rows
+      forgetGone();
       return { removed: true };
+    },
+
+    /** Expo took an alert for a phone: the ticket Apple's answer comes under. Not kept for a phone that went meanwhile. */
+    sent: (ticket, address, now = Date.now()) =>
+      void sql.exec(`INSERT INTO phones_sent (ticket, address, at) SELECT ?, address, ? FROM phones WHERE address = ? ON CONFLICT(ticket) DO NOTHING`, ticket, now, address),
+
+    /** Deletes every phone whose sign-in or 30 days are over, and every kept ticket past its day. */
+    clear(now = Date.now()) {
+      sql.exec(`DELETE FROM phones WHERE ends <= ? OR at <= ?`, now, now - PHONE_KEPT_MS); // full-scan-ok: at most MAX_PHONES (10) rows
+      sql.exec(`DELETE FROM phones_sent WHERE at <= ?`, now - RECEIPT_KEPT_MS);
+      forgetGone();
+    },
+    /** When `clear` next has something to delete, or null. */
+    clearAt() {
+      const phone = all(sql.exec(`SELECT MIN(MIN(ends, at + ?)) AS at FROM phones`, PHONE_KEPT_MS))[0]?.at ?? null; // full-scan-ok: at most MAX_PHONES (10) rows
+      const oldest = all(sql.exec(`SELECT MIN(at) AS at FROM phones_sent`))[0]?.at ?? null;
+      const times = [phone, oldest === null ? null : oldest + RECEIPT_KEPT_MS].filter((at) => at !== null);
+      return times.length === 0 ? null : Math.min(...times);
     },
 
     /** The addresses an alert goes to now. */

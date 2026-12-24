@@ -37,13 +37,14 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
   });
 
   const objects = new Map();
+  const alarms = new Map();
   const env = { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret", CONTEXT_MAIL_ROWS: "on", ...(on ? { CONTEXT_PHONE_ALERTS: "on" } : {}) };
   const objectOf = (name) => {
     if (!objects.has(name)) {
       const { sql, transact } = durableSqlite();
       const state = {
         id: { toString: () => name },
-        storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
+        storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async (time) => void alarms.set(name, time) },
         waitUntil: (promise) => void Promise.resolve(promise).catch(() => {}),
         getWebSockets: () => [],
         acceptWebSocket() {},
@@ -107,6 +108,9 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
       return await client(`ws_${who}`).access.phones.save({ tokenHash: hash(seed), address: phone(name), platform: "ios" });
     },
     leave: (who) => store.members.remove("members", [`u_${who}`], (at += 1)),
+    /** A person's own object, and when it last asked to be woken. */
+    object: (who) => objectOf(`workspace:ws_${who}`),
+    alarmOf: (who) => alarms.get(`workspace:ws_${who}`) ?? null,
     personStore: (who) => objectOf(`workspace:ws_${who}`).ready(),
     /** `ms` later, whatever is due is sent, as the alarm does. */
     async later(ms = 10_000) {

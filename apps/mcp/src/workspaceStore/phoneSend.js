@@ -17,8 +17,6 @@ const RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 export const PHONE_ALERTS_FLAG = "mobile.message-alerts";
 /** Apple's answer for a phone is ready about this long after a send. */
 export const RECEIPT_AFTER_MS = 15 * 60 * 1000;
-/** Expo keeps an answer for a day. */
-const RECEIPT_KEPT_MS = 24 * 60 * 60 * 1000;
 const MAX_RECEIPTS = 100;
 const TIMEOUT_MS = 10_000;
 const MAX_NAME = 80;
@@ -46,8 +44,6 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  *   `holder` is whose the phone is now (`phoneIndex.js`), as a personal workspace id.
  */
 export function phoneSender(sql, { person, env, holder, fetch: send = (...args) => fetch(...args) }) {
-  sql.exec(`CREATE TABLE IF NOT EXISTS phones_sent (ticket TEXT PRIMARY KEY, address TEXT NOT NULL, at INTEGER NOT NULL)`);
-  sql.exec(`CREATE INDEX IF NOT EXISTS phones_sent_at ON phones_sent (at)`);
   const { phones } = person;
 
   const ask = async (url, body) => {
@@ -76,7 +72,7 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
 
   /** Apple's answers to earlier alerts: a phone it says is gone is dropped. Read at the next alert, so nothing wakes for it. */
   async function readReceipts(now) {
-    sql.exec(`DELETE FROM phones_sent WHERE at < ?`, now - RECEIPT_KEPT_MS);
+    phones.clear(now);
     const due = all(sql.exec(`SELECT ticket, address FROM phones_sent WHERE at <= ? ORDER BY at LIMIT ?`, now - RECEIPT_AFTER_MS, MAX_RECEIPTS));
     if (due.length === 0) return;
     let answers;
@@ -136,7 +132,7 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
         if (ticket?.status !== "ok") return;
         if (sent === 0) phones.alerted(id, total, now);
         sent += 1;
-        if (typeof ticket.id === "string" && ticket.id.length <= 128) sql.exec(`INSERT INTO phones_sent (ticket, address, at) VALUES (?, ?, ?) ON CONFLICT(ticket) DO NOTHING`, ticket.id, address, now);
+        if (typeof ticket.id === "string" && ticket.id.length <= 128) phones.sent(ticket.id, address, now);
       });
       // Too many at once is worth another try, unless a phone has it already: that one would sound twice.
       return { sent, retry: sent === 0 && refused.includes("MessageRateExceeded") };
@@ -146,6 +142,13 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
 
 /** A person's own calls about their phones and an alert's, as `personServe.js` hands them over. */
 export async function servePhones(store, op, fields, now, ops) {
+  const answer = await answerPhones(store, op, fields, now, ops);
+  // What was just kept has a day it is deleted, whether or not another alert ever comes.
+  if (op === ops.SAVE || op === ops.ALERT) store.armPhones?.();
+  return answer;
+}
+
+async function answerPhones(store, op, fields, now, ops) {
   const { phones } = store.person;
   if (op === ops.SAVE) {
     if (!phones.signedIn(fields.tokenHash, now)) return { saved: false };

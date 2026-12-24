@@ -15,6 +15,10 @@ person.
   with that time, so alerts stop then even if the app is never opened again. A renewal the server refuses ends the
   sign-in as signing out does. The iPhone also drops its own alert address whenever the app finds nobody signed in,
   which covers a sign-out that never reached the server.
+- **An address that is over is deleted, not skipped.** The copy kept for Apple's answer goes with its phone, however the
+  phone went, and is kept a day at most. A phone nobody ends (signed out with no connection, the app deleted) is deleted
+  by the object's own alarm when its sign-in runs out or after 30 days unopened. The privacy policy promises both. What
+  stays is the index object's one-way hash of the address, which can't be sent to.
 - **A phone handed to somebody else** keeps its address, and the first person may never have signed out. One small index
   object per address says whose it is now, and it is asked before each alert. Whoever opens the app signed in takes the
   address, whether or not they turn alerts on.

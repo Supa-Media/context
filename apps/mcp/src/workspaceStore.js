@@ -345,6 +345,8 @@ export class WorkspaceStore {
         botlogins: { wake: () => store.botLogins?.wake() ?? null },
         // New messages waiting to alert a person's phone (`workspaceStore/phoneAlertWatch.js`); never due while off.
         phonealerts: { wake: () => store.phoneAlerts?.wake() ?? null },
+        // A person's phones whose time is up, deleted (`workspaceStore/personPhones.js`).
+        phonesgone: { wake: () => store.person.phones.clearAt() },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -545,6 +547,7 @@ export class WorkspaceStore {
     store.mailRows = mailRows;
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
     store.phoneSender = phoneSender(sql, { person: store.person, env: this.env, holder: async (address) => (await store.phoneIndex?.get(address)) ?? null });
+    store.armPhones = () => this.armFor("phonesgone");
     store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, { store, enabled: () => phoneAlertsOn(this.env), arm: () => this.armFor("phonealerts") });
     mailRows?.changes.listen((change) => store.phoneAlerts.mailChanged(change));
     this.store = store;
@@ -720,6 +723,7 @@ export class WorkspaceStore {
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
     await runIfDue("phonealerts", "phone_alerts_failed", () => store.phoneAlerts?.run());
+    await runIfDue("phonesgone", "phones_gone_failed", () => store.person.phones.clear());
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
     // model. Its rows are its own point (`grepBuildSql`); what its pauses let in is counted with the steps after it.
     if (store.grepBuild !== undefined && due.isDue("grepindex")) {
