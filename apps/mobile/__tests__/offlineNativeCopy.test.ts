@@ -288,7 +288,7 @@ describe("the store the page opens", () => {
   }
   function shell(app: App) {
     const none = async () => null as never;
-    const rest = { readIndex: none, writeIndex: none, readBody: none, writeBody: none, removeBody: none, roots: none, forgetWorkspace: none, clearAll: none };
+    const rest = { readIndex: none, writeIndex: none, readBody: none, writeBody: none, readNote: none, removeBody: none, roots: none, forgetWorkspace: none, clearAll: none };
     return {
       ...rest,
       unsentRows: () => app.unsentRows(),
@@ -359,6 +359,7 @@ describe("the notes copy", () => {
     writeIndex: async () => {},
     readBody: async (...at: string[]) => bodies.get(at.join("/")) ?? null,
     writeBody: async () => {},
+    readNote: async () => null,
     removeBody: async () => {},
     roots: async () => [{ scope: "private", workspaceId: "ws1" }],
     forgetWorkspace: async () => void (cleared += 1),

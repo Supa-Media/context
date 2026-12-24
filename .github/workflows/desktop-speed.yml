@@ -1,15 +1,14 @@
 # Times the Mac app against the ways the Rust app could start, on one Mac runner.
-# Run by hand, and on pushes to the speed branch that touch the bench itself.
+# Run by hand, or on a pull request that carries the `desktop-speed` label: it
+# holds a Mac for ten minutes and its numbers are for reading, not for passing.
 # It reads the public release and the public web build, and holds no secrets.
 name: Desktop speed
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["claude/project-thread-2ugdhn"]
-    paths:
-      - "apps/desktop-tauri/bench/**"
-      - ".github/workflows/desktop-speed.yml"
+  pull_request:
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -21,6 +20,7 @@ concurrency:
 jobs:
   mac:
     name: Launch, memory and size on a Mac
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'desktop-speed')
     runs-on: macos-latest
     timeout-minutes: 40
     steps:

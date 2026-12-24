@@ -64,6 +64,7 @@ fn preload(shell: &Shell) -> String {
     let facts = json!({
         "origins": [shell.live.origin().ascii_serialization(), origin::MIRROR_ORIGIN],
         "failurePath": origin::MIRROR_FAILURE_PATH,
+        "offlineStore": shell.services().offline.is_some(),
         "shell": {
             "app": "context-desktop",
             "version": shell.app.package_info().version.to_string(),

@@ -756,6 +756,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The band moves into the bar
 - The desktop app never shows the phone layout
 - The Rust shell
+- The Rust app keeps the offline copy in a file of its own
+- The meeting queue in Rust, and where it differs from Electron's
+- The runner stays its own program
 
 ## [Updating the Mac without shipping a Mac](./desktop-updates.md)
 

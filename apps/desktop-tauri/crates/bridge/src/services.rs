@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use serde_json::Value;
 
 use crate::calendar::Upcoming;
 use crate::types::*;
@@ -86,6 +87,8 @@ pub trait MachineService: Send + Sync + 'static {
     fn status(&self) -> MachineRunStatus;
     async fn set_enabled(&self, enabled: bool) -> Answer<MachineRunStatus>;
     async fn id(&self) -> Option<String>;
+    /// The app has started and its sign-in is read: start what was left on.
+    async fn resume(&self) {}
     /// The app is quitting: stop the runner.
     async fn shutdown(&self);
 }
@@ -95,6 +98,13 @@ pub trait MachineService: Send + Sync + 'static {
 pub trait LocalAgentService: Send + Sync + 'static {
     async fn status(&self) -> LocalAgentStatus;
     async fn ask(&self, request: LocalAgentAsk) -> LocalAgentReply;
+}
+
+/// The offline copy of notes and of unsent typing. The page owns what is in it.
+#[async_trait]
+pub trait OfflineService: Send + Sync + 'static {
+    /// One method of `OfflineStoreBridge`, as `{"call": name, ...arguments}`.
+    async fn call(&self, asked: Value) -> Answer<Value>;
 }
 
 /// This machine's grant on the gateway. The shell implements it.
@@ -124,6 +134,8 @@ pub struct Services {
     pub imessage: Arc<dyn ImessageService>,
     pub machine: Arc<dyn MachineService>,
     pub local_agent: Arc<dyn LocalAgentService>,
+    /// `None` when it would not open. The page is then offered none.
+    pub offline: Option<Arc<dyn OfflineService>>,
     pub connection: Arc<dyn ConnectionService>,
     pub platform: Arc<dyn PlatformService>,
 }
