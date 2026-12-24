@@ -482,9 +482,9 @@ export function FolderPage({
     (boardLike || ranked) && loaded.failed && !loaded.settled ? (
       <View style={styles.waiting} testID="folder-load-failed">
         <Text variant="meta" style={styles.aside}>
-          {ranked ? "Couldn’t load projects." : "Couldn’t load this list."}
+          {tracks ? "Couldn’t load projects." : "Couldn’t load this list."}
         </Text>
-        <TextLink label="Try again" onPress={loaded.retry} testID="folder-load-retry" />
+        <TextLink label="Try again" onPress={loaded.retry} testID="folder-load-retry" style={{ minHeight: 44 }} />
       </View>
     ) : null;
   // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
