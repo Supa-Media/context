@@ -20,11 +20,17 @@ export const DECISION_OPS = Object.freeze({
 const CHART_AT_VERSION = "(? IS NULL OR EXISTS (SELECT 1 FROM ws_decisions WHERE id = 'chart' AND version = ?))";
 const DUE_AT = "json_extract(record, '$.nextAttemptAt')";
 const SCHEDULED = "id <> 'chart' AND json_type(record, '$.nextAttemptAt') IN ('real', 'integer')";
-const DUE_SCAN = `SELECT id, ${DUE_AT} AS due FROM ws_decisions WHERE ${SCHEDULED} AND ${DUE_AT} <= ?`;
 const DUE_ORDER = `ORDER BY ${DUE_AT}, id LIMIT ?`;
 const REVIEW_CHART = "json_extract(record, '$.proposal.chartRevision')";
+const LIVE_CHART = "(SELECT printf('%d', version) FROM ws_decisions WHERE id = 'chart')";
+// A decision opened under an earlier chart is refused on every retry, and a chart's version only goes up, so it can
+// never become current again: it is not due. One whose chart is not known either way is still tried (SUPA-203).
+const DUE_SCAN = `SELECT id, ${DUE_AT} AS due FROM ws_decisions WHERE ${SCHEDULED} AND ${DUE_AT} <= ?
+  AND COALESCE(${REVIEW_CHART} = ${LIVE_CHART}, 1)`;
 const REVIEW_DEADLINE = "json_extract(record, '$.deadline')";
 const PENDING_REVIEW = "id <> 'chart' AND json_extract(record, '$.route.status') = 'pending'";
+/** Most decisions one `decisions_left_behind` line names; its `count` is always the whole number. */
+const LEFT_BEHIND_SHOWN = 20;
 /** Most rules `reviewCandidates` names; past it the runner reads every rule, as before. */
 export const REVIEW_CANDIDATES_SHOWN = 50;
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_decisions (id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, record TEXT NOT NULL)";
@@ -45,7 +51,7 @@ export function workspaceDecisionLedger(sql) {
       const [result] = sql.exec(
         `SELECT EXISTS (
           SELECT 1 FROM ws_decisions WHERE ${PENDING_REVIEW}
-          AND ${REVIEW_CHART} = (SELECT printf('%d', version) FROM ws_decisions WHERE id = 'chart')
+          AND ${REVIEW_CHART} = ${LIVE_CHART}
           AND ${REVIEW_DEADLINE} > ?
           AND EXISTS (
             SELECT 1 FROM json_each(record, '$.route.eligible') AS eligible
@@ -71,7 +77,7 @@ export function workspaceDecisionLedger(sql) {
         `SELECT DISTINCT json_extract(record, '$.proposal.project') AS project, json_extract(record, '$.proposal.step') AS step,
           json_extract(record, '$.proposal.area') AS area, json_extract(record, '$.proposal.decision') AS decision
           FROM ws_decisions WHERE ${PENDING_REVIEW}
-          AND ${REVIEW_CHART} = (SELECT printf('%d', version) FROM ws_decisions WHERE id = 'chart')
+          AND ${REVIEW_CHART} = ${LIVE_CHART}
           AND ${REVIEW_DEADLINE} > ?
           AND EXISTS (
             SELECT 1 FROM json_each(record, '$.route.eligible') AS eligible
@@ -110,6 +116,18 @@ export function workspaceDecisionLedger(sql) {
       }
       return batch.map(({ id }) => ({ decisionId: id }));
     },
+    /**
+     * The approved decisions opened under chart `chartVersion` whose approval never finished reaching its owner. Once
+     * the next chart is published they are never due again (`DUE_SCAN`), so that publish is when to say so.
+     */
+    undelivered(chartVersion) {
+      return sql.exec(
+        `SELECT id, json_extract(record, '$.delivery') AS delivery FROM ws_decisions WHERE ${SCHEDULED}
+          AND ${REVIEW_CHART} = ? AND json_extract(record, '$.route.status') = 'approved'
+          AND json_extract(record, '$.delivery') IN ('pending', 'queued') ORDER BY id`,
+        String(chartVersion),
+      ).toArray();
+    },
     read(id) {
       const row = read(id);
       return row === undefined ? refused("missing") : found(row);
@@ -131,6 +149,24 @@ export function workspaceDecisionLedger(sql) {
       return refused(read(id) === undefined ? "missing" : "conflict");
     },
   };
+}
+
+/**
+ * One warning when a new chart leaves approved decisions undelivered (SUPA-203): the only one, since the sweep no longer
+ * retries them. In codes only: how many, and the start of each id, which is a hash. It changes no decision.
+ */
+function reportLeftBehind(ledger, chartVersion) {
+  try {
+    const left = ledger.undelivered(chartVersion);
+    if (left.length === 0) return;
+    console.warn(JSON.stringify({
+      event: "decisions_left_behind", chartVersion, count: left.length,
+      decisions: left.slice(0, LEFT_BEHIND_SHOWN).map(({ id, delivery }) => ({ decision: id.slice(0, 14), delivery })),
+    }));
+  } catch {
+    // The chart is already saved: a report that fails never turns that into an error.
+    console.warn(JSON.stringify({ event: "decisions_left_behind_unread", chartVersion }));
+  }
 }
 
 /** A chart record with no seats in it: seats live in the position notes. */
@@ -187,5 +223,7 @@ export function serveDecisionCall(ledger, op, fields, store = null) {
   }
   const kept = decisionId === "chart" ? grantsOnly(record) : record;
   if (op === DECISION_OPS.CREATE) return Response.json(ledger.create(decisionId, kept, expectedChartVersion));
-  return Response.json(ledger.replace(decisionId, expectedVersion, kept, expectedChartVersion));
+  const answer = ledger.replace(decisionId, expectedVersion, kept, expectedChartVersion);
+  if (decisionId === "chart" && answer.ok) reportLeftBehind(ledger, expectedVersion);
+  return Response.json(answer);
 }
