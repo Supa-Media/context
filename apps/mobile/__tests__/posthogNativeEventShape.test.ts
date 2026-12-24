@@ -116,6 +116,17 @@ describe.each(Object.entries(LINKS))("the app is opened by %s", (_what, link) =>
   });
 });
 
+test("a damaged saved queue does not make a capture throw", async () => {
+  opensWith(null);
+  files[".posthog-rn.json"] = JSON.stringify({ version: "v1", content: { queue: [null] } });
+  const client = startApp();
+  await client.ready();
+  // The queue was really read from the phone.
+  expect(client.getPersistedProperty<unknown[]>("queue" as never)?.[0]).toBeNull();
+  expect(() => client.capture("button_tapped")).not.toThrow();
+  client.setPersistedProperty("queue" as never, null);
+});
+
 test("person fields and addresses in any other event are not sent, and route names are kept", async () => {
   opensWith(null);
   const client = startApp();

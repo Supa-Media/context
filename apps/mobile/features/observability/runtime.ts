@@ -45,7 +45,8 @@ export function withCleanQueue(Base: typeof PostHog): typeof PostHog {
     override getPersistedProperty<T>(key: StorageKey): T | undefined {
       const value = super.getPersistedProperty<T>(key);
       if (!EVENT_QUEUES.has(key) || !Array.isArray(value)) return value;
-      for (const { message } of value as Array<{ message?: { properties?: SdkProperties } }>) {
+      for (const item of value as Array<{ message?: { properties?: SdkProperties } } | null>) {
+        const message = item?.message;
         if (!message?.properties || cleaned.has(message)) continue;
         // In place: the SDK saves and sends this same object.
         message.properties = cleanNativeProperties(message.properties);
