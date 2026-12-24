@@ -72,7 +72,7 @@ export function noteDocument(view: NoteView) {
     presence,
     bodyOnly,
     body,
-    editable,
+    editable, typingSoon,
     collaborativeChange,
     collaborativeVersionedChange,
     onSave,
@@ -448,6 +448,7 @@ export function noteDocument(view: NoteView) {
           */
           value={bodyOnly ? body : state.draft}
           editable={editable}
+          typingSoon={typingSoon}
           presence={presence}
           /*
             The accessory bar's keys go out through *this* `onChange`, which

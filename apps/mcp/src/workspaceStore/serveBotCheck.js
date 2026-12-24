@@ -14,6 +14,7 @@ import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
 import { obligationLog } from "./obligationLog.js";
 import { listedOnce } from "./asks/forPerson.js";
+import { finishedAsks } from "./asks/finishedAsks.js";
 import { unansweredFrom } from "./asks/rules.js";
 
 const { mailJoinName } = areaBots;
@@ -60,7 +61,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
   let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
-  if (fields.work === true) holders(store, name, items);
+  if (fields.work === true) markHolders(store, name, items);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees) ?? [];
   const cursor = cursors.cursor(name);
@@ -105,13 +106,20 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   } catch (error) {
     console.log(JSON.stringify({ event: "asks_unanswered_failed", reason: String(error?.name ?? "Error") }));
   }
+  // Asks about projects that are finished, for the gateway to close behind this answer (`asks/finishedAsks.js`).
+  let finished = [];
+  try {
+    finished = finishedAsks(store, name, judge);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "asks_finished_failed", reason: String(error?.name ?? "Error") }));
+  }
   // Whose an item is, by account, was for the line above only.
   items = items.map(({ owedBy, ...item }) => item);
-  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(unanswered === null ? {} : { unanswered }), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(unanswered === null ? {} : { unanswered }), ...(finished.length > 0 ? { finished } : {}), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */
-function holders(store, name, items) {
+export function markHolders(store, name, items) {
   const holder = store.projectStalls?.holder;
   if (typeof holder !== "function") return;
   for (const item of items) {

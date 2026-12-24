@@ -327,7 +327,9 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   }
   if (ask.op === "key") {
     const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
-    return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
+    if (saved.error) return refused(saved.error);
+    await tellSignedIn(env, where);
+    return ok({ ok: true, ends: saved.ends });
   }
   if (ask.op === "secrets") return ok({ secrets: await listNetworkSecrets(store, ask.environment) });
   if (ask.op === "secret") {
@@ -351,8 +353,13 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
     return refused(typeof answer?.error === "string" ? answer.error : "That code didn't work. Start the sign-in again.");
   }
   const saved = await saveCredential(store, { bot: ask.bot, name, billing: CLAUDE_SIGN_IN, secret: answer.token }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
-  return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
+  if (saved.error) return refused(saved.error);
+  await tellSignedIn(env, where);
+  return ok({ ok: true, ends: saved.ends });
 }
+
+/** The bot's runner drops an old "no sign-in" now rather than at its next run. The key is saved whether it hears or not. */
+const tellSignedIn = (env, where) => callRunner(env, "/signed-in", where, { timeoutMs: 3_000 });
 
 /**
  * SUPA-267: the app chat's ticket. The person signed in to the app stages their next line to any bot they can mail as

@@ -31,6 +31,8 @@ export type HeldAsks = Listed<AskRow> & { sections: Pick<AsksPage, "you" | "dire
 export interface MailState {
   people: PeopleMap;
   chats: Record<MailView, Listed<ChatRow>>;
+  /** The chats the reader pinned, as the top row draws them (`pins.ts`). */
+  pins: readonly ChatRow[];
   asks: HeldAsks;
   threads: Readonly<Record<string, ChatThreads>>;
   mail: Readonly<Record<string, HeldThread>>;

@@ -406,6 +406,13 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    */
   unreadable?: string | null;
   /**
+   * The selected note, when the server was too busy to read it at every try
+   * (`fileBrowser/retryRead.ts`) and this device has no copy: the pane draws
+   * `DidntOpenNote` in its place. Still set while it is asked again, when
+   * `opening` is that path too. Optional: the demo has no bucket.
+   */
+  didntOpen?: string | null;
+  /**
    * The note the URL or a link asked for, when its read came back
    * `FILE_NOT_FOUND`: the pane draws `NotFoundNote` where it would be, and no
    * notice is raised for it. Optional: the demo has no bucket.

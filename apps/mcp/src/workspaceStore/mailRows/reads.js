@@ -4,7 +4,7 @@
  * counted (`seams.js`).
  *
  *   ws.mailrows.ask { ask, …, next? } → { served, …, people, notes, next }
- *     chats   { view: "inbox" | "team" }  → { chats, first }          one row a chat, newest first (`chats.js`)
+ *     chats   { view: "inbox" | "team" }  → { chats, first, pinned? } one row a chat, newest first (`chats.js`)
  *     threads { chat | path, closed? }    → { threads, closed_count } open ones, or closed ones
  *     threads { chats: [up to 10], closed? } → { chats }          each chat's first page of threads, in one ask
  *     thread  { thread } or { path, thread: "t_…" } → { thread, messages }   messages newest first
@@ -27,12 +27,15 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { MAIL_ROW_TABLES as T, SEEN_ALL } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { mailReader, peopleOf } from "./reader.js";
-import { readChats } from "./chats.js";
+import { pinnedRows, readChats, rowOfChat } from "./chats.js";
 import { chatNamed, chatNotes, headOf, readNotes, readSides } from "./chatSides.js";
 import { countAsks, readAsks } from "./asks.js";
+import { readTimes } from "./botReads.js";
 import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
+import { pin, unpin } from "./pins.js";
+import { seatOf } from "../positionMail.js";
 import { spoken } from "./words.js";
 
 const { AUTO_CLOSE_MS } = mailThreads;
@@ -235,12 +238,14 @@ function readThread(ctx, { thread, next }) {
   const { items, last, more } = pageOf(rows, (message) => (ctx.sees(message) ? message : null));
   const shown = threadOf(ctx, row);
   const chat = ctx.reader.chats.of(row.note_id, row.chat);
+  // The first page only: an older page can't tell which of its messages a mark is about.
+  const read = next === undefined ? readTimes(ctx.sql, id, items, (name) => ctx.reader.botAt(name)) : new Map();
   return {
     // Whether the reader may also edit the note is the gateway's to say (`live/mailNotesRoute.js`).
     thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: shown.state !== "closed" },
     messages: items.map((message) => {
       ctx.draws(message);
-      return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used };
+      return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used, ...(read.has(message.id) ? { read_at: read.get(message.id) } : {}) };
     }),
     next: more ? nextOf(last.at, "") : null,
   };
@@ -298,4 +303,53 @@ export function askCounts(store, judge, who = {}, { now = Date.now() } = {}) {
   if (!store?.sql || !judge) return { you: 0, directs: 0, team: 0 };
   const ctx = contextOf(store, who, judge, now);
   return withCloses(ctx, countAsks(ctx));
+}
+
+/**
+ * The chat somebody means: its own key, a mail note's path, or who it is with, a position, a person's `@handle` or a
+ * bot's mail name. Null for none this reader can see.
+ */
+function chatMeant(ctx, said) {
+  const { reader } = ctx;
+  const shown = (chat) => (chat !== null && rowOfChat(ctx, chat) !== null ? chat : null);
+  const key = shown(chatNamed(ctx, said));
+  if (key !== null) return key;
+  if (said.includes("/")) {
+    const at = readChat(ctx, { at: said });
+    return at === NOT_FOUND || at === BAD_ASK ? null : at.chat;
+  }
+  const seat = seatOf(reader.seats, said.replace(/^role:/, "")) ?? reader.seats.find((each) => said.startsWith("@") && each.tex !== true && reader.describe(each.id).name === said) ?? reader.seatFor(said);
+  if (!seat) return null;
+  const own = reader.yours.get(seat.id)?.own ?? reader.seats.find((each) => reader.mine.has(each.id) && each.tex !== true)?.id;
+  return own === undefined ? null : shown(reader.chats.between(own, seat.id));
+}
+
+/**
+ * `ws.mailrows.pin { op, chat? }`: a person's pinned chats (`pins.js`), listed, or changed and then listed:
+ * `{ served, ok: true, pinned, people, me, notes }`, or `{ served, ok: false, error }`, "invalid", "not_found" or "full".
+ * Whose they are is the account the gateway judged the call by: a bot on a person's connection changes that person's.
+ */
+export function serveMailPins(store, fields, judge, { now = Date.now() } = {}) {
+  if (!store?.mailRows || !store.sql) return { served: false };
+  const { op, chat, userId, audience, handles } = fields;
+  const no = (error) => ({ served: true, ok: false, error });
+  if (audience !== "member" || (judge?.clearance ?? null) === null || !["list", "pin", "unpin"].includes(op)) return no("invalid");
+  if (op === "list" ? chat !== undefined : !text(chat)) return no("invalid");
+  const ctx = contextOf(store, { userId, handles }, judge, now);
+  const { person } = ctx.reader;
+  if (person === null) return no("invalid");
+  let moved = false;
+  if (op !== "list") {
+    const meant = chatMeant(ctx, chat);
+    if (op === "pin") {
+      if (meant === null) return no("not_found");
+      const done = pin(ctx, meant);
+      if (done === "full") return no("full");
+      moved = done === "pinned";
+      // One they can no longer open can still be taken off, by the key it was pinned by.
+    } else moved = unpin(ctx, meant ?? chat);
+  }
+  if (moved) store.mailRows.changes.changed({ what: "pins", person });
+  const pinned = pinnedRows(ctx);
+  return { served: true, ok: true, pinned, people: ctx.people, me: ctx.reader.me, notes: { ...ctx.notes, ...Object.fromEntries([...ctx.reader.titled].map((path) => [path, path])) } };
 }

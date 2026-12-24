@@ -620,3 +620,23 @@ layout rule drifts, `noteReaderRhythm.test.ts` when a gap does,
 the app's bars is, and
 `infra/router/src/noteReaderText.test.ts` when a line of the note stops being a
 line, or a note's own HTML gets through.
+
+### A note about to be typed in is drawn that way from the start (2026-12-24)
+
+A note this person may write opens read-only until its shared document arrives,
+because a keystroke before then belongs to nothing. It used to be *drawn* as a
+reader's until then too, and a second later the page moved: a csv block gained
+its handles (49 px), the tip appeared under a long table (50 px), a table with
+empty cells changed height on a phone (24 px), and a form gave way to its source.
+
+So there are two questions now, and code in the editor has to pick one:
+
+- **May this be written?** `state.readOnly`. Every write, every cell that takes
+  a caret, every plan. Nothing about this moved.
+- **What shape is it drawn in?** `drawnForTyping(state)`
+  (`livePreview/typingSoon.ts`), which is also true while typing is on its way.
+
+A reader, reading mode, a note in the trash and an encrypted one are not on
+their way to anything and are drawn as they always were. The phone app's editor
+is not told yet, so it still redraws once. `typingSoon.test.ts` compares the two
+drawings and holds that nothing can be typed into the first.

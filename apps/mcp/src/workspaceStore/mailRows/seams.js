@@ -5,11 +5,12 @@
  *   visibleNotes(sees, rowOf) → { sees(noteId) }           whether one reader may see a mail note, for reads and sockets
  *   askCounts(store, judge) → { you, directs, team }       the asks waiting, counted one way (`reads.js`)
  *
- * `what` is "message" (a line landed), "state" (a thread opened, closed or was renamed) or "seen" (with `person`);
- * "asks" alone, with nothing beside it, says only the counts of asks moved.
+ * `what` is "message" (a line landed), "state" (a thread opened, closed or was renamed), "seen" (with `person`) or
+ * "read" (the bot it was sent to read it);
+ * "asks" alone, with nothing beside it, says only the counts of asks moved, and "pins" with a `person` that their pins did.
  */
 
-export const CHANGES = Object.freeze(["message", "state", "seen"]);
+export const CHANGES = Object.freeze(["message", "state", "seen", "read"]);
 
 const text = (value, max = 256) => typeof value === "string" && value !== "" && value.length <= max;
 
@@ -18,6 +19,8 @@ export function changeOf(event) {
   if (event === null || typeof event !== "object") return null;
   // An ask was settled with no line of its own (`askCloses.js`): only the counts moved, and no thread did.
   if (event.what === "asks") return { what: "asks" };
+  // Someone pinned or unpinned a chat (`pins.js`): their own devices hear of it, and nobody else.
+  if (event.what === "pins") return text(event.person) ? { what: "pins", person: event.person } : null;
   if (!text(event.note_id) || !text(event.chat) || !CHANGES.includes(event.what) || !Number.isFinite(event.at)) return null;
   const threads = Array.isArray(event.threads) ? [...new Set(event.threads.filter((id) => text(id)))] : [];
   if (threads.length === 0) return null;

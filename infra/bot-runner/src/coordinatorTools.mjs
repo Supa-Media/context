@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
+import { closedFor, currentOf, findRecords, readRecords, recordsOn } from "./threadRecords.mjs";
 
 const text = (description) => ({ type: "string", description });
 const THREAD = text("The thread's id, such as t-3.");
@@ -17,11 +18,14 @@ const tool = (name, description, properties, required) => ({ name, description, 
 
 export const TOOLS = [
   tool("start_thread", "Start a thread on a task. Pass the keys of the work rows it covers, copied exactly; leave keys out for a task that has no row.",
-    { name: text("What a person would call the task, a few words."), brief: text("What done looks like, what is known, limits, and where to reply."), size: SIZE, keys: { type: "array", items: { type: "string" }, description: "Work row keys." } }, ["name", "brief", "size"]),
+    { name: text("What a person would call the task, a few words."), description: text("One sentence saying what it is about, for finding this thread again later."), brief: text("What done looks like, what is known, limits, and where to reply."), size: SIZE, keys: { type: "array", items: { type: "string" }, description: "Work row keys." } }, ["name", "description", "brief", "size"]),
   tool("nudge_thread", "Send a running thread a message. It reads it at its next step.", { thread: THREAD, message: text("What it should know or do.") }, ["thread", "message"]),
   tool("stop_thread", "Stop a running thread. You are woken when it has ended, with its last words.", { thread: THREAD }, ["thread"]),
   tool("finish_thread", "Settle a thread that ended with its work done.", { thread: THREAD, evidence: text("What proves it: a link, a run, a reply.") }, ["thread", "evidence"]),
   tool("restart_thread", "Start an ended thread's work again in a new thread.", { thread: THREAD, change: text("What was left undone and what to do differently."), size: SIZE }, ["thread", "change"]),
+  tool("find_threads", "Search your old threads, from this run and earlier ones, newest first. Every word must match something about the thread: its name, description, brief, result, pull request, note or mail thread.", { words: text("What to look for. Leave it out for the newest ones.") }, []),
+  tool("resume_thread", "Reopen a thread that ended, now or in an earlier run, with its whole conversation, and give it something more to do. It goes on under a new id.",
+    { thread: THREAD, message: text("What it should do now, what has changed since, and where to reply."), keys: { type: "array", items: { type: "string" }, description: "Keys of the work rows this covers, copied exactly." }, size: SIZE }, ["thread", "message"]),
   tool("settle_work", "Settle one work row that has no running thread: done, cancelled (someone entitled to said so), or blocked.",
     { key: text("The row's key, copied exactly."), outcome: { type: "string", enum: ["done", "cancelled", "blocked"] }, evidence: text("What proves it, who cancelled it, or what was tried."), waits_on: text("Blocked: who it waits on."), until: text("Blocked: what would clear it."), deadline: text("Blocked: YYYY-MM-DD.") }, ["key", "outcome", "evidence"]),
   tool("check_work", "Your people, threads and work list as they are now.", {}, []),
@@ -34,8 +38,26 @@ const run = (program, args, timeout = 30_000) => new Promise((resolve) => {
     resolve({ ok: !error, out: String(stdout).trim(), error: String(stderr).trim().slice(0, 600) || "That didn't work." }));
 });
 
+const NOT_KEPT = "Old threads aren't kept for this bot right now. Start a new one with start_thread.";
+
+/** What a thread started again after a memory stop is told, so it does not run the same thing into the same limit. */
+const memoryNote = (thread) => thread?.stopped
+  ? `\n\nThe last attempt was stopped by the box. ${thread.stopped} Don't start with that same command: run what it covers in smaller parts, one at a time (one package, a few test files), stop servers and browsers you no longer need first, and leave the whole of it to the pull request's checks if it can't be split. What it left uncommitted may still be in its worktree.`
+  : "";
+
+/** An old thread as a search shows it. */
+const shown = (record, was, env) => {
+  const closed = record.endedAt ? closedFor(record, env) : null;
+  return {
+    id: record.id, name: record.name, ...(record.description ? { description: record.description } : {}), state: record.state,
+    started: new Date(record.startedAt).toISOString(), ...(record.endedAt ? { ended: new Date(record.endedAt).toISOString() } : {}),
+    ...(was.length ? { was } : {}), ...(record.pr ? { pr: record.pr } : {}), ...(record.rows?.length ? { rows: record.rows } : {}),
+    ...(record.result ? { result: record.result.slice(0, 300) } : {}), ...(closed ? { conversation: `gone: ${closed}` } : {}),
+  };
+};
+
 /** One tool call: `{ ok, text }`. `work(args)` and `gh(args)` answer as `run` does. */
-export async function callTool(name, args, { dir, work = (list) => run(join(dir, "work"), list), gh = (list) => run("gh", list) }) {
+export async function callTool(name, args, { dir, env = process.env, work = (list) => run(join(dir, "work"), list), gh = (list) => run("gh", list) }) {
   const fail = (words) => ({ ok: false, text: words });
   const answer = (result, words) => (result.ok ? { ok: true, text: words ?? result.out } : fail(result.error));
   const snapshot = async (...more) => {
@@ -43,13 +65,13 @@ export async function callTool(name, args, { dir, work = (list) => run(join(dir,
     return result.ok ? JSON.parse(result.out) : null;
   };
   const threadOf = async () => (await snapshot("--all"))?.threads.find((t) => t.id === args.thread) ?? null;
-  const start = async (size, title, brief, keys) => {
-    const result = await work(["thread", size, title, brief, ...keys]);
+  const start = async (size, title, brief, keys, { description, resume } = {}) => {
+    const result = await work(["thread", size, title, brief, ...(description ? ["about=" + description] : []), ...(resume ? ["resume=" + resume] : []), ...keys]);
     if (!result.ok) return fail(result.error);
     return { ok: true, text: `Started t-${JSON.parse(result.out).dispatched[0]}: ${title}` };
   };
   switch (name) {
-    case "start_thread": return start(args.size, args.name, args.brief, Array.isArray(args.keys) ? args.keys.map(String) : []);
+    case "start_thread": return start(args.size, args.name, args.brief, Array.isArray(args.keys) ? args.keys.map(String) : [], { description: args.description });
     case "nudge_thread": return answer(await work(["nudge", args.thread, args.message]), "Sent. It reads it at its next step.");
     case "stop_thread": return answer(await work(["stop", args.thread]), "Stopping. You are woken when it has ended.");
     case "check_work": {
@@ -94,8 +116,37 @@ export async function callTool(name, args, { dir, work = (list) => run(join(dir,
       }
       const now = await snapshot("--all");
       const open = new Set([...(now?.people ?? []), ...(now?.work ?? [])].map((row) => row.key));
-      const brief = `${thread.brief ?? thread.name}\n\nThe last attempt fell short. ${args.change}`;
-      return start(args.size ?? thread.size ?? "medium", thread.name, brief, thread.keys.filter((key) => open.has(key)));
+      const brief = `${thread.brief ?? thread.name}\n\nThe last attempt fell short. ${args.change}${memoryNote(thread)}`;
+      return start(args.size ?? thread.size ?? "medium", thread.name, brief, thread.keys.filter((key) => open.has(key)), { description: thread.description });
+    }
+    case "find_threads": {
+      if (!recordsOn(env)) return fail(NOT_KEPT);
+      const found = findRecords(readRecords(env.COORDINATOR_HOME).threads, args.words);
+      if (!found.threads.length) return { ok: true, text: "No old thread matches. Try fewer or other words." };
+      return { ok: true, text: JSON.stringify({ threads: found.threads.map(({ record, was }) => shown(record, was, env)), ...(found.more ? { more: found.more } : {}) }) };
+    }
+    case "resume_thread": {
+      if (!recordsOn(env)) return fail(NOT_KEPT);
+      const record = currentOf(readRecords(env.COORDINATOR_HOME).threads, args.thread);
+      if (!record) return fail("No thread has that id. find_threads lists the old ones.");
+      if (!record.endedAt) return fail(`${record.id === args.thread ? "That thread" : `It goes on as ${record.id}, which`} is still working. Send it a message with nudge_thread.`);
+      const keys = new Set(Array.isArray(args.keys) ? args.keys.map(String) : []);
+      // One not settled yet lets its rows go first, and takes along those still open.
+      const held = (await snapshot("--all"))?.threads.find((t) => t.id === record.id);
+      if (held) {
+        for (const key of held.keys) {
+          const freed = await work(["retry", key, args.message]);
+          if (!freed.ok) return fail(freed.error);
+        }
+        const now = await snapshot("--all");
+        const open = new Set([...(now?.people ?? []), ...(now?.work ?? [])].map((row) => row.key));
+        for (const key of held.keys) if (open.has(key)) keys.add(key);
+      }
+      const closed = closedFor(record, env);
+      const brief = (closed ? `${args.message}\n\nThis continues earlier work by thread ${record.id}, whose conversation you don't have. Its brief was: ${record.brief}\n\nIts result: ${record.result ?? "none; it was cut off"}${record.pr ? `\n\nIts pull request: ${record.pr}` : ""}` : args.message) + memoryNote(held);
+      const started = await start(args.size ?? record.size, record.name, brief, [...keys], { description: record.description, resume: closed ? null : record.id });
+      if (!started.ok) return started;
+      return { ok: true, text: started.text + (closed ? `. It is a new thread with the old brief and result, not the old conversation, because ${closed}.` : `. It is ${record.id} reopened, with its whole conversation.`) };
     }
     case "settle_work": {
       const held = (await snapshot("--all"))?.threads.find((t) => t.keys.includes(args.key));

@@ -9,6 +9,8 @@
  * - **One session goes on** across wakes and runs (`session.json` in COORDINATOR_HOME, part of the kept workspace). Past
  *   `SESSION_LIMIT_TOKENS` the next wake starts a new one from the last turns' own one-line records.
  * - **Every wake starts from a fresh snapshot** (`work snapshot`): who waits for an answer, the threads, the work.
+ * - **Context is asked little**: one connection serves every turn (`coordinatorRelay.mjs`), and the work list is read again
+ *   only after new mail or a turn that may have changed it.
  * - Turns' output goes to stdout as it came, then one result line with the whole run's tokens (`scripts.js` `resultCommand`).
  */
 import { spawn } from "node:child_process";
@@ -20,6 +22,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fromPerson } from "./personFirst.mjs";
 import { humanReplyModel } from "./humanReplyPlan.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
+import { startRelay } from "./coordinatorRelay.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
@@ -86,16 +89,19 @@ export function loadSession(home, harness = "claude-code") {
   };
 }
 
-export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = null, emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {} } = {}) {
+export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = null, emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {}, relay = null } = {}) {
   const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
   mkdirSync(home, { recursive: true });
   const prompt = readFileSync(join(dir, "prompt.txt"), "utf8");
   const model = humanReplyModel(env.HELPER_MODELS, env.MODEL);
-  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME"]
+  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
     .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
   const harness = Object.hasOwn(COORDINATOR_MODELS, env.HELPER_HARNESS ?? "") ? env.HELPER_HARNESS : "claude-code";
   const models = COORDINATOR_MODELS[harness];
-  const servers = { ...readJson(join(dir, "mcp.json"))?.mcpServers, threads: { command: "node", args: [join(lib, "coordinatorTools.mjs")], env: { ...kept, COORDINATOR_DIR: dir } } };
+  const own = readJson(join(dir, "mcp.json"))?.mcpServers;
+  // Without it each turn connects to Context itself, as before.
+  const near = relay && own?.context?.url ? await relay(own.context.url).catch(() => null) : null;
+  const servers = { ...own, ...(near ? { context: { ...own.context, url: near.url } } : {}), threads: { command: "node", args: [join(lib, "coordinatorTools.mjs")], env: { ...kept, COORDINATOR_DIR: dir } } };
   const prepared = models.prepare({ dir, home, env, servers, prompt });
 
   const startedAt = Date.now();
@@ -242,12 +248,13 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       continue;
     }
     fails = 0;
-    await refresh(times.refresh, new Set(events.map((e) => e.name)));
+    if (outcome.changed) await refresh(times.refresh, new Set(events.map((e) => e.name)));
     const after = await look();
     again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle, left });
     if (!focus) left = leftOf({ left, snapshot: after, before, idle });
     idle = after.moved !== before.moved ? 0 : idle + 1;
   }
+  near?.close();
   const blind = unreached({ turns, calls, failed: fails > 0, limited: last.limited, snapshot: now });
   // A session that says it has no tools would go on believing it.
   if (blind) { if (session.id) models.drop(session.id, prepared, env); Object.assign(session, { id: null, context: 0, total: null, recaps: [] }); saveSession(); }
@@ -260,6 +267,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   let child = null;
   // The run's own stop reaches the turn's process group too, which is not this one.
   process.on("SIGTERM", () => { if (child) try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } process.exit(143); });
-  const { failed } = await coordinate({ onChild: (next) => { child = next; } });
+  const { failed } = await coordinate({ relay: startRelay, onChild: (next) => { child = next; } });
   process.exit(failed ? 1 : 0);
 }

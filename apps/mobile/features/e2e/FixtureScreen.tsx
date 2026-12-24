@@ -165,6 +165,13 @@ function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
   return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
 }
 
+/** The visual frame on a note the server never got to; `note-trying` is after Try again was pressed, `note-long-name` one with no space to break at. */
+function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
+  const path = at === "note-long-name" ? "1-projects/2026_Q4_board_budget_final_version_reviewed.md" : (data.files.selectedPath ?? "");
+  const editor = { ...data.files.editor, path: null, draft: "", baseline: "" };
+  return { ...data, files: { ...data.files, editor, selectedPath: path, didntOpen: path, opening: at === "note-trying" ? path : null } };
+}
+
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
@@ -289,6 +296,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
             : first(params.at) === "nothing"
               ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: null } }) }
               // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
+              : first(params.at) === "note-didnt-open" || first(params.at) === "note-long-name" || first(params.at) === "note-trying"
+                ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
               : first(params.at) === "empty-folder" || first(params.at) === "unshared-folder"
                 ? { data: (d: ConsoleData) => emptyFolder(d, first(params.at) === "empty-folder") }
                 : {}),

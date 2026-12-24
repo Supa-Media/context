@@ -76,7 +76,8 @@ const claude = {
     supported: typeof replyHarnessOf("claude-code").forkCommand === "function",
   }),
   probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
-  helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
+  // HELPER_SESSION names or reopens a coordinator thread's session (`threadRecords.mjs`); unset, as before.
+  helper: 'claude -p ${HELPER_SESSION:-} --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
   // A coordinator (SUPA-325) is a loop that wakes the model for one short turn at a time and sleeps between them, so
   // it answers people itself for as long as a thread runs, and has no reply slot beside it.
   command: seconds => [
@@ -105,7 +106,8 @@ const codex = {
     supported: typeof replyHarnessOf("codex").forkCommand === "function",
   }),
   probe: codexSetup(false) + '\ntimeout 50 ' + CODEX + ' "Reply only OK. Do not use tools."',
-  helper: CODEX.replace("multi_agent=true", "multi_agent=false") + " -",
+  // A coordinator's thread keeps its session, so it can be reopened (`threadRecords.mjs` sets these); any other is ephemeral.
+  helper: CODEX.replace("multi_agent=true", "multi_agent=false").replace("codex exec", "codex exec ${HELPER_RESUME:-}").replace("--ephemeral", "${HELPER_EPHEMERAL---ephemeral}") + " ${HELPER_SESSION:-} -",
   command: seconds => [
     "(",
     codexSetup(true),

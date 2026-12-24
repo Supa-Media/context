@@ -1,3 +1,5 @@
+import type { BotSign } from "./botSign.cjs";
+
 export type MailChangeKind = "message" | "state" | "seen";
 /** One changed thread: which, when (milliseconds) and what kind of change. Never any of its words. */
 export type MailChange = { chat: string; thread: string; at: number; what: MailChangeKind };
@@ -7,6 +9,8 @@ export type MailClientFrame = { t: "watch" } | { t: "ping" };
 export type MailServerFrame =
   | ({ t: "mail" } & MailChange)
   | { t: "asks"; counts: MailAskCounts }
+  | { t: "pins" }
+  | { t: "bot"; ids: string[]; bot: BotSign }
   | { t: "not_served" }
   | { t: "pong" };
 
@@ -22,5 +26,7 @@ export function mailWatchFrame(): string;
 export function mailPingFrame(): string;
 export function mailPongFrame(): string;
 export function mailNotServedFrame(): string;
+export function mailPinsFrame(): string;
 export function mailChangeFrame(change: unknown): string | null;
 export function mailAsksFrame(counts: unknown): string | null;
+export function mailBotFrame(change: unknown): string | null;

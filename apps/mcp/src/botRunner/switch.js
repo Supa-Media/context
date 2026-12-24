@@ -8,6 +8,7 @@ import { openNote } from "../tools/notes/setArea.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { availableModels, connect, connection, disconnect, codexFetch, openCodex, rememberProbe } from "./codexVault.js";
 import { harnessInjection, openCredential } from "./credential.js";
+import { claudeConnected, disconnectClaude } from "./ownSignIn.js";
 import { callRunner } from "./runnerClient.js";
 
 const ok = (data) => [data, 200];
@@ -40,6 +41,7 @@ export function validSwitchAsk(a) {
   if (a.op === "login-finish") return a.harness === "codex" && typeof a.loginId === "string" && /^[a-f0-9]{32}$/.test(a.loginId);
   if (a.op === "device-check" || (a.op === "status" && a.loginId !== undefined))
     return typeof a.loginId === "string" && /^[a-f0-9-]{8,64}$/.test(a.loginId);
+  if (a.op === "disconnect" || (a.op === "status" && a.harness !== undefined && a.loginId === undefined)) return ["codex", "claude-code"].includes(a.harness);
   if (a.op === "test") return shared.CLOUD_HARNESSES.includes(a.harness) && typeof a.model === "string" && !!shared.modelOf(a.model);
   return a.harness === "codex";
 }
@@ -76,6 +78,14 @@ export async function switchAct(ask, store, session, env, card, person) {
   const p = noteProperties(note.body);
   if (!shared.runsOnCloudflare(p) || ["belongs_to", "mail_name", "harness", "model", "billing"].some((k) => p[k] !== card.props[k]))
     return stale();
+  if (op === "status" && harness === "claude-code") {
+    return ok({ connected: await claudeConnected(store, bot), revision });
+  }
+  if (op === "disconnect" && harness === "claude-code") {
+    if (revision !== ask.revision) return stale();
+    const removed = await disconnectClaude(store, env, { bot, props: p });
+    return removed.error ? refuse(removed.error) : ok(removed);
+  }
   const current = shared.runSettings(p);
   const entry = await connection(store, bot);
   // A bot switched straight from Claude has no ChatGPT vault entry.
