@@ -352,6 +352,8 @@ test("a Codex bot's session goes on across runs, in a home of its own, and each 
 
 test("Codex's own tools are off, its sandbox read-only, and no call waits for an approval nobody can give", () => {
   const config = codexConfig({ prompt: 'Say "hi"\nthen stop', servers: { context: { url: "https://context.invalid/mcp" }, threads: { command: "node", args: ["/x.mjs"], env: { A: "b\"c" } } } });
+  // GPT-6 models reach Context and the threads only through it: off, Anvil's first run had no tools and did nothing.
+  assert.doesNotMatch(config, /code_mode/);
   for (const line of ['sandbox_mode = "read-only"', 'approval_policy = "never"', "shell_tool = false", "unified_exec = false", "enabled = false", 'web_search = "disabled"', 'developer_instructions = "Say \\"hi\\"\\nthen stop"', 'A = "b\\"c"', 'bearer_token_env_var = "CONTEXT_TOKEN"'])
     assert.ok(config.split("\n").includes(line), line);
   assert.equal(config.match(/default_tools_approval_mode = "approve"/g).length, 2);
