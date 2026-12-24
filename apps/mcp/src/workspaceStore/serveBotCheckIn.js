@@ -47,7 +47,7 @@ async function botOf(store, fields, factsOf) {
 
 /**
  * @param {any} store the workspace object's store
- * @param {{asked?: unknown, grantId?: unknown, clientId?: unknown, names?: unknown, after?: unknown, fullAfterMs?: unknown, work?: boolean}} fields
+ * @param {{asked?: unknown, grantId?: unknown, clientId?: unknown, names?: unknown, after?: unknown, fullAfterMs?: unknown, work?: boolean, id?: unknown}} fields
  * @param {() => {sees: (row: {path: string}) => boolean}} judgeOf this reader's clearance, as the rules stand when asked
  * @param {(request: object) => object} factsOf a note facts ask, judged for this reader (`serve.js` `answerFacts`)
  */
@@ -60,6 +60,6 @@ export async function serveBotCheckIn(store, fields, judgeOf, factsOf) {
   const sees = (path) => judge.sees({ path });
   const stale = store.lifecycleAsks === undefined ? [] : staleSheets(store, sees);
   if (stale.length > 0) return { served: true, bot, stale };
-  const { after, fullAfterMs, work } = fields;
-  return { served: true, bot, check: await serveBotCheck(store, { bot, after, fullAfterMs, work }, sees, { judge }) };
+  const { after, fullAfterMs, work, id } = fields;
+  return { served: true, bot, check: await serveBotCheck(store, { bot, after, fullAfterMs, work, id }, sees, { judge }) };
 }
