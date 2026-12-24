@@ -7,8 +7,10 @@
  *   connection's token in the `Authorization` header. Held by the person's
  *   workspace object (`workspaceStore/macSockets.js`).
  * - `askMac(store, { op, args, timeoutMs })` → `{ ok: true, value }` or
- *   `{ ok: false, code, message? }`.
- * - `macState(store)` → `{ online, name, ops }`, without asking the Mac.
+ *   `{ ok: false, code, message? }`; `offline` carries `lastSeenAt` when a Mac
+ *   was ever here.
+ * - `macState(store)` → `{ online, name, ops, lastSeenAt? }`, without asking the
+ *   Mac.
  *
  * ## Who may
  *

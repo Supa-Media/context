@@ -136,6 +136,7 @@ test("with no Mac connected an ask is offline at once, and the state says so", a
   // A socket that never said hello is not a Mac yet.
   world.open();
   assert.equal((await macState(world.store)).online, false);
+  assert.equal("lastSeenAt" in (await askMac(world.store, { op: "texts.search" })), false);
 });
 
 test("the state names the Mac and its ops without asking it", async () => {
@@ -228,6 +229,18 @@ test("the Mac's own refusal comes back with its code, and a code that is not one
   const { device: _device, name: _name, ...refused } = await askMac(world.store, { op: "texts.read" });
   assert.deepEqual(refused, { ok: false, code: "no_permission", message: "Full Disk Access is off" });
   assert.equal((await askMac(world.store, { op: "texts.list" })).code, "failed");
+});
+
+test("a Mac that was here and left is offline since then", async () => {
+  const world = macWorld();
+  const mac = world.connect({ "texts.search": async () => 1 });
+  await world.pass(60_000);
+  mac.server.readyState = 3;
+  world.sockets.closed(mac.server);
+  const left = world.clock.at;
+  await world.pass(60_000);
+  assert.deepEqual(await askMac(world.store, { op: "texts.search" }), { ok: false, code: "offline", lastSeenAt: left });
+  assert.equal((await macState(world.store)).lastSeenAt, left);
 });
 
 /* ------------------------------- connections ------------------------------- */
