@@ -160,6 +160,22 @@ test("a task the coordinator made itself outlives a run that ended before it was
   assert.match(b.wakes()[before].input, /"name":"Tidy the notes".*"remains":"The last run ended while a thread was on this/);
 });
 
+test("a person who says stop has the thread stopped and is answered, with the thread still able to run for hours", linux, async (t) => {
+  const b = await box(t, [mail("a", "@ada")], `
+    if (input.includes('"key":"a:1"') && !fs.existsSync(base + "/tools")) { await context({ ack: "a" }); await tool("start_thread", { name: "Fix the export", brief: "Fix it.", size: "large", keys: ["a:1"] }); }
+    if (input.includes('"key":"b:1"')) { await tool("nudge_thread", { thread: "t-1", text: "Stop here" }); await tool("stop_thread", { thread: "t-1" }); await context({ answer: "b" }); }
+    if (input.includes("Ended: settle it now")) await context({ answer: "a" });`);
+  b.shell(runCommand());
+  await until(() => existsSync(join(b.base, "thread-input")), "the thread");
+  b.world.tasks.push(mail("b", "@ada"));
+  writeFileSync(join(b.dir, "inbox", "9.json"), JSON.stringify({ type: "mail", note: "inbox/direct.md", thread: "t_b", from: "@ada", human: "1", unified: "1" }));
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end", 40_000);
+  assert.match(b.log("tools").join("\n"), /stop_thread: /);
+  const [thread] = JSON.parse(readFileSync(join(b.dir, "threads.json"), "utf8")).threads;
+  assert.deepEqual([thread.name, thread.state, thread.reason], ["Fix the export", "failed", "killed-stopped"]);
+  assert.match(b.wakes().at(-1).input + b.wakes().at(-2).input, /t-1 "Fix the export": failed \(killed-stopped\)/);
+});
+
 // ── The loop alone, with a stand-in work command ──
 
 const FAST = { poll: 10, turn: 400, turnForPerson: 5000, kill: 50, burst: 20, gap: 20, refresh: 2000, refreshForPerson: 2000, backoff: [10, 10, 10], limited: 50, last: 500 };
