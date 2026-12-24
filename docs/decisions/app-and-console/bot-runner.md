@@ -503,11 +503,10 @@ own connection (`personSend`, `apps/mcp/src/tools/notes/urgentMail.js`) and the 
 activates it. A bound bot (a delegate included), a helper, a job and Tex keep the earlier rules; `urgent:false`, a
 priority or a sender in the request are ignored. A check-in bot is not woken, but the line ranks first in its work list.
 A person's wakes are bounded (`humanWake`, `apps/mcp/src/workspaceStore/mailUrgency.js`) to one a minute per person and
-bot; later lines join the run going, or one due within a minute. Decision 1: the first 30 a day per bot may start a run
-past its daily cap (`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger). Later ones start
-one as soon, within the cap (they waited for the batch until 2026-12-23; the coordinator's call, not Seyi's).
-`CONTEXT_OWNER_MAIL_URGENT=off` restores the earlier behaviour. Reversing it: `apps/mcp/test/humanMailUrgent.test.mjs`
-and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
+bot (later lines join the run going). Decision 1: the first 30 a day per bot may start a run past its daily cap
+(`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger). Later ones start one as soon, within
+the cap (2026-12-23, the coordinator's call). `CONTEXT_OWNER_MAIL_URGENT=off` undoes this. Reversing it:
+`apps/mcp/test/humanMailUrgent.test.mjs` and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
 
 ## A person's ask is done only when its thread changed (SUPA-309, Seyi, 2026-12-23)
 
