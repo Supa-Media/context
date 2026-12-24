@@ -7,6 +7,7 @@ import { TextLink } from "../../../design/components/TextLink";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import type { NoteShare } from "../shares";
 import { makeStyles } from "./styles";
+import { useFieldEdge } from "../../../design/fieldEdge";
 import { useFieldFont } from "../../../design/fieldFont";
 
 /**
@@ -49,6 +50,7 @@ export function ShortLinkRow({
   const fieldFont = useFieldFont();
   const colors = useColors();
   const [typed, setTyped] = useState("");
+  const { edge, marks } = useFieldEdge();
   const [busy, setBusy] = useState(false);
   // Closed until asked for: most links never get a name, and an always-open
   // field, a disabled button and a warning made every link taller for it.
@@ -104,11 +106,12 @@ export function ShortLinkRow({
           <>
             {/* Wraps the Claim button under the field on a phone rather than breaking the prefix. */}
             <View style={[styles.row, { minHeight: 0, gap: 8, marginTop: 6, flexWrap: compact ? "wrap" : "nowrap" }]}>
-              <View style={[styles.shortLinkField, { minWidth: 220 }]}>
+              <View style={[styles.shortLinkField, { minWidth: 220 }, edge]}>
                 <Text variant="meta" style={[styles.meta, { flexShrink: 0 }]} numberOfLines={1}>
                   {`context.lc/@${handle}/`}
                 </Text>
                 <TextInput
+                  {...marks}
                   value={typed}
                   onChangeText={setTyped}
                   autoCapitalize="none"
