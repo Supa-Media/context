@@ -53,6 +53,7 @@ import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { useMailSlot } from "../../mailPage/MailSlot";
 import { useOrgSlot } from "../../orgPage/OrgSlot";
 import { useVaultPage } from "../../vault/VaultPage";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
 import { useHomeView } from "../../home/homeView";
 import { ownPersonalContext } from "../../identity";
@@ -264,7 +265,8 @@ export function BrowseDocument({
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();
   // Notes draws before its folder has answered, and the workspace's own page does not.
-  const onNotes = data.visitor === undefined && homeView === "inbox";
+  const inShell = usePhoneShell() !== null;
+  const onNotes = data.visitor === undefined && (inShell || homeView === "inbox");
   const phoneHome = (
     <PhoneTopPage
       data={data}
