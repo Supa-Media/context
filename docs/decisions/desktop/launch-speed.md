@@ -137,18 +137,31 @@ written as an escape now, which a regular expression reads the same way.
 
 ### What the numbers say
 
-Ten launches each on a test Mac, signed out, the apps taking turns, medians of
-the nine after the first (2026-12-24, two runs):
+Ten launches each on cloud test Macs, signed out, the apps taking turns, medians
+of the nine after the first (2026-12-24). The signed preview against the released
+Electron app, v0.2.4:
 
-| | Electron | Rust before the head start | Rust with it |
-|---|---|---|---|
-| Window, first run | 1.8 s | 0.8 s | 0.9 s |
-| Window, second run | 1.3 s | 0.5 s | 0.5 s |
-| Finished page, first run | 2.7 s | 3.8 s | 3.7 s |
-| Finished page, second run | 1.9 s | 3.0 s | 3.1 s |
+| | Window, Electron | Window, Rust | Finished page, Electron | Finished page, Rust |
+|---|---|---|---|---|
+| Apple silicon, run 1 | 1.8 s | 0.8 s | 2.7 s | 3.8 s |
+| Apple silicon, run 2 | 1.3 s | 0.5 s | 1.9 s | 3.0 s |
+| Apple silicon, run 3 | 1.8 s | 1.0 s | 2.3 s | 3.7 s |
+| Apple silicon, run 4 | 1.7 s | 0.9 s | 2.2 s | 3.4 s |
+| Intel, one run | 2.4 s | 0.5 s | 3.3 s | 3.1 s |
 
-The window is at least twice as fast, and the finished page about a second
-slower. The head start and the local fonts show no clear gain either way.
+The window is about twice as fast on Apple silicon and over four times on Intel.
+The finished page is 1.1 to 1.4 s slower on Apple silicon and about level on
+Intel. The head start and the local fonts, tried in runs 1 and 2 beside a build
+without them, show no clear gain either way. Memory is about level: 209 to 213 MB
+against 214 to 230 MB on Apple silicon, 201 against 196 MB on Intel.
+
+On the Apple silicon runners WebKit's page process does the same steps with the
+same priority far more slowly in many launches: even a one-line page starts about
+0.1 s after the window in some and about 1 s in others. Processor and memory
+speed taken just before each launch do not track it, and the Intel runner showed
+no such split. Whether a real Apple silicon Mac does this is **not known**: these
+runners are virtual machines. Time it on one before relying on the finished-page
+numbers.
 
 Nor does it matter where the console's code comes from. The app's files, the
 console's service worker, WebKit's own disk cache and the plain hosted page gave
