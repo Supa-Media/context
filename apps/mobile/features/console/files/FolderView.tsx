@@ -464,7 +464,7 @@ export function FolderView({
                   folder is empty, which is a different and untrue statement — and
                   the one the visibility rules exist to avoid making.
                 */
-                <EmptyState testID="folder-empty" headline={canSetVisibility ? "Nothing here yet" : "Nothing shared"} />
+                <EmptyState icon="folder" testID="folder-empty" headline={canSetVisibility ? "Nothing here yet" : "Nothing shared"} />
               ) : (
                 /*
                   ONE CARD, NOT EIGHT — AND NOT LOOSE ROWS EITHER.

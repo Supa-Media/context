@@ -2,7 +2,7 @@
 
 By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
-**Rule: the same job is done the same way everywhere. Reversible things happen at once with Undo; irreversible things ask once, naming the action. Every screen has a designed empty, loading, error and offline state, and never claims "nothing here" before it knows.** **Open call 1 for Sayo** (the status line), redrawn without pills below. **Call 7 picked** (Sayo, Dec 8): empty pages show the # mark and three words at most.
+**Rule: the same job is done the same way everywhere. Reversible things happen at once with Undo; irreversible things ask once, naming the action. Every screen has a designed empty, loading, error and offline state, and never claims "nothing here" before it knows.** **Open call 1 for Sayo** (the status line), redrawn without pills below. **Call 7 picked** (Sayo, Dec 8; redrawn by Dev, Dec 24): empty pages show one drawing, the feature's own icon or the # where there is none, over a short title.
 
 ## Actions
 
@@ -44,7 +44,7 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 
 ```csv
 State,Rule
-Loading,"Keep the last content, or stay quiet. Never show zero, empty or 'not connected' before the answer arrives (an absence is a claim). After about 1 second, say what is happening; after 10, show progress."
+Loading,"Keep the last content, or stay quiet. Never show zero, empty or 'not connected' before the answer arrives (an absence is a claim). After about 1 second the # writes itself: alone in a waiting pane, beside what is happening on a line (Dev, Dec 24); after 10, show progress."
 Empty,"Say why it is empty and give the one next action (call 7). An empty filter says so and offers to clear it."
 Error,"Next to the thing that failed, in plain words, with a fix or Try again. Never a code alone. Never blame the person."
 Offline,"The status bar says so; edits queue and say they will sync; nothing pretends to have saved."
@@ -56,6 +56,6 @@ Many items,"Lists past about 50 rows group or page; nothing renders thousands at
 
 ## See it, with call 7 as picked
 
-Switch the state. Empty is drawn to Sayo's pick: the # mark centred in real Tex blue (#2A45CF light, #3550E0 dark), three words at most, and one button only when there is a next step.
+Switch the state. Empty is one drawing at 40 in the accent blue (`EmptyState`'s `icon`, or the #), a short title in Libron, one muted line when it helps, and one button only when there is a next step.
 
 **Call 7, picked (Sayo, Dec 8):** the # mark and as few words as possible. Errors, offline and no access still say what happened and how to fix it, because there the words are the help.

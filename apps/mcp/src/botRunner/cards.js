@@ -17,7 +17,7 @@ const RETRY_MS = 250;
 async function lookUp(store, bot, { root, me, trace }) {
   // Runner calls do not go through the tool dispatcher that supplies a tree listing. Use the
   // session-bound manifest so a mail name can find a card in a differently named folder.
-  const listing = typeof store.treeEntries === "function" ? store : servedListingStore(store, { narrow: true });
+  const listing = typeof store.treeEntries === "function" ? store : Object.assign(servedListingStore(store, { narrow: true }), { cardLevels: true });
   const cards = await botCards(listing, { root, owners: me, name: bot, trace });
   trace.cards = cards.length;
   // The listing holds every owner's cards: the person's own comes first where two sign with one mail name.
