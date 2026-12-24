@@ -20,6 +20,8 @@ import { isPassphraseNote } from "../../encryption/envelope";
 import type { EditorControls } from "../LiveEditor";
 import { NoteAccessory } from "../NoteAccessory";
 import { setNoteUx } from "../noteUx";
+import { NOTE_SHORTCUTS_FLAG, setNoteShortcuts } from "../noteShortcutsFlag";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { useNoteUx } from "../useNoteUx";
 import { LinkSheet } from "../LinkSheet";
 import { LinkHoldMenu, runLinkHold } from "../LinkHoldMenu";
@@ -445,6 +447,9 @@ export function NoteEditor({
   // Whether the new controls are on, told to the parts of the editor React does not draw (`noteUx.ts`).
   const noteUx = useNoteUx();
   useEffect(() => setNoteUx(noteUx), [noteUx]);
+  // The heading, checkbox and link keys (`noteShortcuts.ts`).
+  const shortcuts = useFlagWhereConnected(NOTE_SHORTCUTS_FLAG);
+  useEffect(() => setNoteShortcuts(shortcuts), [shortcuts]);
   useEffect(
     () => registerDismissable(() => controls.current?.closeFind?.() ?? false),
     [registerDismissable],
@@ -518,7 +523,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, holdLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, holdLink, onAskLink: setLinkWords, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 

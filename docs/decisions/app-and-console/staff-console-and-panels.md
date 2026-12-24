@@ -352,6 +352,17 @@ well: letting it through would leave the page. The brief's fallback was ⌘⌥H,
 which cannot work: it is macOS's Hide Others, also in the desktop app's own
 menu, and no page is ever offered it. The check: `highlightControls.test.ts`.
 
+**Headings, checkboxes and links have keys on the web and in the desktop app**
+(SUPA-344, 2026-12-24, behind `notes.format-shortcuts`, off until QA passes):
+⌘⌥1 to ⌘⌥3, ⌘⇧9 and ⌘⇧K, with Ctrl and Alt elsewhere. ⌘1 to ⌘9 switch tabs and
+⌘K is the command palette, so neither was free. ⌘⇧K was CodeMirror's "delete
+line" and is not while the flag is on. Pressing a heading or checkbox key again
+takes the mark off, and the link key never writes over the selected words: it
+opens the Link sheet over them, drawn as a dialog on a wide window. While the
+keys are on, the menu's rows print them and do the same thing, so a heading
+replaces the one before it instead of stacking in front. The iPhone app's web
+view has none of this. The check: `noteShortcuts.test.ts`.
+
 Two smaller things fell out and are worth recording so they are not undone:
 `place`/`fixedAt`'s flip-don't-clip arithmetic moved to
 `design/components/popoverPlacement.ts` because the picker is the second thing

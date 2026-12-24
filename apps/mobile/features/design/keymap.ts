@@ -130,6 +130,19 @@ export type Command =
    * a page. On the bar's Aa panel too.
    */
   | "highlight"
+  /**
+   * The caret's line as a heading or a checkbox, and the selected words as a
+   * link, while `notes.format-shortcuts` is on (`files/noteShortcuts.ts`). Bound
+   * inside CodeMirror like the marker chords, never here: on a Mac ⌥ composes
+   * the character, so ⌘⌥1 arrives as `"¡"` and only the editor, which also reads
+   * the key's code, can tell. The phone's bar has all three behind Aa and its
+   * link key.
+   */
+  | "heading1"
+  | "heading2"
+  | "heading3"
+  | "task"
+  | "link"
   | "closeTab"
   | "reopenTab"
   | "toggleExplorer"
@@ -329,6 +342,11 @@ export const BINDINGS: readonly Binding[] = [
   { command: "italic", key: "i", mod: true, scopes: EDITOR },
   { command: "strikethrough", key: "x", mod: true, shift: true, scopes: EDITOR },
   { command: "highlight", key: "h", mod: true, shift: true, scopes: EDITOR },
+  { command: "heading1", key: "1", mod: true, alt: true, scopes: EDITOR },
+  { command: "heading2", key: "2", mod: true, alt: true, scopes: EDITOR },
+  { command: "heading3", key: "3", mod: true, alt: true, scopes: EDITOR },
+  { command: "task", key: "9", mod: true, shift: true, scopes: EDITOR },
+  { command: "link", key: "k", mod: true, shift: true, scopes: EDITOR },
 
   /* Escape closes whatever is open, wherever you are. */
   { command: "dismiss", key: "escape", scopes: ["global", "overlay"] },

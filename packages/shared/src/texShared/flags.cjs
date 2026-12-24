@@ -312,6 +312,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-25",
     expires: "2027-01-01",
   },
+  "notes.format-shortcuts": {
+    label: "Heading, checkbox and link shortcuts",
+    description: "In a note on the web and in the desktop app, Cmd+Option+1 to 3 make a heading, Cmd+Shift+9 a checkbox and Cmd+Shift+K a link (Ctrl and Alt on Windows and Linux), and the right-click menu shows them (SUPA-344). Off for everyone until QA passes.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
