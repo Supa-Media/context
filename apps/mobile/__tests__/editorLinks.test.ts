@@ -590,7 +590,7 @@ describe("the link is drawn as one", () => {
    * lesson is that a control has to be **drawn**, not merely present in the
    * DOM under a name. The test above only ever checked the name.
    *
-   * `.cm-note-link`'s underline (`linkTheme` in `noteLinks.ts`) carries no
+   * `.cm-note-link`'s underline (`linkTheme` in `noteLinkTheme.ts`) carries no
    * density condition — no media query, no prop — so it is already exactly
    * the "always-visible underline" the sweep's recommendation asks for rather
    * than a heavier accessory-bar target. This is the test that was missing:
