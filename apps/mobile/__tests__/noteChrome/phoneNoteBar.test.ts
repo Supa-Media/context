@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { dataWith, mountConsole } from "./fixtures";
+import { dataWith, mountConsole, sheet } from "./fixtures";
 
 /**
  * **OVER A NOTE, THE PHONE HAS ONE BAR, AND IT IS AT THE TOP** (Quiet, approved
@@ -47,10 +47,10 @@ describe("the phone's one bar over a note", () => {
   // SABOTAGE: `ConsoleFrame` passing no `onSearch` leaves an open note with no way to search.
   test("Search is one of its rows, and opens search over the note", () => {
     const app = mountConsole(dataWith());
-    expect(app.find("palette-input")).toBeNull();
+    expect(sheet("palette-input")).toBeNull();
     app.press(app.find("note-actions"));
-    app.press(document.body.querySelector('[data-testid="note-action-search"]'));
-    expect(app.find("palette-input")).not.toBeNull();
+    app.press(sheet("note-action-search"));
+    expect(sheet("palette-input")).not.toBeNull();
   });
 
   test("somebody who may only read is told so, and offered neither Share nor New note", () => {

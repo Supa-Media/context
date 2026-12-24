@@ -108,7 +108,7 @@ describe("the top row ends in one group, and it is the note's", () => {
     app.press(app.find("note-actions"));
     const rows = [...document.body.querySelectorAll('[data-testid^="note-action-"]')];
     // New note leads because the phone's foot, where it was, is not drawn over a note.
-    expect(rows.slice(0, 3));
+    expect(rows.slice(0, 3).map((row) => row.getAttribute("data-testid"))).toEqual(["note-action-new", "note-action-search", "note-action-read"]);
     // Share is a button on the bar, so ••• does not say it twice.
     expect(sheet("note-action-share")).toBeNull();
   });
