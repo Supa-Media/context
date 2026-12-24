@@ -127,6 +127,33 @@ function helperFailureLine(failure) {
   return head + ": " + parts.join(", ") + "." + (failure.stderr ? " stderr: " + failure.stderr : "");
 }
 
+const PROGRAM = /^[A-Za-z0-9@][A-Za-z0-9@._+/-]{0,59}$/;
+
+/** The killed processes the pool could name: programs and a helper's number, never an argument. */
+function victimsOf(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v) => v && typeof v === "object" && typeof v.name === "string" && /^[A-Za-z0-9_.:-]{1,16}$/.test(v.name)).slice(-8).map((v) => {
+    const out = { name: v.name, inHelper: v.inHelper === true };
+    for (const key of ["program", "parent"]) if (typeof v[key] === "string" && PROGRAM.test(v[key])) out[key] = v[key];
+    if (Number.isSafeInteger(v.helper) && v.helper > 0) out.helper = v.helper;
+    return out;
+  });
+}
+
+/** Each killed process as a person reads it: "node (expo/cli, started by pnpm, in helper 3)". */
+function killedWords(names, victims) {
+  const left = [...victims];
+  // Both lists run oldest first and the pool may have missed the oldest, so they are paired from the newest.
+  return [...names].reverse().map((name) => {
+    const at = left.map((v) => v.name).lastIndexOf(name);
+    if (at < 0) return name;
+    const [v] = left.splice(at, 1);
+    const facts = [v.program !== name && v.program, v.parent && "started by " + v.parent,
+      v.helper ? "in helper " + v.helper : v.inHelper ? "in a helper" : "not in a helper"].filter(Boolean);
+    return name + " (" + facts.join(", ") + ")";
+  }).reverse();
+}
+
 /** The box's memory for one run, in bytes (SUPA-241): cgroup peak and limit, out-of-memory kills, largest helper. */
 function memoryOf(value) {
   if (!value || typeof value !== "object") return null;
@@ -139,10 +166,12 @@ function memoryOf(value) {
     const names = value.oomKilled.filter((n) => typeof n === "string" && /^[A-Za-z0-9_.:-]{1,16}$/.test(n)).slice(-8);
     if (names.length) out.oomKilled = names;
   }
+  const victims = victimsOf(value.oomVictims);
+  if (victims.length) out.oomVictims = victims;
   return Object.keys(out).length ? out : null;
 }
 
-/** One line a person can read for a run's memory: numbers only, in GiB. */
+/** One line a person can read for a run's memory: numbers and program names only, in GiB. */
 function memoryLine(memory) {
   const m = memoryOf(memory);
   if (!m) return null;
@@ -151,7 +180,7 @@ function memoryLine(memory) {
   if (m.peak) parts.push("The box peaked at " + gib(m.peak) + (m.max ? " of " + gib(m.max) : "") + " (cache included).");
   else if (m.max) parts.push("The box has " + gib(m.max) + ".");
   if (m.helperPeak) parts.push("The largest helper, with its tools, used " + gib(m.helperPeak) + ".");
-  if (m.oomKills !== undefined) parts.push(m.oomKills === 0 ? "No out-of-memory kills." : m.oomKills + " out-of-memory kill" + (m.oomKills === 1 ? "" : "s") + "." + (m.oomKilled ? " Killed: " + m.oomKilled.join(", ") + "." : " The kernel log did not name the killed process."));
+  if (m.oomKills !== undefined) parts.push(m.oomKills === 0 ? "No out-of-memory kills." : m.oomKills + " out-of-memory kill" + (m.oomKills === 1 ? "" : "s") + "." + (m.oomKilled ? " Killed: " + killedWords(m.oomKilled, m.oomVictims ?? []).join(", ") + "." : " The kernel log did not name the killed process."));
   return "Memory: " + parts.join(" ");
 }
 

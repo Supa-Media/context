@@ -34,7 +34,7 @@ function sandbox(t) {
   writeFileSync(join(dir, "context-work.mjs"), fix(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
   // SUPA-317: work.mjs counts light helpers through budget.mjs and the box's lock script, installed beside it.
-  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
+  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperPool.mjs"), fix(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));
@@ -267,6 +267,10 @@ test("the result reads the box's cgroup peak, limit and out-of-memory kills, and
   const run = async (folder) => JSON.parse((await promisify(execFile)("bash", ["-c", fix(resultCommand(folder)[2])], { cwd: base })).stdout);
   const result = await run(cgroup);
   assert.deepEqual(result.memory, { peak: 1788456960, max: 4294967296, oomKills: 2, helperPeak: 768000000 });
+  // What the pool named is carried with the counts.
+  const oomVictims = [{ name: "node", inHelper: true, program: "expo/cli", parent: "pnpm", helper: 3 }];
+  writeFileSync(join(dir, "helper-stats.json"), JSON.stringify({ started: 4, peak: 4, failed: 0, helperRssPeakKiB: 750000, oomVictims }));
+  assert.deepEqual((await run(cgroup)).memory.oomVictims, oomVictims);
   // An unlimited box says "max"; a box without cgroup files and no helper reading reports no memory at all.
   writeFileSync(join(cgroup, "memory.max"), "max\n");
   assert.equal((await run(cgroup)).memory.max, undefined);
