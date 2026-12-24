@@ -76,7 +76,7 @@ import { canComment, commentUi, setActiveThread } from "../comments/extension";
 import { noteUxOn } from "../noteUx";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
-import { takeWantedThread } from "../comments/wantedThread";
+import { takeWantedThread, useThreadAsks } from "../comments/wantedThread";
 import { redrawDiagrams } from "../livePreview/diagram";
 import { useOpenUrl } from "./openUrl";
 
@@ -572,6 +572,7 @@ export function LiveEditor({
     refreshNote(current, value);
   }, [value]);
 
+  const threadAsks = useThreadAsks();
   // A thread asked for from Agent Mail's "Open in note" opens once this note holds it (`comments/wantedThread.ts`).
   useEffect(() => {
     const current = view.current;
@@ -580,7 +581,7 @@ export function LiveEditor({
     // Opened at the thread: its highlight scrolled to the middle of the pane, the thread's card or sheet open on it.
     const at = thread === null ? -1 : current.state.doc.toString().indexOf(`<!--c:${thread}-->`);
     if (thread !== null) current.dispatch({ effects: [setActiveThread.of(thread), ...(at >= 0 ? [EditorView.scrollIntoView(at, { y: "center" })] : [])] });
-  }, [notePath, value]);
+  }, [notePath, value, threadAsks]);
 
   useEffect(() => {
     const current = view.current;

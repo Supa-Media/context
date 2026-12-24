@@ -54,6 +54,7 @@ import { shareIndexClient } from "./workspaceStore/shareIndex.js";
 import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
+import { treeChanges } from "./workspaceStore/treeChanges.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
 import { workspaceMailRows } from "./workspaceStore/mailRows/index.js";
 import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
@@ -215,6 +216,8 @@ export class WorkspaceStore {
       },
     });
     const rows = workspaceRows(sql);
+    // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
+    rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
@@ -280,7 +283,7 @@ export class WorkspaceStore {
       // Every write so far made durable (`createNote.js` times it, for the save's timings).
       settle: () => this.state.storage.sync(),
       // One storage transaction for `ws.apply`: all of a change lands, or none of it.
-      transact: (work) => this.state.storage.transactionSync(work),
+      transact: (work) => rows.treeLog.during((inside) => this.state.storage.transactionSync(inside), work),
       // The changes taken for Convex's mirror, written in the transaction that takes them (`workspaceStore/mirrorOutbox.js`).
       mirror: mirrorOutbox(sql),
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
@@ -542,6 +545,8 @@ export class WorkspaceStore {
     mailRows?.changes.listen((change) => this.mailLive.changed(change));
     store.botStates.listen((which) => this.mailLive.botChanged(which));
     this.store.onTreeChange = (change) => {
+      // First, so a watcher below that throws cannot leave a change out of it.
+      rows.treeLog.noticed(change);
       tree.changed(change);
       store.grepBuild?.saved(change?.paths ?? (change?.rules ? [] : null));
       if (change?.rules) store.grepBuild?.rulesChanged();
