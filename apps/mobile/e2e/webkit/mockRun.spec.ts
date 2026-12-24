@@ -64,14 +64,17 @@ test("a fence and a file are drawn without running, and each runs once its own R
 });
 
 /** The same widget inside a real editor, the caret at the end of the note. */
-async function openEditor(page: Page): Promise<void> {
+async function openEditor(page: Page, mock = MOCK): Promise<void> {
   const bundle = await build({
     stdin: {
       contents: `import { EditorState } from "@codemirror/state";
         import { EditorView } from "@codemirror/view";
-        import { livePreview, markdownLanguage } from "./features/console/files/livePreview";
+        import { livePreview, livePreviewStyles, markdownLanguage } from "./features/console/files/livePreview";
         import { mockHost } from "./features/console/files/mockFrame/host";
-        const doc = ${JSON.stringify(`before\n\n\`\`\`html-preview height=200\n${MOCK}\n\`\`\`\n\nafter`)};
+        import { mockPinStyles } from "./features/console/files/mockFrame/styles";
+        // Laid out as the app does; the palette is left out, since only sizes are read here.
+        document.head.append(Object.assign(document.createElement("style"), { textContent: livePreviewStyles + mockPinStyles({}, undefined) }));
+        const doc = ${JSON.stringify(`before\n\n\`\`\`html-preview height=200\n${mock}\n\`\`\`\n\nafter`)};
         const host = { origin: ${JSON.stringify(EMBED)}, notePath: () => "a.md", read: async () => null };
         new EditorView({ parent: document.body, state: EditorState.create({ doc, selection: { anchor: doc.length }, extensions: [markdownLanguage(), livePreview(), mockHost.of(host)] }) }).focus();`,
       resolveDir: join(REPO, "apps/mobile"),
@@ -80,6 +83,7 @@ async function openEditor(page: Page): Promise<void> {
     bundle: true,
     write: false,
     format: "iife",
+    alias: { "react-native": "react-native-web" },
     define: { "process.env.EXPO_PUBLIC_EMBED_SANDBOX_ORIGIN": '""', "process.env.NODE_ENV": '"production"' },
   });
   await page.context().route("**/*", (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><title>app</title><body></body>' }));
@@ -102,4 +106,13 @@ test("pressing the picture or the words beside Run leaves both in place; the hea
   }
   await block.locator(".cm-lp-mock-name").click();
   await expect(block).toHaveCount(0);
+});
+
+test("a chart with a height fills it before Run, and a link looks like one", async ({ page }) => {
+  await openEditor(page, '<a id="shown" href="https://other.test/x">Link</a>');
+  const block = page.locator(".cm-lp-mock-block");
+  const [body, frame] = await Promise.all([block.locator(".cm-lp-mock-body").boundingBox(), block.locator("iframe").boundingBox()]);
+  expect(body!.height).toBe(200);
+  expect(frame!.height).toBe(200);
+  await expect(block.frameLocator("iframe").locator("#shown")).toHaveCSS("text-decoration-line", "underline");
 });

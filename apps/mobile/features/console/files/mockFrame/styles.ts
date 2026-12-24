@@ -73,7 +73,8 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-run-bar, .cm-lp-mock-stopped, .cm-lp-moc
 /* Inline, a phone's box hugs the phone and its header, centred in the column (stage.ts), with no wide gutters. */
 .cm-lp-mock.is-phone-inline:not(.is-fullscreen) { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; }
 .cm-lp-mock.is-phone-inline:not(.is-fullscreen) .cm-lp-mock-body { margin-left: auto; margin-right: auto; }
-.cm-lp-mock-screen { overflow: hidden; background: ${colors.pageSurface ?? colors.surface}; }
+/* A fixed height= has no device to size the screen, so it fills the body. */
+.cm-lp-mock-screen { height: 100%; overflow: hidden; background: ${colors.pageSurface ?? colors.surface}; }
 .cm-lp-mock-phone { position: absolute; box-sizing: border-box; background: ${darkColors.well}; border: 1px solid ${colors.lineStrong ?? colors.line}; box-shadow: ${darkShadows.window}; pointer-events: none; }
 .cm-lp-mock-count, .cm-lp-mock-panel { display: none; }
 .cm-lp-mock.is-commenting { border-color: ${colors.accent}; }
