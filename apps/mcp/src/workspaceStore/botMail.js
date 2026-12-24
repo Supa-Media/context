@@ -175,7 +175,7 @@ import {preparePositions, indexPositionLine} from "./positionMail.js";
 import { takePersonLine } from "./personLines.js";
 import { DIRECT_FOLDER, isConversation } from "./positionConversations.js";
 import { isBotPair } from "../mail/botPairs.js";
-import { GROUP_FOLDER, groupMembersOf, isGroupNote } from "../mail/botGroups.js";
+import { GROUP_FOLDER, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
 import { obligations } from "./obligations.js";
 import { isPositionFolder, positionHolderBot } from "./positionRoutines.js";
 
@@ -225,8 +225,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     if (!object?.body) return;
     const text = new TextDecoder().decode(object.body);
     const events = parseMail(text).events;
-    // A group's members, from its front matter: who its lines reach.
-    const members = isGroupNote(row.path) ? groupMembersOf(text) : null;
+    // A group's bots, from its front matter: who its lines reach. A person in it reads the page, and nothing wakes them.
+    const members = isGroupNote(row.path) ? groupMembersOf(text).filter((each) => !isPersonMember(each)) : null;
     // A bot that just joined is handed the asks it was named in here before (`mailRedeliver.js`, Hermes t_yrxi).
     redeliver(noteId, row, area, events);
     const lines = events.filter((event) => event.kind === "mail");
