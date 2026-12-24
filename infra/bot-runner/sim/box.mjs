@@ -10,9 +10,11 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
+import { workScript } from "../src/workSignal.js";
 import { Scope, onKill, runIn } from "./clock.mjs";
 
 const RUN_DIR = "/tmp/botrun";
@@ -424,6 +426,7 @@ export class Box {
       const { size, mtimeMs } = statSync(this.path("out.jsonl"));
       answer += `\nprobe ${size} ${Math.floor(mtimeMs / 1000)} 0`;
     }
+    new Function("require", "console", workScript(this.dir))(createRequire(import.meta.url), { log: (line) => (answer += `${line}\n`) });
     return [answer, 0];
   }
 

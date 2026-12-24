@@ -37,16 +37,21 @@ const same = (a, b) => a.note === b.note && a.thread === b.thread;
  * beside the steps, and no step at all where the rows are too many to say whose it is. Runs in the box, so it leans on nothing but Node, and prints nothing where the files are not there.
  */
 export function workLine() {
-  const read =
-    `const fs=require("fs"),D=${JSON.stringify(RUN_DIR)};const read=p=>{try{return JSON.parse(fs.readFileSync(p,"utf8"))}catch{return null}};` +
+  return `node -e '${workScript().replaceAll("'", "'\\''")}' 2>/dev/null || true`;
+}
+
+/** `workLine`'s script over a run's folder; the simulated box runs it over its own (`sim/box.mjs`). */
+export function workScript(dir = RUN_DIR) {
+  return (
+    `const fs=require("fs"),D=${JSON.stringify(dir)};const read=p=>{try{return JSON.parse(fs.readFileSync(p,"utf8"))}catch{return null}};` +
     `const jobs=Object.values((read(D+"/tasks.json")||{}).jobs||{}).filter(j=>j&&j.status==="claimed"&&j.route);` +
     `const claims=jobs.slice(0,${MAX_ROWS}).map(j=>({note:j.route.note,thread:j.route.thread,group:j.group}));` +
-    `const quick=[];for(const d of ${JSON.stringify([HUMAN_ACTIVE, HUMAN_INBOX])}){let names=[];try{names=fs.readdirSync(d).filter(n=>n.endsWith(".json"))}catch{}` +
+    `const quick=[];for(const d of ${JSON.stringify([HUMAN_ACTIVE, HUMAN_INBOX].map((each) => each.replace(RUN_DIR, dir)))}){let names=[];try{names=fs.readdirSync(d).filter(n=>n.endsWith(".json"))}catch{}` +
     `for(const n of names.slice(0,${MAX_WORK})){const i=read(d+"/"+n);if(i)quick.push({note:i.note,thread:i.thread})}}` +
     `const held=new Set(claims.map(c=>"t-"+c.group)),steps={};if(jobs.length<=${MAX_ROWS})for(const t of (read(D+"/threads.json")||{}).threads||[]){if(!held.has(t.id)||t.endedAt)continue;` +
     `const s=(t.steps||[]).find(s=>s&&s.state==="doing");if(s)steps[t.id.slice(2)]=String(s.text).slice(0,${MAX_STEP})}` +
-    `if(claims.length||quick.length)console.log("\\nwork "+JSON.stringify({claims,quick,steps}));`;
-  return `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || true`;
+    `if(claims.length||quick.length)console.log("\\nwork "+JSON.stringify({claims,quick,steps}));`
+  );
 }
 
 /** What the box said, checked, since the box is untrusted: `{claims, quick, steps}`, empty where it said nothing. */
