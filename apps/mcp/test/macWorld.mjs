@@ -6,7 +6,7 @@
  */
 import { MAC_HEADER, macSockets, serveMacCall } from "../src/workspaceStore/macSockets.js";
 import { macLinkFor } from "../src/communications/macLink.js";
-import { fakeSocket } from "./machineWorld.mjs";
+import { fakeSocket, sqlite } from "./machineWorld.mjs";
 
 export const MAC_WORKSPACE = "ws_mac";
 
@@ -18,7 +18,7 @@ export function macWorld({ clock = { at: 1_793_770_000_000 } } = {}) {
     acceptWebSocket: (ws) => accepted.push(ws),
     getWebSockets: () => accepted.filter((ws) => ws.readyState === 1),
   };
-  const sockets = macSockets(state, {
+  const sockets = macSockets(state, sqlite(), {
     now: () => clock.at,
     pair: () => [fakeSocket(), fakeSocket()],
     upgraded: () => ({ status: 101 }),

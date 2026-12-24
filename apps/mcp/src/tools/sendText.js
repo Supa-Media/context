@@ -26,7 +26,18 @@ const CHECK_WAIT_MS = 15_000;
 const PHONE = /^\+[1-9][0-9]{6,14}$/;
 const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 /** What the person could not see when they said yes. A newline is the one control character a text may hold. */
-const HIDDEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufffc]/;
+const HIDDEN =
+  /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff0-\ufffc\u{e0000}-\u{e0fff}]/u;
+/** Emoji and some scripts need one joiner after a character. A run of them could spell something. */
+const JOINER_RUN = /(?:^|[\u200c\u200d\ufe0e\ufe0f])[\u200c\u200d\ufe0e\ufe0f]/u;
+/** The flags of England, Scotland and Wales, the only use of the invisible tag characters. */
+const TAGGED_FLAG = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}/gu;
+
+/** Whether it holds a character nobody sees. The Mac refuses the same list (`messages-send/src/request.rs`). */
+function hides(text) {
+  const shown = text.replace(TAGGED_FLAG, "\u{1f3f4}").replace(/\ufe0f\u200d/g, "\u200d");
+  return HIDDEN.test(shown) || JOINER_RUN.test(shown);
+}
 
 /** The text a call asks for, `{ text: { to, text } }`, or `{ error }` saying what to fix. */
 export function readText(args) {
@@ -41,7 +52,10 @@ export function readText(args) {
     };
   }
   const text = typeof args?.text === "string" ? args.text : "";
-  if (text.trim() === "" || [...text].length > MAX_TEXT || HIDDEN.test(text)) {
+  if (hides(text)) {
+    return { error: "text holds an invisible or direction-changing character the person could not see. Write it again without it." };
+  }
+  if (text.trim() === "" || [...text].length > MAX_TEXT) {
     return { error: `text is the message's plain words, 1 to ${MAX_TEXT.toLocaleString("en-US")} characters.` };
   }
   return { text: { to, text } };

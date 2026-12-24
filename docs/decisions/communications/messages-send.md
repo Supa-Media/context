@@ -56,7 +56,10 @@ out until that can be proved.
 **Permissions on the Mac.** Off until the person turns it on there. Turning it
 on makes macOS ask to let Context control Messages (Automation). Full Disk
 Access is needed too, to read what became of the text. The words and the
-number reach the script as data on its input, never as script. At most 20 an
+number reach the script as data on its input, never as script. A text
+holding a character nobody sees (direction marks, zero-width spaces, tag
+characters) is refused by the gateway and by the Mac. Once macOS has said no,
+the Mac asks it again before the person is asked about the next text. At most 20 an
 hour and 100 a day. The Mac keeps the ids of what it sent for a week, never a
 number or a word.
 

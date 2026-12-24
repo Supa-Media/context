@@ -22,7 +22,8 @@
  *
  * Asks and answers live in memory for as long as one call waits; no row, log
  * or attachment ever holds one. A socket's own facts (the Mac's name, the ops
- * it offers, its deadline) ride on its attachment, so it hibernates.
+ * it offers, its deadline) ride on its attachment, so it hibernates. The one row
+ * kept is when a Mac was last here, so that "offline" can be told from "never".
  */
 
 /** The header the gateway's route names the grant and its deadline in; it sets it on a request built from nothing. */
@@ -78,9 +79,11 @@ function readAnswer(frame) {
 
 /**
  * @param {{acceptWebSocket: Function, getWebSockets: Function}} state  the Durable Object's state
+ * @param {{exec: Function}} sql
  * @param {{now?: () => number, pair?: () => [WebSocket, WebSocket], upgraded?: (client: WebSocket) => Response, schedule?: Function, cancel?: Function}} [deps]
  */
-export function macSockets(state, deps = {}) {
+export function macSockets(state, sql, deps = {}) {
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_mac_seen (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL)");
   const now = deps.now ?? (() => Date.now());
   const pair = deps.pair ?? (() => {
     const made = new WebSocketPair();
@@ -123,6 +126,11 @@ export function macSockets(state, deps = {}) {
     }
   };
   const open = () => state.getWebSockets(TAG).filter((ws) => ws.readyState === undefined || ws.readyState === 1);
+  const sawOne = () => sql.exec("INSERT INTO ws_mac_seen (id, at) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at", now());
+  const lastSeen = () => {
+    const at = sql.exec("SELECT at FROM ws_mac_seen WHERE id = 1").toArray()[0]?.at;
+    return Number.isFinite(at) ? { lastSeenAt: at } : {};
+  };
   const heardAt = (ws, facts) => {
     const ponged = state.getWebSocketAutoResponseTimestamp?.(ws);
     return Math.max(facts.openedAt, ponged ? Number(ponged) : 0);
@@ -202,6 +210,7 @@ export function macSockets(state, deps = {}) {
           send(other, { type: "replaced" });
         }
         ws.serializeAttachment({ ...facts, ...hello, since });
+        sawOne();
         return void send(ws, { type: "welcome", forMs: Math.max(0, facts.deadline - now()) });
       }
       const held = typeof frame.id === "string" ? waiting.get(frame.id) : undefined;
@@ -215,7 +224,9 @@ export function macSockets(state, deps = {}) {
 
     closed(ws) {
       const facts = factsOf(ws);
-      if (facts) letGo(facts.id);
+      if (!facts) return;
+      letGo(facts.id);
+      if (facts.device) sawOne();
     },
 
     /** Closes every socket opened on one of these grants, just revoked. */
@@ -226,7 +237,7 @@ export function macSockets(state, deps = {}) {
     /** Whether a Mac is connected, and what it offers, without asking it. */
     state() {
       const macs = ready().map(({ facts }) => ({ device: facts.device, name: facts.name, ops: facts.ops }));
-      return { online: macs.length > 0, name: macs[0]?.name ?? null, ops: macs[0]?.ops ?? [], macs };
+      return { online: macs.length > 0, name: macs[0]?.name ?? null, ops: macs[0]?.ops ?? [], macs, ...lastSeen() };
     },
 
     /** One ask, answered once. `device` holds it to one Mac, for a caller whose earlier ask that Mac answered. */
@@ -237,7 +248,7 @@ export function macSockets(state, deps = {}) {
       if (seen.size > SEEN_KEPT) seen.delete(seen.values().next().value);
       if (waiting.size >= MAX_WAITING) return no("busy");
       const macs = ready().filter(({ facts }) => device === undefined || facts.device === device);
-      if (macs.length === 0) return no("offline");
+      if (macs.length === 0) return no("offline", lastSeen());
       const able = macs.filter(({ facts }) => facts.ops.includes(op));
       if (able.length === 0) return no("not_supported");
       const wait = Math.min(MAX_ASK_MS, Math.max(1, Number(timeoutMs) || DEFAULT_ASK_MS));
@@ -251,7 +262,7 @@ export function macSockets(state, deps = {}) {
         const answer = await exchange(ws, facts, id, "ask", { type: "ask", id, op, args, timeoutMs: wait }, wait);
         return { ...answer, device: facts.device, name: facts.name };
       }
-      return no("offline");
+      return no("offline", lastSeen());
     },
   };
 }

@@ -100,11 +100,41 @@ pub fn is_address(address: &str) -> bool {
 
 /// Words, with nothing in them that the person could not see when they approved it.
 fn is_text(text: &str) -> bool {
-    let hidden = |c: char| {
-        (c.is_control() && c != '\n')
-            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{fffc}')
-    };
-    !text.trim().is_empty() && text.chars().count() <= MAX_TEXT && !text.chars().any(hidden)
+    !text.trim().is_empty() && text.chars().count() <= MAX_TEXT && !hides(text)
+}
+
+/// The flags of England, Scotland and Wales, the only use of the invisible tag characters.
+const TAGGED_FLAGS: [&str; 3] = [
+    "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+    "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+    "\u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}",
+];
+
+/// Whether it holds a character nobody sees. The same list as `HIDDEN` in `apps/mcp/src/tools/sendText.js`.
+fn hides(text: &str) -> bool {
+    let mut text = text.to_owned();
+    for flag in TAGGED_FLAGS {
+        text = text.replace(flag, "\u{1f3f4}");
+    }
+    // Emoji and some scripts need one joiner after a character. A run of them could spell something.
+    let joins = |c: char| matches!(c, '\u{200c}' | '\u{200d}' | '\u{fe0e}' | '\u{fe0f}');
+    let mut after_join = true;
+    for c in text.replace("\u{fe0f}\u{200d}", "\u{200d}").chars() {
+        if is_hidden(c) || (after_join && joins(c)) {
+            return true;
+        }
+        after_join = joins(c);
+    }
+    false
+}
+
+fn is_hidden(c: char) -> bool {
+    (c.is_control() && c != '\n')
+        || matches!(c,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0d}' | '\u{feff}' | '\u{ffa0}'
+            | '\u{fff0}'..='\u{fffc}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 pub fn now_ms() -> u64 {
@@ -155,6 +185,8 @@ mod tests {
             "hi",
             "two\nlines",
             "“quotes” \\ 👩\u{200d}👩\u{200d}👧 $(id) `id`",
+            "\u{2764}\u{fe0f}\u{200d}\u{1f525} 1\u{fe0f}\u{20e3} \u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}",
+            TAGGED_FLAGS[1],
         ] {
             assert_eq!(request("+15550100100", good).check(0), Ok(()), "{good}");
         }
@@ -165,6 +197,19 @@ mod tests {
             "a\rb",
             "pay \u{202e}001$",
             "a\u{2066}b",
+            "a\u{200e}b",
+            "a\u{200f}b",
+            "a\u{61c}b",
+            "a\u{200b}b",
+            "a\u{2060}b",
+            "a\u{ad}b",
+            "a\u{feff}b",
+            "hi\u{e0068}\u{e0069}",
+            // Tags after the flag that spell anything but one of the three.
+            "\u{1f3f4}\u{e0068}\u{e0069}\u{e007f}",
+            "a\u{e0101}b",
+            "a\u{200d}\u{200c}\u{200d}b",
+            "a\u{fe0f}\u{fe0e}b",
             &"x".repeat(MAX_TEXT + 1),
         ] {
             assert_eq!(request("+15550100100", bad).check(0), Err(Refused::Invalid));

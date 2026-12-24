@@ -52,6 +52,8 @@ export type {
   MessagesBackupPhase,
   ImessageSending,
   MessagesBackupView,
+  MessagesLivePhase,
+  MessagesLiveView,
   OutboxStatus,
   PendingMachineApproval,
   SpellingCheck,

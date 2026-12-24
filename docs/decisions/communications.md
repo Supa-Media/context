@@ -132,6 +132,10 @@ In [Mail, calendar, chat, contacts and iMessage are read from their source, not 
 
 In [The Mac backs up Messages into the person's bucket, as records, never as notes](./communications/messages-backup.md) (owner, 2026-10-26).
 
+### Messages are read on the person's Mac when asked, while it is online
+
+In [Messages are read on the person's Mac when asked, while it is online, and nothing is copied](./communications/messages-live.md) (owner, 2026-12-24).
+
 ### A text goes out from their Mac, as them, on their yes to that text
 
 In [A text goes out from their Mac, as them, on their yes to that text](./communications/messages-send.md) (Dev, 2026-12-24).

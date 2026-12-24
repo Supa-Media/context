@@ -306,3 +306,22 @@ async fn keeps_no_address_and_no_words() {
     assert!(kept.contains("request-1"));
     assert!(!kept.contains("5550100100") && !kept.contains("late"));
 }
+
+#[tokio::test]
+async fn asks_macos_again_before_the_person_once_it_has_said_no() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, mac) = on(folder.path(), Fate::Refuses(ScriptError::NotAllowed)).await;
+    assert_eq!(
+        app.send(ask("request-1")).await,
+        Err(Refused::NeedsAutomation)
+    );
+    assert_eq!(
+        app.check(json!({ "to": ADA })).await,
+        Err(Refused::NeedsAutomation)
+    );
+    assert!(app.state().enabled, "their switch is not touched");
+
+    mac.0.lock().unwrap().fate = Fate::Delivers;
+    assert!(app.check(json!({ "to": ADA })).await.is_ok());
+    assert_eq!(app.state().automation, Automation::Granted);
+}

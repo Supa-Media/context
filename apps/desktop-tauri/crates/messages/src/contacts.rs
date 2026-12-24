@@ -1,13 +1,9 @@
 //! Names for the numbers in `chat.db`, from the Mac's own Contacts.
 //!
-//! Only people who appear in a conversation are named. The address book is
-//! never copied, and a contact who has never texted this Mac is never sent.
+//! Only people in the answer are named; the address book itself is never sent.
 
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeSet, HashMap};
-
-use crate::records::Record;
-use crate::text::{js_cmp, js_trim};
+use std::collections::HashMap;
 
 pub const PHONES: &str = "SELECT r.ZFIRSTNAME, r.ZLASTNAME, r.ZNICKNAME, r.ZORGANIZATION, p.ZFULLNUMBER
     FROM ZABCDPHONENUMBER AS p JOIN ZABCDRECORD AS r ON r.Z_PK = p.ZOWNER WHERE p.ZFULLNUMBER IS NOT NULL";
@@ -29,7 +25,7 @@ impl Contact {
         let part = |field: &Option<String>| {
             field
                 .as_deref()
-                .map(js_trim)
+                .map(str::trim)
                 .filter(|part| !part.is_empty())
                 .map(str::to_owned)
         };
@@ -48,43 +44,57 @@ impl Contact {
 /// What two spellings of one address share: an email in lowercase, or a
 /// number's last ten digits. Under seven digits is a short code, not a person.
 fn address_key(address: &str) -> Option<String> {
-    let trimmed = js_trim(address);
+    let trimmed = address.trim();
     if trimmed.contains('@') {
         return Some(trimmed.to_lowercase());
     }
-    let digits: String = trimmed.chars().filter(char::is_ascii_digit).collect();
+    let digits = digits(trimmed);
     (digits.len() >= 7).then(|| digits[digits.len().saturating_sub(10)..].to_owned())
 }
 
-/// A person record for each handle that has a name. A handle two contacts name
-/// differently is left out: the wrong name is worse than none.
-pub fn people(handles: &BTreeSet<&str>, contacts: &[Contact]) -> Vec<Record> {
-    let mut names: HashMap<String, Option<String>> = HashMap::new();
-    for contact in contacts {
-        let Some(key) = contact.address.as_deref().and_then(address_key) else {
-            continue;
-        };
-        let Some(name) = contact.name() else { continue };
-        match names.entry(key) {
-            Entry::Vacant(unnamed) => {
-                unnamed.insert(Some(name));
-            }
-            Entry::Occupied(mut named) => {
-                if named.get().as_ref() != Some(&name) {
-                    named.insert(None);
+pub fn digits(text: &str) -> String {
+    text.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// Whether two addresses are the same person's. A short code is only itself.
+pub fn same_address(a: &str, b: &str) -> bool {
+    match (address_key(a), address_key(b)) {
+        (Some(a), Some(b)) => a == b,
+        (None, None) => a.trim() == b.trim(),
+        _ => false,
+    }
+}
+
+/// Who each address belongs to.
+#[derive(Debug, Default)]
+pub struct Names(HashMap<String, Option<String>>);
+
+impl Names {
+    /// An address two contacts name differently has no name: the wrong one is worse than none.
+    pub fn of(contacts: &[Contact]) -> Self {
+        let mut names: HashMap<String, Option<String>> = HashMap::new();
+        for contact in contacts {
+            let Some(key) = contact.address.as_deref().and_then(address_key) else {
+                continue;
+            };
+            let Some(name) = contact.name() else { continue };
+            match names.entry(key) {
+                Entry::Vacant(unnamed) => {
+                    unnamed.insert(Some(name));
+                }
+                Entry::Occupied(mut named) => {
+                    if named.get().as_ref() != Some(&name) {
+                        named.insert(None);
+                    }
                 }
             }
         }
+        Self(names)
     }
-    let mut named: Vec<(&str, String)> = handles
-        .iter()
-        .filter_map(|handle| Some((*handle, names.get(&address_key(handle)?)?.clone()?)))
-        .collect();
-    named.sort_by(|a, b| js_cmp(a.0, b.0));
-    named
-        .into_iter()
-        .map(|(handle, name)| Record::person(handle.to_owned(), name))
-        .collect()
+
+    pub fn get(&self, address: &str) -> Option<&str> {
+        self.0.get(&address_key(address)?)?.as_deref()
+    }
 }
 
 #[cfg(test)]
@@ -116,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn names_only_the_people_in_a_chat_and_never_guesses() {
+    fn a_name_is_never_guessed() {
         let contacts = [
             contact("Ada", "Okafor", "", "+1 (555) 010-0100"),
             contact("", "", "Dentist", "+1 555 010 0200"),
@@ -125,11 +135,18 @@ mod tests {
             contact("Sam", "", "", "15550100300"),
             contact("Never", "Texted", "", "+15550109999"),
         ];
-        let handles = BTreeSet::from(["+15550100300", "+15550100200", "+15550100100", "22395"]);
-        let json = serde_json::to_string(&people(&handles, &contacts)).unwrap();
-        assert_eq!(
-            json,
-            r#"[{"v":1,"kind":"person","handle":"+15550100100","name":"Ada Okafor"},{"v":1,"kind":"person","handle":"+15550100200","name":"Dentist"}]"#
-        );
+        let names = Names::of(&contacts);
+        assert_eq!(names.get("+15550100100"), Some("Ada Okafor"));
+        assert_eq!(names.get("+15550100200"), Some("Dentist"));
+        assert_eq!(names.get("+15550100300"), None);
+        assert_eq!(names.get("22395"), None);
+    }
+
+    #[test]
+    fn a_short_code_is_only_itself() {
+        assert!(same_address("22395", " 22395"));
+        assert!(!same_address("22395", "22396"));
+        assert!(!same_address("22395", "+15550122395"));
+        assert!(same_address("(555) 010-0100", "+15550100100"));
     }
 }

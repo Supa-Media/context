@@ -472,13 +472,13 @@ test("a Codex reply counts as answered only when its mail was sent", () => {
   assert.equal(sentReply(done({ status: "completed", tool: "fetch" })), false);
 });
 
-test("ends the box wrote wrongly are dropped, and nothing is read for a run no person wrote to or a coordinator's", async () => {
+test("ends the box wrote wrongly are dropped, and nothing is read for a run no person wrote to", async () => {
   const good = { n: 1, outcome: "answered", reason: "ok", sent: true, toInbox: false, mode: "forked", durationMs: 9, waitMs: 1 };
   const bad = [{ ...good, n: 2, outcome: "what Nora said" }, { ...good, n: 3, reason: "what Nora said" }, { ...good, n: "4" }, null];
   assert.deepEqual(newEnds(JSON.stringify({ ends: [{ ...good, note: "inbox/mail/x.md" }, ...bad] })), [good]);
   assert.deepEqual(newEnds("not json"), []);
   const stage = logStage(JSON.stringify({ ends: [good] }));
-  for (const run of [{ startedAt: 5, asks: [BOT_MAIL] }, { startedAt: 5, asks: [PERSON_MAIL], coordinator: true }]) await logReplyEnds({ ...stage, run });
+  await logReplyEnds({ ...stage, run: { startedAt: 5, asks: [BOT_MAIL] } });
   assert.equal(stage.reads(), 0);
   const failing = { ...stage, container: { exec: async () => { throw new Error("gone"); } } };
   await logReplyEnds({ ...failing, run: { startedAt: 5, asks: [PERSON_MAIL] } });
@@ -498,3 +498,26 @@ function logStage(text) {
     container: { exec: async () => { reads += 1; return { output: async () => ({ stdout: new TextEncoder().encode(text) }) }; } },
   };
 }
+
+test("a coordinator's answers are logged with the wait and the turn, from a run nobody had written to when it started", async () => {
+  const { coordinatorEnds } = await import("../src/replyEnds.mjs");
+  const first = new Map([["a:1", 1_000], ["b:1", 40_000]]);
+  const before = { people: [{ key: "a:1", from: "@ada", note: "inbox/mail/x.md" }, { key: "b:1" }, { key: "c:1" }] };
+  const stats = coordinatorEnds({ stats: null, before, after: { people: [{ key: "c:1" }] }, first, asked: new Map([["a:1", 2], ["b:1", 1]]), at: 61_000, durationMs: 12_345.6 });
+  assert.deepEqual(stats.ends, [
+    { n: 1, outcome: "answered", reason: "ok", sent: true, toInbox: false, mode: "coordinator", durationMs: 12_346, waitMs: 60_000, turns: 2 },
+    { n: 2, outcome: "answered", reason: "ok", sent: true, toInbox: false, mode: "coordinator", durationMs: 12_346, waitMs: 21_000, turns: 1 },
+  ]);
+  assert.deepEqual([...first.keys()], [], "answered people are forgotten, so a new message from them is timed afresh");
+  assert.doesNotMatch(JSON.stringify(stats), /ada|inbox|a:1/);
+  assert.equal(coordinatorEnds({ stats, before: { people: [{ key: "c:1" }] }, after: { people: [{ key: "c:1" }] }, first, asked: new Map(), at: 70_000, durationMs: 5 }), null, "still waiting: no end");
+  const more = coordinatorEnds({ stats, before: { people: [{ key: "c:1" }] }, after: { people: [] }, first: new Map(), asked: new Map(), at: 70_000, durationMs: 5 });
+  assert.deepEqual(more.ends.map((end) => end.n), [1, 2, 3]);
+  // The runner logs them from a coordinator's run, whoever woke it, each once.
+  const stage = logStage(JSON.stringify(more));
+  const run = { startedAt: 5, asks: [BOT_MAIL], coordinator: true };
+  await logReplyEnds({ ...stage, run });
+  await logReplyEnds({ ...stage, run });
+  assert.deepEqual(stage.lines.map((line) => [line.event, line.mode, line.waitMs, line.turns]), [["human_reply_end", "coordinator", 60_000, 2], ["human_reply_end", "coordinator", 21_000, 1], ["human_reply_end", "coordinator", 0, 0]]);
+  assert.equal(newEnds(JSON.stringify({ ends: [{ ...more.ends[0], turns: "what Nora said" }] }))[0].turns, 0);
+});

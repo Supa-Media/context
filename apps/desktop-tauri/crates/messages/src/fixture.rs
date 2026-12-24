@@ -1,4 +1,4 @@
-//! A made-up person's `~/Library`: a `chat.db`, Contacts and attachments. Every
+//! A made-up person's `~/Library`: a `chat.db` and Contacts. Every
 //! name, number and word is invented; nothing is copied from a real Mac.
 
 use rusqlite::Connection;
@@ -19,7 +19,7 @@ const TABLES: &str = "
     CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, guid TEXT, filename TEXT, mime_type TEXT, total_bytes INTEGER, transfer_name TEXT);
     CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);
     CREATE TABLE message (ROWID INTEGER PRIMARY KEY, guid TEXT, text TEXT, handle_id INTEGER, date INTEGER,
-        is_from_me INTEGER DEFAULT 0, associated_message_type INTEGER DEFAULT 0, associated_message_guid TEXT, attributedBody BLOB);
+        is_from_me INTEGER DEFAULT 0, is_sent INTEGER DEFAULT 0, is_delivered INTEGER DEFAULT 0, error INTEGER DEFAULT 0, associated_message_type INTEGER DEFAULT 0, associated_message_guid TEXT, attributedBody BLOB);
     INSERT INTO handle VALUES (1, '+15550100100', 'iMessage'), (2, '+15550100200', 'iMessage');
     INSERT INTO chat VALUES (1, 'iMessage;-;+15550100100', '+15550100100', NULL, 'iMessage', 'P:+15550104410'),
         (2, 'iMessage;+;chat-family', 'chat-family', 'Okafor family', 'iMessage', 'P:+15550104410');
@@ -29,7 +29,8 @@ const NEWER: &str = "
     ALTER TABLE message ADD COLUMN date_edited INTEGER DEFAULT 0;
     ALTER TABLE message ADD COLUMN date_retracted INTEGER DEFAULT 0;
     ALTER TABLE message ADD COLUMN thread_originator_guid TEXT;
-    ALTER TABLE message ADD COLUMN service TEXT;";
+    ALTER TABLE message ADD COLUMN service TEXT;
+    ALTER TABLE chat_message_join ADD COLUMN message_date INTEGER DEFAULT 0;";
 const FILES: &str = "
     INSERT INTO attachment VALUES
         (1, 'AT-1', '~/Library/Messages/Attachments/aa/01/IMG_0001.HEIC', 'image/heic', 13, 'IMG_0001.HEIC'),
@@ -75,9 +76,6 @@ impl Mac {
         ))
         .unwrap();
         db.execute_batch(FILES).unwrap();
-        mac.add_attachment("aa/01/IMG_0001.HEIC", b"picture bytes");
-        mac.add_attachment("aa/02/clip.MOV", b"video bytes");
-        mac.add_attachment("aa/05/taken-back.jpg", b"unsent bytes");
         mac
     }
 
@@ -86,7 +84,7 @@ impl Mac {
         let mac = Self {
             home: tempfile::tempdir().unwrap(),
         };
-        std::fs::create_dir_all(mac.home().join("Library/Messages/Attachments")).unwrap();
+        std::fs::create_dir_all(mac.home().join("Library/Messages")).unwrap();
         mac.chat_db().execute_batch(TABLES).unwrap();
         if newer {
             mac.chat_db().execute_batch(NEWER).unwrap();
@@ -120,13 +118,10 @@ impl Mac {
             (id, text, handle, FIRST + (id - 1) * MINUTE, me),
         )
         .unwrap();
-        db.execute("INSERT INTO chat_message_join VALUES (1, ?1)", [id])
-            .unwrap();
-    }
-
-    fn add_attachment(&self, name: &str, bytes: &[u8]) {
-        let path = self.home().join("Library/Messages/Attachments").join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, bytes).unwrap();
+        db.execute(
+            "INSERT INTO chat_message_join (chat_id, message_id) VALUES (1, ?1)",
+            [id],
+        )
+        .unwrap();
     }
 }

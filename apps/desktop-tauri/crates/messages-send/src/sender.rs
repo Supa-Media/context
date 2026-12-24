@@ -128,9 +128,7 @@ impl<T: Texts, M: Messages> MessagesSend<T, M> {
             .map_err(|_| Refused::Unavailable)?;
         match found {
             Ok(()) => Ok(inner.state()),
-            Err(ScriptError::NotAllowed) => Err(Refused::NeedsAutomation),
-            Err(ScriptError::NoAccount) => Err(Refused::NoAccount),
-            Err(ScriptError::Unknown) => Err(Refused::Unavailable),
+            Err(error) => Err(error.into()),
         }
     }
 
@@ -141,6 +139,7 @@ impl<T: Texts, M: Messages> MessagesSend<T, M> {
             return Err(Refused::Invalid);
         }
         let (inner, to) = (self.0.clone(), to.to_owned());
+        inner.allowed().await?;
         blocking(move || {
             inner.ready()?;
             let person = inner.texts.person(&to);
@@ -190,6 +189,19 @@ impl<T: Texts, M: Messages> Inner<T, M> {
         Ok(())
     }
 
+    /// Asks macOS again after it said no, since the person may have allowed it in System Settings.
+    async fn allowed(&self) -> Result<(), Refused> {
+        let state = self.state();
+        if !state.enabled || state.automation != Automation::Denied {
+            return Ok(());
+        }
+        let found = self.messages.probe().await;
+        if matches!(found, Ok(()) | Err(ScriptError::NoAccount)) {
+            let _ = self.store().found(Automation::Granted);
+        }
+        found.map_err(Refused::from)
+    }
+
     async fn send(self: Arc<Self>, request: Request) -> Result<Answer, Refused> {
         let _turn = self.turn.lock().await;
         if let Some(ending) = self.store().ending(&request.id) {
@@ -221,8 +233,7 @@ impl<T: Texts, M: Messages> Inner<T, M> {
             .await;
         let (ending, answer) = match given {
             Err(ScriptError::NotAllowed) => {
-                let enabled = self.state().enabled;
-                let _ = self.store().set(enabled, Automation::Denied);
+                let _ = self.store().found(Automation::Denied);
                 (Ending::NotAsked, Err(Refused::NeedsAutomation))
             }
             Err(ScriptError::NoAccount) => (Ending::NotAsked, Err(Refused::NoAccount)),
@@ -264,6 +275,16 @@ impl<T: Texts, M: Messages> Inner<T, M> {
                 return (Ending::Asked, Ok(Answer::Unconfirmed));
             }
             tokio::time::sleep(self.timing.look).await;
+        }
+    }
+}
+
+impl From<ScriptError> for Refused {
+    fn from(error: ScriptError) -> Self {
+        match error {
+            ScriptError::NotAllowed => Self::NeedsAutomation,
+            ScriptError::NoAccount => Self::NoAccount,
+            ScriptError::Unknown => Self::Unavailable,
         }
     }
 }

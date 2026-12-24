@@ -187,6 +187,11 @@ export async function runSendTextGateChecks(check) {
 
   const bad = [{ to: "555-0142", text: "Hi" }, { to: "Sam", text: "Hi" }, { to: `${TO},+15555550143`, text: "Hi" }, { to: `${TO}" & quit`, text: "Hi" }, { to: TO, text: " " }, { to: TO, text: "x".repeat(2_001) }, { to: TO, text: "Hi \u202eyou" }, { to: TO }, null];
   check("a bad number or bad words are refused", bad.every((args) => typeof readText(args).error === "string"));
+  // The same words the Mac's own check is tested with (`messages-send/src/request.rs`).
+  const hidden = ["\u200e", "\u200f", "\u061c", "\u200b", "\u2060", "\u00ad", "\ufeff", "\u2066", "\u{e0101}", "\u{e0068}\u{e0069}", "\u{1f3f4}\u{e0068}\u{e0069}\u{e007f}", "\u200d\u200c\u200d", "\ufe0f\ufe0e"];
+  check("words nobody can see are refused, and named as why", hidden.every((held) => /invisible/.test(readText({ to: TO, text: `Hi${held} you` }).error ?? "")));
+  const seen = ["\u{1f469}\u200d\u{1f469}\u200d\u{1f467}", "\u2764\ufe0f\u200d\u{1f525} 1\ufe0f\u20e3", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}"];
+  check("family emoji, Persian and the flag of Scotland go through as written", seen.every((text) => readText({ to: TO, text }).text?.text === text));
   check("a number is read without its spacing, never with a guessed country", readText({ to: "+1 (555) 555-0142", text: "Hi" }).text?.to === TO && readText({ to: "Sam@Example.com", text: "Hi" }).text?.to === "sam@example.com");
 
   const says = (value) => textOf(sentText(TO, value));

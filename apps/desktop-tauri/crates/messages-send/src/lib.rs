@@ -17,6 +17,7 @@
 //!
 //! No address and no word of a text is kept on disk or reaches an error.
 
+mod library;
 mod request;
 mod script;
 mod sender;

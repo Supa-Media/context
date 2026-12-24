@@ -104,6 +104,11 @@ impl Store {
         })
     }
 
+    /// What macOS said just now. Leaves the switch as the person has it.
+    pub fn found(&mut self, automation: Automation) -> std::io::Result<()> {
+        self.change(|kept| kept.automation = automation)
+    }
+
     pub fn asked(&mut self, id: &str, now: u64) -> std::io::Result<()> {
         self.change(|kept| {
             kept.sent.retain(|entry| entry.at + KEPT_MS > now);

@@ -48,6 +48,33 @@ export interface ImessageStatus {
    * every Electron one, and then the page offers no switch.
    */
   sending?: ImessageSending;
+  /**
+   * Sent in place of `backup` by a Mac app that copies nothing and reads
+   * Messages when asked (`docs/decisions/communications/messages-live.md`).
+   * With it, `enabled` is whether it may.
+   */
+  live?: MessagesLiveView;
+}
+
+/** Whether this Mac's Messages can be read when asked, or what is in the way. */
+export type MessagesLivePhase =
+  | "off"
+  | "needs_permission"
+  | "no_messages"
+  | "not_connected"
+  /** Connected as someone who may not, such as to a workspace that is not theirs. */
+  | "not_allowed"
+  /** Connecting again by itself. */
+  | "offline"
+  | "online";
+
+/** Never a handle, a word of a text, or a path. */
+export interface MessagesLiveView {
+  phase: MessagesLivePhase;
+  /** The account Messages is signed into, masked: `+1 ••• 4410`. */
+  account: string | null;
+  /** This Mac's name, as its owner set it: `Sam's MacBook Pro`. */
+  machine: string | null;
 }
 
 /** Whether texts the person said yes to may go out from this Mac, and whether macOS lets the app control Messages. */
