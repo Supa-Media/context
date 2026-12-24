@@ -20,7 +20,7 @@ import { boundBotsOf } from "../../mail/boundBot.js";
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import { botCards, speakerOf, speakersOf } from "./botCards.js";
 import { senderOf } from "./mailBotPair.js";
-import { changeGroup, isGroupChange, membersAsked, strangersIn } from "./mailGroupMembers.js";
+import { changeGroup, groupCalled, isGroupChange, membersAsked, nameTaken, strangersIn } from "./mailGroupMembers.js";
 import { isPersonConnection } from "./mailPerson.js";
 import { listed } from "./mailRoleTo.js";
 import { SETTLES } from "./moreLines.js";
@@ -86,6 +86,9 @@ async function startGroup(store, scope, rules, overrides, request, { sender, per
   if (members.length < GROUP_MIN) return { error: 'refused: two in all is a pair, not a group: path "inbox/mail/direct" with to the other bot' };
   if (members.length > GROUP_MAX) return { error: `refused: a group has at most ${GROUP_MAX} members` };
   const name = said !== "" ? said : groupNameFrom([...new Map(who.filter((each) => each.member !== sender).map((each) => [each.member, each.shown])).values()]);
+  // A renamed group keeps its note, so the name is looked for among what groups are called now, and then among notes.
+  const other = said === "" ? null : await groupCalled(store, said);
+  if (other !== null) return other.members.join(",") === members.join(",") ? { path: other.path, sender, members, name, started: false } : { error: nameTaken(said, other) };
   const slug = groupSlug(name) ?? "group";
   for (let nth = 1; nth <= SAME_NAME; nth += 1) {
     const path = groupPath(nth === 1 ? slug : `${slug}-${nth}`);
@@ -96,7 +99,7 @@ async function startGroup(store, scope, rules, overrides, request, { sender, per
       const called = groupNameOf(text) ?? "";
       if (now.join(",") === members.join(",") && (!losesLetters(said) || sameGroupName(called, said))) return { path, sender, members, name, started: false };
       // Someone picked this name, and a group has it. A name nobody picked, or one its group has since left, moves on.
-      if (said !== "" && sameGroupName(called, said)) return { error: `refused: a group named "${slug}" is already ${now.join(", ")}. Write in ${path} if you are one of them, or name this group something else` };
+      if (said !== "" && sameGroupName(called, said)) return { error: nameTaken(slug, { path, members: now }) };
       continue;
     }
     if (!/not found/i.test(textOf(held))) return { error: textOf(held) };

@@ -78,7 +78,7 @@ function baseItemLine(item, now = Date.now()) {
   // A position's ask carries its reference (SUPA-234): answering by it settles that ask, wherever its thread is.
   const thread = typeof item.ref === "string" && item.ref !== "" ? `, reply_to ${item.ref}` : typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";
-  const label = item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.ask === true ? "ask (answer or close it)" : "mail";
+  const label = item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.group === true ? "message to your group (read it, answer if it is for you)" : item.ask === true ? "ask (answer or close it)" : "mail";
   return `- ${label}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
 }
 

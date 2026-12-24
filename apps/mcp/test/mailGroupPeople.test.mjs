@@ -160,6 +160,57 @@ test("a bot in it answers by name or to all, and one taken out can do neither", 
   assert.match(after.text, /you \(atlas\) are not in this group/);
 });
 
+test("a bot that checks in hears what a person said to its group until it reads it, and owes nothing for it", async () => {
+  const w = await actWorld();
+  const { thread } = await w.page("nora", start(["atlas", "birch", "@kim"]));
+  const tid = thread.split(":")[1];
+  const inbox = w.team.areaRoutines.inbox;
+  const heard = (bot) => inbox.check(bot).filter((item) => item.note === REGATTA);
+  const counted = (bot) => inbox.counts().find((each) => each.bot === bot)?.count ?? 0;
+  const before = counted("birch");
+  for (const bot of ["atlas", "birch"]) assert.deepEqual(heard(bot).map(({ kind, from, ask, group, thread: at }) => ({ kind, from, ask, group, at })), [{ kind: "mail", from: "@nora", ask: false, group: true, at: tid }], bot);
+  assert.deepEqual(heard("atlas-two"), []);
+  assert.equal(w.team.sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE note = ?", REGATTA).toArray()[0].n, 0, "it has no time limit, so it never escalates");
+  // Its answer to all clears its own, and is a note to the other bot, not another thing to hear.
+  await w.bind("nora", "atlas");
+  const said = await w.tool("noraAi", "write", { action: "mail", context: "@team", path: REGATTA, args: { text: "I have two.", reply_to: tid, used: 1 } });
+  assert.equal(said.isError, false, said.text);
+  assert.deepEqual(heard("atlas"), []);
+  assert.deepEqual(heard("birch").map((item) => item.from), ["@nora"]);
+  assert.equal(counted("birch"), before, "nothing is owed");
+  const note = { noteId: w.idAt(REGATTA), note: REGATTA };
+  inbox.read("birch", note, Date.now() + 1);
+  assert.deepEqual(heard("birch"), [], "read is enough");
+  // An ask to one of them stays an ask, whatever is said to all after it.
+  inbox.add({ bot: "birch", ...note, kind: "mail", from: "@nora", ask: true, addressed: "one", thread: tid });
+  inbox.add({ bot: "birch", ...note, kind: "mail", from: "@kim", addressed: "group", thread: tid });
+  assert.deepEqual(heard("birch").map(({ from, ask }) => [from, ask]), [["@nora", true]]);
+  assert.equal(counted("birch"), before + 1);
+});
+
+test("a group's name is the one it goes by now, for a rename and for a new group", async () => {
+  const w = await actWorld();
+  const boats = await w.page("nora", start(["atlas", "birch"]));
+  const crew = await w.page("nora", start(["atlas", "@kim"], { group: { name: "Crew" } }));
+  const taken = [409, "There's already a group with that name. Pick another name."];
+  const same = await w.page("nora", { group: { chat: crew.chat, name: "regatta  WEEK" } });
+  assert.deepEqual([same.status, same.problem], taken);
+  assert.equal((await w.page("nora", { group: { chat: crew.chat, name: "CREW" } })).status, 200, "its own name, written another way");
+  assert.equal((await w.page("nora", { group: { chat: boats.chat, name: "Race week" } })).status, 200);
+  const started = await w.page("nora", start(["birch", "@kim"], { group: { name: "Race week" } }));
+  assert.deepEqual([started.status, started.problem], taken);
+  assert.equal((await w.page("nora", start(["atlas", "birch"], { group: { name: "Race week" }, topic: "Oars" }))).chat, boats.chat, "the same people and name is that group");
+  assert.equal((await w.page("nora", { group: { chat: crew.chat, name: "Regatta week" } })).status, 200, "a name its group has left is free");
+  // A group Kim can't open is not told to them, not even by its name being taken.
+  const quiet = await w.page("nora", start(["atlas", "birch"], { group: { name: "Quiet" } }));
+  await w.page("nora", { group: { chat: quiet.chat, name: "Quiet plans" } });
+  w.team.rows.putRules({ ...w.team.rows.rules(), accessVersion: 2, notes: [{ path: "inbox/mail/groups/quiet.md", visibility: "private" }] });
+  assert.equal((await w.page("nora", start(["atlas", "@kim"], { group: { name: "Quiet plans" } }))).status, 409);
+  const kims = await w.page("kim", start(["atlas", "birch"], { group: { name: "Quiet plans" } }));
+  assert.equal(kims.status, 200, JSON.stringify(kims));
+  assert.notEqual(kims.chat, quiet.chat);
+});
+
 test("an AI client changes a group through the same tool", async () => {
   const w = await actWorld();
   await w.page("nora", start(["atlas", "birch"]));

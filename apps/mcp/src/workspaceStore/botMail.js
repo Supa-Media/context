@@ -175,6 +175,7 @@ import {preparePositions, indexPositionLine} from "./positionMail.js";
 import { takePersonLine } from "./personLines.js";
 import { DIRECT_FOLDER, isConversation } from "./positionConversations.js";
 import { isBotPair } from "../mail/botPairs.js";
+import { TO_GROUP } from "./botInbox.js";
 import { GROUP_FOLDER, groupMembersOf, isGroupNote, isPersonMember } from "../mail/botGroups.js";
 import { obligations } from "./obligations.js";
 import { isPositionFolder, positionHolderBot } from "./positionRoutines.js";
@@ -353,8 +354,10 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     if (group) {
       const to = typeof line.to === "string" ? line.to : "";
       const reached = to === mail.EVERYONE ? members.filter((each) => each !== writer) : members.includes(to) && to !== writer ? [to] : [];
+      // What a person says to all of them waits in each bot's check too; what a bot says to all is a note, as anywhere.
+      const kept = addressed === "everyone" && writer.startsWith("@") ? TO_GROUP : addressed;
       for (const other of reached) {
-        routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread, text: line.text });
+        routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed: kept, thread: line.thread, text: line.text });
         if (ask) until.keep({ bot: other, noteId, note: row.path, text: line.text, at, thread: line.thread });
         notify(other);
       }

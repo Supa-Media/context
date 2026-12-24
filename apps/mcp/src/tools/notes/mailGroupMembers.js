@@ -10,7 +10,7 @@
  */
 
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { GROUP_MAX, GROUP_NAME_MAX, groupMember, groupMembersOf, groupNameOf, isGroupNote, isPersonMember, regrouped } from "../../mail/botGroups.js";
+import { GROUP_MAX, GROUP_NAME_MAX, groupMember, groupMembersOf, groupNameOf, isGroupNote, isPersonMember, regrouped, sameGroupName } from "../../mail/botGroups.js";
 import { readerOf } from "../../mail/rowsRead.js";
 import { objectReader } from "../../store/objectLookup.js";
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
@@ -46,6 +46,17 @@ export async function membersAsked(store, names, cards) {
     return { asked, member: known ? member : null, shown: known ? member : null };
   });
 }
+
+/** The group the caller can see that goes by `name` now, `{ path, members }`, or null; null too where the rows are off. */
+export async function groupCalled(store, name) {
+  const reader = mailRowsOn(store.env) ? objectReader(store.objectReading ?? {}) : null;
+  if (reader === null || typeof reader.client.mailRows?.who !== "function") return null;
+  const answer = await reader.client.mailRows.who({ names: [], called: name, ...readerOf(store.actor, reader.workspaceId), ...reader.judged }).catch(() => null);
+  return answer?.served === true && !reader.settledBehind(answer) ? (answer.group ?? null) : null;
+}
+
+/** The refusal for a name another group goes by. */
+export const nameTaken = (name, { path, members }) => `refused: a group named "${name}" is already ${members.join(", ")}. Write in ${path} if you are one of them, or name this group something else`;
 
 /** The refusal for names that can't be in a group, or null when each can. */
 export function strangersIn(who) {
@@ -90,7 +101,10 @@ export async function changeGroup(store, scope, rules, overrides, args, { speake
     const members = [...new Set([...now, ...who.map((each) => each.member)])].filter((each) => !out.has(each)).sort();
     if (members.length < 2) return toolError("refused: a group needs someone else in it");
     if (members.length > GROUP_MAX) return toolError(`refused: a group has at most ${GROUP_MAX} members`);
-    const name = asked ?? groupNameOf(body) ?? "Group";
+    const was = groupNameOf(body);
+    const other = asked === null || (was !== null && sameGroupName(was, asked)) ? null : await groupCalled(store, asked);
+    if (other !== null && other.path !== fields.path) return toolError(nameTaken(asked, other));
+    const name = asked ?? was ?? "Group";
     const next = regrouped(body, { name, members });
     if (next === null) return toolError("refused: this note names no group's members");
     const said = `mail: the group ${name} is ${members.join(", ")}, in ${fields.path}`;
