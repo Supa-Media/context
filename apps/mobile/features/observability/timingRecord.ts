@@ -40,8 +40,8 @@ export function addressRoute(address: unknown): string | undefined {
   }
 }
 
-/** `GET https://site/path` and `/path` keep their route; any other wording becomes the record's kind. */
-function timingName(name: unknown, op: unknown): string {
+/** A name the SDK gives a page or a request: `GET https://site/path` and `/path` keep their route; any other wording becomes the record's kind. */
+export function timingName(name: unknown, op: unknown): string {
   const raw = typeof name === "string" ? name : "";
   const method = METHOD.exec(raw)?.[1];
   const route = addressRoute(method ? raw.replace(METHOD, "") : raw);
@@ -76,6 +76,30 @@ function timingMeasurements(value: unknown): Fields {
   return kept;
 }
 
+/** Where a record sits in its trace, without the attributes the SDK hangs on it. */
+export function traceContext(value: unknown): Fields {
+  const trace = fields(value);
+  return present({
+    trace_id: text(trace.trace_id, HEX_ID),
+    span_id: text(trace.span_id, HEX_ID),
+    parent_span_id: text(trace.parent_span_id, HEX_ID),
+    op: text(trace.op, CODE),
+    origin: text(trace.origin, CODE),
+    status: text(trace.status, CODE),
+  });
+}
+
+/** The SDK copies the timing's name from here into the envelope's header. */
+export function processingWithName(value: unknown, name: string): Fields {
+  const processing = fields(value);
+  if (processing.dynamicSamplingContext === undefined) return processing;
+  const sampling = fields(processing.dynamicSamplingContext);
+  return {
+    ...processing,
+    dynamicSamplingContext: present({ ...sampling, transaction: sampling.transaction === undefined ? undefined : name }),
+  };
+}
+
 export function timingRecord<T extends object>(event: T): T {
   const source = event as Fields;
   const contexts = fields(source.contexts);
@@ -84,9 +108,6 @@ export function timingRecord<T extends object>(event: T): T {
   const userId = fields(source.user).id;
   const name = timingName(source.transaction, trace.op);
   const url = addressRoute(fields(source.request).url);
-  // Not part of the record, but the SDK copies this one into the envelope's header, name included.
-  const processing = fields(source.sdkProcessingMetadata);
-  const sampling = fields(processing.dynamicSamplingContext);
 
   return present({
     type: source.type,
@@ -101,25 +122,13 @@ export function timingRecord<T extends object>(event: T): T {
     transaction: name,
     transaction_info: { source: "route" },
     contexts: {
-      trace: present({
-        trace_id: text(trace.trace_id, HEX_ID),
-        span_id: text(trace.span_id, HEX_ID),
-        parent_span_id: text(trace.parent_span_id, HEX_ID),
-        op: text(trace.op, CODE),
-        origin: text(trace.origin, CODE),
-        status: text(trace.status, CODE),
-      }),
+      trace: traceContext(trace),
       ...(contexts.os === undefined ? {} : { os: present({ name: os.name, version: os.version }) }),
     },
     request: url === undefined ? undefined : { url },
     user: typeof userId === "string" ? { id: userId } : undefined,
     measurements: timingMeasurements(source.measurements),
     spans: Array.isArray(source.spans) ? source.spans.map(timingSpan) : [],
-    sdkProcessingMetadata: {
-      ...processing,
-      ...(processing.dynamicSamplingContext === undefined
-        ? {}
-        : { dynamicSamplingContext: present({ ...sampling, transaction: sampling.transaction === undefined ? undefined : name }) }),
-    },
+    sdkProcessingMetadata: processingWithName(source.sdkProcessingMetadata, name),
   }) as T;
 }
