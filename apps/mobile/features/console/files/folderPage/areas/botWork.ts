@@ -3,15 +3,15 @@
  * (`texContract/workList.cjs`), sorted so what waits on a person comes first, with the words for each state and what a
  * person can do to it. Pure.
  *
- * `say` and `options` are read beside the contract's fields: the question an item waits with and the answers it offers,
- * or what a finished one made. An item that sends neither is drawn without them.
+ * `say` is the question an item waits with, or what a finished one made; `options` are the answers a waiting one offers,
+ * whole or not at all. The contract reads both, and an item that sends neither is drawn without them.
  */
 
 import { workListOf, type WorkThread } from "@context/shared/src/texContract/workList.cjs";
 import type { StatusTone } from "../../../../design/components/StatusWords";
 import { timeLabel } from "../../mail/model";
 
-export interface WorkItem extends WorkThread {
+export interface WorkItem extends Omit<WorkThread, "say" | "options"> {
   readonly say: string | null;
   readonly options: readonly string[];
 }
@@ -19,29 +19,14 @@ export interface WorkItem extends WorkThread {
 /** What a person does to one item: `answer` carries their words. */
 export type WorkAct = { readonly do: "stop" | "restart" | "approve" } | { readonly do: "answer"; readonly text: string };
 
-const MAX_SAY = 1_000;
-const MAX_OPTIONS = 4;
-const MAX_OPTION = 80;
-// eslint-disable-next-line no-control-regex
-const line = (value: unknown, most: number) => (typeof value === "string" ? value.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, most).trim() : "");
-
 const ORDER: readonly WorkThread["state"][] = ["waiting", "review", "working", "failed", "done"];
-
-/** An offered answer goes back word for word, so one that is not whole and on one line is left out, never cut to fit. */
-const offered = (each: unknown): each is string => typeof each === "string" && each !== "" && line(each, MAX_OPTION) === each;
 
 /** The gateway's answer as items, what needs a person first, then the newest; null for anything that is not a work list. */
 export function workItemsOf(body: unknown): WorkItem[] | null {
   const raw = body !== null && typeof body === "object" ? (body as { threads?: unknown }).threads : undefined;
   if (!Array.isArray(raw)) return null;
-  const extras = new Map<unknown, Record<string, unknown>>();
-  for (const each of raw) if (each !== null && typeof each === "object" && !extras.has((each as { id?: unknown }).id)) extras.set((each as { id?: unknown }).id, each as Record<string, unknown>);
   return workListOf({ threads: raw })
-    .threads.map((thread) => {
-      const extra = extras.get(thread.id);
-      const options = Array.isArray(extra?.options) ? extra.options.filter(offered) : [];
-      return { ...thread, say: line(extra?.say, MAX_SAY) || null, options: [...new Set(options)].slice(0, MAX_OPTIONS) };
-    })
+    .threads.map((thread) => ({ ...thread, say: thread.say ?? null, options: thread.options ?? [] }))
     .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.lastProgressAt - a.lastProgressAt);
 }
 

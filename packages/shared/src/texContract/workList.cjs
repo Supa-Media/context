@@ -16,6 +16,10 @@ const STEP_STATES = Object.freeze(["todo", "doing", "done"]);
 const MAX_STEPS = 12;
 const MAX_STEP_TEXT = 80;
 const MAX_THREAD_NAME = 80;
+/** What a thread says to a person: the question it waits with, or what a finished one made; and the answers it offers. */
+const MAX_SAY = 1000;
+const MAX_OPTIONS = 4;
+const MAX_OPTION = 80;
 /** `t-<number>`, one thread for good: numbers go on across runs. */
 const THREAD_ID = /^t-\d{1,6}$/;
 const PULL = /^[\w.-]{1,100}\/[\w.-]{1,100}#\d{1,9}$/;
@@ -25,6 +29,17 @@ const textOr = (value, otherwise) => (typeof value === "string" && value !== "" 
 const timeOr = (value, otherwise) => (Number.isFinite(value) && value >= 0 ? value : otherwise);
 // eslint-disable-next-line no-control-regex
 const line = (value, most) => (typeof value === "string" ? value.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, most).trim() : "");
+
+/**
+ * `say` and `options`, each left out when there is none. An answer that is too long is left out rather than cut: a tap
+ * sends its words back, and cut words are an answer nobody offered.
+ */
+function askOf(value) {
+  const say = line(value.say, MAX_SAY);
+  const offered = (Array.isArray(value.options) ? value.options : []).map((each) => line(each, MAX_OPTION + 1)).filter((each) => each !== "" && each.length <= MAX_OPTION);
+  const options = [...new Set(offered)].slice(0, MAX_OPTIONS);
+  return { ...(say === "" ? {} : { say }), ...(value.state !== "waiting" || options.length === 0 ? {} : { options }) };
+}
 
 /** One thread as data, or null without an id and a state. */
 function threadOf(value) {
@@ -45,6 +60,7 @@ function threadOf(value) {
     endedAt: timeOr(value.endedAt, null),
     pr: typeof value.pr === "string" && PULL.test(value.pr) ? value.pr : null,
     reason: textOr(value.reason, null),
+    ...askOf(value),
     steps: (Array.isArray(value.steps) ? value.steps : [])
       .filter((step) => isObject(step) && STEP_STATES.includes(step.state) && line(step.text, MAX_STEP_TEXT) !== "")
       .slice(0, MAX_STEPS)
@@ -65,4 +81,4 @@ function workListOf(value) {
   return { threads };
 }
 
-module.exports = { THREAD_STATES, STEP_STATES, MAX_STEPS, MAX_STEP_TEXT, MAX_THREAD_NAME, THREAD_ID, threadOf, workListOf };
+module.exports = { THREAD_STATES, STEP_STATES, MAX_STEPS, MAX_STEP_TEXT, MAX_THREAD_NAME, MAX_SAY, MAX_OPTIONS, MAX_OPTION, THREAD_ID, threadOf, workListOf };

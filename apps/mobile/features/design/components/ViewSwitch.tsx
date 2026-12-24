@@ -43,6 +43,7 @@ export function ViewSwitch<T extends string>({
   testID,
   optionTestID,
   minOptionHeight,
+  minOptionWidth,
   labelSize,
   onChosenLayout,
 }: {
@@ -61,6 +62,8 @@ export function ViewSwitch<T extends string>({
   /** Each word's test id; defaults to `${testID}-${value}`. */
   optionTestID?: (value: T) => string | undefined;
   minOptionHeight?: number;
+  /** As wide as a finger needs where a word alone is not: "Tex" on a phone. */
+  minOptionWidth?: number;
   /** The words' size where a phone's bar draws them larger; the `ui` size otherwise. */
   labelSize?: number;
   /** Where the chosen word sits in the row, so a row that scrolls sideways can start with it in view. */
@@ -77,6 +80,7 @@ export function ViewSwitch<T extends string>({
           tab={role === "tablist"}
           disabled={disabled}
           minHeight={minOptionHeight}
+          minWidth={minOptionWidth}
           labelSize={labelSize}
           onPress={() => onChange(option.value)}
           onLayoutX={option.value === value ? onChosenLayout : undefined}
@@ -95,6 +99,7 @@ function SwitchWord<T extends string>({
   onPress,
   testID,
   minHeight,
+  minWidth,
   labelSize,
   onLayoutX,
 }: {
@@ -105,6 +110,7 @@ function SwitchWord<T extends string>({
   onPress: () => void;
   testID?: string;
   minHeight?: number;
+  minWidth?: number;
   labelSize?: number;
   onLayoutX?: (x: number) => void;
 }) {
@@ -129,6 +135,7 @@ function SwitchWord<T extends string>({
       hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
       style={({ pressed }) => [
         minHeight !== undefined && { minHeight, justifyContent: "center" },
+        minWidth !== undefined && { minWidth, alignItems: "center" },
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}

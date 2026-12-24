@@ -311,7 +311,15 @@ describe("the gateway's setAccess op", () => {
     expect(stale).toEqual({ ok: false, code: "CONFLICT" });
   });
 
-
+  test("a caller's `saw` is asked of the path as it reads now", async () => {
+    const { t, aliceWs } = await tenantsWithRows();
+    const set = async (fields: Record<string, unknown>) => await bodyOf(await post(t, { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects/plan.md", ...fields }));
+    expect(await set({ base: "team", tier: "team", saw: "team" })).toEqual({ ok: false, code: "CONFLICT" });
+    expect(await set({ base: "team", tier: "team", saw: "private" })).toEqual({ ok: false, code: "INVALID" });
+    expect((await rowAt(t, aliceWs, "1-projects/plan.md"))?.access).toBeUndefined();
+    expect(await set({ base: "team", tier: "team" })).toMatchObject({ ok: true });
+    expect(await set({ base: "team", tier: "team", saw: "team" })).toMatchObject({ ok: true });
+  });
 
   test("a malformed body and another tenant's workspace are refused", async () => {
     const { t, aliceWs, bobWs } = await tenantsWithRows();

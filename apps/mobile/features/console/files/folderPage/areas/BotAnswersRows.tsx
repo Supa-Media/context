@@ -5,7 +5,7 @@
  * (`answersEdit`), so an agent makes the same change by writing the card.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../../../app/frame";
 import { Switch } from "../../../../design/components/Switch";
@@ -29,11 +29,9 @@ export interface BotAnswersRowsProps {
   readOnly: boolean;
   /** Writes the card's lines; answers why not, or null. */
   write: (changes: PropertyChanges) => Promise<string | null>;
-  /** Told while a row is open: its Save is then the view's one solid button. */
-  onEditing?: (open: boolean) => void;
 }
 
-export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditing }: BotAnswersRowsProps) {
+export function BotAnswersRows({ bot, props, computers, readOnly, write }: BotAnswersRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const touch = densityFor(useWindowDimensions().width) === "compact";
   const answers = answersOf(props);
@@ -41,13 +39,6 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write, onEditi
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const tell = useRef(onEditing);
-  tell.current = onEditing;
-  const editing = open !== null;
-  useEffect(() => {
-    tell.current?.(editing);
-    return () => tell.current?.(false);
-  }, [editing]);
 
   const save = async (patch: AnswersPatch) => {
     if (busy) return;
