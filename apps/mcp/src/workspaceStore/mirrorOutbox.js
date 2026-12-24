@@ -66,12 +66,15 @@ export function mirrorOutbox(sql) {
       outbox.drop(seqs);
     },
 
-    /** The access changes a push read at `readAt` may not have seen, oldest first: taken since then, or still queued. */
+    /**
+     * The access changes a push read at `readAt` may not have seen, oldest first: taken since then, or still queued. Not
+     * a push asked for (`askPush`), which changes nothing.
+     */
     unseen(readAt) {
       const taken = all(sql.exec("SELECT seq, change FROM ws_mirror_taken WHERE at >= ?", readAt - CLOCK_MARGIN_MS));
       // full-scan-ok: the queue holds only what the mirror has not taken yet, and every queued access change is wanted.
       const queued = all(sql.exec(`SELECT seq, change FROM ws_mirror WHERE json_extract(change, '$.op') IN ${ACCESS_CHANGES}`));
-      return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).map((row) => JSON.parse(row.change));
+      return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).map((row) => JSON.parse(row.change)).filter((change) => change.record.rows?.length !== 0);
     },
 
     /**
