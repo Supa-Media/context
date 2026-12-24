@@ -121,6 +121,16 @@ for (const landed of [false, true]) {
     assert.equal(o.seen("areas/closed/x.md"), "private");
   });
 
+  test(`a private note moved into a team folder stays private, a push arriving ${when}`, async () => {
+    const o = await object();
+    o.store.rows.put([{ id: "row-own", path: "own", kind: "folder", at: 1 }, { id: "row-x", noteId: NEW, path: "own/x.md", kind: "file", storageKey: `notes/${NEW}.md`, etag: "e2", at: 1 }]);
+    // Private by its folder alone: the move gives it a rule of its own, which the push has not seen.
+    await o.rename("own/x.md", "areas/x.md", Date.now());
+    if (landed) await o.taken();
+    await o.push(Date.now() + 1000, { at: Date.now() - 50 });
+    assert.equal(o.seen("areas/x.md"), "private");
+  });
+
   test(`a note just made private stays private, a push arriving ${when}`, async () => {
     const o = await object({ ...HELD, base: "team" });
     await o.write("ws.write.access", { path: "areas/plan.md", base: "private", actor: NORA }, Date.now());
@@ -151,6 +161,33 @@ test("rules this object renders differently are kept as sent, and a renamed note
   assert.equal(o.store.access.parity().audiences.member.equal, false);
   assert.equal(o.seen("areas/offer.md"), "private");
   assert.equal(o.seen("areas/other.md"), "private");
+});
+
+test("where the renderings differ, a note whose access changed here since is closed", async () => {
+  const edit = (rules) => ({ ...rules, notes: [...rules.notes, { path: "areas/other.md", visibility: "private" }] });
+  const o = await object({ ...HELD, base: "team" });
+  const now = Date.now();
+  await o.write("ws.write.access", { path: "areas/plan.md", base: "private", actor: NORA }, now);
+  await o.write("ws.write.access", { path: "areas/new.md", base: "private", actor: NORA }, now + 1);
+  await o.write("ws.write.adopt", { path: "areas/new.md", noteId: NEW, key: `notes/${NEW}.md`, etag: "e3", at: now, tier: "private" }, now + 2);
+  await o.rename("areas/plan.md", "areas/offer.md", now + 3);
+  await o.rename("areas/new.md", "areas/newer.md", now + 4);
+  await o.push(now + 1000, { edit });
+  for (const path of ["areas/offer.md", "areas/newer.md"]) assert.equal(o.seen(path), "private", path);
+});
+
+test("a renamed note can be made private again at once, by the object or by the control plane", async () => {
+  const o = await object({ ...HELD, base: "team" });
+  await o.rename("areas/plan.md", "areas/offer.md", 200);
+  await o.push(300, { rows: [OPEN, { ...HELD, base: "team" }] });
+  assert.equal(o.seen("areas/offer.md"), "team");
+  await o.write("ws.write.access", { path: "areas/offer.md", base: "private", actor: NORA }, 400);
+  assert.equal(o.seen("areas/offer.md"), "private");
+  // The control plane closes it, still holding its old name.
+  const other = await object({ ...HELD, base: "team" });
+  await other.rename("areas/plan.md", "areas/offer.md", 200);
+  await other.push(300, { rows: [OPEN, HELD] });
+  assert.equal(other.seen("areas/offer.md"), "private");
 });
 
 test("a push that saw everything is kept as it came, and an old change never undoes a later one", async () => {

@@ -13,7 +13,8 @@
  * - the rules are then rendered from that set here, each row at the path it has now, never the path it was sent at.
  *
  * Rendering them here needs this object's rendering shown equal to the control plane's for what was sent. Where it was
- * not, the rules sent are kept and each row this object has moved since has its rule added under its new path.
+ * not, the rules sent are kept, each row this object has moved since has its rule added under its new path, and a row
+ * whose rule cannot be told (none sent for it, or its access changed here since) is closed until the next push.
  */
 
 import { narrowerVisibility } from "../privacy/engine.js";
@@ -61,15 +62,28 @@ function remake(set, { op, record }, rowOf) {
   }
 }
 
-/** The rules sent, with every moved row's own rule under its new path too. Never wider for a path already named. */
-function withMovedRows(rules, moved) {
+/** Where the rows of `changes` stand now, for the changes that may close something: `[{kind, live}]`. */
+function closedBy(store, changes) {
+  const out = [];
+  const stands = (noteId, path) => store.rows.byNoteId(noteId)?.path ?? path;
+  for (const { op, record } of changes) {
+    if (op === "access" && record.narrowing !== false) out.push({ kind: record.kind, live: record.kind === "file" && record.noteId ? stands(record.noteId, record.path) : (store.access.rowOf(record.rowId)?.path ?? record.path) });
+    if (op === "accessPending" && record.base === "private") out.push({ kind: record.kind, live: record.path });
+    if (op === "adopt" && changes.some((change) => change.op === "accessPending" && change.record.base === "private" && change.record.path === record.path)) out.push({ kind: "file", live: stands(record.noteId, record.path) });
+    if (op === "narrowBases") out.push(...record.rows.map((pin) => store.access.rowOf(pin.rowId)).filter((row) => row !== null).map((row) => ({ kind: row.kind, live: row.path })));
+  }
+  return out;
+}
+
+/** The rules sent, with every moved row's own rule under its new path too, and `closed` rows private. Never wider for a path already named. */
+function withMovedRows(rules, moved, closed) {
   const add = (list, field, kind) => {
     const named = new Map(list.map((entry) => [entry[field], entry.visibility]));
     const out = new Map(named);
     for (const row of moved) {
-      const visibility = row.kind === kind ? named.get(row.sent) : undefined;
-      if (visibility !== undefined) out.set(row.live, narrowerVisibility(named.get(row.live), visibility));
+      if (row.kind === kind) out.set(row.live, narrowerVisibility(named.get(row.live), named.get(row.sent) ?? "private"));
     }
+    for (const row of closed) if (row.kind === kind) out.set(row.live, "private");
     return [...out].map(([path, visibility]) => ({ [field]: path, visibility }));
   };
   return { ...rules, folders: add(rules.folders, "prefix", "folder"), notes: add(rules.notes, "path", "file") };
@@ -82,16 +96,16 @@ function withMovedRows(rules, moved) {
  */
 export function catchUpPush(store, parity, readAt, now) {
   const moved = store.access.moved();
+  const unseen = store.mirror?.unseen?.(readAt) ?? [];
+  if (moved.length === 0 && unseen.length === 0) return;
   if (!equalFor(parity)) {
-    if (moved.length === 0) return;
+    const closed = closedBy(store, unseen);
     for (const audience of ["member", "guest"]) {
       const held = store.rows.rules(audience);
-      if (held !== null) store.rows.putRules(withMovedRows(held, moved), audience);
+      if (held !== null) store.rows.putRules(withMovedRows(held, moved, closed), audience);
     }
     return;
   }
-  const unseen = store.mirror?.unseen?.(readAt) ?? [];
-  if (moved.length === 0 && unseen.length === 0) return;
   const held = store.access.set();
   const set = { rows: new Map(held.rows.map((row) => [`${row.kind}:${row.token}`, row])), pending: held.pending };
   if (unseen.filter((change) => remake(set, change, store.access.rowOf)).length > 0) store.access.amend({ rows: [...set.rows.values()], pending: set.pending });

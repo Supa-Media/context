@@ -154,10 +154,11 @@ path it has now. Taken access changes are kept ten minutes for this (`ws_mirror_
 
 A push's rules are compared with the object's own rendering at the paths it was sent with, so a row the object has moved
 since is not a difference and the object goes on deciding access. Where the two renderings do differ, the rules sent are
-kept and each moved row's rule is added under its new path.
+kept and each moved row's rule is added under its new path; a row whose rule cannot be told is closed until the next
+push.
 
-What a simplification would cost: rules name notes by path, so a push kept as sent judges a moved note by its new
-folder instead of by its own access. Test: `apps/mcp/test/pushBehindObject.test.mjs`.
+What a simplification would cost: rules name notes by path, and a push kept as sent names the paths of the moment it
+was read. Test: `apps/mcp/test/pushBehindObject.test.mjs`.
 
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 
