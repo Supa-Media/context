@@ -35,6 +35,16 @@ fn first_load(shell: &Shell) -> (Url, Option<String>) {
         .and_then(|kept| kept.launch_document())
     {
         Some(html) => {
+            // To time WebKit's own cache of the console's code against the copy
+            // here. Never in a release.
+            #[cfg(debug_assertions)]
+            let html = if std::env::var_os("CONTEXT_DESKTOP_CODE_FROM_WEB").is_some() {
+                let ours = format!("{}/_expo/", origin::MIRROR_ORIGIN);
+                let web = format!("{}/_expo/", shell.live.origin().ascii_serialization());
+                html.replace(&ours, &web)
+            } else {
+                html
+            };
             shell.page.starts_blank();
             (launch::blank(), Some(html))
         }

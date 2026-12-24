@@ -50,6 +50,10 @@
       })(),
       fromDisk: performance.getEntriesByType("resource").filter((e) => e.name.startsWith("app:")).length,
       fromNetwork: performance.getEntriesByType("resource").filter((e) => e.name.includes("/_expo/") && e.name.startsWith("https:")).length,
+      // Each script: when it was asked for, when it was here, and its bytes over
+      // the network (0 from a cache or from the app).
+      loads: performance.getEntriesByType("resource").filter((e) => e.name.includes("/_expo/")).map((e) => [e.name.split("/").pop().split("-")[0], Math.round(e.startTime), Math.round(e.responseEnd), e.transferSize]),
+      worker: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
       bridge: typeof window.desktop === "object" && Object.isFrozen(window.desktop),
       subtle: !!(window.crypto && crypto.subtle),
       idb: typeof indexedDB,

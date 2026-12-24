@@ -84,7 +84,9 @@ jobs:
           path: ${{ runner.temp }}/work/where
       - name: Measure
         run: |
-          echo >> "$GITHUB_STEP_SUMMARY"
+          echo "Where the page's code comes from: the app, the service worker, WebKit's own cache:" >> "$GITHUB_STEP_SUMMARY"
+          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 11 tauri tauri-web tauri-cache tauri-hosted | tee -a "$GITHUB_STEP_SUMMARY"
+          mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/code.json"
           node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 10 electron-plain signed branch-plain branch | tee -a "$GITHUB_STEP_SUMMARY"
           mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/console.json"
           echo "Until the picture of the last screen, which is not the console:" >> "$GITHUB_STEP_SUMMARY"
@@ -95,6 +97,7 @@ jobs:
         with:
           name: desktop-speed
           path: |
+            ${{ runner.temp }}/work/code.json
             ${{ runner.temp }}/work/console.json
             ${{ runner.temp }}/work/launches.json
             ${{ runner.temp }}/work/pictures
