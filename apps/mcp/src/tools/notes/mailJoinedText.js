@@ -76,3 +76,12 @@ export function joinedText(path, mailbox, events, again, job, device, next) {
     ...(job ? [JOB_MAIL_RHYTHM] : device ? [DEVICE_MAIL_RHYTHM, CHECK_DEADLINE] : [CHECK_RHYTHM, CHECK_DEADLINE]),
   ].join("\n");
 }
+
+/** What a save says when it left out the note's mail, or carried it changed. */
+export function savedMailLines(kept, putBack, next) {
+  const sent = `mail is sent with ${next?.mailSentWith ?? "write action mail"}, never rewritten`;
+  return (
+    (kept ? `\nmail: this save left out the note's mail, so it was kept at the end; ${sent}` : "") +
+    (putBack ? `\nmail: this save carried the note's mail changed, so the note's own mail was put back; ${sent}` : "")
+  );
+}
