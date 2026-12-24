@@ -1,0 +1,147 @@
+# CI for the Rust desktop app (apps/desktop-tauri).
+#
+# No `paths:` filter on pull_request, for the reason machine-runner.yml gives: a
+# required check that is filtered out never reports. The first job says whether
+# the app changed, the test job is skipped when it did not, and the last job
+# always reports.
+#
+# Each platform also starts the real app against the live console and reads its
+# own verdict (`--smoke-load`), because a shell that compiles can still show
+# nothing. Packaging, signing and release are another workflow.
+
+name: Desktop (Rust)
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop-tauri/**"
+      - "apps/desktop/src/core/shell/bridge.ts"
+      - "packages/desktop-bridge/**"
+      - ".github/workflows/desktop-tauri.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect Rust desktop changes
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          base: ${{ github.event.merge_group.base_sha }}
+          filters: |
+            code:
+              - "apps/desktop-tauri/**"
+              - "apps/desktop/src/core/shell/bridge.ts"
+              - "packages/desktop-bridge/**"
+              - ".github/workflows/desktop-tauri.yml"
+
+  test:
+    name: Test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/desktop-tauri
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install the system webview
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Start it, and wait for the console
+        env:
+          # A runner's kernel refuses the sandbox WebKitGTK starts in.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: ${{ runner.os == 'Linux' && '1' || '' }}
+        run: |
+          set -eu
+          app=target/release/context-desktop
+          ls -l "$app"
+          set -- "$PWD/$app" --smoke-load --fake-signals "--user-data-dir=$RUNNER_TEMP/context"
+          if [ "$RUNNER_OS" = Linux ]; then set -- xvfb-run -a "$@"; fi
+          "$@"
+
+  page:
+    name: Page side
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v4
+      - name: Install
+        run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - name: The compiled-in script is what its source makes
+        run: node apps/desktop-tauri/scripts/build-preload.mjs --check
+      - name: Typecheck and test
+        run: |
+          pnpm --filter @context/desktop exec tsc --noEmit -p ../desktop-tauri
+          node --test apps/desktop-tauri/preload/*.test.mjs
+
+  # The required gate (scripts/ci-required-gate.mjs): always runs, needs every
+  # job above, and fails on a failure, a cancel, or a skip it does not name.
+  required-gate:
+    name: required gate (desktop-tauri)
+    if: ${{ always() }}
+    needs: [changes, test, page]
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci-required-gate.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Every needed job passed, or skipped for an allowed reason
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: node scripts/ci-required-gate.mjs --allow-skip test=changes.code!=true --allow-skip page=changes.code!=true

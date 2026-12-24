@@ -1,0 +1,77 @@
+//! Where a crate's native work is plugged into the app.
+//!
+//! This is the one file another piece of work changes to arrive: build the
+//! service from [`Plumbing`] and put it in [`Native`] in place of
+//! [`Unavailable`]. Everything it needs is an argument, and none of it is Tauri.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use context_connection::TokenSource;
+use context_desktop_bridge::services::{
+    CaptureService, ImessageService, LocalAgentService, MachineService, MeetingsService,
+    Unavailable,
+};
+use context_desktop_bridge::EventSink;
+use context_messages::Library;
+use context_messages_service::{Messages, Ops, Setup};
+use context_settings::SettingsStore;
+
+pub struct Plumbing {
+    /// The app's own folder. What the Electron app left is imported into it.
+    pub data_dir: PathBuf,
+    pub settings: Arc<SettingsStore>,
+    /// The gateway's address and a token for it, renewed when needed.
+    pub tokens: Arc<dyn TokenSource>,
+    /// The app runs on made-up data (`--fake`).
+    pub fake: bool,
+    /// Tell the page, and the menu bar, what changed.
+    pub events: Arc<dyn EventSink>,
+}
+
+pub struct Native {
+    pub capture: Arc<dyn CaptureService>,
+    pub meetings: Arc<dyn MeetingsService>,
+    pub imessage: Arc<dyn ImessageService>,
+    pub machine: Arc<dyn MachineService>,
+    pub local_agent: Arc<dyn LocalAgentService>,
+}
+
+/// Runs before settings, the outbox or the credential is opened, so a folder an
+/// older version left can be put right first.
+pub fn before_state(data_dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(data_dir)
+        .map_err(|_| "the app's data folder could not be made".to_owned())
+}
+
+/// Called on the main thread before the event loop. Start slow work on
+/// `tauri::async_runtime`, not here.
+pub fn native(plumbing: Plumbing) -> Native {
+    Native {
+        capture: Arc::new(Unavailable),
+        meetings: Arc::new(Unavailable),
+        imessage: messages(&plumbing).unwrap_or_else(|| Arc::new(Unavailable)),
+        machine: Arc::new(Unavailable),
+        local_agent: Arc::new(Unavailable),
+    }
+}
+
+/// Messages is only on a Mac. A copy running on made-up data never opens the
+/// person's own.
+fn messages(plumbing: &Plumbing) -> Option<Arc<dyn ImessageService>> {
+    if !cfg!(target_os = "macos") || plumbing.fake {
+        return None;
+    }
+    let host = gethostname::gethostname();
+    let setup = Setup {
+        data_dir: &plumbing.data_dir,
+        host: &host.to_string_lossy(),
+        settings: plumbing.settings.clone(),
+        tokens: plumbing.tokens.clone(),
+        events: plumbing.events.clone(),
+        reader: Arc::new(Library::of_this_person()?),
+        ops: Ops::new(),
+    };
+    let on = tauri::async_runtime::handle();
+    Some(Arc::new(Messages::start(setup, on.inner())))
+}

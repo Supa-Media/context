@@ -85,6 +85,7 @@ export const READ_OPS = Object.freeze(
     "ws.grants.view",
     "ws.invites.find",
     "ws.opens.of",
+    "ws.mac.state",
     // What a request's store is opened from (`serve.js`, `bindingRows.js`). It may keep three things, and each is the
     // same kept twice: the workspace's pin, its runner's name, and the first open's bot wakes, which land in one
     // transaction with the marker that stops a second round (`bootstrapDocs.js`). Without it, an open caught by a

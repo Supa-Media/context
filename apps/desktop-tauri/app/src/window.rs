@@ -1,0 +1,410 @@
+//! The one window: what it may show, what it may open, and how it comes back.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use context_desktop_bridge::window as sizes;
+use context_desktop_bridge::{origin, BridgeEvent};
+use serde_json::json;
+use tauri::ipc::CapabilityBuilder;
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionResponse};
+use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use url::Url;
+
+use crate::offline;
+use crate::shell::Shell;
+
+pub const LABEL: &str = "console";
+const PRELOAD: &str = include_str!("preload.generated.js");
+/// How long the console gets to appear before the network is checked.
+const PATIENCE: Duration = Duration::from_millis(1_500);
+
+/// The first address the window loads. A faster start changes this and nothing
+/// else.
+fn first_load(shell: &Shell) -> Url {
+    shell.live.clone()
+}
+
+/// What runs in the page before its own scripts, in order.
+fn init_scripts(shell: &Shell) -> Vec<String> {
+    #[allow(unused_mut)]
+    let mut scripts = vec![preload(shell)];
+    // A developer trying a page change against the shell. Never in a release.
+    #[cfg(debug_assertions)]
+    if let Some(extra) = std::env::var_os("CONTEXT_DESKTOP_INIT_SCRIPT") {
+        scripts.extend(std::fs::read_to_string(extra));
+    }
+    scripts
+}
+
+/// The bridge, with this launch's facts in front of it as a constant that no
+/// page can reach.
+fn preload(shell: &Shell) -> String {
+    let platform = if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        std::env::consts::OS
+    };
+    let facts = json!({
+        "origins": [shell.live.origin().ascii_serialization(), origin::MIRROR_ORIGIN],
+        "failurePath": origin::MIRROR_FAILURE_PATH,
+        "shell": {
+            "app": "context-desktop",
+            "version": shell.app.package_info().version.to_string(),
+            "platform": platform,
+        },
+    });
+    format!("(()=>{{const __CONTEXT_SHELL__={facts};\n{PRELOAD}}})();")
+}
+
+/// Which pages may reach the three commands: the console and its saved copy, in
+/// this window. Nothing else in Tauri is allowed to anybody.
+fn allow_console(shell: &Shell) -> tauri::Result<()> {
+    shell.app.add_capability(
+        CapabilityBuilder::new("console")
+            // `local` is the `app:` scheme, the only one this app registers.
+            .local(true)
+            .remote(console_pattern(&shell.live))
+            .webview(LABEL)
+            .permission("allow-bridge")
+            .permission("allow-bridge-listen")
+            .permission("allow-window-drag"),
+    )
+}
+
+fn console_pattern(live: &Url) -> String {
+    format!("{}/*", live.origin().ascii_serialization())
+}
+
+pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
+    allow_console(shell)?;
+    let (width, height) = sizes::DEFAULT_SIZE;
+    let (min_width, min_height) = sizes::minimum_size(1.0);
+    let (red, green, blue) = sizes::BACKGROUND;
+
+    let mut builder =
+        WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::External(first_load(shell)))
+            .title("Context")
+            .inner_size(width, height)
+            .min_inner_size(min_width, min_height)
+            .background_color(tauri::window::Color(red, green, blue, 255))
+            // A smoke run on somebody's Mac should not take their keyboard.
+            .focused(shell.flags.smoke.is_none())
+            // Otherwise Tauri takes every drag before the page sees it, and dragging a
+            // file onto a note or a note onto a folder does nothing.
+            .disable_drag_drop_handler();
+    for script in init_scripts(shell) {
+        builder = builder.initialization_script(script);
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let (x, y) = sizes::TRAFFIC_LIGHTS;
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .traffic_light_position(tauri::LogicalPosition::new(x, y));
+        if shell.flags.custom_data_dir {
+            builder = builder.profile_identifier(crate::shell::folder_id(&shell.flags));
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        builder = builder.data_directory(shell.data_dir.join("webview"));
+    }
+
+    let guard = shell.clone();
+    let watched = shell.clone();
+    let window = builder
+        .on_navigation(move |target| guard.page.may_navigate(target))
+        .on_page_load(move |window, load| match load.event() {
+            PageLoadEvent::Started => {
+                if !watched.page.commit(load.url()) {
+                    // A frame's address got the window itself. It has no bridge.
+                    let _ = window.navigate(watched.live.clone());
+                }
+            }
+            PageLoadEvent::Finished => watched.page.finished(),
+        })
+        .on_new_window(|target, _features| {
+            open_in_browser(&target);
+            NewWindowResponse::Deny
+        })
+        // The page records through the bridge and never through its own
+        // microphone, so there is nothing to say yes to.
+        .on_permission_request(|_webview, _kind| PermissionResponse::Deny)
+        .on_download(|webview, event| match event {
+            DownloadEvent::Requested { destination, .. } => {
+                let Ok(folder) = webview.path().download_dir() else {
+                    return false;
+                };
+                let _ = std::fs::create_dir_all(&folder);
+                *destination = free_name(&folder, destination.file_name().map(Path::new));
+                true
+            }
+            _ => true,
+        })
+        .build()?;
+    #[cfg(target_os = "macos")]
+    no_screen_capture(&window)?;
+
+    let closing = shell.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            hide(&closing);
+        }
+    });
+    watch_first_load(shell);
+    #[cfg(target_os = "macos")]
+    warm_spelling(shell);
+    Ok(())
+}
+
+/// Takes `getDisplayMedia` away from every page and frame in the window.
+///
+/// On a Mac wry never asks `on_permission_request` about the screen, so WebKit
+/// would show its own picker. Its setting removes the function instead. This is
+/// before the first page exists, and `--smoke-load` asks the live page.
+#[cfg(target_os = "macos")]
+fn no_screen_capture(window: &WebviewWindow) -> tauri::Result<()> {
+    use objc2::rc::Retained;
+    use objc2::{msg_send, sel};
+    use objc2_foundation::{NSObject, NSObjectProtocol};
+
+    window.with_webview(|webview| {
+        // SAFETY: `inner` is the window's live WKWebView, on the main thread.
+        // Both getters return objects, and the setter takes a BOOL.
+        unsafe {
+            let view: &NSObject = &*webview.inner().cast();
+            let configuration: Retained<NSObject> = msg_send![view, configuration];
+            let preferences: Retained<NSObject> = msg_send![&configuration, preferences];
+            if preferences.respondsToSelector(sel!(_setScreenCaptureEnabled:)) {
+                let _: () = msg_send![&preferences, _setScreenCaptureEnabled: false];
+            } else {
+                eprintln!("[window] this macOS has no setting to turn screen capture off");
+            }
+        }
+    })
+}
+
+pub fn get(shell: &Shell) -> Option<WebviewWindow> {
+    shell.app.get_webview_window(LABEL)
+}
+
+pub fn show(shell: &Shell) {
+    if let Some(window) = get(shell) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// The close button. The app goes on in the menu bar.
+fn hide(shell: &Arc<Shell>) {
+    let Some(window) = get(shell) else { return };
+    if !window.is_fullscreen().unwrap_or(false) {
+        let _ = window.hide();
+        return;
+    }
+    // Hiding a full screen window leaves an empty black space behind.
+    let _ = window.set_fullscreen(false);
+    let shell = shell.clone();
+    tauri::async_runtime::spawn(async move {
+        for _ in 0..30 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let Some(window) = get(&shell) else { return };
+            if !window.is_fullscreen().unwrap_or(false) {
+                // The animation goes on a little after the flag changes.
+                tokio::time::sleep(Duration::from_millis(400)).await;
+                let _ = window.hide();
+                return;
+            }
+        }
+    });
+}
+
+pub fn navigate(shell: &Shell, target: Url) {
+    if let Some(window) = get(shell) {
+        let _ = window.navigate(target);
+    }
+}
+
+/// Reload from the menu. From the page that says there is no connection, this
+/// is another try at the console.
+pub fn reload(shell: &Shell) {
+    let stuck = shell
+        .page
+        .current()
+        .is_none_or(|url| url.path() == origin::MIRROR_FAILURE_PATH);
+    if stuck {
+        navigate(shell, shell.live.clone());
+    } else if let Some(window) = get(shell) {
+        let _ = window.reload();
+    }
+}
+
+/// A `context://` link: a page inside the console, never another site.
+pub fn open_link(shell: &Shell, link: &Url) {
+    if let Some(target) = origin::deep_link_target(link, &shell.live) {
+        navigate(shell, target);
+    }
+    show(shell);
+}
+
+pub fn open_in_browser(target: &Url) {
+    if origin::is_web_url(target) {
+        let _ = open::that_detached(target.as_str());
+    }
+}
+
+pub fn zoom(shell: &Shell, step: Option<f64>) {
+    let factor = shell.page.zoom(step);
+    let Some(window) = get(shell) else { return };
+    let _ = window.set_zoom(factor);
+    // Zoomed in, the page has fewer pixels, and would turn into the phone layout.
+    let (width, height) = sizes::minimum_size(factor);
+    let _ = window.set_min_size(Some(LogicalSize::new(width, height)));
+    if let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) {
+        let size = size.to_logical::<f64>(scale);
+        if size.width < width {
+            let _ = window.set_size(LogicalSize::new(width, size.height.max(height)));
+        }
+    }
+}
+
+pub fn title_bar_double_click(window: &tauri::Window) -> tauri::Result<()> {
+    if window.is_maximized()? {
+        window.unmaximize()
+    } else {
+        window.maximize()
+    }
+}
+
+/// Tell the page, if the page that is up may be told.
+pub fn push(shell: &Arc<Shell>, event: &BridgeEvent) {
+    let (channel, payload) = event.wire();
+    let page = shell.clone();
+    // Commits are seen on this thread too, so the check and the send agree on
+    // which page is up.
+    let _ = shell.app.run_on_main_thread(move || {
+        if let Some(listener) = page.page.listener() {
+            let _ = listener.send(json!({ "channel": channel, "payload": payload }));
+        }
+    });
+}
+
+/// WebKit reports no failed load, so a console that has not appeared is asked
+/// after over the network, and an unreachable one becomes the page that says so.
+fn watch_first_load(shell: &Arc<Shell>) {
+    let shell = shell.clone();
+    tauri::async_runtime::spawn(async move {
+        for _ in 0..10 {
+            tokio::time::sleep(PATIENCE).await;
+            if shell.page.console_is_up() {
+                return;
+            }
+            if reachable(&shell.live).await {
+                continue;
+            }
+            if !shell.page.console_is_up() {
+                navigate(&shell, offline::failure_url());
+            }
+            return;
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn warm_spelling(shell: &Arc<Shell>) {
+    let shell = shell.clone();
+    tauri::async_runtime::spawn(async move {
+        for _ in 0..120 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if shell.page.console_is_up() {
+                return crate::platform::warm_spelling(&shell.app).await;
+            }
+        }
+    });
+}
+
+async fn reachable(live: &Url) -> bool {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build();
+    match client {
+        // Any answer at all is a network that works.
+        Ok(client) => client.head(live.clone()).send().await.is_ok(),
+        Err(_) => true,
+    }
+}
+
+/// A name in Downloads that nothing has yet. Only the file's own name is taken
+/// from the page, so it cannot choose a folder.
+fn free_name(folder: &Path, asked: Option<&Path>) -> PathBuf {
+    let asked = asked.and_then(Path::file_name).map_or_else(
+        || "download".into(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let asked = asked.trim_start_matches('.');
+    let asked = if asked.is_empty() { "download" } else { asked };
+    let name = Path::new(asked);
+    let stem = name.file_stem().unwrap_or_default().to_string_lossy();
+    let dot = name
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    (1..)
+        .map(|n| match n {
+            1 => folder.join(asked),
+            n => folder.join(format!("{stem} {n}{dot}")),
+        })
+        .find(|path| path.symlink_metadata().is_err())
+        .expect("a folder is not infinite")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::utils::url::UrlPattern;
+
+    #[test]
+    fn the_pattern_is_the_console_and_no_neighbour() {
+        let live = Url::parse("https://context.lc/console").unwrap();
+        let pattern: UrlPattern = console_pattern(&live).parse().unwrap();
+        let test = |url: &str| pattern.test(&Url::parse(url).unwrap());
+        for ours in [
+            "https://context.lc",
+            "https://context.lc/console/a/b?c=d#e",
+            "https://context.lc/",
+        ] {
+            assert!(test(ours), "{ours}");
+        }
+        for not in [
+            "http://context.lc/",
+            "https://context.lc.evil.example/",
+            "https://evil.context.lc/",
+            "https://context.lc:8443/",
+            "https://evil.example/https://context.lc/",
+            "https://context.lc@evil.example/",
+        ] {
+            assert!(!test(not), "{not}");
+        }
+    }
+
+    #[test]
+    fn a_download_cannot_choose_its_folder_or_replace_a_file() {
+        let folder = std::env::temp_dir().join(format!("context-dl-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let named = |raw: &str| free_name(&folder, Some(Path::new(raw)));
+        assert_eq!(named("a.pdf"), folder.join("a.pdf"));
+        std::fs::write(folder.join("a.pdf"), "").unwrap();
+        assert_eq!(named("a.pdf"), folder.join("a 2.pdf"));
+        assert_eq!(named("../../x.sh"), folder.join("x.sh"));
+        assert_eq!(named(".zshrc"), folder.join("zshrc"));
+        assert_eq!(free_name(&folder, None), folder.join("download"));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+}

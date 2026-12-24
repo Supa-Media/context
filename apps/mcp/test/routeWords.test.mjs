@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 
 import { RESERVED_FIRST_SEGMENTS, splitWorkspacePath } from "../src/workspacePath.js";
 import { MACHINE_PATHS } from "../src/machines/routes.js";
+import { MAC_SOCKET_PATH } from "../src/communications/macLink.js";
 import { MACHINE_JOB_PATHS } from "../src/machines/jobRoutes.js";
 import { MACHINE_APP_PATHS } from "../src/machines/appRoutes.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
@@ -56,6 +57,7 @@ import { SEAT_PATH } from "../src/live/seatRoute.js";
 /** Every route set `http/route.js` dispatches on by exact path, by name. */
 const ROUTE_SETS = {
   MACHINE_PATHS,
+  MAC_SOCKET_PATH: [MAC_SOCKET_PATH],
   MACHINE_JOB_PATHS,
   MACHINE_APP_PATHS,
   APP_ROUTES: [...APP_ROUTES.keys()],

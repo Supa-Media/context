@@ -16,6 +16,8 @@ import type {
   MessagesBackupFilesChoice,
   MessagesBackupPhase,
   MessagesBackupView,
+  MessagesLivePhase,
+  MessagesLiveView,
 } from "@context/desktop-bridge";
 
 function record(value: unknown): Record<string, unknown> {
@@ -47,6 +49,19 @@ export function imessageStatusFrom(payload: unknown): ImessageStatus {
     lastSyncedAt: time(source.lastSyncedAt),
     lastError: sentence(source.lastError),
     ...(source.backup === undefined ? {} : { backup: backupViewFrom(source.backup) }),
+    ...(source.live === undefined ? {} : { live: liveViewFrom(source.live) }),
+  };
+}
+
+const LIVE_PHASES: readonly MessagesLivePhase[] = ["off", "needs_permission", "no_messages", "not_connected", "not_allowed", "offline", "online"];
+
+/** Sent only by the Rust app, which is given this file as its preload. */
+function liveViewFrom(payload: unknown): MessagesLiveView {
+  const source = record(payload);
+  return {
+    phase: LIVE_PHASES.includes(source.phase as MessagesLivePhase) ? (source.phase as MessagesLivePhase) : "off",
+    account: label(source.account),
+    machine: label(source.machine),
   };
 }
 

@@ -1,0 +1,204 @@
+//! What one launch holds, and how it starts and stops.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use context_connection::{Connector, GatewayConnection, KeychainStore, MemoryStore, SecretStore};
+use context_desktop_bridge::services::{CapturePhase, Services};
+use context_desktop_bridge::{BridgeEvent, EventSink, Host};
+use context_settings::SettingsStore;
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Manager};
+use url::Url;
+
+use crate::calendar::Calendar;
+use crate::connect::ConnectFlow;
+use crate::flags::Flags;
+use crate::page::Page;
+use crate::platform::Platform;
+use crate::services::{self, Plumbing};
+use crate::updates::{NoUpdates, UpdateService};
+use crate::{menu, notices, smoke, tray, window};
+
+/// How long quitting waits for a recording to be closed and the runner to stop.
+const STOP_PATIENCE: Duration = Duration::from_secs(10);
+
+pub struct Shell {
+    pub app: AppHandle,
+    pub live: Url,
+    pub data_dir: PathBuf,
+    pub flags: Flags,
+    pub settings: Arc<SettingsStore>,
+    pub connection: Arc<GatewayConnection>,
+    pub page: Page,
+    pub calendar: Mutex<Calendar>,
+    pub connect: ConnectFlow,
+    pub updates: Arc<dyn UpdateService>,
+    pub tray: Mutex<Option<tray::Drawn>>,
+    host: OnceLock<Host>,
+    stopping: AtomicBool,
+}
+
+impl Shell {
+    pub fn of(app: &AppHandle) -> Option<Arc<Self>> {
+        app.try_state::<Arc<Self>>()
+            .map(|held| held.inner().clone())
+    }
+
+    /// Runs on the main thread, before the event loop. Nothing here may wait on
+    /// the network or the keychain: the window is up first.
+    pub fn start(app: &AppHandle, flags: Flags) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
+        let settings = Arc::new(SettingsStore::open(&flags.data_dir));
+        let store: Arc<dyn SecretStore> = if flags.fake {
+            Arc::new(MemoryStore::default())
+        } else {
+            Arc::new(KeychainStore::open(&keychain_account(&flags)))
+        };
+        let revoked = app.clone();
+        let connection = Arc::new(GatewayConnection::new(store, Connector::new(), move || {
+            if let Some(shell) = Shell::of(&revoked) {
+                shell.connection_moved();
+            }
+        }));
+
+        let shell = Arc::new(Self {
+            app: app.clone(),
+            live: flags.live.clone(),
+            data_dir: flags.data_dir.clone(),
+            settings: settings.clone(),
+            connection: connection.clone(),
+            page: Page::new(flags.live.clone()),
+            calendar: Mutex::default(),
+            connect: ConnectFlow::default(),
+            updates: Arc::new(NoUpdates),
+            tray: Mutex::default(),
+            host: OnceLock::new(),
+            stopping: AtomicBool::new(false),
+            flags,
+        });
+        let native = services::native(Plumbing {
+            data_dir: shell.data_dir.clone(),
+            settings,
+            tokens: connection.clone(),
+            fake: shell.flags.fake,
+            events: Arc::new(Events(shell.clone())),
+        });
+        let _ = shell.host.set(Host::new(Services {
+            capture: native.capture,
+            meetings: native.meetings,
+            imessage: native.imessage,
+            machine: native.machine,
+            local_agent: native.local_agent,
+            connection: Arc::new(crate::connect::Connection(shell.clone())),
+            platform: Arc::new(Platform(shell.clone())),
+        }));
+        app.manage(shell.clone());
+
+        window::create(&shell)?;
+        menu::install(&shell)?;
+        tray::create(&shell);
+        notices::prepare(&shell);
+        if let Some(link) = &shell.flags.link {
+            window::open_link(&shell, link);
+        }
+
+        let loading = shell.clone();
+        tauri::async_runtime::spawn(async move {
+            loading.connection.load().await;
+            loading.connection_moved();
+        });
+        crate::calendar::tick(&shell);
+        smoke::report(&shell);
+        Ok(shell)
+    }
+
+    pub fn host(&self) -> &Host {
+        self.host.get().expect("set before the shell is managed")
+    }
+
+    pub fn services(&self) -> &Services {
+        self.host().services()
+    }
+
+    pub fn recording(&self) -> bool {
+        matches!(
+            self.services().capture.tray().phase,
+            CapturePhase::Recording | CapturePhase::Finalizing
+        )
+    }
+
+    pub fn emit(self: &Arc<Self>, event: BridgeEvent) {
+        let redraw = !matches!(event, BridgeEvent::Segment(_) | BridgeEvent::Level(_));
+        window::push(self, &event);
+        if redraw {
+            tray::refresh(self);
+        }
+    }
+
+    /// The grant changed: tell the page, the menu bar and the queue.
+    pub fn connection_moved(self: &Arc<Self>) {
+        let view = self.services().connection.view();
+        self.emit(BridgeEvent::Connection(view));
+        self.services().meetings.drain();
+        self.services().imessage.connection_moved();
+    }
+
+    /// Quit from a menu: a recording is ended first, then the runner.
+    pub fn quit(self: &Arc<Self>) {
+        if self.stopping.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let shell = self.clone();
+        tauri::async_runtime::spawn(async move {
+            shell.stop_work().await;
+            shell.app.exit(0);
+        });
+    }
+
+    /// The process is ending now, whoever asked. The last chance to close a
+    /// recording that `quit` never saw.
+    pub fn stop_now(self: &Arc<Self>) {
+        if !self.stopping.swap(true, Ordering::SeqCst) {
+            tauri::async_runtime::block_on(self.stop_work());
+        }
+    }
+
+    async fn stop_work(&self) {
+        let services = self.services();
+        let work = async {
+            if self.recording() {
+                let _ = services.capture.end_from_tray().await;
+            }
+            services.machine.shutdown().await;
+        };
+        let _ = tokio::time::timeout(STOP_PATIENCE, work).await;
+    }
+}
+
+/// Two copies of the app with different folders never share a credential.
+fn keychain_account(flags: &Flags) -> String {
+    if !flags.custom_data_dir {
+        return "connection".to_owned();
+    }
+    let name: String = folder_id(flags)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!("connection-{name}")
+}
+
+/// Sixteen bytes that name a data folder.
+pub fn folder_id(flags: &Flags) -> [u8; 16] {
+    let digest = Sha256::digest(flags.data_dir.as_os_str().as_encoded_bytes());
+    digest[..16].try_into().expect("a digest is 32 bytes")
+}
+
+struct Events(Arc<Shell>);
+
+impl EventSink for Events {
+    fn emit(&self, event: BridgeEvent) {
+        self.0.emit(event);
+    }
+}

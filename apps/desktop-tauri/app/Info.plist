@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>lc.context.desktop</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>context</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Context records the meetings you ask it to. Your microphone is opened only after you press Take notes or Record, and the audio is transcribed and thrown away — the note is what is kept, in the storage you own.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Context captures this Mac's own audio so the other people in a call are in the transcript without a bot joining it. It is opened only for a meeting you started recording, and the audio is never saved.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Context reads your calendar to notice when a meeting starts and to name it. Event details are used on this Mac and are never sent anywhere.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Context reads your calendar to notice when a meeting starts and to name it. Event details are used on this Mac and are never sent anywhere.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Context asks System Events for the active window's title and your browser for the current tab, and asks Calendar for nearby events — only to notice when a meeting starts and to name it. Nothing it reads this way is sent anywhere; it stays on this Mac.</string>
+</dict>
+</plist>
