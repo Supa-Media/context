@@ -80,8 +80,8 @@ export async function refreshSnapshot(ctx: MutationCtx, workspaceId: Id<"workspa
     .unique();
   const snapshot = await snapshotOf(ctx, workspaceId);
   const version = (state?.version ?? 0) + 1;
-  if (state === null) await ctx.db.insert("nodeAccessState", { workspaceId, version, orphans: [], snapshot });
-  else await ctx.db.patch(state._id, { version, snapshot });
+  if (state === null) await ctx.db.insert("nodeAccessState", { workspaceId, version, orphans: [], snapshot, snapshotGranters: true });
+  else await ctx.db.patch(state._id, { version, snapshot, snapshotGranters: true });
   await putAccessVersion(ctx, workspaceId, version);
   return version;
 }
