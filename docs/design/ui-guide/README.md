@@ -52,7 +52,7 @@ R15,Phone colours,"Paper on the phone: under 880 the app keeps the same paper an
 7,Empty pages,"A words and one action, B with the # mark",A,"Picked: the # mark, three words at most, one button only when there is a next step",[7-patterns-and-states](./7-patterns-and-states.md)
 8,Shared pages (.page),"A a regular note, B a regular note with a status line, C keep .page",A,"Picked B, no pill",[10-shared-pages](./10-shared-pages.md)
 9,Dialogs and long forms on a phone,"A a centred card for a short question, a full page with Back for a form; B always a page; C today's bottom sheet",A,Picked A,[5-phone-and-desktop](./5-phone-and-desktop.md)
-10,Three note-editor questions,"10a page colour, 10b title size, 10c link underline colour",One paper; 30; Tex blue,"Picked: note page #FBF8F1 (dark #1C1A17), title 32, wiki-style links in link blue #3B5BDB / #657CE6 with no underline until hover or focus",[12-writing-notes](./12-writing-notes.md)
+10,Three note-editor questions,"10a page colour, 10b title size, 10c link underline colour",One paper; 30; Tex blue,"Picked: note page #FBF8F1 (dark #1C1A17), title 32, wiki-style links in link blue #3B5BDB / #7087EA with no underline until hover or focus",[12-writing-notes](./12-writing-notes.md)
 11,The behaviour rules,"Confirm, change or drop each of six rules",Confirm all six,Confirmed all six,[11-behaviour](./11-behaviour.md)
 ```
 

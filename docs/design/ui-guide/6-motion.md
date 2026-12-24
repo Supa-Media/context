@@ -83,7 +83,7 @@ Each line goes when its change lands.
 - A folder closing in the sidebar takes its rows away at once; opening it takes the middle speed.
 - A dragged row is the browser's own picture of it, and a line shows where it will land; nothing makes room. The map and Agent Mail are not swiped away.
 - A press, a switch, a pick, a tick, a cross-out, archiving and a status change do not move.
-- Odd speeds: Tex's hand-back (1400, and 320 with a bounce), a tapback (a spring), the run card (700 and 800), the note placeholder (700), the map's live ring (1600).
+- Odd speeds: Tex's hand-back (1400, and 320 with a bounce), a tapback (a spring), the note placeholder (700), the map's live ring (1600).
 
 ## See it, and call 6
 

@@ -10,7 +10,7 @@ Paper and ink, in two designed palettes: Paper in light and Graphite in dark, no
 
 ```csv
 Hue,Token,Light,Dark,Means,Never
-Tex blue,accent / accentText / hint*,#2A45CF,"#3550E0 (marks, links); main button cream #EDE8E0","Yours, here, do this: the main button, focus, the selected thing, the logo. Links use the brighter link blue #3B5BDB (dark #657CE6), with no underline until hover or focus (Sayo, Dec 8)","Decoration. A status, except the on-track ring (Dev, 2026-12-24). The pale #8A9BF2 as a fill (Sayo, Dec 8)"
+Tex blue,accent / accentText / hint*,#2A45CF,"#3550E0 (marks, links); main button cream #EDE8E0","Yours, here, do this: the main button, focus, the selected thing, the logo. Links use the brighter link blue #3B5BDB (dark #7087EA), with no underline until hover or focus (Sayo, Dec 8)","Decoration. A status, except the on-track ring (Dev, 2026-12-24). The pale #8A9BF2 as a fill (Sayo, Dec 8)"
 Sage,ok / okText,#3E7A4E,#82C98E,"Done well: the drawn check before the words (section 2)",Brand or emphasis; a pill or dot
 Amber,warn / warnText,#96600A,#DFAC52,"Waiting: the clock before a status (Dev, 2026-12-24)",An error; a pill or dot
 Rust,crit / critText,#B23A2B,#F08C7C,"Blocked or failed: the icon before a status (Dev, 2026-12-24); an error box edge and its words; the final delete button",Emphasis; a pill or dot

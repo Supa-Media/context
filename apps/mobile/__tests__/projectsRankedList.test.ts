@@ -19,7 +19,7 @@ import { RowExtrasProvider, rowExtras } from "../features/console/files/folderPa
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { DROP_FINISHED_NOTE, DROP_HEADER_NOTE, planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
 import { RankedList, STATUS_MAX, densityOf, healthWordsOf } from "../features/console/files/folderPage/projects/RankedList";
-import { MID_HEALTH_MAX, MID_NAME_MIN } from "../features/console/files/folderPage/projects/RankedTrail";
+import { COLUMNS, MID_HEALTH_MAX, MID_NAME_MIN } from "../features/console/files/folderPage/projects/RankedTrail";
 import { parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
 import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
@@ -456,6 +456,8 @@ describe("the list by priority", () => {
     const words = testIds(container, "projects-health");
     expect(words.length).toBeGreaterThan(0);
     for (const each of words) expect(getComputedStyle(each).maxWidth).toBe(`${MID_HEALTH_MAX}px`);
+    // No wider than the table's own column: at 320 a long blocker squeezed the name beside a panel (A-H28).
+    expect(MID_HEALTH_MAX).toBe(COLUMNS.health);
     // The trail gives way before the name does: it shrinks, and the name keeps MID_NAME_MIN.
     for (const trail of testIds(container, "projects-trail")) expect(getComputedStyle(trail).flexShrink).toBe("1");
     const names = [...container.querySelectorAll<HTMLElement>('[data-testid="projects-row"] *')].filter((el) => getComputedStyle(el).minWidth === `${MID_NAME_MIN}px`);
