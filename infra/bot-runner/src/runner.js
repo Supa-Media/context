@@ -217,8 +217,9 @@ export class BotRunner extends DurableObject {
     await this.storage.put({ run: { ...run, asks }, queue: pending, ...(pending.length === 0 ? { queuedAt: null } : {}) });
     if (slotted.length > 0) {
       this.#box = { claims: this.#box?.claims ?? [], quick: [...slotted, ...(this.#box?.quick ?? [])] };
-      this.ctx.waitUntil(this.report());
     }
+    // Said at once, not at the next poll: the slot has the message, or the coordinator does.
+    if (slotted.length > 0 || (run.coordinator && asks !== run.asks)) this.ctx.waitUntil(this.report());
     return pending.length === 0;
   }
 
