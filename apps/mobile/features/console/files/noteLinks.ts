@@ -8,6 +8,7 @@ import {
   type Tooltip,
   type ViewUpdate,
 } from "@codemirror/view";
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { indexByName, linkAnchor, looseName, parseLinks, resolveLink, styleOf } from "@context/shared/src/links";
 
 import { absentPath } from "./absentPath";
@@ -331,7 +332,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
     for (const span of noteLinksIn(text, ref.current)) {
       // Rooted, so a note at the top of the workspace is not read as a bare name.
       if (canMake() && whole === true && text[span.from] !== "!" && absentPath(span.path, paths ?? [])) {
-        missing.push({ from: span.from, to: span.to, name: span.path.replace(/\.md$/, ""), target: `/${span.path}` });
+        missing.push({ from: span.from, to: span.to, name: withoutTextExtension(span.path), target: `/${span.path}` });
       } else open.push(span);
     }
     return { open, missing };

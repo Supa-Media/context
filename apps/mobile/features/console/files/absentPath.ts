@@ -1,3 +1,4 @@
+import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { dirOf, looseName } from "@context/shared/src/links";
 
 /**
@@ -6,13 +7,15 @@ import { dirOf, looseName } from "@context/shared/src/links";
  * asks the server (`linkedNote.ts`). An empty list says nothing.
  */
 export function absentPath(path: string, paths: readonly string[]): boolean {
-  if (paths.length === 0 || !path.endsWith(".md")) return false;
+  if (paths.length === 0 || !isNotePath(path)) return false;
   return !placesIn(paths).has(placeOf(path));
 }
 
 const placeOf = (path: string): string => {
   const folder = dirOf(path);
-  return `${folder}/${looseName(path.slice(folder === "" ? 0 : folder.length + 1).replace(/\.md$/, ""))}`;
+  const name = path.slice(folder === "" ? 0 : folder.length + 1);
+  // Only a note's ending goes: `plan.csv` is not the note `plan`.
+  return `${folder}/${looseName(isNotePath(name) ? withoutTextExtension(name) : name)}`;
 };
 
 /** Kept per list: it is asked for every link at every keystroke, and the list changes rarely. */
