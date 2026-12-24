@@ -7,7 +7,9 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { EditorState } from "@codemirror/state";
 import { decorationsFor, HtmlPreviewWidget, markdownLanguage } from "../../features/console/files/livePreview";
 import { mockHost } from "../../features/console/files/mockFrame/host";
-import { drawnStill, RECEIVED_MARKERS } from "../../features/console/files/mockFrame/received";
+import { responsesMarker } from "../../../mcp/src/forms/render.js";
+import { panelText } from "../../features/console/files/folderPage/panel/panelModel";
+import { drawnStill, RECEIVED_MARKER } from "../../features/console/files/mockFrame/received";
 import { MockFrameWidget, MockGapWidget, StillMockWidget } from "../../features/console/files/mockFrame/widget";
 import { parsed } from "./fixtures";
 
@@ -22,7 +24,8 @@ import { parsed } from "./fixtures";
 const REPO = join(__dirname, "../../../..");
 const MOCKS = "# Note\n\n```html-preview height=200\n<b>inline</b>\n```\n\n![[page.html]]\n\n![[plans/other.html|mobile]]\n\nafter";
 const FRONT = '---\ntrust: "untrusted"\norigin: "inbound-email"\n---\n\n';
-const MARKED = `<!-- ${RECEIVED_MARKERS[0]} begin n1 -->\n\n${MOCKS}\n\n<!-- ${RECEIVED_MARKERS[0]} end n1 -->\n`;
+const marked = (kind: string) => `<!-- ${RECEIVED_MARKER}${kind} begin n1 -->\n\n${MOCKS}\n\n<!-- ${RECEIVED_MARKER}${kind} end n1 -->\n`;
+const MARKED = marked("inbound-email");
 
 function widgets(doc: string, read: (path: string) => Promise<string | null> = async () => null): { toDOM(): HTMLElement }[] {
   const state = parsed(EditorState.create({
@@ -49,6 +52,19 @@ describe("a received note", () => {
     expect(kinds(FRONT + MOCKS)).toEqual(still);
     expect(kinds(MARKED)).toEqual(still);
     expect(kinds(FRONT + MARKED)).toEqual(still);
+  });
+
+  test("stays still in the folder's side panel, which shows a note without its front matter", () => {
+    for (const kind of ["inbound-email", "communication", "calendar-event"]) {
+      const shown = panelText(`${FRONT}# Day\n\n${marked(kind)}`, "Day");
+      expect(shown).not.toContain("trust:");
+      expect(kinds(shown)).toEqual([HtmlPreviewWidget, StillMockWidget, StillMockWidget]);
+    }
+  });
+
+  test("a form's answers are still, by the line the gateway writes over them", () => {
+    const line = responsesMarker({ id: "rsvp", layout: "sections" });
+    expect(kinds(`${line}\n\n${MOCKS}`)).toEqual([HtmlPreviewWidget, StillMockWidget, StillMockWidget]);
   });
 
   test("an embedded file is drawn in the frame that allows nothing, never the sandbox's", async () => {
@@ -89,7 +105,7 @@ test("the marks are read as the notes that carry them write them", () => {
   for (const line of ["trust: untrusted", 'trust: "untrusted"', "trust: 'untrusted'  "]) expect(drawnStill(`---\nx: 1\n${line}\n---\n`)).toBe(true);
   const email = readFileSync(join(REPO, "infra/email-worker/src/note.ts"), "utf8");
   const synced = readFileSync(join(REPO, "packages/communications/src/note.js"), "utf8");
-  expect(email).toContain(`FENCE_MARKER = "${RECEIVED_MARKERS[0]}"`);
-  expect(synced).toContain(`FENCE_MARKER = "${RECEIVED_MARKERS[1]}"`);
+  const calendar = readFileSync(join(REPO, "packages/communications/src/calendar/render.js"), "utf8");
+  for (const source of [email, synced, calendar]) expect(source).toMatch(new RegExp(`FENCE_MARKER = "${RECEIVED_MARKER}[a-z-]+"`));
   expect(email).toContain('`trust: ${yamlString("untrusted")}`');
 });

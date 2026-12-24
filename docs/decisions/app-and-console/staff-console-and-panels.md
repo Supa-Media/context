@@ -96,6 +96,19 @@ hundred as zero pixels is the worse lie.
 screen. One number arriving on one page from two different reads, with two
 different ceilings, is how a dashboard starts disagreeing with itself.
 
+### The staff console wears the app's look (Dev, 2026-12-24)
+
+The web console was ported "exactly like the artifact" in November, and kept that artifact's pencil underlines, line
+icons, coloured buttons and native controls after the app moved off them. Dev asked for one look on every page, so the
+UI guide now wins over the artifact: the highlighter is behind whatever is picked (a page in the sidebar, a window, a
+filter, a row's name), a status is its small icon and words, icons are the app's drawings, a box is an edge with no
+fill, and the # writes itself while a page waits. The console keeps its layout and its acts.
+
+The phone version (`AdminPane`) uses the shared kit: `ViewSwitch` for its tabs, `PickedName` for its rows,
+`BackButton`, `StatusWords`. Coloured status dots are gone from the app as well; a dot is left only as a mark on a rail
+button and for recording. `__tests__/flowPages.test.ts` fails when a typed mark, a filled picked row or a status dot
+comes back.
+
 ### Both left panels fold, and the seam between them is the control
 
 The console's two left panels on a pointer layout are the rail and the file

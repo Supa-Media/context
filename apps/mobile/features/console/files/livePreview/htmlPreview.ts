@@ -12,6 +12,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { revealSelection } from "./engagement";
 import { selectionTouches } from "./reveal";
+import { stillMarkup } from "./stillMarkup";
 import { INLINE_MOCK_MAX_BYTES, utf8Bytes } from "@context/shared/src/htmlMocks.cjs";
 
 /* --------------------------- rendered previews ---------------------------- */
@@ -195,16 +196,12 @@ export function htmlPreviews(state: EditorState, frontEnd = 0): HtmlPreview[] {
 const PREVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
 
 /**
- * The document the frame is handed, with the fence's markup inside it verbatim.
+ * The document the frame is handed: the fence's markup, less what can reach an
+ * address (`stillMarkup.ts`).
  *
- * **Nothing here filters anything, and that is the design rather than a gap.**
- * Writing an HTML sanitizer means maintaining a list of tags and attributes
- * against everyone who has ever found a way past one, and it would buy nothing:
- * the browser already refuses to run script in a bare-`sandbox` frame, for
- * free, with no bypass surface of our making. A second mechanism nobody tests
- * is not defence in depth.
- *
- * Exported so its own test can read it without a DOM.
+ * Script is still the browser's to refuse, by the bare `sandbox`, and nothing
+ * here is relied on for that. The markup is filtered for what the sandbox and
+ * the CSP leave open: some elements contact another host just by being drawn.
  *
  * `color-scheme: light` and a white ground are the one opinion this document
  * holds, and it is the opposite of the rule the rest of this file follows about
@@ -225,7 +222,7 @@ html { color-scheme: light; background: #ffffff; }
 html, body { margin: 0; padding: 0; overflow: hidden; }
 body { padding: 12px; box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
 </style>
-${html}
+${stillMarkup(html)}
 `;
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { buildGraph, selectComponents, TARGETS } from "./deploy-plan.mjs";
 import { framePolicy, framedOrigin, withFramePolicy } from "./web-frame-policy.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -39,4 +40,10 @@ test("every deployed web export is given it, after the export and before it is k
     const step = workflow.indexOf("scripts/web-frame-policy.mjs");
     assert.ok(step > workflow.lastIndexOf(exported) && step < workflow.indexOf(kept, workflow.lastIndexOf(exported)), file);
   }
+});
+
+test("a change to the list alone deploys the app that carries it", () => {
+  const change = ["scripts/web-frame-policy.mjs"];
+  const chosen = (target) => Object.entries(selectComponents(change, buildGraph(target), { target }).selected).filter(([, on]) => on).map(([name]) => name);
+  for (const target of Object.keys(TARGETS)) assert.notDeepEqual(chosen(target), [], target);
 });

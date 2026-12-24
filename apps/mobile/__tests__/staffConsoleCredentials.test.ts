@@ -53,7 +53,7 @@ describe("Credentials page: render", () => {
     const html = credentialsPage.render!(undefined);
     expect(html).toContain("Not set");
     expect(html).toContain("Sign-in texts");
-    expect(html.match(/class="empty">Loading…/g)?.length).toBe(3);
+    expect(html.match(/aria-label="Loading"/g)?.length).toBe(3);
   });
 
   it("lists the names the code expects that are not set, with what breaks", () => {

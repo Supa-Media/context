@@ -3,23 +3,21 @@
  */
 
 /**
- * THE RUN CARD, THE DELIVERY LINE AND THE WORKING MARK, ON THE GLASS.
+ * THE RUN CARD AND THE DELIVERY LINE, ON THE GLASS.
  *
- * Mounts the three presentational pieces and proves what a person sees and
+ * Mounts the two presentational pieces and proves what a person sees and
  * presses: a live run's label and elapsed time, a settled run folded away and
- * opened, a failed send with its retry, a queued line, a delivered line, and
- * Tex's working mark starting and stopping its swing without leaking a timer.
+ * opened, a failed send with its retry, a queued line and a
+ * delivered line.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TexRunCard } from "../features/tex/chat/TexRunCard";
 import { TexDeliveryLine } from "../features/tex/chat/TexDeliveryLine";
-import { AccessibilityInfo } from "react-native";
-import { TexWorkingMark } from "../features/tex/chat/TexWorkingMark";
 import { QUEUED_SENTENCE, type LiveStep, type RunCardData } from "../features/tex/chat/appChatRun";
 
 const T0 = Date.UTC(2026, 10, 20, 8, 25, 0);
@@ -203,89 +201,5 @@ describe("TexDeliveryLine", () => {
       }),
     );
     expect(c.textContent).toContain("hit an error at 8:27 AM.");
-  });
-});
-
-describe("TexWorkingMark", () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
-
-  afterEach(() => {
-    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockRestore();
-    jest.useRealTimers();
-  });
-
-  /** Lets the reduced-motion read resolve: motion starts only once it says the viewer allows it. */
-  async function settle() {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-
-  test("busy: hidden from assistive technology, and redrawn as it swings", async () => {
-    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
-    const busy = mount(createElement(TexWorkingMark, { busy: true }));
-    const hidden = busy.firstElementChild as HTMLElement | null;
-    expect(hidden?.getAttribute("aria-hidden")).toBe("true");
-    await settle();
-
-    const before = busy.innerHTML;
-    act(() => {
-      jest.advanceTimersByTime(400);
-    });
-    expect(busy.querySelector("svg")).not.toBeNull();
-    expect(busy.innerHTML).not.toBe(before);
-  });
-
-  test("busy under reduced motion: it does not swing and starts no timer", async () => {
-    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
-    const busy = mount(createElement(TexWorkingMark, { busy: true }));
-    await settle();
-    const before = busy.innerHTML;
-    act(() => {
-      jest.advanceTimersByTime(400);
-    });
-    expect(busy.innerHTML).toBe(before);
-    expect(jest.getTimerCount()).toBe(0);
-  });
-
-  test("unmounting while busy clears the timer, and idle draws still", async () => {
-    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
-    // The mark's own interval is the one this test must see cleared. Other
-    // code on the page (the accessibility read, the Tex drawing) may hold its
-    // own timers, so every interval the mark opens is tracked by id.
-    const opened: unknown[] = [];
-    const cleared: unknown[] = [];
-    const realSet = globalThis.setInterval;
-    const realClear = globalThis.clearInterval;
-    const setSpy = jest.spyOn(globalThis, "setInterval").mockImplementation(((fn: () => void, ms?: number) => {
-      const id = realSet(fn, ms);
-      opened.push(id);
-      return id;
-    }) as typeof setInterval);
-    const clearSpy = jest.spyOn(globalThis, "clearInterval").mockImplementation(((id?: unknown) => {
-      cleared.push(id);
-      return realClear(id as ReturnType<typeof setInterval>);
-    }) as typeof clearInterval);
-    try {
-      const busy = mount(createElement(TexWorkingMark, { busy: true }));
-      await settle();
-      expect(opened.length).toBe(1);
-      act(() => {
-        mounted?.root.unmount();
-      });
-      busy.remove();
-      mounted = null;
-      expect(cleared).toEqual(opened);
-
-      const idleOpened = opened.length;
-      const idle = mount(createElement(TexWorkingMark, { busy: false, size: 22 }));
-      expect(idle.querySelector("svg")).not.toBeNull();
-      expect(opened.length).toBe(idleOpened);
-    } finally {
-      setSpy.mockRestore();
-      clearSpy.mockRestore();
-    }
   });
 });

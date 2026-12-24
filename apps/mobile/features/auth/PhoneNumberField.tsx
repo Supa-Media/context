@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
 import { fonts, pointerType as t, radii, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -122,14 +123,13 @@ export function PhoneNumberField({
             accessibilityLabel="Close"
           />
           <View style={styles.sheet} testID={`${testID}-countries`}>
-            <TextInput
+            <TextField
+              label="Search countries"
+              labelHidden
               value={query}
               onChangeText={setQuery}
               placeholder="Search countries"
-              placeholderTextColor={colors.muted}
               autoFocus
-              accessibilityLabel="Search countries"
-              style={[styles.search, fieldFont]}
               testID={`${testID}-country-search`}
             />
             <FlatList
@@ -226,17 +226,6 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.lineStrong,
       padding: space.x3,
       gap: space.x2,
-    },
-    search: {
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xl,
-      backgroundColor: colors.well,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      fontSize: t.lede,
-      fontFamily: fonts.body,
-      color: colors.text,
     },
     option: {
       flexDirection: "row",

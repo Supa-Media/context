@@ -178,8 +178,8 @@ the still, script-free preview it always was.
 Every deployed web export has a `frame-src` rule in its page, written after the
 export by `scripts/web-frame-policy.mjs`: the app's own pages, sign-in's check,
 the page runtime on the sites domain (that path only) and the live-mock sandbox
-the build names. A frame cannot be taken anywhere else, by the app or by the
-page inside it. Until now the list was only in the router's report-only policy.
+the build names. No other page loads in a frame, whether the app or the page
+inside it asks. Until now the list was only in the router's report-only policy.
 
 It is a `<meta>` in the page and not the router's header, because the sandbox's
 address is read from Cloudflare at build time and used by that build: one job
@@ -198,10 +198,13 @@ the drawing, diagram and plugin specs run under it.
 ## A received note's mocks are drawn still (2026-12-24)
 
 A note marked as holding outside words (`trust: untrusted` in its front matter,
-or the marker the email capture and the synced mail put around them) draws an
+or the marker that captured email, synced mail and chat, and calendar days put
+around them, which is all the folder's side panel sees), and a note holding a
+form's answers, draws an
 `html-preview` fence and a `![[name.html]]` line as the still, script-free
 preview, whatever the build provides (`mockFrame/received.ts`). Nobody in the
-workspace wrote it, so opening it runs nothing. Taking both marks out by hand,
+workspace wrote it, so opening it runs nothing, and drawing it contacts nobody
+([the still preview's markup](./diagrams-recent-and-sharing.md)). Taking both marks out by hand,
 or copying the fence into a note of your own, makes it an ordinary mock, which
 starts still with Run.
 **The tests that fail:** `apps/mobile/__tests__/livePreview/receivedMocks.test.ts`.

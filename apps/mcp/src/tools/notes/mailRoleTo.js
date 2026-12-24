@@ -30,6 +30,9 @@ export function listed(store) {
   return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries(), treeEntriesUnder: (folders) => listing.treeEntriesUnder(folders), cardLevels: true });
 }
 
+/** Said when the org chart could not be read: nothing was sent, and the same line may be sent again. */
+const CHART_BUSY = "conflict: the org chart can't be read right now, so nothing was sent. Try again in a few seconds.";
+
 /** Why a position address was refused, logged by reason (never a note's words), so a refusal can be traced. */
 function refuse(reason, role, error = null) {
   try {
@@ -37,6 +40,8 @@ function refuse(reason, role, error = null) {
   } catch {
     // Logging never breaks the answer.
   }
+  // A chart that could not be read says nothing about the seat, so it is never told as a wrong address (2026-12-24).
+  if (reason === "chart-unreadable") return { error: CHART_BUSY };
   return { error: "refused: no verified destination for this position. Check the org chart and bot card." };
 }
 

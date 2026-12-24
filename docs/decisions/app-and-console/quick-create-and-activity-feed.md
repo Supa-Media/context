@@ -125,9 +125,7 @@ conditions, because a `+` whose rows move between the phone and the desktop is
 two controls wearing one glyph.
 
 The checks are `createSheetRows.test.ts` (8), `is six keys, ending at Save, with
-no separator and no microphone` in `bottomRowWidth.test.ts` — which keeps the
-seven-key solve as a probe of `BottomBar`, the shape the geometry must survive if
-a destination is ever added back — and, in `consoleChrome.test.ts`, `the app's
+no separator and no microphone` in `bottomRowWidth.test.ts` and, in `consoleChrome.test.ts`, `the app's
 other place is a row in the + sheet, and choosing it records` and `the + offers
 the three files, and Note writes one without asking`.
 

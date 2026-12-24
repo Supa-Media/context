@@ -5,7 +5,7 @@
  */
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@context/convex/_generated/api";
-import { esc, ic, kpi, panel, pill, plural, seg } from "../kit";
+import { esc, ic, kpi, panel, pill, plural, seg, pickedIf, waitBox } from "../kit";
 import { S } from "../state";
 import { ago } from "./ago";
 import {
@@ -131,11 +131,11 @@ export function indexesHtml(
       const cells = COLUMNS.map(
         ([key]) => `<td>${pill(s[key], tableTone(s[key]))}</td>`,
       ).join("");
-      return `<tr class="click" tabindex="0" data-act="sel" data-id="${esc(rowKey(row))}" aria-selected="${S.x === rowKey(row)}"><td>${rowName(row)}</td>${cells}<td class="hp">${esc(changedOf(row))}</td></tr>`;
+      return `<tr class="click" tabindex="0" data-act="sel" data-id="${esc(rowKey(row))}" aria-selected="${S.x === rowKey(row)}"><td>${pickedIf(S.x === rowKey(row), rowName(row))}</td>${cells}<td class="hp">${esc(changedOf(row))}</td></tr>`;
     })
     .join("");
   const body = loading
-    ? '<div class="empty">Loading…</div>'
+    ? waitBox()
     : `<div class="tbl"><table><tr><th>Workspace</th><th>File tree</th><th>Fast search</th><th>By meaning</th><th class="hp">Changed</th></tr>${table || '<tr><td colspan="5" class="empty">Every index is healthy</td></tr>'}</table></div>`;
   const meta = loading ? "" : plural(show.length, "workspace", "workspaces");
   const acts =

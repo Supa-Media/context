@@ -192,6 +192,13 @@ describe("on a desktop", () => {
     await press("agent-mail-chat-more");
     expect(find("agent-mail-details")).not.toBeNull();
   });
+  test("a message from someone else says who wrote it, in a chat with one other too", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    await press(topic("Which timber"));
+    // Others write in a chat named for one bot (an assistant answering for its person), so every message is named.
+    expect(find("agent-mail-theirs")!.textContent).toContain("Marlow");
+  });
   test("done topics sit under their own tab, and marking one done says who did", async () => {
     await show(1400);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
