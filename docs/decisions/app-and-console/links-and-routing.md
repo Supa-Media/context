@@ -597,6 +597,11 @@ SUPA-341, 2026-12-24, behind `notes.editor-ux` (off until QA passes). A faded
 - **The phone's bridge message goes one way.** `missing-note` carries the name
   and has no reply: the answer is another note opening. The guest sends it only
   after the host's `links` said `makes`.
+- **The web can go first.** `notes.editor-ux-web` turns this and Highlight on in
+  the web build only, the desktop app included, and `useNoteUx.ts` is the one
+  place the two flags are read. Nobody has tried a press and a hold on a real
+  iPhone, so `notes.editor-ux` stays off until somebody has, and is not
+  launched by deleting it: that would turn the iPhone app on.
 
 The checks: `linkMakesNote.test.ts`, `linkMakesNoteOnServer.test.ts`,
-`notFoundNote.test.ts`.
+`notFoundNote.test.ts`, `noteUxWebOnly.test.ts`.

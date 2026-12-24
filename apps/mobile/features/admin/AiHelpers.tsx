@@ -95,7 +95,7 @@ export function AiHelpers(props: AiScreenProps & { helper: string | null }) {
               stats={[
                 { label: "Prompt", value: sizeLabel(note?.size ?? null) ?? "no note yet" },
                 { label: "Tools", value: String(selected.tools.length), sub: tools },
-                { label: "State", value: selected.state === "running" ? "Running" : "Not built yet", tone: selected.state === "running" ? "ok" : "neutral" },
+                { label: "State", value: selected.state === "running" ? "Running" : "Not built yet" },
               ]}
               testID="admin-ai-helper-stats"
             />
@@ -144,7 +144,7 @@ export function AiHelpers(props: AiScreenProps & { helper: string | null }) {
                 </View>
               ) : null}
               <View style={styles.rule}>
-                <OneWay testID="admin-ai-callers-rule">An AI that isn't switched on here can't send email at all.</OneWay>
+                <Quietly testID="admin-ai-callers-rule">An AI that isn't switched on here can't send email at all.</Quietly>
               </View>
             </View>
           )}
@@ -161,16 +161,15 @@ function starterNote(helper: AiHelper): string {
 
 /** One helper's row: the table line on a pointer, a two-line row on a phone. */
 function HelperLine({ helper, selected, first, last, onPress }: { helper: AiHelper; selected: boolean; first: boolean; last: boolean; onPress: () => void }) {
-  const nothing = helper.needsPerson === "nothing";
   const running = helper.state === "running";
   return (
     <TableLine
       columns={COLUMNS}
       cells={[
-        <Cell key="agent" title={helper.label} sub={helper.model} strong />,
+        <Cell key="agent" title={helper.label} sub={helper.model} strong picked={selected} />,
         <Cell key="called" title={helper.calledBy} />,
         <Cell key="does" title={helper.canDo} />,
-        nothing ? <Cell key="person" title={helper.needsPerson} /> : <Cell key="person" title={helper.needsPerson} tone="crit" strong />,
+        <Cell key="person" title={helper.needsPerson} />,
         <Pill key="state" tone={running ? "ok" : "neutral"}>{running ? "Running" : "Not built yet"}</Pill>,
         <Cell key="tools" title={helper.tools.length > 0 ? helper.tools.join(", ") : "none"} />,
       ]}

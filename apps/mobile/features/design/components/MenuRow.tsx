@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type Role } from "react-native";
 import type { MenuItem } from "../../console/files/menu";
-import { fonts, pointerType, radii, space } from "../tokens";
+import { fonts, pointerType, radii, space, touchType } from "../tokens";
 import { DETAIL_BLOCK, GROUP_NAME_HEIGHT, ICON_BLOCK, ICON_SIZE, PADDING_X, ROW_HEIGHT, ROW_REACH, SEPARATOR_BLOCK, TITLE_LINE, TOUCH_ROW_MIN_HEIGHT } from "./menuGeometry";
 import { menuIcon } from "./menuIcons";
 import { useColors, useThemedStyles, type Colors } from "../theme";
@@ -177,12 +177,12 @@ export function Row({
   );
 }
 
-/** What the menu is about, above its rows. */
-export function MenuHeading({ title, detail }: { title: string; detail?: string }) {
+/** What the menu is about, above its rows: a little over the size of a row's words, never a page title. */
+export function MenuHeading({ title, detail, touch }: { title: string; detail?: string; touch: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.heading}>
-      <Text numberOfLines={1} role="heading" aria-level={2} testID="menu-title" style={styles.title}>
+      <Text numberOfLines={1} role="heading" aria-level={2} testID="menu-title" style={[styles.title, touch && styles.titleTouch]}>
         {title}
       </Text>
       {detail === undefined ? null : (
@@ -276,5 +276,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   chevron: { marginLeft: "auto" },
   groupName: { height: GROUP_NAME_HEIGHT, justifyContent: "center", paddingHorizontal: PADDING_X },
   heading: { paddingHorizontal: PADDING_X, paddingTop: space.x2, paddingBottom: 6 },
-  title: { fontFamily: fonts.reading, fontSize: pointerType.h3, lineHeight: TITLE_LINE, fontWeight: "600", color: colors.text },
+  title: { fontFamily: fonts.reading, fontSize: pointerType.lede, lineHeight: TITLE_LINE, fontWeight: "600", color: colors.text },
+  titleTouch: { fontSize: touchType.ui },
 });

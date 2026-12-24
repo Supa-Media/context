@@ -21,6 +21,8 @@ import {
   useThemedStyles,
   type Colors,
 } from "../design";
+import { Icon } from "../design/components/Icon";
+import { StatusIcon } from "../design/components/StatusWords";
 import { pointerType, touchType } from "../design/tokens";
 import { formatSigned } from "./report";
 
@@ -83,7 +85,7 @@ export function TruncatedNotice({ truncated }: { truncated: boolean }) {
   return (
     <Notice tone="warn" testID="admin-census-truncated">
       <View style={styles.noticeRow}>
-        <Text style={[styles.noticeMark, styles.warnMark]}>!</Text>
+        <StatusIcon tone="waiting" />
         <Text variant="check" style={styles.noticeText}>
           <Text variant="check" style={styles.strong}>
             The census hit its page limit.
@@ -96,22 +98,20 @@ export function TruncatedNotice({ truncated }: { truncated: boolean }) {
   );
 }
 
-/** A notice's leading mark and sentence, laid out the way `TruncatedNotice` is. */
+const NOTICE_TONE = { ok: "ok", warn: "waiting", crit: "blocked", neutral: "quiet" } as const;
+
+/** A notice's status icon and sentence, laid out the way `TruncatedNotice` is. */
 export function NoticeLine({
-  mark,
   tone,
   children,
 }: {
-  mark: string;
   tone: "ok" | "warn" | "crit" | "neutral";
   children: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const markTone =
-    tone === "ok" ? styles.okMark : tone === "warn" ? styles.warnMark : tone === "crit" ? styles.critMark : null;
   return (
     <View style={styles.noticeRow}>
-      <Text style={[styles.noticeMark, markTone]}>{mark}</Text>
+      <StatusIcon tone={NOTICE_TONE[tone]} />
       <Text variant="check" style={styles.noticeText}>
         {children}
       </Text>
@@ -214,7 +214,7 @@ function PanelHead({
   );
 }
 
-/** The `?`. A press rather than a hover, so it works under a thumb. */
+/** The small "i". A press rather than a hover, so it works under a thumb. */
 function HelpMark({
   open,
   onToggle,
@@ -224,7 +224,6 @@ function HelpMark({
   onToggle: () => void;
   label: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
       role="button"
@@ -232,11 +231,8 @@ function HelpMark({
       aria-expanded={open}
       onPress={onToggle}
       hitSlop={10}
-      style={[styles.help, open && styles.helpOn]}
     >
-      <Text style={styles.helpGlyph} aria-hidden>
-        ?
-      </Text>
+      <Icon name="info" size={16} />
     </Pressable>
   );
 }
@@ -287,7 +283,8 @@ const makeStyles = (colors: Colors) =>
       provider list, the client list) spilled out over the card below. Two-up
       rows now size their own children (`TwoUp`).
     */
-    panel: { paddingVertical: 18, paddingHorizontal: space.x5, minWidth: 0 },
+    // Edge only, no fill: the box is the page's own paper.
+    panel: { backgroundColor: "transparent", paddingVertical: 18, paddingHorizontal: space.x5, minWidth: 0 },
     panelCompact: { paddingHorizontal: space.x4, paddingVertical: space.x4 },
     flush: { paddingVertical: 0, paddingHorizontal: 0, overflow: "hidden" },
     headWrap: { marginBottom: space.x3 + 2 },
@@ -305,17 +302,6 @@ const makeStyles = (colors: Colors) =>
     titleCompact: { fontSize: touchType.lede, lineHeight: leading(touchType.lede, 1.4) },
     meta: { flexShrink: 1 },
     helpText: { marginTop: space.x1, maxWidth: 560 },
-    help: {
-      width: 16,
-      height: 16,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    helpOn: { borderColor: colors.accent, backgroundColor: colors.accentDim },
-    helpGlyph: { fontSize: pointerType.label, lineHeight: pointerType.label + 1, fontWeight: "700", color: colors.muted },
 
     empty: { alignItems: "center", paddingVertical: space.x7, paddingHorizontal: space.x5 },
     emptyTall: { paddingVertical: 48 },
@@ -338,10 +324,6 @@ const makeStyles = (colors: Colors) =>
     flat: { color: colors.muted },
 
     noticeRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-    noticeMark: { fontWeight: "700", fontSize: pointerType.ui, lineHeight: leading(pointerType.ui, 1.55) },
-    okMark: { color: colors.ok },
-    warnMark: { color: colors.warn },
-    critMark: { color: colors.crit },
     noticeText: { flex: 1, minWidth: 0 },
     strong: { color: colors.text, fontWeight: "600" },
   });

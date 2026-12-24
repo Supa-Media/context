@@ -137,10 +137,9 @@ const makeStyles = (colors: Colors) =>
     box: {
       gap: space.x3,
       padding: space.x3,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
+      borderColor: colors.lineStrong,
     },
     timeline: { gap: 0 },
     step: { flexDirection: "row", gap: space.x3, minHeight: 40 },

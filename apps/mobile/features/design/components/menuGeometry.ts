@@ -31,8 +31,8 @@ export const pointerRowHeight = (items: readonly unknown[]): number => (items.le
 export const TOUCH_ROW_MIN_HEIGHT = 44;
 /** The air between two groups. Every row is already ruled off from the next, so a group needs no rule of its own. */
 export const SEPARATOR_BLOCK = space.x2;
-/** One line of the menu's title, set at `t.h3`. */
-export const TITLE_LINE = 24;
+/** One line of the menu's title, set at `t.lede`. */
+export const TITLE_LINE = 20;
 /** The title above a menu's rows: its line, and the air above and below it. */
 export const HEADING_BLOCK = space.x2 + TITLE_LINE + 6;
 /** The muted second line under the heading, when there is one. */
