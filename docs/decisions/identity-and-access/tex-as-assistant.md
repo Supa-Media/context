@@ -22,7 +22,7 @@ assistant: nobody was shown their asks, and mail to the position was refused.
   text is the person's own act and does not read it.
 - **Tex can read that it holds the position** (Dev, 2026-12-24). Asked "are you onboarded as my EA", it searched for over
   three minutes: the roster names areas and bots, and `orient { about: "org" }` said nobody held a position, since Tex has
-  no card and no connection is bound to it. Both, and the overview, now open with "Tex is @ana's executive assistant in this
+  no card and no connection is bound to it. Both now open with "Tex is @ana's executive assistant in this
   workspace", with the position's note where the reader may open it (`orient/texSeat.js`). It is said only of the caller's
   own person, never to a group chat, and read from the position notes the reader may open: the org chart refuses a Tex
   grant, so a line read from it would never reach Tex. Taking it out sends Tex back to searching.

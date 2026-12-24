@@ -239,7 +239,7 @@ async function overview(store, scope, rules, overrides) {
     // Their own mailboxes, said only when one needs them (`agent/mailHealth.js`); the control plane answers the owner alone.
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("mail_health", () => readMailHealth(store)) : Promise.resolve([]),
     // Who holds each area and how to reach it, so an agent routes a problem to the area that owns it.
-    timed("area_seats", async () => (await Promise.all([texSeatLine(tree, scope, rules, overrides), areaSeatsSection(tree, scope, rules, overrides)])).filter(Boolean).join("\n\n")),
+    timed("area_seats", () => areaSeatsSection(tree, scope, rules, overrides)),
     // The workspaces the person was invited to (t116): theirs alone, so only on their own workspace.
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("invitations", () => readInvitations(store)) : Promise.resolve([]),
     // The comments waiting for this person (or bound bot): the same counts the app's mail page reads (`tools/commentsList.js`).
