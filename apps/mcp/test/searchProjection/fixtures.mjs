@@ -187,6 +187,16 @@ export const API_TOKEN = "d1-write-token-not-a-real-one-0000";
  * benchmark restores a warmed snapshot from a file); otherwise one is made in
  * memory. The schema is applied either way, and it is written IF NOT EXISTS.
  */
+/**
+ * D1 refuses a `LIKE` pattern over 50 bytes, which `node:sqlite` happily runs, so this fake refuses one too
+ * (https://developers.cloudflare.com/d1/platform/limits/). A long folder path failed in production and passed here.
+ */
+function refuseLongLike(sql, params = []) {
+  if (/\bLIKE\b/i.test(sql) && params.some((each) => typeof each === "string" && each.includes("%") && Buffer.byteLength(each) > 50)) {
+    throw new Error("LIKE or GLOB pattern too complex: SQLITE_ERROR");
+  }
+}
+
 export function createD1Backend({ open } = {}) {
   /*
    * ONE SQLITE PER DATABASE ID IN THE URL, WHICH IS THE POINT.
@@ -263,6 +273,7 @@ export function createD1Backend({ open } = {}) {
       try {
         target.exec("BEGIN");
         for (const entry of statements) {
+          refuseLongLike(entry.sql, entry.params);
           result.push({
             results: target.prepare(entry.sql).all(...(entry.params ?? [])),
             success: true,
@@ -283,6 +294,7 @@ export function createD1Backend({ open } = {}) {
     }
     let results = [];
     try {
+      refuseLongLike(body.sql, body.params);
       // A URL this fake cannot read addresses the default database and is
       // recorded as `null`, so a malformed endpoint shows up as a failed
       // tenancy check rather than as a silently served query.
