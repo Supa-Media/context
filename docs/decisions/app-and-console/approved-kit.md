@@ -34,8 +34,14 @@ sections 1, 2, 3 and 6; this is why they are what they are, and what holds them.
   a filled round key. On a phone the bar over every page in Browse is the
   page's own paper, so the words have something to stand on; only over a page's
   cover and the map is Back a round key alone.
+- **There is one list row and one table** (`ListRow`, `Table`). Fourteen
+  lists drew their own: Shared with me, bots, the vault, meetings, projects, the
+  members of a workspace and every list on the Tex page among them, each with its
+  own height, line and arrow. A row says one fact and offers one thing on the
+  right, and Report moved behind the row's ••• so it is not the loudest word on
+  every row. A table is only for a list somebody sorts, and is rows on a phone.
 
-Held by `buttonPick`, `backAndClose`, `switchInk`, `cardMock`, `typeScale`, `menuRender*`,
+Held by `buttonPick`, `backAndClose`, `listAndTable`, `switchInk`, `cardMock`, `typeScale`, `menuRender*`,
 `sharedDialogButtons`, `folderViewSwitchUnderline`, `areaStatus` and
 `icons` under `apps/mobile/__tests__`, and by the component sheet at
 `/preview/kit`.

@@ -33,12 +33,13 @@ export function executableOf(bundle) {
   return join(bundle, "Contents/MacOS", name);
 }
 
-export function launch(shell, { profile, url, flags = [], env = {} }) {
+/** `installed` starts it as a person's own copy, with nothing pretended. Only with a home folder made for it. */
+export function launch(shell, { profile, url, flags = [], env = {}, installed = false }) {
   const startedAtMs = Date.now();
   const environment = { ...process.env, ELECTRON_ENABLE_LOGGING: "1", ...(url ? { CONTEXT_DESKTOP_UI_URL: url } : {}), ...env };
   // Inherited, this turns Electron into plain Node and proves nothing.
   delete environment.ELECTRON_RUN_AS_NODE;
-  const child = spawn(shell.command, [...shell.args, "--fake-signals", ...(profile ? [`--user-data-dir=${profile}`] : []), ...flags], {
+  const child = spawn(shell.command, [...shell.args, ...(installed ? [] : ["--fake-signals"]), ...(profile ? [`--user-data-dir=${profile}`] : []), ...flags], {
     env: environment,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,

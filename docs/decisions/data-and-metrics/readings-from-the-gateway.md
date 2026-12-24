@@ -27,6 +27,27 @@ large workspace, one synced GitHub sheet alone 2.3 MB.
   browser from what it already holds; so is every metric once the metric
   picker opens, since the builder needs the sheets.
 
+## One ask, each sheet once (2026-12-24)
+
+Dev, 2026-12-24: every metric on the Areas chart showed "…". On a local copy
+with 33 metrics over 9 MB of sheets, one ask made 179 calls to the workspace
+object, one after another, used about 2.8 seconds of computing, and held about
+117 MB of parsed sheets (in Node), where an isolate has 128 MB. The app waits 8
+seconds, then reads every sheet itself.
+
+- **Metrics that read the same sheet are worked out together**, and the sheet is
+  let go after the last of them. The large synced sheets don't fit
+  `data/sheetCache.js`, whose cap protects the isolate, so each ask reads them;
+  it now holds them one after another instead of all at once.
+- **A date column is read once per ask** (`dates` in `data/formula/evaluate.js`),
+  not for every window of every metric.
+- The sources' about notes are read in one call, and a metric's own kept sheet
+  is looked for only when it is a "right now" metric.
+
+The same ask is 39 calls and about half a second, with the same answers byte
+for byte. The checks: "metrics that share a sheet read it, and its source's about
+note, once between them" and "a sheet's dates are read once for every window".
+
 ## The rollback
 
 The flag `areas.metrics-in-browser` turned the gateway off and had the page work

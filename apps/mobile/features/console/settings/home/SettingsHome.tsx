@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../../../design/components/ListRow";
 import { useCallback, useEffect, useState } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -164,7 +165,7 @@ function WorkspacePicker({
       <SettingsRow
         title={atName(current.slug)}
         value={workspaceCaption(current)}
-        picture={<WorkspaceMark label={atName(current.slug)} tone={current.status} icon={iconFor(current)} size={26} />}
+        picture={<WorkspaceMark label={atName(current.slug)} tone={current.status} icon={iconFor(current)} size={ROW_FACE} />}
         onPress={contexts.length > 1 ? toggle : undefined}
         control={
           contexts.length > 1 ? (

@@ -17,6 +17,11 @@ on:
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
+    inputs:
+      signed_run:
+        description: "Check only the signed Rust app that this run of Deploy Desktop made (its run id)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -57,7 +62,7 @@ jobs:
   electron:
     name: The released Electron app
     needs: changes
-    if: needs.changes.outputs.harness == 'true'
+    if: needs.changes.outputs.harness == 'true' && !inputs.signed_run
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -70,21 +75,11 @@ jobs:
       - run: pnpm install --filter "@context/desktop..." --frozen-lockfile
       - name: The judges notice a broken shell
         run: pnpm --filter @context/desktop verify:test
-      # The app people have, not a build of the source: signed, packaged, and
-      # the size somebody downloads.
       - name: Fetch the released app
+        working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" -q '[.[].tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0]')"
-          mkdir -p "$RUNNER_TEMP/released"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'Context-mac-arm64.dmg' --dir "$RUNNER_TEMP/released"
-          ls -l "$RUNNER_TEMP/released"
-          mount="$(mktemp -d)"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$RUNNER_TEMP/released/Context-mac-arm64.dmg" > /dev/null
-          ditto "$mount/Context.app" "$RUNNER_TEMP/released/Context.app"
-          hdiutil detach "$mount" -quiet
+        run: bash verify/released-app.sh "$RUNNER_TEMP/released"
       - name: Verify
         working-directory: apps/desktop
         run: node verify/src/run.mjs --app "$RUNNER_TEMP/released/Context.app" --name @context/desktop --out "$RUNNER_TEMP/electron.json"
@@ -97,7 +92,7 @@ jobs:
   tauri:
     name: The Tauri app (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.tauri == 'true'
+    if: needs.changes.outputs.tauri == 'true' && !inputs.signed_run
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -126,16 +121,16 @@ jobs:
           # Exact versions once a lockfile is committed; the app was first opened for review without one.
           if [ -f Cargo.lock ]; then locked=--locked; else locked=; fi
           cargo build --release $locked --bin context-desktop
-      # For the upgrade check: a profile the Electron app really wrote.
+      # For the upgrade check, on Linux: a profile the Electron app really wrote.
       - run: pnpm --filter @context/desktop build
       - name: Verify
         working-directory: apps/desktop
         run: |
           set -euo pipefail
-          run=(node verify/src/run.mjs --app ../desktop-tauri/target/release/context-desktop --from-electron --out "$RUNNER_TEMP/tauri.json")
+          run=(node verify/src/run.mjs --app ../desktop-tauri/target/release/context-desktop --out "$RUNNER_TEMP/tauri.json")
           if [ "$RUNNER_OS" = Linux ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            xvfb-run -a dbus-run-session "${run[@]}"
+            xvfb-run -a dbus-run-session "${run[@]}" --from-electron
           else
             "${run[@]}"
           fi
@@ -144,3 +139,61 @@ jobs:
         with:
           name: verify-tauri-${{ matrix.os }}
           path: ${{ runner.temp }}/tauri.json
+
+  # The very app somebody installs, and the released one timed on the same machine:
+  # two runners differ by more than the two apps do.
+  signed:
+    name: The signed Rust app
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_run
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.signed_run }}
+          github-token: ${{ github.token }}
+          pattern: context-rust-*-arm64
+          merge-multiple: true
+          path: ${{ runner.temp }}/signed
+      - name: Install it and ask macOS about it
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/signed"
+          shasum -a 256 ./*.dmg
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" ./*.dmg > /dev/null
+          app="$(find "$mount" -maxdepth 1 -name '*.app' -print -quit)"
+          installed="/Applications/$(basename "$app")"
+          ditto "$app" "$installed"
+          hdiutil detach "$mount" -quiet
+          # As a browser marks a download. What these say names the signer, so only the verdict is shown.
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" "$installed"
+          for ask in "codesign --verify --deep --strict" "xcrun stapler validate" "spctl --assess --type execute"; do
+            if $ask "$installed" > /dev/null 2>&1; then echo "PASS  $ask"; else echo "::error::$ask refused it"; bad=1; fi
+          done
+          echo "INSTALLED=$installed" >> "$GITHUB_ENV"
+          [ -z "${bad:-}" ]
+      - name: Verify
+        working-directory: apps/desktop
+        run: node verify/src/run.mjs --app "$INSTALLED" --out "$RUNNER_TEMP/signed.json"
+      - name: Time the released Electron app here too
+        if: always()
+        working-directory: apps/desktop
+        run: node verify/src/run.mjs --app "$(bash verify/released-app.sh "$RUNNER_TEMP/released")" --only none --runs 5 --out "$RUNNER_TEMP/electron.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-signed
+          path: ${{ runner.temp }}/*.json

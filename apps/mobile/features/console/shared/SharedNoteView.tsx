@@ -12,13 +12,14 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { editorReducer, emptyEditor } from "../files/editor";
 import { NoteEditor } from "../files/NoteEditor";
 import { PersonFace } from "../faces/PersonFace";
-import { ReportLink } from "../../report/ReportLink";
+import { ReportMenu } from "../../report/ReportMenu";
 import type { GrantEditing } from "./useGrantEditor";
 import {
   itemTitle,
   reportPersonOf,
   reportTargetOf,
   sharedLinkHref,
+  placeLabel,
   sharerFace,
   sharerLabel,
   shortWhen,
@@ -138,6 +139,7 @@ export function SharedNoteShown({
 
   const title = item === null ? null : itemTitle(item);
   const who = item === null ? null : sharerLabel(item);
+  const place = item === null ? null : placeLabel(item);
   const when = item === null ? null : shortWhen(item.createdAt, now).replace(/^Just now$/, "just now");
 
   const path = (
@@ -167,7 +169,9 @@ export function SharedNoteShown({
           )}
         </View>
       )}
+      <View style={styles.push} />
       <Pill style={styles.can}>{canEdit ? "Can edit" : "Can read"}</Pill>
+      {item === null ? null : <ReportMenu target={reportTargetOf(item)} person={reportPersonOf(item)} touch={phone} testID="shared-note-more" />}
     </View>
   );
 
@@ -179,9 +183,8 @@ export function SharedNoteShown({
           <Text variant="rowSub" style={styles.who}>
             {who}
           </Text>
-          {` shared this with you · ${when}`}
+          {` shared this with you${place === null ? "" : ` in ${place}`} · ${when}`}
         </Text>
-        <ReportLink target={reportTargetOf(item)} person={reportPersonOf(item)} testID="shared-note-report" />
       </View>
     );
 
@@ -254,8 +257,9 @@ const makeStyles = (colors: Colors) =>
       paddingTop: space.x3,
       paddingBottom: space.x2,
     },
+    push: { flexGrow: 1 },
     can: { alignSelf: "center" },
-    pathRowPhone: { justifyContent: "space-between", paddingHorizontal: space.x6 },
+    pathRowPhone: { paddingHorizontal: space.x6 },
     crumbs: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minWidth: 0 },
     crumb: { paddingHorizontal: 2 },
     leaf: { color: colors.text, flexShrink: 1 },

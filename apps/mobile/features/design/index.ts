@@ -47,6 +47,8 @@ export { Button, PressRow, WindowDots } from "./components/Button";
 export type { ButtonVariant, ButtonKind, ButtonSize } from "./components/Button";
 export { Dialog, DialogActions, type DialogAnchor } from "./components/Dialog";
 export { Card, Row, Grow } from "./components/Card";
+export { TableHead, TableRow } from "./components/Table";
+export type { Column, SortDirection } from "./components/Table";
 export { Pill } from "./components/Pill";
 export type { PillTone } from "./components/Pill";
 export { Dot } from "./components/Dot";

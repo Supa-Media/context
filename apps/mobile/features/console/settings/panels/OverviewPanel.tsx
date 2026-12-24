@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../../../design/components/ListRow";
 import { useState } from "react";
 import { useCopy } from "../../../design/useCopy";
 import { atName } from "../../format";
@@ -62,7 +63,7 @@ export function OverviewPanel({
         */}
         <SettingsRow
           title="Picture"
-          picture={<WorkspaceMark label={address} icon={icon} size={26} />}
+          picture={<WorkspaceMark label={address} icon={icon} size={ROW_FACE} />}
           value={icon === undefined ? null : icon.kind === "photo" ? "A photo" : "An emoji"}
           control={
             canChooseIcon ? (

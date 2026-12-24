@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Pill } from "../../design/components/Pill";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { T } from "../page/TexPageParts";
+import { T, Twist } from "../page/TexPageParts";
 import { seconds, turnTimingView, type TimingRow, type TurnTimingSource, type TurnTimingView } from "./turnTiming";
 import { radii } from "../../design/tokens/radii";
 
@@ -18,7 +18,7 @@ export function TimingPill({ view, open, onPress, id }: { view: TurnTimingView; 
       onPress={onPress}
       testID={`tex-history-timing-pill-${id}`}
     >
-      {`${seconds(view.totalMs)}${open ? " ▾" : ""}`}
+      {seconds(view.totalMs)}
     </Pill>
   );
 }
@@ -64,8 +64,8 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
     <View key={row.key} testID={`tex-history-timing-row-${row.key}`}>
       <View style={styles.row}>
         <Pressable disabled={!row.children} onPress={() => setSetupOpen((was) => !was)} style={[styles.label, { width: labelWidth }, inner ? styles.inner : null]} accessibilityRole={row.children ? "button" : undefined}>
+          {row.children ? <Twist open={setupOpen} /> : null}
           <T size={13} weight={row.slowest ? "600" : "400"} tone={row.failed ? "crit" : inner ? "text2" : "text"} numberOfLines={1}>
-            {row.children ? `${setupOpen ? "▾" : "▸"} ` : ""}
             {row.failed ? "✕ " : ""}
             {row.label}
             {!phone && row.code && row.kind !== "tool" && row.code !== row.label ? (
@@ -79,7 +79,7 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
         </T>
       </View>
       {row.detail ? (
-        <T size={12} tone="muted" style={inner ? styles.inner : null}>
+        <T size={13} tone="muted" style={inner ? styles.inner : null}>
           {row.detail}
         </T>
       ) : null}
@@ -89,9 +89,9 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
 
   return (
     <View style={[styles.panel, look === "file" ? styles.panelFile : look === "page" ? styles.panelPage : null]} testID={`tex-history-timing-${id}`}>
-      <T size={15} line={1.45}>
+      <T line={1.45}>
         {view.verdict.lead}
-        <T size={15} weight="600">
+        <T weight="600">
           {view.verdict.strong}
         </T>
         {view.verdict.rest}
@@ -105,7 +105,7 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
         <View style={{ width: labelWidth }} />
         <View style={styles.axis}>
           {ticks.map((at) => (
-            <T key={at} size={11} tone="muted" numberOfLines={1} style={[styles.tick, { left: pct(at) }]}>
+            <T key={at} size={13} tone="muted" numberOfLines={1} style={[styles.tick, { left: pct(at) }]}>
               {`${at / 1000} s`}
             </T>
           ))}
@@ -114,7 +114,7 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
       </View>
       {view.rows.map((row) => line(row))}
       <Pressable accessibilityRole="button" onPress={() => setRaw((was) => !was)} style={styles.rawToggle} testID={`tex-history-timing-raw-${id}`}>
-        <T size={13} tone="link">{`Raw timing ${raw ? "▾" : "▸"}`}</T>
+        <T size={13} tone="link">{raw ? "Hide the raw timing" : "Show the raw timing"}</T>
       </Pressable>
       {raw ? (
         <ScrollView horizontal style={styles.raw}>
@@ -135,7 +135,7 @@ const makeStyles = (colors: Colors) =>
     panelPage: { marginLeft: 64 + 12 + 56 + 12 },
     split: { marginBottom: 6 },
     row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 24 },
-    label: { flexShrink: 0 },
+    label: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
     inner: { paddingLeft: 16 },
     track: { flex: 1, height: 20, justifyContent: "center" },
     grid: { position: "absolute", top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: colors.line },

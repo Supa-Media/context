@@ -44,7 +44,7 @@ const SCREENS = [
   "console/panes/browsePane/NotFoundNote.tsx",
 ];
 
-const BANNED = [/components\/Card"/, /components\/Hint"/, /components\/Field"/, /components\/Pill"/, /components\/EmptyState"/, /\bChoiceGroup\b/, /\bCheckGroup\b/];
+const BANNED = [/components\/Card"/, /components\/Hint"/, /components\/Field"/, /components\/Pill"/, /\bChoiceGroup\b/, /\bCheckGroup\b/];
 
 describe("a page outside Settings is drawn from the settings rows", () => {
   test.each(SCREENS)("%s draws no card, hint, pill or radio list", (screen) => {

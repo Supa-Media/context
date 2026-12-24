@@ -12,9 +12,10 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact } from "../../../../design/components/ListRow";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
@@ -29,7 +30,7 @@ import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView, type EnvironmentHeld } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
-import { BotLookupsScope, MailCounts, UnreadDot, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
+import { BotLookupsScope, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
 import { healthTone } from "./BotHelpers";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
@@ -359,12 +360,14 @@ export function BotsPage(props: BotsPageProps) {
       ) : null}
       {[...groups].map(([key, list]) => (
         <View key={key} style={styles.group}>
-          <Text variant="eyebrow" style={styles.groupTitle}>
+          <GroupHeading>
             {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
-          </Text>
+          </GroupHeading>
+          <ListGroup>
           {list.map((each) => (
-            <BotRow key={each.slug} compact={compact} bot={each} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} bot={each} compact={compact} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
+          </ListGroup>
         </View>
       ))}
       {addBot === undefined ? null : adding ? (
@@ -382,20 +385,19 @@ export function BotsPage(props: BotsPageProps) {
           onCancel={() => setAdding(false)}
         />
       ) : (
-        <Pressable
-          onPress={() => {
-            if (run === undefined || me === undefined) return setAdding(true);
-            setSelected(null);
-            setAddPanel(true);
-          }}
-          accessibilityRole="button"
-          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, styles.addRow, (hovered || addPanel) && styles.rowOn]}
-          testID="bots-add"
-        >
-          <Text variant="tree" style={styles.addWord}>
-            + Add a bot
-          </Text>
-        </Pressable>
+        <ListGroup>
+          <ListRow
+            icon="plus"
+            title="Add a bot"
+            picked={addPanel}
+            onPress={() => {
+              if (run === undefined || me === undefined) return setAdding(true);
+              setSelected(null);
+              setAddPanel(true);
+            }}
+            testID="bots-add"
+          />
+        </ListGroup>
       )}
       {run === undefined || me === undefined || ownersBots.length > 0 ? null : (
         <EnvironmentsList environments={environments} bots={bots.filter((each) => each.mine)} selected={envOpen === null ? undefined : envOpen.name} onOpen={editEnvironment} canAdd={canEdit} run={run} secretsBot={mineCloud[0]?.slug ?? null} />
@@ -405,20 +407,12 @@ export function BotsPage(props: BotsPageProps) {
   );
 }
 
-/** "20% of its week here", "Caps: 30% in 2 areas", or "No caps". */
-export function capWords(bot: Bot): string {
-  const capped = bot.areas.filter((area) => area.cap !== null);
-  if (capped.length === 0) return "No caps";
-  const total = capped.reduce((sum, area) => sum + (area.cap ?? 0), 0);
-  return capped.length === 1 ? `${total}% of its week here` : `${total}% of its week over ${capped.length} areas`;
-}
-
 /** A bot as a chat-list row: its newest line with the reader, from `useChatLasts`. */
 function chatItemOf(bot: Bot, lasts: ReadonlyMap<string, ChatListItem["last"]>): ChatListItem {
   return { slug: bot.slug, name: bot.shown, last: lasts.get(bot.slug) ?? null, unread: 0 };
 }
 
-function BotRow({ bot, io, face, selected, compact, helpers, last, onPress }: { bot: Bot; io: BotRunIO | undefined; face: Face; selected: boolean; compact: boolean; helpers: string | null; last: ChatListItem | null; onPress: () => void }) {
+function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { bot: Bot; compact: boolean; io: BotRunIO | undefined; face: Face; selected: boolean; helpers: string | null; last: ChatListItem | null; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   // The runner's own check, read only for the reader's own Cloudflare bots (`io` is undefined for the rest).
   const runner = useBotRun(io, bot.slug);
@@ -427,82 +421,57 @@ function BotRow({ bot, io, face, selected, compact, helpers, last, onPress }: { 
   const mail = useBotMail(bot.slug);
   const mailLine = mailWords(mail);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
+  const unread = (mail?.unread ?? 0) > 0;
+  // One line under the name, the one that matters most now: what needs its person, then the helpers it has at work
+  // (`botHelpers.ts`), then its newest line with the reader, then what it is and where.
+  const under =
+    needs !== null ? (
+      <StatusWords tone="waiting" variant="treeMeta" numberOfLines={compact ? 2 : 1} testID={`areas-bot-needs-${bot.name}`}>
+        {`Needs you: ${needs.reason}`}
+      </StatusWords>
+    ) : helpers !== null ? (
+      <RowFact testID={`areas-bot-helpers-${bot.name}`}>{helpers}</RowFact>
+    ) : (
+      <RowFact testID={last?.last ? `areas-bot-last-${bot.name}` : undefined}>{(last === null ? null : lastLineWords(last)) ?? `${botLabel(bot.card.bot) || "Bot"} · ${where}`}</RowFact>
+    );
   return (
-    <Pressable
+    <ListRow
+      face={<OwnerFace face={face} size={ROW_FACE} />}
+      title={bot.shown}
+      sub={under}
+      fresh={unread}
+      picked={selected}
+      label={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${needs === null ? "" : `, Needs you, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       onPress={onPress}
-      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${needs === null ? "" : `, Needs you, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
-      style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
-    >
-      <OwnerFace face={face} size={24} />
-      <View style={styles.rowText}>
-        <Text variant="tree" numberOfLines={1} style={styles.name}>
-          {bot.shown}
-        </Text>
-        <Text variant="treeMeta" numberOfLines={1} style={styles.muted} testID={last?.last ? `areas-bot-last-${bot.name}` : undefined}>
-          {(last === null ? null : lastLineWords(last)) ?? `${botLabel(bot.card.bot) || "Bot"} · ${where}`}
-        </Text>
-        {/* "Needs you · Mail waiting 40 min": the runner's check in a few words; its fix is in the bot's panel. It waits on
-            its person, so it is the amber underline, as in the bot's panel (RunHealthLine), never the red box (guide 2). */}
-        {needs === null ? null : (
-          <Text variant="treeMeta" numberOfLines={1} style={styles.needs} testID={`areas-bot-needs-${bot.name}`}>
-            <StatusWords tone="waiting" variant="treeMeta">Needs you</StatusWords>
-            {` · ${needs.reason}`}
-          </Text>
-        )}
-        {/* "2 helpers working": the sessions it started for deep work, when any is live (`botHelpers.ts`). */}
-        {helpers === null ? null : (
-          <Text variant="treeMeta" numberOfLines={1} style={styles.muted} testID={`areas-bot-helpers-${bot.name}`}>
-            {helpers}
-          </Text>
-        )}
-      </View>
-      {/* Its health, for everyone who sees the list, its person or not (Dev, 2026-11-27); its caps under it, where
-          there is room (a phone leaves them to the bot's Works in tab). */}
-      <View style={styles.side}>
-        {last?.last ? (
-          <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID={`areas-bot-time-${bot.name}`}>
-            {listTime(last.last.at, new Date())}
-          </Text>
-        ) : null}
-        {runner.status?.on === true && runner.status.run.state === "running" ? (
-          <StatusWords tone="track" variant="treeMeta" testID={`areas-bot-working-${bot.name}`}>Working</StatusWords>
-        ) : null}
-        {health === undefined ? null : (
-          <StatusWords tone={healthTone(health.tone)} variant="treeMeta" accessibilityLabel={health.word} testID={`areas-bot-health-${bot.name}`}>
-            {health.word}
-          </StatusWords>
-        )}
-        {/* Its mail waiting, read or not (projects/legible-messaging-state): a silent bot reads apart from a busy one. */}
-        {last === null ? (
-          <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
-        ) : (
-          <UnreadDot mail={mail} testID={`areas-bot-mail-${bot.name}`} />
-        )}
-        {compact ? null : (
-          <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-            {capWords(bot)}
-          </Text>
-        )}
-      </View>
-    </Pressable>
+      side={
+        // Its health, for everyone who sees the list, its person or not (Dev, 2026-11-27), then its mail waiting or
+        // when it last wrote. Its caps are in the bot's Works in tab.
+        <>
+          {runner.status?.on === true && runner.status.run.state === "running" ? (
+            <StatusWords tone="track" variant="treeMeta" style={styles.end} testID={`areas-bot-working-${bot.name}`}>Working</StatusWords>
+          ) : health === undefined ? null : (
+            <StatusWords tone={healthTone(health.tone)} variant="treeMeta" style={styles.end} accessibilityLabel={health.word} testID={`areas-bot-health-${bot.name}`}>
+              {health.word}
+            </StatusWords>
+          )}
+          {mailLine !== null ? (
+            <RowFact testID={`areas-bot-mail-${bot.name}`}>{unread ? `${mail?.unread} unread` : mailLine}</RowFact>
+          ) : last?.last ? (
+            <RowFact testID={`areas-bot-time-${bot.name}`}>{listTime(last.last.at, new Date())}</RowFact>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     page: { gap: space.x2 },
+    end: { alignSelf: "flex-end" },
     muted: { color: colors.muted },
     group: { gap: 2, marginTop: space.x2 },
-    groupTitle: { marginBottom: space.x1 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 52, paddingVertical: 6, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
-    rowOn: { backgroundColor: colors.chipFill },
-    rowText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    name: { fontWeight: "600" },
-    side: { alignItems: "flex-end", gap: 2, flexShrink: 0, maxWidth: "45%" },
-    addRow: { minHeight: 40, marginTop: space.x1 },
-    addWord: { color: colors.noteLink },
-    needs: { color: colors.text2, marginTop: 2 },
     phoneScroll: { flex: 1 },
     phoneBody: { paddingHorizontal: space.x4, paddingVertical: space.x2, alignItems: "center" },
   });
