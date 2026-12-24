@@ -100,12 +100,14 @@ test("stop with no run going changes nothing", async () => {
   assert.equal(bot.data.get("queue").length, 1);
 });
 
-test("a stopped run does not rest the bot's own harness; a box that died by itself does", async () => {
+test("a stopped run is not a crash: no failure, no backup, no counted retry; a box that died by itself is", async () => {
   for (const stopped of [true, false]) {
     const bot = fake();
     bot.data.set("who", WHO);
     bot.data.set("state", "running");
     bot.data.set("run", { startedAt: Date.now(), secretsAt: Date.now(), model: "claude-opus-5-6", harness: "claude-code", backup: true, unified: true, asks: [] });
+    bot.data.set("failStreak", 1);
+    bot.data.set("continuations", 2);
     bot.container.running = true;
     if (stopped) await bot.runner.stop();
     else bot.container.running = false;
@@ -113,5 +115,22 @@ test("a stopped run does not rest the bot's own harness; a box that died by itse
     await bot.settle();
     assert.notEqual(bot.data.get("state"), "running", "the run ended");
     assert.equal(bot.data.get("fallbackUntil") > Date.now(), !stopped, stopped ? "stopped" : "died");
+    assert.equal(bot.data.get("failStreak"), 1, "a stop adds no failure, and a death hands the bot to its backup instead");
+    assert.equal(bot.data.get("continuations"), stopped ? 0 : 3);
+    assert.equal(bot.data.get("lastError") ?? null, stopped ? null : "The run's container stopped before the run finished.");
+    assert.equal(bot.data.get("queue").length, 1, "what it left is looked at again");
+  }
+  // Without a backup a death is a failure of the bot; a stop still is not.
+  for (const stopped of [true, false]) {
+    const bot = fake();
+    bot.data.set("who", WHO);
+    bot.data.set("state", "running");
+    bot.data.set("run", { startedAt: Date.now(), secretsAt: Date.now(), model: "claude-opus-5-6", harness: "claude-code", unified: true, asks: [] });
+    bot.container.running = true;
+    if (stopped) await bot.runner.stop();
+    else bot.container.running = false;
+    await bot.runner.alarm();
+    await bot.settle();
+    assert.equal(bot.data.get("failStreak"), stopped ? 0 : 1);
   }
 });

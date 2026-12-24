@@ -573,9 +573,11 @@ export class BotRunner extends DurableObject {
     if (diagnostics.helpers) log({ event: "helper_pool", harness: run.harness, ...diagnostics.helpers });
     const spend = runCost(run, result);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
-    const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
+    // Someone stopped it (`bot_run stop`): not a crash, so its health, its backup and its retries stay as they were.
+    const stopped = exit === null && (await this.read("stoppedRun")) === run.startedAt;
+    const lastError = stopped ? await this.read("lastError") : (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
     await this.endRun(await this.read("who"), { run, kept, result });
-    const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped: exit === null && (await this.read("stoppedRun")) === run.startedAt });
+    const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped });
     await this.#handoff(async () => {
       // SUPA-309 exit gate: person asks the final read still lists as waiting on the bot are owed, not finished.
       const owed = settleOwed({ on: reliableAsksOn(this.env), run, leftover, tries: await this.read("owedTries", {}), streak: await this.read("owedStreak", 0) });
@@ -600,12 +602,12 @@ export class BotRunner extends DurableObject {
       }
       // A clean run that ended at its short-run cutoff, after progress, left the rest on purpose: not counted.
       const short = cutShort({ cut, unreadable, exit, result });
-      const counted = countsTowardPark({ unreadable, exit, result, leftover }) && !short;
+      const counted = countsTowardPark({ unreadable, exit, result, leftover }) && !short && !stopped;
       const retries = nextContinuations({ unfinished, pending: pending.length, counted, previous: await this.read("continuations", 0) });
       const parked = retries > 3;
       // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
       const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;
-      let failStreak = lastError === null ? 0 : reconcileOnly || stoppedWorking({ exit, result }) || result?.limited === true || handedOff ? await this.read("failStreak", 0) : (await this.read("failStreak", 0)) + 1;
+      let failStreak = lastError === null && !stopped ? 0 : stopped || reconcileOnly || stoppedWorking({ exit, result }) || result?.limited === true || handedOff ? await this.read("failStreak", 0) : (await this.read("failStreak", 0)) + 1;
       let error = lastError;
       if (parked && restsQuietly({ unreadable, exit, result, leftover })) log({ event: "continuations_rested", retries });
       else if (parked) {

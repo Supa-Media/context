@@ -39,6 +39,9 @@ it. A box that still lacks the loop runs the ordinary main session once, and the
 thread's result was never shown to a turn, and the model was woken for it every 15 seconds with nothing to do. A result
 whose thread is no longer open is now passed over without a turn.
 
+**A stop is not a crash.** `bot_run stop` on 2026-12-23 rested two bots' own models for three hours, because the run ended
+like a box that died. A run someone stopped now changes nothing about the bot's health, its backup or its retries.
+
 A coordinator's own turns are priced at the small model they ran on, and each thread's at its own (`runCost`).
 
 Off switches: remove the card line, or set `COORDINATOR` to `0` on the runner Worker for every bot at once. Reversing
