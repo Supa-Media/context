@@ -45,6 +45,11 @@ Since 0.16.223 (one kind of bot, SUPA-367), each with its types:
 - `texContract/workList.cjs` is a bot's work list (`workListOf`).
 - `texStoreWire.cjs` and `texKeys.cjs` know a bot's own store, `bot:<workspaceId>:<botId>`, in the `BOT_STORE` binding.
 
+Since 0.16.225 (the door between a bot and Tex, SUPA-367), each with its types:
+
+- `texContract/botDoor.cjs` names the `tex_bot` action (a bot's settings, one more run's grant, ending a run's own grants) and the `botWork` method Tex answers a bot's work list with.
+- `texContract/planModel.cjs` names the path that sends one of Claude Code's model requests on a person's own plan, with the sign-in added by the gateway: its headers, its answers and why there is no plan.
+
 The contract carries facts, never Tex's wording, and Tex's titles, lines and judge questions stay in Tex.
 
 The snapshots are written by `node scripts/tex-contract/snapshot.mjs [--tex <Tex checkout>]`, and `--check` fails when they are stale. When Tex adds a model step or changes what a person can get it to do, it runs the snapshot against its checkout and a Context pull request bumps the contract.

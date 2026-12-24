@@ -66,14 +66,15 @@ a key naming a bot is refused by every workspace's store and by the store's outs
 
 Every new control has a way through MCP. A line goes on the capability list with the door that adds it, in the same pull
 request, because the list may only name actions that exist, and it is written from Tex's own copy
-(`scripts/tex-contract/snapshot.mjs`). What is new:
+(`scripts/tex-contract/snapshot.mjs`). How Tex reads a card, starts and ends a run and spends a plan is
+[the door](./bot-door.md). What is new:
 
 | Action | In the app | Through MCP |
 | --- | --- | --- |
 | Only run on my computers | bot page switch | the card line `only_my_computers` |
-| See a bot's work list | bot page, Tex page | read its work list |
-| Stop, restart or answer one item | work list buttons | a work action |
-| Approve finished work | work list, Looks good | a work action |
+| See a bot's work list | bot page, Tex page | `bot_run work` |
+| Stop, restart or answer one item | work list buttons | `bot_run work-act` |
+| Approve finished work | work list, Looks good | `bot_run work-act` |
 | Move a bot over or back | bot page, Move | `bot_run move` |
 | Rename your Tex | Tex settings | Tex's about note |
 

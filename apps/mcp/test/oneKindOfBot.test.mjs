@@ -181,6 +181,10 @@ test("the work list keeps the ids, states and limits of the runner's threads", (
   const { steps } = applySteps({ steps: [], state: "working" }, ["set", "Read the brief", "Write the fix"]);
   const row = { id: "t-3", name: "Card lookup", task: "projects/card/about.md", state: "review", model: "claude-opus-5-6", startedAt: 5, lastProgressAt: 9, endedAt: 9, pr: "ada/repo#12", steps };
   assert.deepEqual(workList.threadOf(row), { ...row, engine: "", place: "", computer: null, session: "", reason: null });
+  const waiting = workList.threadOf({ ...row, state: "waiting", say: ` Which\none?${"x".repeat(1500)}`, options: ["Yes", "Yes", "", 4, "c".repeat(81), "d".repeat(80), "e", "f", "g"] });
+  assert.deepEqual([waiting.say.length, waiting.say.slice(0, 10), waiting.options], [workList.MAX_SAY, "Which one?", ["Yes", "d".repeat(workList.MAX_OPTION), "e", "f"]]);
+  const empty = workList.threadOf({ ...row, say: " ", options: ["Yes"] });
+  assert.deepEqual(["say" in empty, "options" in empty], [false, false], "nothing said, and answers only while it waits");
   const list = workList.workListOf({ threads: [row, { ...row, state: "done" }, { ...row, id: "3" }, { ...row, id: "t-4", state: "lost" }, null, { id: "t-5", state: "working", steps: Array(20).fill({ text: "a\nb", state: "todo" }) }] });
   assert.deepEqual(list.threads.map((each) => [each.id, each.state, each.steps.length]), [["t-3", "review", 2], ["t-5", "working", MAX_STEPS]]);
   assert.equal(list.threads[1].steps[0].text, "a b");

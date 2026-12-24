@@ -43,6 +43,9 @@
  *   and one turn opened and saved once (`texMcpBatch.js`, the contract's `doorBatch.cjs`): each entry meets the gates
  *   its single path meets, and a call to an outside service is answered `not_batched`, for Tex to send alone.
  *
+ * - `PLAN_MODEL_PATH`: not a call but one of Claude Code's own model requests, which the gateway sends on the sign-in of
+ *   the environment the token's person, or bot, names (`planModelDoor.js`): Tex never holds one.
+ *
  * A refusal (no token, a token that resolves to nobody, no read scope) is an HTTP status with a fixed code, before
  * any store opens or any body is read past its call. Ids only are timed (`mcp/mcpEntryPoint.js`, surface "tex").
  */
@@ -72,6 +75,8 @@ import { activityHintOf } from "../live/activityHint.js";
 import { doorControlPlane, doorSessionsFor } from "./texDoorSessions.js";
 import { previewMarkFor } from "./texDoorPreview.js";
 import { answerBatch, readBatch, streamBatch } from "./texMcpBatch.js";
+import { servePlanModel } from "./planModelDoor.js";
+import { PLAN_MODEL_PATH } from "../../../../packages/shared/src/texContract/planModel.cjs";
 import { BATCH_PATH, STREAM_CONTENT_TYPE } from "../../../../packages/shared/src/texContract/doorBatch.cjs";
 
 /** The two paths on the `TexMcp` binding (Tex's `gateway/contextMcpBinding.js` posts to them). */
@@ -136,7 +141,7 @@ async function sessionOrRefusal(request, controlPlane) {
  */
 export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: callToolForSession, action: callTexAction, list: toolsForSession }, sessions = doorSessionsFor(workerEnv), deployment = null } = {}) {
   const path = new URL(request.url).pathname;
-  if (path !== TEX_MCP_CALL_PATH && path !== TEX_MCP_ACTION_PATH && path !== TEX_MCP_BATCH_PATH) return new Response(null, { status: 404 });
+  if (path !== TEX_MCP_CALL_PATH && path !== TEX_MCP_ACTION_PATH && path !== TEX_MCP_BATCH_PATH && path !== PLAN_MODEL_PATH) return new Response(null, { status: 404 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
   // No token, no read of the body: the refusal decides nothing from what was sent.
   if (!/^Bearer \S/i.test(request.headers.get("Authorization") ?? "")) return refusal(401, "unauthorized");
@@ -173,6 +178,16 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   mcp.client = session.actorClientName;
   if (!hasScope(session, SCOPE_READ)) return mcp.done(refusal(403, "forbidden"));
   if (path === TEX_MCP_BATCH_PATH) return serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools, deployment });
+  if (path === PLAN_MODEL_PATH) {
+    mcp.call = "plan-model";
+    const openStore = async () => {
+      const opened = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
+      if (opened instanceof Response) return opened;
+      equip(mcp.watch(opened), { session, env, controlPlane, ctx, request, origin: publicOrigin(request, env), openOnce: onceEach((target) => openOtherContext(mcp, target, env, controlPlane)), mcp });
+      return Object.assign(opened, { actor: stampedActor(actorFor(session), deployment) });
+    };
+    return mcp.done(await mcp.step("answer", () => servePlanModel(request, { session, env, staging: deployment === TEX_STAGING_DEPLOYMENT, openStore })));
+  }
   const call = await mcp.step("read_body", () => readCall(request, path));
   if (call === null) return mcp.done(refusal(400, "invalid_request"));
   if (stagingDeveloperToolsListOnly && call.list === undefined) return mcp.done(STAGING_REFUSED(stagingPersonaCheckFailed(session, workerEnv)));

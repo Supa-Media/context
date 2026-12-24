@@ -26,6 +26,9 @@
  *   environment, harness?, account?}`: the environment's own Claude and ChatGPT sign-in pool (SUPA-300, `environmentSignInAct.js`).
  *   The answer is the provider's handoff (a link and loginId, or OpenAI's device code) and status only; a token never.
  *
+ * - `{op: "move", bot, to: "tex" | "runner"}`, `{op: "work", bot}` and `{op: "work-act", bot, id, do: "stop" | "restart" |
+ *   "answer" | "approve", text?}`: which system runs the bot, and its work list on Tex (SUPA-367, `texSide.js`).
+ *
  * The run settings (runs on, harness, model, billing, plan, daily limit) are lines on the bot's card, which `write`
  * already changes.
  */
@@ -42,7 +45,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect" | "move" | "work" | "work-act", bot: "<bot mail name>" }, move takes to: "tex" or "runner"; work-act takes id (t-<number>, from work) and do: "stop", "restart", "answer" or "approve", answer with text, restart with optional text. Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -73,6 +76,10 @@ function answerOf(op, body) {
   if (op === "reset") return { ...body, next: "The bot's next run starts fresh: its kept workspace is gone." };
   if (op === "stop") return { ...body, next: body.stopped ? "The run was stopped. Mail still queued starts the bot's next run; check with bot_run { op: \"live\", bot }." : "No run was going, so nothing was stopped." };
   if (op === "login-finish") return { ...body, next: "The Claude sign-in is saved for this bot. Nobody saw the token." };
+  if (op === "move") {
+    if (!body.changed) return { ...body, next: `It was already there: ${body.system === "tex" ? "Tex runs this bot" : "the bot runner runs this bot"}.` };
+    return { ...body, next: body.system === "tex" ? 'Its next run is on Tex. bot_run { op: "move", bot, to: "runner" } takes it back.' : "Its next run is on the bot runner, as before." };
+  }
   if (op === "secrets") return { ...body, next: 'Values are never shown. To add one, call bot_run { op: "secret-link", bot, environment } and give the person the link.' };
   return body;
 }
