@@ -115,6 +115,11 @@ const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: n
   run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
   key: { saved: ends !== null, billing: null, ends },
 });
+/** A bot on a computer, which the gateway offers no Wake now for (`manual` absent). */
+const onComputer = (state: "idle" | "running", place?: Extract<RunStatus, { on: true }>["place"]): RunStatus => {
+  const { manual: _none, ...rest } = run(state, 0, 0, 0, null) as Extract<RunStatus, { on: true }>;
+  return place === undefined ? rest : { ...rest, place };
+};
 /** `?health=<cause>` gives Architect that cause; `?needs=off` clears Pipeline's stuck mail. */
 const STATUS = (): Record<string, RunStatus> => ({
   // `?chats=seed`: Architect has a live run, so the chat list shows its Working word (chat-ui-spec section 8, item 1).
@@ -122,10 +127,9 @@ const STATUS = (): Record<string, RunStatus> => ({
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
   socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
-  // The gateway offers no Wake now for a bot on a computer.
-  ...(param("computer") === "idle" ? { capabilities: { ...run("idle", 0, 0, 0, null), manual: false } as RunStatus } : {}),
-  ...(param("computer") === "waiting" ? { capabilities: { ...run("idle", 0, 0, 0, null), manual: false, place: { computer: null, waiting: { since: Date.now() - 12 * 60_000 } } } as RunStatus } : {}),
-  ...(param("computer") === "running" ? { capabilities: { ...run("running", 0, 0, 0, null), manual: false, place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
+  ...(param("computer") === "idle" ? { capabilities: onComputer("idle") } : {}),
+  ...(param("computer") === "waiting" ? { capabilities: onComputer("idle", { computer: null, waiting: { since: Date.now() - 12 * 60_000 } }) } : {}),
+  ...(param("computer") === "running" ? { capabilities: onComputer("running", { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null }) } : {}),
 });
 
 /** The reader's environments, beside the bot cards (`?envs=none` for none): Web app with one sealed secret. */
