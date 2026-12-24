@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { act } from "react";
 import { describe, expect, test } from "@jest/globals";
 import { dataWith, emptyEditor, FILE, mountConsole, NOTE, OPEN_LINK, sheet } from "./fixtures";
 
@@ -98,7 +99,8 @@ describe("the top row ends in one group, and it is the note's", () => {
     app.press(app.find("note-actions"));
     const label = sheet("note-action-read")?.textContent ?? null;
     // The menu has no Cancel row now (UI guide 3-components, Menu): Escape closes it.
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    // In `act`, so it has closed before ••• is pressed again: a press on ••• with its menu open closes it.
+    act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     return label;
   };
 
