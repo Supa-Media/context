@@ -16,7 +16,8 @@
 import { DEFAULT_MODEL, askModel, modelConfig } from "../models/client.js";
 import { COULD_NOT_RUN, MAIL_CHECK_SYSTEM, NOT_SET_UP, checkerAsk, checkerQuestion, conversationFor, verdictOf } from "../../../../packages/shared/src/texContract/mailCheck.cjs";
 import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
-import { ledgerPlace, ledgerWriter } from "../../../../packages/shared/src/texContract/chatLedger.cjs";
+import { ledgerWriter } from "../../../../packages/shared/src/texContract/chatLedger.cjs";
+import { sessionLedgerPlace } from "./ownWorkspaceSession.js";
 
 /** The question a group's checker reads: the tagger's own line, labelled as each kept turn is (`groupQuestionLine`). */
 const askedBy = (asker, question) => (typeof asker === "string" && asker !== "" ? `@${asker}: ${question}` : question);
@@ -74,7 +75,7 @@ export function armDoorMailChecker(session, env, turn, store, meta) {
   const checker = doorMailCheckerFor(session, env, turn?.egress);
   if (checker === null) return () => Promise.resolve();
   session.mailChecker = checker;
-  const place = ledgerPlace(session);
+  const place = sessionLedgerPlace(session);
   if (session.ledger !== undefined || place === null || typeof store?.texLedger !== "function") return () => Promise.resolve();
   const writer = ledgerWriter(store.texLedger(place.owner.chat ?? null) ?? null, place.chat);
   if (writer === null) return () => Promise.resolve();
