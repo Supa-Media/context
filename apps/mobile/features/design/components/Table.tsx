@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { pointerType, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
@@ -104,19 +104,24 @@ export function nextSort(sorted: Sorted | null, key: string, first: SortDirectio
  *
  * A row that opens in place (`expanded`) holds a button round its first cell, which is what Tab reaches, Enter and
  * Space press, and a screen reader calls a button that is open or not; it carries the `label` and the `testID`.
- * The row stays a row, so its cells keep their column names, and a click anywhere on it still opens it.
+ * The row stays a row, so its cells keep their column names, and a click anywhere on it still opens it. A browser
+ * gives focus to the row for a click beside the button; the row hands it on, so Space presses and does not scroll.
  */
 export function TableRow({ columns, cells, last = false, onPress, label, expanded, inset = space.x5, testID }: { columns: readonly Column[]; cells: readonly ReactNode[]; last?: boolean; onPress?: () => void; label?: string; /** A row that opens in place: whether it is open, for a screen reader. */ expanded?: boolean; testID?: string } & Inset) {
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const button = useRef<View>(null);
+  const handOn = (event: { target: unknown; currentTarget: unknown }) => {
+    if (Platform.OS === "web" && event.target === event.currentTarget) (button.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+  };
   const shape = [styles.row, styles.body, { paddingHorizontal: inset }, !last && styles.ruled];
   const focus = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
   const opener = (first: ReactNode) =>
     onPress === undefined || expanded === undefined ? (
       first
     ) : (
-      <Pressable role="button" accessibilityLabel={label} aria-expanded={expanded} onPress={onPress} {...focus} style={styles.opener} testID={testID}>
+      <Pressable ref={button} role="button" accessibilityLabel={label} aria-expanded={expanded} onPress={onPress} {...focus} style={styles.opener} testID={testID}>
         {first}
       </Pressable>
     );
@@ -146,7 +151,7 @@ export function TableRow({ columns, cells, last = false, onPress, label, expande
   return (
     <Pressable
       role="row"
-      {...(expanded === undefined ? { accessibilityLabel: label, testID, ...focus } : { accessible: false, tabIndex: -1 as const })}
+      {...(expanded === undefined ? { accessibilityLabel: label, testID, ...focus } : { accessible: false, tabIndex: -1 as const, onFocus: handOn })}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}

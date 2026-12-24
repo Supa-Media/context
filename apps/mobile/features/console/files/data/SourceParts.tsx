@@ -28,6 +28,8 @@ export interface FileLine {
 }
 
 const FILE_COLUMNS: readonly Column[] = [{ label: "File", width: 210 }, { label: "Holds" }, { label: "Rows", width: 90, align: "right" }, { label: "Last row", width: 132, align: "right" }];
+/** A note has no rows to count, so its line takes that column's room; the cell stays, and the last column still lines up. */
+const NOTE_COLUMNS = FILE_COLUMNS.map((column): Column => (column.label === "Rows" ? { ...column, width: 0 } : column));
 
 /** The files a source holds: the shared table on a pointer, the shared list row on a phone. */
 export function FileRows({ files, compact, onOpen }: { files: readonly FileLine[]; compact: boolean; onOpen: (path: string) => void }) {
@@ -49,7 +51,7 @@ export function FileRows({ files, compact, onOpen }: { files: readonly FileLine[
         <TableRow
           key={file.name}
           inset={0}
-          columns={FILE_COLUMNS}
+          columns={file.sheet ? FILE_COLUMNS : NOTE_COLUMNS}
           last={index === files.length - 1}
           label={file.name}
           {...opens(file, onOpen)}
@@ -78,9 +80,14 @@ function FileName({ file }: { file: FileLine }) {
 
 function FileHolds({ file }: { file: FileLine }) {
   const styles = useThemedStyles(makeStyles);
-  return (
-    <Text style={file.columns === undefined ? styles.kind : styles.columns} numberOfLines={1}>
-      {file.columns ?? file.kind ?? ""}
+  // A sheet's columns end in "…" at the edge; a note's line is a sentence, so in a narrow window it takes a second line.
+  return file.columns === undefined ? (
+    <Text style={styles.kind} numberOfLines={2}>
+      {file.kind ?? ""}
+    </Text>
+  ) : (
+    <Text style={styles.columns} numberOfLines={1}>
+      {file.columns}
     </Text>
   );
 }

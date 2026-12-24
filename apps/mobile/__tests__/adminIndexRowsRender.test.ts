@@ -84,6 +84,13 @@ describe("the Indexes rows", () => {
     expect([line, ...line.querySelectorAll<HTMLElement>("*")].filter((each) => each.tabIndex === 0)).toEqual([button]);
   });
 
+  test("focus a click puts on the row goes to its button, so Space presses it and does not scroll", () => {
+    const box = mount(1440);
+    // A browser focuses the nearest focusable parent of what was clicked, which beside the button is the row.
+    act(() => opener(box).closest<HTMLElement>('[role="row"]')!.focus());
+    expect(document.activeElement).toBe(opener(box));
+  });
+
   test("a click anywhere on a row opens it, once", () => {
     const box = mount(1440);
     const cells = opener(box).closest('[role="row"]')!.querySelectorAll<HTMLElement>('[role="cell"]');
