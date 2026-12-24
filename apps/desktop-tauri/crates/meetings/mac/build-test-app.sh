@@ -13,7 +13,7 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   rustup target add "$target"
-  cargo build --release -p context-meetings --example recording_test --target "$target"
+  cargo build --release --locked -p context-meetings --example recording_test --target "$target"
 done
 
 app="$out/Context recording test.app"
