@@ -260,7 +260,7 @@ await runChecks(Object.keys(checks).filter((name) => !only || only.includes(name
 
 // Alone, after everything else has gone: a timing taken beside other work is not a timing.
 let measured = null;
-if (runs > 0 && !only) {
+if (runs > 0 && (!only || flag("--runs"))) {
   const tools = await bench();
   measured = await measure(tools);
   await tools.close();
@@ -273,4 +273,5 @@ const failed = rows.filter((each) => !each.ok).length;
 const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured };
 if (option("--out")) writeFileSync(option("--out"), `${JSON.stringify(result, null, 2)}\n`);
 console.log(`\n${shell.name}: ${rows.length - failed} passed, ${failed} failed`);
-process.exit(failed === 0 && rows.length > 0 ? 0 : 1);
+const answered = rows.length > 0 || measured?.launchToPageMs !== undefined;
+process.exit(failed === 0 && answered ? 0 : 1);
