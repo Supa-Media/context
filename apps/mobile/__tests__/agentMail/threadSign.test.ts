@@ -59,10 +59,10 @@ test("the time counts up beside the words, and a screen reader is not told every
   await show(working);
   await pass(3_000);
   const time = host.querySelector('[data-testid="agent-mail-worked"]')!;
-  expect(time.textContent).toBe("3s");
+  expect(time.textContent!.trim()).toBe("3s");
   expect(time.getAttribute("aria-hidden")).toBe("true");
   await pass(62_000);
-  expect(host.querySelector('[data-testid="agent-mail-worked"]')!.textContent).toBe("1m 5s");
+  expect(host.querySelector('[data-testid="agent-mail-worked"]')!.textContent!.trim()).toBe("1m\u00a05s");
   expect(sign().getAttribute("aria-label")).toBe("Marlow: Checking the crane bookings");
 });
 

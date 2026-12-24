@@ -2,7 +2,7 @@
 
 import type { BotSign } from "@context/shared/src/botSign.cjs";
 import type { MessageRow } from "../data/types";
-import { at, FAKE_THREADS, type FakeThread } from "./mail";
+import { at, FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
 import { ME } from "./people";
 
 export interface FakeSign {
@@ -34,6 +34,12 @@ export const FAKE_SIGNS: Readonly<Record<string, FakeSign>> = {
   budget: { read: null, bot: () => sign({ word: "paused", until: Date.now() + HOUR, why: { kind: "budget", until: Date.now() + HOUR } }) },
   late: { read: null, sent: at(13, 5), bot: () => sign() },
 };
+
+/** The made-up mail's clock, running, so the time beside a sign counts. */
+export function signClock(): () => number {
+  const opened = Date.now();
+  return () => FAKE_NOW + (Date.now() - opened);
+}
 
 /** The slipway thread, answered by the reader a few minutes ago. */
 export function signThread({ read, sent = at(13, 35) }: FakeSign): FakeThread {

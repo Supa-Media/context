@@ -34,7 +34,7 @@ const TAIL_BYTES = 128 * 1024;
  * untrusted and a call's own words could be about any note, so only a tool's name is taken, and only to look it up.
  */
 const DOING = Object.freeze({
-  mcp__context__orient: "Reading notes", mcp__context__fetch: "Reading notes", mcp__context__search: "Searching notes", mcp__context__write: "Writing",
+  mcp__context__orient: "Reading notes", mcp__context__fetch: "Reading notes", mcp__context__search: "Searching notes", mcp__context__write: "Saving a note",
   mcp__threads__start_thread: "Starting a helper", mcp__threads__resume_thread: "Starting a helper", mcp__threads__nudge_thread: "Checking on its helpers",
   mcp__threads__check_work: "Checking on its helpers", mcp__threads__find_threads: "Checking on its helpers", mcp__threads__read_report: "Checking on its helpers",
   mcp__threads__check_pull_request: "Checking a pull request", waiting: "Waiting on its helpers",
@@ -114,8 +114,9 @@ export function workOf({ run = null, box = { claims: [], quick: [] }, stopped = 
   if (run !== null) {
     const since = Number.isSafeInteger(run.startedAt) ? run.startedAt : now;
     const until = now + WORK_KEPT_MS;
-    // A thread the slot is answering says so even while the run holds it: an answer is on its way.
-    for (const item of box.quick) add(item, { how: "quick", since: now, until: now + QUICK_KEPT_MS });
+    // A thread the slot is answering says so even while the run holds it: an answer is on its way. It is given the
+    // run's own start, the same in every report, so the time the page counts never goes back.
+    for (const item of box.quick) add(item, { how: "quick", since, until: now + QUICK_KEPT_MS });
     for (const claim of box.claims) add(claim, { how: "main", since, until, ...(claim.step === undefined ? {} : { step: claim.step }) });
     // A run a person's message started is for that message until it answers (`fastPath`). Any other run with a list
     // of work says which threads it has taken; one without a list has all it was given. A coordinator answers a person

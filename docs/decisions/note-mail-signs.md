@@ -49,7 +49,8 @@ never shown".
 ## The time counts beside the words
 
 Asked for by Dev on 2026-12-24. "3m 5s" counts from the message, or from when work on it began if that was later, so a
-run older than the message does not lend it hours. A screen reader is told the words, not the seconds.
+run older than the message does not lend it hours. Every report of a run gives the run's own start, a reply slot's too,
+so the time never goes back. A screen reader is told the words, not the seconds.
 
 ## Only the face moves
 

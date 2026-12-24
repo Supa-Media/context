@@ -37,8 +37,10 @@ export function ThreadSign({ thread, closed, talk, me, bots, clock = Date.now }:
       {sign === null ? null : sign.kind === "working" ? (
         <>
           <MailFace party={sign.party} size={24} working />
-          <Text numberOfLines={2} style={[styles.words, words]}>{sign.words}</Text>
-          {sign.since === undefined ? null : <Worked since={sign.since} clock={clock} style={[styles.time, words]} />}
+          <Text numberOfLines={3} style={[styles.words, words]}>
+            {sign.words}
+            {sign.since === undefined ? null : <Worked since={sign.since} clock={clock} style={[styles.time, words]} />}
+          </Text>
         </>
       ) : (
         <SketchBox look={sign.marked ? "statusLine" : null} color={sign.kind === "stopped" ? colors.crit : colors.warn} seed={`mail:${sign.words}`} style={styles.marked}>
@@ -49,7 +51,7 @@ export function ThreadSign({ thread, closed, talk, me, bots, clock = Date.now }:
   );
 }
 
-/** The time it has worked, counting. Kept out of what a screen reader is told, which would hear every second. */
+/** The time it has worked, counting, after the last word wherever that wraps to, and never split itself. Kept out of what a screen reader is told, which would hear every second. */
 function Worked({ since, clock, style }: { since: number; clock: () => number; style: StyleProp<TextStyle> }) {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -57,7 +59,7 @@ function Worked({ since, clock, style }: { since: number; clock: () => number; s
     return () => clearInterval(timer);
   }, []);
   const words = workedFor(since, clock());
-  return words === null ? null : <Text aria-hidden style={style} testID="agent-mail-worked">{words}</Text>;
+  return words === null ? null : <Text aria-hidden style={style} testID="agent-mail-worked">{`  \u00a0${words.replace(" ", "\u00a0")}`}</Text>;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -65,5 +67,5 @@ const makeStyles = (colors: Colors) =>
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 24 },
     marked: { alignSelf: "flex-start" },
     words: { color: colors.muted, flexShrink: 1 },
-    time: { color: colors.muted, flexShrink: 0, fontVariant: ["tabular-nums"] },
+    time: { color: colors.muted, fontVariant: ["tabular-nums"] },
   });

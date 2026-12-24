@@ -63,11 +63,18 @@ const doing = (t, files) => {
 
 test("a coordinator says what it is doing by its main session's last call", (t) => {
   assert.equal(doing(t, { log: [call("mcp__context__search"), call("mcp__context__fetch"), call("mcp__context__write", { parent_tool_use_id: "h1" }), { type: "user" }] }), "Reading notes", "a helper's own call is not it");
+  assert.equal(doing(t, { log: [call("mcp__context__write")] }), "Saving a note", "\"Writing\" is an answer on its way");
   assert.equal(doing(t, { log: ["{\"cut", call("mcp__threads__start_thread")] }), "Starting a helper");
   assert.equal(doing(t, { log: [call("Bash"), { type: "result", result: "secret" }], threads: [{ id: "t-1", endedAt: null }] }), "Waiting on its helpers");
   assert.equal(doing(t, { log: [call("Bash"), { type: "result" }], threads: [{ id: "t-1", endedAt: 5 }] }), undefined, "a finished turn with nobody at work");
   assert.equal(doing(t, { log: [{ ...call("Bash"), pad: "x".repeat(10) }, ...Array.from({ length: 3 }, () => ({ type: "user", pad: "y".repeat(60_000) }))] }), undefined, "only the end of a long log is read");
   assert.equal(doing(t, {}), undefined);
+});
+
+test("the time never goes back: every report of a slot, and the work after it, gives one start", () => {
+  const quick = [{ note: NOTE, thread: "t_crane" }];
+  const starts = [0, 30_000, 60_000].map((later) => workOf({ run: run(), box: { claims: [], quick }, now: NOW + later })[0].since);
+  assert.deepEqual([...starts, workOf({ run: run(), box: { claims: quick, quick: [] }, now: NOW + 90_000 })[0].since], Array(4).fill(NOW - 60_000));
 });
 
 test("attack: a tool nobody listed, or words the box made up, are never shown", (t) => {
@@ -84,7 +91,7 @@ test("the box's claims, steps and quick replies are what the run is on", (t) => 
   });
   assert.doesNotMatch(output, /secret|words/, "only where an item is leaves the box");
   assert.deepEqual(workOf({ run: run(), box: boxWork(output), now: NOW }), [
-    { note: NOTE, thread: "t_rails", how: "quick", since: NOW, until: NOW + QUICK_KEPT_MS },
+    { note: NOTE, thread: "t_rails", how: "quick", since: NOW - 60_000, until: NOW + QUICK_KEPT_MS },
     { note: NOTE, thread: "t_crane", how: "main", since: NOW - 60_000, until: NOW + WORK_KEPT_MS, step: "Checking the crane bookings" },
   ]);
 });
