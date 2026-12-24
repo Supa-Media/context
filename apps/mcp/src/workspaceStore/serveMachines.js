@@ -35,6 +35,7 @@ export const MACHINE_OPS = Object.freeze({
   SIGN_IN: "ws.machine.signIn",
   INSTALL: "ws.machine.install",
   FOR_BOT: "ws.machine.forBot",
+  NOTES: "ws.machine.notes",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
 
@@ -286,6 +287,11 @@ export async function serveMachineCall(store, op, fields) {
         // The machines a bot's run could start on now, its owner's own first (`machines.js` `machinesForBot`).
         store.machineSockets.prune?.();
         return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder }) });
+      case MACHINE_OPS.NOTES:
+        // Where each computer's generated note now is, as the gateway just wrote it (`machines/machineNotes.js`), and
+        // the disconnected ones whose note is still to be put away.
+        for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
+        return Response.json({ ok: true, gone: store.machines.goneNotes() });
       case MACHINE_OPS.SIGN_IN:
         return signIn(store, fields);
       case MACHINE_OPS.INSTALL:

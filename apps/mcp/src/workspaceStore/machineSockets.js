@@ -238,6 +238,8 @@ export function machineSockets(state, sql, machines, deps = {}) {
       }
       case "status":
         machines.seen(machineId, { status: { ready: message.ready, notReady: message.notReady ?? null, busy: message.busy, freeMemoryMb: message.freeMemoryMb, tools: message.tools ?? null }, ...(message.pausedUntil !== undefined ? { pausedUntil: message.pausedUntil } : {}) });
+        // A bot waiting for a computer is tried again when one reports (`botRunner/machineRun.js`); never sent to Tex.
+        await notify({ kind: "status", machineId });
         return;
       case "signInState": {
         // Only the sign-in this machine's owner started last: an old or unknown id changes nothing.

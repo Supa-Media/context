@@ -28,6 +28,7 @@ import { orgCoreOn } from "./projects/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { viaRunner } from "./botRunner/deliver.js";
+import { BOT_COMPUTER_OP, botComputers, routeMachineEvent } from "./botRunner/machineRun.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
@@ -313,6 +314,8 @@ export class WorkspaceStore {
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
         // Bot logins whose connection has ended, cleared once a day (`workspaceStore/botLogins.js`).
         botlogins: { wake: () => store.botLogins?.wake() ?? null },
+        // Bots waiting for a lent computer, or running on one (`botRunner/machineRun.js`).
+        botcomputers: { wake: () => store.botComputers?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -335,7 +338,7 @@ export class WorkspaceStore {
     const tellBot = (message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
-      const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
+      const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
       if (ran !== null) {
         store.workWake?.noted(message.bot);
         this.state.waitUntil?.(ran);
@@ -362,7 +365,7 @@ export class WorkspaceStore {
       tell: tellBot,
       managed: unified,
       signal: (message) => {
-        const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace());
+        const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
         if (sent) this.state.waitUntil?.(sent);
         return sent;
       },
@@ -399,7 +402,7 @@ export class WorkspaceStore {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
-        const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
+        const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
         if (ran !== null) {
           store.workWake.noted(message.bot);
           this.state.waitUntil?.(ran);
@@ -540,8 +543,26 @@ export class WorkspaceStore {
     this.access = accessSockets(this.state, sql);
     // The computers this workspace owns: their rows, runs and the runner's socket (`workspaceStore/machines.js`).
     this.store.machines = workspaceMachines(sql);
-    this.machines = machineSockets(this.state, sql, this.store.machines, { notify: (event) => machineEvent(this.env, event) });
+    // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
+    this.machines = machineSockets(this.state, sql, this.store.machines, {
+      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, tex: (forTex) => machineEvent(this.env, forTex) }),
+    });
     this.store.machineSockets = this.machines;
+    // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
+    // The gate's half is loaded when a run first starts: it reads the card as the bot's person, through this object's own calls.
+    const computerGate = () => import("./botRunner/machineRunGate.js");
+    this.store.botComputers = botComputers(sql, {
+      machines: this.store.machines,
+      sockets: this.machines,
+      cardOf: runnerCards,
+      workspaceId: () => rows.workspaceId(),
+      start: async (ask, place) => (await computerGate()).startComputerRun(this.env, ask, place),
+      finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
+      endGrant: async (where) => (await computerGate()).endComputerGrant(this.env, where),
+      retell: (message) => tellBot(message),
+      arm: () => this.armFor("botcomputers"),
+      later: (work) => this.state.waitUntil?.(work),
+    });
     // Convex written behind each take-away access write, before the object reports it done (`controlPlane/accessMirror.js`).
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
     watchMembers(this.store, this.access, this.env, { mirror });
@@ -569,6 +590,12 @@ export class WorkspaceStore {
     // A call naming its person is their Tex's, sockets included, and nothing of the workspace's.
     if (tex) return await this.tex().fetch(request);
     const store = this.ready();
+    // A computer bot's status, stop and wake, for the app's route (`botRunner/machineRun.js` `serve`).
+    if (opOf(request) === BOT_COMPUTER_OP) {
+      const fields = await request.json().catch(() => null);
+      if (fields === null || fields.workspaceId !== store.rows.workspaceId()) return Response.json({ ok: false, code: "bad_call" });
+      return await store.botComputers.serve(fields);
+    }
     if ((request.headers.get("Upgrade") || "").toLowerCase() === "websocket") {
       const path = new URL(request.url).pathname;
       if (path === "/machine") return this.machines.accept(request);
@@ -664,6 +691,8 @@ export class WorkspaceStore {
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
     await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
+    // Bots waiting for a lent computer are tried again, and a run whose result never came is settled.
+    await runIfDue("botcomputers", "bot_computers_failed", () => store.botComputers.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     await runIfDue("index", "index_build_failed", () => store.indexBuild.run());
     tex.arm();

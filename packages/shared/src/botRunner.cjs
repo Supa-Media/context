@@ -5,9 +5,12 @@
  * 6:52 AM ET Dec 11, 2026). Read the same way by the gateway, which starts a run, and by the app's bot panel, which
  * edits these lines in place.
  *
- * - `runs_on:` `cloudflare` (the bot runner Worker: one Durable Object per bot, a container per run) or `self-hosted`
- *   (the default: the box, a desktop or any machine running the runner). Every existing card stays self-hosted until
- *   its person switches it.
+ * - `runs_on:` `cloudflare` (the bot runner Worker: one Durable Object per bot, a container per run), `computer` (a
+ *   computer a person lent, through the `context-machine` runner: docs/decisions/app-and-console/computers.md) or
+ *   `self-hosted` (the default: the box, a desktop or any machine running the bot itself). Every existing card stays
+ *   self-hosted until its person switches it.
+ * - `computer:` for `runs_on: computer`, which one: `any` (the default: the first that admits the bot, its owner's
+ *   own first) or one machine's id. A computer runs `claude-code` and `codex` on its own sign-in; no key is sent.
  * - `harness:` the agent program a run starts. runs `claude-code` and `codex` on Cloudflare; the others stay self-hosted.
  * - `model:` the model id the harness is started with.
  * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key` or `deepseek-key`. The credential itself
@@ -33,10 +36,16 @@
  * Pure and dependency-free.
  */
 
-const RUNS_ON = Object.freeze(["self-hosted", "cloudflare"]);
+const RUNS_ON = Object.freeze(["self-hosted", "cloudflare", "computer"]);
 const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencode", "deepseek-cli", "hermes", "grok"]);
 /** What a Cloudflare run can start. */
 const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
+/** What a lent computer can start, on its own sign-in. */
+const COMPUTER_HARNESSES = Object.freeze(["claude-code", "codex"]);
+/** `computer:` with no machine named: the first computer that admits the bot. */
+const ANY_COMPUTER = "any";
+/** A machine's id, as the workspace object keeps it (`workspaceStore/machines.js`). */
+const COMPUTER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
 /** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
 const CLAUDE_SIGN_IN = BILLINGS[0];
@@ -172,6 +181,18 @@ function warmMinutesOf(value) {
 }
 
 /**
+ * A card's `computer:` line: `any` when it has none (or says any), a machine's id, or null for words that are no id.
+ * Null is no computer at all, never "any": a typo must not send a bot to a machine its person did not name.
+ */
+function computerOf(value) {
+  if (value === undefined || value === null) return ANY_COMPUTER;
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (raw === "" || raw.toLowerCase() === ANY_COMPUTER) return ANY_COMPUTER;
+  return COMPUTER_ID.test(raw) ? raw : null;
+}
+
+/**
  * The card's run settings, every field read with its default. `props` is the card's front matter. The model falls
  * back to the billing's default when the card names one its billing can't pay for.
  */
@@ -188,7 +209,19 @@ function runSettings(props) {
   const batchMinutes = batchMinutesOf(p.batch_minutes) ?? DEFAULT_BATCH_MINUTES;
   const helperLimit = helperLimitOf(p.helper_limit) ?? DEFAULT_HELPER_LIMIT;
   const warmMinutes = warmMinutesOf(p.warm_minutes) ?? 0;
-  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes };
+  const computer = computerOf(p.computer);
+  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes, computer };
+}
+
+/**
+ * Whether a card asks to run on a lent computer (`runs_on: computer`). Never true of a Cloudflare card, and a
+ * Cloudflare card is never this: the two are told apart by the one `runs_on` word. A harness a computer can't start
+ * is still a computer's bot: it is refused there with a reason, never sent to Cloudflare or a webhook instead.
+ */
+function runsOnComputer(props) {
+  if (!props || typeof props !== "object") return false;
+  if (props.harness != null && !HARNESSES.includes(word(props.harness))) return false;
+  return runSettings(props).runsOn === "computer";
 }
 
 /** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
@@ -333,6 +366,10 @@ module.exports = {
   RUNS_ON,
   HARNESSES,
   CLOUD_HARNESSES,
+  COMPUTER_HARNESSES,
+  ANY_COMPUTER,
+  computerOf,
+  runsOnComputer,
   BILLINGS,
   PLANS,
   MODELS,

@@ -83,11 +83,30 @@ assignment: tool, `@work` folder, brief, system prompt, a deadline, and a grant.
 - The gate re-checks, at start, that the bot's card still names a computer and that its
   owner may run it. A runner is never trusted with ids it was handed.
 
+What the gateway builds for it, and what it leaves out, is in
+[bot-runner](./bot-runner.md#a-bot-can-run-on-a-lent-computer-instead-supa-316-seyi-2026-12-24). Three things
+there are narrower than this page first said, each for a reason:
+
+- **A run lasts one hour at most, not two.** The bot's run grant lives 60 minutes and nothing renews it on a
+  computer, so the deadline is the earlier of two hours and the grant's end.
+- **`needsSecrets` covers the environment, not the bot's own sign-in.** A repository, a network secret or an
+  environment sign-in refuses a computer; a model sign-in the bot saved for its cloud runs does not, because it is
+  never opened for a computer run. Refusing on it would make "move this bot to my computer" fail for every bot that
+  ever ran in the cloud.
+- **An environment's network rule, setup script and variables are not applied on a computer.** The computer is its
+  owner's own machine; the environment is read only to decide whether the bot may run there at all.
+
+The reasons a waiting bot's status can carry: `needsSecrets`, `botsNotAllowed`, `offline`, `off`, `inUse`, `busy`,
+`not_ready`, `runnerTooOld`, `tool`, `noComputer` (none paired, or the card names one that is gone), `paused`,
+`harness` (not Claude Code or Codex), `environment` (the card's environment is missing or invalid), `vaultUnread`,
+`notTheirBot`, `noGrant`, and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
+
 ### When no computer can take it
 
 There is no queue inside a machine. The workspace object keeps one pending item per bot
-and tries again when a machine connects, reports ready, or finishes a run, and on an
-alarm. The mail itself never leaves the bot's mailbox, so nothing is lost if the pending
+(`ws_bot_computer`: the bot, its owner, the item's kind and note path, times; a row nothing
+took in seven days is dropped) and tries again when a machine connects, reports ready, or
+finishes a run, and on an alarm. The mail itself never leaves the bot's mailbox, so nothing is lost if the pending
 row is. A bot that waited ten minutes says so in its status ("Waiting for a computer").
 
 ### What a computer does not do yet
@@ -109,11 +128,37 @@ short code: a server is never trusted because it asked.
 ## Each computer is a note
 
 Seyi, 2026-12-24: "keep computers and computer settings more like files and folders".
-Each machine has a note `computers/<name>.md` in its workspace, beside `bots/`, written by
-the workspace object whenever the machine or its settings change: owner, system, memory,
-`when`, `bots`. It never holds a key, a grant or an address. The row in the workspace
-object stays the source of truth; an agent changes a computer with `/machines/app/set`,
-and the note follows.
+Each machine has a note `computers/<name>.md` in its workspace, beside `bots/`: its owner's
+handle, system, memory, cores, `when`, `bots` and slots in the front matter. It never holds
+a key, a grant, a code, an address, a folder, an id or anything of a run: the text is built
+from a short list of the row's fields, each an enum, a whole number or a checked word
+(`apps/mcp/src/machines/machineNotes.js`). The row in the workspace object stays the source
+of truth; an agent changes a computer with `/machines/app/set` or Tex's `computers` action
+(`do: bots` sets `when` and `bots`), and the note follows.
+
+- **The gateway writes it, with the acting person's session**, through the same
+  `write_note` and `move_note` every client uses, so the note has a tree row, its folder's
+  default visibility, history, a backup copy and a search entry. The workspace object does
+  not write it alone: a first note under a new top-level folder is the control plane's to
+  place, and a save's backup copy is the gateway's to write.
+- **When:** after the panel's set and disconnect, after Tex's rename, limits, `bots` and
+  disconnect, and when the panel lists the computers and finds a note stale. The listing is
+  what writes the note of a computer a runner's pairing just added, because that call has
+  nobody's session. A listing by someone who cannot write writes nothing.
+- **Only what changed:** the row keeps its note's path and a sum of its text. A runner's
+  status frames, "more time today" and a chat's rule change neither, so they write nothing.
+- **A note that cannot be written fails nothing.** The setting stands and the note is tried
+  again at the next change (a listing waits ten minutes after a failure).
+- **Renamed:** the note moves. Two computers of one name: the second's note carries the
+  first characters of its id.
+- **Disconnected:** Context has no delete, and archiving needs the note's etag and an
+  archive folder, so the note is rewritten to say the computer was disconnected
+  (`connected: false`) and its person archives it. A computer that left on its own (its
+  grant given back, a session's device timing out) is marked at the next change.
+- A mail-only device is a session, not a computer, and gets no note.
+
+Removing the short list (writing the row's facts as they are) puts whatever a runner
+reports into a note the whole workspace reads: `machineNotes.test.mjs` fails.
 
 ## Reversing this
 

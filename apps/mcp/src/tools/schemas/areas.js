@@ -75,6 +75,10 @@ export function areaToolDefinitions() {
                 type: ["integer", "null"],
                 description: "On the Cloudflare runner, how many minutes its box stays running after a run so the next run starts sooner: 0 to 60; null for the default, 0 (off). Every run step still runs. Only the bot's own person sets it.",
               },
+              computer: {
+                type: ["string", "null"],
+                description: "For a bot whose card says runs_on: computer, which computer runs it: \"any\" (the first that admits it, its owner's own first) or one computer's id; null to clear the line. Only the bot's own person sets it.",
+              },
               environment: {
                 type: ["string", "null"],
                 description: "On the Cloudflare runner, which of your environments its runs get (bots/<you>/environments/<name>.md); null for none. Only the bot's own person sets it.",

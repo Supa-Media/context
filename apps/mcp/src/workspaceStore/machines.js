@@ -223,6 +223,16 @@ export function dayLimitOf(machine, at) {
 
 const raiseOf = (raw) => (raw && typeof raw === "object" && typeof raw.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) && Number.isSafeInteger(raw.extraMs) && raw.extraMs > 0 ? { day: raw.day, extraMs: Math.min(raw.extraMs, DAY_MS) } : null);
 
+/**
+ * Where a machine's generated note was last written (`machines/machineNotes.js`): its path under `computers/`, a
+ * short sum of its text, so an unchanged machine is not written again, and its owner's handle once known. Never
+ * from the app's settings or a pairing: only `noted` below sets it.
+ */
+export function noteOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.path !== "string" || !/^computers\/[a-z0-9][a-z0-9-]{0,80}\.md$/.test(raw.path) || typeof raw.sum !== "string" || !/^[0-9a-f]{8,16}$/.test(raw.sum)) return null;
+  return { path: raw.path, sum: raw.sum, ...(typeof raw.owner === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(raw.owner) ? { owner: raw.owner } : {}) };
+}
+
 const SIGN_IN_ID = /^si_[0-9a-f]{24}$/;
 const SIGN_IN_STATES = new Set(["starting", "link", "checking", "done", "failed"]);
 /** A sign-in the owner started from the app: its id, tool, where it got to, the tool's link, why it failed. Never the code. */
@@ -295,6 +305,8 @@ function machineOf(raw, previous = null) {
     // Never from the app's settings either: only `signIn` below sets it.
     signIn: signInOf(base.signIn ?? null),
     install: installOf(base.install ?? null),
+    // Never from the app's settings or a pairing: only `noted` below sets it.
+    ...(noteOf(base.note) ? { note: noteOf(base.note) } : {}),
     ...(mailOnly ? { mailOnly: true } : {}),
     // When a mail-only device leaves on its own, whatever else happens; fixed at add.
     ...(mailOnly && Number.isSafeInteger(base.expiresAt ?? given.expiresAt) ? { expiresAt: base.expiresAt ?? given.expiresAt } : {}),
@@ -396,6 +408,28 @@ export function workspaceMachines(sql, deps = {}) {
       const machine = get(id);
       if (!machine) return null;
       return save({ ...machine, install: installOf({ ...next, at: now() }) });
+    },
+
+    /**
+     * Where a machine's generated note now is (`machines/machineNotes.js`), or null once it was put away. Also for a
+     * machine already disconnected, whose note is put away after it. Changes nothing else, and not the row's clock.
+     */
+    noted(id, note) {
+      if (typeof id !== "string" || !ID.test(id)) return false;
+      const held = all(sql.exec("SELECT row FROM ws_machines WHERE id = ?", id))[0];
+      if (!held) return false;
+      const { note: _was, ...row } = JSON.parse(held.row);
+      const next = noteOf(note);
+      sql.exec("UPDATE ws_machines SET row = ? WHERE id = ?", JSON.stringify(next ? { ...row, note: next } : row), id);
+      return true;
+    },
+
+    /** Disconnected machines whose note is still in the workspace, `[{ id, path }]`: each is put away at the next change. */
+    goneNotes() {
+      return all(sql.exec("SELECT id, row FROM ws_machines WHERE gone = 1 ORDER BY at DESC LIMIT 200")).flatMap((held) => {
+        const note = noteOf(JSON.parse(held.row).note);
+        return note ? [{ id: held.id, path: note.path }] : [];
+      });
     },
 
     /** What the runner reported: facts, slot counts, status. */
