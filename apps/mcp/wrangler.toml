@@ -650,6 +650,8 @@ CONTEXT_BOT_RUNNER = "on"
 CONTEXT_UNIFIED_INBOX = "on"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
+# Pages become notes (src/tools/convertPages.js, SUPA-286). Unset in production, which only counts, until its gates pass.
+CONTEXT_PAGE_CONVERSION = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
 # `SIMULATOR`, never set in production.
 SIMULATOR = "on"
@@ -862,14 +864,12 @@ CONTEXT_BATCH_READS = "on"
 # `fill_dates` backfills them from version history. On in previews so it can be tried; off in staging and production
 # until it is turned on for @supa first (`on`, or a list of workspace names).
 CONTEXT_NOTE_DATES = "on"
-# Forms A3: rows landing in a form's answer sheet wake its handlers (`src/workspaceStore/formRows.js`), as in
-# production.
+CONTEXT_PAGE_CONVERSION = "on" # As in staging.
+# Forms A3: rows landing in a form's answer sheet wake its handlers (`workspaceStore/formRows.js`), as in production.
 CONTEXT_FORMS_WAKE = "on"
-# Forms cut B2: an owner's or editor's agent may turn the website on for one form (`src/tools/notes/siteOn.js`).
-# As in production.
+# Forms cut B2: an owner's or editor's agent may turn the website on for one form (`notes/siteOn.js`), as in production.
 CONTEXT_FORMS_SITE_SWITCH = "on"
-# Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
-# production.
+# Bug report routing: each report goes to its area's holder's mailbox (`sync/bugRouting.js`), as in production.
 CONTEXT_BUG_ROUTING = "on"
 # One delegate seat per person (SUPA-194): on for everyone in previews, where the people are stand-ins.
 CONTEXT_DELEGATE_SEAT = "on"

@@ -42,6 +42,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-24",
+    newTool: true,
+    text:
+      "manage action convert_pages (owner) turns a workspace's pages (.page.md) into plain notes: a dry run unless args { dry_run: false }, limit pages a call, or only the named paths. Each original is kept under archive/pages/, " +
+      "an old link opens the note for whoever may read it, and { undo: true } puts them back.",
+  },
+  {
+    date: "2026-12-24",
     text: "orient { for, check: true, work: true, block: { id, version, done: true } } settles a comment in the bot's work list that needs no reply, so it is not listed again until a newer line comes. A person's comment, or one asked of a position, is settled by a reply.",
   },
   {
@@ -798,7 +805,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "eb7aaa48";
+export const TOOL_SHAPE = "9882de87";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
