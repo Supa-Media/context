@@ -11,6 +11,7 @@
 
 import { forgetCardsLeft } from "./actorLinks.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
+import { once } from "./readOnce.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
 export const IS_ABOUT = "substr(path, -9) = '/about.md'";
@@ -372,7 +373,7 @@ export function workspaceRows(sql) {
     },
     /** The live row for a note id, or null. */
     byNoteId(noteId) {
-      const row = all(sql.exec("SELECT * FROM ws_rows WHERE note_id = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", noteId))[0];
+      const row = once(sql, "row by note", noteId, () => all(sql.exec("SELECT * FROM ws_rows WHERE note_id = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", noteId))[0]);
       return row ? rowOut(row) : null;
     },
     /** How many live file rows hold a note id. Above one, no single row is the note's (`serve.js` lookUp answers ambiguous). */
@@ -572,7 +573,7 @@ export function workspaceRows(sql) {
     },
     /** The live row at a path, or null. */
     byPath(path) {
-      const row = all(sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY at DESC LIMIT 1", path))[0];
+      const row = once(sql, "row by path", path, () => all(sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY at DESC LIMIT 1", path))[0]);
       return row ? rowOut(row) : null;
     },
     home() {
