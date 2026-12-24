@@ -160,7 +160,6 @@ export function FolderIconDialog({
       <TextField
         label="Search icons and emoji"
         labelHidden
-        size="md"
         value={query}
         onChangeText={(next) => {
           setQuery(next);

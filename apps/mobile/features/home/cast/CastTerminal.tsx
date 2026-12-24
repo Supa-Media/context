@@ -88,7 +88,7 @@ export function CastTerminal({
         </Text>
         {onClose === undefined ? null : (
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the terminal" style={styles.close} testID="cast-chat-close">
-            <Icon name="close" size={14} color={look.muted} />
+            <Icon name="close" size={14} />
           </Pressable>
         )}
       </View>

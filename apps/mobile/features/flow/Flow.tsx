@@ -241,7 +241,7 @@ const makeStyles = (colors: Colors) =>
     barTextTouch: { fontSize: t.body, lineHeight: 22 },
     column: { width: "100%", maxWidth: 600, alignSelf: "center", paddingHorizontal: 20, paddingTop: space.x4, paddingBottom: 48, gap: 28 },
     columnTouch: { paddingTop: space.x2 },
-    titleTouch: { fontSize: t.page, lineHeight: leading(t.page, 1.15) },
+    titleTouch: { fontSize: t.title, lineHeight: leading(t.title, 1.15) },
     unnamed: { marginTop: -8 },
     foot: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
     fields: { gap: space.x1 },

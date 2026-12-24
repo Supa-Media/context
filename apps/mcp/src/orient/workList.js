@@ -55,7 +55,7 @@ function disposition(kind, item, blocker) {
   }
   if (kind === "project") return blocker ? "waiting" : "review";
   // An ask on the person it assists (`workspaceStore/asks/forPerson.js`): to close or leave for them, never its own.
-  if (kind === "held" || kind === "for_person" || item.via) return "review";
+  if (kind === "held" || kind === "for_person" || item.group === true || item.via) return "review";
   const step = item.lifecycle;
   if (step?.roles?.includes("waiting")) return "actionable"; // another owner waits on this bot
   if (step?.state === "failed" && step.roles?.includes("owner") && blocker?.owner) return "actionable";
@@ -103,6 +103,7 @@ async function taskOf(bot, item, kind = item.kind) {
     "reason",
     "assignee",
     "holds",
+    "group",
   ]) {
     if (item[field] != null) task[field] = item[field];
   }

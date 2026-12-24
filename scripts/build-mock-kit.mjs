@@ -20,8 +20,8 @@
  *    `public/context-fonts.css` and `public/libron.css`, rewritten to the
  *    kit's paths; the woff2 files are the app's, carried base64 (the Worker
  *    has no other storage). Latin subsets only, and Libron's upright faces.
- *  - **Faces, the app's own pictures.** The Supa mark a person has before they
- *    choose a picture (`faces/faceLogo.ts`) and every bot avatar in
+ *  - **Faces, the app's own pictures.** The drawings a person has before they
+ *    choose a picture (`faces/defaultFace.ts`) and every bot avatar in
  *    `infra/embed-sandbox/kit/avatars/<handle>.webp`, served at `/kit/faces/`.
  *  - **Components, `infra/embed-sandbox/kit/`.** `components.css` draws the
  *    `.cx-*` classes from the token variables, with sizes read off the real
@@ -42,7 +42,7 @@ const TOKENS = join(ROOT, "apps/mobile/features/design/tokens");
 const PUBLIC = join(ROOT, "apps/mobile/public");
 const KIT = join(ROOT, "infra/embed-sandbox/kit");
 const OUT = join(ROOT, "infra/embed-sandbox/src/kit.generated.js");
-const FACE_LOGO = join(ROOT, "apps/mobile/features/console/faces/faceLogo.ts");
+const DEFAULT_FACE = join(ROOT, "apps/mobile/features/console/faces/defaultFace.ts");
 const AVATARS = join(KIT, "avatars");
 /** A bundled avatar's file name: the bot's handle, as `botKey` writes it, and `.webp`. */
 const AVATAR_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.webp$/;
@@ -67,7 +67,7 @@ async function loadTokens() {
       stdin: {
         contents: [
           ...["colors", "phoneColors", "typography", "radii", "spacing", "shadows", "layout"].map((name) => `export * from ${JSON.stringify(join(TOKENS, name))};`),
-          `export { FACE_LOGO_DARK, FACE_LOGO_LIGHT } from ${JSON.stringify(FACE_LOGO)};`,
+          `export { FACE_MARKS } from ${JSON.stringify(DEFAULT_FACE)};`,
         ].join("\n"),
         resolveDir: TOKENS,
         loader: "ts",
@@ -147,20 +147,10 @@ function fontCss() {
 }
 
 /**
- * The face pictures the kit carries, as base64 by file name: the Supa mark a person has before they choose a picture
- * (`faces/faceLogo.ts`, in the ink for a dark ground and for a light one), and every bot avatar in `kit/avatars/`,
- * named by handle. Same-origin static files, so a mock draws a face without reading anything from anywhere.
+ * The face pictures the kit carries, as base64 by file name: every bot avatar in `kit/avatars/`, named by handle. Same-origin static files, so a mock draws a face without reading anything from anywhere.
  */
-function faceFiles(tokens) {
+function faceFiles() {
   const files = new Map();
-  const png = (dataUrl) => {
-    const match = /^data:image\/png;base64,(.+)$/.exec(dataUrl);
-    if (match === null) throw new Error("faceLogo.ts: the mark is not a PNG data URL");
-    return match[1];
-  };
-  // "mark-<ink>.png": the ink that reads on a ground, as DEFAULT_FACE_GROUNDS names it.
-  files.set("mark-dark.png", png(tokens.FACE_LOGO_DARK));
-  files.set("mark-light.png", png(tokens.FACE_LOGO_LIGHT));
   const avatars = [];
   for (const name of existsSync(AVATARS) ? readdirSync(AVATARS).sort() : []) {
     if (name === "README.md") continue;
@@ -177,7 +167,7 @@ function faceFiles(tokens) {
 export async function buildKit() {
   const tokens = await loadTokens();
   const fonts = fontCss();
-  const faces = faceFiles(tokens);
+  const faces = faceFiles();
   const components = readFileSync(join(KIT, "components.css"), "utf8");
   const css = `/* Context look kit: the app's tokens, fonts and components (scripts/build-mock-kit.mjs). */\n${fonts.css}${tokenCss(tokens)}${components}`;
   const source = readFileSync(join(KIT, "context-ui.js"), "utf8");
@@ -191,6 +181,7 @@ export async function buildKit() {
     type: { pointer: tokens.pointerType, touch: tokens.touchType },
     fonts: tokens.fonts,
     faceGrounds: tokens.DEFAULT_FACE_GROUNDS,
+    faceMarks: tokens.FACE_MARKS,
   };
   const js = (await transform(`${source}\nwindow.ContextUI.tokens = ${JSON.stringify(tokenData)};\nwindow.ContextUI.avatars = ${JSON.stringify(faces.avatars)};\n`, { minify: true, target: "es2018", legalComments: "none" })).code;
   // Not minified: the token values stay exactly as the app writes them, which is what mockKit.test.ts compares.

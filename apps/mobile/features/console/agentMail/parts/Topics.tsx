@@ -7,7 +7,7 @@ import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
@@ -30,6 +30,7 @@ interface Shape {
 export function TopicRows({
   chat,
   parties,
+  title = null,
   me,
   people,
   now,
@@ -43,6 +44,8 @@ export function TopicRows({
 }: Shape & {
   chat: ChatThreads | undefined;
   parties: readonly MailParty[];
+  /** What a group is called; null for a chat named by who it is with. */
+  title?: string | null;
   me: string;
   people: PeopleMap;
   now: number;
@@ -55,7 +58,6 @@ export function TopicRows({
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const look = useMailLook();
   const threads = chat?.open.rows ?? null;
   const two = shownSides(parties).length > 1;
@@ -75,7 +77,7 @@ export function TopicRows({
     );
   }
   const count = chat?.closedCount ?? 0;
-  if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{`Nothing between you and ${namesOf(parties)} yet`}</Text>;
+  if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
   return (
     <>
       {threads.length === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}
@@ -83,7 +85,7 @@ export function TopicRows({
       {count === 0 ? null : (
         <PressRow accessibilityLabel={`${count} closed`} ariaExpanded={closedShown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
           <Text style={[styles.muted, { fontSize: look.sub }]}>{`${count} closed`}</Text>
-          <Icon name={closedShown ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
+          <Icon name={closedShown ? "chevronDown" : "chevronRight"} size={12} />
         </PressRow>
       )}
       {closedShown ? (

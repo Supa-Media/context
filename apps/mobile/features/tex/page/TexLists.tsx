@@ -123,6 +123,7 @@ function ListBody<K extends ListKind>({
   read,
   more,
   empty,
+  waiting,
   open = false,
   render,
 }: {
@@ -130,10 +131,12 @@ function ListBody<K extends ListKind>({
   read: Read<ListPage<K>> | null;
   more: () => Promise<void>;
   empty: string;
+  /** What the wait says, naming this list ("Loading this week"). */
+  waiting: string;
   open?: boolean;
   render: (item: ListItems[K]) => ReactNode;
 }) {
-  if (read === null) return <Loading words="Loading the list" />;
+  if (read === null) return <Loading words={waiting} />;
   if (read.kind !== "ok") return <Quiet>Couldn&apos;t load this right now.</Quiet>;
   const { items, cursor } = read.value;
   if (items.length === 0) return <Quiet>{empty}</Quiet>;
@@ -162,6 +165,7 @@ export function ThinkingPage(props: ViewProps) {
     <SubPage title="Tex's thinking" lead={lead} testID="tex-thinking-page">
       <ListBody
         kind="thinking"
+        waiting="Loading Tex's thinking"
         read={read}
         more={more}
         empty="No texts yet."
@@ -179,6 +183,7 @@ export function JobsPage(props: ViewProps) {
     <SubPage title="This week" lead="What Tex finished in the last 7 days. Tap one to see its steps." testID="tex-jobs-page">
       <ListBody
         kind="jobs"
+        waiting="Loading this week"
         read={read}
         more={more}
         empty="Nothing finished in the last 7 days."
@@ -205,6 +210,7 @@ export function AdvisorPage(props: ViewProps) {
     >
       <ListBody
         kind="advisor"
+        waiting="Loading the advisor's asks"
         read={read}
         more={more}
         empty="No asks this week."
@@ -225,6 +231,7 @@ export function MailcheckPage(props: ViewProps) {
     >
       <ListBody
         kind="mailcheck"
+        waiting="Loading the email checks"
         read={read}
         more={more}
         empty="No emails checked this week."

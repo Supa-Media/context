@@ -63,8 +63,8 @@ describe("TextField", () => {
     expect(fontSizeAt(390)).toBe("16px");
   });
 
-  test("keeps the console's 15px on a desktop", () => {
-    expect(fontSizeAt(1280)).toBe("15px");
+  test("is 16px at the large size on a desktop too", () => {
+    expect(fontSizeAt(1280)).toBe("16px");
   });
 });
 

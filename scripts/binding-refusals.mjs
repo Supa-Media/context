@@ -9,7 +9,7 @@
  * - `storage_unavailable` `{reason}`: every refused store open, the flag's own refusals included (`object rules not
  *   held`, `privacy rules not held`);
  * - `workspace_binding_opened` with `source: control_plane`: every open the object could not serve alone, by the
- *   object's reason. Only these asked `/gateway/binding`, so only these could be answered from the object's rules.
+ *   object's reason, and, where the object's call failed, why (`failure`). Only these asked `/gateway/binding`, so only these could be answered from the object's rules.
  *
  * Counts only, per step: the run page of this public repository is read by anyone, so no workspace, person, path or
  * free text is printed. A reason is printed only as short words and numbers of at most three digits, with no other
@@ -54,7 +54,11 @@ export function lineOf(event) {
   const at = typeof event?.timestamp === "number" && Number.isFinite(event.timestamp) ? event.timestamp : null;
   if (at === null || !source || typeof source !== "object") return null;
   if (source.event === "storage_unavailable") return { at, kind: "refused", reason: reasonOf(source.reason) };
-  if (source.event === "workspace_binding_opened" && source.source === "control_plane") return { at, kind: "asked", reason: reasonOf(source.reason) };
+  if (source.event === "workspace_binding_opened" && source.source === "control_plane") {
+    // Why the object's call failed, where the gateway says (`objectBinding.js` `failureOf`): `object_unavailable:overloaded`.
+    const failure = typeof source.failure === "string" ? reasonOf(source.failure) : null;
+    return { at, kind: "asked", reason: failure === null ? reasonOf(source.reason) : `${reasonOf(source.reason)}:${failure}` };
+  }
   return null;
 }
 

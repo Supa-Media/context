@@ -4,7 +4,7 @@ import { PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
-import { useColors, useThemedStyles } from "../../../design/theme";
+import { useThemedStyles } from "../../../design/theme";
 import type { FileBrowser } from "../browser";
 import { ActivityList } from "../../activity/ActivityList";
 import { AgentList } from "../../agents/AgentList";
@@ -42,7 +42,6 @@ export function ExplorerFootLists({
   setAgentsOpen: Dispatch<SetStateAction<number | null>>;
   sheetLift: ExplorerState["sheetLift"];
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const lift = sheetLift;
   return (
@@ -86,7 +85,7 @@ export function ExplorerFootLists({
             <Text variant="treeMeta" style={styles.footGrow}>
               Open the whole history
             </Text>
-            <Icon name="chevronRight" size={11} color={colors.chromeMuted} />
+            <Icon name="chevronRight" size={11} />
           </PressRow>
         </View>
       ) : null}

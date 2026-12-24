@@ -12,7 +12,7 @@ export function Section({ head, children, testID }: { head: string; children: Re
   const look = useMailLook();
   return (
     <View style={styles.section} testID={testID}>
-      <Text role="heading" aria-level={3} style={[styles.head, { fontSize: look.meta }]}>{head}</Text>
+      <Text role="heading" aria-level={3} style={[styles.head, { fontSize: look.row }]}>{head}</Text>
       {children}
     </View>
   );
@@ -33,7 +33,7 @@ export function Fact({ label, value, testID }: { label: string; value: string; t
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { paddingBottom: space.x5 },
-    head: { color: colors.muted, fontWeight: "600", lineHeight: 18, paddingHorizontal: space.x5, paddingBottom: space.x1 },
+    head: { color: colors.text, fontWeight: "600", lineHeight: 20, paddingHorizontal: space.x5, paddingBottom: space.x1 },
     row: { flexDirection: "row", alignItems: "baseline", gap: space.x3, minHeight: 36, paddingVertical: 6, paddingHorizontal: space.x5 },
     rowTouch: { minHeight: 48 },
     ink: { color: colors.text },

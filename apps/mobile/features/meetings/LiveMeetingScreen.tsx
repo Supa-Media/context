@@ -6,7 +6,7 @@ import { backOrConsole, Screen } from "../app/Screen";
 import { floatingGapFor } from "../app/frame";
 import { KeyboardSticky, dismissKeyboard, useKeyboardHeight } from "../design/keyboardSticky";
 import { fonts, layout, leading, pointerType as t, radii, tracking } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import { Icon } from "../design/components/Icon";
 import { Pill } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
@@ -104,7 +104,6 @@ import { useMeetingsSnapshot, useTick } from "./useMeetings";
 export function LiveMeetingScreen({ meetingId, onClose }: { meetingId: string; onClose?: () => void }) {
   const snapshot = useMeetingsSnapshot();
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   /*
@@ -191,7 +190,7 @@ export function LiveMeetingScreen({ meetingId, onClose }: { meetingId: string; o
           accessibilityLabel="Back to meetings"
           style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
         >
-          <Icon name="chevronDown" size={20} color={colors.text2} />
+          <Icon name="chevronDown" size={20} />
         </Pressable>
       </View>
 
@@ -306,7 +305,7 @@ export function LiveMeetingScreen({ meetingId, onClose }: { meetingId: string; o
             style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
             testID="meeting-keyboard-hide"
           >
-            <Icon name="keyboardHide" size={19} color={colors.text2} />
+            <Icon name="keyboardHide" size={19} />
           </Pressable>
 
           {/* Refused while ending — see `RecordingBar`, which carries why. */}
@@ -501,7 +500,6 @@ function TranscriptChip({ record }: { record: MeetingRecord }) {
  * reserved for the screen that has a path to show.
  */
 function SyncChip({ record, syncing }: { record: MeetingRecord; syncing: boolean }) {
-  const colors = useColors();
 
   if (record.rejection !== undefined) {
     return (
@@ -515,7 +513,7 @@ function SyncChip({ record, syncing }: { record: MeetingRecord; syncing: boolean
   return (
     <Pill
       tone="neutral"
-      leading={<Icon name="arrowRight" size={12} color={colors.muted} />}
+      leading={<Icon name="arrowRight" size={12} />}
       testID="meeting-sync-chip"
     >
       {label}

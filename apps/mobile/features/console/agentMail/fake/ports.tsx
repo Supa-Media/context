@@ -9,6 +9,7 @@ import type { RunNow } from "../../files/folderPage/areas/runSetup";
 import type { MailApi, MailParty, Outgoing, OutboxPort, SavedPort } from "../data/types";
 import { PageEditor } from "../parts/PageEditor";
 import type { BotView, MailPorts, PageBody, TexBodyProps } from "../ports";
+import { newGroupOf } from "../data/groups";
 import { noteLinks } from "../data/noteLinks";
 import type { FakeMail } from "./api";
 import { fakeFiles } from "./files";
@@ -132,6 +133,8 @@ export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<
     files: fakeFiles(),
     chatWith: (id) => chatOf(ME, id),
     sides: (chat, people) => {
+      const group = newGroupOf(chat);
+      if (group !== null) return group.with;
       const others = sidesOf(chat).filter((id) => id !== ME);
       return others.map((id) => people[id] ?? { id, name: "Someone", seat: "", kind: "bot" });
     },

@@ -6,7 +6,7 @@ import { Icon } from "../../../design/components/Icon";
 import { Notice } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { onReturnToApp } from "../../../app/returnToApp";
 import { relativeTime } from "../../format";
 import {
@@ -38,7 +38,6 @@ import { DnsRecords, DomainSteps } from "./DomainRecords";
  */
 export function DomainSetup({ domain, actions }: { domain: DomainView; actions: DomainActions }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const problem = problemCopy(domain);
   const note = transientNote(domain);
   const oneClick = domain.stage === "https" ? null : domain.oneClick;
@@ -150,7 +149,7 @@ export function DomainSetup({ domain, actions }: { domain: DomainView; actions: 
             testID="domain-records-toggle"
           >
             <View style={styles.toggle}>
-              <Icon name={folded ? "chevronRight" : "chevronDown"} size={13} color={colors.text2} />
+              <Icon name={folded ? "chevronRight" : "chevronDown"} size={13} />
               <Grow>
                 <Text variant="rowTitle">{oneClick !== null ? "Add the records yourself" : "Your DNS records"}</Text>
                 <Text variant="rowSub" style={styles.sub}>

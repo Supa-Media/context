@@ -170,7 +170,7 @@ export function GeneralAccess({
           <Icon
             name={group ? "lock" : shown === "team" && offersAllUsers ? "group" : SCOPE_ICON[shown]}
             size={18}
-            color={wide ? colors.accent : colors.text2}
+            color={colors.accent}
           />
         </View>
         <View style={styles.rowMain}>
@@ -191,7 +191,7 @@ export function GeneralAccess({
               onPress={openAudience}
             >
               <Text style={labelStyle}>{labels[shown].label}</Text>
-              <Icon name="chevronDown" size={14} color={colors.muted} />
+              <Icon name="chevronDown" size={14} />
             </Pressable>
           )}
 
@@ -223,7 +223,7 @@ export function GeneralAccess({
           */}
           {confirming === null && scope === "team" && offersAllUsers ? (
             <View style={styles.tag} testID="share-all-users-note">
-              <Icon name="info" size={14} color={colors.muted} />
+              <Icon name="info" size={14} />
               <Text variant="meta" style={styles.meta}>
                 {ALL_USERS_TAG}
               </Text>
@@ -233,7 +233,7 @@ export function GeneralAccess({
           {/* A public link is its own grant; "from the folder" would misread it. */}
           {inherited && confirming === null && scope !== "anyone" && !(scope === "team" && offersAllUsers) && !(entryKind === "folder" && folder === undefined) ? (
             <View style={styles.tag} testID="share-inherited">
-              <Icon name="folder" size={14} color={colors.muted} />
+              <Icon name="folder" size={14} />
               <Text variant="meta" style={styles.meta}>
                 {entryKind === "folder" || folder === undefined
                   ? "From the folder above"
