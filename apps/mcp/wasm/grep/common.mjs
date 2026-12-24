@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Writes `src/common.bin`: roughly how common each trigram is in notes, from this repository's own Markdown and source,
+ * Writes `src/common.hex`: roughly how common each trigram is in notes, from this repository's own Markdown and source,
  * so `src/plan.rs` can ask the index for a pattern's rarest ones. Only speed rests on it, never what a grep finds, so it
  * need not be made again when the text changes.
  *
@@ -34,6 +34,6 @@ for (const [gram, count] of held) {
   const at = Math.imul(gram, 0x9e3779b1) >>> 16;
   place[at] = Math.max(place[at], Math.min(15, Math.ceil(Math.log2(count + 1))));
 }
-const packed = new Uint8Array(32_768);
-place.forEach((value, at) => { packed[at >> 1] |= value << (at % 2 === 0 ? 0 : 4); });
-writeFileSync(join(here, "src/common.bin"), packed);
+const digits = Array.from(place, (value) => value.toString(16)).join("");
+// Text, so a change to it can be read as a diff: a digit a place, 128 to a line.
+writeFileSync(join(here, "src/common.hex"), `${digits.match(/.{128}/g).join("\n")}\n`);

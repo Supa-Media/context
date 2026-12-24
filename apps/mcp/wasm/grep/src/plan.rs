@@ -77,7 +77,20 @@ fn one(needs: Vec<Need>) -> Need {
 
 /// Roughly how common each trigram is in notes, 0 to 15, by hash: `common.mjs` makes it and says how. It decides which
 /// trigrams are asked for, so only speed rests on it, never what is found.
-static COMMON: &[u8; 32_768] = include_bytes!("common.bin");
+static COMMON: &[u8; 32_768] = &packed(include_bytes!("common.hex"));
+
+/// `common.hex` (a digit a place, 128 to a line) as two places to a byte, done by the compiler.
+const fn packed(text: &[u8; 65_536 + 512]) -> [u8; 32_768] {
+    let mut out = [0; 32_768];
+    let mut at = 0;
+    while at < 65_536 {
+        let digit = text[at + at / 128];
+        let value = if digit <= b'9' { digit - b'0' } else { digit - b'a' + 10 };
+        out[at / 2] |= value << (4 * (at % 2));
+        at += 1;
+    }
+    out
+}
 
 fn common(gram: &[char]) -> i32 {
     let packed = gram.iter().fold(0u32, |sum, &c| (sum << 8) | c as u32);
@@ -94,7 +107,7 @@ fn grams(text: &str) -> Need {
 /// hold them all by chance. Each is a list to walk, and each part offered for nothing is a note to read. One trigram
 /// says something about the next, so each after the first is counted for half of what it would rule out alone.
 fn enough(found: &[(i32, String)]) -> usize {
-    /// log2 of the pieces of text `common.bin` was counted over.
+    /// log2 of the pieces of text `common.hex` was counted over.
     const PIECES: i32 = 13;
     let mut left = 2 * PIECES;
     for (at, (common, _)) in found.iter().enumerate() {
