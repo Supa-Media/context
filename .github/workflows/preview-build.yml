@@ -100,6 +100,7 @@ jobs:
         run: |
           node --test scripts/preview-do-scope.test.mjs
           node scripts/preview-pool-workerd.mjs
+          node scripts/preview-objects-workerd.mjs
 
       # The same plan the deploy makes, only to skip the web export when the
       # app and the router did not change. A wrong answer here can only leave

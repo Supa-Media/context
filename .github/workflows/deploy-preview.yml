@@ -370,6 +370,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # "off" leaves a fresh preview's own four gateway classes a namespace each (docs/preview-sandbox.md).
+          SHARED_OBJECTS_SWITCH: ${{ vars.PREVIEW_SHARED_OBJECTS }}
         run: |
           set -euo pipefail
           git fetch --no-tags --quiet origin "$HEAD_SHA"

@@ -303,6 +303,45 @@ rarely changes. Until then a preview that shares, which a branch cut from
 `596dd844` still can, does not count as QA evidence. The purge of a closed
 preview's records, which runs on the host's daily alarm, was not tested.
 
+## One namespace for a preview gateway's own classes (2026-12-24)
+
+Seyi, 2026-12-24: a normal preview should use no Durable Object namespaces of its own; the account's 500 were full
+(471 in use, 391 of them by 34 previews). The shared host already took six gateway classes. Four stayed, one
+namespace each on every preview: WorkspaceStore, TexStore, DataSync and SearchBench.
+
+**Why the host cannot take them.** Each runs on its own preview's environment: the control plane address and the
+keys derived for that pull request, Workers AI, the texting binding, sockets that hibernate, and alarms, which wake
+an object with no request and so no caller to say whose environment to use. A host's environment is fixed when the
+host deploys. Giving it each preview's keys would mean keeping them in an object, which non-negotiable 1 forbids,
+and the host is deliberately built with no access to workspace storage. Their code also changes often: of the 56
+merges this checkout could see, 15 touched WorkspaceStore's import graph, 14 DataSync's, 15 SearchBench's and 1
+TexStore's (18 touched at least one), and each such pull request would fall back to dedicated namespaces anyway.
+
+**What was built instead.** The preview's own Worker exports one class, `PreviewObjects`, that holds all four kinds
+(`packages/sandbox/src/pool/objects.mjs`, the mechanism Tex's preview Worker uses for its own classes). An object's
+name carries its kind, and the object runs that kind's class unchanged. Four namespaces become one per preview, and
+nothing crosses a preview: the namespace, its environment, its alarms and its code are that Worker's. The branch's
+own object code runs inside it, so no classifier is involved, and teardown is unchanged: deleting the Worker deletes
+the namespace.
+
+**Rules that hold it.**
+
+- Only the trusted deploy turns it on, by rewriting the rendered config (`sharedObjectsConfig`). A branch's config
+  that names `PreviewObjects` or `PREVIEW_OBJECTS` is refused at render.
+- A preview whose four classes exist is never rewritten: its notes would be stranded in the old namespaces. A
+  preview on the one class is never deployed without it.
+- A stand-in over each binding gives ids by name only and prefixes its own kind, so a caller cannot name another
+  kind's object. An object woken with no kind in its name runs nothing and is dropped from memory.
+- Production and staging never load the preview entry, and their bindings in the same file are not touched.
+
+**What it does not do.** A normal preview still makes one namespace, not zero. Zero needs the four classes to run
+without their preview's environment, which is the blocker above. It rests on the runtime handing an object its name
+when an alarm or a hibernated socket wakes it; workerd does (`scripts/preview-objects-workerd.mjs`), and the first
+hosted preview must be checked before this is relied on.
+
+**What fails if it is reversed:** `packages/sandbox/src/pool-objects.test.mjs`, the shared-object tests in
+`pool-config.test.mjs` and `scripts/preview-do-route.test.mjs`, and `scripts/preview-objects-workerd.mjs`.
+
 ## What a simplification would cost
 
 Each of these would reopen a risk this decision closed.
