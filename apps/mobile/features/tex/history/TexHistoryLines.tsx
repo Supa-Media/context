@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Loading } from "../../design/components/Loading";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { More, T, useWide } from "../page/TexPageParts";
 import type { TexPageSource } from "../page/texPageSource";
@@ -112,7 +113,7 @@ function MiniLines({ history, openFull }: { history: HistoryRead; openFull: (cho
 export function HistoryState({ history, children }: { history: HistoryRead; children: ReactNode }) {
   const { waiting, read, days } = history;
   if (waiting) return null;
-  if (read === null) return <ActivityIndicator size="small" />;
+  if (read === null) return <Loading words="Loading the history" />;
   if (read.kind !== "ok")
     return (
       <T size={13} tone="muted" testID="tex-history-failed">
