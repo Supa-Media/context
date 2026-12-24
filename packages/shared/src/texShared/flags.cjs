@@ -126,6 +126,7 @@ const FLAGS = Object.freeze({
     description: "Reading, saving or listing a note granted to somebody outside the workspace asks the workspace object whether the grant still opens it, instead of Convex's copy of the rows. Only for an object-home workspace whose every member has the flag, or everyone.",
     added: "2026-12-24",
     expires: "2026-12-31",
+    staff: true,
   },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
