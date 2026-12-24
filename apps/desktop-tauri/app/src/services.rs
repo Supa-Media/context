@@ -26,6 +26,8 @@ pub struct Plumbing {
     pub tokens: Arc<dyn TokenSource>,
     /// Where this computer's own grant for Tex is kept, apart from the sign-in.
     pub machine_grant: Arc<dyn SecretStore>,
+    /// Where the key is kept that seals meeting audio still to be sent.
+    pub audio_key: Arc<dyn SecretStore>,
     /// Tell the page, and the menu bar, what changed.
     pub events: Arc<dyn EventSink>,
 }

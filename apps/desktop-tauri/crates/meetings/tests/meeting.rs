@@ -3,7 +3,6 @@
 
 mod support;
 
-use std::fs;
 use std::time::Duration;
 
 use context_desktop_bridge::calendar::upcoming_from;
@@ -14,7 +13,7 @@ use context_meetings::protocol::{new_meeting_id, Channel, MeetingSource, Meeting
 use context_meetings::{notices, Event};
 use serde_json::json;
 use support::bench::{bench, bench_with, Bench, BOTH};
-use support::{eventually, World, TOKEN};
+use support::{eventually, files, World, TOKEN};
 
 #[test]
 fn a_meeting_becomes_segments_and_exactly_one_finalize() {
@@ -93,7 +92,7 @@ fn each_side_keeps_its_name_and_its_own_ids() {
 }
 
 #[test]
-fn audio_and_words_never_reach_this_crates_own_files() {
+fn a_transcribed_piece_leaves_nothing_on_this_computer() {
     let Bench {
         world,
         service,
@@ -104,22 +103,21 @@ fn audio_and_words_never_reach_this_crates_own_files() {
     let _room = world.machine.humming(&BOTH);
     world.machine.play(Channel::Mic, 20_500, 0.3);
     eventually("words", || service.view().unwrap().segments >= 1);
-    let files: Vec<_> = fs::read_dir(folder.path())
-        .unwrap()
-        .map(|file| file.unwrap())
-        .collect();
-    assert!(!files.is_empty());
-    for file in files {
-        let bytes = fs::read(file.path()).unwrap();
-        assert!(
-            bytes.len() < 4096,
-            "{:?} is {} bytes",
-            file.path(),
-            bytes.len()
-        );
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(!text.contains("RIFF") && !text.contains("words from") && !text.contains(TOKEN));
-    }
+    eventually("the audio to go", || {
+        files(folder.path()).iter().all(|(_, bytes)| {
+            let text = String::from_utf8_lossy(bytes);
+            bytes.len() < 4096
+                && !text.contains("RIFF")
+                && !text.contains("words from")
+                && !text.contains(TOKEN)
+        })
+    });
+    service.end_meeting();
+    eventually("the folder to go", || {
+        !files(folder.path())
+            .iter()
+            .any(|(path, _)| path.to_string_lossy().contains("mtg_"))
+    });
 }
 
 #[test]
@@ -296,24 +294,6 @@ fn a_pause_records_nothing_and_does_not_count() {
 }
 
 #[test]
-fn a_slow_gateway_costs_words_and_never_the_recording() {
-    let Bench { world, service, .. } = bench();
-    service.record_now(None).unwrap();
-    let _room = world.machine.humming(&BOTH);
-    world.whisper.hold(true);
-    for _ in 0..5 {
-        world.machine.play(Channel::Mic, 20_000, 0.3);
-    }
-    eventually("the dropped piece", || {
-        service.view().unwrap().notice == Some(notices::CHUNK_DROPPED)
-    });
-    assert_eq!(world.whisper.count(), 3);
-    assert!(service.recording());
-    world.whisper.hold(false);
-    assert!(service.end_meeting().unwrap().segments >= 3);
-}
-
-#[test]
 fn a_meeting_the_gateway_does_not_know_yet_gets_time_and_then_says_so_once() {
     let Bench { world, service, .. } = bench();
     service.record_now(None).unwrap();
@@ -323,33 +303,20 @@ fn a_meeting_the_gateway_does_not_know_yet_gets_time_and_then_says_so_once() {
         .answers(|_| (404, json!({ "error": "meeting_not_found" })));
     world.machine.play(Channel::Mic, 20_100, 0.3);
     eventually("the first refusal", || {
-        service.view().unwrap().notice == Some(notices::CHUNK_FAILED)
+        service.view().unwrap().notice == Some(notices::AUDIO_KEPT)
     });
     std::thread::sleep(Duration::from_millis(120));
     world.machine.play(Channel::Mic, 20_100, 0.3);
     eventually("giving up", || {
         service.view().unwrap().notice == Some(notices::TRANSCRIPTION_REFUSED)
     });
+    // One that was already on its way still arrives.
+    std::thread::sleep(Duration::from_millis(50));
     let posts = world.whisper.count();
     world.machine.play(Channel::Mic, 20_100, 0.3);
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(world.whisper.count(), posts, "it stops sending");
     assert!(service.recording());
-}
-
-#[test]
-fn a_moment_without_a_token_costs_one_piece_and_not_the_meeting() {
-    let Bench { world, service, .. } = bench();
-    service.record_now(None).unwrap();
-    let _room = world.machine.humming(&BOTH);
-    *world.gateway.1.lock().unwrap() = false;
-    world.machine.play(Channel::Mic, 20_100, 0.3);
-    eventually("the lost piece", || {
-        service.view().unwrap().notice == Some(notices::CHUNK_FAILED)
-    });
-    *world.gateway.1.lock().unwrap() = true;
-    world.machine.play(Channel::Mic, 20_100, 0.3);
-    eventually("words again", || service.view().unwrap().segments >= 1);
 }
 
 #[test]

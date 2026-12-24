@@ -5,7 +5,8 @@
 pub mod bench;
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -200,6 +201,7 @@ pub struct Whisper {
     pub posts: Mutex<Vec<Post>>,
     pub answer: Mutex<Answer>,
     held: Mutex<bool>,
+    offline: Mutex<bool>,
     freed: Condvar,
 }
 
@@ -215,6 +217,7 @@ impl Default for Whisper {
                 )
             })),
             held: Mutex::new(false),
+            offline: Mutex::new(false),
             freed: Condvar::new(),
         }
     }
@@ -229,6 +232,10 @@ impl Whisper {
         *self.held.lock().unwrap() = held;
         self.freed.notify_all();
     }
+    /// No answer at all, as with no network.
+    pub fn offline(&self, offline: bool) {
+        *self.offline.lock().unwrap() = offline;
+    }
     pub fn count(&self) -> usize {
         self.posts.lock().unwrap().len()
     }
@@ -242,6 +249,9 @@ impl Http for Whisper {
         body: &[u8],
         _: Duration,
     ) -> Result<HttpReply, String> {
+        if *self.offline.lock().unwrap() {
+            return Err("the network is unreachable".into());
+        }
         let body: Value = serde_json::from_slice(body).unwrap();
         self.posts.lock().unwrap().push(Post {
             url: url.into(),
@@ -264,6 +274,8 @@ impl Http for Whisper {
 #[derive(Default)]
 pub struct Outbox {
     pub writes: Mutex<Vec<(String, WriteKind, Value)>>,
+    /// The workspace each write was for.
+    pub contexts: Mutex<Vec<Option<String>>>,
     pub drains: Mutex<usize>,
     /// Kinds of write the disk has no room for.
     pub no_room: Mutex<Vec<WriteKind>>,
@@ -282,10 +294,17 @@ impl Outbox {
 }
 
 impl MeetingQueue for Outbox {
-    fn queue(&self, id: &str, kind: WriteKind, body: Value, _: Option<&str>) -> Result<(), String> {
+    fn queue(
+        &self,
+        id: &str,
+        kind: WriteKind,
+        body: Value,
+        context: Option<&str>,
+    ) -> Result<(), String> {
         if self.no_room.lock().unwrap().contains(&kind) {
             return Err("no space left on device".into());
         }
+        self.contexts.lock().unwrap().push(context.map(Into::into));
         self.writes.lock().unwrap().push((id.into(), kind, body));
         Ok(())
     }
@@ -312,6 +331,8 @@ pub struct World {
     pub whisper: Arc<Whisper>,
     pub outbox: Arc<Outbox>,
     pub events: Arc<Mutex<Vec<Event>>>,
+    /// What the keychain holds.
+    pub key: Arc<Mutex<Option<[u8; 32]>>>,
 }
 
 impl World {
@@ -326,11 +347,12 @@ impl World {
             whisper: Arc::default(),
             outbox: Arc::default(),
             events: Arc::default(),
+            key: Arc::new(Mutex::new(Some([7; 32]))),
         }
     }
 
     pub fn deps(&self, data_dir: &Path) -> Deps {
-        let events = self.events.clone();
+        let (events, key) = (self.events.clone(), self.key.clone());
         Deps {
             backend: Arc::new(self.machine.clone()),
             permissions: self.permissions.clone(),
@@ -342,6 +364,7 @@ impl World {
                 name: "test".into(),
                 app_version: "0.0.0".into(),
             },
+            audio_key: Arc::new(move || *key.lock().unwrap()),
             data_dir: data_dir.into(),
             events: Arc::new(move |event| events.lock().unwrap().push(event)),
             timing: quick(),
@@ -362,4 +385,18 @@ impl World {
             })
             .collect()
     }
+}
+
+/// Every file under a folder, with what is in it.
+pub fn files(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut found = vec![];
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else if let Ok(bytes) = fs::read(&path) {
+            found.push((path, bytes));
+        }
+    }
+    found
 }

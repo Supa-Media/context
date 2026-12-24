@@ -18,7 +18,8 @@ use crate::permissions::{ensure_microphone, Permissions};
 use crate::protocol::{
     iso, now_ms, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState, PROTOCOL_VERSION,
 };
-use crate::transcribe::{Heard, Transcription};
+use crate::spool::{AudioKey, Spool};
+use crate::transcribe::{Courier, Heard};
 use crate::{Event, EventSink};
 
 pub struct Deps {
@@ -28,7 +29,10 @@ pub struct Deps {
     pub http: Arc<dyn Http>,
     pub queue: Arc<dyn MeetingQueue>,
     pub device: MeetingDevice,
-    /// Where the open meeting's file lives. The app's own data folder.
+    /// Seals the audio that waits on this computer.
+    pub audio_key: AudioKey,
+    /// Where the open meeting's file and its waiting audio live. The app's own
+    /// data folder.
     pub data_dir: std::path::PathBuf,
     pub events: EventSink,
     pub timing: Timing,
@@ -43,6 +47,7 @@ pub struct SessionView {
     pub title: String,
     pub state: MeetingState,
     pub started_at_ms: i64,
+    pub ended_at_ms: Option<i64>,
     pub recorded_ms: u64,
     pub capturing: bool,
     pub frames: u64,
@@ -80,6 +85,8 @@ struct Live {
     meeting: OpenMeeting,
     state: MeetingState,
     started_ms: i64,
+    /// When the recording stopped, whatever was still being sent then.
+    ended_ms: Option<i64>,
     /// Time recorded before the stretch now open.
     banked: Duration,
     running_since: Option<Instant>,
@@ -89,7 +96,6 @@ struct Live {
     queues: bool,
     notice: Option<&'static str>,
     failure: Option<&'static str>,
-    transcription: Option<Arc<Transcription>>,
 }
 
 impl Live {
@@ -142,6 +148,7 @@ fn session_body(
 pub struct Controller {
     deps: Deps,
     recorder: Recorder,
+    courier: Courier,
     journal: Mutex<Journal>,
     /// Held across a whole begin, pause or end, so two of them never overlap.
     step: Mutex<()>,
@@ -151,9 +158,26 @@ pub struct Controller {
 
 impl Controller {
     pub fn new(deps: Deps) -> Arc<Self> {
-        Arc::new_cyclic(|me| Self {
+        let journal = Journal::open(&deps.data_dir);
+        let spool = Spool::new(&deps.data_dir, journal.ours(), deps.audio_key.clone());
+        Arc::new_cyclic(|me: &Weak<Self>| Self {
             recorder: Recorder::new(deps.backend.clone(), deps.timing),
-            journal: Mutex::new(Journal::open(&deps.data_dir)),
+            courier: Courier::new(
+                deps.http.clone(),
+                deps.gateway.clone(),
+                deps.queue.clone(),
+                spool,
+                deps.not_yet_grace,
+                {
+                    let me = me.clone();
+                    Arc::new(move |session, heard| {
+                        if let Some(me) = me.upgrade() {
+                            me.heard(session, heard);
+                        }
+                    })
+                },
+            ),
+            journal: Mutex::new(journal),
             step: Mutex::new(()),
             live: Mutex::new(None),
             me: me.clone(),
@@ -169,6 +193,7 @@ impl Controller {
             title: live.meeting.title.clone(),
             state: live.state,
             started_at_ms: live.started_ms,
+            ended_at_ms: live.ended_ms,
             recorded_ms: live.recorded_ms(),
             capturing: self.recorder.capturing(),
             frames: live.frames,
@@ -233,7 +258,7 @@ impl Controller {
                 return;
             };
             live.meeting.recorded_ms = live.recorded_ms();
-            live.meeting.last_seen_at = iso(now_ms());
+            live.meeting.last_seen_at = iso(live.ended_ms.unwrap_or_else(now_ms));
             live.meeting.clone()
         };
         journal.write(&meeting);
@@ -258,18 +283,7 @@ impl Controller {
         let id = input.id.unwrap_or_else(crate::protocol::new_meeting_id);
         let started_ms = now_ms();
         let started_at = iso(started_ms);
-        let (me, session) = (self.me.clone(), id.clone());
-        let transcription = Transcription::start(
-            &id,
-            self.deps.http.clone(),
-            self.deps.gateway.clone(),
-            self.deps.not_yet_grace,
-            Arc::new(move |heard| {
-                if let Some(me) = me.upgrade() {
-                    me.heard(&session, heard);
-                }
-            }),
-        );
+        self.courier.open(&id, !input.queue_writes);
         *self.live.lock().unwrap() = Some(Live {
             meeting: OpenMeeting {
                 id: id.clone(),
@@ -283,6 +297,7 @@ impl Controller {
             },
             state: MeetingState::Idle,
             started_ms,
+            ended_ms: None,
             banked: Duration::ZERO,
             running_since: None,
             counted: None,
@@ -290,7 +305,6 @@ impl Controller {
             queues: input.queue_writes,
             notice: input.notice,
             failure: None,
-            transcription: Some(Arc::new(transcription)),
         });
 
         let (me, session) = (self.me.clone(), id);
@@ -343,17 +357,14 @@ impl Controller {
     fn recorded(&self, session: &str, event: RecorderEvent) {
         match event {
             RecorderEvent::Frame(frame) => {
-                let transcription = {
+                {
                     let mut live = self.live.lock().unwrap();
                     let Some(live) = live.as_mut().filter(|live| live.meeting.id == session) else {
                         return;
                     };
                     live.frames += 1;
-                    live.transcription.clone()
-                };
-                if let Some(transcription) = transcription {
-                    transcription.push(frame);
                 }
+                self.courier.push(session, frame);
                 self.note_progress();
                 self.emit(Event::Changed);
             }
@@ -379,24 +390,35 @@ impl Controller {
         }
     }
 
+    /// Words may be for a meeting that ended long ago. Those are in the outbox
+    /// already, and nobody is watching for them.
     fn heard(&self, session: &str, heard: Heard) {
-        let segment = match heard {
-            Heard::Notice(notice) => return self.change(|live| live.notice = Some(notice)),
-            Heard::Segment(segment) => segment,
-        };
-        {
+        let segments = {
             let mut live = self.live.lock().unwrap();
             let Some(live) = live.as_mut().filter(|live| live.meeting.id == session) else {
                 return;
             };
-            live.meeting.segment_count += 1;
+            match heard {
+                Heard::Notice(notice) => live.notice = Some(notice),
+                Heard::CaughtUp if live.notice == Some(notices::AUDIO_KEPT) => live.notice = None,
+                Heard::CaughtUp => return,
+                Heard::Segments(_) => {}
+            }
+            match heard {
+                Heard::Segments(segments) => {
+                    live.meeting.segment_count += segments.len() as u64;
+                    segments
+                }
+                _ => vec![],
+            }
+        };
+        if !segments.is_empty() {
+            self.note_progress();
         }
-        self.file(
-            WriteKind::Segments,
-            json!({ "sessionId": session, "segments": [segment] }),
-        );
-        self.note_progress();
-        self.emit(Event::Segment(segment));
+        for segment in segments {
+            self.emit(Event::Segment(segment));
+        }
+        self.emit(Event::Changed);
     }
 
     pub fn pause(&self) {
@@ -451,8 +473,13 @@ impl Controller {
     }
 
     fn close(&self, state: MeetingState, failure: Option<&'static str>) {
+        let session = {
+            let live = self.live.lock().unwrap();
+            live.as_ref().map(|live| live.meeting.id.clone())
+        };
         self.change(|live| {
             live.stop_clock();
+            live.ended_ms = Some(now_ms());
             live.state = state;
             live.failure = failure;
         });
@@ -462,14 +489,8 @@ impl Controller {
             live.counted = Some(summary.recorded_ms);
             live.frames = summary.frames;
         });
-        let transcription = self
-            .live
-            .lock()
-            .unwrap()
-            .as_mut()
-            .and_then(|live| live.transcription.take());
-        if let Some(transcription) = transcription {
-            transcription.finish();
+        if let Some(session) = session {
+            self.courier.finish(&session);
         }
         self.note_progress();
         let meeting = {
@@ -485,7 +506,8 @@ impl Controller {
         }
     }
 
-    /// The last session row and the one finalize.
+    /// The last session row and the one finalize, which waits for the meeting's
+    /// audio if some is still on this computer.
     fn file_ending(&self, meeting: &OpenMeeting) -> bool {
         let ended_at = &meeting.last_seen_at;
         let session = session_body(
@@ -504,7 +526,8 @@ impl Controller {
             "segmentCount": meeting.segment_count,
         });
         let filed = self.queue(&meeting.id, WriteKind::Session, session)
-            && self.queue(&meeting.id, WriteKind::Finalize, finalize);
+            && (self.courier.hold(&meeting.id, &finalize, None)
+                || self.queue(&meeting.id, WriteKind::Finalize, finalize));
         self.deps.queue.request_drain();
         filed
     }
@@ -527,6 +550,21 @@ impl Controller {
             self.journal.lock().unwrap().clear();
         }
         Some(meeting.id)
+    }
+
+    /// Send the audio that is waiting, soon.
+    pub fn catch_up(&self) {
+        self.courier.catch_up();
+    }
+
+    /// The page is filing a meeting in this workspace.
+    pub fn address(&self, session: &str, context: Option<&str>) {
+        self.courier.address(session, context);
+    }
+
+    /// The page's own finalize. True when it waits here for the audio.
+    pub fn hold_ending(&self, session: &str, finalize: &Value, context: Option<&str>) -> bool {
+        self.courier.hold(session, finalize, context)
     }
 
     /// Forget the finished meeting, so the next one can be noticed.

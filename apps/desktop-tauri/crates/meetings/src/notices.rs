@@ -18,6 +18,7 @@ pub const NOTHING_TO_OPEN: &str = "There is nothing for this machine to record, 
 pub const CAPTURE_DISABLED: &str = "This machine is not recording meetings yet. Connect it from the menu bar — that dialog is where you say this machine may record, and it is what turns recording on.";
 pub const MICROPHONE_LOST: &str = "The microphone stopped and did not come back, so this recording ended early. What it heard before that is kept.";
 
+pub const AUDIO_KEPT: &str = "Some audio could not be sent yet. It is kept on this computer, and its words join the meeting once it goes through.";
 pub const CHUNK_DROPPED: &str = "Transcription is running behind, so a few seconds of audio were not transcribed. Recording continues.";
 pub const CHUNK_FAILED: &str =
     "A few seconds of audio could not be transcribed. Recording continues.";
