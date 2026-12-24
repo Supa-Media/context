@@ -158,8 +158,17 @@ jobs:
           ./realmac check
           ./realmac "$PWD/out" 3 "electron=$PWD/Context.app" "rust=$PWD/Context Preview.app"
           ls -d ~/Library/*/*context* || true
+          # The signed-in way: opened, left open, closed, then timed again.
+          ./realmac open "$PWD/kept" "electron=$PWD/Context.app" "rust=$PWD/Context Preview.app" | tee opened.txt
+          sleep 25
+          sed -E 's/.*"pid":([0-9]+).*/\1/' opened.txt | xargs kill
+          sleep 8
+          ./realmac again "$PWD/kept" 2 "electron=$PWD/Context.app" "rust=$PWD/Context Preview.app"
+          ls kept
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: realmac-pictures
-          path: ${{ runner.temp }}/timer/out/*.png
+          path: |
+            ${{ runner.temp }}/timer/out/*.png
+            ${{ runner.temp }}/timer/kept/*.png
