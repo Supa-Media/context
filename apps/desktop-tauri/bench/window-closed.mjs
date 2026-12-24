@@ -30,7 +30,8 @@ const plist = join(work, "Branch.app/Contents/Info");
 const program = join(work, "Branch.app/Contents/MacOS", execFileSync("defaults", ["read", plist, "CFBundleExecutable"], { encoding: "utf8" }).trim());
 const launch = (more) =>
   spawn(program, ["--fake-signals", `--user-data-dir=${join(work, "data")}`], {
-    env: { ...process.env, CONTEXT_DESKTOP_CODE_FROM: join(work, "page"), ...more },
+    // A build that takes these also starts at a local address unless told otherwise.
+    env: { ...process.env, CONTEXT_DESKTOP_UI_URL: "https://context.lc/console", CONTEXT_DESKTOP_CODE_FROM: join(work, "page"), ...more },
     stdio: ["ignore", "inherit", "inherit"],
   });
 
@@ -41,11 +42,17 @@ first.kill();
 await sleep(3_000);
 const app = launch({ CONTEXT_DESKTOP_CLOSE_MS: "20000", CONTEXT_DESKTOP_REST_MS: "3000" });
 await sleep(17_000);
-say("window open", held(app.pid));
+const open = held(app.pid);
+say("window open", open);
 await sleep(16_000);
 const after = held(app.pid);
 say("window closed", after);
 app.kill();
+// A page this small never drew the console, and says nothing about closing it.
+if (!open.some((p) => p.name === "com.apple.WebKit.WebContent" && p.mb > 60)) {
+  console.log("- the page never came up");
+  process.exitCode = 1;
+}
 if (after.some((p) => p.name === "com.apple.WebKit.WebContent")) {
   console.log("- the page's process is still there");
   process.exitCode = 1;

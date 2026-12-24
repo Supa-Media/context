@@ -232,4 +232,5 @@ jobs:
           name: memory-app
           path: ${{ runner.temp }}/branch-app.zip
       - name: Hold the window open, close it, and look at what is left
+        shell: bash
         run: node apps/desktop-tauri/bench/window-closed.mjs "$RUNNER_TEMP/memory" | tee -a "$GITHUB_STEP_SUMMARY"
