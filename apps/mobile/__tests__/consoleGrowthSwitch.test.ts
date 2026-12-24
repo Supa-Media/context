@@ -21,6 +21,8 @@ jest.mock("convex/react", () => {
   const answer = async (ref: never, args: { totals?: boolean }) => {
     const name = `${getFunctionName(ref)}${args.totals ? ":totals" : ""}`;
     mockFake.asked.push(name);
+    // The old page only has to be the one drawn: its reads wait, so it says it is loading.
+    if (mockFake.flag === false) return new Promise(() => undefined);
     if (mockFake.fail.has(name)) throw new Error("made up");
     if (name.endsWith("censusReport")) return { growthFunnel: [{ step: "signed-up", count: 81, isFloor: false }] };
     if (name.endsWith("accountsPage")) return { page: [], isDone: true, continueCursor: "" };
