@@ -678,8 +678,8 @@ refuses the operations; nothing migrates or writes a bot's own sign-in either wa
 ## A mid-run reply forks the live run, and hands its directive back (2026-12-23)
 
 The reserved human-reply slot (`HUMAN_REPLY_SLOT`, `infra/bot-runner/src/humanReply.mjs`) answers a person who writes
-while the bot's run is busy. It answered from a fresh session that knew nothing of the run, so it said "0 helpers
-running" while six were, and a "pause that" in the message reached nobody.
+while the bot's run is busy, until its last helper is done, not only while the main session lives (2026-12-24). It
+answered from a fresh session that knew nothing of the run, so it said "0 helpers running" while six were, and a "pause that" in the message reached nobody.
 
 - **It forks the live orchestrator's session.** The daemon records the orchestrator's session id from the head of
   `/tmp/botrun/out.jsonl` in `/tmp/botrun/orchestrator-session.json` and runs the reply as `claude -p --resume <id>
@@ -696,9 +696,5 @@ running" while six were, and a "pause that" in the message reached nobody.
   something; the daemon writes `{type: "steer", alreadyRepliedToHuman: true, ...}` to the main inbox. `fromPerson`
   refuses it, so it never asks for a reply. `work` shows each steer once in its next answer (`steers.mjs`),
   `next-asks` prints it marked, and an unseen one is carried to the next run once.
-- **It answers until the last helper is done, not only while the main session lives** (2026-12-24). The run script
-  stopped the slot when the main session ended, before waiting for its helpers, so a person who wrote then waited for
-  the slowest helper. It now stops the slot after that wait; a directive given in that time reaches the next run once.
-  Reversing it: `infra/bot-runner/test/humanReplySlot.test.mjs` fails.
 
-`HUMAN_REPLY_SLOT=0` turns the slot off. Reversing it: `infra/bot-runner/test/humanReplyFork.test.mjs` fails.
+`HUMAN_REPLY_SLOT=0` turns the slot off. Reversing it: `humanReplyFork` or `humanReplySlot.test.mjs` fails.
