@@ -15,6 +15,7 @@ import { useBotStates } from "../data/botState";
 import type { Listed } from "../data/store";
 import type { ChatRow, MailView, PeopleMap } from "../data/types";
 import { isYours, peopleKnown, sharedNames, useBotCards, yourPeople } from "../data/names";
+import { rowTime } from "../data/words";
 import { unpinned } from "../data/pins";
 import { rowSays } from "../data/rowSays";
 import { useRows } from "../data/useRows";
@@ -53,6 +54,7 @@ export function MailList({
   status,
   onBack,
   onAsks,
+  now,
   onTex,
   onChat,
   onExpect,
@@ -82,6 +84,8 @@ export function MailList({
   status: ReactNode;
   onBack: () => void;
   onAsks: () => void;
+  /** The time, to the hour: a row says when its last mail came. */
+  now: number;
   onTex: () => void;
   onChat: (row: ChatRow) => void;
   /** A pointer rests on this row, or a finger is on it: it is probably next. */
@@ -113,7 +117,7 @@ export function MailList({
   const pin = useSteady((each: ChatRow, byKey: boolean) => setPin(each, true, byKey));
   const pinning = { pins, people, open, onChat: press, onExpect: expect, onUnpin: (each: ChatRow, byKey: boolean) => setPin(each, false, byKey) };
   const row = (each: ChatRow, at: number, seat = shared.has(each.chat)) =>
-    at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} />;
+    at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} now={now} on={open === each.chat} onChat={press} onExpect={expect} onPin={pin} />;
   const morePins = pinLines(pins, tex !== null).more.length > 0;
   const yours = yourPeople(rows);
   const others = rows.filter((each) => !isYours(each));
@@ -161,7 +165,7 @@ export function MailList({
                 <TexFace size={look.face} />
               </PinTile>
             )}
-            <PinTile label={asksWords(asks)} words="Asks" on={asksOpen} onPress={onAsks} testID="agent-mail-asks">
+            <PinTile label={asksWords(asks)} words="Needs you" on={asksOpen} onPress={onAsks} testID="agent-mail-asks">
               <AsksRing asks={asks} />
             </PinTile>
             <FirstPins tex={tex !== null} {...pinning} />
@@ -187,9 +191,9 @@ export function MailList({
           rows.map((each, at) => row(each, at))
         ) : (
           <>
-            {yours.length > 0 && !faces ? <Head words="Your people" first inset={space.x2} /> : null}
+            {yours.length > 0 && !faces ? <Head words="Your people" first quiet inset={space.x2} /> : null}
             {yours.map((each, at) => row(each, at, true))}
-            {others.length > 0 && !faces ? <Head words="Other chats" first={yours.length === 0} inset={space.x2} /> : null}
+            {others.length > 0 && !faces ? <Head words="Others" first={yours.length === 0} quiet inset={space.x2} /> : null}
             {others.length > 0 && yours.length > 0 && faces ? <View style={styles.stripLine} /> : null}
             {others.map((each, at) => row(each, yours.length + at))}
           </>
@@ -245,6 +249,8 @@ interface ChatLineProps {
   /** `peopleKnown()`: the row's names can change when this does. */
   known: unknown;
   seat: boolean;
+  /** The time, to the hour; absent where a row says no time. */
+  now?: number;
   on: boolean;
   onChat: (row: ChatRow) => void;
   onExpect?: (row: ChatRow) => void;
@@ -256,7 +262,7 @@ interface ChatLineProps {
  * One chat: a face and a name, marked when it waits and heavier when it holds something unread. Drawn again only when
  * what it is given changes: pressing one chat draws that row and the one left, not the list.
  */
-export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, onExpect, onPin, faces = false }: ChatLineProps) {
+export const ChatLine = memo(function ChatLine({ row, people, seat, now, on, onChat, onExpect, onPin, faces = false }: ChatLineProps) {
   useBotCards();
   const onPress = () => onChat(row);
   const styles = useThemedStyles(makeStyles);
@@ -264,6 +270,10 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
   const look = useMailLook();
   useBotStates();
   const { name, shown, seat: title, trouble, waits, unread, label } = rowSays(row, people, seat);
+  /** It waits on the reader: a reply arrow says so, in place of the clock. */
+  const mine = row.waiting_on_you && row.refused !== true;
+  const fresh = row.unread || unread !== null;
+  const time = now === undefined || row.last_at === "" ? "" : rowTime(row.last_at, now);
   const box = useRef<View>(null);
   useHoverTitle(box, trouble === null ? null : `${name}. ${trouble}`);
   const acting = (dots: typeof DOTS | null, draw: (holds: Holds) => ReactNode) =>
@@ -286,18 +296,18 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
         delayLongPress={holds.delayLongPress}
         selected={on}
         radius={look.compact ? radii.card : radii.control}
-        style={[styles.row, { height: look.chat }, look.compact && styles.rowTouch, holds.over && styles.on]}
+        style={[styles.row, { height: look.chat }, look.compact && styles.rowTouch, fresh && styles.fresh, holds.over && styles.on]}
         hoverStyle={styles.hover}
         testID={`agent-mail-chat-${row.chat}`}
       >
         <ChatFace parties={row.with} size={look.face} ground={ground(holds.over)} />
         <View style={styles.words}>
           <View style={styles.name}>
-            {waits !== null ? (
+            {waits !== null && !mine ? (
               <Waiting {...shown} size={look.row} bold open={on} />
             ) : (
               <PickedName on={on} seed={`chat:${row.chat}`}>
-                <Named {...shown} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, (row.unread || on) && styles.bold]} />
+                <Named {...shown} style={[fresh || on ? styles.ink : styles.read, { fontSize: look.row, lineHeight: 20 }, (fresh || on) && styles.bold]} />
               </PickedName>
             )}
           </View>
@@ -307,8 +317,11 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
             </Text>
           )}
         </View>
-        {/* The three dots take its place, and the row's words keep theirs. */}
-        {unread === null && !holds.dots ? null : <Text style={[styles.ink, styles.bold, styles.unread, { fontSize: look.row, lineHeight: 20 }, holds.dots && styles.under]} testID="agent-mail-unread">{unread}</Text>}
+        {/* The three dots take their place, and the row's words keep theirs. */}
+        <View style={[styles.end, holds.dots && styles.under]}>
+          {mine ? <Icon name="reply" size={16} color={colors.text} /> : null}
+          {time === "" ? null : <Text style={[fresh ? styles.ink : styles.muted, fresh && styles.bold, styles.unread, { fontSize: look.seat, lineHeight: 20 }]}>{time}</Text>}
+        </View>
       </PressRow>
     </View>
   ));
@@ -327,7 +340,10 @@ const makeStyles = (colors: Colors) =>
     stripTop: { height: 48, flexShrink: 0, alignItems: "center", justifyContent: "center" },
     stripRows: { gap: space.x1, paddingBottom: space.x3 },
     stripLine: { height: 1, marginVertical: space.x1, marginHorizontal: space.x4, backgroundColor: colors.line },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x2, borderRadius: radii.control },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
+    fresh: { backgroundColor: colors.chipFill },
+    read: { color: colors.text2 },
+    end: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0 },
     rowTouch: { gap: space.x3, borderRadius: radii.card },
     hover: { backgroundColor: colors.rowSelected },
     on: { backgroundColor: colors.rowSelected },
@@ -338,7 +354,7 @@ const makeStyles = (colors: Colors) =>
     ink: { color: colors.text },
     bold: { fontWeight: "600" },
     unread: { flexShrink: 0, fontVariant: ["tabular-nums"] },
-    under: { minWidth: 24, opacity: 0 },
+    under: { opacity: 0 },
     muted: { color: colors.muted },
     said: { paddingHorizontal: space.x4, paddingVertical: space.x2 },
     keys: { flexDirection: "row", justifyContent: "space-around", alignItems: "center", height: 56, flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.line },

@@ -41,7 +41,7 @@ import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
 import { STEP_MS, within } from "./within.js";
-import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
+import { gaveUp, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
@@ -745,11 +745,13 @@ export class BotRunner extends DurableObject {
 
   /** Fresh credentials for a run past REFRESH_MS (`refresh.js`): asked for as a start is, swapped only on hosts it has. */
   async refreshCredentials(run) {
-    // Marked first, so a refused or failed refresh is tried again REFRESH_MS from now, never every poll.
-    await this.#handoff(async () => {
+    // Marked first, as a failed try, so one that is refused, fails or never ends waits its turn and never runs every poll.
+    const tries = (Number(run.refreshTries) || 0) + 1;
+    const mark = (fields) => this.#handoff(async () => {
       const live = await this.read("run");
-      if (live?.startedAt === run.startedAt) await this.storage.put("run", { ...live, secretsAt: Date.now() });
+      if (live?.startedAt === run.startedAt) await this.storage.put("run", { ...live, ...fields });
     });
+    await mark({ secretsAt: Date.now(), refreshTries: tries });
     const who = await this.read("who");
     if (!who) return;
     const ledger = ledgerFor(await this.read("ledger"));
@@ -758,8 +760,23 @@ export class BotRunner extends DurableObject {
       pausedMailed: true, inject: true, ...capabilities, ...refreshAsk(run),
       // A run let past the cap for a person's urgent line keeps its keys; it was counted once, when it started.
       ...(run.urgentExtra === true ? { urgentHuman: true, urgentExtra: Math.max(0, ledger.urgentExtra - 1) } : {}) });
-    log({ event: "credentials_refresh", ...swapInjects(this.ctx.container, this.ctx.exports, refreshedInjects(run, answer)),
-      skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null });
+    const swap = swapInjects(this.ctx.container, this.ctx.exports, refreshedInjects(run, answer));
+    const failed = refreshFailed(answer, swap);
+    log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
+    if (!failed) await mark({ refreshTries: 0 });
+    else if (gaveUp(tries)) await this.tellCutOff(who);
+  }
+
+  /** The bot's person hears, at most once a day, that a run lost its sign-in and the tries to renew it are used up. */
+  async tellCutOff(who) {
+    const why = "cut off";
+    const day = botRunner.spendDay(Date.now());
+    const alerts = await this.read("alerts");
+    const today = alerts?.day === day ? alerts : { day, sent: [] };
+    if (today.sent?.includes(why)) return;
+    const answer = await this.gateway("/runner/alert", { ...who, why });
+    if (answer?.ok === true) await this.storage.put("alerts", { ...today, sent: [...(today.sent ?? []), why] });
+    log({ event: "alert", why, mailed: answer?.ok === true });
   }
 
   /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */

@@ -5,7 +5,6 @@
  * row changed in the move; the reasons below are the ones it was written with.
  */
 
-import { TABLE_ROW } from "../../design/components/Table";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -494,7 +493,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** A projects List row on a pointer: the Areas list's 40-high row (`AreasList.areaRow`), 8 between its marks. */
   rowRoomy: { height: 40, gap: 8 },
   // A ranked project row: a table's row (`Table`), one line, its hairline under it.
-  rowDense: { height: TABLE_ROW, paddingRight: 0 },
+  rowDense: { height: 36, paddingRight: 0 },
   /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
   /**
@@ -557,7 +556,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** The Areas list's name: 13 semibold. */
   rowNameRoomy: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600" },
   /** A ranked project's name: a table's first column. */
-  rowNameDense: { fontWeight: "400", lineHeight: 21 },
+  rowNameDense: { fontWeight: "400", lineHeight: 18 },
   rowNameHere: { fontWeight: "600", color: colors.pickInk },
   rowPick: { flexShrink: 1, minWidth: 0, marginLeft: -5, paddingHorizontal: 5 },
   /** A finished task, in the List: still there, quieter. */

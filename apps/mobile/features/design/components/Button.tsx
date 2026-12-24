@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
-import { leading as lineHeightOf, pointerType as t, radii, touchType } from "../tokens";
+import { leading as lineHeightOf, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
 import { TouchSlop } from "./TouchSlop";
@@ -14,7 +14,7 @@ export { PressRow } from "./PressRow";
  * heights between 26 and 44).
  *
  * - `size`: `sm` 28 for toolbars and rows, `md` 36 for dialogs and forms (the
- *   default), `lg` 48 for a phone and full-width actions. The corner follows
+ *   default), `lg` 44 for a phone and full-width actions. The corner follows
  *   Input: 10 at every size since the owner's 2026-12-08 pick (was 6 at 28 and 36).
  * - `kind`: `primary` is the one default action: Tex blue on paper, the cream
  *   inverse fill on the dark board (the owner, 2026-12-08). Was the inverse fill (`white`
@@ -36,8 +36,8 @@ export { PressRow } from "./PressRow";
  *
  * `mini`, `danger`, `dialog`, `dialogPrimary` and `dialogDanger` are the same
  * shapes under their old names, so the 246 callers that spell them moved onto
- * the three sizes without a diff of their own: `mini` is quiet, `danger`
- * is quiet with red words, and the dialog trio is quiet / primary / primary
+ * the three sizes without a diff of their own: `mini` is quiet small, `danger`
+ * is quiet small with red words, and the dialog trio is quiet / primary / primary
  * danger at the dialog's size. Prefer `kind` and `size` in new code.
  *
  * `white`, `accent`, `ghost`, `decision` and `decisionPrimary` stay outside the
@@ -65,8 +65,8 @@ type Shape = { kind: ButtonKind; tone?: "danger"; size?: ButtonSize; dialog?: tr
 
 /** The older names, as a kind and (where the name fixed one) a size. */
 const SHAPE_OF: Partial<Record<ButtonVariant, Shape>> = {
-  mini: { kind: "quiet", size: "md" },
-  danger: { kind: "quiet", tone: "danger", size: "md" },
+  mini: { kind: "quiet", size: "sm" },
+  danger: { kind: "quiet", tone: "danger", size: "sm" },
   dialog: { kind: "quiet", dialog: true },
   dialogPrimary: { kind: "primary", dialog: true },
   dialogDanger: { kind: "primary", tone: "danger", dialog: true },
@@ -90,8 +90,8 @@ const heroLabel: Record<HeroVariant, TextVariant> = {
   decisionPrimary: "cta",
 };
 
-const HEIGHT: Record<ButtonSize, number> = { sm: 28, md: 36, lg: 48 };
-const GLYPH: Record<ButtonSize, number> = { sm: 16, md: 20, lg: 20 };
+const HEIGHT: Record<ButtonSize, number> = { sm: 28, md: 36, lg: 44 };
+const GLYPH: Record<ButtonSize, number> = { sm: 14, md: 16, lg: 18 };
 /** What each size adds above and below to reach a 44 touch target. */
 const TOUCH_SLOP: Record<ButtonSize, { top: number; bottom: number }> = {
   sm: { top: 8, bottom: 8 },
@@ -263,11 +263,11 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
     outlineStyle: "none",
   } as never,
   sm: { height: HEIGHT.sm, gap: 6, paddingHorizontal: 10, borderRadius: radiusOf("sm") },
-  md: { height: HEIGHT.md, gap: 8, paddingHorizontal: 16, borderRadius: radiusOf("md") },
+  md: { height: HEIGHT.md, gap: 7, paddingHorizontal: 14, borderRadius: radiusOf("md") },
   lg: { height: HEIGHT.lg, gap: 8, paddingHorizontal: 18, borderRadius: radiusOf("lg") },
   smLabel: { fontSize: t.meta, lineHeight: lineHeightOf(t.meta, 1.4) },
   mdLabel: { fontSize: t.ui, lineHeight: lineHeightOf(t.ui, 1.4) },
-  lgLabel: { fontSize: touchType.ui, lineHeight: lineHeightOf(touchType.ui, 1.4) },
+  lgLabel: { fontSize: t.lede, lineHeight: lineHeightOf(t.lede, 1.4) },
 
   mutedLabel: { color: colors.muted },
 
