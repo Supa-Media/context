@@ -7,6 +7,7 @@ import { floatingGapFor } from "../app/frame";
 import { KeyboardSticky, dismissKeyboard, useKeyboardHeight } from "../design/keyboardSticky";
 import { fonts, layout, leading, pointerType as t, radii, tracking } from "../design/tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { BackButton } from "../design/components/BackButton";
 import { Icon } from "../design/components/Icon";
 import { Pill } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
@@ -184,14 +185,7 @@ export function LiveMeetingScreen({ meetingId, onClose }: { meetingId: string; o
   return (
     <Screen style={styles.screen} chrome={{ bottom: keyboard }} testID="live-meeting">
       <View style={styles.topBar}>
-        <Pressable
-          onPress={onClose ?? (() => backOrConsole(router))}
-          accessibilityRole="button"
-          accessibilityLabel="Back to meetings"
-          style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
-        >
-          <Icon name="chevronDown" size={20} />
-        </Pressable>
+        <BackButton to="Meetings" onPress={onClose ?? (() => backOrConsole(router))} label="Back to meetings" touch />
       </View>
 
       <View style={styles.head}>
@@ -579,7 +573,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   topBar: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 13,
+    paddingHorizontal: layout.readingMargin,
     paddingTop: 14,
     paddingBottom: 8,
   },

@@ -8,13 +8,14 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View, type TextInput as NativeField } from "react-native";
+import { StyleSheet, View, type TextInput as NativeField } from "react-native";
+import { CloseButton } from "../../../../design/components/CloseButton";
+import { BackButton } from "../../../../design/components/BackButton";
 import { Button } from "../../../../design/components/Button";
-import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
-import { pointerType, radii, space } from "../../../../design/tokens";
+import { pointerType, space } from "../../../../design/tokens";
 import { fonts } from "../../../../design/tokens/typography";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMailIO } from "../../../mailPage/useMailIO";
@@ -129,16 +130,11 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
       {back === undefined ? (
         <View style={styles.head}>
           <Text variant="tree" style={styles.title} numberOfLines={1}>{title}</Text>
-          <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="env-panel-close">
-            <Icon name="close" size={16} />
-          </Pressable>
+          <CloseButton onPress={onClose} testID="env-panel-close" />
         </View>
       ) : (
         <View>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="env-panel-back">
-            <Icon name="chevronLeft" size={20} />
-            <Text variant="tree" style={styles.strong}>{back}</Text>
-          </Pressable>
+          <BackButton alone to={back} onPress={onClose} touch testID="env-panel-back" />
           <Text variant="tree" style={styles.pageTitle} numberOfLines={1}>{title}</Text>
         </View>
       )}
@@ -218,10 +214,7 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     title: { flexGrow: 1, flexShrink: 1, fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
     pageTitle: { fontSize: pointerType.h3, fontWeight: "600", paddingVertical: space.x1, color: colors.text },
-    strong: { color: colors.text },
     field: { gap: space.x1 },
-    back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, alignSelf: "flex-start" },
-    iconButton: { padding: space.x1, borderRadius: radii.sm },
     block: { gap: space.x2 },
     listRow: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 40, borderBottomWidth: 1, borderBottomColor: colors.line },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

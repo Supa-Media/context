@@ -18,11 +18,13 @@ import { appendMail, openAsk, parseMail, type MailEvent } from "@context/shared/
 import { areaAboutPaths, isReadOnly, mayPost, postersFromAbouts, postersWords } from "@context/shared/src/memoMail.cjs";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { botsVersion, subscribeBots } from "../faces/botIdentity";
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
+import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
-import { radii, space, touchType } from "../../design/tokens";
+import { space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { UnboundFace } from "../faces/AgentIdentityFace";
 import { OwnerFace } from "../files/folderPage/Glyphs";
@@ -458,11 +460,9 @@ export function MailThread({
   const conversationView = (
     <View style={styles.thread} testID="mail-thread">
       {onBack !== undefined ? (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Agent Mail" style={styles.back} testID="mail-back">
-          <Text variant="treeMeta" style={styles.link}>
-            ‹ Agent Mail
-          </Text>
-        </Pressable>
+        <View style={styles.back}>
+          <BackButton alone to="Agent Mail" onPress={onBack} touch testID="mail-back" />
+        </View>
       ) : null}
       <View style={[styles.head, onClose !== undefined && styles.headBar]}>
         <View style={styles.faces} aria-hidden>
@@ -489,17 +489,7 @@ export function MailThread({
         <Button kind="quiet" size="sm" label="Open note" style={{ alignSelf: "center" }} onPress={() => onOpenNote(path)} testID="mail-open-note" />
         )}
         {onClose !== undefined ? (
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Close Agent Mail"
-            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.hover]}
-            testID="mail-close"
-          >
-            <Text variant="treeMeta" style={styles.muted}>
-              Close
-            </Text>
-          </Pressable>
+          <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
         ) : null}
       </View>
       {seats !== null ? <AskFilterRow filter={filter} onFilter={setFilter} /> : null}
@@ -617,6 +607,7 @@ export function MailThread({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    back: { paddingHorizontal: space.x4, paddingTop: space.x1 },
     privateRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4, paddingTop: space.x2 },
     owed: {
       flexDirection: "row",
@@ -638,14 +629,6 @@ const makeStyles = (colors: Colors) =>
     },
     headBar: { height: MAIL_BAR, paddingVertical: 0 },
     faces: { flexDirection: "row", alignItems: "flex-end", gap: space.x1 },
-    back: { paddingHorizontal: space.x4, paddingTop: space.x2 },
-    hover: { backgroundColor: colors.chrome },
-    close: {
-      paddingVertical: space.x1,
-      paddingHorizontal: space.x2,
-      borderRadius: radii.control,
-    },
-    link: { color: colors.noteLink },
     // The thread's title: sans 17 semibold, like the side panel's h5 in the mock (rules.md), with the muted line under it.
     title: { fontWeight: "600", fontSize: touchType.lede },
     muted: { color: colors.muted },

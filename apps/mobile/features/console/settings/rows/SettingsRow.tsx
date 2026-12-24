@@ -1,6 +1,7 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { densityFor } from "../../../app/frame";
+import { BackButton } from "../../../design/components/BackButton";
 import { Button, type ButtonProps } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { PageTitle } from "../../../design/components/PageTitle";
@@ -10,6 +11,7 @@ import { fonts, leading, pointerType, settingsRowType, space } from "../../../de
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { AppLogo } from "./AppLogo";
 import type { AppLogoName } from "./appLogos";
+import { SettingsBackContext, useSettingsBack } from "../settingsBack";
 import { SettingsIcon, SETTINGS_ICON_SIZE } from "./SettingsIcon";
 import type { SettingsIconName } from "./settingsDrawings";
 
@@ -37,17 +39,39 @@ export function useCompactSettings(): boolean {
 export const PaperContext = createContext<"ground" | "noteSheet">("ground");
 
 /** A settings page: its title, then its groups, the same distance apart on every page. */
-export function SettingsPage({ title, children, titleTestID }: { title: ReactNode; children: ReactNode; titleTestID?: string }) {
+export function SettingsPage({
+  title,
+  back,
+  children,
+  titleTestID,
+}: {
+  title: ReactNode;
+  /** The page this one was opened from: "‹ All plugins", in the settings bar, or over the title where there is no bar. */
+  back?: { to: string; label?: string; onPress: () => void; testID?: string };
+  children: ReactNode;
+  titleTestID?: string;
+}) {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.page}>
+      {back === undefined ? null : <PageBack {...back} touch={compact} />}
       <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
         {title}
       </PageTitle>
       {children}
     </View>
   );
+}
+
+/** One Back on a screen: inside Settings the bar's own points here (`settingsBack.ts`), elsewhere it is drawn. */
+function PageBack(props: { to: string; label?: string; onPress: () => void; touch: boolean; testID?: string }) {
+  const bar = useContext(SettingsBackContext);
+  const press = useRef(props.onPress);
+  press.current = props.onPress;
+  const [go] = useState(() => () => press.current());
+  useSettingsBack(props.to, go);
+  return bar === null ? <BackButton alone {...props} /> : null;
 }
 
 /**

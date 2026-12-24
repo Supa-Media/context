@@ -28,7 +28,14 @@ sections 1, 2, 3 and 6; this is why they are what they are, and what holds them.
   outline.
 - **Every page title is 28.** The phone's 34 role is removed from the scale.
 
-Held by `buttonPick`, `switchInk`, `cardMock`, `typeScale`, `menuRender*`,
+- **There is one Back and one Close** (`BackButton`, `CloseButton`). Back is top
+  left, a drawn chevron and the name of the place it goes to; Close is top
+  right, a drawn ×. There were eight ways to go back before, from a typed "‹" to
+  a filled round key. On a phone the bar over every page in Browse is the
+  page's own paper, so the words have something to stand on; only over a page's
+  cover and the map is Back a round key alone.
+
+Held by `buttonPick`, `backAndClose`, `switchInk`, `cardMock`, `typeScale`, `menuRender*`,
 `sharedDialogButtons`, `folderViewSwitchUnderline`, `areaStatus` and
 `icons` under `apps/mobile/__tests__`, and by the component sheet at
 `/preview/kit`.
