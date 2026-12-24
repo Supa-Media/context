@@ -487,6 +487,9 @@ export function FolderPage({
         <TextLink label="Try again" onPress={loaded.retry} testID="folder-load-retry" style={{ minHeight: 44 }} />
       </View>
     ) : null;
+  // The Board's header details come from the folder listing, which can still be present after its read fails.
+  // Do not show those counts or activity controls beside the error as if they described a successful read.
+  const boardReadFailed = boardLike && couldNotLoad !== null;
   // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
   // writes it), named "Untitled project" in its first To do, and opened so the person can name it.
   const projectControls = tasks.controls;
@@ -717,7 +720,7 @@ export function FolderPage({
           </>
         }
       >
-        {summary !== null && (isProject || offersStatus) ? (
+        {!boardReadFailed && summary !== null && (isProject || offersStatus) ? (
           <PropertyLine
             summary={summary}
             compact={compact}
@@ -731,7 +734,7 @@ export function FolderPage({
         ) : null}
         {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way,
             and on its Board and Lanes too, so the three views share one head (A-P16, UI audit 2026-12-07). */}
-        {ranked || (drawsRedesign && tracks) ? null : (
+        {boardReadFailed || ranked || (drawsRedesign && tracks) ? null : (
           <AboutBlock
           path={about}
           title={summary?.heading ?? fallbackTitle}
@@ -744,7 +747,7 @@ export function FolderPage({
           hint={summary !== null && summary.target === about ? summary.lede : null}
           />
         )}
-        {drawsRedesign && boardLike ? (
+        {!boardReadFailed && drawsRedesign && boardLike ? (
           // One row that scrolls sideways on a phone instead of wrapping "Done" onto a line of its own (the UI/UX guide, call 4 A).
           <SideScroll style={styles.loopsScroll} contentContainerStyle={styles.loops} room={0} testID="projects-loops">
             {BOARD_LOOPS.map(({ loop: each, label }) => (
@@ -759,7 +762,7 @@ export function FolderPage({
             ))}
           </SideScroll>
         ) : null}
-        {isProject || ranked ? null : rule}
+        {boardReadFailed || isProject || ranked ? null : rule}
       </FolderHead>
       </View>
       )}
