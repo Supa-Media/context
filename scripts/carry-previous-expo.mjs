@@ -23,7 +23,7 @@
  * error) is skipped and named in the log, and the build ships as built. The
  * old files are byte-for-byte what production served, and Workers Static
  * Assets uploads only hashes it doesn't hold, so a carried file costs no
- * upload. Turn it off with the repository variable WEB_CARRY_PREVIOUS=0.
+ * upload. Turn it off with the repository variable WEB_CARRY_PREVIOUS_OFF=1.
  *
  *   node scripts/carry-previous-expo.mjs --dist apps/mobile/dist --origin https://context.lc [--keep 2]
  */
