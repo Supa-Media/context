@@ -8,6 +8,7 @@
  *  2. The `through` check dropped from `readTimes` → "a message sent after the read is not read".
  *  3. The `held.through >= reached` line dropped → "reading it again keeps the first time".
  *  4. `readTimes` taking any bot's mark → "attack: an app that is not bound as the bot marks nothing".
+ *  5. The `first` check dropped from `readTimes` → "a bot nothing is known of is never called late".
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -39,23 +40,29 @@ async function world({ to = "marlow" } = {}) {
   return { space, store, lines, crane, rails, read, messages, marks: () => space.all("SELECT thread, bot, through, at FROM ws_mail_bot_reads ORDER BY thread").map((row) => ({ ...row })) };
 }
 const short = (id) => id.split(":")[1];
-const readAt = (messages) => messages.map((message) => message.read_at ?? null);
+/** Each message as it is told: when it was read, null for not yet, undefined where nothing is known. */
+const readAt = (messages) => messages.map((message) => message.read_at);
 
 test("opening one thread leaves the others unread", async () => {
   const w = await world();
   await w.read([{ thread: short(w.crane), through: ms(1) }]);
   assert.equal(typeof readAt(w.messages(w.crane))[0], "number");
-  assert.deepEqual(readAt(w.messages(w.rails)), [null]);
+  assert.deepEqual(readAt(w.messages(w.rails)), [undefined], "sent before the bot had read anything here, so nothing is known");
   assert.deepEqual(w.space.told.filter((event) => event.what === "read").map((event) => event.threads), [[w.crane]], "the open pages hear which thread");
 });
 
 test("a message sent after the read is not read, and the one before it still is", async () => {
   const w = await world();
-  await w.read([{ thread: short(w.crane), through: ms(1) }]);
+  markBotReads(w.store, "marlow", NOTE, [{ thread: short(w.crane), through: ms(1) }], ms(5));
   await w.space.put(NOTE, note([...w.lines, line(at(9), "@ada", "marlow", "Before noon?", { re: at(1) })]));
-  const [later, first] = readAt(w.messages(w.crane));
-  assert.equal(later, null);
-  assert.equal(typeof first, "number");
+  assert.deepEqual(readAt(w.messages(w.crane)), [null, ms(5)]);
+});
+
+test("a bot nothing is known of is never called late", async () => {
+  const w = await world();
+  assert.deepEqual(readAt(w.messages(w.crane)), [undefined], "it never read anything here");
+  markBotReads(w.store, "marlow", NOTE, [{ thread: short(w.rails), through: ms(2) }], ms(5));
+  assert.deepEqual(readAt(w.messages(w.crane)), [undefined], "this was sent before its marks begin");
 });
 
 test("reading it again keeps the first time, and a mark never goes past the newest message or back", async () => {
@@ -74,7 +81,7 @@ test("attack: an app that is not bound as the bot marks nothing, nor does a read
   assert.deepEqual(w.marks(), []);
   // Another bot's read of it is not its own.
   await w.read([{ thread: short(w.crane), through: ms(1) }], { bot: "quill" });
-  assert.deepEqual(readAt(w.messages(w.crane)), [null]);
+  assert.deepEqual(readAt(w.messages(w.crane)), [undefined]);
 });
 
 test("attack: malformed marks and threads of another note keep nothing", async () => {
@@ -97,7 +104,7 @@ test("a message to everyone names no one bot, so it says nothing", async () => {
   const w = await world({ to: "everyone" });
   const [thread] = w.space.threads(NOTE);
   await w.read([{ thread: short(thread.id), through: ms(2) }]);
-  assert.deepEqual(readAt(w.messages(thread.id)).filter((each) => each !== null), []);
+  assert.ok(readAt(w.messages(thread.id)).every((each) => each === undefined));
 });
 
 /** The gateway's half: what a tool call says it handed over. */

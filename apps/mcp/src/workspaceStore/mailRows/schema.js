@@ -87,6 +87,8 @@ const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ws_mail_bot_reads (
      thread TEXT NOT NULL, bot TEXT NOT NULL, through INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread, bot)
    ) WITHOUT ROWID`,
+  // When a bot's marks here begin: before that, nothing is known of what it had not read.
+  "CREATE INDEX IF NOT EXISTS ws_mail_bot_reads_bot ON ws_mail_bot_reads (bot, at)",
   // The words of every message and its thread's topic, for search; its rowid is the message's `seq`.
   "CREATE VIRTUAL TABLE IF NOT EXISTS ws_mail_words USING fts5(topic, text, tokenize='unicode61 remove_diacritics 2')",
   // The writer's own (`writer.js`), read by nothing else: what each stored note's rows were made from. An archive copy

@@ -37,22 +37,30 @@ export function markBotReads(store, bot, noteId, threads, now) {
 }
 
 /**
- * When each message was read by the bot it names, by message id: only the newest one a bot's mark covers, because the
- * mark says when that one was reached and nothing of those before it. `messages` are one thread's rows, newest first,
- * from its first page; `botOf` says which bot a recipient is, or null.
+ * What is known of the bot each message names reading it, by message id: the time it did, or null where it has not. Two
+ * messages at most for a bot: its newest, and before that the newest its mark covers, because a mark says when that one
+ * was reached and nothing of those before it. A bot that had read nothing here by the time a message was sent has no
+ * marks to go by (its connection may not be bound), so nothing is said of it. `messages` are one thread's rows, newest
+ * first, from its first page; `botOf` says which bot a recipient is, or null.
  */
 export function readTimes(sql, thread, messages, botOf) {
-  const marks = new Map(all(sql.exec(`SELECT bot, through, at FROM ${T.botReads} WHERE thread = ?`, thread)).map((row) => [row.bot, row]));
-  const times = new Map();
-  if (marks.size === 0) return times;
-  const done = new Set();
+  const known = new Map();
+  const bots = new Map();
   for (const message of messages) {
     const bot = botOf(message.recipient);
-    if (bot === null || done.has(bot) || message.sender === bot) continue;
-    const mark = marks.get(bot);
-    if (mark === undefined || Number(message.sent) > Number(mark.through)) continue;
-    done.add(bot);
-    times.set(message.id, Number(mark.at));
+    if (bot === null || message.sender === bot) continue;
+    if (!bots.has(bot)) {
+      const mark = all(sql.exec(`SELECT through, at FROM ${T.botReads} WHERE thread = ? AND bot = ?`, thread, bot))[0] ?? null;
+      const first = all(sql.exec(`SELECT at FROM ${T.botReads} WHERE bot = ? ORDER BY at LIMIT 1`, bot))[0]?.at ?? null;
+      bots.set(bot, { mark, first, done: false, newest: true });
+    }
+    const held = bots.get(bot);
+    if (held.done) continue;
+    if (held.mark !== null && Number(message.sent) <= Number(held.mark.through)) {
+      held.done = true;
+      known.set(message.id, Number(held.mark.at));
+    } else if (held.newest && held.first !== null && Number(held.first) <= Number(message.sent)) known.set(message.id, null);
+    held.newest = false;
   }
-  return times;
+  return known;
 }
