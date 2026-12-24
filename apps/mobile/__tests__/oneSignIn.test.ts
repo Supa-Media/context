@@ -60,6 +60,8 @@ import { LoginGate } from "../features/auth/oneSignIn/LoginGate";
 import { GoogleSignInScreen } from "../features/auth/oneSignIn/GoogleSignInScreen";
 import { NOT_A_CONTACT } from "../features/auth/oneSignIn/OneSignInScreen";
 import { NAME_EMPTY } from "../features/auth/oneSignIn/NameStep";
+import { makeOneSignInStyles } from "../features/auth/oneSignIn/OneSignInFrame";
+import { darkColors, lightColors } from "../features/design/tokens/colors";
 import { contactShape, phoneForDisplay, phoneFromTyped } from "../features/auth/oneSignIn/contactShape";
 import { ONE_SIGN_IN_HOME, oneSignInNext } from "../features/auth/oneSignIn/destination";
 import { googleStep, REFUSED_COPY } from "../features/auth/oneSignIn/googleStep";
@@ -176,6 +178,12 @@ describe("the sketch's look (Sayo, 2026-12-09: \"light mode looks terrible, what
     expect(face).not.toBeNull();
     const pupils = [...face!.querySelectorAll("circle")].map((c) => c.getAttribute("fill"));
     expect(pupils).toEqual(["#1A1714", "#1A1714"]);
+  });
+
+  test("the page is the app's own page colour in both palettes, not the bare ground (Dev, 2026-12-24)", () => {
+    for (const palette of [lightColors, darkColors]) {
+      expect(makeOneSignInStyles(palette).ground.backgroundColor).toBe(palette.noteSheet);
+    }
   });
 
   test("no label row over the field: its name is its placeholder, as the sketch draws it", () => {

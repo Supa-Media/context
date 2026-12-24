@@ -48,7 +48,7 @@ export function OneSignInScreen({ google }: { google: boolean }) {
   });
   const shape = contactShape(typed);
   const busy = email.submitting || phone.submitting;
-  const spinner = busy ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  const spinner = busy ? <ActivityIndicator color={colors.primaryDisabledLabel} size="small" /> : null;
   const showGoogle = google && Platform.OS === "web";
 
   function change(value: string) {
@@ -137,6 +137,7 @@ export function OneSignInScreen({ google }: { google: boolean }) {
           </Text>
           <View style={[styles.first, styles.codeRow]}>
             <CodeBoxes
+              onSheet
               value={flow.code}
               editable={!busy}
               invalid={error !== null}
