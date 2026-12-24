@@ -16,7 +16,7 @@ test("a page open in Agent Mail over another note shows its pictures", async ({ 
 
 /*
   An ask made in a comment on a sheet said "This page didn't load" (Dev, 2026-12-24): only Markdown was opened here.
-  It opens on the comment, which here is on row 71's last column, off the pane both ways.
+  It opens on the comment, which here is far down in the last column, off the pane both ways.
 */
 test("an ask in a comment on a sheet opens the sheet at that comment", async ({ page }) => {
   await page.goto("/e2e-fixture?screen=agent-mail-page&open=sheet");
