@@ -1,4 +1,4 @@
-import type { Extension } from "@codemirror/state";
+import { StateEffect, type Extension } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -280,6 +280,16 @@ export function noteLinkAt(spans: readonly NoteLinkSpan[], pos: number): NoteLin
 }
 
 
+/**
+ * The note list changed under an open note: draw its links again.
+ *
+ * The list is not in the document, so a list that lands after the note is
+ * neither a document change nor a viewport change, and without this a
+ * `[[name]]` drawn before it stayed dimmed as a note that does not exist
+ * until somebody scrolled or typed.
+ */
+export const refreshNoteLinks = StateEffect.define<null>();
+
 const linkMark = Decoration.mark({ class: "cm-note-link" });
 const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
 
@@ -288,8 +298,9 @@ const unresolvedMark = Decoration.mark({ class: "cm-note-link-unresolved" });
  *
  * A `ViewPlugin` rather than a `StateField` because what it draws depends on
  * the *note list*, which is not in the document: the plugin reads it off the
- * ref at build time, so a list that arrives later is picked up by the next
- * document or viewport change rather than needing a reconfiguration.
+ * ref at build time, and whoever changes the list says so with
+ * `refreshNoteLinks`, so a list that arrives later is drawn as it lands
+ * rather than needing a reconfiguration.
  */
 export function noteLinks(ref: NoteLinkRef): Extension {
   const spansOf = (view: EditorView): NoteLinkSpan[] =>
@@ -302,7 +313,10 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         this.decorations = build(view);
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.viewportChanged) this.decorations = build(update.view);
+        const refreshed = update.transactions.some((transaction) =>
+          transaction.effects.some((effect) => effect.is(refreshNoteLinks)),
+        );
+        if (update.docChanged || update.viewportChanged || refreshed) this.decorations = build(update.view);
       }
     },
     { decorations: (plugin) => plugin.decorations },
