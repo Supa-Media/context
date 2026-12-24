@@ -50,10 +50,11 @@ await sleep(17_000);
 const open = held(app.pid);
 say("window open", open);
 await sleep(16_000);
-const after = held(app.pid);
-say("window closed", after);
+say("window closed", held(app.pid));
+// WebKit takes a moment to end what it no longer needs.
 await sleep(30_000);
-say("half a minute later", held(app.pid));
+const after = held(app.pid);
+say("half a minute later", after);
 app.kill();
 // A page this small never drew the console, and says nothing about closing it.
 if (!open.some((p) => p.name === "com.apple.WebKit.WebContent" && p.mb > 60)) {
