@@ -47,8 +47,10 @@ Links in the copies follow moves too, so undo takes a copy's first version from
 its history. `dry_run` is only ever a boolean: the text `"false"` is refused,
 where other actions read it as `false`. Left for a person: the archive, `templates/`,
 the website, Tex's own folder, sealed pages, and a page holding a project's
-`id:`. Making a note private later does not reach its copy in the archive,
-which is a note of its own. A real run needs `CONTEXT_PAGE_CONVERSION = "on"`: on in previews and
+`id:`. Making a note private later does not yet reach its copy in the
+archive, which is a note of its own. That is temporary: the original will be
+closed with its note (https://github.com/Supa-Media/context/pull/1677), and no
+real page is converted in production before that is live. A real run needs `CONTEXT_PAGE_CONVERSION = "on"`: on in previews and
 staging, unset in production until the conversion's own gates have passed.
 
 **What a simplification would cost.** A redirect map of our own repeats the
@@ -61,6 +63,8 @@ the whole-block check drops words it did not understand.
 `apps/mcp/test/convertPages.test.mjs` (the pass, against a real workspace
 object: private pages, name clashes, repeats, half-done runs, undo) and `convertPagesUndo.test.mjs` (undo after a deferred
 rename and its link repair, a person's edits, sealed pages, `dry_run` as text);
+`convertPagesPush.test.mjs` (one page, several, and a run cut short by its limit,
+with the control plane's updates arriving late);
 `apps/mobile/__tests__/pageViewer.test.ts` ("convertedNoteLink").
 
 ### A page is a Markdown note named `<name>.page.md`, with blocks and sealed code boxes
