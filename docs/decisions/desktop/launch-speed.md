@@ -57,6 +57,48 @@ fails for each bound that is removed.
 Opening a note asked for the list of every note first. The app's store answers
 for one note, and the page asks it that way (`mirrorQuickRead.ts`).
 
+### WebKit's own process starts first, not last
+
+The window was up in under a second and stayed blank for more than another. None
+of that was this app. A page is drawn by a process WebKit starts, which took
+0.4 s to appear and up to 0.7 s to get ready on the test Mac, the same for a bare
+web view with none of this app around it. WebKit starts it at the first
+navigation, which has to wait for AppKit and the window.
+
+`head_start.rs` asks for that process before AppKit begins launching, and the
+window is built with the same configuration so it gets that one. The request is
+a private WebKit call, asked for by name before it is sent: without it the app
+starts as it did before.
+
+The application menu, the menu bar icon and the sign-in wait until the window is
+up (`Shell::finish_starting`). The window cannot draw until `Shell::start`
+returns, so nothing the first screen does not need belongs in it. Notifications
+are the exception: macOS delivers the press that started the app only to a
+delegate set before launching ends.
+
+### The window opens on a picture of the last screen
+
+The console still takes a second to run. Until it has drawn, the window shows a
+picture of what it last showed (`picture.rs`), and does not take clicks. The
+picture goes when the page says it has drawn, and after four seconds whatever it
+says.
+
+A picture is a copy of somebody's notes outside the store they live in, so:
+
+- **The page has to say yes, and says no by default.** `lastLook.ts` allows a
+  saved note or a folder with nothing over it. An encrypted note, unsaved typing,
+  mail, chats, the vault and anything in the right panel are never pictured, nor
+  is a kind of page nobody has added. `lastLook.test.ts` has a row for each.
+- The app asks on both sides of the snapshot and keeps it only if the page gave
+  the same answer twice, so a screen that changed in between is not kept.
+- The first no deletes the picture. So does signing out or forgetting a
+  workspace, including one that is being taken at that moment.
+- One picture, readable by this account alone, beside the notes that are already
+  on this disk in the same way.
+
+It is shown only at the same size and in the same light or dark setting. The
+window opens at the picture's size if that fits the screen.
+
 ### Measuring it
 
 `.github/workflows/desktop-speed.yml` runs the released Electron app and this one
