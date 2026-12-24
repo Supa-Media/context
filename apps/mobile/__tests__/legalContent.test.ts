@@ -78,6 +78,14 @@ describe("the privacy policy says how long diagnostics are kept", () => {
     expect(text).toContain("Sentry keeps crash reports, and the copy of a feedback report sent to it, for up to 90 days");
     expect(text).toContain("can last longer than the reports themselves");
   });
+
+  // Nothing deletes a waitlist row (`apps/convex/functions/lib/schema/waitlist.ts`): build that before promising it here.
+  test("says the waitlist entry and its ad details have no end date and outlive the account", () => {
+    expect(text).toContain("the details of the ad, site and landing page you came from, with no set end date");
+    expect(text).toContain("including the email address or phone number you joined with, is not deleted with your account");
+    expect(text).toContain("We do not save the click ids of X and Meta ads in our database");
+    expect(privacyContent.sections.flatMap((section) => section.body).join(" ")).not.toContain("Nothing else in the address you arrived at is kept");
+  });
 });
 
 describe("the privacy policy describes early-beta diagnostics", () => {
@@ -240,11 +248,11 @@ describe("the policy describes Google data as the code uses it", () => {
     expect(collected).toContain("off until you turn it on");
   });
 
-  test("says what the first touch keeps for a sign-up's channel, and that nothing else from the address is", () => {
+  test("says what the first touch keeps for a sign-up's channel, and what a waitlist entry keeps", () => {
     const diagnostics = privacyContent.sections.find((section) => section.title === "Diagnostics and feedback")!.body.join(" ");
     expect(diagnostics).toContain("its address only, never the page");
     expect(diagnostics).toContain("utm_source, utm_medium and ref");
-    expect(diagnostics).toContain("Nothing else in the address you arrived at is kept.");
+    expect(diagnostics).toContain("your waitlist entry keeps the whole record, with the ad campaign labels on the link and the landing page you saw");
   });
 
   test("says what each web visit sends about its source and whether a person was there", () => {
