@@ -32,7 +32,7 @@ import { MailApp } from "../../features/console/agentMail/MailApp";
 import { learnBot } from "../../features/console/agentMail/data/botState";
 import { rowSays } from "../../features/console/agentMail/data/rowSays";
 import type { ChatRow } from "../../features/console/agentMail/data/types";
-import { NOT_MOVED, NOT_PINNED } from "../../features/console/agentMail/data/pins";
+import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED } from "../../features/console/agentMail/data/pins";
 import { fakeBots, learnFakeBots } from "../../features/console/agentMail/fake/bots";
 import type { FakeMail } from "../../features/console/agentMail/fake/api";
 import { chatOf, ME } from "../../features/console/agentMail/fake/people";
@@ -252,6 +252,7 @@ test("Move to section: into one there is, into a new one, and out, with the empt
   await press("agent-mail-section-make");
   expect(find("agent-mail-section-name")).toBeNull();
   expect(heads()).toEqual(["Pinned", "Design crew", "Money", "Your people", "Others"]);
+  expect(find("agent-mail-pin-said")!.textContent).toBe("Moved to Money.Undo");
   await intoMenu("odette");
   await press("agent-mail-section-none");
   expect(heads()).toEqual(["Pinned", "Design crew", "Your people", "Others"]);
@@ -272,4 +273,31 @@ test("P on a chat in a section pins it, and a move the server would not keep is 
   await press("menu-item-in:Engineering");
   expect(find(row("isla"))!.getAttribute("aria-label")).toMatch(/\. Pinned$/);
   expect(find("agent-mail-pin-said")!.textContent).toBe(NOT_MOVED);
+});
+
+test("out of a section by P or the menu, Undo puts it back there, and the sections keep their order", async () => {
+  mouse();
+  await show(0, 1400, peopleMail(0, FILED));
+  // The first chat of the first section leaves: it stays the first section.
+  await press(`agent-mail-more-${[ME, "fennel", "tansy"].join("--")}`);
+  await press("agent-mail-section");
+  await press("menu-item-in:Engineering");
+  expect(heads().slice(0, 2)).toEqual(["Design crew", "Engineering"]);
+  await key(find(row("isla"))!, "p");
+  expect(find("agent-mail-pin-said")!.textContent).toBe("Pinned, and out of Design crew.Undo");
+  expect(heads()).not.toContain("Design crew");
+  await press("agent-mail-pin-undo");
+  expect(heads().slice(0, 2)).toEqual(["Design crew", "Engineering"]);
+  expect(find("agent-mail-pin-said")).toBeNull();
+});
+
+test("one that couldn't be taken out says it didn't move, not that it didn't unpin", async () => {
+  mouse();
+  const mail = peopleMail(0, FILED);
+  mail.api.pin = async () => NOT_UNPINNED;
+  await show(0, 1400, mail);
+  await intoMenu("isla");
+  await press("agent-mail-section-none");
+  expect(find("agent-mail-pin-said")!.textContent).toBe(NOT_MOVED);
+  expect(heads()).toContain("Design crew");
 });

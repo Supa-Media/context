@@ -16,7 +16,7 @@ export function pinsWith(said: readonly ChatRow[], pressed: Pressed): ChatRow[] 
   return [...said.filter(stays), ...more];
 }
 
-/** The pins under their headings: those only pinned, then each section in the order it was made. */
+/** The pins under their headings: those only pinned, then each section by its name, so none moves as chats come and go. */
 export function sectionsOf(pins: readonly ChatRow[]): { pinned: ChatRow[]; sections: { name: string; rows: ChatRow[] }[] } {
   const by = new Map<string, ChatRow[]>();
   const pinned: ChatRow[] = [];
@@ -24,7 +24,7 @@ export function sectionsOf(pins: readonly ChatRow[]): { pinned: ChatRow[]; secti
     if (row.filed === undefined) pinned.push(row);
     else by.set(row.filed, [...(by.get(row.filed) ?? []), row]);
   }
-  return { pinned, sections: [...by].map(([name, rows]) => ({ name, rows })) };
+  return { pinned, sections: [...by].map(([name, rows]) => ({ name, rows })).sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 /** A section's name as the server keeps it: one line, and theirs already where only the letters' case differs. */

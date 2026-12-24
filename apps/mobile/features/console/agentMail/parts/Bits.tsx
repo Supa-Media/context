@@ -74,7 +74,7 @@ export function Head({ words, count, first = false, inset = 0, end = null, quiet
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const head = (
-    <Text role="heading" aria-level={2} style={[styles.head, { fontSize: quiet ? look.seat : look.row, paddingHorizontal: inset }, quiet && [styles.muted, bits.quietHead], first && bits.firstHead]}>
+    <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.head, { fontSize: quiet ? look.seat : look.row, paddingHorizontal: inset }, quiet && [styles.muted, bits.quietHead], first && bits.firstHead]}>
       {words}{count === undefined ? null : <Text style={styles.count}>{`  ${count}`}</Text>}
     </Text>
   );

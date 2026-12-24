@@ -20,7 +20,7 @@ const SAY = {
   invalid: "list takes nothing else; pin and unpin take chat, and pin a section of up to 40 letters; mark_unread and mark_read take note and thread.",
   no_thread: "No thread like that in a mail note they can open: pass the note's path and the thread's id, like t_8f2a.",
   not_found: 'No chat like that here: pass a position ("pos-4"), a person\'s @handle, a bot\'s mail name, or a mail note\'s path.',
-  full: "They have 100 pinned and in sections already: unpin one first.",
+  full: "They have 100 pinned and in sections already: take one out first, with unpin.",
 };
 
 /** A pinned chat as an agent reads it: what to pass back, its name, and whether it waits on them. */

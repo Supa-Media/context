@@ -1,6 +1,6 @@
 /** The first column: Tex and Needs you, the pinned chats, the reader's sections, then the rest of the chats of Inbox or Team. */
 
-import { Fragment, memo, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PickedName } from "../../../design/components/PickedName";
@@ -16,7 +16,7 @@ import type { Listed } from "../data/store";
 import type { ChatRow, MailView, PeopleMap } from "../data/types";
 import { isYours, peopleKnown, sharedNames, useBotCards, yourPeople } from "../data/names";
 import { rowTime } from "../data/words";
-import { sectionsOf, unpinned } from "../data/pins";
+import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED, sectionsOf, unpinned } from "../data/pins";
 import { rowSays } from "../data/rowSays";
 import { useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
@@ -28,6 +28,9 @@ import { AsksRing, asksWords, FACE, FaceKeys, FacePins, FaceTile, StripKey, Tile
 import { useMailLook } from "./look";
 import { NameSection } from "./NameSection";
 import { FacePinned, placeWords } from "./Pins";
+
+/** How long the line that says where a chat went stays (UI guide, 6 motion). */
+const SAID_MS = 8_000;
 
 /** Whether a list has been scrolled to within a screen of its end. */
 export const nearEnd = ({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent): boolean =>
@@ -109,15 +112,26 @@ export function MailList({
   const expect = useSteady((each: ChatRow) => onExpect?.(each));
   const known = peopleKnown();
   const drawn = useRows();
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ words: string; undo?: () => void } | null>(null);
+  useEffect(() => {
+    if (said?.undo === undefined) return;
+    const timer = setTimeout(() => setSaid(null), SAID_MS);
+    return () => clearTimeout(timer);
+  }, [said]);
   const { pinned, sections } = useMemo(() => sectionsOf(pins), [pins]);
   // The same list until a section comes or goes, so a chat that moves draws no other row again.
   const held = sections.map(({ name }) => name).join("\n");
   const names = useMemo(() => (held === "" ? [] : held.split("\n")), [held]);
   const [naming, setNaming] = useState<{ row: ChatRow; byKey: boolean } | null>(null);
   const place = (each: ChatRow, on: boolean, byKey: boolean, section?: string) => {
-    setSaid(null);
-    void onPin(each, on, section).then(setSaid);
+    const was = pins.find((row) => row.chat === each.chat);
+    // P puts a plain pin back. Out of a section it can't, so the line says what happened and takes it back.
+    const words = section !== undefined ? `Moved to ${section}.` : was?.filed !== undefined ? (on ? `Pinned, and out of ${was.filed}.` : `Out of ${was.filed}.`) : null;
+    setSaid(words === null ? null : { words, undo: () => {
+      setSaid(null);
+      void onPin(each, was !== undefined, was?.filed).then((problem) => problem !== null && setSaid({ words: problem }));
+    } });
+    void onPin(each, on, section).then((problem) => problem !== null && setSaid({ words: words !== null && (problem === NOT_PINNED || problem === NOT_UNPINNED) ? NOT_MOVED : problem }));
     if (byKey) focusChat(each.chat);
   };
   const pin = useSteady((each: ChatRow, byKey: boolean) => place(each, !pinned.some((row) => row.chat === each.chat), byKey));
@@ -232,7 +246,7 @@ export function MailList({
           </>
         )}
       </ScrollView>
-      {said === null ? null : <UndoLine message={said} touch={look.compact} style={styles.said} testID="agent-mail-pin-said" />}
+      {said === null ? null : <UndoLine message={said.words} onUndo={said.undo} touch={look.compact} style={styles.said} testID="agent-mail-pin-said" undoTestID="agent-mail-pin-undo" />}
       {naming === null ? null : (
         <NameSection
           chat={rowSays(naming.row, people, false).name}
@@ -243,7 +257,7 @@ export function MailList({
           }}
           onCancel={() => {
             setNaming(null);
-            if (naming.byKey) focusChat(naming.row.chat);
+            focusChat(naming.row.chat);
           }}
         />
       )}
