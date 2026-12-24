@@ -23,15 +23,16 @@ name: Collaboration
 # promotion. Run it by hand (Actions › Collaboration › Run workflow) before
 # merging a change to the editor's room or autosave path.
 #
-# `what: moves` runs only the last job: the branch's gateway in the real
-# Worker runtime, asked over HTTP what the move tools say. It holds no secret.
+# `what: chatgpt` runs only the second job: the branch's gateway in the real
+# Worker runtime, asked over HTTP what ChatGPT asks. It holds no secret.
+# `what: moves` asks it the same way what the move tools say (SUPA-378).
 on:
   workflow_dispatch:
     inputs:
       what:
         description: What to run
         type: choice
-        options: [editors, moves]
+        options: [editors, chatgpt, moves]
         default: editors
 
 permissions:
@@ -84,6 +85,27 @@ jobs:
         with:
           name: collaboration-results
           path: artifacts/collaboration/
+
+  chatgpt:
+    name: ChatGPT endpoint over HTTP
+    if: ${{ inputs.what == 'chatgpt' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install the gateway
+        run: pnpm install --filter "@context/mcp..." --frozen-lockfile
+
+      - name: Start the gateway and ask it what ChatGPT asks
+        run: node --import ./apps/mcp/test/tsRegister.mjs apps/mcp/test/chatgptLive.mjs
 
   moves:
     name: What the move tools say, over HTTP

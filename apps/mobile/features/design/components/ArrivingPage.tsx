@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View, type ModalProps, type ViewStyle } from "rea
 import { arriveAlone, leaveBehind } from "../leaving";
 import { useColors } from "../theme";
 import { motion } from "../tokens/motion";
+import { CLIP } from "./PageSlide";
 import { useSharedReducedMotion } from "./Reveal";
 
 /**
@@ -66,5 +67,4 @@ const arriving =
     : null;
 
 /* `clip` keeps a page 12 lower than it belongs from making the window scroll, and is no scroller itself (`PageSlide`). */
-const CLIP: ViewStyle = Platform.OS === "web" ? ({ overflow: "clip" } as unknown as ViewStyle) : { overflow: "hidden" };
 const styles = StyleSheet.create({ ground: { flex: 1, ...CLIP }, page: { flex: 1 } });

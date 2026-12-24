@@ -11,12 +11,13 @@
  */
 
 import { canSee } from "../privacy/engine.js";
+import { judgingSet } from "./accessWrite.js";
 import { judgeFor } from "./serve.js";
 import { coverAbove, trashCovers } from "./trashCovers.js";
 import { rulesOfTrashed } from "./trashList.js";
 import { TRASH_ROOT, treeOps } from "./treeOps.js";
 import { trashMovers } from "./trashMovers.js";
-import { currentSet, keepRulesOfRestored, pinRestored } from "./trashRules.js";
+import { keepRulesOfRestored, pinRestored } from "./trashRules.js";
 import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 
 /** `.context/trash/<stamp>` for a trash key at `to` (`.context/trash/<stamp>/<path>`). */
@@ -135,7 +136,7 @@ function restore(ctx, body) {
   });
   if (!result.ok) return refused(result);
   const { moved, folders, removed, count, files, rows } = result;
-  const set = currentSet(ctx);
+  const set = judgingSet(ctx);
   const kept = keepRulesOfRestored(ctx, { from, to, rows }, set);
   const pinned = pinRestored(ctx, { path: to, as, lost }, set);
   if (ctx.rows.byPath(stamp) === null) trashCovers(ctx.sql).drop(stamp);

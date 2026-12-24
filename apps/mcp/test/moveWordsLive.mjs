@@ -107,7 +107,7 @@ try {
     check(`${tool} says its own relative links can break`, words.includes(`\`${tool}\``) && /relative links[^.]*usually keep their text/i.test(words) && /can break/.test(words) && /paths from the workspace root/.test(words) && !OLD.test(words), said(words));
   }
   const dry = await call("manage", { action: "move_folder", args: { source: "projects/p", destination: "archive/projects/p", dry_run: true } });
-  check("the folder dry run says so too", /a relative link from one of them to a note outside the folder usually keeps its text and can break/.test(dry) && !OLD.test(dry), dry.slice(0, 600));
+  check("the folder dry run says so too", /a relative link from one of them to a note outside the folder usually keeps its text and can break/.test(dry) && !OLD.test(dry), dry.replaceAll("\n", " ").slice(0, 600));
 } catch (error) {
   check("the run finished", false, error.message);
 } finally {
