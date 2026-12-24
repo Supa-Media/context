@@ -96,8 +96,9 @@ function roomFor(box: Box, hasHeader: boolean, view: { height: number }): Box {
 
 /**
  * A menu grows out of the corner it was opened from (Dev, 2026-12-24: "depth,
- * spacing, and subtle motion rather than heavy borders"). With reduced motion
- * it simply appears.
+ * spacing, and subtle motion rather than heavy borders"), at the middle speed
+ * on the app's one curve: nothing overshoots. With reduced motion it simply
+ * appears.
  */
 function arrival(box: Box, anchor: Anchor | undefined, reduced: boolean): ViewStyle {
   if (reduced) return {};
@@ -109,13 +110,13 @@ function arrival(box: Box, anchor: Anchor | undefined, reduced: boolean): ViewSt
       { from: { opacity: 0 }, to: { opacity: 1 } },
       { from: { transform: `scale(.94) translateY(${y === "top" ? -6 : 6}px)` }, to: { transform: "none" } },
     ],
-    animationDuration: `${motion.menuFadeMs}ms, ${motion.menuGrowMs}ms`,
-    animationTimingFunction: `ease, ${motion.menuEase}`,
+    animationDuration: `${motion.layoutMs}ms`,
+    animationTimingFunction: motion.ease,
   } as unknown as ViewStyle;
 }
 
 function fadeIn(reduced: boolean): ViewStyle {
-  return (reduced ? {} : { animationKeyframes: { from: { opacity: 0 }, to: { opacity: 1 } }, animationDuration: `${motion.menuFadeMs}ms` }) as unknown as ViewStyle;
+  return (reduced ? {} : { animationKeyframes: { from: { opacity: 0 }, to: { opacity: 1 } }, animationDuration: `${motion.layoutMs}ms`, animationTimingFunction: motion.ease }) as unknown as ViewStyle;
 }
 
 /* -------------------------------------------------------------------------- */

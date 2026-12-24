@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from "react";
-import { Animated, Platform, StyleSheet, View } from "react-native";
-import { space } from "../tokens";
+import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
+import { motion, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { useReducedMotion } from "../useReducedMotion";
 import type { QuietIconName } from "./quietIcons";
@@ -141,7 +141,8 @@ function Toast({
     }
     Animated.timing(opacity, {
       toValue: 1,
-      duration: 140,
+      duration: motion.layoutMs,
+      easing: Easing.bezier(...motion.easeBezier),
       useNativeDriver: Platform.OS !== "web",
     }).start();
   }, [reduced, opacity]);
