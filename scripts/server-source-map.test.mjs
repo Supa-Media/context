@@ -128,7 +128,11 @@ for (const works of [true, false]) {
 test("the upload runs unless the variable is 0, so also when nobody set it", () => {
   const workflow = read("upload-server-source-map.yml");
   assert.ok(!/if:.*vars\./.test(workflow), "no if: on a repository variable");
-  const { script } = stepOf(workflow, "Is this turned on");
+  const { text, script } = stepOf(workflow, "Is this turned on");
+  // The later steps read `steps.switch`, and the shell reads this variable: rename either and every step is skipped, or
+  // the variable no longer turns anything off, without a failed run to show it.
+  assert.match(text, /^ {8}id: switch$/m, "the later steps find this step by its id");
+  assert.match(text, /^ {10}SERVER_SOURCE_MAPS: \$\{\{ vars\.SERVER_SOURCE_MAPS \}\}$/m, "the repository variable reaches the shell");
   const on = (value) => {
     const output = join(mkdtempSync(join(tmpdir(), "server-map-switch-")), "output");
     writeFileSync(output, "");
@@ -141,6 +145,13 @@ test("the upload runs unless the variable is 0, so also when nobody set it", () 
   assert.equal(on({ SERVER_SOURCE_MAPS: "0" }), false);
   const after = workflow.slice(workflow.indexOf("      - uses: actions/checkout"));
   assert.equal(after.match(/^ {6}- /gm).length, after.match(/^ {8}if: steps\.switch\.outputs\.on == 'true'$/gm).length, "every later step waits for the switch");
+});
+
+// The gateway's first upload in production could not build: pnpm reads `./apps/mcp...` as that folder alone, and
+// `{apps/mcp}...` as the folder and the workspace packages it bundles. (This job has no pnpm to ask.)
+test("the upload installs the workspace packages the bundle holds", () => {
+  const { script } = stepOf(read("upload-server-source-map.yml"), "Build the bundle");
+  assert.match(script, /^pnpm install --filter "\{\$FOLDER\}\.\.\." --frozen-lockfile$/m);
 });
 
 test("the upload job holds PostHog's key and no other secret, and its failure is not the run's", () => {

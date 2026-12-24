@@ -12,6 +12,7 @@ import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../../design/components/Text";
 import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowText } from "./RowText";
 
 export interface Way<T extends string> {
   readonly id: T;
@@ -61,9 +62,9 @@ export function OptionRows<T extends string>({ options, value, onPick, label, te
             testID={`${testID}-${option.id}`}
           >
             <View style={styles.check}>{on ? <Icon name="check" size={12} /> : null}</View>
-            <Text variant="tree" style={styles.optionWord} numberOfLines={1}>
+            <RowText style={styles.optionWord} numberOfLines={1}>
               {option.label}
-            </Text>
+            </RowText>
             {option.meta === undefined ? null : (
               <Text variant="treeMeta" numberOfLines={1}>
                 {option.meta}

@@ -161,6 +161,9 @@ keeps every push and then lays its own recent changes over it, in the same trans
   rows this object moved or closed are treated so. Moved means every path a row had since those rules were read,
   trash and restore included: one renamed and renamed back stands where the set has it, and they may name it elsewhere.
   Moves are kept as long as access changes are, for this. A row in the trash that such rules do not name is treated so too.
+- **Until a push's set lands, the object does not decide access.** While the rules held are newer than the set, access
+  changes and moves go to the control plane, as they do after a refused set: a rendering from the older set would be
+  refused, or would undo what those rules say. A restore works on the rules held.
 - **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
   held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
   control plane never holds. Five in a row at most, counted afresh once a push needed no other.

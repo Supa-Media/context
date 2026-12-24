@@ -60,8 +60,10 @@ What,Arrives,Leaves,Component
 
 ## Swipes
 
-- **A back swipe follows the finger.** Let go past 40% of the width, or flick, and the page goes back; otherwise it returns. Either way it settles at the middle speed.
-- **A held row lifts** (depth, not a border) and follows the finger. The others make room at the middle speed.
+- **A back swipe follows the finger.** The page comes off to the right like a sheet of paper, its top bar with it, and Home comes up from the left under it, faint at first. Let go past 40% of the width, or flick, and the page goes; let go sooner, or flick back, and it returns. Either way it settles at the middle speed (`EdgeSwipeHome`).
+- **Home is there when it lands.** It does not slide in as well: the swipe has already carried it into place. A page that cannot be left (a note that would not save) comes back, and says why.
+- **A held row lifts** (depth, not a border) and follows the finger or the pointer: a copy of it on the menu's ground with the menu's shadow, a hair larger (`liftDragged`). Rows in the sidebar, rows and cards on a folder page all lift the same way.
+- **The others make room at the middle speed,** where the list has an order (the sidebar): the rows it passes close up behind it and open a gap in front, its own height (`roomFor`). Into a folder, nothing moves and the folder is washed. Put down, it is in its place at once.
 
 ## Rules
 
@@ -77,10 +79,10 @@ What,Arrives,Leaves,Component
 Each line goes when its change lands.
 
 - On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. A page with Close and a page pushed on a phone slide up from the bottom there, the platform's way. In a browser all of these move as written above.
-- On a phone the top bar and the bottom bar change at once while the page between them slides in. So does the bar over settings.
+- On a phone the top bar and the bottom bar change at once while the page between them slides in. So does the bar over settings. Under a back swipe the top bar goes with its page.
 - The live map opens and closes at once. So does a page inside a settings section.
 - A folder closing in the sidebar takes its rows away at once; opening it takes the middle speed.
-- The back swipe jumps Home when the finger lifts; nothing follows it.
+- The map and Agent Mail are not swiped away. A card on a board inside a note is still the browser's own flat picture of it when dragged.
 - A press, a switch, a pick, a tick, a cross-out, archiving and a status change do not move.
 - Odd speeds: Tex's hand-back (1400, and 320 with a bounce), a tapback (a spring), the note placeholder (700), the map's live ring (1600).
 
