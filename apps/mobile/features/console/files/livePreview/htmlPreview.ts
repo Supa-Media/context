@@ -145,6 +145,11 @@ export function fenceBody(
  * fence is still YAML.
  */
 export function htmlPreviews(state: EditorState, frontEnd = 0): HtmlPreview[] {
+  return htmlFencesTagged(state, HTML_PREVIEW_TAG, frontEnd);
+}
+
+/** `htmlPreviews` for the tag named: the scripts-off HTML block (`mockFrame/still.ts`) is found by the same rules. */
+export function htmlFencesTagged(state: EditorState, tag: string, frontEnd: number): HtmlPreview[] {
   const previews: HtmlPreview[] = [];
   const selection = revealSelection(state);
   syntaxTree(state).iterate({
@@ -154,7 +159,7 @@ export function htmlPreviews(state: EditorState, frontEnd = 0): HtmlPreview[] {
       if (node.from < frontEnd) return;
       if (node.name !== "FencedCode") return;
       const fence = node.node;
-      if (fenceTag(state.doc, fence) !== HTML_PREVIEW_TAG) return;
+      if (fenceTag(state.doc, fence) !== tag) return;
       if (
         state.doc.lineAt(fence.from).from !== fence.from ||
         state.doc.lineAt(fence.to).to !== fence.to

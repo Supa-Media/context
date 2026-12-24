@@ -230,6 +230,7 @@ const RAW_WINDOW_LISTENERS_ALLOWED: Record<string, string> = {
   "features/console/files/imageBlock/widget.ts": "a CodeMirror widget, bundled into the editor's WebView and never into the app",
   "features/console/files/livePreview/diagram.ts": "a CodeMirror widget, drawn only where the web editor configures a `diagramHost`, never in the app or its WebView",
   "features/console/files/mockFrame/widget.ts": "a CodeMirror widget, drawn only where the web editor configures a `mockHost` (mockFrame/decorate.ts), never in the app or its WebView",
+  "features/console/files/mockFrame/still.ts": "a CodeMirror widget, drawn only where the web editor configures a `stillHost` (liveEditorWeb/mount.ts), never in the app or its WebView",
   "features/console/files/mockFrame/pins.ts": "the pins of that same live-mock widget, built only inside it",
   "features/console/files/mockFrame/fullscreen.ts": "full screen for that same live-mock widget, built only inside it",
   "features/home/cast/useStudioStage.ts": "listens only once `isStudioStage(window)`, which needs a parent window carrying the studio's flag, never so on a phone",

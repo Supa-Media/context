@@ -8,6 +8,9 @@
  * mock reaches it by `postMessage` from the app, so this Worker never sees a
  * note, a file or a session.
  *
+ * It also serves the scripts-off HTML block's page at `/v1/still` (`still.js`),
+ * which shares this address with the mocks and none of what follows.
+ *
  * What makes it a sandbox is the headers, and they hold even when somebody
  * frames or opens the shell some other way:
  *
@@ -24,6 +27,7 @@
  */
 
 import { KIT_CSS_PATH, KIT_JS_PATH, shellDocument } from "./frame.js";
+import { STILL_PATH, stillResponse } from "./still.js";
 import { KIT_CSS, KIT_FACES, KIT_FONTS, KIT_JS } from "./kit.generated.js";
 
 export const FRAME_PATH = "/v1/frame";
@@ -118,6 +122,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === HEALTH_PATH) return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+    // The scripts-off HTML block (`still.js`): a page and a policy of its own.
+    if (url.pathname === STILL_PATH) return await stillResponse(request, ancestors(env));
     const kit = url.pathname === FRAME_PATH ? null : kitFile(url.pathname);
     if (url.pathname !== FRAME_PATH && kit === null) return plain(404, "not found");
     if (request.method !== "GET" && request.method !== "HEAD") return plain(405, "method not allowed");

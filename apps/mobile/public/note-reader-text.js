@@ -135,7 +135,7 @@
   /** What starts a block of its own right under a list item, instead of carrying its words on. */
   var STARTS = /^\s{0,3}(?:#{1,6}\s|`{3}|~{3}|>|(?:-\s*){3,}$|(?:\*\s*){3,}$|(?:_\s*){3,}$)/;
   /** Fences the app draws as something else, whose size is not known here: their room is held, never their source. */
-  var DRAWN = /^(html-preview|mermaid|form|list|csv|cast|join)$/;
+  var DRAWN = /^(html-preview|html-block|mermaid|form|list|csv|cast|join)$/;
 
   /** One line of the page. `hang` is where a list item's words start, and how much of that its marker takes. */
   function line(html, name, hang) {

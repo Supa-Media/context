@@ -21,6 +21,7 @@ import { LIST_FENCE_LANG } from "../../../../mcp/src/lists/grammar.js";
 import { CSV_FENCE_LANG } from "./csvEmbed/fence";
 import { MERMAID_TAG } from "./livePreview/diagram";
 import { HTML_PREVIEW_TAG } from "./livePreview/htmlPreview";
+import { HTML_BLOCK_TAG } from "@context/shared/src/htmlMocks.cjs";
 
 export interface FenceBlock {
   /** The info-string word. */
@@ -57,6 +58,7 @@ export const FENCE_BLOCKS: readonly FenceBlock[] = [
   { lang: LIST_FENCE_LANG, detail: "a live list of a folder’s notes", body: "from: ", caret: "from: ".length },
   { lang: MERMAID_TAG, detail: "a diagram: flowchart, sequence, timeline", body: "flowchart LR\n  A[Start] --> B[Finish]" },
   { lang: HTML_PREVIEW_TAG, detail: "a chart or mock drawn from HTML", info: " height=160", body: HTML_BODY },
+  { lang: HTML_BLOCK_TAG, detail: "your own HTML and CSS, scripts off", info: " height=160", body: HTML_BODY },
 ];
 
 /**

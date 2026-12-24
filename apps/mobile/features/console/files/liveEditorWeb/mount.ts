@@ -40,6 +40,7 @@ import { commentSheet } from "../comments/sheet";
 import { DIAGRAM_FRAME_PATH } from "../livePreview/diagram";
 import { parseOpening } from "../livePreview/parseOpening";
 import { configuredSandboxOrigin, readMockFile, type MockHost } from "../mockFrame/host";
+import { configuredStillOrigin } from "../mockFrame/still";
 import { spelling } from "../spelling/extension";
 import { getSpelling } from "../spelling/store";
 import { followShowMarkdown } from "./showMarkdown";
@@ -187,6 +188,8 @@ export function mountEditor({
         diagrams: { frameUrl: DIAGRAM_FRAME_PATH },
         // Live mocks, on the sandbox Worker this build names; none named, a still preview (`mockFrame/host.ts`).
         ...mockOption(links),
+        // An author's HTML, scripts off, on the same Worker (`mockFrame/still.ts`).
+        ...stillOption(),
         showMarkdown: getSpelling().showMarkdown,
         ...(onImageProblem === undefined ? {} : { reportImage: onImageProblem }),
         /*
@@ -393,4 +396,10 @@ export function mountEditor({
 function mockOption(links: { current: NoteLinkContext }): { mocks?: MockHost } {
   const origin = configuredSandboxOrigin();
   return origin === null ? {} : { mocks: { origin, notePath: () => links.current.path, read: readMockFile } };
+}
+
+/** Where `html-block` fences are drawn, or nothing when the build names no address for them. */
+function stillOption(): { stillOrigin?: string } {
+  const origin = configuredStillOrigin();
+  return origin === null ? {} : { stillOrigin: origin };
 }
