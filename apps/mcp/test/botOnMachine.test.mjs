@@ -79,7 +79,7 @@ test("mail text never reaches the pending row or the frame; only the item's kind
   const kept = JSON.stringify(w.sql.exec("SELECT * FROM ws_bot_computer").toArray());
   assert.equal(kept.includes(MAIL_TEXT), false);
   assert.equal(kept.includes("payroll"), false, "not even its topic");
-  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "bot", "due_at", "first_at", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
+  assert.deepEqual(Object.keys(w.row()).sort(), ["again", "bot", "due_at", "first_at", "grant_hash", "hold", "items", "kind", "last_at", "machine", "note", "owner", "owner_id", "reason", "reason_at", "run", "state", "state_at", "tries", "try_at", "urgent"]);
   assert.equal(w.row().kind, "ask");
   assert.equal(w.row().note, "bots/nora/ledger/mail/nora.md");
   // An ask waits for its batch; once that is over, the computer that connects takes it.
@@ -290,7 +290,9 @@ test("the result writes the transcript beside the card and ends the grant", asyn
   assert.equal(saved.content.includes(TOKEN), false);
   // The grant ends with the run, the row is cleared, and its status says how it went.
   assert.equal(w.calls.ended.length, 1);
-  assert.deepEqual(w.calls.ended[0], { workspaceId: WS, owner: "@nora", bot: "ledger" });
+  const { grants, ...ended } = w.calls.ended[0];
+  assert.deepEqual(ended, { workspaceId: WS, owner: "@nora", bot: "ledger" });
+  assert.equal(grants.length, 1);
   assert.equal(w.row(), null);
   const status = w.computers.status("ledger");
   assert.equal(status.state, "idle");
@@ -331,6 +333,37 @@ test("Tex receives no event for a bot's run, and still receives every event of i
   await w.frame(server, { type: "accept", runId: job.runId });
   await w.frame(server, { type: "result", runId: job.runId, outcome: "finished", answer: "done", wallMs: 1000 });
   assert.deepEqual(w.tex.slice(1).map((event) => [event.kind, event.jobId]), [["accepted", "job_1"], ["result", "job_1"]]);
+});
+
+// Threat: "a bot's card goes back to the cloud while its computer run is still going, and one run's start or end takes
+// Context away from the other". With a grant for each run, an end names its own.
+test("with a grant for each run, a cloud run and a computer run of one bot leave each other's alone", async () => {
+  for (const ending of ["finished", "refused"]) {
+    const { w, server, assign } = await running({ flags: ["bots.own-computers", "bots.grant-per-run"] });
+    const [own] = w.live;
+    assert.equal(w.row().grant_hash, own);
+    assert.equal(JSON.stringify(w.row()).includes(TOKEN), false, "the row names the grant and never holds it");
+    // The cloud run starts: its grant is another, and the computer run's goes on.
+    await w.gate.controlPlane.botRunGrant(WS, { owner: "@nora", bot: "ledger" });
+    w.gate.cloudState = async () => "running";
+    const cloud = [...w.live].find((each) => each !== own);
+    assert.equal(w.live.size, 2);
+    if (ending === "refused") await w.frame(server, { type: "refuse", runId: assign.runId, code: "inUse" });
+    else await w.frame(server, { type: "result", runId: assign.runId, outcome: "finished", answer: "Done.", wallMs: 1000 });
+    assert.deepEqual([...w.live], [cloud], ending);
+    // Beside a live cloud run too, the transcript is kept.
+    assert.equal(w.calls.saved.length, ending === "finished" ? 1 : 0);
+  }
+});
+
+test("with one grant a bot, the computer run's end leaves a live cloud run's grant", async () => {
+  const { w, server, assign } = await running();
+  await w.gate.controlPlane.botRunGrant(WS, { owner: "@nora", bot: "ledger" });
+  w.gate.cloudState = async () => "running";
+  const cloud = [...w.live];
+  await w.frame(server, { type: "result", runId: assign.runId, outcome: "finished", answer: "Done.", wallMs: 1000 });
+  assert.deepEqual([...w.live], cloud);
+  assert.equal(w.row(), null);
 });
 
 test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {

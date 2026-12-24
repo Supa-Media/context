@@ -17,7 +17,7 @@ const mintArgs = {
   token: v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string() }),
 };
 const minted = v.union(v.null(), v.object({ grantId: v.id("oauthGrants"), expiresAt: v.number(), workspaceId: v.id("workspaces") }));
-const endArgs = { workspaceId: v.string(), owner: v.string(), bot: v.string() };
+const endArgs = { workspaceId: v.string(), owner: v.string(), bot: v.string(), hashedAccessTokens: v.optional(v.array(v.string())) };
 const ended = v.object({
   status: v.union(v.literal("ended"), v.literal("none"), v.literal("unknown")),
   grantIds: v.array(v.id("oauthGrants")),

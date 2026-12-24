@@ -15,8 +15,8 @@
  * `place` here to pick the machine and send the assignment (`kind: "bot"`, the `@work` folder, never computer use).
  *
  * When the run's result arrives the row is cleared (or kept, if more arrived meanwhile), the transcript is written
- * beside the bot's card and the grant is ended (`finishComputerRun`), and only then is the next run tried: a bot has
- * one grant row, so a new mint while the last run's is being ended would be ended with it.
+ * beside the bot's card and the run's grant is ended (`finishComputerRun`), and only then is the next run tried: with
+ * `bots.grant-per-run` off a bot has one grant, so a new mint while the last run's is being ended would end with it.
  *
  * Machine events for a bot's run come here and never reach Tex (`routeMachineEvent`).
  */
@@ -37,7 +37,8 @@ export const BOT_COMPUTER_OP = "ws.bot.computer";
 
 const SCHEMA = [
   // One row per bot with an item waiting or a run going. Kinds, a note's path and times: never mail text, never a grant.
-  `CREATE TABLE IF NOT EXISTS ws_bot_computer (bot TEXT PRIMARY KEY, owner TEXT NOT NULL, owner_id TEXT, kind TEXT NOT NULL, note TEXT, urgent INTEGER NOT NULL DEFAULT 0, items INTEGER NOT NULL DEFAULT 1, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, due_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', state_at INTEGER NOT NULL DEFAULT 0, again INTEGER NOT NULL DEFAULT 0, run TEXT, machine TEXT, reason TEXT, reason_at INTEGER, try_at INTEGER NOT NULL DEFAULT 0, hold INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0)`,
+  // `grant_hash` names the running run's own grant, so its end ends that one and no other run's; it opens nothing.
+  `CREATE TABLE IF NOT EXISTS ws_bot_computer (bot TEXT PRIMARY KEY, owner TEXT NOT NULL, owner_id TEXT, kind TEXT NOT NULL, note TEXT, urgent INTEGER NOT NULL DEFAULT 0, items INTEGER NOT NULL DEFAULT 1, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, due_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', state_at INTEGER NOT NULL DEFAULT 0, again INTEGER NOT NULL DEFAULT 0, run TEXT, machine TEXT, reason TEXT, reason_at INTEGER, try_at INTEGER NOT NULL DEFAULT 0, hold INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, grant_hash TEXT)`,
   `CREATE INDEX IF NOT EXISTS ws_bot_computer_run ON ws_bot_computer (run)`,
   // How each bot's last run on a computer ended, for its status.
   `CREATE TABLE IF NOT EXISTS ws_bot_computer_last (bot TEXT PRIMARY KEY, at INTEGER NOT NULL, outcome TEXT NOT NULL, machine TEXT, machine_name TEXT)`,
@@ -82,6 +83,7 @@ export function computersOn(env) {
  */
 export function botComputers(sql, deps) {
   for (const statement of SCHEMA) sql.exec(statement);
+  if (!all(sql.exec("PRAGMA table_info(ws_bot_computer)")).some((column) => column.name === "grant_hash")) sql.exec("ALTER TABLE ws_bot_computer ADD COLUMN grant_hash TEXT");
   const now = deps.now ?? (() => Date.now());
   const { machines, sockets } = deps;
   const store = { machines, machineSockets: sockets };
@@ -117,7 +119,7 @@ export function botComputers(sql, deps) {
     const hard = HARD.has(reason);
     const tries = Math.min((row.tries ?? 0) + 1, 12);
     const wait = Math.min(MINUTE * 2 ** Math.min(tries - 1, 6), hard ? HARD_MAX_MS : SOFT_MAX_MS);
-    setState(row.bot, "waiting", { reason, reason_at: now(), try_at: now() + wait, hold: hard ? 1 : 0, tries, run: null, machine: null, ...(ownerId ? { owner_id: ownerId } : {}) });
+    setState(row.bot, "waiting", { reason, reason_at: now(), try_at: now() + wait, hold: hard ? 1 : 0, tries, run: null, machine: null, grant_hash: null, ...(ownerId ? { owner_id: ownerId } : {}) });
     log({ event: "waiting", bot: row.bot, reason });
     arm();
   };
@@ -160,7 +162,7 @@ export function botComputers(sql, deps) {
     const row = rowOf(bot);
     const at = now();
     // A start that never came back (the object was restarted under it) is tried again, here as on the alarm.
-    if (row !== null && row.state === "starting" && at - row.state_at >= STUCK_MS) setState(bot, "waiting", { run: null, machine: null, try_at: 0, hold: 0 });
+    if (row !== null && row.state === "starting" && at - row.state_at >= STUCK_MS) setState(bot, "waiting", { run: null, machine: null, grant_hash: null, try_at: 0, hold: 0 });
     else if (row === null || row.state !== "waiting" || row.due_at > at) return;
     else if (row.try_at > at && (row.hold === 1 || !fromEvent)) return;
     let card = null;
@@ -217,7 +219,7 @@ export function botComputers(sql, deps) {
     const after = rowOf(bot);
     if (after === null) return;
     if (answer?.ok === true) {
-      setState(bot, "running", { run: answer.runId, machine: answer.machineId, reason: null, reason_at: null, try_at: 0, hold: 0, tries: 0, owner_id: answer.ownerId ?? after.owner_id });
+      setState(bot, "running", { run: answer.runId, machine: answer.machineId, grant_hash: answer.grant ?? null, reason: null, reason_at: null, try_at: 0, hold: 0, tries: 0, owner_id: answer.ownerId ?? after.owner_id });
       log({ event: "running", bot, machine: answer.machineId });
       arm();
       // A computer that answered before this row said "running" (a refusal comes back at once) is settled now.
@@ -243,8 +245,8 @@ export function botComputers(sql, deps) {
     );
     try {
       // A run the computer itself refused did nothing: no transcript, and its grant ends now.
-      if (run?.result?.refused) await deps.endGrant?.({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner });
-      else await deps.finish({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner, kind: row.kind, note: row.note, machineName, run: run ?? { startedAt: row.state_at, endedAt: now(), result: { outcome } } });
+      if (run?.result?.refused) await deps.endGrant?.({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner, grant: row.grant_hash });
+      else await deps.finish({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner, kind: row.kind, note: row.note, grant: row.grant_hash, machineName, run: run ?? { startedAt: row.state_at, endedAt: now(), result: { outcome } } });
     } catch (error) {
       log({ event: "finish_failed", bot: row.bot, reason: String(error?.name ?? "Error") });
     } finally {
@@ -262,7 +264,7 @@ export function botComputers(sql, deps) {
       drop(bot);
       return;
     }
-    setState(bot, "waiting", { again: 0, run: null, machine: null, reason: null, reason_at: null, try_at: 0, hold: 0, tries: 0 });
+    setState(bot, "waiting", { again: 0, run: null, machine: null, grant_hash: null, reason: null, reason_at: null, try_at: 0, hold: 0, tries: 0 });
     arm();
     if (row.due_at <= now()) later(tryBot(bot));
   }
@@ -360,9 +362,9 @@ export function botComputers(sql, deps) {
       const at = now();
       for (const row of rows()) {
         if (busy.has(row.bot)) continue;
-        if (row.state === "starting" && at - row.state_at >= STUCK_MS) setState(row.bot, "waiting", { run: null, machine: null });
+        if (row.state === "starting" && at - row.state_at >= STUCK_MS) setState(row.bot, "waiting", { run: null, machine: null, grant_hash: null });
         else if (row.state === "finishing" && at - row.state_at >= STUCK_MS) {
-          await Promise.resolve(deps.endGrant?.({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner })).catch(() => null);
+          await Promise.resolve(deps.endGrant?.({ workspaceId: deps.workspaceId(), bot: row.bot, owner: row.owner, grant: row.grant_hash })).catch(() => null);
           settle(row.bot);
         } else if (row.state === "running") {
           const run = row.run ? machines.run(row.run) : null;

@@ -2,6 +2,7 @@
  * The fixture world of `botOnMachine.test.mjs`: the workspace object's real machine rows, sockets and validator over an
  * in-memory SQLite, a fake runner that records every frame it is sent, and a fake control plane. Fake values throughout.
  */
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { viaRunner } from "../src/botRunner/deliver.js";
@@ -40,6 +41,8 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
   const sql = sqlite();
   const accepted = [];
   const tex = [];
+  const perRun = flags.includes("bots.grant-per-run");
+  const live = new Set();
   const calls = { minted: [], ended: [], saved: [], bound: [], retold: [], armed: 0 };
   const cards = { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER } }, ...given };
   const state = { acceptWebSocket: (ws) => accepted.push(ws), getWebSockets: () => accepted.filter((ws) => ws.readyState === 1) };
@@ -61,14 +64,20 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
         const handle = owner.replace(/^@/, "");
         if (!users[handle]) return null;
         calls.minted.push({ workspaceId, owner, bot });
-        return { grant: { accessToken: `${TOKEN}${handle}`, workspaceId, expiresAt: clock.at + 60 * MINUTE, userId: users[handle] } };
+        // As the control plane keeps them: one a run with the flag, else one a bot, whose last token is the live one.
+        const accessToken = `${TOKEN}${handle}${perRun ? `.${calls.minted.length}` : ""}`;
+        if (!perRun) live.clear();
+        live.add(createHash("sha256").update(accessToken).digest("hex"));
+        return { grant: { accessToken, workspaceId, expiresAt: clock.at + 60 * MINUTE, userId: users[handle] } };
       },
       botRunEnd: async (workspaceId, where) => {
         calls.ended.push({ workspaceId, ...where });
+        if (perRun && where.grants) for (const each of where.grants) live.delete(each);
+        else live.clear();
         return { status: "ended" };
       },
     },
-    resolve: async (token) => ({ workspaceId: WS, actorUserId: users[token.slice(TOKEN.length)], scope: "team", flags }),
+    resolve: async (token) => ({ workspaceId: WS, actorUserId: users[token.slice(TOKEN.length).split(".")[0]], scope: "team", flags }),
     openStore: async (session) => ({ userId: session.actorUserId }),
     attach: (opened, session) => {
       opened.actor = { userId: session.actorUserId, workspaceId: WS, name: null };
@@ -116,6 +125,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     calls,
     tex,
     gate,
+    live,
     /** Everything the queue started in the background, run to its end. */
     async settle() {
       while (pending.length > 0) await pending.shift();

@@ -27,14 +27,16 @@ at `bots/<owner>/<bot>/sessions/<timestamp>.md`, and the grant ends with the run
 - **Whose bot it is, for the computer's `bots` rule, is the grant's person** (`session.actorUserId`), never a field a
   caller sends. `place` puts the bot's identity, `kind: "bot"`, the `@work` folder and "no computer use" after
   anything else in the assignment, so nothing upstream can turn a bot's run into a job or point it at a folder.
-- **One run per bot, and the next only after the last is settled.** A bot has one grant row, so minting for a second
-  run would rotate the first run's token. Items that arrive during a run ask for one more after it; the transcript is
-  written and the grant ended before that one starts.
-- **A computer start waits for a live cloud run.** A card switched to a computer can leave a cloud run going, on the same
-  one grant row: a mint would replace its token, and a refused start would end it. So the start asks the cloud runner
-  first and mints nothing while it says `running` or `waiting` (`cloudRun`), or can't be asked (`cloudUnread`). A
-  computer run that ends while a cloud run is live mints and ends nothing either, and its transcript is lost. A grant
-  per run would remove the need for both (`botOnMachineStart.test.mjs`).
+- **One run per bot, and the next only after the last is settled.** Items that arrive during a run ask for one more
+  after it; the transcript is written and the grant ended before that one starts.
+- **Each run's end names its own grant** ([bot-run-grants](./bot-run-grants.md)). With `bots.grant-per-run` on, the row
+  keeps the hash of the run's grant (`grant_hash`: it names the grant and opens nothing), and the end, a refusal and a
+  stuck finish end that one alone, so a cloud run of the same bot goes on and the transcript is still written.
+- **A computer start still waits for a live cloud run**, so a bot is never working in two places. It asks the cloud
+  runner first and mints nothing while that says `running` or `waiting` (`cloudRun`), or can't be asked
+  (`cloudUnread`). With the flag off this also protects the grant: a bot then has one, which a mint would replace and
+  a refused start would end, and a computer run that ends beside a live cloud run ends nothing and loses its
+  transcript (`botOnMachine.test.mjs`, `botOnMachineStart.test.mjs`).
 - **A run lasts the grant's hour at most.** The deadline is the earlier of two hours and the grant's end; today the
   control plane's grant lives 60 minutes and is not renewed on a computer. Anything unfinished is the next run's.
 - **No spend ledger, daily limit, helper pool, kept workspace or health check.** `raise` and `reset` are refused for a

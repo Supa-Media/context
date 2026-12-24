@@ -22,9 +22,12 @@ export function createBotRunMethods({ post }) {
       return objectOrNull(await post("/gateway/bots/run-grant", { workspaceId, owner, bot, botName }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
     },
 
-    /** `{ status: "ended" | "none" | "unknown" }`, or null for an empty answer. */
-    async botRunEnd(workspaceId, { owner, bot }) {
-      return objectOrNull(await post("/gateway/bots/run-end", { workspaceId, owner, bot }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
+    /**
+     * `{ status: "ended" | "none" | "unknown" }`, or null for an empty answer. `grants` are the hashes of the run's own
+     * tokens, so another run of the same bot goes on; without them every live grant of the bot's ends.
+     */
+    async botRunEnd(workspaceId, { owner, bot, grants }) {
+      return objectOrNull(await post("/gateway/bots/run-end", { workspaceId, owner, bot, ...(grants === undefined ? {} : { hashedAccessTokens: grants }) }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
     },
   };
 }

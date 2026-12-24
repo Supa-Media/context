@@ -37,6 +37,8 @@ const { runSettings, runsOnComputer } = botRunner;
 
 /** Bots on people's own computers, for staff until it is launched (`docs/decisions/app-and-console/computers.md`). */
 const OWN_COMPUTERS_FLAG = "bots.own-computers";
+/** Each run has a grant of its own (`docs/decisions/app-and-console/bot-run-grants.md`); off, a bot has one for all its runs. */
+const GRANT_PER_RUN_FLAG = "bots.grant-per-run";
 
 /** The coding tool a computer starts for a card's harness; any other harness is refused a computer. */
 export const COMPUTER_TOOLS = Object.freeze({ "claude-code": "claude", codex: "codex" });
@@ -182,7 +184,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     const said = await opened.skipped.json().catch(() => ({}));
     return { ok: false, reason: stalled !== null ? `timeout_${stalled}` : (failed ?? SKIPS[said?.skip] ?? "noSession") };
   }
-  const { grant, store, session, card, end } = opened;
+  const { grant, mine, store, session, card, end } = opened;
   // Whose bot this is, for the computer's own `bots` rule: the person the control plane minted the grant for.
   const ownerId = typeof session.actorUserId === "string" && session.actorUserId !== "" ? session.actorUserId : typeof store.actor?.userId === "string" ? store.actor.userId : "";
   const refuse = (given) => {
@@ -241,7 +243,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     .catch(() => ({ ok: false, code: "server_error" }));
   if (placed?.ok !== true) return refuse(typeof placed?.code === "string" ? placed.code : "noComputer");
   log({ event: "start", workspaceId: ask.workspaceId, bot: ask.bot, machine: placed.machineId, tool });
-  return { ok: true, runId: placed.runId, machineId: placed.machineId, machineName: placed.machineName ?? null, deadline: placed.deadline ?? deadline, ownerId };
+  return { ok: true, runId: placed.runId, machineId: placed.machineId, machineName: placed.machineName ?? null, deadline: placed.deadline ?? deadline, ownerId, ...(flagOn(session, GRANT_PER_RUN_FLAG) ? { grant: mine.grants[0] } : {}) };
 }
 
 /** The run as the transcript's writer reads it: what the bot said and the steps it took, in order. Never its thinking. */
@@ -273,16 +275,17 @@ export async function finishComputerRun(env, done, deps = {}) {
   const owner = handleOf(done.owner);
   const where = { owner: `@${owner}`, bot: done.bot };
   const run = done.run ?? {};
-  // Its card went back to Cloudflare and that run is going: starting it already replaced this run's token, and a mint
+  // Sharing one grant, with its card back on Cloudflare and that run going: starting it already replaced this run's token, and a mint
   // for the transcript would replace that one's. The transcript is lost rather than the live run's access.
-  if (await cloudRunning(d, done)) return { ok: false };
+  const own = ownGrant(done);
+  if (own === null && (await cloudRunning(d, done))) return { ok: false };
   const opened = await openForBot({ workspaceId: done.workspaceId, bot: done.bot, botName: done.bot }, owner, where, env, d).catch(() => ({ skipped: true }));
   if (opened.skipped) {
     // No transcript without the card; the run's grant ends all the same.
-    await d.controlPlane.botRunEnd(done.workspaceId, where).catch(() => null);
+    await d.controlPlane.botRunEnd(done.workspaceId, { ...where, ...own }).catch(() => null);
     return { ok: false };
   }
-  const { store, session, card, end } = opened;
+  const { mine, store, session, card, end } = opened;
   const settings = runSettings(card.props);
   const outcome = run.result?.outcome;
   const body = {
@@ -296,10 +299,15 @@ export async function finishComputerRun(env, done, deps = {}) {
     asks: [{ type: oneLine(done.kind || "mail", 20), ...(typeof done.note === "string" && done.note !== "" ? { note: done.note } : {}) }],
     events: transcriptEvents(run),
   };
-  const answer = await saveTranscript(body, { store, session, card }, { controlPlane: d.controlPlane, callTool: d.callTool, bind: d.bind, where, end });
+  const answer = await saveTranscript(body, { store, session, card }, { controlPlane: d.controlPlane, callTool: d.callTool, bind: d.bind, mine, end });
+  // The writer ended the grant minted for the write. The run's own is another, and is named.
+  if (own !== null) await d.controlPlane.botRunEnd(done.workspaceId, { ...where, ...own }).catch(() => null);
   const said = await answer.json().catch(() => ({}));
   return said?.ok === true ? { ok: true, path: said.path } : { ok: false };
 }
+
+/** The run's own grant by its hash, as `botRunEnd` takes it; null for a run that shared its bot's one grant. */
+const ownGrant = ({ grant }) => (typeof grant === "string" && /^[0-9a-f]{64}$/.test(grant) ? { grants: [grant] } : null);
 
 /** Whether the bot's one grant is a live cloud run's now. One that can't be read is not: a run's grant always ends. */
 async function cloudRunning(d, { workspaceId, bot }) {
@@ -307,10 +315,11 @@ async function cloudRunning(d, { workspaceId, bot }) {
 }
 
 /** Ends the bot's run grant now: a run the computer refused, or one stopped before it reported. */
-export async function endComputerGrant(env, { workspaceId, bot, owner }, deps = {}) {
-  if (await cloudRunning(defaults(env, deps), { workspaceId, bot })) return;
+export async function endComputerGrant(env, { workspaceId, bot, owner, grant }, deps = {}) {
+  const own = ownGrant({ grant });
+  if (own === null && (await cloudRunning(defaults(env, deps), { workspaceId, bot }))) return;
   const controlPlane = deps.controlPlane ?? createControlPlane(env);
-  await controlPlane.botRunEnd(workspaceId, { owner: `@${handleOf(owner)}`, bot }).catch(() => null);
+  await controlPlane.botRunEnd(workspaceId, { owner: `@${handleOf(owner)}`, bot, ...own }).catch(() => null);
 }
 
 /** Ids and reasons only: never a token, a brief or a card's text. */
