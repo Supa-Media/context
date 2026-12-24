@@ -10,10 +10,11 @@
  * `machineBots.test.mjs`, because `ws.machine.assign` admits again.
  */
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { runAct } from "../src/botRunner/appRoute.js";
 import { runLines } from "../src/botRunner/cardLines.js";
-import { BOT_COMPUTER_OP } from "../src/botRunner/machineRun.js";
+import { BOT_COMPUTER_OP, botComputers } from "../src/botRunner/machineRun.js";
 import { environmentNeedsSecrets } from "../src/botRunner/machineRunGate.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { MACHINE_HEADER, machineSockets } from "../src/workspaceStore/machineSockets.js";
@@ -586,4 +587,18 @@ test("in the real workspace object, a bot's run is never handed to Tex, and its 
   const ask = (fields) => object.fetch(new Request("https://object/call", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: BOT_COMPUTER_OP })) }, body: JSON.stringify(fields) }));
   assert.deepEqual(await (await ask({ workspaceId: WS, action: "status", bot: "ledger", owner: "@nora" })).json(), { ok: false, code: "unknown_bot" });
   assert.deepEqual(await (await ask({ workspaceId: "ws_other", action: "status", bot: "ledger", owner: "@nora" })).json(), { ok: false, code: "bad_call" });
+});
+
+test("a table made before runs named their grant gains the column, once", () => {
+  const db = new DatabaseSync(":memory:");
+  const exec = (query, ...binds) => {
+    const rows = db.prepare(query).all(...binds);
+    return { toArray: () => rows };
+  };
+  const open = () => botComputers({ exec }, { machines: {}, sockets: {} });
+  open();
+  exec("ALTER TABLE ws_bot_computer DROP COLUMN grant_hash");
+  open();
+  open();
+  assert.equal(exec("SELECT name FROM pragma_table_info('ws_bot_computer') WHERE name = 'grant_hash'").toArray().length, 1);
 });

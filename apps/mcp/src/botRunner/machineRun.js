@@ -83,7 +83,7 @@ export function computersOn(env) {
  */
 export function botComputers(sql, deps) {
   for (const statement of SCHEMA) sql.exec(statement);
-  if (!all(sql.exec("PRAGMA table_info(ws_bot_computer)")).some((column) => column.name === "grant_hash")) sql.exec("ALTER TABLE ws_bot_computer ADD COLUMN grant_hash TEXT");
+  if (!all(sql.exec("SELECT name FROM pragma_table_info('ws_bot_computer')")).some((column) => column.name === "grant_hash")) sql.exec("ALTER TABLE ws_bot_computer ADD COLUMN grant_hash TEXT");
   const now = deps.now ?? (() => Date.now());
   const { machines, sockets } = deps;
   const store = { machines, machineSockets: sockets };
