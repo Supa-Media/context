@@ -182,8 +182,8 @@ export const castKeyboardType = {
 export type TypeScale = Readonly<Record<keyof typeof pointerType, number>>;
 
 export const touchType: TypeScale = {
-  label: 13,
-  meta: 13,
+  label: 11,
+  meta: 12,
   ui: 16,
   lede: 16,
   body: 17,

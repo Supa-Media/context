@@ -25,14 +25,14 @@ import { Text } from "./Text";
  *
  * - **Dialog**: 460 wide (`width` for a dialog with a chart in it), on the menus'
  *   paper with their shadow and corner and no border, over the `scrim` token.
- *   The title is Libron 20.
+ *   The title is Libron 19.
  * - **On a phone** (below `layout.narrowBreakpoint`, or `sheet`): the same card,
  *   closer to the window's sides.
  * - **Popover** (`anchor`): the card opens where the thing that raised it is,
  *   over a clear scrim. Ignored on a phone.
  *
  * Its actions go in `DialogActions`, which sizes every Button in it: 36 and
- * bottom right on a computer, 48 and an equal share of the width on a phone.
+ * bottom right on a computer, 44 and an equal share of the width on a phone.
  */
 export function Dialog({
   title,
@@ -253,8 +253,9 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     borderRadius: radii.popup,
     backgroundColor: colors.menuSurface,
     maxHeight: "100%",
-    paddingVertical: 24,
-    paddingHorizontal: 28,
+    paddingTop: 22,
+    paddingBottom: 20,
+    paddingHorizontal: 24,
     boxShadow: shadows.popup,
   },
   /** On a phone the card is the same card, in the middle, close to the window's sides. */

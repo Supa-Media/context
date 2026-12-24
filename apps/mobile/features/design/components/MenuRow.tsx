@@ -254,7 +254,7 @@ export function ItemRow({
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: PADDING_X },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PADDING_X },
   rowTouch: { minHeight: TOUCH_ROW_MIN_HEIGHT, paddingVertical: space.x2 },
   rule: { position: "absolute", top: 0, right: PADDING_X, height: 1, backgroundColor: colors.line },
   /** Hover and keyboard focus are the same state, on purpose: there is one lit row at a time whichever device moved it. */

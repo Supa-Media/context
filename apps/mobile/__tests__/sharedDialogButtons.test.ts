@@ -50,7 +50,7 @@ describe("Button", () => {
   test.each<["sm" | "md" | "lg", number, number]>([
     ["sm", 28, radii.control],
     ["md", 36, radii.control],
-    ["lg", 48, radii.control],
+    ["lg", 44, radii.control],
   ])("size %s is %ipt tall with the %ipt corner", (size, height, radius) => {
     mount(createElement(Button, { label: "Save", kind: "primary", size }));
     expect(css(box("Save")).height).toBe(px(height));
@@ -63,7 +63,7 @@ describe("Button", () => {
     expect(css(box("More")).width).toBe("36px");
   });
 
-  test("the older names land on the three sizes: mini and the dialog pair are medium and one box", () => {
+  test("the older names land on the three sizes: the dialog trio is medium and one box, and mini is small", () => {
     mount(
       createElement("div", null, [
         createElement(Button, { key: "a", label: "Copy", variant: "mini" }),
@@ -72,7 +72,8 @@ describe("Button", () => {
         createElement(Button, { key: "d", label: "Delete", variant: "dialogDanger" }),
       ]),
     );
-    for (const label of ["Copy", "Cancel", "Rename", "Delete"]) {
+    expect(css(box("Copy")).height).toBe("28px");
+    for (const label of ["Cancel", "Rename", "Delete"]) {
       expect(css(box(label)).height).toBe("36px");
       expect(css(box(label)).borderTopWidth).toBe("1px");
     }
@@ -101,19 +102,19 @@ describe("Dialog", () => {
     expect(css(box("Rename")).height).toBe("36px");
   });
 
-  test("on a phone it is the same card, in the middle, with actions of 48 sharing the row", () => {
+  test("on a phone it is the same card, in the middle, with actions of 44 sharing the row", () => {
     mount(dialog(true));
     const sheet = document.querySelector("[data-testid='dialog-sheet']") as HTMLElement;
     expect(css(sheet).borderTopLeftRadius).toBe(px(radii.popup));
     expect(css(sheet).borderBottomLeftRadius).toBe(px(radii.popup));
     expect(css(sheet.parentElement!).justifyContent).toBe("center");
     for (const label of ["Cancel", "Rename"]) {
-      expect(css(box(label)).height).toBe("48px");
+      expect(css(box(label)).height).toBe("44px");
       expect(css(box(label)).flexGrow).toBe("1");
     }
   });
 
-  test("a dialog button laid out by its caller on a phone is still 48, and a mini in the body stays medium", () => {
+  test("a dialog button laid out by its caller on a phone is still 44, and a mini in the body stays small", () => {
     mount(
       createElement(Dialog, {
         title: "Move",
@@ -125,8 +126,8 @@ describe("Dialog", () => {
         ],
       }),
     );
-    expect(css(box("Copy")).height).toBe("36px");
-    expect(css(box("Move here")).height).toBe("48px");
+    expect(css(box("Copy")).height).toBe("28px");
+    expect(css(box("Move here")).height).toBe("44px");
   });
 
   test("a place picker's Cancel on a phone is the quiet half of the action row, not a link", () => {
@@ -149,8 +150,8 @@ describe("Dialog", () => {
     );
     const cancel = document.querySelectorAll("[aria-label='Cancel'][role='button']");
     expect(cancel).toHaveLength(1);
-    expect(css(cancel[0] as HTMLElement).height).toBe("48px");
-    expect(css(box("Move to @context")).height).toBe("48px");
+    expect(css(cancel[0] as HTMLElement).height).toBe("44px");
+    expect(css(box("Move to @context")).height).toBe("44px");
   });
 
   test("a closable dialog's × is the small icon button", () => {

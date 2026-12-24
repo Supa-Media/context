@@ -8,7 +8,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { fonts, leading as lineHeightFor, pointerType as t, radii, touchType } from "../tokens";
+import { fonts, leading as lineHeightFor, pointerType as t, radii } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { useFieldFont } from "../fieldFont";
 import { densityFor } from "../../app/frame";
@@ -97,7 +97,7 @@ export function TextField({
   const describedBy = testID && (hint || error) ? `${testID}-note` : undefined;
   // 16px on a phone, whatever size the caller set, so focusing it never zooms.
   const own = (StyleSheet.flatten([styles[size], props.style]) as { fontSize?: number }).fontSize;
-  const fieldFont = useFieldFont(typeof own === "number" ? own : size === "lg" ? touchType.ui : t.ui);
+  const fieldFont = useFieldFont(typeof own === "number" ? own : size === "lg" ? t.lede : t.ui);
 
   return (
     <View style={containerStyle}>
@@ -527,7 +527,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   */
   sm: { borderRadius: radii.control, paddingHorizontal: 8, fontSize: t.ui },
   md: { borderRadius: radii.control, paddingHorizontal: 10, fontSize: t.ui },
-  lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: touchType.ui },
+  lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: t.lede },
   smOne: { height: INPUT_HEIGHT.sm },
   mdOne: { height: INPUT_HEIGHT.md },
   lgOne: { height: INPUT_HEIGHT.lg },
@@ -558,8 +558,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    minHeight: 56,
-    paddingVertical: 10,
+    minHeight: 44,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },

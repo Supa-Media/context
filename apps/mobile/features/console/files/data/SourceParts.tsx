@@ -245,8 +245,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     files: { marginBottom: 24 },
     file: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: "100%" },
-    fileName: { flexShrink: 1, fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
-    columns: { fontFamily: fonts.mono, fontSize: pointerType.meta, lineHeight: 18, color: colors.muted },
+    fileName: { flexShrink: 1, fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
+    columns: { fontFamily: fonts.mono, fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     // Two lines, the row's padding and its hairline fit in the row's own 52.
     kind: { fontSize: pointerType.meta, lineHeight: 17, color: colors.muted },
     props: { borderTopWidth: 1, borderTopColor: colors.line, marginBottom: 24 },

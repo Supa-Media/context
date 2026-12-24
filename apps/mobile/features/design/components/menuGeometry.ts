@@ -12,15 +12,15 @@ import { space } from "../tokens";
 import { menuIcon } from "./menuIcons";
 import { MARGIN, type Box, type Anchor } from "./popoverPlacement";
 
-/** A pointer row, drawn as tall as a list's (Dev, 2026-12-24). */
-export const ROW_HEIGHT = 44;
+/** Compact: this is a pointer target, and 44pt rows would make it a list. */
+export const ROW_HEIGHT = 32;
 /** The same row in a long menu, where rows at full height would not fit beside what they are about. */
-export const TIGHT_ROW_HEIGHT = 34;
+export const TIGHT_ROW_HEIGHT = 30;
 /** Past this many rows a pointer menu is a long one. */
 const TIGHT_PAST = 8;
 
 /** The small name over a group of rows. */
-export const GROUP_NAME_HEIGHT = 28;
+export const GROUP_NAME_HEIGHT = 26;
 
 /** How tall a pointer row is in this menu. */
 export const pointerRowHeight = (items: readonly unknown[]): number => (items.length > TIGHT_PAST ? TIGHT_ROW_HEIGHT : ROW_HEIGHT);
@@ -28,11 +28,11 @@ export const pointerRowHeight = (items: readonly unknown[]): number => (items.le
  * The thumb target, and the floor rather than the aim: the padding takes an
  * ordinary single-line row past it, and this keeps a short label honest.
  */
-export const TOUCH_ROW_MIN_HEIGHT = 48;
+export const TOUCH_ROW_MIN_HEIGHT = 44;
 /** The air between two groups. Every row is already ruled off from the next, so a group needs no rule of its own. */
 export const SEPARATOR_BLOCK = space.x2;
 /** One line of the menu's title, set at `t.h3`. */
-export const TITLE_LINE = 26;
+export const TITLE_LINE = 24;
 /** The title above a menu's rows: its line, and the air above and below it. */
 export const HEADING_BLOCK = space.x2 + TITLE_LINE + 6;
 /** The muted second line under the heading, when there is one. */
@@ -42,28 +42,28 @@ export const BACK_ROW_BLOCK = TOUCH_ROW_MIN_HEIGHT + SEPARATOR_BLOCK;
 /** The narrowest a compact menu is drawn: a thumb's worth of label beside its chevron. */
 export const COMPACT_MIN_WIDTH = 240;
 /** Above the first row and below the last. */
-export const PADDING = 8;
+export const PADDING = 6;
 /** Either side of a row's words; the lit row reaches `ROW_REACH` past them. */
-export const PADDING_X = 18;
+export const PADDING_X = 14;
 export const ROW_REACH = 8;
-export const MIN_WIDTH = 272;
-export const MAX_WIDTH = 360;
+export const MIN_WIDTH = 250;
+export const MAX_WIDTH = 340;
 /**
- * Roughly the advance width of the 15px UI face, used to size the box to its
+ * Roughly the advance width of the 13px UI face, used to size the box to its
  * longest row. An estimate, and the only one here — but it decides the box's
  * declared `width`, so whatever it estimates is what the browser then lays out.
  * Placement stays exact even when the guess is generous.
  */
-export const CHAR_WIDTH = 8;
+export const CHAR_WIDTH = 7;
 export const ROW_CHROME = PADDING_X * 2;
 /** The drawing in front of a row, and that plus the gap after it. */
-export const ICON_SIZE = 22;
-export const ICON_BLOCK = ICON_SIZE + 14;
+export const ICON_SIZE = 16;
+export const ICON_BLOCK = ICON_SIZE + 12;
 
 /**
  * What a `detail` line adds to a row.
  *
- * `treeMeta` is 13px on a line of 20, less what the row had to spare. It is a *measured* addition
+ * `treeMeta` is 11px on a line of 15.4, plus the 2px gap above it, rounded up. It is a *measured* addition
  * rather than slack: `heightFor` decides the box's declared height and that
  * height is what the flip-above-the-pointer decision reads, so a row rendered
  * taller than it was measured is a menu that runs off the bottom of the window

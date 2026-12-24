@@ -184,7 +184,7 @@ export function SettingsRow({
           {value}
         </StatusWords>
       ) : (
-        <Text style={styles.value} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
+        <Text style={[styles.value, compact ? styles.valueTouch : null]} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
           {value}
         </Text>
       )}
@@ -222,7 +222,8 @@ export function SettingsRow({
       {control === undefined || control === null ? null : <View style={styles.control}>{control}</View>}
     </>
   );
-  const style = [styles.row, value === undefined || value === null || value === "" ? styles.rowShort : null, nested ? styles.nested : null];
+  const short = value === undefined || value === null || value === "";
+  const style = [styles.row, short ? styles.rowShort : compact ? styles.rowTouch : null, nested ? styles.nested : null];
   if (onPress === undefined) {
     return (
       <View style={style} testID={testID}>
@@ -297,7 +298,7 @@ export function RowNote({ children, small = false, testID }: {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text style={small ? styles.value : [styles.note, compact ? styles.noteTouch : null]} testID={testID}>
+    <Text style={small ? [styles.value, compact ? styles.valueTouch : null] : [styles.note, compact ? styles.noteTouch : null]} testID={testID}>
       {children}
     </Text>
   );
@@ -379,12 +380,13 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 14,
-      minHeight: 64,
-      paddingVertical: 10,
+      minHeight: 56,
+      paddingVertical: 9,
     },
     /* Between two rows, from the words: an icon stands clear of it (the one list row, `ListRow`). */
     line: { position: "absolute", top: 0, right: 0, height: 1, backgroundColor: colors.line },
-    rowShort: { minHeight: 54 },
+    rowShort: { minHeight: 48 },
+    rowTouch: { minHeight: 60 },
     nested: { paddingLeft: SETTINGS_ICON_SIZE + 14 },
     mark: { width: SETTINGS_ICON_SIZE, alignItems: "center", flexShrink: 0 },
     face: { width: ROW_FACE },
@@ -399,7 +401,8 @@ const makeStyles = (colors: Colors) =>
     nameChosen: { color: colors.pickInk, fontWeight: "600" },
     /* The swipe reaches a little past the word on each side, and the word stays in the column. */
     pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
-    value: { fontFamily: fonts.body, fontSize: pointerType.meta, lineHeight: 19, color: colors.muted },
+    value: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.muted },
+    valueTouch: { fontSize: settingsRowType.touchValue, lineHeight: 20 },
     /* Under the row's words, past its icon. */
     detail: {
       borderTopWidth: 1,
