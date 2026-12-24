@@ -34,7 +34,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { act } from "react";
 import { engineLinesOf } from "@context/shared/src/texContract/engineChoice.cjs";
-import { answeringNow, answersEdit, answersOf, backupWords, placeChoices, placeWords, type AnswersPatch, type OwnComputer } from "../features/console/files/folderPage/areas/botAnswers";
+import { answeringNow, answersEdit, answersOf, backupWords, placeChoices, placeWords, waitsNow, type AnswersPatch, type OwnComputer } from "../features/console/files/folderPage/areas/botAnswers";
 import { pullLink, workFact, workItemsOf, workStatus, workSummary, type WorkAct } from "../features/console/files/folderPage/areas/botWork";
 import { botRunIOOver, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
 import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
@@ -198,6 +198,13 @@ describe("How it runs writes lines both sides can read", () => {
     expect(placeWords("gone", list)).toBe("A computer you no longer have");
     expect(placeWords("gone", undefined)).toBe("One computer");
     expect(answeringNow(answersOf({ harness: "claude-code", runs_on: "computer", computer: "mac-1" }), false, [{ ...MAC, state: "offline" }])).toEqual({ tone: "waiting", words: "Nora's Mac is offline" });
+  });
+
+  test("a message waits only when nothing may answer it: a backup means it does not", () => {
+    const off: OwnComputer[] = [{ ...MAC, state: "offline" }];
+    const card = answersOf(TEX_CARD);
+    const only = answersOf({ ...TEX_CARD, only_my_computers: "on" });
+    expect([waitsNow(card, false, off), waitsNow(only, false, off), waitsNow(only, false, [MAC]), waitsNow(only, false, null), waitsNow(card, true, [MAC]), waitsNow(answersOf({}), false, [MAC])]).toEqual([false, true, false, false, true, true]);
   });
 
   test("a card written wrong by hand says which setting to choose again", async () => {

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../../design/components/EmptyState";
 import { Loading } from "../../../../design/components/Loading";
+import type { StatusTone } from "../../../../design/components/StatusWords";
 import { space } from "../../../../design/tokens";
 import { Section } from "../../../agentMail/parts/Section";
 import type { BotView } from "../../../agentMail/ports";
@@ -15,7 +16,7 @@ import type { PropertyChanges } from "../useFolderPage";
 import { BotAnswersRows } from "./BotAnswersRows";
 import { BotRunRows, type BotRunRowsProps } from "./BotRunRows";
 import { BotWorkList } from "./BotWorkList";
-import { answeringNow, answersOf, type OwnComputer } from "./botAnswers";
+import { answeringNow, answersOf, waitsNow, type OwnComputer } from "./botAnswers";
 import type { Bot } from "./bots";
 import { useBotOnTex } from "./botsOnTex";
 import type { BotRunIO } from "./useBotRunIO";
@@ -42,6 +43,12 @@ export function useTexBot(bot: Bot | null, props: Record<string, unknown>, io: B
   return on ? { bot, props, io, computers, solid: workSolid || editing, onWorkSolid, onEditing } : null;
 }
 
+/** The one status its panel and its chat both say, and whether a message to it has to wait. */
+export function texBotStatus(tex: TexBot, paused: boolean): { tone: StatusTone; words: string; waits: boolean } {
+  const answers = answersOf(tex.props);
+  return { ...answeringNow(answers, paused, tex.computers, tex.bot.mine), waits: waitsNow(answers, paused, tex.computers) };
+}
+
 /**
  * The place's own view with what only a bot on the runner has taken out (its run, spend and wake, its webhook's health),
  * and this bot's work and settings put in. `rows` are the runner's, for its environment: the plan's sign-in for Context
@@ -50,7 +57,7 @@ export function useTexBot(bot: Bot | null, props: Record<string, unknown>, io: B
 export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }: { editable: boolean; write: (changes: PropertyChanges) => Promise<string | null>; rows: Omit<BotRunRowsProps, "only"> | null }): BotView {
   const { trouble: _trouble, onWake: _wake, run: _run, hint: _hint, ...rest } = view;
   const answers = answersOf(tex.props);
-  const now = answeringNow(answers, view.paused, tex.computers, tex.bot.mine);
+  const now = texBotStatus(tex, view.paused);
   const cloudMayAnswer = answers.with === "own" && !answers.onlyMine;
   return {
     ...rest,

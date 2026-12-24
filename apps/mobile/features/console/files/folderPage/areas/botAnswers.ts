@@ -158,6 +158,17 @@ export function answersEdit(props: Props | null | undefined, patch: AnswersPatch
   return Object.entries(next).filter(([key, value]) => !same(key, value));
 }
 
+/** Whether a message has to wait: paused, nothing to answer it, or its person's computers only and none is there. */
+export function waitsNow(answers: Answers, paused: boolean, computers: readonly OwnComputer[] | null | undefined): boolean {
+  if (paused || answers.with === null || answers.problems.length > 0) return true;
+  if (answers.with === "tex") return false;
+  if (answers.place === null) return true;
+  if (!answers.onlyMine || !onComputer(answers)) return false;
+  const owned = ownComputers(computers);
+  const asked = answers.place === ANY_COMPUTER ? owned : owned.filter((each) => each.id === answers.place);
+  return asked.length > 0 && asked.every((each) => each.state === "offline");
+}
+
 /**
  * The line under its name: where its card has it answer, and what stops it there when that is known. It never says
  * a backup took over: only the turn knows that.

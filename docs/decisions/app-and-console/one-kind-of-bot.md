@@ -74,6 +74,8 @@ these as Activity and Setup tabs; the panel lost its tabs on the same day, so th
   Choosing Context cloud or Tex's models clears `only_my_computers`, which would otherwise make the bot wait for ever.
 - The status line says what the card asks for ("Answers on Ada's Mac") and when that computer is offline. It does not
   claim where the last reply ran, because nothing tells the app that yet.
+- Its chat says the same status, from the same function (`texBotStatus`). The chat read the webhook's health and said
+  "Not set up" of a bot whose panel said it answers.
 - Work asks `POST /app/bots/run` with `{ op: "work", bot }` and expects `{ threads }` as `workList.cjs` shapes them.
   A gateway that does not know the ask answers 400, and there is no Work section.
 - An offered answer is sent back word for word, so one that is too long is left out and never cut.

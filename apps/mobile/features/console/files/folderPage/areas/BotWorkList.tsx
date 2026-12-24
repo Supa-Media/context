@@ -19,6 +19,7 @@ import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowText } from "./RowText";
 import { pullLink, workFact, workStatus, workSummary, type WorkAct, type WorkItem } from "./botWork";
 
 export interface BotWorkListProps {
@@ -102,7 +103,7 @@ function Inside({ item, mayAct, act }: { item: WorkItem; mayAct: boolean; act: (
   const button = (label: string, what: WorkAct, kind: "primary" | "quiet" = "quiet") => <Button key={label} label={label} kind={kind} size={size} disabled={busy} onPress={() => void send(what)} testID={`bot-work-${item.id}-${label.toLowerCase().replace(/\s+/g, "-")}`} />;
   return (
     <View style={styles.inside} testID={`bot-work-${item.id}-open`}>
-      {item.say === null ? null : <Text style={styles.say}>{item.say}</Text>}
+      {item.say === null ? null : <RowText style={styles.say}>{item.say}</RowText>}
       {item.steps.length === 0 ? null : (
         <View>
           {item.steps.map((step, index) => (
