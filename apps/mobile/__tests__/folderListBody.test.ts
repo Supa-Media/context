@@ -10,6 +10,7 @@
  */
 
 import { beforeEach, describe, expect, test } from "@jest/globals";
+import { ConvexError } from "convex/values";
 import { currentEpoch } from "../features/offline/epoch";
 import { putMirroredNotes } from "../features/offline/mirror";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
@@ -77,5 +78,17 @@ describe("a note's words for the side panel", () => {
   test("an encrypted note is said to be one, and its ciphertext is not handed over", async () => {
     const bucket = { "1-projects/web/secret.md": note("1-projects/web/secret.md", "---\ncontext_encryption: v1\n---\nciphertext", true) };
     expect(await source("team", bucket).readBody!("1-projects/web/secret.md")).toEqual({ text: "", encrypted: true });
+  });
+
+  test("a server refusal never falls back to a cached body, including a refused quick read", async () => {
+    const refusal = new ConvexError({ code: "FORBIDDEN", message: "Access denied" });
+    for (const quick of [false, true]) {
+      const denied = folderListSource({
+        workspaceId: W, scope: "team", canEdit: false,
+        io: { ...io({}), readNote: async () => { throw refusal; }, ...(quick ? { peekNote: async () => { throw refusal; } } : {}) },
+        openMirror: async () => store, needed: async () => () => new Set(), online: () => true,
+      });
+      await expect(denied.readBody!("1-projects/web/brief.md")).rejects.toBe(refusal);
+    }
   });
 });

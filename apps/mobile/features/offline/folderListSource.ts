@@ -261,7 +261,10 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         a team reader is never handed a body filed under private.
       */
       const fromServer = async () => {
-        const quick = io.peekNote === undefined ? null : await io.peekNote(path).catch(() => null);
+        const quick = io.peekNote === undefined ? null : await io.peekNote(path).catch((error: unknown) => {
+          if (isServerRefusal(error)) throw error;
+          return null;
+        });
         if (quick !== null) return { text: quick.encrypted ? "" : quick.text, encrypted: quick.encrypted };
         const note = await io.readNote(path);
         return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
@@ -269,7 +272,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       if (online()) {
         try {
           return await fromServer();
-        } catch {
+        } catch (error) {
+          if (isServerRefusal(error)) throw error;
           // Fall through to the device's copy.
         }
       }
