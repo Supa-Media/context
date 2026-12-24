@@ -30,7 +30,8 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   channel, `day1_active` = active that day or the next, and `ref`, the
   first touch's `ref` parameter cleaned to a short token such as
   `x-contextdotlc` (never a URL or another query key; empty for an account
-  made before it shipped, nothing backfilled; Billy, 2026-12-01); 400 days),
+  made before it shipped, nothing backfilled; Billy, 2026-12-01), `ai_day1`,
+  `ai_minutes` and `staff` (below); 400 days),
   `tex-replies.csv` (one row per answered text with the seconds to its first
   bubble, and one per text a turn failed to answer; 30 days) and `calls.csv`
   (one row per sampled MCP tool call: tool, ms, ok, the client's product name
@@ -78,6 +79,13 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   run sets `staff` to 1 on every `activity.csv` row of theirs, older rows included, and 0 on the rest, every run, so
   Active humans keeps counting everyone and Active humans (non-staff) reads `active = 1 and staff = 0`. Test users
   are still dropped as above; the mark covers who is left.
+- **A sign-up's first AI connection** (SUPA-349, approved 2026-12-24 by Steve Jobs and Urkel). The export's `firstDay`
+  lists each account made in the last 31 days and when it first connected an AI app, if within 24 hours: a grant of a
+  client registered through OAuth, never `context_*` (the app, Tex, the bot runner), and one revoked since still counts
+  (`apps/convex/functions/lib/firstDayConnections.ts`). Which app is never exported. `sign-ups.csv` gets `ai_day1` (1,
+  0, or empty while the 24 hours run), `ai_minutes` for those who did, and `staff`. The share is
+  `count(person where ai_day1 = 1 and staff = 0) / count(person where ai_day1 >= 0 and staff = 0)`; asking for
+  `ai_day1 >= 0` leaves out the accounts still in their first day and the rows older than the export reaches.
 - **The console's Active people page names who the count counts** (SUPA-188), without turning a sheet's id back
   into an account: it reads the same two facts by account id instead, a person's own 1:1 texts (`agentTurnMarks`)
   and the gateway's `person-note` points made by the app (the same `create_note`/`update_note` saves `usagePeopleDaily`

@@ -9,7 +9,7 @@ import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { GROUP_LEAST, GROUP_MOST, GROUP_NAME_MOST, nameFrom, TEAM_READS, type NewGroup as Picked } from "../data/groups";
 import type { MailApi } from "../data/types";
-import { Bar, Key } from "./Bits";
+import { BackKey, Bar } from "./Bits";
 import { useMailLook } from "./look";
 import { PickPeople } from "./PickPeople";
 
@@ -42,7 +42,7 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
   return (
     <View style={[styles.column, look.compact && styles.columnTouch]} testID="agent-mail-new-group">
       <Bar>
-        <Key icon="chevronLeft" label="Back to New message" onPress={onBack} testID="agent-mail-group-back" />
+        <BackKey to="New message" onPress={onBack} testID="agent-mail-group-back" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>New group</Text>
       </Bar>
       <Text style={label}>Name</Text>

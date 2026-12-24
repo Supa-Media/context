@@ -6,7 +6,7 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Mood } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
 import { Text } from "../../design/components/Text";
-import { TextLink } from "../../design/components/TextLink";
+import { BackButton } from "../../design/components/BackButton";
 
 /**
  * The pieces every part of the Tex page is built from, each one the mock's
@@ -154,13 +154,9 @@ export function JobRow({ title, right, onPress, testID }: { title: string; right
   );
 }
 
-/** `.crumb` + `.back`: "‹ Tex", above every page that is not the first. */
-export function Back({ onPress, label = "‹ Tex", testID = "tex-back" }: { onPress: () => void; label?: string; testID?: string }) {
-  return (
-    <View style={{ flexDirection: "row" }}>
-      <TextLink label={label} onPress={onPress} testID={testID} />
-    </View>
-  );
+/** The way back above every page that is not the first: "‹ Tex". */
+export function Back({ onPress, to = "Tex", testID = "tex-back" }: { onPress: () => void; to?: string; testID?: string }) {
+  return <BackButton alone to={to} onPress={onPress} testID={testID} />;
 }
 
 /** `.sub`: a page's serif title, its lead line, and what follows, 18 apart. */

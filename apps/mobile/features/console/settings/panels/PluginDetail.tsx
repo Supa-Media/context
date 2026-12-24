@@ -82,13 +82,8 @@ export function PluginDetail({
 
   return (
     <View testID={`plugin-detail-${plugin.id}`}>
-      <SettingsPage title={plugin.name}>
+      <SettingsPage title={plugin.name} back={{ to: "All plugins", label: "Back to all plugins", onPress: onBack, testID: "plugin-detail-back" }}>
         <SettingsGroup>
-          <SettingsRow
-            icon="plugin"
-            title="All plugins"
-            control={<RowButton label="Back" accessibilityLabel="Back to all plugins" onPress={onBack} testID="plugin-detail-back" />}
-          />
           <SettingsRow
             icon="pencil"
             title="About"

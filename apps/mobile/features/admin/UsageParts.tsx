@@ -12,7 +12,8 @@ import type { UsageSite, UsageTime } from "@context/convex/functions/lib/adminFn
 import { Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
 import { pointerType, touchType } from "../design/tokens";
 import { DeltaText, EmptyNote, Panel, useCompact, usePanelPad } from "./AdminKit";
-import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { TrendBars } from "./Charts";
 import { formatCount } from "./report";
 import {
