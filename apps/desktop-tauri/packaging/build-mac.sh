@@ -21,11 +21,14 @@ extra=()
 rustup target add "$target"
 build_runner "$target"
 (cd "$tauri_folder/app" && APPLE_SIGNING_IDENTITY="-" tauri build --target "$target" --bundles app \
-  --config ../packaging/bundle.conf.json ${extra[@]+"${extra[@]}"} -- --locked)
+  --config ../packaging/bundle.conf.json --config ../packaging/mac.conf.json ${extra[@]+"${extra[@]}"} -- --locked)
 built="$tauri_folder/target/$target/release/bundle/macos/$name.app"
 codesign --verify --deep --strict "$built"
 
+# The Electron app's updater names the installed app after the new one's program
+# file. Any other name here turns Context.app into <that name>.app.
 plist() { plutil -extract "$1" raw -o - "$built/Contents/Info.plist"; }
+[ "$(plist CFBundleExecutable)" = Context ]
 [ "$(plist LSMinimumSystemVersion)" = 13.0 ]
 plist NSMicrophoneUsageDescription > /dev/null
 plist NSAudioCaptureUsageDescription > /dev/null

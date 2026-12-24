@@ -12,7 +12,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// `Context.app` for a program at `Context.app/Contents/MacOS/context-desktop`.
+/// `Context.app` for a program at `Context.app/Contents/MacOS/Context`.
 /// `None` when run from somewhere else, such as `cargo run`.
 pub fn containing(program: &Path) -> Option<PathBuf> {
     let macos = program.parent()?;

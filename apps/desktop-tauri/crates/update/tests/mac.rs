@@ -156,7 +156,7 @@ fn a_build_apple_did_not_vouch_for_does_not_update() {
 fn finds_the_app_a_program_is_in() {
     let find = |path: &str| bundle::containing(Path::new(path));
     assert_eq!(
-        find("/Applications/Context.app/Contents/MacOS/context-desktop"),
+        find("/Applications/Context.app/Contents/MacOS/Context"),
         Some("/Applications/Context.app".into())
     );
     assert_eq!(find("/Users/a/target/debug/context-desktop"), None);

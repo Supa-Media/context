@@ -12,7 +12,7 @@ for dmg in "$@"; do
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$dmg"
   app="$(find "$mount" -maxdepth 1 -name '*.app' -print -quit)"
   codesign --verify --deep --strict "$app"
-  "$app/Contents/MacOS/context-desktop" --smoke-load --fake-signals "--user-data-dir=$data" &
+  "$app/Contents/MacOS/Context" --smoke-load --fake-signals "--user-data-dir=$data" &
   pid=$!
   (sleep 150; kill -9 "$pid" 2> /dev/null) &
   watchdog=$!

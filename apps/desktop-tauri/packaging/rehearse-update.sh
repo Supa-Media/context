@@ -107,5 +107,5 @@ update_to "$next" || control=1
 update_to "$app"
 [ "$control" = 0 ]
 [ ! -e "$installed/Contents/Frameworks/Electron Framework.framework" ]
-"$installed/Contents/MacOS/context-desktop" --smoke --fake-signals "--user-data-dir=$work/data"
+"$installed/Contents/MacOS/Context" --smoke --fake-signals "--user-data-dir=$work/data"
 echo "And the new app opens."

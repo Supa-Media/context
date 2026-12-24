@@ -38,7 +38,7 @@ echo '{"version":1,"entries":[{"id":"made-up:notes","body":{}}]}' > "$old/outbox
 printf 'v10................' > "$old/connection.enc"
 rm -rf "$installed"
 ditto "$new" "$installed"
-"$installed/Contents/MacOS/context-desktop" > "$work/said" 2>&1 &
+"$installed/Contents/MacOS/Context" > "$work/said" 2>&1 &
 pid=$!
 for _ in $(seq 60); do
   [ ! -s "$moved/import.json" ] || break
