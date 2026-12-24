@@ -8,7 +8,8 @@
 import { isEncryptedNote } from "../noteEncryption";
 import { canSee, effectiveVisibility, isPlumbing, narrowerVisibility } from "../privacy";
 import { type Clearance } from "../clearance";
-import { indexByName, rewriteLinks } from "@context/shared/src/links";
+import { rewriteLinks } from "@context/shared/src/linkRewrite";
+import { indexByName } from "@context/shared/src/links";
 import {
   eligible as collaborationEligible,
   readDocument as readCollaborationDocument,

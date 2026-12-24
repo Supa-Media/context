@@ -610,6 +610,9 @@ function encodeTarget(file) {
  * otherwise the new text with the number of targets it moved, because the count
  * is what a move reports back and deriving it by diffing afterwards would be a
  * second, disagreeing implementation of "what changed".
+ *
+ * @param {string} text
+ * @param {{ fromPath: string, toPath: string, renames: ReadonlyMap<string, string>, byName?: ReadonlyMap<string, string[]>, names?: ReadonlyMap<string, string[]>, forwardTarget?: any, allowTarget?: any }} options
  */
 export function rewriteLinks(text, { fromPath, toPath, renames, byName, names = undefined, forwardTarget = undefined, allowTarget = undefined }) {
   const links = parseLinks(text);

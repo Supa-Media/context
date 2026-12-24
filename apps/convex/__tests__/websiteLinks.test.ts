@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { indexByName, rewriteLinks } from "@context/shared/src/links";
+import { rewriteLinks } from "@context/shared/src/linkRewrite";
+import { indexByName } from "@context/shared/src/links";
 import {
   rewriteWebsiteLinks,
   websiteReferencedSharePaths,

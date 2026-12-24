@@ -1,14 +1,18 @@
 import { describe, expect, test } from "vitest";
-import * as shared from "@context/shared/src/links";
+import * as sharedRewrite from "@context/shared/src/linkRewrite";
+import * as sharedLinks from "@context/shared/src/links";
 // The gateway is plain JS. `allowJs` lets this resolve; nothing here needs
 // its types, and the point of the file is that the two agree at runtime.
 import * as gateway from "../../mcp/src/links.js";
+
+/** The app's copy is two files, the gateway's one. */
+const shared = { ...sharedLinks, ...sharedRewrite };
 
 /**
  * THE TWO LINK ENGINES AGREE, OR THIS FAILS.
  *
  * There are two copies of the rule that decides what a link points at and how
- * it is rewritten: `packages/shared/src/links.ts`, used by the control plane
+ * it is rewritten: `packages/shared/src/links.ts` (with `linkRewrite.ts`), used by the control plane
  * and the console, and `apps/mcp/src/links.js`, used by the gateway. The
  * gateway cannot import the first (dependency-free by rule, and
  * `scripts/check-gateway-imports.mjs` requires every specifier in it to be
