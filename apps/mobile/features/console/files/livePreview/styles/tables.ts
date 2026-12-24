@@ -35,6 +35,14 @@ export const tableStyles = `
 .cm-lp-grid {
   overflow-x: auto;
   padding: 0.4em 0;
+  /*
+    Held to the measure: without it the table's own width (its column floors
+    below) becomes the note's smallest width, the editor's content grows to
+    fit it, and the whole note scrolls sideways rather than the table
+    (measured on the preview: content 1625px wide in a 1130px pane).
+  */
+  contain: inline-size;
+  min-width: 0;
 }
 .cm-lp-grid-table {
   border-collapse: collapse;
