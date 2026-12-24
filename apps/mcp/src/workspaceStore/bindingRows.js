@@ -80,7 +80,8 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
     case BINDING_OPS.OPEN: {
       const members = store.members ?? null;
       const accessHome = members === null ? null : members.home();
-      const member = accessHome === accessHomeObject && typeof fields.userId === "string" && members.member(fields.userId) !== null;
+      const row = accessHome === accessHomeObject && typeof fields.userId === "string" ? members.member(fields.userId) : null;
+      const member = row !== null;
       const kept = binding === null ? { sealed: null, at: null, epoch: 0 } : binding.get();
       /*
         Tex's setup read (`setupRules.js`): the member rules narrowed to the setup's folders, and the binding, for a
@@ -133,7 +134,8 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
         accessHome,
         member,
         ...(member ? { reader: "member" } : {}),
-        rules: member ? store.rows.rules("member") : null,
+        // The member rules as they apply to this member (`rowNames.js`).
+        rules: member ? (members.rowGrants?.rules(row, store.rows.rules("member")) ?? store.rows.rules("member")) : null,
         binding: member && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
         epoch: kept.epoch,
         // Whether a mark was still open after the object's wait (`marks.js`): a narrowing change is coming.
