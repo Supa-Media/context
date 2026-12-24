@@ -101,10 +101,10 @@ export function BotChatView({
   /** The back chevron: to the chat list on a phone, to the bot's profile in the side panel. */
   onBack?: () => void;
   /** How the bot is doing, in the list's own word (`botStatusNow`); null while unknown, when the header says what `reach` does. */
-  status?: { readonly word: string; readonly tone: StatusTone } | null;
+  status?: { readonly word: string; readonly tone: StatusTone; /** A message has to wait, so an empty chat promises none right away. */ readonly waits?: boolean } | null;
   /** In the console's side panel. */
   inPanel?: boolean;
-  /** Opens the bot's panel (Activity, Mail, Setup) from its name. */
+  /** Opens the bot's panel from its name. */
   onOpenPanel: () => void;
   /** Opens the note in Agent Mail, from a centred line. */
   onOpenThread?: () => void;
@@ -220,7 +220,7 @@ export function BotChatView({
         {entries.length === 0 || disabled ? (
           <View style={styles.empty}>
             <Text variant="foot" style={styles.muted} testID="bot-chat-empty">
-              {view.phase === "idle" && !disabled ? "" : helper !== undefined ? `Message ${name}'s helper. It reads your message at its next check.` : emptyWords(reach, name, shown?.tone === "blocked")}
+              {view.phase === "idle" && !disabled ? "" : helper !== undefined ? `Message ${name}'s helper. It reads your message at its next check.` : emptyWords(reach, name, shown?.tone === "blocked" || shown?.waits === true)}
             </Text>
             {disabled && onSetUp !== undefined ? <Button kind="quiet" label="Set it up" onPress={onSetUp} testID="bot-chat-setup" /> : null}
           </View>

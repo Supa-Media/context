@@ -63,6 +63,27 @@ a key naming a bot is refused by every workspace's store and by the store's outs
 `texContract/workList.cjs` is the list a bot's page and an agent read, with the ids, states and limits of the runner's
 `threads.json`. The test compares them with the runner's own.
 
+## The bot panel
+
+The [one bot panel](./one-bot-panel.md) gains two sections, **Work** and **How it runs**, only when the reader has
+`bots.on-tex` **and** the card says `system: tex`. A bot still on the runner keeps today's panel with the flag on: the new
+rows write lines its runner reads as "not mine to start", so showing them early would stop the bot. The brief's mocks drew
+these as Activity and Setup tabs; the panel lost its tabs on the same day, so they are sections of it.
+
+- `areas/TexBotView.tsx` fills the sections for the Bots page, the office and Agent Mail alike.
+- How it runs writes card lines and nothing else (`botAnswers.ts`), so an agent makes the same change by writing the card.
+  Choosing Context cloud or Tex's models clears `only_my_computers`, which would otherwise make the bot wait for ever.
+- The status line says what the card asks for ("Answers on Ada's Mac") and when that computer is offline. It does not
+  claim where the last reply ran, because nothing tells the app that yet.
+- Its chat says the same status, from the same function (`texBotStatus`). The chat read the webhook's health and said
+  "Not set up" of a bot whose panel said it answers.
+- Work asks `POST /app/bots/run` with `{ op: "work", bot }` and expects `{ threads }` as `workList.cjs` shapes them.
+  A gateway that does not know the ask answers 400, and there is no Work section.
+- An offered answer is sent back word for word, so one that is too long is left out and never cut.
+- Only the bot's person gets buttons. The panel hides them; the gateway must refuse them.
+
+`__tests__/botOnTex.test.ts` and `__tests__/agentMail/botOnTex.test.ts` hold each of these.
+
 ## What an agent can do
 
 Every new control has a way through MCP. A line goes on the capability list with the door that adds it, in the same pull
