@@ -122,6 +122,3 @@ export const isYours = (row: Pick<ChatRow, "section" | "with">): boolean => row.
 
 /** The reader's people among these rows, bosses first; each part keeps the order it came in. */
 export const yourPeople = <T extends Pick<ChatRow, "section" | "with">>(rows: readonly T[]): T[] => YOUR_SECTIONS.flatMap((section) => rows.filter((row) => row.section === section && isYours(row)));
-
-/** A chat with one person or bot, and that one reports to the reader. */
-export const isDirect = (row: Pick<ChatRow, "section" | "with">): boolean => row.section === "directs" && isYours(row);

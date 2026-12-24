@@ -247,7 +247,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const openMode = (next: "find" | "new") => (setWords(""), setMode(next));
   const closeMode = () => setMode(null);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
-  const titleOf = (key: string): string | null => [...(state.chats.inbox.rows ?? []), ...(state.chats.team.rows ?? [])].find((each) => each.chat === key)?.title ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
+  const titleOf = (key: string): string | null => [...(state.chats.inbox.rows ?? []), ...(state.chats.team.rows ?? []), ...state.pins].find((each) => each.chat === key)?.title ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
   const toHit = (hit: SearchHit, with_: MailParty[]) => {
     closeMode();
     setView(viewOf(hit.chat));
@@ -319,6 +319,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         view={view}
         onView={changeView}
         list={state.chats[view]}
+        pins={state.pins}
         people={people}
         open={chat}
         asksOpen={fromAsks}
@@ -331,6 +332,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onTex={() => go({ kind: "tex" })}
         onChat={(row) => openChat(row.chat, row.with)}
         onExpect={(row) => store.expect({ chat: row.chat })}
+        onPin={(row, on) => store.pin(row, on)}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}
