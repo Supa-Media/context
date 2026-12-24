@@ -265,7 +265,7 @@ the namespaces in `context-preview-pool` only while its gateway code matches the
 host's published commit, and main moves away from that commit within minutes. In
 the 24 hours to 11:14 AM ET that day, 112 of 261 merges changed a file the check
 compares, about 10 minutes apart at the median, and five landed
-within 30 minutes of the one publish. Comparing only what the host itself
+within 30 minutes of that day's publish. Comparing only what the host itself
 bundles would still leave 58 of 261. So nobody republishes the host, by hand or
 on a schedule. It stays in place as published from `596dd844`; deleting it or
 changing its settings needs the CTO's yes first.
