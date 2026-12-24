@@ -49,6 +49,8 @@ jobs:
           bench="$GITHUB_WORKSPACE/apps/desktop-tauri/bench"
           swiftc -O "$bench/WindowWatch.swift" -o windowwatch
           cp "$bench/Screen.swift" main.swift && swiftc -O main.swift -o screen
+          swiftc -O "$bench/WebViewProbe.swift" -o probe
+          node "$bench/fetch-console.mjs" "$PWD/console"
           ls -d ./*.app
           {
             sw_vers; sysctl -n machdep.cpu.brand_string
@@ -60,6 +62,15 @@ jobs:
             echo "dmg bytes: electron $(stat -f %z electron.dmg), rust $(stat -f %z signed/*.dmg)"
             echo "zip bytes: electron $(stat -f %z electron.zip), rust $(stat -f %z signed/*.zip)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: See where a launch spends its time
+        run: |
+          node apps/desktop-tauri/bench/where.mjs "$RUNNER_TEMP/work" signed 4 "$RUNNER_TEMP/work/Context Preview.app/Contents/MacOS/context-desktop" --fake-signals "--user-data-dir=$RUNNER_TEMP/work/signed-data"
+          node apps/desktop-tauri/bench/where.mjs "$RUNNER_TEMP/work" probe 3 "$RUNNER_TEMP/work/probe" hosted "$RUNNER_TEMP/work/console" "$PWD/apps/desktop-tauri/bench/marks.js" 4 --hold
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-where
+          path: ${{ runner.temp }}/work/where
       - name: Measure
         run: |
           echo >> "$GITHUB_STEP_SUMMARY"
