@@ -26,6 +26,7 @@ import { settleComment } from "./settleComment.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import { phase, phaseTook } from "../mcp/phase.js";
 import { boundAs } from "./boundAs.js";
+import { wordAsked } from "./judgeBotCard.js";
 import { orgCheckIn } from "./orgGuide.js";
 import { forPeopleLines, unansweredLines } from "./forPeople.js";
 
@@ -476,5 +477,5 @@ export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
 
 /** What a bot bound under a name its card no longer signs is told: the one call that fixes it. */
 function staleLine(bot, { bound, card, mail }) {
-  return `not checked in: this connection is bound as ${bound.join(", ")}, but ${card} signs its mail ${quoted(mail)}, so ${bound.length === 1 ? "that name is" : "those names are"} not this bot's mail. Run manage area { setup_bot: ${quoted(bot)} } from this chat once to bind it as ${quoted(mail)}, then check in again; another person's bot checks in by its folder (for: "bots/<owner>/<bot>").`;
+  return `not checked in: this connection is bound as ${bound.join(", ")}, but ${card} signs its mail ${quoted(mail)}, so ${bound.length === 1 ? "that name is" : "those names are"} not this bot's mail. Run manage area { setup_bot: ${quoted(wordAsked(bot))} } from this chat once to bind it as ${quoted(mail)}, then check in again; another person's bot checks in by its folder (for: "bots/<owner>/<bot>").`;
 }

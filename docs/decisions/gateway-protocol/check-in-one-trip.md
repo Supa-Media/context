@@ -35,6 +35,8 @@ object holds every card. Both kinds of check-in, and `orient { for }`, use its a
   the gateway has already tried twice), and the card is there but can't be used: this connection can't see it, or it is
   encrypted or has a mistake in it. Only the first checks in; the rest record nothing.
 - **The person's own cards decide before anyone else's,** and the answer is the same whichever of its names a bot asks by.
+  A folder follows the same order. One that names another owner asks for that owner's bot, and says nothing of a card
+  there that is not this connection's.
 - A card this connection can't see is said to be there, to a connection already bound to that bot, and nothing in it is.
 - A card larger than the facts keep counts as one with a mistake, never as one to try again.
 - Refusals are logged as `bot_check_in_refused` with a reason and no names.

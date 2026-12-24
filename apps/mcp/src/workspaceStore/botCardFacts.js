@@ -10,12 +10,12 @@ import { CARD, judgeBotCard } from "../orient/judgeBotCard.js";
 import { propsOf } from "../tree/props.js";
 
 const { PEOPLE_FOLDER, botsHome, isBotCardPath, legacyBotsFolder } = areaRoutines;
-const { botCardShape, botCardsOf } = botFolders;
+const { botCardShape, botCardsOf, cardOwner, handleOf } = botFolders;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const strings = (value) => (Array.isArray(value) ? value.filter((each) => typeof each === "string") : []);
 const isBot = (properties) => (typeof properties?.bot === "string" && properties.bot.trim() !== "") || properties?.kind === "agent";
-/** A name on a card that is not one value (`mail_name: [a, b]`). An empty line reads as an empty list, and says nothing. */
+/** A line on a card that is not one value (`mail_name: [a, b]`). An empty line reads as an empty list, and says nothing. */
 const garbled = (value) => value !== undefined && typeof value !== "string" && !(Array.isArray(value) && value.length === 0);
 
 /** @param {{sql: object, objects: object, notes: Function, parsed: Function, stale: Function, local: Function, read: Function, areasRoot: () => string | null}} facts */
@@ -35,7 +35,7 @@ export function botCardFacts({ sql, objects, notes, parsed, stale, local, read, 
     if (Number(row.sealed) === 1) return { state: CARD.UNFIT, properties: null };
     try {
       const properties = JSON.parse(row.props)?.properties ?? {};
-      const wrong = [properties.mail_name, properties.holder, properties.belongs_to].some(garbled);
+      const wrong = [properties.mail_name, properties.holder, properties.belongs_to, properties.runs_on].some(garbled);
       return { state: wrong ? CARD.UNFIT : CARD.READ, properties };
     } catch {
       return { state: CARD.UNFIT, properties: null };
@@ -52,24 +52,29 @@ export function botCardFacts({ sql, objects, notes, parsed, stale, local, read, 
       ...under(people.slice(0, -1)).filter((note) => !note.path.slice(people.length).includes("/")),
     ];
     rows.sort((a, b) => (a.path < b.path ? -1 : 1));
+    const texts = new Map(rows.map((note) => [note.path, textOf(note)]));
+    // Whether `folder` is an owner's: a card one below it is that owner's, or doesn't say whose it is.
+    const isOwners = (folder, slug) => rows.some((other) => {
+      if (!other.path.startsWith(`${folder}/`) || botCardShape(other.path, home)?.owner !== slug) return false;
+      return cardOwner({ ownerFolder: slug, props: texts.get(other.path).properties ?? {} }) === handleOf(slug);
+    });
     const entries = [];
     for (const note of rows) {
-      const { state, properties } = textOf(note);
+      const { state, properties } = texts.get(note.path);
       const card = properties !== null && isBot(properties);
       // A person's card shares the `people/` folder, and an owner's folder may hold a note about itself.
       if (state !== CARD.UNREAD && properties !== null && !card) {
         const shape = botCardShape(note.path, home, () => false);
         if (note.path.startsWith(people)) continue;
-        if (shape !== null && rows.some((other) => other !== note && other.path.startsWith(`${shape.folder}/`))) continue;
+        if (shape !== null && isOwners(shape.folder, shape.slug)) continue;
       }
-      entries.push({ path: note.path, props: properties ?? {}, named: card, state: properties !== null && !card ? (state === CARD.UNREAD ? state : CARD.UNFIT) : state, seen: sees(note.path) });
+      entries.push({ path: note.path, props: properties ?? {}, named: card && !garbled(properties.mail_name), state: properties !== null && !card ? (state === CARD.UNREAD ? state : CARD.UNFIT) : state, seen: sees(note.path) });
     }
-    // A folder with a readable card of its own is a bot, so what is deeper in it is no owner's bot (`botCardsOf`).
+    // Every card counts, one below a folder that has a card of its own too: `botCardsOf` would leave that one out, so
+    // the two kinds are placed apart.
     const flat = (entry) => botCardShape(entry.path, home, () => false) !== null;
-    const placed = botCardsOf(entries.filter((entry) => !flat(entry) || (entry.named && entry.seen)), home);
-    const alone = entries.filter((entry) => flat(entry) && !(entry.named && entry.seen)).map((entry) => ({ path: entry.path, ownerFolder: null, props: entry.props, ...folderOf(entry.path, home) }));
     const byPath = new Map(entries.map((entry) => [entry.path, entry]));
-    return [...placed, ...alone].map((card) => {
+    return [entries.filter(flat), entries.filter((entry) => !flat(entry))].flatMap((group) => botCardsOf(group, home)).map((card) => {
       const { named, state, seen } = byPath.get(card.path);
       return { ...card, named, state, seen };
     });
@@ -91,9 +96,4 @@ export function botCardFacts({ sql, objects, notes, parsed, stale, local, read, 
       return { served: true, verdict };
     },
   };
-}
-
-function folderOf(path, home) {
-  const { folder, slug } = botCardShape(path, home, () => false);
-  return { folder, slug };
 }

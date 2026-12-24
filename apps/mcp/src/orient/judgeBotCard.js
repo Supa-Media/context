@@ -8,6 +8,9 @@
  *
  * Which card decides, in order: the person's own that signs a bound name; their other matching cards; one of their
  * cards that could not be read; another owner's that signs a bound name; anyone else's that could not be read; no card.
+ *
+ * A folder (`bots/forge`) follows the same order. One that names its owner (`bots/bob/forge`) lets only that owner's
+ * cards decide after the person's own, and a folder is never "no card": it checks in only where a card says so.
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -16,7 +19,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 
 const { mailJoinName } = areaBots;
 const { botCardPaths } = areaRoutines;
-const { answersTo, cardMailName, cardOwner, findBotCard, parseBotRef } = botFolders;
+const { answersTo, cardMailName, cardOwner, handleOf, parseBotRef } = botFolders;
 
 /** How a card's text came out: read, sealed or badly written (`unfit`), or not read this time (`unread`). */
 export const CARD = Object.freeze({ READ: "read", UNFIT: "unfit", UNREAD: "unread" });
@@ -27,6 +30,8 @@ const FOLDER = /^bots\/(.+?)(?:\/about\.md)?\/?$/i;
 
 /** Whether `asked` names a card's folder outright (`bots/seyi/poke`). */
 export const asksByFolder = (asked) => /^bots\//i.test(asked);
+/** The bot's own word in what was asked: a folder's last part, else the words themselves. */
+export const wordAsked = (asked) => FOLDER.exec(asked)?.[1].split("/").pop() ?? asked;
 
 /** The bindings `asked` stands for, the exact mail name first. A folder path may be any of them. */
 export function bindingsFor(bound, asked) {
@@ -41,40 +46,51 @@ export function bindingsFor(bound, asked) {
  * under a name its card no longer signs), `{refused}` (`REFUSED`), or `{none: true}` (not this connection's bot).
  *
  * @param {{cards: Array<{path: string, folder: string, slug: string, ownerFolder: string | null, props: Record<string, unknown>, named: boolean, state: string, seen: boolean}>, areas: string, asked: string, bound: Array<{bot: string, name?: string}>, owners: string[], clientId?: string | null}} ask
- *   `named`: the card's own front matter was read, so its mail name, owner and holder are known.
+ *   `named`: the card's own front matter was read and its mail name is one name, so what it signs is known.
  */
 export function judgeBotCard({ cards, areas, asked, bound, owners, clientId = null }) {
-  const matching = bindingsFor(bound, asked);
-  if (matching.length === 0) return { none: true };
-  const boundMails = new Set(bound.map((each) => mailJoinName(each.bot)));
   const signs = (card) => (card.named ? cardMailName(card) : null);
+  const folder = asksByFolder(asked) ? folderAsked({ cards, asked, bound, owners, signs }) : null;
+  const matching = folder === null ? bindingsFor(bound, asked) : folder.matching;
+  if (matching.length === 0) {
+    // A card not read this time may be the one that signs a bound name; any other is not this connection's to hear of.
+    return folder?.claimed && cards.some((card) => card.state === CARD.UNREAD) ? { refused: REFUSED.UNREAD } : { none: true };
+  }
+  const word = folder?.slug ?? asked;
+  const owner = folder?.owner ?? "";
+  const others = owner !== "" && !owners.includes(owner);
+  const boundMails = new Set(bound.map((each) => mailJoinName(each.bot)));
   const open = (card) => card.seen && card.state === CARD.READ;
   /** The answer of cards that all sign `mail`: refused where any of them gives the mailbox to its managed runner. */
   const as = (mail, group) => (group.some((card) => signs(card) === mail && runnerHolds(card, mail, clientId)) ? { exclusive: true } : { bot: mail });
-  if (asksByFolder(asked)) return judgeFolder({ cards, asked, bound, owners, boundMails, signs, open, as });
 
   const mails = new Set(matching.map((each) => mailJoinName(each.bot)));
   // Every word for this bot: the one asked, and the ones its binding holds.
-  const names = [...new Set([asked, ...matching.flatMap((each) => [each.name ?? "", each.bot])].map((name) => String(name).trim()).filter((name) => name !== ""))];
+  const names = [...new Set([word, ...matching.flatMap((each) => [each.name ?? "", each.bot])].map((name) => String(name).trim()).filter((name) => name !== ""))];
   const paths = new Set(names.flatMap((name) => botCardPaths(areas, name, { owners })));
   const words = names.map(parseBotRef).filter((ref) => ref.owner === null || owners.includes(ref.owner)).map((ref) => ref.name);
   const matches = (card) => paths.has(card.path) || words.some((name) => answersTo(card, name));
   // A card whose owner nothing says (an old folder, its text unread) is the person's own at a name asked.
   const isOwn = (card) => {
-    const owner = cardOwner(card);
-    return owner === "" ? !card.named && paths.has(card.path) : owners.includes(owner);
+    const whose = cardOwner(card);
+    return whose === "" ? !card.named && paths.has(card.path) : owners.includes(whose);
   };
   const own = cards.filter(isOwn);
   const theirs = cards.filter((card) => !own.includes(card));
 
-  const signers = own.filter((card) => mails.has(signs(card)) || (matches(card) && boundMails.has(signs(card))));
+  const signers = own.filter((card) => mails.has(signs(card)) || (!folder?.exact && !others && matches(card) && boundMails.has(signs(card))));
   if (signers.length > 0) {
     const readable = signers.filter(open);
-    if (readable.length > 0) return as(chosenMail(readable, asked, botCardPaths(areas, asked, { owners }), signs), readable);
+    if (readable.length > 0) {
+      const at = readable.find((card) => folder?.at.includes(card));
+      return as(at ? signs(at) : chosenMail(readable, word, botCardPaths(areas, word, { owners }), signs), readable);
+    }
     return { refused: signers.some((card) => !card.seen) ? REFUSED.UNSEEN : REFUSED.UNFIT };
   }
-  const ownUnread = own.some((card) => card.state === CARD.UNREAD);
-  const named = own.filter(matches);
+  // One in an old folder doesn't say whose it is until it is read, so it may be theirs.
+  const ownUnread = cards.some((card) => card.state === CARD.UNREAD && (own.includes(card) || cardOwner(card) === ""));
+  // Asked by another owner's folder, a card of their own known to sign another name is not the bot meant.
+  const named = own.filter((card) => matches(card) && !(others && card.named));
   if (named.some((card) => !card.seen)) return { refused: REFUSED.UNSEEN };
   if (named.some((card) => card.state === CARD.UNREAD)) return { refused: REFUSED.UNREAD };
   if (named.some((card) => card.state === CARD.UNFIT)) return { refused: REFUSED.UNFIT };
@@ -87,13 +103,14 @@ export function judgeBotCard({ cards, areas, asked, bound, owners, clientId = nu
   for (const each of matching) {
     const mail = mailJoinName(each.bot);
     const signing = theirs.filter((card) => signs(card) === mail);
-    if (signing.length === 0) continue;
-    const readable = signing.filter(open);
-    if (readable.length > 0) return as(mail, readable);
-    return { refused: signing.some((card) => !card.seen) ? REFUSED.UNSEEN : REFUSED.UNFIT };
+    if (!signing.some((card) => owner === "" || cardOwner(card) === owner)) continue;
+    // Every card known to sign the name has a say, so one that can't be used is never outvoted by one that can.
+    if (signing.some((card) => !card.seen)) return { refused: REFUSED.UNSEEN };
+    if (!signing.every(open)) return { refused: REFUSED.UNFIT };
+    return as(mail, signing);
   }
   if (theirs.some((card) => card.state === CARD.UNREAD)) return { refused: REFUSED.UNREAD };
-  return { bot: mailJoinName(matching[0].bot) };
+  return folder === null ? { bot: mailJoinName(matching[0].bot) } : { none: true };
 }
 
 /** Whether `card` gives its mailbox to its managed runner and this client is not that runner. */
@@ -111,24 +128,24 @@ function chosenMail(readable, asked, paths, signs) {
   return signs(answering.find((card) => card.ownerFolder !== null) ?? answering[0] ?? readable[0]);
 }
 
-/** A check-in by a card's folder: the one card it names, which must sign a name this connection is bound as. */
-function judgeFolder({ cards, asked, bound, owners, boundMails, signs, open, as }) {
-  const folder = FOLDER.exec(asked)?.[1] ?? "";
-  const slug = folder.split("/").pop() ?? "";
-  const owner = folder.includes("/") ? folder.split("/")[0] : "";
-  const readable = cards.filter(open);
-  const at = cards.filter((card) => card.folder.toLowerCase() === `bots/${folder}`.toLowerCase());
-  const found = at.find(open) ?? findBotCard(readable, slug, { speaker: owners, owner })?.card ?? null;
-  if (found !== null && boundMails.has(signs(found))) {
-    return as(signs(found), readable.filter((card) => cardOwner(card) === cardOwner(found)));
-  }
-  // Nothing readable says yes. Only a connection bound under a name this folder gives, or its card signs, is told why.
-  const given = new Set([slug, ...(owner === "" ? [] : [`${slug}-${owner}`])].map(mailJoinName));
-  const claimed = bound.some((each) => given.has(mailJoinName(each.bot)) || given.has(mailJoinName(each.name ?? ""))) || at.some((card) => boundMails.has(signs(card)));
-  if (!claimed) return { none: true };
-  if (at.some((card) => !card.seen)) return { refused: REFUSED.UNSEEN };
-  if (at.some((card) => card.state === CARD.UNREAD)) return { refused: REFUSED.UNREAD };
-  if (at.some((card) => card.state === CARD.UNFIT)) return { refused: REFUSED.UNFIT };
-  if (at.length === 0 && cards.some((card) => card.state === CARD.UNREAD)) return { refused: REFUSED.UNREAD };
-  return { none: true };
+/**
+ * What a folder asked for stands for: its `slug`, the `owner` it names ("" for none), the cards `at` it, and the
+ * bindings it means: those a card it points at signs (`exact` where that card settles it), else those called by its
+ * name (`claimed`). Another owner's folder means only the first, so nothing is said of a card there that is not this
+ * connection's.
+ */
+function folderAsked({ cards, asked, bound, owners, signs }) {
+  const path = FOLDER.exec(asked)?.[1] ?? "";
+  const slug = path.split("/").pop() ?? "";
+  const owner = path.includes("/") ? handleOf(path.split("/")[0]) : "";
+  const at = cards.filter((card) => card.folder.toLowerCase() === `bots/${path}`.toLowerCase());
+  const signedBy = (group) => bound.filter((each) => group.some((card) => signs(card) === mailJoinName(each.bot)));
+  const answering = cards.filter((card) => answersTo(card, slug) && (owner === "" || cardOwner(card) === owner));
+  const pointed = [at, answering].find((group) => signedBy(group).length > 0) ?? [];
+  const given = new Set([slug, ...(owner === "" ? [] : [`${slug}-${owner.slice(1)}`])].map(mailJoinName));
+  const called = bound.filter((each) => given.has(mailJoinName(each.bot)) || given.has(mailJoinName(each.name ?? "")));
+  const exact = pointed.length > 0 && (owner !== "" || pointed.some((card) => owners.includes(cardOwner(card))));
+  const meant = signedBy(pointed);
+  const mine = owner === "" || owners.includes(owner);
+  return { slug, owner, at, exact, claimed: called.length > 0, matching: meant.length > 0 ? (exact ? meant : [...new Set([...meant, ...called])]) : mine ? called : [] };
 }
