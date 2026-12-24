@@ -102,12 +102,9 @@ export function Message({
   return (
     <View role="article" style={styles.theirs} testID="agent-mail-theirs">
       <View style={styles.meta}>
-        {two ? (
-          <>
-            <MailFace party={from} size={20} />
-            <Text style={[styles.name, { lineHeight: 18 }]}>{shownName(from)}</Text>
-          </>
-        ) : null}
+        {/* Always named (Dev, 2026-12-24): a chat with one bot still holds what others wrote in it. */}
+        <MailFace party={from} size={20} />
+        <Text style={[styles.name, { lineHeight: 18 }]}>{shownName(from)}</Text>
         <Text style={[styles.muted, small]}>{[at, message.to_seat ? `to you as ${message.to_seat}` : null, message.comment_on ? `comment on ${message.comment_on}` : null].filter(Boolean).join(" · ")}</Text>
       </View>
       {words}
