@@ -251,6 +251,7 @@ jobs:
           node --test scripts/staging-sign-in-alerts-live.test.mjs
           node --test scripts/staging-about-you-live.test.mjs
           node --test scripts/first-five-live.test.mjs
+          node --test scripts/day-two-live.test.mjs
           # What a manual job prints into its own public log is the same rule:
           # the image probe repeats a provider's prose, and prose quotes ids.
           node --test scripts/image-model-probe.test.mjs

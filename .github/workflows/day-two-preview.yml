@@ -1,0 +1,86 @@
+# Tex's day-two follow-up check (scripts/day-two-live.mjs, SUPA-237) on one pull
+# request's preview: made-up new people sign up by text, Tex may offer once to
+# check back tomorrow, and only a yes gets a text the next day. Run `day1`, then
+# `day2` the next evening with the same round and cases. The preview's pull
+# request stays open in between, or its data is deleted.
+#
+# It uses real model calls, so Finance's yes with a cap comes before a run.
+#
+# Manual, from main only. The preview deploy key reaches only pr<N> deployments,
+# never staging or production. Fictional 555-01XX numbers only. This log is
+# public: it prints those made-up threads with every link masked, since people
+# judge the words, and the workers.dev subdomain names the account, so it is
+# masked.
+name: Day-two follow-up live (preview)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number whose preview to text (it must have a deployed preview with Tex)."
+        type: string
+        required: true
+      mode:
+        description: "day1 signs people up and answers the offer; day2, the next evening, checks what came."
+        type: choice
+        options: [day1, day2]
+        required: true
+      round:
+        description: "A name for this round (lowercase letters, digits, dashes). The same in day1 and day2; a new one for a rerun."
+        type: string
+        required: true
+      cases:
+        description: "all for the ten, or some, comma-separated (scripts/day-two-live.mjs)."
+        type: string
+        required: false
+        default: "all"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: day-two-preview-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: New people get one offer, and a next-day text only after a yes
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 45
+    env:
+      APP_ENV: preview
+      PR: ${{ inputs.pr }}
+      MODE: ${{ inputs.mode }}
+      ROUND: ${{ inputs.round }}
+      CASES: ${{ inputs.cases }}
+      PRINT_TEX_TEXTS: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read the preview's texting Worker origin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "::error::pr is a pull request number"; exit 1; }
+          sub="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // ""')"
+          [ -n "$sub" ] || { echo "::error::no workers.dev subdomain"; exit 1; }
+          echo "::add-mask::$sub"
+          echo "PREVIEW_NAME=pr$PR" >> "$GITHUB_ENV"
+          echo "PREVIEW_AGENT_ORIGIN=https://context-agent-pr$PR.$sub.workers.dev" >> "$GITHUB_ENV"
+
+      - name: Text Tex as made-up new people and check what came
+        # The deploy key is on this step alone: it keys the simulator claim and
+        # reads the preview's tables. Never printed.
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+        run: node scripts/day-two-live.mjs
