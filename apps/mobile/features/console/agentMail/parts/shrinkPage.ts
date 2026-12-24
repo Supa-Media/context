@@ -5,7 +5,7 @@
  */
 
 import { MAX_PICTURE_BYTES } from "../../../tex/chat/appChatGateway";
-import { SHRINK_ATTEMPTS, SHRINK_LONG_SIDE } from "../../../tex/chat/appChatPictures";
+import { SHRINK_ATTEMPTS, SHRINK_GROUND, SHRINK_LONG_SIDE } from "../../../tex/chat/appChatPictures";
 
 export const SHRINK_PAGE = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'"><script>
 function shrink(url) {
@@ -21,7 +21,7 @@ function shrink(url) {
         canvas.width = Math.max(1, Math.round(image.naturalWidth * base * tries[i].scale));
         canvas.height = Math.max(1, Math.round(image.naturalHeight * base * tries[i].scale));
         var context = canvas.getContext("2d");
-        context.fillStyle = "#ffffff";
+        context.fillStyle = ${JSON.stringify(SHRINK_GROUND)};
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         var made = canvas.toDataURL("image/jpeg", tries[i].quality);
