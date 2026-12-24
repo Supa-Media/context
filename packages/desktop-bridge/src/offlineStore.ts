@@ -33,6 +33,11 @@ export interface NotesCopy {
   writeIndex(scope: Scope, workspaceId: string, json: string): Promise<void>;
   readBody(scope: Scope, workspaceId: string, slot: Slot, path: string): Promise<string | null>;
   writeBody(scope: Scope, workspaceId: string, slot: Slot, path: string, text: string): Promise<void>;
+  /**
+   * One note whole, at the version the list names for it, or `null` when this
+   * computer does not hold it. `entry` is its row in the list.
+   */
+  readNote(scope: Scope, workspaceId: string, path: string): Promise<{ entry: unknown; text: string } | null>;
   removeBody(scope: Scope, workspaceId: string, slot: Slot, path: string): Promise<void>;
   roots(): Promise<{ scope: Scope; workspaceId: string }[]>;
   forgetWorkspace(workspaceId: string): Promise<void>;
@@ -41,6 +46,7 @@ export interface NotesCopy {
 
 export type OfflineStoreBridge = UnsentStore & NotesCopy;
 
+/** Every method. A shell answers them all or offers none. */
 const METHODS = [
   "unsentRows",
   "setUnsent",
@@ -49,6 +55,7 @@ const METHODS = [
   "writeIndex",
   "readBody",
   "writeBody",
+  "readNote",
   "removeBody",
   "roots",
   "forgetWorkspace",

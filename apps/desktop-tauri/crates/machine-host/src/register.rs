@@ -97,8 +97,10 @@ fn register_url(endpoint: &Url) -> Option<Url> {
 
 pub enum Answer {
     Registered(Registration),
-    /// The gateway does not know this sign-in. Asking again gives the same answer.
-    SignInAgain,
+    /// The gateway does not take this token.
+    Refused,
+    /// This sign-in may not do that. Asking again gives the same answer.
+    NotAllowed,
     NotNow,
 }
 
@@ -140,7 +142,8 @@ fn try_register(connection: &Connection, key: &Key, computer: &str) -> Option<An
     let answer: Value = serde_json::from_slice(&bytes).ok()?;
     match status {
         200..=299 => Registration::from_answer(&answer, &endpoint).map(Answer::Registered),
-        401 | 403 => Some(Answer::SignInAgain),
+        401 => Some(Answer::Refused),
+        403 => Some(Answer::NotAllowed),
         _ => None,
     }
 }

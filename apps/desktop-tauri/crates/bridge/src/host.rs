@@ -118,6 +118,10 @@ impl Host {
             ch::MACHINE_PICK_FOLDERS => Ok(json!(s.platform.pick_folders().await.map(folders))),
 
             ch::SPELLING_CHECK => Ok(json!(self.spelling(&payload))),
+            ch::OFFLINE_STORE => match &s.offline {
+                Some(offline) => offline.call(payload).await,
+                None => return Err(UnknownChannel),
+            },
             _ => return Err(UnknownChannel),
         })
     }

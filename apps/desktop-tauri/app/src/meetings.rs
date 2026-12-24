@@ -291,6 +291,7 @@ mod tests {
             data_dir: folder.path().into(),
             settings,
             tokens: Arc::new(Connected(address)),
+            machine_grant: Arc::<context_connection::MemoryStore>::default(),
             events: page.clone(),
         })
         .unwrap();

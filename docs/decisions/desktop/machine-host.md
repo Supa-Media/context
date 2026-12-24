@@ -1,0 +1,37 @@
+# The runner stays its own program
+
+_Part of [the desktop shell](../desktop.md)._
+
+"Let Tex use this Mac" runs `context-machine` (`apps/machine-runner`), which was
+already Rust. `apps/desktop-tauri/crates/machine-host` starts it, watches it and
+stops it. (Claude, for Dev, 2026-12-24.)
+
+### It is not linked in, though it could be
+
+The runner starts itself again for its hooks, handles its own signals, exits the
+process when it is done, and aborts on a panic. Linked into the app, its crash
+would end a meeting that is being recorded. In a release it sits beside the
+app's own program.
+
+### Its grant is a file for a moment, and never an argument
+
+Any program of the same account can read another's arguments and environment. The
+grant is kept in the keychain, written to a 0600 file in a new folder, and
+deleted once the runner has said something that shows it was read. Electron
+deleted it at the runner's first line, which is printed before the read.
+
+### How it ends says what to do next
+
+The runner's exit code is part of its interface:
+
+| Code | Meaning | What the app does |
+| --- | --- | --- |
+| 3 | The grant does not fit this machine's key | Forgets it and registers again |
+| 4 | A person disconnected this computer | Turns the switch off and leaves it off |
+| 5 | Another copy took over | Waits five minutes |
+
+After any other ending it tries again, from two seconds up to five minutes
+apart. Code 4 is also remembered in a file, so a launch does not undo what
+somebody chose on the Tex page. Only turning the switch on by hand does.
+
+Held by `crates/machine-host/tests/host.rs` and the runner's `tests/e2e.rs`.
