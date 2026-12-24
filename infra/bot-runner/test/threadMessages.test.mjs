@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { coordinate } from "../src/coordinator.mjs";
 import { wakeText } from "../src/coordinatorWake.mjs";
-import { takeNudges } from "../src/helperMessages.mjs";
+import { messageEnv, takeNudges } from "../src/helperMessages.mjs";
 import { runEnvOf } from "../src/scripts.js";
 import { MAX_MESSAGES, MAX_MESSAGE_TEXT, messagesOf, messagesPrompt, otherThreads, sendMessage } from "../src/threadMessages.mjs";
 import { threadBoard } from "../src/threads.mjs";
@@ -140,9 +140,21 @@ test("a wake that only answers a person leaves the messages for the next one", (
   assert.match(wakeText({ snapshot, messages: [{ from: "t-1", to: "t-2", text: "a\nb" }] }), /Messages between your threads.*\n- t-1 to t-2: "a b"\n/);
 });
 
+test("a Codex bot's threads are told that the coordinator gets their messages, since they can't read one while they work", (t) => {
+  const { dir, signals } = box(t, { hook: false });
+  const codex = { COORDINATOR: "1", HELPER_HARNESS: "codex" };
+  assert.match(messagesPrompt(1, codex), /Your coordinator gets the message, not the thread itself, and no answer reaches you/);
+  assert.doesNotMatch(messagesPrompt(1, codex), /at its next step/);
+  assert.deepEqual(messageEnv(dir, null, 2, "codex"), {}, "no message hook on Codex");
+  assert.match(sendMessage(dir, "t-1", "t-2", "The column moved."), /Your coordinator has it instead/);
+  assert.equal(signals().length, 1);
+  assert.match(wakeText({ snapshot: { people: [], threads: [], work: [], free: 1 }, messages: messagesOf(dir) }), /"The column moved\." t-2 never read it, so it is yours: act on it/);
+});
+
 test("only a coordinator's threads are told about it, and THREAD_MESSAGES turns it off", (t) => {
   const { dir } = box(t);
   assert.match(messagesPrompt(3, { COORDINATOR: "1", THREAD_MESSAGES: "1" }), /thread-message 3 t-NUMBER "text" sends \(at most 5 messages in all, 500 characters each/);
+  assert.match(messagesPrompt(3, { COORDINATOR: "1" }), /It reads the message at its next step/);
   assert.equal(messagesPrompt(3, { COORDINATOR: "0" }), "");
   assert.equal(messagesPrompt(3, { COORDINATOR: "1", THREAD_MESSAGES: "0" }), "");
   for (const off of [{ COORDINATOR: "0" }, { THREAD_MESSAGES: "0" }])
