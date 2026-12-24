@@ -456,6 +456,7 @@ describe("Later", () => {
     const list = mail.api.asks;
     mail.api.asks = async (next) => ((reads += 1), await list(next));
     await put();
+    expect(find(`agent-mail-chat-${BRAM.chat}`)!.getAttribute("aria-label")).not.toContain("Waiting on you");
     await act(async () => mail.push({ t: "asks", counts: { you: 2, directs: 2, team: 1 } }));
     await settle();
     expect(reads).toBeGreaterThan(0);
