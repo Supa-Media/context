@@ -673,6 +673,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
   were one build
 - A resumed meeting is a new part spliced into the note it already has
 - A homepage visitor can record a two-minute demo meeting, into their tab
+- The Tauri desktop app records meetings in Rust ([native-recorder](./meetings/native-recorder.md))
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer

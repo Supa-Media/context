@@ -1,0 +1,362 @@
+//! A machine with no sound card, a gateway with no network, and a disk that is
+//! real.
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use context_meetings::audio::{AudioBackend, Health, InputDevice, OpenInput, Timing};
+use context_meetings::controller::Deps;
+use context_meetings::gateway::{
+    Gateway, Http, HttpReply, MeetingQueue, QueueStatus, Standing, WriteKind,
+};
+use context_meetings::permissions::{PermissionStatus, Permissions};
+use context_meetings::protocol::{Channel, MeetingDevice};
+use context_meetings::Event;
+use rtrb::{Producer, RingBuffer};
+use serde_json::{json, Value};
+
+pub const RATE: u32 = 16_000;
+pub const TOKEN: &str = "fake-token-for-tests";
+
+pub fn quick() -> Timing {
+    Timing {
+        tick: Duration::from_millis(2),
+        level: Duration::from_millis(10),
+        level_heartbeat: Duration::from_millis(50),
+        health: Duration::from_millis(10),
+        stall: Duration::from_millis(50),
+        give_up: Duration::from_millis(250),
+        silent_checks: 5,
+    }
+}
+
+pub fn eventually(what: &str, mut ready: impl FnMut() -> bool) {
+    let began = Instant::now();
+    while !ready() {
+        assert!(
+            began.elapsed() < Duration::from_secs(10),
+            "never happened: {what}"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[derive(Default)]
+pub struct Sound {
+    producer: Option<Producer<f32>>,
+    pub opens: usize,
+    pub open_now: bool,
+    pub refuses_to_open: bool,
+    pub gone: bool,
+    pub others_playing: bool,
+}
+
+/// Each channel's device, worked by hand.
+#[derive(Clone, Default)]
+pub struct Machine(Arc<Mutex<HashMap<Channel, Sound>>>);
+
+impl Machine {
+    pub fn with<T>(&self, channel: Channel, edit: impl FnOnce(&mut Sound) -> T) -> T {
+        edit(self.0.lock().unwrap().entry(channel).or_default())
+    }
+
+    /// Deliver this much audio at once.
+    pub fn play(&self, channel: Channel, ms: usize, loudness: f32) {
+        let mut left = ms * RATE as usize / 1000;
+        let began = Instant::now();
+        while left > 0 {
+            assert!(
+                began.elapsed() < Duration::from_secs(10),
+                "nobody is listening"
+            );
+            let sent = self.with(channel, |sound| {
+                let Some(producer) = sound.producer.as_mut() else {
+                    return 0;
+                };
+                let count = producer.slots().min(left);
+                for at in 0..count {
+                    let _ = producer.push(if at % 40 < 20 { loudness } else { -loudness });
+                }
+                count
+            });
+            left -= sent;
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Keep delivering near silence, as a room does, until dropped.
+    pub fn humming(&self, channels: &[Channel]) -> Humming {
+        let (machine, channels) = (self.clone(), channels.to_vec());
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            while stopped.recv_timeout(Duration::from_millis(5))
+                == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            {
+                for channel in &channels {
+                    machine.with(*channel, |sound| {
+                        if let Some(producer) = sound.producer.as_mut() {
+                            (0..80).for_each(|_| _ = producer.push(0.000_1));
+                        }
+                    });
+                }
+            }
+        });
+        Humming(stop)
+    }
+}
+
+pub struct Humming(std::sync::mpsc::Sender<()>);
+
+struct Device(Machine, Channel);
+
+impl InputDevice for Device {
+    fn health(&mut self) -> Health {
+        self.0.with(self.1, |sound| {
+            if sound.gone {
+                Health::Reopen
+            } else {
+                Health::Good
+            }
+        })
+    }
+
+    fn others_playing(&mut self) -> bool {
+        self.0.with(self.1, |sound| sound.others_playing)
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        self.0.with(self.1, |sound| {
+            sound.open_now = false;
+            sound.producer = None;
+        });
+    }
+}
+
+impl AudioBackend for Machine {
+    fn open(&self, channel: Channel) -> Result<OpenInput, String> {
+        self.with(channel, |sound| {
+            sound.opens += 1;
+            if sound.refuses_to_open {
+                return Err("driver says no: kAudioHardwareNotRunningError".into());
+            }
+            let (producer, samples) = RingBuffer::new(RATE as usize * 4);
+            sound.producer = Some(producer);
+            sound.open_now = true;
+            Ok(OpenInput {
+                rate: RATE,
+                samples,
+                device: Box::new(Device(self.clone(), channel)),
+            })
+        })
+    }
+}
+
+pub struct Allowed(pub Mutex<PermissionStatus>, pub Mutex<usize>);
+
+impl Permissions for Allowed {
+    fn microphone(&self) -> PermissionStatus {
+        *self.0.lock().unwrap()
+    }
+    fn request_microphone(&self) -> PermissionStatus {
+        *self.1.lock().unwrap() += 1;
+        PermissionStatus::Granted
+    }
+}
+
+/// Whether this machine is connected, and whether a token can be had now.
+pub struct Connected(pub Mutex<bool>, pub Mutex<bool>);
+
+impl Gateway for Connected {
+    fn connected(&self) -> bool {
+        *self.0.lock().unwrap()
+    }
+    fn base_url(&self) -> Option<String> {
+        self.connected().then(|| "https://gateway.example".into())
+    }
+    fn token(&self) -> Option<String> {
+        self.1.lock().unwrap().then(|| TOKEN.into())
+    }
+    fn refused(&self, _: &str) {}
+}
+
+pub struct Post {
+    pub url: String,
+    pub token: String,
+    pub body: Value,
+}
+
+type Answer = Box<dyn Fn(&Value) -> (u16, Value) + Send + Sync>;
+
+/// Answers every piece with one segment unless told otherwise.
+pub struct Whisper {
+    pub posts: Mutex<Vec<Post>>,
+    pub answer: Mutex<Answer>,
+    held: Mutex<bool>,
+    freed: Condvar,
+}
+
+impl Default for Whisper {
+    fn default() -> Self {
+        Self {
+            posts: Mutex::default(),
+            answer: Mutex::new(Box::new(|body| {
+                let words = format!("words from {}", body["chunkId"].as_str().unwrap());
+                (
+                    200,
+                    json!({ "segments": [{ "id": "theirs", "text": words, "startMs": body["offsetMs"], "endMs": 5 }] }),
+                )
+            })),
+            held: Mutex::new(false),
+            freed: Condvar::new(),
+        }
+    }
+}
+
+impl Whisper {
+    pub fn answers(&self, answer: impl Fn(&Value) -> (u16, Value) + Send + Sync + 'static) {
+        *self.answer.lock().unwrap() = Box::new(answer);
+    }
+    /// Hold every answer back, as a slow network would.
+    pub fn hold(&self, held: bool) {
+        *self.held.lock().unwrap() = held;
+        self.freed.notify_all();
+    }
+    pub fn count(&self) -> usize {
+        self.posts.lock().unwrap().len()
+    }
+}
+
+impl Http for Whisper {
+    fn post_json(
+        &self,
+        url: &str,
+        token: &str,
+        body: &[u8],
+        _: Duration,
+    ) -> Result<HttpReply, String> {
+        let body: Value = serde_json::from_slice(body).unwrap();
+        self.posts.lock().unwrap().push(Post {
+            url: url.into(),
+            token: token.into(),
+            body: body.clone(),
+        });
+        drop(
+            self.freed
+                .wait_while(self.held.lock().unwrap(), |held| *held)
+                .unwrap(),
+        );
+        let (status, answer) = self.answer.lock().unwrap()(&body);
+        Ok(HttpReply {
+            status,
+            body: answer.to_string().into_bytes(),
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct Outbox {
+    pub writes: Mutex<Vec<(String, WriteKind, Value)>>,
+    pub drains: Mutex<usize>,
+    /// Kinds of write the disk has no room for.
+    pub no_room: Mutex<Vec<WriteKind>>,
+    pub standing: Mutex<Standing>,
+}
+
+impl Outbox {
+    pub fn of(&self, kind: WriteKind) -> Vec<Value> {
+        let writes = self.writes.lock().unwrap();
+        writes
+            .iter()
+            .filter(|(_, wrote, _)| *wrote == kind)
+            .map(|(.., body)| body.clone())
+            .collect()
+    }
+}
+
+impl MeetingQueue for Outbox {
+    fn queue(&self, id: &str, kind: WriteKind, body: Value, _: Option<&str>) -> Result<(), String> {
+        if self.no_room.lock().unwrap().contains(&kind) {
+            return Err("no space left on device".into());
+        }
+        self.writes.lock().unwrap().push((id.into(), kind, body));
+        Ok(())
+    }
+    fn request_drain(&self) {
+        *self.drains.lock().unwrap() += 1;
+    }
+    fn drain(&self) {
+        *self.drains.lock().unwrap() += 1;
+    }
+    fn standing(&self, _: &str) -> Standing {
+        self.standing.lock().unwrap().clone()
+    }
+    fn status(&self) -> QueueStatus {
+        QueueStatus::default()
+    }
+}
+
+/// Everything one meeting needs, with a handle on each part.
+#[derive(Clone)]
+pub struct World {
+    pub machine: Machine,
+    pub permissions: Arc<Allowed>,
+    pub gateway: Arc<Connected>,
+    pub whisper: Arc<Whisper>,
+    pub outbox: Arc<Outbox>,
+    pub events: Arc<Mutex<Vec<Event>>>,
+}
+
+impl World {
+    pub fn new() -> Self {
+        Self {
+            machine: Machine::default(),
+            permissions: Arc::new(Allowed(
+                Mutex::new(PermissionStatus::Granted),
+                Mutex::default(),
+            )),
+            gateway: Arc::new(Connected(Mutex::new(true), Mutex::new(true))),
+            whisper: Arc::default(),
+            outbox: Arc::default(),
+            events: Arc::default(),
+        }
+    }
+
+    pub fn deps(&self, data_dir: &Path) -> Deps {
+        let events = self.events.clone();
+        Deps {
+            backend: Arc::new(self.machine.clone()),
+            permissions: self.permissions.clone(),
+            gateway: self.gateway.clone(),
+            http: self.whisper.clone(),
+            queue: self.outbox.clone(),
+            device: MeetingDevice {
+                platform: "linux".into(),
+                name: "test".into(),
+                app_version: "0.0.0".into(),
+            },
+            data_dir: data_dir.into(),
+            events: Arc::new(move |event| events.lock().unwrap().push(event)),
+            timing: quick(),
+            not_yet_grace: Duration::from_millis(100),
+        }
+    }
+
+    pub fn explained(&self) -> Vec<&'static str> {
+        let events = self.events.lock().unwrap();
+        events
+            .iter()
+            .filter_map(|event| {
+                if let Event::Explain(why) = event {
+                    Some(*why)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+}

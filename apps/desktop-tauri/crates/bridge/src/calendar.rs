@@ -38,7 +38,14 @@ pub struct Meeting {
     pub ends_at_ms: i64,
     pub conference_url: Option<Url>,
     /// Everyone else invited.
-    pub attendees: usize,
+    pub attendees: Vec<Person>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Person {
+    /// Their address when they gave no name.
+    pub name: String,
+    pub email: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,13 +114,20 @@ fn meeting_from(source: &Value) -> Option<Meeting> {
         starts_at_ms,
         ends_at_ms,
         conference_url: source["conferenceUrl"].as_str().and_then(safe_join_url),
-        attendees: source["attendees"].as_array().map_or(0, |people| {
-            people
-                .iter()
-                .take(MAX_ATTENDEES)
-                .filter(|person| bounded(&person["email"], MAX_FIELD).is_some())
-                .count()
-        }),
+        attendees: source["attendees"]
+            .as_array()
+            .map_or_else(Vec::new, |people| {
+                people
+                    .iter()
+                    .take(MAX_ATTENDEES)
+                    .filter_map(|person| {
+                        let email = bounded(&person["email"], MAX_FIELD)?;
+                        let name =
+                            bounded(&person["name"], MAX_FIELD).unwrap_or_else(|| email.clone());
+                        Some(Person { name, email })
+                    })
+                    .collect()
+            }),
     })
 }
 
@@ -199,7 +213,7 @@ impl Meeting {
             .as_ref()
             .and_then(call_host)
             .unwrap_or("No call link");
-        let body = match self.attendees {
+        let body = match self.attendees.len() {
             0 => call.to_owned(),
             others => format!("{call} · {} people", others + 1),
         };

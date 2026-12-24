@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use crate::calendar::Upcoming;
+use crate::calendar::{Meeting, Upcoming};
 use crate::types::*;
 
 pub type Answer<T> = Result<T, String>;
@@ -20,8 +20,8 @@ pub type Answer<T> = Result<T, String>;
 /// Recording a meeting: microphone, system audio, detection.
 #[async_trait]
 pub trait CaptureService: Send + Sync + 'static {
-    /// Only what this build and this Mac can really do. `system_audio`, `mic`
-    /// and `detection` are read; the shell fills in the other three.
+    /// Only what this build and this Mac can really do. The shell
+    /// fills in `tray` and `connection`.
     fn capabilities(&self) -> Capabilities;
     async fn start(&self, request: StartCaptureRequest) -> Answer<CaptureStarted>;
     async fn pause(&self) -> Answer<()>;
@@ -29,9 +29,9 @@ pub trait CaptureService: Send + Sync + 'static {
     /// Safe to call twice.
     async fn stop(&self) -> Answer<CaptureSummary>;
 
-    /// The menu bar's Record, with no page involved. `title` is the calendar
+    /// The menu bar's Record, with no page involved. `meeting` is the calendar
     /// meeting the person pressed Join on, when there was one.
-    async fn record_from_tray(&self, title: Option<String>) -> Answer<()>;
+    async fn record_from_tray(&self, meeting: Option<Meeting>) -> Answer<()>;
     /// The menu bar's End & write up.
     async fn end_from_tray(&self) -> Answer<()>;
     /// What the menu bar draws. Asked once a second while recording.
@@ -150,7 +150,7 @@ impl CaptureService for Unavailable {
     async fn stop(&self) -> Answer<CaptureSummary> {
         Ok(CaptureSummary::default())
     }
-    async fn record_from_tray(&self, _title: Option<String>) -> Answer<()> {
+    async fn record_from_tray(&self, _meeting: Option<Meeting>) -> Answer<()> {
         Err(NOT_HERE.into())
     }
     async fn end_from_tray(&self) -> Answer<()> {

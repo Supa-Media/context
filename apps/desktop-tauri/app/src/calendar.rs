@@ -81,19 +81,24 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
         }
     };
     let Some(meeting) = meeting else { return };
-    shell.calendar.lock().unwrap().asked.insert(meeting.id);
+    shell
+        .calendar
+        .lock()
+        .unwrap()
+        .asked
+        .insert(meeting.id.clone());
     if let Some(call) = &meeting.conference_url {
         window::open_in_browser(call);
     }
     if take_notes && !shell.recording() {
-        record(shell, Some(meeting.title));
+        record(shell, Some(meeting));
     }
 }
 
-pub fn record(shell: &Arc<Shell>, title: Option<String>) {
+pub fn record(shell: &Arc<Shell>, meeting: Option<Meeting>) {
     let shell = shell.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(why) = shell.services().capture.record_from_tray(title).await {
+        if let Err(why) = shell.services().capture.record_from_tray(meeting).await {
             notices::say(&shell, &why);
         }
         tray::refresh(&shell);

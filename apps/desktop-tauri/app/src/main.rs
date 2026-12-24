@@ -10,6 +10,7 @@ mod dialogs;
 mod flags;
 mod instance;
 mod ipc;
+mod meetings;
 mod menu;
 mod moving;
 mod notices;
@@ -31,7 +32,26 @@ use tauri::RunEvent;
 use crate::flags::Flags;
 use crate::shell::Shell;
 
+/// What the crates log, on the error stream with the app's own lines.
+struct Stderr;
+
+impl log::Log for Stderr {
+    fn enabled(&self, about: &log::Metadata) -> bool {
+        about.level() <= log::Level::Info && about.target().starts_with("context_")
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            eprintln!("[desktop] {}", record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
 fn main() -> ExitCode {
+    let _ = log::set_logger(&Stderr);
+    log::set_max_level(log::LevelFilter::Info);
     let context = tauri::generate_context!();
     let read = Flags::read(
         std::env::args().skip(1),
