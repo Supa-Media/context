@@ -107,17 +107,21 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, conc
   const cursor = typeof fields?.cursor === "string" && fields.cursor !== "" && fields.cursor.length <= 1024 ? fields.cursor : null;
   const limit = Math.max(1, Math.min(GREP_OBJECT_LINES_MAX, Number.isInteger(fields?.limit) ? fields.limit : 100));
   let glob = null;
+  let base = "";
   if (typeof fields?.files === "string" && fields.files !== "") {
     const compiled = compileGlob(fields.files);
     if (compiled.error) return { served: true, error: compiled.error };
     glob = compiled.test;
+    base = compiled.base;
   }
   const matcher = compileGrep(fields.pattern, { regex: fields.regex === true, caseSensitive: fields.caseSensitive === true });
   if (matcher.error) return { served: true, error: matcher.error };
 
   try {
     const { rules, overrides } = judge.parsed;
-    const prefix = folder === "" ? "" : `${folder}/`;
+    // A pattern that names its folder (`inbox/mail/direct/a.md`) lists that folder, never the whole tree.
+    const within = base !== "" && (folder === "" || `${base}/`.startsWith(`${folder}/`)) ? base : folder;
+    const prefix = within === "" ? "" : `${within}/`;
     // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does (`manifestPage`).
     const under = await filesUnderInTurns(store.rows, prefix, yieldTo);
     if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null };
