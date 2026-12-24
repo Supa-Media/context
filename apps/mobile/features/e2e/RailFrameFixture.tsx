@@ -3,10 +3,14 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native"
 import { useFrame } from "../app/AppFrame";
 import { AsideStrip } from "../console/aside/AsideStrip";
 import type { AsideTab } from "../console/aside/tabs";
+import { space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 import { BotPresencePage } from "./BotPresenceFixture";
-import { BotsPageFixture } from "./BotsPageFixture";
+import { SideBody } from "../console/aside/SideBody";
+import { PageSideProvider, usePageSide } from "../console/aside/pageSide";
+import { BotLookupsScope } from "../console/files/folderPage/areas/botHealth";
+import { BotsFixturePage, useBotsFixtureHost } from "./BotsPageFixture";
 import { MembersFixture } from "./MembersFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { VaultPanelBody } from "./VaultPanelFixture";
@@ -19,7 +23,7 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  * - `vault`: a note open, the Vault panel beside it.
  * - `bot`: the bots list as the page, one bot's panel beside it.
  * - `members`: the members page in the window.
- * - `bots`: the bots folder page in the window.
+ * - `bots`: the bots folder page in the window; a bot pressed opens in the real side panel (`&offline=1`, `&chats=seed`).
  * - `texpage`: the Tex page as the main area of the window.
  *
  * Everything is the fakes the single fixtures already use: no real names.
@@ -40,6 +44,34 @@ function RailAside({ showing, children }: { showing: AsideTab; children: ReactNo
       </View>
       <AsideStrip tabs={TABS} showing={showing} recording={false} open onUnfold={() => {}} onFold={() => {}} onSearch={() => {}} />
     </View>
+  );
+}
+
+/** The Bots page with what it offers the right panel drawn there, as `AsidePanel` does. */
+function BotsWindow({ phone }: { phone: boolean }) {
+  const fixture = useBotsFixtureHost();
+  const side = usePageSide();
+  const styles = useThemedStyles(makeStyles);
+  const page = (
+    <Page>
+      <BotsFixturePage {...fixture} />
+    </Page>
+  );
+  if (phone) return <AppFrameVisualFixture fakeMeeting={false} main={page} />;
+  return (
+    <AppFrameVisualFixture
+      panel
+      fakeMeeting={false}
+      main={page}
+      aside={
+        <View style={styles.row}>
+          <View style={styles.live} testID="aside-panel">
+            <BotLookupsScope lookups={fixture.lookups}>{side === null ? null : <SideBody>{side}</SideBody>}</BotLookupsScope>
+          </View>
+          <AsideStrip tabs={TABS} showing="area" recording={false} open onUnfold={() => {}} onFold={() => {}} onSearch={() => {}} />
+        </View>
+      }
+    />
   );
 }
 
@@ -77,14 +109,9 @@ export function RailFrameFixture({ at }: { at?: string }) {
     );
   if (at === "bots")
     return (
-      <AppFrameVisualFixture
-        fakeMeeting={false}
-        main={
-          <Page>
-            <BotsPageFixture />
-          </Page>
-        }
-      />
+      <PageSideProvider>
+        <BotsWindow phone={phone} />
+      </PageSideProvider>
     );
   if (at === "bot") {
     const panel = <BotPresencePage only="bots/ada/ledger" />;
@@ -146,6 +173,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     row: { flex: 1, minWidth: 0, flexDirection: "row" },
     panel: { flex: 1, minWidth: 0, backgroundColor: colors.chromeSurface },
+    live: { flex: 1, minWidth: 0, paddingTop: space.x2 },
     body: { paddingHorizontal: 14, paddingVertical: 18 },
     main: { flex: 1, minWidth: 0, minHeight: 0 },
     phoneTop: { paddingTop: 72 },

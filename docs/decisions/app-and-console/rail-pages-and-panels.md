@@ -38,3 +38,16 @@ which is the confusion this rule exists to end.
 **The test that fails:** `apps/mobile/__tests__/railApps.test.ts` reads the
 rail's drawn order and fails when an app sits on the wrong side of the rule,
 when a page app's press opens the panel, or when an app is on both lists.
+
+## A bot pressed on the Bots page shows its profile, not its chat (Dev, 2026-12-24)
+
+Dev, 2026-12-24, on a bot's chat open in the side panel: "why are we not showing the bot profile on the right side here".
+Since SUPA-267 a press had opened the chat, and the profile was behind an unmarked press on the chat's name. On a
+computer a press now shows the bot's profile (`BotPanel.tsx`), its Chat button opens the chat in the same panel, and the
+chat's Back returns to the profile. A phone keeps its order: the list is the chat list, a row opens the chat, and the
+chat's header opens the settings.
+
+The chat fills the panel to its foot (`aside/SideBody.tsx`, `useFillSide`), and the list, the profile and the chat take
+their status from one place (`botStatusNow` in `botHealth.tsx`): the list had said Offline while the chat said Online.
+
+**The test that fails:** `apps/mobile/__tests__/botChatPage.test.ts`, "the side panel on a computer".
