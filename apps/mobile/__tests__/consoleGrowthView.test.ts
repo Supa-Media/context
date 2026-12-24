@@ -73,6 +73,26 @@ describe("the panels", () => {
     expect(draw()).toContain("Dec 14 to 20 12 6 Too early Nov 23 to 29 9 Not kept Under 5");
   });
 
+  it("a week nobody signed up in has nobody to count, so its cells are dashes", () => {
+    const stay = totals.stay.map((w) => ({ ...w, people: 0, firstDay: { is: "under" as const }, secondWeek: { is: "under" as const } }));
+    expect(draw({ totals: { is: "here", value: { ...totals, stay } } })).toContain("Dec 14 to 20 0 — — Nov 23 to 29 0 — —");
+  });
+
+  it("thousands are written one way in every panel", () => {
+    const n = 12345;
+    const count = { is: "count" as const, count: n };
+    const big: GrowthTotals = {
+      ...totals,
+      week: { ...totals.week, people: n, before: n, firstDay: { count: n, of: n }, cameBack: { count: n, of: n }, cameBackBefore: { count: n, of: n } },
+      weeks: totals.weeks.map((w) => ({ ...w, people: n })),
+      stay: totals.stay.map((w) => ({ ...w, people: n, firstDay: count, secondWeek: count })),
+      sources: { ...totals.sources, people: n, tex: n, direct: n },
+    };
+    const html = renderGrowth(view({ totals: { is: "here", value: big }, steps: { is: "here", value: [{ step: "signed-up", count: 2 * n }, { step: "texted-tex", count: n }] } }), NOW);
+    expect(html).toContain("12,345");
+    expect(html).not.toMatch(/12345|24690/);
+  });
+
   it("where they stop counts each step against everyone", () => {
     expect(draw()).toContain("Signed up 81 Linked a phone to Tex 64 · 17 haven't Connected Claude, ChatGPT or another AI 7 · 74 haven't Joined a shared workspace 15 · 66 haven't");
     expect(draw({ steps: { is: "here", value: [{ step: "signed-up", count: 81 }, { step: "texted-tex", count: 64, isFloor: true }] } })).toContain("Linked a phone to Tex 64+ ");

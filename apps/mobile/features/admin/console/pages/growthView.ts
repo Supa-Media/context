@@ -63,7 +63,8 @@ export function rangeWords(from: string, to: string): string {
   return from.slice(0, 7) === to.slice(0, 7) ? `${dayWords(from)} to ${Number(to.slice(8))}` : `${dayWords(from)} to ${dayWords(to)}`;
 }
 
-const people = (n: number) => (n === 1 ? "1 new person" : `${n.toLocaleString("en-US")} new people`);
+const num = (n: number) => n.toLocaleString("en-US");
+const people = (n: number) => (n === 1 ? "1 new person" : `${num(n)} new people`);
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 const LOADING = `<div class="empty">Loading…</div>`;
 const failed = (what: "totals" | "steps" | "people", words: string) =>
@@ -84,22 +85,22 @@ function tiles(read: Read<GrowthTotals> | undefined): string {
   const first = week.firstDay;
   const back = week.cameBack;
   const beforeFirst = first !== null && week.firstDayBefore !== null && week.firstDayBefore.of > 0 ? ` · ${percent(week.firstDayBefore)} the week before` : "";
-  const beforeBack = week.cameBackBefore === null ? "" : ` · ${week.cameBackBefore.count} the week before`;
+  const beforeBack = week.cameBackBefore === null ? "" : ` · ${num(week.cameBackBefore.count)} the week before`;
   return (
-    kpi(labels[0], week.people, `${week.people === 0 ? none : `signed up ${rangeWords(week.from, week.to)} ·`} ${week.before} the week before`) +
+    kpi(labels[0], num(week.people), `${week.people === 0 ? none : `signed up ${rangeWords(week.from, week.to)} ·`} ${num(week.before)} the week before`) +
     (week.people === 0
       ? kpi(labels[1], "—", none)
       : first === null
         ? kpi(labels[1], "—", unread)
-        : kpi(labels[1], percent(first), `${first.count} of the ${people(first.of)}${beforeFirst}`)) +
-    (back === null ? kpi(labels[2], "—", unread) : kpi(labels[2], back.count, `of the ${back.of} ${back.of === 1 ? "person" : "people"} active ${rangeWords(week.from, week.to)}${beforeBack}`))
+        : kpi(labels[1], percent(first), `${num(first.count)} of the ${people(first.of)}${beforeFirst}`)) +
+    (back === null ? kpi(labels[2], "—", unread) : kpi(labels[2], num(back.count), `of the ${num(back.of)} ${back.of === 1 ? "person" : "people"} active ${rangeWords(week.from, week.to)}${beforeBack}`))
   );
 }
 
 function growing({ weeks }: GrowthTotals): string {
   return bars(
     weeks.map((w) => w.people),
-    { h: 150, labels: weeks.map((w) => dayWords(w.from)), hot: weeks.length - 1, name: `New people each week: ${weeks.map((w) => `${rangeWords(w.from, w.to)}, ${w.people}`).join("; ")}` },
+    { h: 150, fmt: num, labels: weeks.map((w) => dayWords(w.from)), hot: weeks.length - 1, name: `New people each week: ${weeks.map((w) => `${rangeWords(w.from, w.to)}, ${num(w.people)}`).join("; ")}` },
   );
 }
 
@@ -116,17 +117,20 @@ function sources({ sources: s }: GrowthTotals): string {
   rows.sort((a, b) => b[1] - a[1]);
   const top = rows[0]![1];
   return `<div class="fun">${rows
-    .map(([label, n], i) => `<div class="r"><span>${label}</span><span class="tr"><span class="bb${i === 0 ? " hot" : ""}" style="width:${(n / top) * 100}%"></span></span><span class="t">${n}</span></div>`)
+    .map(([label, n], i) => `<div class="r"><span>${label}</span><span class="tr"><span class="bb${i === 0 ? " hot" : ""}" style="width:${(n / top) * 100}%"></span></span><span class="t">${num(n)}</span></div>`)
     .join("")}</div>`;
 }
 
 const CELL_WORDS = { under: "Under 5", early: "Too early", gone: "Not kept", unread: "Can't read" } as const;
 
+/** Nobody signed up that week, so there is nobody to count. */
+const NOBODY = `<td class="r quiet">—</td>`;
+
 function stay({ stay: weeks }: GrowthTotals): string {
   type Cell = GrowthTotals["stay"][number]["firstDay"];
-  const cell = (c: Cell) => (c.is === "count" ? `<td class="r">${c.count}</td>` : `<td class="r${c.is === "under" ? "" : " quiet"}">${CELL_WORDS[c.is]}</td>`);
+  const cell = (c: Cell) => (c.is === "count" ? `<td class="r">${num(c.count)}</td>` : `<td class="r${c.is === "under" ? "" : " quiet"}">${CELL_WORDS[c.is]}</td>`);
   return `<div class="tbl"><table class="stay"><thead><tr><th>Signed up</th><th class="r">People</th><th class="r">First day</th><th class="r">Second week</th></tr></thead><tbody>${weeks
-    .map((w) => `<tr><td>${rangeWords(w.from, w.to)}</td><td class="r">${w.people}</td>${cell(w.firstDay)}${cell(w.secondWeek)}</tr>`)
+    .map((w) => `<tr><td>${rangeWords(w.from, w.to)}</td><td class="r">${num(w.people)}</td>${w.people === 0 ? `${NOBODY}${NOBODY}` : `${cell(w.firstDay)}${cell(w.secondWeek)}`}</tr>`)
     .join("")}</tbody></table></div>`;
 }
 
@@ -145,8 +149,8 @@ function stops(steps: StepCount[]): string {
     .filter((s) => STEP_LABELS[s.step] !== undefined)
     .map((s) => {
       // With a count that is only a floor, how many haven't isn't known.
-      const rest = s === all || s.isFloor || all.isFloor ? "" : ` <span class="sub">· ${all.count - s.count} haven't</span>`;
-      return `<div class="st"><div class="lb"><b>${STEP_LABELS[s.step]}</b><span class="t">${s.count}${s.isFloor ? "+" : ""}${rest}</span></div><span class="tr"><span class="bb hot" style="width:${(s.count / all.count) * 100}%"></span></span></div>`;
+      const rest = s === all || s.isFloor || all.isFloor ? "" : ` <span class="sub">· ${num(all.count - s.count)} haven't</span>`;
+      return `<div class="st"><div class="lb"><b>${STEP_LABELS[s.step]}</b><span class="t">${num(s.count)}${s.isFloor ? "+" : ""}${rest}</span></div><span class="tr"><span class="bb hot" style="width:${(s.count / all.count) * 100}%"></span></span></div>`;
     })
     .join("")}</div>`;
 }
@@ -213,7 +217,7 @@ function follow(value: People, shown: number, now: number): string {
         : "";
   if (rows.length === 0) return note || `<div class="empty">Nobody to follow up with.</div>`;
   const next = rows.length - shown;
-  const more = next <= 0 ? "" : rows.length <= ROW_GROUP ? `Show all ${rows.length}` : `Show ${Math.min(ROW_GROUP, next)} more of ${rows.length}`;
+  const more = next <= 0 ? "" : rows.length <= ROW_GROUP ? `Show all ${num(rows.length)}` : `Show ${Math.min(ROW_GROUP, next)} more of ${num(rows.length)}`;
   return (
     note +
     `<div class="tbl"><table class="follow"><thead><tr><th>Person</th><th>Why</th><th>Came from</th><th class="r">Signed up</th></tr></thead><tbody>${rows

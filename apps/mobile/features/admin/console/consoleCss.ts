@@ -333,25 +333,30 @@ ${ROOT_VARS}
   .sc .fun .r{grid-template-columns:minmax(90px,120px) minmax(0,1fr) 78px}
 }
 .sc .winrow{display:none}
-/* Growth (growthView.ts): exactly two columns, one on a phone; the step bars under their labels; the follow-up list. */
+/* Growth (growthView.ts): exactly two columns, one where two don't fit beside the menu; the step bars under their labels; the follow-up list, stacked when narrow. */
 .sc .chart .nb{fill:var(--dim)}.sc .chart .nb.hot{fill:var(--text)}.sc .chart .nv.hot{fill:var(--text);font-weight:600}.sc .chart .nl.hot{fill:var(--text)}
 .sc .gr .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 40px;align-items:start;margin:18px 0}
 .sc .gr .pnh{flex-wrap:wrap}
-.sc .gr .bb.hot{background:var(--text)}
+.sc .gr .bb{background:var(--dim)}.sc .gr .bb.hot{background:var(--text)}
 .sc .gr .stops{gap:14px}.sc .gr .stops .tr{display:block;height:8px;margin-top:6px}
 .sc .gr .lb{display:flex;justify-content:space-between;gap:12px;font-size:var(--t-ui)}.sc .gr .lb b{font-weight:600}.sc .gr .lb .t{color:var(--text);white-space:nowrap}
 .sc .gr td.quiet,.sc .gr .src,.sc .gr .on{color:var(--muted)}
 .sc .gr .follow{table-layout:fixed}.sc .gr .follow th:nth-child(1){width:24%}.sc .gr .follow th:nth-child(3){width:16%}.sc .gr .follow th:nth-child(4){width:12%}
 .sc .gr .who1 .link{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc .gr .tap{min-height:32px}
-@media (max-width:820px){
-  .sc .gr .kpis,.sc .gr .two{grid-template-columns:minmax(0,1fr)}.sc .gr .kpis>*:last-child:nth-child(odd){grid-column:auto}
-  .sc .gr .stay th,.sc .gr .stay td{padding:0 4px}
-  .sc .gr .tap{min-height:44px}
+.sc .gr>.banner{margin-bottom:14px}.sc .gr .pnb>.banner{margin-bottom:8px}.sc .gr .pnb>.fun{padding-top:8px}
+@media (pointer:coarse){.sc .gr .tap,.sc .gr .pnh .tg{min-height:44px}}
+@media (max-width:1040px){.sc .gr .two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){
   .sc .gr .follow,.sc .gr .follow tbody{display:block}.sc .gr .follow thead{display:none}
   .sc .gr .follow tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
   .sc .gr .follow td{display:block;height:auto;border:none;padding:0;white-space:normal}
   .sc .gr .follow .who1{grid-area:1/1}.sc .gr .follow .on{grid-area:1/2;align-self:center}.sc .gr .follow .why{grid-area:2/1}.sc .gr .follow .src{grid-area:2/2;text-align:right}
+}
+@media (max-width:820px){
+  .sc .gr .kpis{grid-template-columns:minmax(0,1fr)}.sc .gr .kpis>*:last-child:nth-child(odd){grid-column:auto}
+  .sc .gr .stay th,.sc .gr .stay td{padding:0 4px}.sc .gr .stay td:first-child{white-space:normal}
+  .sc .gr .tap,.sc .gr .pnh .tg{min-height:44px}
 }
 .sc input[type=checkbox]{appearance:none;width:22px;height:22px;margin:0;flex:none;display:inline-grid;place-content:center;vertical-align:middle;border:1.5px solid var(--control);border-radius:6px;background:none;cursor:pointer}
 .sc input[type=checkbox]:checked{background:var(--sw-on);border-color:var(--sw-on)}
