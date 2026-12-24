@@ -619,6 +619,7 @@ test/mailRedeliver.test.mjs
 test/mailArrived.test.mjs
 test/botRunnerGate.test.mjs
 test/botRunnerAlert.test.mjs
+test/botRunnerNotices.test.mjs
 test/botGithub.test.mjs
 test/botRunMcp.test.mjs
 test/mailOwnerWake.test.mjs
