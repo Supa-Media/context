@@ -42,6 +42,10 @@ on:
         description: "test (suite only), deploy (deploy only; the caller ran test), or all (suite, then deploy)"
         type: string
         default: all
+      bot_runner:
+        description: Deploy the bot runner too. Production passes false when nothing it is built from changed.
+        type: boolean
+        default: true
 
 # Never on `pull_request`: a deploy triggered by a pull request from a branch
 # pushed HERE would run unreviewed code with the account's Cloudflare
@@ -250,7 +254,7 @@ jobs:
       # The bot runner's image has the same fallback as the egress service's (deploy-egress-service.yml): Amazon's public
       # registry refused it on 2026-12-24 ("toomanyrequests"), which stopped the gateway's deploy before the gateway.
       - name: Choose a base image registry that answers
-        if: steps.config.outputs.found == 'true'
+        if: steps.config.outputs.found == 'true' && inputs.bot_runner
         working-directory: infra/bot-runner
         run: |
           set -euo pipefail
@@ -264,9 +268,10 @@ jobs:
           grep -qxF "FROM $fallback" Dockerfile
 
       # The bot runner (infra/bot-runner): bound the same way, so it deploys first too. Its
-      # container image builds here, as the egress service's does.
+      # container image builds here, as the egress service's does. Skipped when nothing it is built from changed
+      # (scripts/deploy-plan.mjs, `bot_runner`): the Worker already live keeps the binding.
       - name: Deploy the gateway's bot runner Worker
-        if: steps.config.outputs.found == 'true'
+        if: steps.config.outputs.found == 'true' && inputs.bot_runner
         working-directory: infra/bot-runner
         run: node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --env=""
         env:
