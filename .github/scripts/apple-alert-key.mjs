@@ -30,8 +30,9 @@ export function readAnswer(answer) {
   if (!Array.isArray(held) || !held.every((each) => words(each?.appleAppIdentifier?.bundleIdentifier))) return ODD;
   const ours = held.filter((each) => each.appleAppIdentifier.bundleIdentifier === BUNDLE);
   if (ours.length === 0) return { ok: false, says: "No: Expo has no Apple credentials for the released app." };
-  if (!ours.every((each) => each.pushKey === null || words(each.pushKey?.id))) return ODD;
-  return ours.some((each) => each.pushKey !== null) ? { ok: true, says: "Yes: Expo has an Apple alert key for the released app." } : { ok: false, says: "No: Expo has the released app's credentials, but no alert key." };
+  // Two entries for one app is no answer we know: Expo's own tool reads only the first.
+  if (ours.length > 1 || !ours.every((each) => each.pushKey === null || words(each.pushKey?.id))) return ODD;
+  return ours[0].pushKey !== null ? { ok: true, says: "Yes: Expo has an Apple alert key for the released app." } : { ok: false, says: "No: Expo has the released app's credentials, but no alert key." };
 }
 
 export async function check({ token, fetch: ask = fetch }) {

@@ -27,6 +27,7 @@ test("every other answer is couldn't tell, and never repeats Expo's words", () =
     { errors: [{ message: "secret-looking" }], ...good }, { errors: { message: "secret-looking" }, ...good }, { errors: null, ...good },
     held(row(BUNDLE, undefined)), held(row(BUNDLE, {})), held(row(BUNDLE, { id: 7 })), held(row(BUNDLE, { id: "" })), held(row(BUNDLE, { id: " " })),
     held(null), held({ pushKey: KEY }), held(row("", KEY)), held(row(BUNDLE, KEY), null),
+    held(row(BUNDLE, KEY), row(BUNDLE, null)), held(row(BUNDLE, null), row(BUNDLE, null)),
   ];
   for (const answer of odd) {
     assert.equal(word(answer), "Couldn't tell", JSON.stringify(answer));
