@@ -51,5 +51,5 @@ test.each([
   const seat = [...row.querySelectorAll("*")].find((each) => each.children.length === 0 && each.textContent === "Harbor assistant")!;
   expect(getComputedStyle(seat.parentElement!).flexDirection).toBe("row");
   // The smallest size on the scale, at both widths (asked for on 2026-12-24).
-  expect(getComputedStyle(seat).fontSize).toBe("13px");
+  expect(getComputedStyle(seat).fontSize).toBe("12px");
 });

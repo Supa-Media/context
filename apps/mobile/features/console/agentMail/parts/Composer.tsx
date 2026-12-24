@@ -1,6 +1,6 @@
 /**
- * The box under a chat or a thread. A new thread needs a subject and a message, as regular mail does; Send says which
- * one is missing and puts the cursor there. Enter sends with a keyboard; on a phone it is a new line.
+ * The box under a chat or a thread. A new thread takes a subject if one is given, and is named by how its message
+ * starts if not; Send says when the message is missing and puts the cursor there. Enter sends with a keyboard; on a phone it is a new line.
  *
  * It also takes speech, and, where it is given a place to keep them (`attach`), pictures and files: picked, pasted or
  * dropped. Those and the quotes added from the messages sit over the words until it is sent, and `onSend` is handed
@@ -17,9 +17,8 @@ import { useFieldFont } from "../../../design/fieldFont";
 import { layout, pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { useComposerDictation } from "../../../tex/chat/useComposerDictation";
-import { AccessoryGlyph } from "../../files/AccessoryGlyph";
 import { PICK, takeFiles } from "../data/attachments";
-import { composed, NO_DRAFT, tooLong, type Draft } from "../data/compose";
+import { composed, NO_DRAFT, tooLong, topicOf, type Draft } from "../data/compose";
 import { missing } from "../data/words";
 import { FilesContext } from "./filesPort";
 import { useMailLook } from "./look";
@@ -107,7 +106,7 @@ export function Composer({
   const go = async (): Promise<string | null> => {
     await Promise.all(files.map((file) => file.settled));
     if (files.some((file) => file.state.is === "failed")) return "A file didn’t upload. Try it again, or remove it to send.";
-    const whole = { ...draft, words: composed(draft) };
+    const whole = { ...draft, subject: subject ? topicOf(draft) : draft.subject, words: composed(draft) };
     const problem = tooLong(whole.words) ?? (await onSend(whole));
     if (problem === null) files.forEach((file) => file.release());
     return problem;
@@ -147,7 +146,7 @@ export function Composer({
             returnKeyType="next"
             editable={!sending}
             accessibilityLabel="Subject"
-            placeholder="Subject (required)"
+            placeholder="Subject (optional)"
             placeholderTextColor={colors.muted}
             style={[styles.subject, look.compact && styles.subjectTouch, fieldFont]}
             {...marks}
@@ -211,7 +210,7 @@ export function Composer({
             style={[styles.send, { width: least, height: least }, empty && styles.sendOff]}
             testID="agent-mail-send"
           >
-            {sending ? <Busy color={colors.primaryLabel} /> : <AccessoryGlyph name="mail" size={18} color={empty ? colors.muted : colors.primaryLabel} />}
+            {sending ? <Busy color={colors.primaryLabel} /> : <Icon name="arrowUp" size={20} color={empty ? colors.muted : colors.primaryLabel} />}
           </Pressable>
         </View>
       </View>

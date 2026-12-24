@@ -51,7 +51,7 @@ The door enforces Context's rules, whatever Tex asks:
 
 ## Tex's own jobs (2026-11-30, 2026-12-01)
 
-Tex keeps when its own jobs are due (the dream, housekeeping, and the check-in with its attention pings), in its own schedule, because the job code is Tex's and this repository is public. Context keeps who may be acted for and the grant: Tex asks `/agent-texts/jobs/grant` when a job is due and `/agent-texts/jobs/end` after it, behind the texting Worker's secret, and Context audits each run. The end of a check-in says whether it texted, so the mailbox states it raised count as told (`texCheckInState`, `lib/texJobGrant.ts`).
+Tex keeps when its own jobs are due (the dream, housekeeping, and the check-in with its attention pings), in its own schedule, because the job code is Tex's and this repository is public. Context keeps who may be acted for and the grant: Tex asks `/agent-texts/jobs/grant` when a job is due and `/agent-texts/jobs/end` after it, behind the texting Worker's secret, and Context audits each run. Each run has a grant of its own, and its end names it, so two runs of one job for one person never end each other's. The end of a check-in says whether it texted, so the mailbox states it raised count as told (`texCheckInState`, `lib/texJobGrant.ts`).
 
 The grant and the end name the person by a users id or by their personal workspace id, which stands for that workspace's one owner (Tex's routines know a person by their personal workspace; architect, 2026-12-05). A shared workspace id never names anyone: it gets the same empty answer as an unknown id, so the answer does not say which it was, and the grant's own checks (a live link, not paused) still run on the owner (`resolveGrantUserId`, `functions/texJobGrants.ts`).
 

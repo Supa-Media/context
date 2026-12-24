@@ -23,8 +23,19 @@ jobs:
           package-manager-cache: false
       - run: node infra/sentry-worker/test/worker.test.mjs
 
+  source-map:
+    name: Source map
+    uses: ./.github/workflows/upload-server-source-map.yml
+    with:
+      folder: infra/sentry-worker
+      bundle: worker.js
+      release: context-incident-inbox
+    secrets: inherit
+
   deploy:
-    needs: test
+    needs: [test, source-map]
+    # Whatever became of the source map: without it the inbox deploys and its errors carry no frames.
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: production
     timeout-minutes: 10
@@ -57,6 +68,21 @@ jobs:
             fi
           done
 
+      # Frames are sent only for the bundle whose map was uploaded: this builds what is about to ship and hands the setting on
+      # when it is the one the other job uploaded. If they differ, or anything here fails, the deploy goes on without frames.
+      - name: Check the uploaded source map is this bundle's
+        id: frames
+        if: needs.source-map.outputs.setting != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: infra/sentry-worker
+        env:
+          UPLOADED: ${{ needs.source-map.outputs.setting }}
+        run: |
+          set -euo pipefail
+          pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" > /dev/null
+          node ../../scripts/server-source-map.mjs check "$RUNNER_TEMP/bundle/worker.js" >> "$GITHUB_OUTPUT"
+
       - name: Deploy worker
         working-directory: infra/sentry-worker
         env:
@@ -65,11 +91,13 @@ jobs:
           # The Worker's own failures, to PostHog: a public, write-only token, and the way back.
           POSTHOG_PROJECT_TOKEN: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY || secrets.EXPO_PUBLIC_POSTHOG_KEY }}
           POSTHOG_ERRORS_ENABLED: ${{ vars.POSTHOG_ERRORS_ENABLED }}
+          ERROR_SOURCE_MAP: ${{ steps.frames.outputs.setting }}
         run: |
           set -euo pipefail
           args=()
           if [ -n "${POSTHOG_PROJECT_TOKEN:-}" ]; then
             args+=(--var "POSTHOG_PROJECT_TOKEN:${POSTHOG_PROJECT_TOKEN}" --var "POSTHOG_ERRORS_ENABLED:${POSTHOG_ERRORS_ENABLED:-true}")
+            if [ -n "${ERROR_SOURCE_MAP:-}" ]; then args+=(--var "ERROR_SOURCE_MAP:${ERROR_SOURCE_MAP}"); fi
           fi
           pnpm exec wrangler deploy ${args[@]+"${args[@]}"}
 

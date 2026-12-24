@@ -205,6 +205,10 @@ export async function callTool(name, args, store, scope, options = {}) {
       oriented = Object.create(oriented);
       oriented.orientOneTripCheck = true;
     }
+    if (name === "orient" && flagOn(options.session, "mcp.orient-check-once")) {
+      oriented = Object.create(oriented);
+      oriented.orientCheckOnce = true;
+    }
     // And where the original of a converted page did not follow its note, that is said with it (`notes/originalsTold.js`).
     const result = await withOriginalsTold(name, await runTool(name, args, oriented, scope, options), store);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).

@@ -65,7 +65,6 @@ import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.j
 import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
-import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, askMailAhead, handleMailNotes } from "../live/mailNotesRoute.js";
 import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
 import { startLaps } from "../live/laps.js";
@@ -327,8 +326,6 @@ export async function route(request, env, ctx) {
     const metricsRoute = path === METRICS_PATH;
     // The bots page's delegate bar: the reader's own seat, read and set through `personSeat.js` (`live/seatRoute.js`).
     const seatRoute = path === SEAT_PATH;
-    // An outsider's grant, judged by the granting workspace's object (`live/grantReadRoute.js`).
-    const grantRoute = GRANT_PATHS.has(path);
     if (
       summaryRoute ||
       path === "/inbox" ||
@@ -352,7 +349,6 @@ export async function route(request, env, ctx) {
       attachmentRoute ||
       metricsRoute ||
       seatRoute ||
-      grantRoute ||
       appRoute ||
       texPageRoute ||
       messagesBackupRoute ||
@@ -427,9 +423,6 @@ export async function route(request, env, ctx) {
 
       // How long the app made people wait (`observability/appTimings.js`): no note is read, so no store is opened.
       if (path === APP_TIMINGS_PATH) return handleAppTimings(request, env, session);
-
-      // A grant is judged by the granting workspace's object, not this session's own store, so none is opened.
-      if (grantRoute) return handleGrantRoute(request, path, session, { env, controlPlane });
 
       // A tool call that names another workspace opens it beside this one, not after (`contextOpener.js`).
       const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));

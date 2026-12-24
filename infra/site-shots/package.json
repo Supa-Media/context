@@ -17,6 +17,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260719.1",
     "fake-indexeddb": "6.0.1",
+    "playwright-core": "1.56.1",
     "typescript": "~5.9.2",
     "vite": "^7.3.7",
     "vitest": "^4",

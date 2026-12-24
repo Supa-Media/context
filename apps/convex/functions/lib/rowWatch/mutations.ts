@@ -123,7 +123,8 @@ export const internalMutation = ((definition: unknown) =>
 /**
  * An `internalMutation` that writes Convex's access tables behind an object that already took the change (the
  * gateway's mirror while a workspace is on `object`; the copy). Its access writes are
- * never refused and never pushed back to the object. Tree-row writes are watched as usual.
+ * never refused and never pushed back to the object; `nodeAccess` holders are still sent their reach
+ * (`flush.ts`). Tree-row writes are watched as usual.
  */
 export const internalMutationWriteBehind = ((definition: unknown) =>
   convexInternalMutation(watched(definition, { writeBehind: true }) as never)) as typeof convexInternalMutation;
