@@ -27,7 +27,7 @@ import { unifiedInbox } from "./botRunner/unified.js";
 import { orgCoreOn } from "./projects/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { viaRunner } from "./botRunner/deliver.js";
+import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
@@ -54,6 +54,7 @@ import { shareIndexClient } from "./workspaceStore/shareIndex.js";
 import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
+import { treeChanges } from "./workspaceStore/treeChanges.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
 import { workspaceMailRows } from "./workspaceStore/mailRows/index.js";
 import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
@@ -215,6 +216,8 @@ export class WorkspaceStore {
       },
     });
     const rows = workspaceRows(sql);
+    // What changed in the tree since an open app last asked, in memory only (`workspaceStore/treeChanges.js`).
+    rows.treeLog = treeChanges(rows);
     const access = workspaceAccess(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
@@ -280,7 +283,7 @@ export class WorkspaceStore {
       // Every write so far made durable (`createNote.js` times it, for the save's timings).
       settle: () => this.state.storage.sync(),
       // One storage transaction for `ws.apply`: all of a change lands, or none of it.
-      transact: (work) => this.state.storage.transactionSync(work),
+      transact: (work) => rows.treeLog.during((inside) => this.state.storage.transactionSync(inside), work),
       // The changes taken for Convex's mirror, written in the transaction that takes them (`workspaceStore/mirrorOutbox.js`).
       mirror: mirrorOutbox(sql),
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
@@ -357,7 +360,22 @@ export class WorkspaceStore {
     };
     // What a webhook call may carry beyond names and paths, only where the bot reads the note (`hookClearance.js`).
     const reads = (bot, path) => botReads(store, bot, path);
-    const tellBot = (message) => {
+    // A bot whose card says `system: tex` is offered to Tex first, and everything else goes on as below (`deliver.js`).
+    const orTex = (today) =>
+      texFirst(
+        {
+          gate: this.state.exports?.TexBotGate,
+          workspaceId: () => rows.workspaceId(),
+          cardOfMail: runnerCards,
+          clear: (message) => clearForHook(message, reads),
+          sent: (_message, answer) => {
+            store.botWake?.told();
+            this.state.waitUntil?.(answer);
+          },
+        },
+        today,
+      );
+    const tellBot = orTex((message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
       const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
@@ -379,18 +397,19 @@ export class WorkspaceStore {
         });
       this.state.waitUntil?.(sent);
       return sent;
-    };
+    });
+    store.tellTexAgain = tellBot;
     routines = areaRoutinesWatch(sql, {
       rows,
       objects,
       facts: store.facts,
       tell: tellBot,
       managed: unified,
-      signal: (message) => {
+      signal: orTex((message) => {
         const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace());
         if (sent) this.state.waitUntil?.(sent);
         return sent;
-      },
+      }),
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
@@ -420,7 +439,7 @@ export class WorkspaceStore {
       routines,
       // Resolves the webhook's `{ok, status, hook?}`, or null when the control plane can't be reached: an ask's state
       // reads it (`askStates.js`), so a non-2xx is retried with backoff instead of counted delivered.
-      tell: (message) => {
+      tell: orTex((message) => {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
@@ -438,7 +457,7 @@ export class WorkspaceStore {
           });
         this.state.waitUntil?.(sent);
         return sent;
-      },
+      }),
     });
     store.botMail = botMail;
     // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).
@@ -542,6 +561,8 @@ export class WorkspaceStore {
     mailRows?.changes.listen((change) => this.mailLive.changed(change));
     store.botStates.listen((which) => this.mailLive.botChanged(which));
     this.store.onTreeChange = (change) => {
+      // First, so a watcher below that throws cannot leave a change out of it.
+      rows.treeLog.noticed(change);
       tree.changed(change);
       store.grepBuild?.saved(change?.paths ?? (change?.rules ? [] : null));
       if (change?.rules) store.grepBuild?.rulesChanged();

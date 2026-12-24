@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { ScreenViewport, type useSurfacePadding } from "../../../app/Screen";
 import { PageSlide } from "../../../design/components/PageSlide";
@@ -10,7 +10,7 @@ import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import type { classifyCommsPath } from "../../communications/paths";
 import type { entryAt } from "../../files/tree";
 import { makeStyles } from "./styles";
-import { rememberScroll, usePageScroll } from "./pageScroll";
+import { leftAt, rememberScroll, usePageScroll } from "./pageScroll";
 
 /** The phone slide's key for the map: no path can be it (`phoneBack.ts` reads it). */
 export const MAP_PAGE_KEY = "\u0000map";
@@ -30,6 +30,7 @@ export function DocumentSurface({
   fill = false,
   flush = false,
   onSwipeHome,
+  home,
   topPage = "",
   noteComing = null,
   centred = false,
@@ -49,8 +50,10 @@ export function DocumentSurface({
   fill?: boolean;
   /** A pointer layout's written note, whose editor brings the page's padding itself. */
   flush?: boolean;
-  /** A phone's swipe in from the left edge: straight Home. Absent on Home. */
-  onSwipeHome?: () => void;
+  /** A phone's swipe in from the left edge: straight Home. Absent on Home. `false` when the page would not be left. */
+  onSwipeHome?: () => boolean;
+  /** The phone's Home, drawn under a page a finger is pulling off it (`EdgeSwipeHome`). */
+  home?: ReactNode;
   /** The page key when nothing is selected: Inbox (`""`) or Folders (`FOLDERS_PAGE`). */
   topPage?: string;
   /**
@@ -113,6 +116,9 @@ export function DocumentSurface({
   const restoredOffset = usePageScroll(pageKey);
   // One object per offset: a fresh one each render could set the offset again under a scrolling thumb.
   const startAt = useMemo(() => ({ x: 0, y: restoredOffset }), [restoredOffset]);
+  // A swipe has already carried Home into place, so it does not slide in as well.
+  const landed = useRef(false);
+  const arrives = useCallback((from: string, to: string) => (landed.current ? "none" : slideDirection(from, to)), []);
 
   if (fill) {
     return compact ? (
@@ -160,8 +166,24 @@ export function DocumentSurface({
           a note — two different branches below — is still one navigation the
           slide can see (`PageSlide`).
         */
-        <EdgeSwipeHome onHome={inShell ? undefined : onSwipeHome}>
-          <PageSlide pageKey={pageKey} directionOf={slideDirection} testID="page-slide">
+        <EdgeSwipeHome
+          onHome={inShell || pageKey === "" ? undefined : onSwipeHome}
+          home={
+            <ScreenViewport padding={padding} style={styles.statusBand}>
+              <ScrollView
+                contentOffset={{ x: 0, y: leftAt("") }}
+                showsVerticalScrollIndicator={false}
+                style={styles.scroll}
+                contentContainerStyle={{ paddingTop: padding.content.top, paddingBottom: padding.content.bottom }}
+              >
+                <View style={styles.bodyCompact}>{home}</View>
+              </ScrollView>
+            </ScreenViewport>
+          }
+          pageKey={pageKey}
+          landed={landed}
+        >
+          <PageSlide pageKey={pageKey} directionOf={arrives} testID="page-slide">
             {centred ? (
               <ScreenViewport padding={padding} style={styles.statusBand}>
                 <ScrollView

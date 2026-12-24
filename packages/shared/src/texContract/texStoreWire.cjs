@@ -12,13 +12,14 @@
 const CALL = "x-tex-call";
 const META = "x-tex-meta";
 const ORIGIN = "https://tex-store.internal";
-/** The header naming the owner (`person:<workspaceId>`, `chat:<chatId>`) on every call to a placed store. */
+/** The header naming the owner (`person:<workspaceId>`, `chat:<chatId>`, `bot:<workspaceId>:<botId>`) on every call to a placed store. */
 const OWNER_HEADER = "x-tex-owner";
 /** The prefix of every placed store's name. */
 const PLACED_PREFIX = "enam:";
 /** A Tex store's owner, as a call names it. */
-const OWNER_PATTERN = /^(person|chat):[A-Za-z0-9_-]{1,64}$/;
+const OWNER_PATTERN = /^(?:(?:person|chat):[A-Za-z0-9_-]{1,64}|bot:[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64})$/;
 const PERSON = /^person:([A-Za-z0-9_-]{1,64})$/;
+const BOT = /^bot:([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,64})$/;
 
 /** A store write the object refuses: too large, or a key it would not keep. */
 class TexObjectRefused extends Error {
@@ -40,6 +41,15 @@ function personWorkspaceOf(owner) {
   return match ? match[1] : null;
 }
 
+/**
+ * The workspace and the bot a bot's owner names (`bot:<workspaceId>:<botId>`), or null. The id is one that stays when
+ * the bot is renamed or its folder moves, never its name: a name freed by one bot must not open its history to the next.
+ */
+function botOf(owner) {
+  const match = typeof owner === "string" ? BOT.exec(owner) : null;
+  return match ? { workspaceId: match[1], botId: match[2] } : null;
+}
+
 /** The workspace object's name for a person's Tex: their personal workspace's own object. */
 function mergedName(owner) {
   const workspaceId = personWorkspaceOf(owner);
@@ -49,9 +59,11 @@ function mergedName(owner) {
 
 /** The one name per owner. Exported so a test can pin that two owners never share one. */
 function ownerName(owner) {
-  if (typeof owner?.person === "string" && owner.person !== "" && owner.chat === undefined) return `person:${owner.person}`;
-  if (typeof owner?.chat === "string" && owner.chat !== "" && owner.person === undefined) return `chat:${owner.chat}`;
-  throw new TypeError("a Tex store belongs to one person or one group chat");
+  const named = ["person", "chat", "bot"].filter((kind) => owner?.[kind] !== undefined);
+  const id = named.length === 1 ? owner[named[0]] : null;
+  // A bot's id is two parts, so its shape is checked here: a malformed one could name another bot's store.
+  if (typeof id === "string" && id !== "" && (named[0] !== "bot" || botOf(`bot:${id}`) !== null)) return `${named[0]}:${id}`;
+  throw new TypeError("a Tex store belongs to one person, one group chat or one bot");
 }
 
 /**
@@ -64,14 +76,15 @@ function ownerName(owner) {
  * they had before (`texStore/merge.js`). A group chat's is its own Tex store, placed in
  * eastern North America (`placedName`), whose first call copies in the store
  * under the old name (`texStore/move.js`). A deployment without workspace objects keeps
- * a person's in a Tex store too. `null` without the binding. `objectByName` is the gateway's
+ * a person's in a Tex store too. A bot's (`bot`: `<workspaceId>:<botId>`) is an object of its own in `BOT_STORE`, never
+ * the shared workspace's object and never a Tex store. `null` without the binding. `objectByName` is the gateway's
  * one placer of objects (`apps/mcp/src/objectPlace.js`).
  */
 function texStoreStubWith(objectByName, env, owner) {
   const name = ownerName(owner);
   const workspaces = env?.WORKSPACE_STORE;
   const person = typeof owner?.person === "string" && workspaces && typeof workspaces.idFromName === "function";
-  const namespace = person ? workspaces : env?.TEX_STORE;
+  const namespace = person ? workspaces : botOf(name) !== null ? env?.BOT_STORE : env?.TEX_STORE;
   if (!namespace || typeof namespace.idFromName !== "function") return null;
   const stub = objectByName(namespace, person ? mergedName(name) : placedName(name));
   return {
@@ -256,7 +269,7 @@ function texBucketStoreWith(R2Store, bucket) {
 }
 
 /**
- * The store over an owner's object: `owner` is `person:<workspaceId>` or `chat:<chatId>`, as a Tex key names it
+ * The store over an owner's object: `owner` is `person:<workspaceId>`, `chat:<chatId>` or `bot:<workspaceId>:<botId>`, as a Tex key names it
  * (`store/texRouting.js`, which has already checked it is this workspace's). `null` without the binding.
  */
 function gatewayTexStoreWith(objectByName, R2Store, env) {
@@ -291,6 +304,7 @@ module.exports = {
   TexObjectRefused,
   placedName,
   personWorkspaceOf,
+  botOf,
   mergedName,
   ownerName,
   texStoreStubWith,

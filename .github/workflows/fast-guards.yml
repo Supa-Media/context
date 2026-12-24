@@ -264,6 +264,7 @@ jobs:
           # throwaway repository: a break in a reached file fails, and an unrelated change runs nothing.
           node --test scripts/precheck-tests.test.mjs
           node --test scripts/cloudflare-retry.test.mjs
+          node --test scripts/apple-alert-key.test.mjs
           node scripts/check-secrets-allowlist.mjs
           node scripts/check-no-identifiers.mjs --self-test
           node scripts/check-no-identifiers.mjs

@@ -1,0 +1,149 @@
+# One kind of bot (SUPA-367, Seyi, 2026-12-24)
+
+Tex and the bots a person makes were two systems with two sets of settings. Seyi asked on 2026-12-24 to merge them, and
+answered the open questions that afternoon. This note holds what he decided and the shapes both repositories share.
+Every part ships behind a flag, on for staff alone.
+
+## What was decided
+
+- **Tex's graph on Workers runs every bot.** Handing out a bot's work and restarting its helpers is done in Workers and
+  Workflows. A computer or a cloud box only runs the engine: it can be started, sent a message, cancelled and asked how it is.
+- **On a person's own plan the real coding tool writes the reply** (Claude Code, Codex or Antigravity), on their computer
+  or in our cloud box. Our model sends a quick first text when it is slow, but none
+  with "Only run on my computers" on.
+- **The backup order** is the chosen computer, another computer the same person owns (only with `computer: any`), our
+  cloud box, then the model every user gets, which is a setting and not hardcoded. "Only run on my computers" removes the
+  last two. Chats and reply checks still live in our cloud then, and the screen says so.
+- **A person's own Tex never runs on a computer that person does not own**, and lending a computer to a group chat goes
+  away: a group's long work always runs in our cloud. Group replies stay on our models.
+- **One word, bot.** Tex is the bot that comes with an account. A shared bot's chat is one conversation, open to everyone
+  the bot is shared with.
+- **No new spending cap.** Limits stay what they are today.
+- **All bots move together, after a throwaway test bot works,** and each keeps its own way back: `system: runner`.
+
+Turning a flag on beyond staff, and removing the old system, each need the owner's own yes.
+
+## The card is the one source of truth
+
+The lines are the same on a bot's card and in a person's Tex about note:
+
+    system: runner | tex
+    harness: claude-code | codex | antigravity | pi
+    runs_on: cloudflare | computer | self-hosted
+    computer: any | <computer id>
+    only_my_computers: on
+
+`engineLinesOf` (`packages/shared/src/texContract/engineChoice.cjs`) reads them into one engine choice, or none. The
+rules, each with a test in `apps/mcp/test/oneKindOfBot.test.mjs`:
+
+- **A missing or unreadable line chooses nothing, and nothing chosen is today's path.** Only the exact word `tex` moves a
+  bot. A mistyped computer names no computer; it is never read as any computer.
+- **`only_my_computers` is answered even when the rest can't be read**, and a value that is neither on nor off counts as
+  on. Whoever acts on "nothing chosen" can then wait and say so, instead of sending the work to the cloud the person ruled out.
+- **`pi` is our own models and runs in the Worker only**, because no key of ours goes to a computer.
+- **`runSettings` answers every other field as it did.** It gains `system` and `onlyMyComputers`, which nothing acts on.
+
+## One owner per turn
+
+When a backup takes over, two runs can be alive at once. The chat's own object keeps one record per turn
+(`texContract/turnOwner.cjs`): which attempt holds the lease, and what any attempt already sent or ran. Only the lease
+holder may send or write. Every send and tool call carries its key, `<turn>:<n>`, and a new attempt goes on from the
+record. After a step marked `repeatable: false` there is no automatic retry. A record with any part unreadable is no
+record, because an attempt that missed a line would do that line twice.
+
+## A bot's history is an object of its own
+
+Its owner is `bot:<workspaceId>:<botId>` (`texStoreWire.cjs`, `texKeys.cjs`), in the `BOT_STORE` binding. Not the shared
+workspace's object, which ran out of memory on 2026-12-24, and not a Tex store. The id is one that stays when the bot is
+renamed: keyed by name, the next bot to take a freed name would open the last one's history. Until `BOT_STORE` is bound a bot has no store, and
+a key naming a bot is refused by every workspace's store and by the store's outside door, rather than looked for in a bucket.
+
+## The work list
+
+`texContract/workList.cjs` is the list a bot's page and an agent read, with the ids, states and limits of the runner's
+`threads.json`. The test compares them with the runner's own.
+
+## The bot panel
+
+The [one bot panel](./one-bot-panel.md) gains two sections, **Work** and **How it runs**, only when the reader has
+`bots.on-tex` **and** the card says `system: tex`. A bot still on the runner keeps today's panel with the flag on: the new
+rows write lines its runner reads as "not mine to start", so showing them early would stop the bot. The brief's mocks drew
+these as Activity and Setup tabs; the panel lost its tabs on the same day, so they are sections of it.
+
+- `areas/TexBotView.tsx` fills the sections for the Bots page, the office and Agent Mail alike.
+- How it runs writes card lines and nothing else (`botAnswers.ts`), so an agent makes the same change by writing the card.
+  Choosing Context cloud or Tex's models clears `only_my_computers`, which would otherwise make the bot wait for ever.
+- The status line says what the card asks for ("Answers on Ada's Mac") and when that computer is offline. It does not
+  claim where the last reply ran, because nothing tells the app that yet.
+- Its chat says the same status, from the same function (`texBotStatus`). The chat read the webhook's health and said
+  "Not set up" of a bot whose panel said it answers.
+- Work asks `POST /app/bots/run` with `{ op: "work", bot }` and expects `{ threads }` as `workList.cjs` shapes them.
+  A gateway that does not know the ask answers 400, and there is no Work section.
+- An offered answer is sent back word for word, so one that is too long is left out and never cut.
+- Only the bot's person gets buttons. The panel hides them; the gateway must refuse them.
+
+`__tests__/botOnTex.test.ts` and `__tests__/agentMail/botOnTex.test.ts` hold each of these.
+
+## What an agent can do
+
+Every new control has a way through MCP. A line goes on the capability list with the door that adds it, in the same pull
+request, because the list may only name actions that exist, and it is written from Tex's own copy
+(`scripts/tex-contract/snapshot.mjs`). What is new:
+
+| Action | In the app | Through MCP |
+| --- | --- | --- |
+| Only run on my computers | bot page switch | the card line `only_my_computers` |
+| See a bot's work list | bot page, Tex page | read its work list |
+| Stop, restart or answer one item | work list buttons | a work action |
+| Approve finished work | work list, Looks good | a work action |
+| Move a bot over or back | bot page, Move | `bot_run move` |
+| Rename your Tex | Tex settings | Tex's about note |
+
+## How a message reaches Tex, and how a finished helper wakes its bot
+
+Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the shapes are `texContract/botRun.cjs`).
+
+- **Only our own models go to Tex.** The card must say `system: tex` and `harness: pi`, and not hold the bot to its
+  person's computers. Any other `system: tex` card goes to the box as before, until Tex runs those engines. Moving one bot
+  back is the same line: `system: runner`.
+- **One side answers a message.** The workspace's object offers such a bot's message to Tex first, through its
+  own Worker's `TexBotGate` entrypoint (`ctx.exports`, so no binding and no public URL). Tex's "off" is the only answer
+  that sends it the old way. An answer that is lost is not "off": Tex may have the message, so the box is not told too,
+  and the bot is told again later. The box asks the same question before it starts, and starts nothing for a Tex bot.
+- **Each run has its own grant, and each end names it.** Whoever minted a grant ends it by its hash, unless Tex said both
+  that it took the message and that it keeps the grant. A grant for Tex is minted only while both `bots.on-tex` and
+  `bots.grant-per-run` are on for the bot's person. The control plane checks that before it writes, because with one row
+  for a bot a second mint would cut off the run the box has going.
+- **The object's word is never enough.** The card is read again as the bot's person, on the new grant. Another person's
+  bot, a paused one or one moved back is refused there.
+- **A wake is proved by a record, not a token.** A helper can finish hours after its run's grant ran out, so Tex holds
+  nothing to ask with. When a run starts a helper it says so on its live grant (`tex_bot_helper`), and the workspace's own
+  object keeps the bot's id, the helper and the hash of that grant. A wake names all three and gets a grant only if they
+  match, the bot is still that run's person's, and its card still says `system: tex`. Another workspace has no such row.
+  Every refusal reads the same. The row holds no token. It is good for one wake, goes when the helper settles, and expires
+  after seven days.
+- **Whoever holds Tex's production binding can ask for a wake or report a lost turn.** Neither path has a token to check,
+  because the run it is about has none left. That is acceptable: only Tex's own Worker is bound to `TexMcp` in production,
+  it has no public address, and staging's binding is refused. That Worker already holds every live grant it is handed, and
+  here it gets less: one grant, for one bot, for the person who had the earlier run, and only by naming a hash Context
+  wrote down when that run was live. It can't choose a person, a bot or a workspace, or list any.
+- **A box run that was going when its bot moved is left to finish.** It reads the bot's mail and may answer what arrives
+  meanwhile, so nothing is handed to Tex until the box says it is done; the message is told again later. If the box can't
+  say, that counts as still going.
+- **A turn lost to a restart is delivered once more, or shown to a person.** Tex never stores a grant, so a deploy ends the
+  turns it had going, and it reports each by its grant's hash and whether it had asked a tool that can change something.
+  The object wrote each hand-over down first (`workspaceStore/texGiven.js`). Nothing asked yet: the message goes again on a
+  fresh grant, once. Something asked, or lost twice: nobody can say what it did, so it is not repeated, and the bot reads
+  "Stopped" for a day. A hash the object never wrote does nothing.
+
+**What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
+to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
+attacks and that rule.
+
+## Flags
+
+`bots.engine-choice`, `bots.own-computers`, `bots.one-home`, `bots.on-tex`, `bots.work-list` and `tex.no-group-lending`,
+on for staff and nobody else. A Durable Object can't read a flag, so the gateway passes the answer in with the call.
+
+**What replacing it costs.** Two sets of settings and two histories for what a person sees as one thing. Reading a bad
+line as a default would send work to a computer or a cloud nobody chose.
