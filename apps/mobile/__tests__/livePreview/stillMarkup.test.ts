@@ -73,7 +73,12 @@ describe("what can reach an address is not", () => {
   });
 });
 
-/** Names a form's field, or a named element, can hide from whoever reads them off the form or the document. */
+/**
+ * Names a form's field, or a named element, can hide from whoever reads them
+ * off the form or the document. jsdom hides fewer of them than a browser, so
+ * these cases also pass on a filter that reads them directly: the one that
+ * fails there is the same case in `e2e/webkit/stillPreview.spec.ts`.
+ */
 const NAMES = ["attributes", "localName", "namespaceURI", "childNodes", "replaceWith", "remove", "removeAttribute", "getAttribute", "querySelectorAll", "documentElement", "outerHTML"];
 
 describe("an element named like a property the filter reads", () => {
@@ -100,7 +105,9 @@ describe("an element named like a property the filter reads", () => {
 });
 
 describe("a page the filter cannot read", () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   test("is blank, and never throws at the editor that is drawing it", () => {
     jest.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(() => {
