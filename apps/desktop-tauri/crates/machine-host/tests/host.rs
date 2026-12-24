@@ -129,7 +129,7 @@ impl Rig {
     fn open_with(&self, run: &str, restart_after: fn(u32) -> Duration) -> MachineHost {
         let script = self.dir.path().join("runner");
         let text = format!(
-            "#!/bin/sh\nT={}\necho \"$*\" >> $T/log\n[ \"$1\" = lead ] && shift\nif [ \"$1\" = key ]; then echo '{{\"publicKey\":\"{KEY}\",\"facts\":{{\"cores\":8}}}}'; exit; fi\necho '{{\"state\":\"starting\"}}'\nsleep 0.05\ncat $5 >> $T/grants; echo >> $T/grants; stat -c %a $5 >> $T/modes\n{run}\n",
+            "#!/bin/sh\nT={}\necho \"$*\" >> $T/log\n[ \"$1\" = lead ] && shift\nif [ \"$1\" = key ]; then echo '{{\"publicKey\":\"{KEY}\",\"facts\":{{\"cores\":8}}}}'; exit; fi\necho '{{\"state\":\"starting\"}}'\nsleep 0.05\ncat $5 >> $T/grants; echo >> $T/grants; ls -l $5 | cut -c1-10 >> $T/modes\n{run}\n",
             self.dir.path().display()
         );
         fs::write(&script, text).unwrap();
@@ -222,7 +222,7 @@ fn turning_it_on_registers_once_and_starts_the_runner() {
 
     // The runner got the grant from a file only this account can read, which is gone now, and from nowhere else.
     assert_eq!(rig.read("grants"), format!("{GRANT}\n"));
-    assert_eq!(rig.read("modes"), "600\n");
+    assert_eq!(rig.read("modes"), "-rw-------\n");
     assert_eq!(rig.grant_folders(), 0);
     let log = rig.read("log");
     assert!(
