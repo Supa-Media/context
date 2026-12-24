@@ -55,9 +55,9 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
   if (owner === "") return null;
   const unified = unifiedInbox(env, slug);
   // A person's line held by its wake bounds (SUPA-267 rule 6, `workspaceStore/mailUrgency.js` `humanWake`) starts no
-  // run of its own: "coalesced" joins the run going, or one due within a minute; "capped" waits for the batch window.
-  const hold = unified && (message.hold === "coalesced" || message.hold === "capped") ? message.hold : null;
-  const urgent = hold === null && (urgentOf(message) || (unified && (message.urgent === true || message.type === "routine")));
+  // run of its own: it joins the run going, or one due within a minute.
+  const held = unified && message.hold === "coalesced";
+  const urgent = !held && (urgentOf(message) || (unified && (message.urgent === true || message.type === "routine")));
   const item = itemOf(message);
   if (unified) {
     item.unified = "1";
@@ -73,6 +73,6 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
     botName: cardName(card) || message.bot,
     item,
     urgent,
-    batchMinutes: hold === "coalesced" ? 1 : runSettings(card.props).batchMinutes,
+    batchMinutes: held ? 1 : runSettings(card.props).batchMinutes,
   }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
 }

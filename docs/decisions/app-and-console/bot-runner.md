@@ -502,12 +502,11 @@ own connection (`personSend`, `apps/mcp/src/tools/notes/urgentMail.js`) and the 
 `chat`, `apps/mcp/src/botRunner/appRoute.js`) stage a person row before the save, and only the matching saved line
 activates it. A bound bot (a delegate included), a helper, a job and Tex keep the earlier rules; `urgent:false`, a
 priority or a sender in the request are ignored. A check-in bot is not woken, but the line ranks first in its work list.
-A person's wakes are bounded (`humanWake`, `apps/mcp/src/workspaceStore/mailUrgency.js`): one a minute per person and
-bot (later lines join the run going, or one due within a minute), and 30 a day per bot (past that the line ranks first
-and waits for the batch window). Decision 1: a run started for a person's waking line goes past the bot's daily cap, at
-most 30 times a day per bot (`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger).
-`CONTEXT_OWNER_MAIL_URGENT=off` restores the earlier behaviour. Reversing it: `apps/mcp/test/humanMailUrgent.test.mjs`
-and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
+A person's wakes are bounded (`humanWake`, `apps/mcp/src/workspaceStore/mailUrgency.js`) to one a minute per person and
+bot (later lines join the run going). Decision 1: the first 30 a day per bot may start a run past its daily cap
+(`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger). Later ones start one as soon, within
+the cap (2026-12-23, the coordinator's call). `CONTEXT_OWNER_MAIL_URGENT=off` undoes this. Reversing it:
+`apps/mcp/test/humanMailUrgent.test.mjs` and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
 
 ## A person's ask is done only when its thread changed (SUPA-309, Seyi, 2026-12-23)
 
@@ -525,6 +524,7 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
   ack (`state: "accepted"`; on role mail, `positionAccepted`), whatever the run recorded locally (`work.mjs` `owedOf`).
 - **Exit gate.** Owed asks queue one narrow continuation each, now, at most 3 runs per ask (a new line from the person
   starts the count again) and 6 narrow runs in a row (`settleOwed`). Past that the ask stays in the bot's work list.
+- A person's line that joined a run already closing starts a fast run now, within the daily limit (`missedRun`).
 
 Off switch: the runner Worker's `RELIABLE_ASKS` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
 off, runs start and end as before. Reversing it: `infra/bot-runner/test/reliableAsks.test.mjs` fails, including the
