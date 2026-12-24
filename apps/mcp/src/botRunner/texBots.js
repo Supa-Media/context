@@ -11,7 +11,7 @@
  *
  * **A finished helper** (`helperAction`, `serveBotWake`). Tex may ask for a grant for a bot nobody has just written to,
  * and holds none to ask with. What proves the ask is a row in that workspace's own object: this helper was started on a
- * live run grant of this bot, whose hash the ask names (`workspaceStore/texHelpers.js`). The grant is then minted for
+ * live run grant of this bot, whose hash the ask names (`workspaceStore/texHelpers.js`). A row is good for one wake. The grant is then minted for
  * the person who had that run, only while the bot is still theirs.
  *
  * **A lost turn** (`serveBotLost`). Tex never stores a grant, so a restart of its object ends the turns it had going, and
@@ -33,6 +33,7 @@ import { workspaceClient } from "../workspaceStore/api.js";
 import { runnerCard } from "./cards.js";
 import { bindRetried, openForBot } from "./gate.js";
 import { cardOnTex, flagOnTex, texRunsBots } from "./onTex.js";
+import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { TODAYS_PATH, readBotRunAnswer, readHelperCall, readLostCall, readWakeCall } = botRun;
 
@@ -44,6 +45,8 @@ const WORKSPACE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_MESSAGE_BYTES = 32 * 1024;
 const MAX_WAKE_BYTES = 1024;
 const MAX_LOST_BYTES = 4096;
+/** The runner's states with a run going (`infra/bot-runner/src/runner.js`). */
+const BOX_AT_WORK = new Set(["running", "finishing"]);
 const RUN = /^[0-9a-f]{64}$/;
 /** Tex queues and answers; one that has not by now is told again later. */
 const TEX_TIMEOUT_MS = 20_000;
@@ -147,6 +150,8 @@ export async function giveToTex(call, env, deps = {}) {
   } catch {
     return say("not_taken", "unreachable");
   }
+  // A box run from before the bot moved reads the bot's mail to its end, and may answer this message itself.
+  if (await boxAtWork(env, workspaceId, bot)) return say("not_taken", "box_at_work");
   const tools = dependencies(env, deps);
   const asked = await openTexBot(env, call, tools);
   if (asked.why !== undefined) return say(TODAYS_PATH.includes(asked.why) ? "today" : asked.why === "paused" ? "taken" : "not_taken", asked.why);
@@ -180,6 +185,13 @@ export async function giveToTex(call, env, deps = {}) {
   }
   if (answer.taken) return say("taken");
   return say(TODAYS_PATH.includes(answer.why) ? "today" : "not_taken", answer.why ?? "no_answer");
+}
+
+/** Whether the box has a run of this bot going, or can't say. Nothing new starts there for it (`onTex.js` `heldForTex`). */
+async function boxAtWork(env, workspaceId, bot) {
+  if (!runnerBound(env)) return false;
+  const status = await callRunner(env, "/status", { workspaceId, bot });
+  return typeof status?.state !== "string" || BOX_AT_WORK.has(status?.state);
 }
 
 /** This hand-over in the workspace's own object, without the message's words, or null when it could not be kept. */
@@ -233,9 +245,13 @@ export async function serveBotWake(request, env, deps = {}) {
   const asked = await openTexBot(env, { workspaceId, bot: kept.bot, botName: kept.name, owner: kept.owner, userId: kept.userId, path: kept.path }, tools);
   if (asked.why !== undefined) return refuse(asked.why);
   // Lost in its turn, it is woken once more, to read its own work: which helper finished is Tex's to know.
-  if ((await keepGiven(tools, env, { workspaceId, bot: kept.bot, message: { type: "wake", urgent: true } }, asked.opened)) === null) {
+  const given = await keepGiven(tools, env, { workspaceId, bot: kept.bot, message: { type: "wake", urgent: true } }, asked.opened);
+  // One helper, one wake: the row goes before the grant does, so an ask repeated or raced gets nothing.
+  const first = given === null ? null : await tools.openWorkspace(env, workspaceId).texHelper({ act: "woken", botId, helper, run }).catch(() => null);
+  if (first?.ok !== true) {
     await asked.end();
-    return refuse("not_kept");
+    await given?.dropped();
+    return refuse(given === null ? "not_kept" : "woken_before");
   }
   const { grant, mine, session } = asked.opened;
   log({ op: "wake", workspaceId, bot: kept.bot, answer: "granted" });

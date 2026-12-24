@@ -13,6 +13,7 @@
  * only contains a bot's, a read-only one or one with the flag off saying it started a helper, and staging's binding
  * asking for a wake. Delivery: a lost answer going to the box, a bot without `system: tex` offered to Tex, words the bot
  * may not read, a card on another engine offered to Tex, the box running a Tex bot, a Tex that can't be asked read as off, the gate read off the environment.
+ * A second wake for one helper, and a message handed over while the box is at work or can't say.
  * Lost turns: one that acted, or was already delivered again, delivered again; the run found without its bot's id; two
  * reports at once delivering twice; the old grant left live; an untaken message kept as Tex's; the sign left off.
  */
@@ -252,8 +253,14 @@ test("a helper this bot's run started wakes it on a fresh grant, hours after the
   const kept = JSON.stringify(space.store.sql.exec("SELECT * FROM ws_tex_helpers").toArray());
   assert.equal(kept.includes(run.token), false);
   assert.equal(said.mock.calls.map((each) => each.arguments[0]).join("\n").includes(grant.accessToken), false);
-  // Settled: it wakes nobody again, and settling twice is fine.
+  // One wake for one helper: the same ask again gets nothing, and leaves nothing live.
+  const live = [...w.live.keys()];
+  assert.deepEqual(await w.wake(ask), { status: 200, grant: null });
+  assert.deepEqual([...w.live.keys()], live);
+  // Settled: it wakes nobody, and settling twice is fine.
   const next = await w.run();
+  ask.run = next.hash;
+  assert.equal((await next.says({ op: "started", helper: "t-3" })).structuredContent.ok, true);
   for (let i = 0; i < 2; i += 1) assert.deepEqual((await next.says({ op: "settled", helper: "t-3" })).structuredContent, { ok: true });
   assert.deepEqual(await w.wake(ask), { status: 200, grant: null });
 });
@@ -349,6 +356,39 @@ test("a wake is refused, and its grant ended, once the bot is somebody else's, m
   assert.deepEqual(await left.w.wake(left.ask), { status: 200, grant: null });
 });
 
+test("two asks at once for one helper give one grant, and the other's is ended", async (t) => {
+  quiet(t);
+  const w = gateway();
+  const space = await objectOf(WS);
+  w.objects.set(WS, space);
+  const run = await w.run();
+  await run.says({ op: "started", helper: "t-3" });
+  w.live.clear();
+  const ask = { workspaceId: WS, botId: space.botId, helper: "t-3", run: run.hash };
+  const grants = (await Promise.all([w.wake(ask), w.wake(ask)])).map((each) => each.grant).filter((each) => each !== null);
+  assert.equal(grants.length, 1);
+  assert.deepEqual([...w.live.keys()], [grants[0].grant]);
+});
+
+test("a message that arrives while the box finishes a run from before the move is held, then goes to Tex alone", async (t) => {
+  quiet(t);
+  const w = gateway();
+  const paths = [];
+  let state = "running";
+  w.env.BOT_RUNNER = { fetch: async (url) => (paths.push(new URL(url).pathname), state === null ? new Response("", { status: 500 }) : Response.json({ state })) };
+  for (const each of ["running", "finishing", null]) {
+    state = each;
+    assert.equal((await w.message()).answer, "not_taken", String(each));
+  }
+  assert.equal(w.seen.told.length + w.seen.asked.length, 0, "nothing told, nothing minted");
+  for (const each of ["idle", "waiting", "paused"]) {
+    state = each;
+    assert.equal((await w.message()).answer, "taken", each);
+  }
+  assert.equal(w.seen.told.length, 3);
+  assert.deepEqual([...new Set(paths)], ["/status"], "the box is only asked, never handed the message");
+});
+
 test("a renamed bot is still woken by its helper, and a bot that took its old name is not", async (t) => {
   quiet(t);
   const w = gateway();
@@ -375,8 +415,10 @@ test("a helper nobody settled is forgotten after seven days", async (t) => {
   const run = await w.run();
   await run.says({ op: "started", helper: "t-3" });
   const ask = { workspaceId: WS, botId: space.botId, helper: "t-3", run: run.hash };
+  const soon = { ...ask, helper: "t-4" };
+  await run.says({ op: "started", helper: "t-4" });
   clock += BOT_HELPER_TTL_MS - 1;
-  assert.notEqual((await w.wake(ask)).grant, null);
+  assert.notEqual((await w.wake(soon)).grant, null);
   clock += 1;
   assert.equal((await w.wake(ask)).grant, null);
 });

@@ -18,6 +18,7 @@
  * 3. `POST /tex-mcp/bot-wake` `{ workspaceId, botId, helper, run }`, on the binding with no bearer: a fresh grant for a
  *    bot whose helper finished after its grant ran out. `run` is the hash of the grant the helper was started on.
  *    `{ grant: { accessToken, expiresAt, grant, workspaceId, bot, session } }`, or `{ grant: null }` for every refusal.
+ *    One helper gives one grant: a second ask for it is refused, unless the woken run says it started the helper again.
  *
  * 4. `POST /tex-mcp/bot-lost` `{ workspaceId, botId, lost: [{ run, acted }] }`, on the binding with no bearer: turns a
  *    restart of Tex's object ended. `run` is the hash of the grant Context minted for that message. `acted: false`:

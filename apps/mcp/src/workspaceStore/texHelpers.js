@@ -70,10 +70,17 @@ export function texHelpers(store, { now = Date.now } = {}) {
       if (owner === "" || bot === null) return { found: false };
       return { found: true, bot, name: cardName(found.card) || bot, owner, path, userId: row.user_id };
     },
+
+    /** The one wake this row is good for is about to be answered: true for the first ask alone, and the row is gone. */
+    woken({ botId, helper, run }) {
+      const held = all(sql.exec("SELECT 1 AS held FROM ws_tex_helpers WHERE bot_id = ? AND helper = ? AND run = ?", botId, helper, run)).length === 1;
+      if (held) sql.exec("DELETE FROM ws_tex_helpers WHERE bot_id = ? AND helper = ?", botId, helper);
+      return { ok: held };
+    },
   };
 }
 
-const ACTS = new Set(["started", "settled", "find"]);
+const ACTS = new Set(["started", "settled", "find", "woken"]);
 
 /** `ws.bots.texhelper`, asked by the gateway alone (`botRunner/texBots.js`). */
 export function serveTexHelper(store, fields) {

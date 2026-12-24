@@ -99,7 +99,16 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
   nothing to ask with. When a run starts a helper it says so on its live grant (`tex_bot_helper`), and the workspace's own
   object keeps the bot's id, the helper and the hash of that grant. A wake names all three and gets a grant only if they
   match, the bot is still that run's person's, and its card still says `system: tex`. Another workspace has no such row.
-  Every refusal reads the same. The row holds no token, goes when the helper settles, and expires after seven days.
+  Every refusal reads the same. The row holds no token. It is good for one wake, goes when the helper settles, and expires
+  after seven days.
+- **Whoever holds Tex's production binding can ask for a wake or report a lost turn.** Neither path has a token to check,
+  because the run it is about has none left. That is acceptable: only Tex's own Worker is bound to `TexMcp` in production,
+  it has no public address, and staging's binding is refused. That Worker already holds every live grant it is handed, and
+  here it gets less: one grant, for one bot, for the person who had the earlier run, and only by naming a hash Context
+  wrote down when that run was live. It can't choose a person, a bot or a workspace, or list any.
+- **A box run that was going when its bot moved is left to finish.** It reads the bot's mail and may answer what arrives
+  meanwhile, so nothing is handed to Tex until the box says it is done; the message is told again later. If the box can't
+  say, that counts as still going.
 - **A turn lost to a restart is delivered once more, or shown to a person.** Tex never stores a grant, so a deploy ends the
   turns it had going, and it reports each by its grant's hash and whether it had asked a tool that can change something.
   The object wrote each hand-over down first (`workspaceStore/texGiven.js`). Nothing asked yet: the message goes again on a
