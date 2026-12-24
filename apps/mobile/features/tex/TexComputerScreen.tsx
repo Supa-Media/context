@@ -110,12 +110,12 @@ function TexComputerPage({ view, computer }: { view: TexPageView; computer: TexC
   const frame = computer.frame?.running ? computer.frame : null;
   const status =
     frame !== null && handBack === "back"
-      ? { tone: "ok" as const, label: "Tex is driving", where: hostOf(frame.url) || null }
+      ? { tone: "track" as const, label: "Tex is driving", where: hostOf(frame.url) || null }
       : frame !== null
-      ? { tone: control ? ("warn" as const) : ("ok" as const), label: control ? "You're in control" : "Live", where: hostOf(frame.url) || null }
+      ? { tone: control ? ("yours" as const) : ("ok" as const), label: control ? "You're in control" : "Live", where: hostOf(frame.url) || null }
       : computer.phase === "loading"
-        ? { tone: "neutral" as const, label: "Looking for Tex's browser", where: null }
-        : { tone: "neutral" as const, label: computer.phase === "failed" ? "Can't reach it" : "Not running", where: null };
+        ? { tone: "quiet" as const, label: "Looking for Tex's browser", where: null }
+        : { tone: "quiet" as const, label: computer.phase === "failed" ? "Can't reach it" : "Not running", where: null };
 
   const onMenu = (id: TexMenuId) => {
     setControl(false);

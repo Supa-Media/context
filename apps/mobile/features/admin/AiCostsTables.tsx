@@ -222,7 +222,7 @@ export function AccountTable({
                 first={index === 0}
                 title={accountName(account)}
                 sub={`${questionsLine(account.questionsToday, account.questionsCap)} questions today`}
-                trailing={<RowValue>{formatDollars(account.costUsd)} ›</RowValue>}
+                trailing={<RowValue>{formatDollars(account.costUsd)}</RowValue>}
               />
             </Pressable>
           );

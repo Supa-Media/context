@@ -96,4 +96,32 @@ describe("a page outside Settings is drawn from the settings rows", () => {
     const loose = LINK_PAGES.flatMap(walk).filter((file) => old.some((pattern) => pattern.test(readFileSync(join(FEATURES, file), "utf8"))));
     expect(loose).toEqual([]);
   });
+
+  /*
+    A status is its small icon and words (the guide, section 3). A dot is left for a mark on a rail button and for
+    recording. SABOTAGE: `<Dot tone="ok" />` in any other file fails.
+  */
+  test("no page marks a status with a coloured dot", () => {
+    const marks = ["console/ConsoleLiveMeeting.tsx", "console/aside/AsideStrip.tsx", "console/aside/MeetingsTab.tsx"];
+    const all = (dir: string): string[] =>
+      readdirSync(join(FEATURES, dir), { withFileTypes: true }).flatMap((entry) => {
+        const at = dir === "" ? entry.name : `${dir}/${entry.name}`;
+        return entry.isDirectory() ? all(at) : /\.tsx$/.test(entry.name) ? [at] : [];
+      });
+    expect(all("").filter((file) => /<Dot\b/.test(readFileSync(join(FEATURES, file), "utf8"))).sort()).toEqual(marks);
+  });
+
+  /*
+    The staff console, on a computer and on a phone. SABOTAGE: `Attention ›`, `+ New group` or `+ Add` as a label, or a
+    beige `rowSelected` behind the picked row, fails.
+  */
+  test("the staff console draws no typed mark and no filled picked row", () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(join(FEATURES, dir), { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? walk(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) ? [`${dir}/${entry.name}`] : [],
+      );
+    const bare = (file: string) => readFileSync(join(FEATURES, file), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    const loose = walk("admin").filter((file) => /[›↗▾▴✓✕↓]|"\+ [A-Z]|colors\.rowSelected/.test(bare(file)));
+    expect(loose).toEqual([]);
+  });
 });

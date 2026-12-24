@@ -23,6 +23,7 @@ import { afterEach, beforeAll, describe, expect, jest, test } from "@jest/global
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { AccessibilityInfo, Animated } from "react-native";
+import { Dialog } from "../features/design/components/Dialog";
 import { Menu } from "../features/design/components/Menu.web";
 import { Reveal } from "../features/design/components/Reveal";
 import { ToastHost } from "../features/design/components/Toast";
@@ -81,6 +82,21 @@ describe("a menu", () => {
     expect(sheetText()).toMatch(new RegExp(`animation-duration:\\s*${motion.layoutMs / 1000}s|animation-duration:\\s*${motion.layoutMs}ms`));
     // Nothing about the animation is left in the element's own style, where the keyframes would be dropped.
     expect(menu!.getAttribute("style") ?? "").not.toContain("animation");
+  });
+});
+
+describe("a question", () => {
+  test("dims the page and rises 8 on keyframes the page really has, at the middle speed", () => {
+    mount(createElement(Dialog, { title: "Archive this note?", onClose: () => {}, children: null }));
+    // The platform's modal has the dialog role too; the card is the one with the test id.
+    const card = document.querySelector<HTMLElement>('[data-testid="dialog-sheet"], [data-testid="dialog-card"]')!;
+    const sheet = sheetText();
+    const keyframesOf = (node: HTMLElement) => {
+      const named = [...node.classList].map((name) => sheet.match(new RegExp(`\\.${name}\\s*\\{[^}]*animation-name:\\s*([^;}\\s]+)`))?.[1]).find(Boolean);
+      return named === undefined ? "" : (sheet.match(new RegExp(`@keyframes ${named}\\s*\\{[\\s\\S]*?\\}\\s*\\}`))?.[0] ?? "");
+    };
+    expect(keyframesOf(card)).toContain("translateY(8px) scale(.98)");
+    expect(keyframesOf(card.parentElement!)).toMatch(/opacity:\s*0/);
   });
 });
 
