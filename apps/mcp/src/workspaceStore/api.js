@@ -117,7 +117,7 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.listing({path, scope, groups, audience})` → `{served, listing, behind?}`: one folder at a clearance the control plane resolved
  * - `grants.view({userId, emails, blocked?, noteId|path, list?})` → `{served: false}` | `{served: true, view: null | {path, kind,
  *   noteId, names, mayEdit, entries?, more?}}`: an outsider's grant judged here from this object's own grant rows and
- *   guest rules (`grantView.js`), for the gateway's `/files/granted-read` and `/files/granted-list`
+ *   guest rules (`grantView.js`), for the granted read through Convex (`lib/grants/fromObject.ts`)
  * - `rules.put(heldRules, audience)`, `rules.get(audience)`
  * - `apply({rows, removed, at, rules: {member?, guest?}})`: rows, removals and rules in one storage transaction
  * - `state()` → `{home, backfilledAt, encryption, rows, objects, accessVersion, members: {home, members, invites, reachPending}}`; `setHome(home)`; `setEncryption("none"|"keyed")`; `markBackfilled(at)`
