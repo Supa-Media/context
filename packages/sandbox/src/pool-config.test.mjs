@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gatewayBootstrap } from "./bootstrap.mjs";
-import { parseJsonc, previewSection, renderConfig, stripLegacySiteShots } from "./config.mjs";
-import { emulatorPoolConfig, emulatorProvisionLocal, poolConfig, provisionLocal } from "./pool/config.mjs";
+import { parseJsonc, previewSection, renderConfig, renderedProblems, stripLegacySiteShots } from "./config.mjs";
+import { emulatorPoolConfig, emulatorProvisionLocal, poolConfig, provisionLocal, sharedObjectsConfig } from "./pool/config.mjs";
 
 const source = new URL("../../../apps/mcp/wrangler.toml", import.meta.url);
 const pr = 801;
@@ -115,4 +115,63 @@ test("only trusted routing may mark pooled and converted gateway authentication"
       assert.throws(() => render(gateway + "\n" + line + "\n", pr, "fake-sub"));
     }
   }
+});
+
+const ownClasses = [["TEX_STORE", "TexStore", "v2-tex-store"], ["WORKSPACE_STORE", "WorkspaceStore", "v3-workspace-store"], ["DATA_SYNC", "DataSync", "v12-data-sync"], ["SEARCH_BENCH", "SearchBench", "v16-search-bench"]];
+const tagsOf = (config) => [...config.matchAll(/^tag = "([^"]+)"$/gm)].map(([, tag]) => tag);
+const classesMade = (config) => [...config.matchAll(/^new_sqlite_classes = (\[.*\])$/gm)].flatMap(([, list]) => JSON.parse(list));
+
+test("a fresh preview binds its own four classes to one class, in one migration", () => {
+  for (const [label, base] of [["dedicated", gateway], ["pooled", poolConfig(gateway, pr, "fake-sub")], ["converted", provisionLocal(gateway, pr)]]) {
+    const config = sharedObjectsConfig(base, pr);
+    const preview = previewSection(config, "toml");
+    for (const [binding, className, tag] of ownClasses) {
+      assert.equal(preview.split(`[[env.preview.durable_objects.bindings]]\nname = "${binding}"\nclass_name = "PreviewObjects"\n`).length, 2, `${label}: ${binding}`);
+      assert.ok(!preview.includes(`class_name = "${className}"`));
+      assert.ok(!config.includes(`tag = "${tag}"`));
+      assert.ok(config.includes(`[[durable_objects.bindings]]\nname = "${binding}"\nclass_name = "${className}"\n`), "production's binding in the file is untouched");
+      assert.ok(config.includes(`[[env.staging.durable_objects.bindings]]\nname = "${binding}"\nclass_name = "${className}"\n`), "staging's binding in the file is untouched");
+      assert.ok(!classesMade(config).includes(className), `${label}: no namespace is made for ${className}`);
+    }
+    assert.equal(classesMade(config).filter((name) => name === "PreviewObjects").length, 1);
+    assert.equal(preview.split('PREVIEW_OBJECTS = "v1"').length, 2);
+    assert.equal(config.split('PREVIEW_OBJECTS = "v1"').length, 2, "only the preview is marked");
+    assert.ok(config.indexOf('tag = "preview-objects-v1"') < config.indexOf("[env.preview]"));
+    // The tag stands where the first of the four stood: every later tag, the pool's conversion included, follows it.
+    const tags = tagsOf(config);
+    const before = tagsOf(base);
+    assert.deepEqual(tags, before.filter((tag) => !ownClasses.slice(1).some(([, , own]) => own === tag)).map((tag) => (tag === "v2-tex-store" ? "preview-objects-v1" : tag)));
+    assert.equal(tags.at(-1), before.at(-1));
+    // Everything else in the file is as it was.
+    assert.equal(config.split("\n").length, base.split("\n").length - 3 * 3 + 1, `${label}: three migrations fewer and one marker more`);
+    const bootstrap = gatewayBootstrap(config, { pr });
+    assert.ok(bootstrap.includes('tag = "preview-objects-v1"'));
+    assert.ok(previewSection(bootstrap, "toml").includes('name = "WORKSPACE_STORE"\nclass_name = "PreviewObjects"'));
+  }
+  const pooled = sharedObjectsConfig(poolConfig(gateway, pr, "fake-sub"), pr);
+  assert.deepEqual(classesMade(pooled).filter((name) => !["LabSandbox", "BenchStore"].includes(name)), ["PreviewObjects"], "a pooled preview makes one namespace");
+});
+
+test("the shared object transform refuses another PR, a second run and any unexpected shape", () => {
+  assert.throws(() => sharedObjectsConfig(gateway, 802), /must match the preview PR/);
+  assert.throws(() => sharedObjectsConfig(gateway, "801\n"), /PR number/);
+  assert.throws(() => sharedObjectsConfig(sharedObjectsConfig(gateway, pr), pr), /already names/);
+  for (const config of [
+    gateway.replace('[[env.preview.durable_objects.bindings]]\nname = "DATA_SYNC"', '[[env.preview.durable_objects.bindings]]\nname = "WRONG"'),
+    gateway.replace('[[env.preview.durable_objects.bindings]]\nname = "DATA_SYNC"\nclass_name = "DataSync"', '[[env.preview.durable_objects.bindings]]\nname = "DATA_SYNC"\nclass_name = "DataSync"\nscript_name = "context-agent-pr801"'),
+    gateway.replace('tag = "v12-data-sync"\nnew_sqlite_classes = ["DataSync"]', 'tag = "v12-data-sync"\nnew_sqlite_classes = ["DataSync", "Other"]'),
+    gateway.replace('tag = "v12-data-sync"\nnew_sqlite_classes = ["DataSync"]', 'tag = "v12-data-sync"\nnew_classes = ["DataSync"]'),
+    gateway + '\n[[env.preview.durable_objects.bindings]]\nname = "ALIAS"\nclass_name = "WorkspaceStore"\n',
+    gateway + '\n[[migrations]]\ntag = "again"\nnew_sqlite_classes = ["TexStore"]\n',
+    gateway + '\n[[migrations]]\ntag = "gone"\ndeleted_classes = ["SearchBench"]\n',
+    gateway + '\n[[env.preview.migrations]]\ntag = "v3-workspace-store"\nnew_sqlite_classes = ["WorkspaceStore"]\n',
+    gateway.replace('[env.preview.vars]\n', '[env.preview.vars]\n\n[env.preview.vars]\n'),
+  ]) assert.throws(() => sharedObjectsConfig(config, pr));
+});
+
+test("a branch's own config cannot name the shared class or its marker", () => {
+  for (const line of ['PREVIEW_OBJECTS = "v1"', 'class_name = "PreviewObjects"', 'new_sqlite_classes = ["PreviewObjects"]']) {
+    assert.ok(renderedProblems(gateway + "\n" + line + "\n", "toml", { pr: String(pr) }).some((problem) => /reserved for the trusted deploy/.test(problem)), line);
+  }
+  assert.deepEqual(renderedProblems(gateway, "toml", { pr: String(pr) }), []);
 });

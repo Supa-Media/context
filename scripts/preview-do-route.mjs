@@ -4,7 +4,8 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { classifyDurableObjectChanges } from "./preview-do-scope.mjs";
 import { resolvePreviewRoute } from "../packages/sandbox/src/routing.mjs";
-import { poolConfig, provisionLocal, emulatorPoolConfig } from "../packages/sandbox/src/pool/config.mjs";
+import { poolConfig, provisionLocal, emulatorPoolConfig, sharedObjectsConfig } from "../packages/sandbox/src/pool/config.mjs";
+import { OBJECTS_CLASS, OBJECTS_MARKER, OBJECTS_VERSION, bundleExports } from "../packages/sandbox/src/pool/objects.mjs";
 import { POOL_BINDINGS } from "../packages/sandbox/src/pool/registry.mjs";
 import { parseJsonc } from "../packages/sandbox/src/config.mjs";
 
@@ -63,6 +64,32 @@ export function useScopedAuth({ existing }) {
     throw new Error("Invalid preview authentication marker");
   }
   return true;
+}
+
+/**
+ * Whether this preview's gateway keeps its own four classes (WorkspaceStore, TexStore, DataSync, SearchBench) in one
+ * class, and so one namespace, of its own Worker (`packages/sandbox/src/pool/objects.mjs`). Nothing is shared with
+ * another preview either way, so no classification gates it: the branch's own code runs inside the class.
+ *
+ * - A gateway already deployed that way stays that way: its objects live in that one namespace.
+ * - A gateway deployed with the four classes keeps them: no migration moves an object between namespaces.
+ * - A fresh preview takes the one class when its build exports it (a branch cut before the class existed does not)
+ *   and the switch (`vars.PREVIEW_SHARED_OBJECTS`) is not "off".
+ */
+export function sharedObjectsPlan({ existing, bundle, off = false }) {
+  const exported = bundleExports(bundle).has(OBJECTS_CLASS);
+  const markers = existing?.bindings?.filter(b => b.name === OBJECTS_MARKER) ?? [];
+  if (markers.length) {
+    if (markers.length !== 1 || markers[0].type !== "plain_text" || markers[0].text !== OBJECTS_VERSION) {
+      throw new Error("Invalid preview shared-object marker");
+    }
+    if (!exported) {
+      throw new Error("This preview keeps its objects in one shared class that this build does not export. " +
+        "Merge main into the branch and push again. Its objects have been left intact.");
+    }
+    return true;
+  }
+  return existing === null && exported && !off;
 }
 
 /**
@@ -155,12 +182,19 @@ async function main(env) {
     if (config.split(marker).length !== 2) throw new Error("Missing preview variables section");
     writeFileSync(file, config.replace(marker, marker + 'POOL_AUTH = "v1"\n'));
   }
+  // Last, on whatever the pool left: the preview's own four classes become one class of its own Worker.
+  let bundle = "";
+  try { bundle = readFileSync("apps/mcp/.preview-build/index.js", "utf8"); } catch { /* No staged gateway: the four classes stay. */ }
+  const objects = sharedObjectsPlan({ existing, bundle, off: env.SHARED_OBJECTS_SWITCH === "off" });
+  if (objects) writeFileSync(file, sharedObjectsConfig(readFileSync(file, "utf8"), pr));
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_SHARED_OBJECTS=" + (objects ? "yes" : "no") + "\n");
   appendFileSync(env.GITHUB_ENV, "PREVIEW_GATEWAY_POOL=" + (route.mode === "shared" ? "yes" : "no") + "\n");
   appendFileSync(env.GITHUB_ENV, "PREVIEW_SCOPED_AUTH=yes\n");
   // A transition must upload the new bindings even for an otherwise UI-only build.
   const converting = route.provision && existing.bindings.some(b => b.name === "PREVIEW_POOL");
   appendFileSync(env.GITHUB_ENV, "PREVIEW_FORCE_GATEWAY=" + (converting || !existing || gatewayNeedsTex({ body: pull.body, existing }) ? "yes" : "no") + "\n");
   console.log("Gateway namespace mode: " + route.mode + ". " + route.reason);
+  console.log("Gateway's own object classes: " + (objects ? "one shared class (" + OBJECTS_CLASS + ")." : "one namespace each."));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main(process.env);
