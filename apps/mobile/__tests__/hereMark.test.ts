@@ -35,16 +35,17 @@ describe("HereMark", () => {
 });
 
 describe("when the where-you-are mark swipes on", () => {
-  test("the first mark of a group and every new seed swipe on; the same seed redrawn does not", () => {
-    expect(claimSwipe("test-group", "a.md")).toBe(true);
+  test("every new seed swipes on; the first of a group, there as the page opened, does not, nor the same seed redrawn", () => {
+    expect(claimSwipe("test-group", "a.md")).toBe(false);
     expect(claimSwipe("test-group", "a.md")).toBe(false);
     expect(claimSwipe("test-group", "b.md")).toBe(true);
     expect(claimSwipe("test-group", "a.md")).toBe(true);
   });
 
   test("groups are apart: the account menu's mark does not reset the tree's", () => {
-    expect(claimSwipe("test-tree", "a.md")).toBe(true);
-    expect(claimSwipe("test-account", "a.md")).toBe(true);
     expect(claimSwipe("test-tree", "a.md")).toBe(false);
+    expect(claimSwipe("test-account", "b.md")).toBe(false);
+    expect(claimSwipe("test-tree", "a.md")).toBe(false);
+    expect(claimSwipe("test-tree", "b.md")).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { useCopy } from "../../../design/useCopy";
+import { CopiedTick } from "../../../design/components/CopiedTick";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { fonts, pointerType } from "../../../design/tokens";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
@@ -272,8 +273,8 @@ function HomeRowView({
 
 /** Copy, which says so in place for a moment. */
 export function CopyButton({ text, label, testID }: { text: string; label: string; testID?: string }) {
-  const { label: state, copy } = useCopy(text, "Copy");
-  return <RowButton label={state} accessibilityLabel={state === "Copy" ? label : state} onPress={copy} testID={testID} />;
+  const { label: state, copied, copy } = useCopy(text, "Copy");
+  return <RowButton label={state} accessibilityLabel={state === "Copy" ? label : state} onPress={copy} leading={<CopiedTick on={copied} />} testID={testID} />;
 }
 
 const makeStyles = (colors: Colors) =>

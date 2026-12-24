@@ -10,6 +10,7 @@ import { StatusWords, type StatusTone } from "../../../design/components/StatusW
 import { Text } from "../../../design/components/Text";
 import { fonts, leading, pointerType, settingsRowType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useTurnedOn } from "../../../design/useEased";
 import { AppLogo } from "./AppLogo";
 import type { AppLogoName } from "./appLogos";
 import { SettingsBackContext, useSettingsBack } from "../settingsBack";
@@ -172,10 +173,11 @@ export function SettingsRow({
       {title}
     </Text>
   );
+  const justPicked = useTurnedOn(chosen);
   const words = (
     <>
       {chosen ? (
-        <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} style={styles.pick}>
+        <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} arrives={justPicked} style={styles.pick}>
           {name}
         </SketchBox>
       ) : (

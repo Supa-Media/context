@@ -43,6 +43,17 @@ rules, each with a test in `apps/mcp/test/oneKindOfBot.test.mjs`:
 - **`pi` is our own models and runs in the Worker only**, because no key of ours goes to a computer.
 - **`runSettings` answers every other field as it did.** It gains `system` and `onlyMyComputers`, which nothing acts on.
 
+## The bots list
+
+Under `bots.on-tex` the bots page is "Tex and your bots": Tex first, the reader's own bots, then everyone else's
+(`areas/BotsPage.tsx`, `areas/TexFirst.tsx`). Each row's fact is where its card sends the bot (`areas/botPlace.ts`), and
+a bot Context doesn't run says "Runs elsewhere". Someone with only Tex goes straight to the chat, once, and only when the
+whole folder has been read. Held by `apps/mobile/__tests__/botsTexFirst.test.ts`.
+
+- **A row claims only what is read.** Tex shows no status, and neither does a bot on a computer or our models: a webhook
+  or a check-in says nothing about them, and "Offline" drawn from one would be false.
+- **Someone else's computer is never called yours**, and a `computer:` line that can't be read is "No computer chosen".
+
 ## One owner per turn
 
 When a backup takes over, two runs can be alive at once. The chat's own object keeps one record per turn
@@ -55,8 +66,25 @@ record, because an attempt that missed a line would do that line twice.
 
 Its owner is `bot:<workspaceId>:<botId>` (`texStoreWire.cjs`, `texKeys.cjs`), in the `BOT_STORE` binding. Not the shared
 workspace's object, which ran out of memory on 2026-12-24, and not a Tex store. The id is one that stays when the bot is
-renamed: keyed by name, the next bot to take a freed name would open the last one's history. Until `BOT_STORE` is bound a bot has no store, and
-a key naming a bot is refused by every workspace's store and by the store's outside door, rather than looked for in a bucket.
+renamed, the note id of its card: keyed by name, the next bot to take a freed name would open the last one's history.
+
+`BotStore` (`apps/mcp/src/botStore.js`) answers the calls of a Tex store over the same tables, with no alarms, page or
+move. What holds it, each with a test in `apps/mcp/test/botStore.test.mjs` or `oneKindOfBot.test.mjs`:
+
+- **No key opens a bot's store, in its own workspace either.** Tools take a path from any member, and `archive_note` or
+  `read_file` given a bot's key would ask the bot's object. The one way in is `store.botLedger(botId)`, for this
+  workspace's own bots and never from a group chat's own turn. The outside door the control plane uses is refused too, so
+  no note's row may be pointed at a bot's store. The test asks every ordinary door, as a colleague and as the owner, and
+  each answers as it does for a bot that has no store.
+- **A run reaches its own bot's chats and nothing else** (`tools/botLedger.js`). The bot is read from the run's grant,
+  never from the call, and the workspace's object confirms the grant's person is the bot's own (`workspaceStore/botStores.js`).
+  A bot's grant never opens its person's chat with Tex, flag on or off; `bots.on-tex` off means no store.
+- **It leaves with Download as folders,** as `.context/bots/<name>-<id>/texts.json`, through the gateway's
+  `/files/bot-stores` and no Convex function. The workspace's owner gets every bot's, one whose card is gone included;
+  anyone else gets their own bots' only. A bot's chats hold what it read as its person, so seeing its card is not enough.
+- **Deleting for good empties it.** A card in the trash keeps its bot's chats, so a restore finds the bot whole. The erase
+  that empties the trash marks the bot, and the workspace object's alarm empties the store, trying again until it has.
+  Deleting the workspace empties every bot's store, and is asked again until each one is.
 
 ## The work list
 
@@ -139,6 +167,26 @@ Built 2026-12-24 behind `bots.on-tex` (`apps/mcp/src/botRunner/texBots.js`; the 
 **What replacing it costs.** Handing Tex a lasting token for its bots would mean one leak acts as every bot. Falling back
 to the box on a lost answer would have two systems answer one message. `apps/mcp/test/texBots.test.mjs` holds the
 attacks and that rule.
+
+## Lending a computer to a group chat ends
+
+Behind `tex.no-group-lending`. Seyi, 2026-12-24: "same tex, except let's get rid of the lending computer for long work stuff".
+
+- **The control plane decides, in one place** (`apps/convex/functions/texMachineChats.ts`). With the flag on for the person
+  asking or for a computer's owner, that computer is not listed for the chat, so no job starts there, and lending it is
+  refused (`LENDING_OFF`). Either person is enough: in a chat where only one of them is staff, the flag still holds for
+  whatever touches that person. Between two people without the flag, lending works as before.
+- **A part already running is finished or stopped, not abandoned.** Reading, stopping or messaging a run asks with
+  `started: true`, which leaves the flag out. Otherwise the job would lose sight of the run and start the same work again
+  in the cloud while the computer carried on.
+- **The rows stay.** Nothing is deleted, so turning the flag off brings back what each person lent. An owner can still
+  take a computer back. Emptying the table and dropping it is a later step that needs the owner's own yes.
+- **The words follow the asker's own flag**: the computers tool drops lending. A stale answer there changes only what is
+  said. The app's screens follow in a pull request of their own; until then their lend button is refused.
+- **Turning it off goes in one order: this flag first, then Tex's `TEX_NO_GROUP_LENDING`.** Tex's own flag is what moves a
+  refused part to the cloud, so with only this one on, a group job whose next part was due on a lent computer ends refused.
+
+The tests are `apps/convex/__tests__/noGroupLending.test.ts` and `apps/mcp/test/machineNoLending.test.mjs`.
 
 ## Flags
 

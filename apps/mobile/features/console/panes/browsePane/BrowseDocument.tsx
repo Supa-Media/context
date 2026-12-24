@@ -60,6 +60,7 @@ import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
 import { useSeatIO } from "../../files/folderPage/areas/useSeatIO";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
 
 /**
@@ -163,6 +164,9 @@ export function BrowseDocument({
   const seat = useSeatIO(data.visitor !== undefined ? undefined : current?.id);
   // The bot runner on the bots page (SUPA-208), on for everyone (Dev, 2026-12-11): the gateway's answer says whether it runs here.
   const botRun = useBotRunIO(data.visitor !== undefined ? undefined : current?.id);
+  // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
+  const onTexFlag = useFlagWhereConnected("bots.on-tex"), hasTex = texChatTarget(data) !== null;
+  const botsOnTex = useMemo(() => (onTexFlag && data.visitor === undefined ? { tex: hasTex } : undefined), [onTexFlag, hasTex, data.visitor]);
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null
@@ -179,9 +183,10 @@ export function BrowseDocument({
             ...(tasks === undefined ? {} : { tasks }),
             ...(seat === undefined ? {} : { seat }),
             ...(botRun === undefined ? {} : { botRun }),
+            ...(botsOnTex === undefined ? {} : { botsOnTex }),
             ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }),
           },
-    [folderLists, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, editing, commentsHost, lifecycleHost],
+    [folderLists, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.

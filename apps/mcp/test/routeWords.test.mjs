@@ -46,6 +46,7 @@ import { NOTE_VISIBILITY_PATH } from "../src/live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH } from "../src/live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH } from "../src/live/projectListRoute.js";
 import { TRASH_LIST_PATH } from "../src/live/trashListRoute.js";
+import { BOT_STORES_PATH } from "../src/live/botStoresRoute.js";
 import { TREE_MANIFEST_PATH } from "../src/live/treeManifestRoute.js";
 import { MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
 import { ATTACHMENT_PATH } from "../src/live/attachmentRoute.js";
@@ -88,6 +89,7 @@ const ROUTE_SETS = {
   FOLDER_NOTES_PATH: [FOLDER_NOTES_PATH],
   PROJECT_LIST_PATH: [PROJECT_LIST_PATH],
   TRASH_LIST_PATH: [TRASH_LIST_PATH],
+  BOT_STORES_PATH: [BOT_STORES_PATH],
   TREE_MANIFEST_PATH: [TREE_MANIFEST_PATH],
   MAIL_NOTES_PATH: [MAIL_NOTES_PATH],
   ATTACHMENT_PATH: [ATTACHMENT_PATH],

@@ -149,11 +149,11 @@ test("a fresh preview binds its own four classes to one class, in one migration"
     assert.ok(previewSection(bootstrap, "toml").includes('name = "WORKSPACE_STORE"\nclass_name = "PreviewObjects"'));
   }
   const pooled = sharedObjectsConfig(poolConfig(gateway, pr, "fake-sub"), pr, "v1");
-  assert.deepEqual(classesMade(pooled).filter((name) => !["LabSandbox", "BenchStore"].includes(name)), ["PreviewObjects"], "a pooled preview makes one namespace");
+  assert.deepEqual(classesMade(pooled).filter((name) => !["LabSandbox", "BenchStore"].includes(name)), ["PreviewObjects", "BotStore"], "a pooled preview makes one namespace, and one for the class added since this layout");
 });
 
 test("the second layout binds every class the gateway makes to one class, so a new gateway makes one namespace", () => {
-  const all = [...routes.map((binding, i) => [binding, migrations[i]]), ...ownClasses.map(([binding, , tag]) => [binding, tag])];
+  const all = [...routes.map((binding, i) => [binding, migrations[i]]), ...ownClasses.map(([binding, , tag]) => [binding, tag]), ["BOT_STORE", "v18-bot-store"]];
   const config = sharedObjectsConfig(gateway, pr, "v2");
   const preview = previewSection(config, "toml");
   for (const [binding, tag] of all) {
@@ -165,7 +165,7 @@ test("the second layout binds every class the gateway makes to one class, so a n
   assert.deepEqual(classesMade(config).filter((name) => !retired.includes(name)), ["PreviewAllObjects"]);
   assert.equal(tagsOf(config)[0], "preview-objects-v2", "the first migration, where the first class stood");
   assert.equal(preview.split('PREVIEW_OBJECTS = "v2"').length, 2);
-  assert.equal(config.split("PreviewAllObjects").length, 12, "ten preview bindings and one migration, and nothing of staging or production");
+  assert.equal(config.split("PreviewAllObjects").length, 13, "eleven preview bindings and one migration, and nothing of staging or production");
   assert.ok(previewSection(gatewayBootstrap(config, { pr }), "toml").includes('name = "CREDIT_REST"\nclass_name = "PreviewAllObjects"'), "Tex's Worker binds it after the first deploy");
   for (const pooled of [poolConfig(gateway, pr, "fake-sub"), provisionLocal(gateway, pr)]) {
     assert.throws(() => sharedObjectsConfig(pooled, pr, "v2"), /keeps its layout/, "never a preview the shared host served");
@@ -178,7 +178,7 @@ test("a branch cut before main added a class still renders, and half of one is r
   const migration = '[[migrations]]\ntag = "v16-search-bench"\nnew_sqlite_classes = ["SearchBench"]\n';
   assert.ok(gateway.includes(binding) && gateway.includes(migration));
   const older = sharedObjectsConfig(gateway.replace(binding, "").replace(migration, ""), pr, "v2");
-  assert.equal(older.split("PreviewAllObjects").length, 11);
+  assert.equal(older.split("PreviewAllObjects").length, 12);
   for (const half of [gateway.replace(binding, ""), gateway.replace(migration, "")]) {
     assert.throws(() => sharedObjectsConfig(half, pr, "v2"), /expected one binding and one migration/);
   }

@@ -27,6 +27,7 @@ import { TEX_TABLES } from "../texStore/objects.js";
 import { routineDispatchFor } from "../texStore/dispatch.js";
 import { MERGE_OPS, logMerge, mergeIn, mergedName, personWorkspaceOf, purgeMerged } from "../texStore/merge.js";
 import { MOVE_OPS, OWNER_HEADER } from "../texStore/move.js";
+import { wipeBotStores } from "./botStores.js";
 
 const CALL = "x-tex-call";
 const SCHEMA = "CREATE TABLE IF NOT EXISTS tex_place (k TEXT PRIMARY KEY, v TEXT NOT NULL)";
@@ -115,6 +116,9 @@ export function texHost(state, env, { otherWake = () => null, dispatch = routine
         engine.wiped();
         // The person's old Tex store goes too, so nothing of their Tex is kept anywhere.
         await purgeMerged(env, owner);
+        // A workspace's wipe is its deletion (`apps/convex/functions/texStoreWipe.ts`), so its bots' own stores go with
+        // it. One that could not be emptied fails the call, which is then asked again; wiping twice does nothing.
+        if ((await wipeBotStores(sql, env, personWorkspaceOf(owner))) > 0) return refuse("bot_stores_not_wiped", 503);
       }
       return answer;
     },

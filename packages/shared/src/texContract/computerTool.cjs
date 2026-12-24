@@ -24,18 +24,31 @@ const TEX_MACHINE_TOOLS = Object.freeze(new Set([COMPUTER_TOOL, MACHINE_TOOL, MA
 /** The argument Tex lays its own facts under (the person's words, the judge's answer); never the model's. */
 const TEX_FACTS = "_tex";
 
+/**
+ * The Context flag that ends lending a computer to a group chat (SUPA-367, Seyi, 2026-12-24): a group's long work runs
+ * in Tex's cloud. The control plane decides it (`apps/convex/functions/texMachineChats.ts`); everyone else only words it.
+ */
+const NO_GROUP_LENDING_FLAG = "tex.no-group-lending";
+
 const COMPUTER_DOES = Object.freeze(["list", "setup_prompt", "pair", "lend", "unlend", "rename", "limits", "more_time", "install", "sign_in", "sign_in_code", "disconnect"]);
 const SETUP_SYSTEMS = Object.freeze(["mac", "linux", "headless"]);
 const CODING_TOOLS = Object.freeze({ claude: "Claude Code", codex: "Codex" });
 const CHAT_KEY = /^[0-9a-f]{64}$/;
+
+/** What lending adds to the tool, left out of it once lending has ended (`computerToolDefinition`). */
+const LENDING_DOES = Object.freeze(["lend", "unlend"]);
+const LENDING_ARGS = Object.freeze(["who", "ask_first"]);
+const LENDING_WORDS =
+  "lend / unlend (lend it to this group chat or take it back, who: everyone, me, or @handles, ask_first true or false; a group only), ";
 
 const COMPUTER_TOOL_DEFINITION = Object.freeze({
   name: COMPUTER_TOOL,
   description:
     "Set up and run the person's own computers yourself, instead of sending them to buttons: never tell them to do in the app what this does. " +
     "do: list (their computers and how each is set), setup_prompt (the prompt for Claude Code or Codex on a computer that isn't paired yet; pass system mac, linux or headless), " +
-    "pair (approve the code its runner shows, passed exactly as they texted it; their own texts only), lend / unlend (lend it to this group chat or take it back, " +
-    "who: everyone, me, or @handles, ask_first true or false; a group only), rename (name), limits (slots, day_hours, week_hours, others_day_hours), " +
+    "pair (approve the code its runner shows, passed exactly as they texted it; their own texts only), " +
+    LENDING_WORDS +
+    "rename (name), limits (slots, day_hours, week_hours, others_day_hours), " +
     "more_time (hours, today only), install (tool claude or codex), sign_in (tool; texts them the link; their own texts only), sign_in_code (code they texted back), disconnect. " +
     "computer names one of theirs; leave it out when they have one. What only they can do: paste the prompt into their agent (or run it), sign in to their own account on the page " +
     "the link opens, and text you the code. Say just that, and do the rest.",
@@ -59,6 +72,18 @@ const COMPUTER_TOOL_DEFINITION = Object.freeze({
     required: ["do"],
   },
 });
+
+/** The tool as a turn is offered it: whole, or without lending where `tex.no-group-lending` is on (`lending: false`). */
+function computerToolDefinition({ lending = true } = {}) {
+  if (lending) return COMPUTER_TOOL_DEFINITION;
+  const { properties, ...schema } = COMPUTER_TOOL_DEFINITION.inputSchema;
+  const kept = Object.fromEntries(Object.entries(properties).filter(([name]) => !LENDING_ARGS.includes(name)));
+  return {
+    ...COMPUTER_TOOL_DEFINITION,
+    description: COMPUTER_TOOL_DEFINITION.description.replace(LENDING_WORDS, ""),
+    inputSchema: { ...schema, properties: { ...kept, do: { ...properties.do, enum: COMPUTER_DOES.filter((does) => !LENDING_DOES.includes(does)) } } },
+  };
+}
 
 /** The `send` action the tool is shown as (`sixTools.js`). */
 const COMPUTER_SEND_ACTIONS = Object.freeze({
@@ -98,11 +123,13 @@ module.exports = {
   MACHINE_THUMB_TOOL,
   TEX_MACHINE_TOOLS,
   TEX_FACTS,
+  NO_GROUP_LENDING_FLAG,
   COMPUTER_DOES,
   SETUP_SYSTEMS,
   CODING_TOOLS,
   CHAT_KEY,
   COMPUTER_TOOL_DEFINITION,
+  computerToolDefinition,
   COMPUTER_SEND_ACTIONS,
   computerToolOffered,
   COMPUTER_AGENTS,
