@@ -82,7 +82,7 @@ open, and one added there is missing.
    own copy, so it misses every grant made in a workspace object, and once the copy stops nobody learns of one.*
    The candidates are the entries described in "A workspace object tells people about their grants itself" below:
    the caller's own, plus those of each address they have confirmed now. Each is kept only if its workspace object's
-   answer (`ws.grants.view`) still opens it to the caller. The global indexes are read only for workspaces not on
+   answer (`ws.grants.view`) still names the caller on that very row and the path opens to them, as today. The global indexes are read only for workspaces not on
    their object.
 3. **The block rule moves with the rows.** The object's held grantees carry `{kind, id, role}` and no granter, so it
    cannot yet drop a blocked person's grants. The access push adds `grantedBy` to each grantee (the field
@@ -140,9 +140,9 @@ nothing; an object that cannot answer opens nothing; on a parity fixture a guest
 ### A workspace object tells people about their grants itself (2026-12-24)
 
 *Status: design approved by Torvalds (CTO) on 2026-12-24; the second engineering approval is Bug Basher's, on the pull
-request that adds this entry. Not built. SUPA-93 step 2. It replaces decision 2 of the entry above and applies the
-owner's 2026-12-22 decision: the source moves, the privacy rules do not. If building it shows a rule has to change, it
-stops and asks.*
+request that adds this entry, and both approve its final commit. Not built. SUPA-93 step 2. It replaces decision 2 of
+the entry above and applies the owner's 2026-12-22 decision: the source moves, the privacy rules do not. If building it
+shows a rule has to change, it stops and asks.*
 
 **Today.** Shared with me finds a person's grants through Convex's `nodeAccess` indexes. The person object's `sharedToMe`
 cannot replace them:
@@ -154,7 +154,6 @@ cannot replace them:
 - Convex replaces the whole `sharedToMe` table on a push. A grant written there directly would be deleted and its
   resend refused as older, and a share and a grant on one note have the same key, so removing the grant would remove
   the share.
-- A member's names from a grant on a row (`rowNames` in `reach`) are not updated after an object-made grant either.
 
 On 2026-12-24 a production comparison found `sharedToMe` different in 7 of 182 access copies (counts only, so the cause
 of those 7 is not shown).
@@ -164,70 +163,117 @@ of those 7 is not shown).
    writes it, and a push of `sharedToMe` or `reach` leaves it alone.
 2. **A stored outbox.** The workspace object records what it owes in the same transaction as the grant change, so a
    write that rolls back sends nothing and a restart loses nothing. It is sent as its own job on the one alarm
-   ([one-alarm-scheduler](./one-alarm-scheduler.md)), and a failed send stays and backs off as member sends do. It
-   holds one entry per recipient and row, and sends the row's current state for that recipient. It is not
-   `ws_reach_outbox`: that keeps one entry per person and workspace, so a grant would replace a waiting membership
-   change.
-3. **Every change to the held access set feeds it:** `ws.write.access`, `ws.write.dropGrantee`, and an access push from
-   Convex that is kept (`accessRows.js`), by comparing each row's `user` and `email` grantees before and after.
-4. **Order comes from the access version.** An entry carries the version it was true at, and the recipient ignores an
-   older one. A removal leaves a marker at its version, so a late add cannot bring a grant back.
+   ([one-alarm-scheduler](./one-alarm-scheduler.md)).
+   - It holds one entry per recipient and row: the row's current state for that recipient.
+   - A failed send stays and backs off for that recipient alone, so one that keeps failing never holds up the others.
+   - A success clears only the exact entry that was sent. One that replaced it during the send stays owed.
+   - It is not `ws_reach_outbox`: that keeps one entry per person and workspace, so a grant would replace a waiting
+     membership change.
+3. **Every change to the held access set feeds it:** `ws.write.access`, `ws.write.dropGrantee`, an access push from
+   Convex that is kept, and a row erased for good. The `user` and `email` grantees are compared as they stood before
+   the transaction and as it leaves them, after every later step in it. A push is changed again after
+   `accessRows.js` `put` (#1640), so a comparison around `put` alone would miss that.
+4. **Order is the access version, then a counter.** One version can hold two different sets (`put` accepts a second
+   one at the version it holds), so the version alone cannot order an add and a remove. The object raises a stored
+   counter for each change it owes, and an entry carries both numbers. The recipient ignores an entry that is not
+   newer. A removal leaves a marker with its numbers, so a late add cannot bring a grant back.
+   *A restored or rebuilt object* may hold lower numbers than its recipients do, and they would ignore it. It sends
+   nothing until it has a new access version above every one it could have sent, and then sends its whole current state.
 5. **Keyed by workspace, kind and token, never by path.** The token is the one `ws_access` uses: the note id, or a
-   folder's row id when it has no note id. A rename or a move therefore sends nothing, and the list takes the path and
-   title from the workspace object. `ws.grants.view` finds a row by note id or path today, so it must also accept a
-   folder's token.
+   folder's row id when it has no note id. A rename or a move inside the workspace therefore sends nothing, and the
+   list takes the path and title from the workspace object. `ws.grants.view` finds a row by note id or path today, so
+   it must also accept a folder's token. A note moved to another workspace is a removal in the first, and a new entry
+   only if the second grants it.
 6. **An address has a small lookup object of its own,** as an old share link has (`shareIndex.js`), named by a keyed
    hash of the normalized address. It holds the same entries and never the address. The list asks for the addresses
    the person has confirmed now (`ownedConfirmedEmailsOf`), so a grant made before the account exists shows once the
    address is confirmed, and stops showing to a person who no longer holds it. The key is derived from a secret the
-   gateway already has, under a label of its own. Rotating that secret needs the entries sent again (the backfill).
+   gateway already has, under a label of its own. While that secret rotates, the list reads under both keys; the
+   entries are sent again under the new key, and then the old objects are cleared.
 7. **Finding a person's object** (account id to personal workspace) extends an answer the control plane already gives.
-   No new Convex table, index, function or route. An account that cannot be resolved yet stays owed; it is never
-   dropped silently.
-8. **A member's names are covered before the copy stops.** An object-made grant to a member must also bring that
-   member's `rowNames` up to date. `files.tree-copy-stopped` stays off until it does.
-9. **An entry only suggests.** It carries no rule and opens nothing. `ws.grants.view` judges every item on every list,
-   with the block rule, and an item it refuses or cannot answer is not listed. No privacy rule changes.
-10. **An open list follows.** An entry kept or removed in the person's object tells the app the list changed, as a
+   No new Convex table, index, function or route. It has three answers:
+   - *Found*: send.
+   - *Not yet* (the account has no personal workspace, or the control plane did not answer): stay owed and try later.
+   - *No such account*: final. The entry is cleared and counted in the log.
+8. **A member's names on rows have their own rule.** `rowNames` in `reach` is part of what a member's session is judged
+   by, so point 9 does not cover it. For a workspace on its object:
+   - The workspace object is their only writer; a `reach` push from Convex leaves them alone.
+   - It sends a member's whole current set of names, never a change to it, ordered as in point 4.
+   - It sends on every add, removal and role change of a grant that names the member, by account, `group`, `members` or
+     an address they have confirmed, and when they join or leave a group. The control plane says which addresses are
+     theirs, as it does for a reader's.
+   - It has its own outbox entries, one per member, so a waiting grant or membership change is never replaced.
+   `files.tree-copy-stopped` stays off until this is live.
+9. **An entry only suggests.** It carries no rule, title or path, and opens nothing. `ws.grants.view` judges every item
+   on every list, with the block rule. An item is listed only when the answer's `names` hold that row's own name for
+   the caller and the path opens. A note whose own grant was removed, but whose folder is still shared, is reached
+   through the folder and is not an item of its own. An item the object refuses or cannot answer is not listed. No
+   privacy rule changes.
+10. **Who shared it, and when, come from the workspace object.** The list shows the sharer and sorts by the date
+    (`grantedInbox.ts`). `ws.grants.view` adds both for the row's grant that names the caller, never one the block rule
+    drops. The object already holds `grantedBy`. It has no date, so `user` and `email` grantees gain `grantedAt`: the
+    access push carries `nodeAccess.at`, as it came to carry `grantedBy`, and the object stamps the grants it writes
+    itself. A set says whether its rows carry dates, as `granters` does for writers. Every object-home workspace must
+    hold a dated set before the copy stops, because only Convex has the dates of older grants.
+11. **An open list follows.** An entry kept or removed in the person's object tells the app the list changed, as a
     `sharedToMe` change does today, so a new grant shows without a reload. An address entry has no such signal; it shows
     the next time the list is read.
-11. **Deletion takes the entries with it.** Deleting an account removes its table. Deleting a workspace removes its
-    entries from every recipient, address lookups included.
+12. **Deletion takes the entries with it, and ends the sends.**
+    - *An account:* its table goes with its object. "No such account" then ends anything still owed to it, and a
+      deleted person's object refuses a late entry instead of starting again.
+    - *A workspace:* its outbox is inside it, so its removals are owed before it is erased. The erase takes every grant
+      away, sends, and finishes only when nothing is owed. If a recipient cannot be reached, what is left is handed to
+      the deletion's own stored job in the control plane, which already retries, and the object may then go.
+13. **Limits.** The list judges at most 200 entries at a time, newest first, as today's reads at most 200 grants, and
+    says when there are more. Entries are asked of each workspace object together, not one call an item.
 
-**Cost.** Only `user` and `email` grantees send anything (at most 100 on a row), batched per recipient. `group`,
-`members` and `accounts` grants send nothing. A rename or move sends nothing.
+**Cost.** For Shared with me only `user` and `email` grantees send anything (at most 100 on a row), batched per
+recipient. `group`, `members` and `accounts` grants send no Shared with me entry, and a rename or move sends nothing.
+Point 8 is separate: a `group` or `members` grant sends each member it names one set of names.
 
 **Order of work.**
 1. This entry.
-2. The writer and its outbox, after the pending fix to `accessRows.js` is live.
-3. A backfill from each object's own rows, paged and spread out, with `@supa` last and outside its evening peak. It
-   uses the same entries and versions, so running it twice changes nothing.
-4. A counts-only comparison, per person, of the list from Convex's indexes with the list from the entries.
-5. The reader, behind `shares.shared-list-from-object`, off for everyone. The flag is added only then, because a flag
-   lasts seven days. Staff get it once the comparison shows 0 missing and 0 extra, then everyone after a clean staff
-   run. `files.tree-copy-stopped` waits until the list is on for everyone.
+2. Dates on the held grants (point 10), so that they are in place before the backfill.
+3. The writer and its outbox, with a member's names (point 8), after the pending change to `accessRows.js` (#1640) is
+   live.
+4. A backfill from each object's own rows, paged and spread out, with `@supa` last and outside its evening peak. It
+   uses the same entries and order, so running it twice changes nothing. A set without dates waits for its next push.
+5. A comparison, per person, of the list from Convex's indexes with the list from the entries: the items, and each
+   one's sharer and date. It reports counts only.
+6. The reader, behind `shares.shared-list-from-object`, off for everyone. The flag is added only then, because a flag
+   lasts seven days. Staff get it once the comparison shows 0 missing, 0 extra and 0 different, then everyone after a
+   clean staff run. `files.tree-copy-stopped` waits until the list is on for everyone.
 
 **Rollback.** Turn the flag off and the list reads Convex's indexes again. That works only while the copy is written,
 which is why the copy stops last. The entries can stay: nothing else reads them.
 
 **What a "simplification" would cost.** Having Convex pass mirrored grants on keeps the list on the copy that is being
 stopped. Writing into `sharedToMe` loses grants on the next push. Reusing `ws_reach_outbox` loses membership changes.
-Keying by path resends on every rename and leaves stale items. Trusting an entry without asking the workspace object
-would show a grant that was taken back.
+Keying by path resends on every rename and leaves stale items. Ordering by version alone lets a late add undo a
+removal. Trusting an entry without asking the workspace object would show a grant that was taken back.
 
 **Tests that fail if reversed (to be added with the code, each failing without it).**
-- An add and a remove arriving in either order, twice, or late end in the right state.
-- A send that fails is still sent after the object restarts. A grant whose write rolled back sends nothing.
-- `ws.write.access`, `ws.write.dropGrantee` and an access push from Convex each send the change.
-- A Convex push of `sharedToMe` leaves grants alone, and a share survives its note's grant being removed.
-- A waiting grant and a waiting membership change for one person both arrive.
-- An address granted before its account exists shows the item once confirmed, and stops showing it to a person when the
-  address moves to someone else.
-- A folder grant shows, including a folder with no note id. After a rename or a move the item has the new path, with
-  nothing sent again.
-- A stale entry opens nothing and is not listed, including for a blocked sharer or a removed grant.
-- An object-made grant to a member brings their `rowNames` up to date.
-- The backfill can run twice, and resumes after a restart.
-- A new grant to an account appears in an open list without a reload.
-- Deleting an account or a workspace removes its entries.
-- A `group` or `members` grant sends nothing.
+- *Order.* An add and a remove arriving in either order, twice, or late end in the right state, at different versions
+  and at the same one. So do a remove and a new grant that both arrive late.
+- *Sending.* A send that fails is still sent after the object restarts. A grant whose write rolled back sends nothing.
+  A change made while a send is in flight is still sent. One recipient that keeps failing does not hold up the others.
+- *Sources.* `ws.write.access`, `ws.write.dropGrantee`, an access push from Convex, and a change made later in that
+  push's transaction each send the change.
+- *Restore.* A restored object with an older version sends nothing until it has a new one, and is then believed.
+- *Separate tables.* A Convex push of `sharedToMe` leaves grants alone, and a share survives its note's grant being
+  removed. A waiting grant and a waiting membership change for one person both arrive.
+- *Addresses.* An address granted before its account exists shows the item once confirmed, and stops showing it to a
+  person when the address moves to someone else. During a key rotation the item shows throughout.
+- *Folders and moves.* A folder grant shows, including a folder with no note id. After a rename or a move the item has
+  the new path, with nothing sent again.
+- *Stale entries.* One opens nothing and is not listed, including for a blocked sharer or a removed grant, and for a
+  note whose own grant was removed while its folder is still shared.
+- *Sharer and date.* Both match today's list, for a grant from a push and for one the object made. A set without dates
+  is not backfilled.
+- *A member's names.* An add, a removal and a role change each bring them up to date, through an account, `group`,
+  `members` and `email` grant and a group change, in either order of arrival.
+- *Backfill.* It can run twice, and resumes after a restart.
+- *Open list.* A new grant to an account appears without a reload.
+- *Deletion.* Deleting an account or a workspace removes its entries. An entry owed to a deleted account ends, and a late
+  one does not bring its object back. A workspace deleted while a recipient is unreachable still has its entries removed.
+- *Silence.* A `group` or `members` grant sends no Shared with me entry.
