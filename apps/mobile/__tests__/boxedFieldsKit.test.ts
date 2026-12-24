@@ -10,10 +10,11 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { Button } from "../features/design/components/Button";
-import { INPUT_HEIGHT, TextField, useFieldSize, type InputSize } from "../features/design/components/Input";
+import { FieldButton } from "../features/design/components/FieldButton";
+import { TextField, type InputSize } from "../features/design/components/Input";
+import { PanelMail } from "../features/console/files/folderPage/areas/PanelMail";
 import { DuePanel, TagPanel } from "../features/console/files/folderPage/tasks/QuickAddParts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,12 +65,11 @@ function mount(element: ReturnType<typeof createElement>) {
 const height = (id: string) => getComputedStyle(document.querySelector(`[data-testid='${id}']`) as HTMLElement).height;
 
 function Pair({ size }: { size: InputSize }) {
-  const drawn = useFieldSize(size);
   return createElement(
     "div",
     null,
     createElement(TextField, { label: "Tell it something", size, testID: "field" }),
-    createElement(Button, { label: "Send", size: drawn, style: { height: INPUT_HEIGHT[drawn] }, testID: "send" }),
+    createElement(FieldButton, { label: "Send", size, testID: "send" }),
   );
 }
 
@@ -80,7 +80,9 @@ describe("a button beside a field", () => {
     [700, "md", "48px"],
     [820, "md", "48px"],
     [1440, "md", "36px"],
-    [820, "sm", "28px"],
+    [390, "sm", "48px"],
+    [820, "sm", "48px"],
+    [1440, "sm", "28px"],
     [1440, "lg", "48px"],
   ])("at %i wide a %s field and its button are both %s", (width, size, expected) => {
     widthIs(width);
@@ -99,6 +101,16 @@ describe("a button beside a field", () => {
     mount(createElement(Pair, { size: "md" }));
     expect(height("field")).toBe("36px");
     expect(height("send")).toBe("36px");
+  });
+
+  test.each([
+    ["admin/FeatureKit.tsx", 2],
+    ["admin/FeatureGroups.tsx", 2],
+    ["console/files/folderPage/areas/PanelMail.tsx", 1],
+    ["console/files/folderPage/areas/SeatMail.tsx", 1],
+    ["console/files/folderPage/tasks/QuickAddComposer.tsx", 1],
+  ])("%s draws the button beside its field with the field", (file, many) => {
+    expect(source(file).match(/<FieldButton\b/g)).toHaveLength(many);
   });
 
   test("the job page's Send and Stop take the field's height", () => {
@@ -128,10 +140,65 @@ describe("a refused word is the field's own error", () => {
     expect(document.querySelectorAll("[role='alert']")).toHaveLength(1);
   });
 
+  test.each([
+    ["an empty area message", "", "Write a message first."],
+    ["one that is too long", "a".repeat(4001), "That's too long. Keep it under 4,000 characters."],
+    ["one the mail format refuses", "[approval] Ship it", "That can't be sent the way it is written. Change the first words and try again."],
+  ])("%s marks its box and says why in plain words", (_name, words, why) => {
+    const tools = { notesIn: () => [], create: async () => undefined, me: "@nora", open: () => {} };
+    mount(createElement(PanelMail, { area: "areas/finance", holder: "claude", label: () => "Claude", tools }));
+    const field = submit("area-panel-mail-input", words);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe(why);
+    expect(document.querySelectorAll("[role='alert']")).toHaveLength(1);
+  });
+
   test("a tag with a comma does the same", () => {
     mount(createElement(TagPanel, { suggestions: [], onAdd: () => {}, onClose: () => {} }));
     const field = submit("quick-add-tag-field", "a,b");
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(/can’t hold a comma/);
+  });
+});
+
+/** A finger's press, in the order a phone's browser sends it, until something takes it. */
+function tap(node: Element) {
+  let through = true;
+  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
+    act(() => {
+      through = node.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    });
+  }
+  return through;
+}
+
+describe("a press outside the date box or the tag box", () => {
+  const boxes: [string, (onClose: () => void) => ReactElement, string][] = [
+    ["date", (onClose: () => void) => createElement(DuePanel, { now: new Date("2026-12-24T12:00:00Z"), onPick: () => {}, onClose }), "quick-add-due-field"],
+    ["tag", (onClose: () => void) => createElement(TagPanel, { suggestions: ["Kitchen"], onAdd: () => {}, onClose }), "quick-add-tag-suggestion"],
+  ];
+
+  test.each(boxes)("on a phone closes the %s box and presses nothing; a press in it does not", (_name, draw, inside) => {
+    widthIs(390);
+    let closed = 0;
+    let pressed = 0;
+    mount(createElement("div", null, draw(() => (closed += 1)), createElement("button", { id: "under", onClick: () => (pressed += 1) })));
+    tap(document.querySelector(`[data-testid='${inside}']`)!);
+    expect(closed).toBe(0);
+    tap(document.getElementById("under")!);
+    expect([closed, pressed]).toEqual([1, 0]);
+    document.dispatchEvent(new Event("pointercancel"));
+  });
+
+  test("on a computer it does what it was aimed at, and Escape closes the box", () => {
+    widthIs(1440);
+    let closed = 0;
+    let pressed = 0;
+    mount(createElement("div", null, boxes[0]![1](() => (closed += 1)), createElement("button", { id: "under", onClick: () => (pressed += 1) })));
+    tap(document.getElementById("under")!);
+    expect([closed, pressed]).toEqual([0, 1]);
+    const field = document.querySelector("[data-testid='quick-add-due-field']")!;
+    act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(closed).toBe(1);
   });
 });
