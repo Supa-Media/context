@@ -103,40 +103,51 @@ mod tests {
     #[test]
     #[cfg(target_os = "macos")]
     fn real_archives_are_read() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+
+        const ARCHIVE: &str = r#"
+            #import <Foundation/Foundation.h>
+            int main(void) { @autoreleasepool {
+                NSData *read = [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile];
+                NSString *text = [[NSString alloc] initWithData:read encoding:NSUTF8StringEncoding];
+                NSAttributedString *body = [[NSMutableAttributedString alloc]
+                    initWithString:text attributes:@{@"__kIMMessagePartAttributeName": @0}];
+                [NSFileHandle.fileHandleWithStandardOutput
+                    writeData:[NSArchiver archivedDataWithRootObject:body]];
+            } }
+        "#;
+        let dir = tempfile::tempdir().unwrap();
+        let (source, archive) = (dir.path().join("archive.m"), dir.path().join("archive"));
+        std::fs::write(&source, ARCHIVE).unwrap();
+        let built = Command::new("xcrun")
+            .args([
+                "clang",
+                "-w",
+                "-fobjc-arc",
+                "-framework",
+                "Foundation",
+                "-o",
+            ])
+            .args([&archive, &source])
+            .status()
+            .unwrap();
+        assert!(built.success());
+
         let long = "a longer message body ".repeat(40);
         for text in TEXTS.into_iter().chain([long.as_str()]) {
-            let script = format!(
-                "ObjC.import('Foundation'); \
-                 const s = $.NSMutableAttributedString.alloc.initWithString({}); \
-                 s.addAttributeValueRange('__kIMMessagePartAttributeName', $.NSNumber.numberWithInt(0), $.NSMakeRange(0, s.length)); \
-                 const d = $.NSArchiver.archivedDataWithRootObject(s); \
-                 ObjC.unwrap(d.base64EncodedStringWithOptions(0))",
-                serde_json::to_string(text).unwrap()
-            );
-            let made = std::process::Command::new("osascript")
-                .args(["-l", "JavaScript", "-e", &script])
-                .output()
+            let mut made = Command::new(&archive)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
                 .unwrap();
-            assert!(
-                made.status.success(),
-                "{}",
-                String::from_utf8_lossy(&made.stderr)
-            );
-            let blob = base64(String::from_utf8(made.stdout).unwrap().trim());
-            assert_eq!(plain_text(&blob), Some(text));
+            made.stdin
+                .take()
+                .unwrap()
+                .write_all(text.as_bytes())
+                .unwrap();
+            let blob = made.wait_with_output().unwrap().stdout;
+            assert_eq!(plain_text(&blob), Some(text), "{blob:02x?}");
         }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn base64(text: &str) -> Vec<u8> {
-        const DIGITS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut out = Vec::new();
-        for four in text.trim_end_matches('=').as_bytes().chunks(4) {
-            let bits = four.iter().fold(0, |bits, digit| {
-                bits << 6 | DIGITS.iter().position(|d| d == digit).unwrap() as u32
-            }) << (6 * (4 - four.len()));
-            out.extend(&bits.to_be_bytes()[1..four.len()]);
-        }
-        out
     }
 }
