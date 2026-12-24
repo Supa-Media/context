@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { isApplePlatform } from "./applePlatform";
 import { resolve, type Command, type Scope } from "./keymap";
+import { isComposing } from "./composing";
 
 /**
  * The keyboard binder — web.
@@ -128,11 +129,9 @@ export function useKeymap(options: KeymapOptions): void {
        * An IME composition is not a command. While composing, Enter commits the
        * candidate and Escape cancels it, and both arrive here as ordinary
        * keydowns; firing on them makes the app unusable in Japanese, Chinese
-       * and Korean while looking perfect to anyone typing Latin. `isComposing`
-       * is the modern signal and `keyCode === 229` the legacy sentinel that
-       * older WebKit and Chromium send *instead* of it, so both are checked.
+       * and Korean while looking perfect to anyone typing Latin.
        */
-      if (event.isComposing || event.keyCode === 229) return;
+      if (isComposing(event)) return;
 
       /**
        * A keystroke a focused widget has already consumed is not a command.

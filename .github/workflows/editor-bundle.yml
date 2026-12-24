@@ -60,6 +60,7 @@ jobs:
             apps/mobile/features/console/presence/**
             apps/mobile/features/chaos/figureGeometry.ts
             apps/mobile/features/chaos/texMarkDom.ts
+            apps/mobile/features/design/composing.ts
             apps/mobile/features/design/tokens/colors.ts
             apps/mobile/features/design/tokens/landingColors.ts
             apps/mobile/features/design/tokens/radii.ts
