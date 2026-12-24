@@ -38,8 +38,9 @@
  * - A note or folder whose ACCESS changed (`retiered`: `set_visibility`,
  *   `set_folder_visibility`, the console's visibility and group controls) has
  *   its held rows moved to the tier it has now, with no read. Its version did
- *   not change, so the sweep would never move them: a note opened to the team
- *   stayed out of every team caller's search (2026-10-29).
+ *   not change, and until the sweep compared tiers too (`storedVersions`) a
+ *   note opened to the team stayed out of every team caller's search
+ *   (2026-10-29).
  *
  * Bounded by `FOLLOW_NOTE_CAP` reads. Past it the sweep finishes the job, as
  * it did before; this only makes the common case immediate. The renames cost
@@ -284,11 +285,10 @@ export async function followChange(
     if (now !== held) tierMoves.push(...tierMoveStatements(path, held, now));
   };
   for (const { path, visibility } of renamedNotes) retier(path, visibility);
-  // A note or folder whose access changed. Its text and version did not, so
-  // the sweep, which re-projects only a version it does not hold, would leave
-  // its rows in the old tier for good: a note opened to the team stayed out
-  // of every team caller's search (2026-10-29), and one narrowed stayed in
-  // the team corpus every member is ranked against.
+  // A note or folder whose access changed. Its text and version did not. Left
+  // to the next sweep, which re-copies a row in the wrong tier, a note opened
+  // to the team is out of every team caller's search until then, and one
+  // narrowed stays in the team corpus every member is ranked against.
   const retieredNotes = [...new Set((Array.isArray(retiered) ? retiered : []).filter(followsNote))];
   for (let start = 0; start < retieredNotes.length; start += NOTE_LOOKUP_BATCH) {
     const batch = retieredNotes.slice(start, start + NOTE_LOOKUP_BATCH);

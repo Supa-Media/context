@@ -359,20 +359,25 @@ const LONG = "1-projects/made-up-area/a-very-long-made-up-project-folder";
 test(
   "a folder with a long path is renamed, moved into and cleared",
   withD1(async (d1, client) => {
-    await seedRows(client, { [`${LONG}/x.md`]: "# X\n\nquokka\n", [`${LONG}-sibling.md`]: "# S\n\nquokka\n" });
+    // Siblings either side of the range: `-` sorts just under `/`, and `0` just over it.
+    await seedRows(client, {
+      [`${LONG}/x.md`]: "# X\n\nquokka\n",
+      [`${LONG}-sibling.md`]: "# S\n\nquokka\n",
+      [`${LONG}0/y.md`]: "# Y\n\nquokka\n",
+    });
     const store = noteStore({});
 
     await followChange(store, client, { moved: [[LONG, "1-projects/short"]], visibilityOf });
-    assert.deepEqual(pathsIn(d1, "notes"), [`${LONG}-sibling.md`, "1-projects/short/x.md"]);
+    assert.deepEqual(pathsIn(d1, "notes"), [`${LONG}-sibling.md`, `${LONG}0/y.md`, "1-projects/short/x.md"]);
 
     await followChange(store, client, { moved: [["1-projects/short", LONG]], visibilityOf });
-    assert.deepEqual(pathsIn(d1, "notes_team_fts"), [`${LONG}-sibling.md`, `${LONG}/x.md`]);
+    assert.deepEqual(pathsIn(d1, "notes_team_fts"), [`${LONG}-sibling.md`, `${LONG}/x.md`, `${LONG}0/y.md`]);
 
     await followChange(store, client, { retiered: [LONG], visibilityOf: () => "private" });
     assert.deepEqual(pathsIn(d1, "notes_private_fts"), [`${LONG}/x.md`]);
 
     await followChange(store, client, { gone: [LONG], visibilityOf });
-    assert.deepEqual(pathsIn(d1, "notes"), [`${LONG}-sibling.md`]);
+    assert.deepEqual(pathsIn(d1, "notes"), [`${LONG}-sibling.md`, `${LONG}0/y.md`]);
   }),
 );
 

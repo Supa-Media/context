@@ -175,6 +175,16 @@ export const DATABASE_ID = "db-0000-0000-0000-000000000000";
 export const API_TOKEN = "d1-write-token-not-a-real-one-0000";
 
 /**
+ * D1 refuses a `LIKE` pattern over 50 bytes, which `node:sqlite` happily runs, so this fake refuses one too
+ * (https://developers.cloudflare.com/d1/platform/limits/). A long folder path failed in production and passed here.
+ */
+function refuseLongLike(sql, params = []) {
+  if (/\bLIKE\b/i.test(sql) && params.some((each) => typeof each === "string" && each.includes("%") && Buffer.byteLength(each) > 50)) {
+    throw new Error("LIKE or GLOB pattern too complex: SQLITE_ERROR");
+  }
+}
+
+/**
  * Cloudflare's D1 query endpoint, standing on a real SQLite database.
  *
  * Answers the provider's envelope — `{success, result: [{results}]}` — and
@@ -187,16 +197,6 @@ export const API_TOKEN = "d1-write-token-not-a-real-one-0000";
  * benchmark restores a warmed snapshot from a file); otherwise one is made in
  * memory. The schema is applied either way, and it is written IF NOT EXISTS.
  */
-/**
- * D1 refuses a `LIKE` pattern over 50 bytes, which `node:sqlite` happily runs, so this fake refuses one too
- * (https://developers.cloudflare.com/d1/platform/limits/). A long folder path failed in production and passed here.
- */
-function refuseLongLike(sql, params = []) {
-  if (/\bLIKE\b/i.test(sql) && params.some((each) => typeof each === "string" && each.includes("%") && Buffer.byteLength(each) > 50)) {
-    throw new Error("LIKE or GLOB pattern too complex: SQLITE_ERROR");
-  }
-}
-
 export function createD1Backend({ open } = {}) {
   /*
    * ONE SQLITE PER DATABASE ID IN THE URL, WHICH IS THE POINT.
