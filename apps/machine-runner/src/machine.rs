@@ -410,6 +410,12 @@ impl Machine {
 
     async fn assign(&self, a: Assign) {
         let presence = self.presence_for_assign().await;
+        // Somebody else's bot starts only where it can be held to a folder of its own (`confine.rs`).
+        let unheld = if crate::confine::needed(&a) {
+            crate::confine::missing(a.tool).await
+        } else {
+            None
+        };
         let mut inner = self.inner.lock().await;
         let ids: Vec<String> = inner.running.keys().cloned().collect();
         let now = now_ms();
@@ -433,6 +439,20 @@ impl Machine {
                 presence,
             },
         );
+        let checked = checked.and_then(|root| {
+            if !crate::confine::needed(&a) {
+                return Ok(root);
+            }
+            let refused = |code| Refused { code, until: None };
+            if let Some(why) = &unheld {
+                eprintln!(
+                    "run {}: somebody else's bot can't run here: {why}",
+                    a.run_id
+                );
+                return Err(refused(RefusalCode::NotReady));
+            }
+            crate::confine::folder(&root, &a.job_id).ok_or(refused(RefusalCode::Folder))
+        });
         let root = match checked {
             Ok(root) => root,
             Err(Refused { code, until }) => {
@@ -463,6 +483,13 @@ impl Machine {
             machine_name: self.name.clone(),
             runner_exe: self.runner_exe.clone(),
             out: self.out.clone(),
+            hidden: inner
+                .rules
+                .folders
+                .iter()
+                .map(PathBuf::from)
+                .chain([self.state.dir.clone()])
+                .collect(),
         };
         drop(inner);
         let _ = self

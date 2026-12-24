@@ -30,6 +30,11 @@ at `bots/<owner>/<bot>/sessions/<timestamp>.md`, and the grant ends with the run
 - **One run per bot, and the next only after the last is settled.** A bot has one grant row, so minting for a second
   run would rotate the first run's token. Items that arrive during a run ask for one more after it; the transcript is
   written and the grant ended before that one starts.
+- **A computer start waits for a live cloud run.** A card switched to a computer can leave a cloud run going, on the same
+  one grant row: a mint would replace its token, and a refused start would end it. So the start asks the cloud runner
+  first and mints nothing while it says `running` or `waiting` (`cloudRun`), or can't be asked (`cloudUnread`). A
+  computer run that ends while a cloud run is live mints and ends nothing either, and its transcript is lost. A grant
+  per run would remove the need for both (`botOnMachineStart.test.mjs`).
 - **A run lasts the grant's hour at most.** The deadline is the earlier of two hours and the grant's end; today the
   control plane's grant lives 60 minutes and is not renewed on a computer. Anything unfinished is the next run's.
 - **No spend ledger, daily limit, helper pool, kept workspace or health check.** `raise` and `reset` are refused for a

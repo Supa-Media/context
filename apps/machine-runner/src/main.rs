@@ -5,6 +5,7 @@ mod awake;
 mod claude;
 mod cli;
 mod codex;
+mod confine;
 mod conn;
 mod drive;
 mod facts;

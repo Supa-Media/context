@@ -128,6 +128,8 @@ describe("the status the gateway gives", () => {
     expect(waitingReason("offline")).toBe("That computer is offline");
     expect(waitingReason("off")).toBe("That computer is in use");
     expect(waitingReason("inUse")).toBe("That computer is in use");
+    expect(waitingReason("cloudRun")).toBe("Its last run in Context's cloud is still finishing");
+    expect(waitingReason("tool")).toBe("That computer can't run its coding tool for it");
     expect(waitingReason(undefined)).toBe("No computer has room right now");
     expect(waitingReason("somethingNew")).toBe("No computer has room right now");
   });

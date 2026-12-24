@@ -191,6 +191,10 @@ pub fn check(rules: &Rules, a: &Assign, s: &Snapshot) -> Result<PathBuf, Refused
     if !rules.tools.contains(&a.tool) {
         return Err(no(Tool));
     }
+    // Somebody else's bot is held to a folder of its own (`confine.rs`), which only Claude Code can be.
+    if crate::confine::needed(a) && a.tool != crate::protocol::Tool::Claude {
+        return Err(no(Tool));
+    }
     let ready = match a.tool {
         crate::protocol::Tool::Claude => s.claude_ready,
         crate::protocol::Tool::Codex => s.codex_ready,

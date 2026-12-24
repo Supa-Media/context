@@ -508,6 +508,8 @@ export function workspaceMachines(sql, deps = {}) {
       if (machine.status && machine.status.ready === false) return { code: "not_ready" };
       if (machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
       if (!machine.tools.includes(ask.tool)) return { code: "tool" };
+      // Somebody else's bot is held to a folder of its own, which only Claude Code can be (`machine-runner/src/confine.rs`).
+      if (isBot && !own && ask.tool !== "claude") return { code: "tool" };
       if (ask.folder !== WORK_FOLDER && !machine.folders.includes(ask.folder)) return { code: "folder" };
       const live = liveRuns(id);
       const { limits } = machine;

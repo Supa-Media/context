@@ -30,6 +30,7 @@ import { listMeta } from "../vault/entries.js";
 import { runnerCard } from "./cards.js";
 import { environmentOf } from "./environment.js";
 import { openForBot, saveTranscript } from "./gate.js";
+import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { runSettings, runsOnComputer } = botRunner;
 
@@ -91,7 +92,19 @@ export function computerBrief({ botName, bot, cardPath, kind, note, items }) {
   ].join("\n");
 }
 
+/**
+ * Where the bot's Cloudflare runner stands: its state, null where no runner is bound, or "unread" when it did not
+ * answer. A bot has one grant row, so a mint for a computer replaces the token of a cloud run still going, and ending
+ * the grant ends that run's: a card just switched to a computer waits for its cloud run instead.
+ */
+export async function cloudStateOf(env, where) {
+  if (!runnerBound(env)) return null;
+  const answer = await callRunner(env, "/status", where);
+  return typeof answer?.state === "string" ? answer.state : "unread";
+}
+
 const defaults = (env, deps) => ({
+  cloudState: deps.cloudState ?? ((where) => cloudStateOf(env, where)),
   controlPlane: deps.controlPlane ?? createControlPlane(env),
   openStore: deps.openStore ?? storeForSession,
   resolve: deps.resolve ?? resolveSession,
@@ -144,6 +157,10 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const owner = handleOf(ask.owner);
   const where = { owner: `@${owner}`, bot: ask.bot };
   const body = { workspaceId: ask.workspaceId, bot: ask.bot, botName: ask.bot };
+  // Before anything is minted: "waiting" too, because a cloud start holds its grant before its runner says "running".
+  const cloud = await step("cloud", d.cloudState)({ workspaceId: ask.workspaceId, bot: ask.bot }).catch(() => "unread");
+  if (cloud === "running" || cloud === "waiting") return { ok: false, reason: "cloudRun" };
+  if (cloud === "unread") return { ok: false, reason: "cloudUnread" };
   // A mint the control plane could not answer is told apart from one it refused: the first is retried and says which
   // call failed (a status, never a body), the second means the person may not be acted for there.
   let failed = null;
@@ -250,6 +267,9 @@ export async function finishComputerRun(env, done, deps = {}) {
   const owner = handleOf(done.owner);
   const where = { owner: `@${owner}`, bot: done.bot };
   const run = done.run ?? {};
+  // Its card went back to Cloudflare and that run is going: starting it already replaced this run's token, and a mint
+  // for the transcript would replace that one's. The transcript is lost rather than the live run's access.
+  if (await cloudRunning(d, done)) return { ok: false };
   const opened = await openForBot({ workspaceId: done.workspaceId, bot: done.bot, botName: done.bot }, owner, where, env, d).catch(() => ({ skipped: true }));
   if (opened.skipped) {
     // No transcript without the card; the run's grant ends all the same.
@@ -275,8 +295,14 @@ export async function finishComputerRun(env, done, deps = {}) {
   return said?.ok === true ? { ok: true, path: said.path } : { ok: false };
 }
 
+/** Whether the bot's one grant is a live cloud run's now. One that can't be read is not: a run's grant always ends. */
+async function cloudRunning(d, { workspaceId, bot }) {
+  return (await Promise.resolve().then(() => d.cloudState({ workspaceId, bot })).catch(() => null)) === "running";
+}
+
 /** Ends the bot's run grant now: a run the computer refused, or one stopped before it reported. */
 export async function endComputerGrant(env, { workspaceId, bot, owner }, deps = {}) {
+  if (await cloudRunning(defaults(env, deps), { workspaceId, bot })) return;
   const controlPlane = deps.controlPlane ?? createControlPlane(env);
   await controlPlane.botRunEnd(workspaceId, { owner: `@${handleOf(owner)}`, bot }).catch(() => null);
 }

@@ -122,7 +122,30 @@ there are narrower than this page first said, each for a reason:
 The reasons a waiting bot's status can carry: `needsSecrets`, `botsNotAllowed`, `offline`, `off`, `inUse`, `busy`,
 `not_ready`, `runnerTooOld`, `tool`, `noComputer` (none paired, or the card names one that is gone), `paused`,
 `harness` (not Claude Code or Codex), `environment` (the card's environment is missing or invalid), `vaultUnread`,
-`notTheirBot`, `noGrant`, and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
+`notTheirBot`, `noGrant`, `cloudRun` (its cloud run is still going), `cloudUnread` (the cloud runner could not be asked), and the usage limits (`limit_day`, `limit_week`, `limit_others`, `plan_limit`).
+
+### Somebody else's bot is held to a folder of its own
+
+`bots: workspace` runs bots the computer's owner never wrote, so such a run (the bot's owner is not the computer's)
+does not get the reach the owner's own runs have. The runner starts Claude Code confined
+(`apps/machine-runner/src/confine.rs`):
+
+- **One folder per bot** in the runner's work folder. Its shell runs in the operating system's sandbox (Seatbelt,
+  bubblewrap): the owner's home, other people's homes, mounted disks, the allowed folders and shared temp folders can't
+  be read, nothing outside the folder can be written, and the shell has no network. System folders stay readable,
+  because programs live there. Its file tools are held to the same folder.
+- **What it leaves there is never trusted.** Settings, hooks and git configuration in the folder are not used, and the
+  owner's jobs never take a bot's folder for a checkout.
+- **It keeps** its Context connection, web search and what is in its folder. It has no web fetch, which would reach the
+  owner's own network.
+- **Claude Code only.** Codex's sandbox reads the whole disk, so the workspace object and the runner both refuse Codex
+  for somebody else's bot (`tool`).
+- **It never falls back.** A computer that can't hold it (Claude Code older than 2.1.341, no working `bwrap` or no
+  `socat` on Linux) refuses with `not_ready`. No API key in the runner's environment reaches it, so a computer signed
+  in only that way can't run one.
+
+The owner's own bots are not confined: they run as the owner's jobs do. `tests/real/confined.rs` proves both against
+the real Claude Code, with a scripted hostile model.
 
 ### When no computer can take it
 

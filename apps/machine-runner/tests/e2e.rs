@@ -564,6 +564,9 @@ async fn live_claude() {
     let _ = runner.kill().await;
 }
 
+#[path = "real/confined.rs"]
+mod confined;
+
 /// A bot's assignment (`kind: "bot"`): the work folder, someone else's bot.
 fn bot_assignment(run: &str, bot: &str, brief: &str) -> Value {
     let mut a = assignment(run, bot, Path::new("@work"), brief);
@@ -600,7 +603,21 @@ async fn a_bot_runs_in_the_work_folder_with_its_own_words_and_leaves_no_grant() 
     send(&mut ws, screen).await;
     assert_eq!(next(&mut ws, "refuse").await["code"], "rule");
 
-    send(&mut ws, bot_assignment("run_b1", "bot_1", "tidy the notes")).await;
+    // Somebody else's bot is refused where it can't be held to a folder: this stand-in is no Claude Code that could.
+    send(&mut ws, bot_assignment("run_b2", "bot_1", "look around")).await;
+    let refused = next(&mut ws, "refuse").await;
+    assert_eq!(
+        (refused["runId"].as_str(), refused["code"].as_str()),
+        (Some("run_b2"), Some("not_ready"))
+    );
+    // Only asked its version, never started on the brief.
+    let asked = std::fs::read_to_string(r.log.with_extension("argv")).unwrap();
+    assert_eq!(asked.trim(), "--version", "it was started");
+
+    // The owner's own bot runs as their own jobs do.
+    let mut own = bot_assignment("run_b1", "bot_1", "tidy the notes");
+    own["fromOwner"] = json!(true);
+    send(&mut ws, own).await;
     next(&mut ws, "accept").await;
     let result = next(&mut ws, "result").await;
     assert_eq!(result["outcome"], "finished", "{result}");

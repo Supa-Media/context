@@ -97,6 +97,14 @@ test("another person's bot counts as other people's work; the owner's own bot as
   assert.equal(w.machines.admit("mch_1", mine, true), null);
 });
 
+test("another person's bot never runs on Codex, whose sandbox reads the whole disk; the owner's own may", async () => {
+  const { w } = await setup("workspace");
+  assert.deepEqual(w.machines.admit("mch_1", { ...theirs, tool: "codex" }, true), { code: "tool" });
+  assert.equal(w.machines.admit("mch_1", { ...theirs, tool: "claude" }, true), null);
+  assert.equal(w.machines.admit("mch_1", { ...mine, tool: "codex" }, true), null);
+  assert.deepEqual(await w.call("ws.machine.assign", botRun(w, "mch_1", { bot: theirs.bot, tool: "codex" })), { ok: false, code: "tool" });
+});
+
 test("a bot's run goes only to a runner that takes one, and carries kind only then", async () => {
   for (const facts of [FACTS, { ...FACTS, whenRule: true }, { ...FACTS, botRuns: false }]) {
     const old = await setup("mine", facts);

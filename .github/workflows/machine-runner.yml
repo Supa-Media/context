@@ -108,8 +108,21 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      # Somebody else's bot, held to its folder, against the real Claude Code and each system's own sandbox
+      # (tests/real/confined.rs). The version is pinned: it is what the test proves, and no model is called.
+      - name: Install Claude Code
+        run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+
+      - name: Install the Linux sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap socat
+          # Ubuntu's AppArmor stops bubblewrap from making the namespaces it needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Test
-        run: cargo test
+        run: CONTEXT_TEST_CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" cargo test
 
   # The real runner binary against the gateway's real machine routes, pair_device tool, mail delivery and workspace
   # object sockets: a Claude Code cloud VM pairing as a mail-only device and the session seeing its mail

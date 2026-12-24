@@ -169,9 +169,16 @@ The gateway checks the rules too, but the runner never trusts it to: every
   `settings.systemPrompt` wins when sent). Its grant is a 0600 file deleted
   when the run ends, as a job's is. `when` governs it even when the bot is the
   owner's own.
+- **Somebody else's bot** (`kind: "bot"` without `fromOwner`) is held to a
+  folder of its own (`src/confine.rs`): its shell runs in the system's
+  sandbox with the owner's files hidden, nothing outside the folder writable
+  and no network, and its file tools are held to the same folder. It needs
+  Claude Code 2.1.341 or newer, and `bwrap` and `socat` on Linux; a computer
+  without them refuses it (`not_ready`) rather than running it plainly. Codex
+  is refused (`tool`), because its sandbox reads the whole disk.
 - **Owner only.** Computer use. Full permission and the folder's own
-  `.claude` settings, hooks and MCP servers are every run's, the owner's and
-  anyone's they let in: who may send work is the control.
+  `.claude` settings, hooks and MCP servers are every other run's, the owner's
+  and anyone's they let in: who may send work is the control.
 - **Credentials.** The machine key and grant are 0600 files in a 0700 folder.
   A run's grant goes into a 0600 file (Claude's `--mcp-config`, or the
   `mcp-proxy` Codex starts), never argv, the environment or a log, and is
@@ -221,5 +228,6 @@ Each run's process group is killed on cancel, deadline or exit.
 
 ```sh
 cargo test                                               # unit + end-to-end with a fake CLI
+CONTEXT_TEST_CLAUDE="$(command -v claude)" cargo test --test e2e confined   # somebody else's bot, held by the real claude; calls no model
 cargo test --test e2e live_claude -- --ignored --nocapture   # with the real, signed-in claude
 ```
