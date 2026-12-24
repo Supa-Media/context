@@ -2,7 +2,8 @@
 
 2026-12-24. Dev asked for the Electron app to be replaced with a Tauri one that
 keeps meeting recording. The recorder is the crate
-`apps/desktop-tauri/crates/meetings`. It has no Tauri in it.
+`apps/desktop-tauri/crates/meetings`. It has no Tauri in it. The app joins it to
+the meeting queue in `app/src/meetings.rs`.
 
 ## The page never opens a microphone
 
@@ -61,11 +62,19 @@ Tests: `a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch`,
 - Notes from the menu bar say `transcription: cloud`. They said `none`.
 - "Is the microphone in use" comes from Core Audio and leaves out this app's own
   recording on macOS 14 and later.
+- A renewal that cannot get through costs the pieces sent meanwhile. It ended
+  transcription for the whole meeting.
 - A start that fails is not retried every five seconds for the rest of the call.
 
 ## How it is checked
 
 `.github/workflows/desktop-meetings.yml` plays a tone on a real Mac and fails
-unless both sides heard it, by both routes. It writes the permissions into that
-machine's privacy database, so it does not show that the system's own question
-appears. That needs a person: `mac/build-test-app.sh` builds a small app for it.
+unless each side heard what it should: both routes, a microphone changed
+mid-recording, system audio refused, and the microphone refused. It writes the
+permissions into that machine's privacy database, so it does not show that the
+system's own question appears. That needs a person: `mac/build-test-app.sh`
+builds a small app for it.
+
+`a_meeting_goes_from_the_menu_bar_to_a_note` in `app/src/meetings.rs` takes real
+sound through the queue to a pretend gateway. It is ignored by default because it
+records from the computer it runs on.

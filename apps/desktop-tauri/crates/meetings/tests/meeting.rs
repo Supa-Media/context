@@ -419,6 +419,21 @@ fn a_meeting_the_gateway_does_not_know_yet_gets_time_and_then_says_so_once() {
 }
 
 #[test]
+fn a_moment_without_a_token_costs_one_piece_and_not_the_meeting() {
+    let Bench { world, service, .. } = bench();
+    service.record_now(None).unwrap();
+    let _room = world.machine.humming(&BOTH);
+    *world.gateway.1.lock().unwrap() = false;
+    world.machine.play(Channel::Mic, 20_100, 0.3);
+    eventually("the lost piece", || {
+        service.view().unwrap().notice == Some(notices::CHUNK_FAILED)
+    });
+    *world.gateway.1.lock().unwrap() = true;
+    world.machine.play(Channel::Mic, 20_100, 0.3);
+    eventually("words again", || service.view().unwrap().segments >= 1);
+}
+
+#[test]
 fn the_page_files_its_own_meeting() {
     let Bench {
         world,

@@ -168,7 +168,8 @@ impl Permissions for Allowed {
     }
 }
 
-pub struct Connected(pub Mutex<bool>);
+/// Whether this machine is connected, and whether a token can be had now.
+pub struct Connected(pub Mutex<bool>, pub Mutex<bool>);
 
 impl Gateway for Connected {
     fn connected(&self) -> bool {
@@ -178,7 +179,7 @@ impl Gateway for Connected {
         self.connected().then(|| "https://gateway.example".into())
     }
     fn token(&self) -> Option<String> {
-        self.connected().then(|| TOKEN.into())
+        self.1.lock().unwrap().then(|| TOKEN.into())
     }
     fn refused(&self, _: &str) {}
 }
@@ -318,7 +319,7 @@ impl World {
                 Mutex::new(PermissionStatus::Granted),
                 Mutex::default(),
             )),
-            gateway: Arc::new(Connected(Mutex::new(true))),
+            gateway: Arc::new(Connected(Mutex::new(true), Mutex::new(true))),
             whisper: Arc::default(),
             outbox: Arc::default(),
             events: Arc::default(),

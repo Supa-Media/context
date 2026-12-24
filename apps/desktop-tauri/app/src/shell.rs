@@ -197,6 +197,10 @@ struct Events(Arc<Shell>);
 
 impl EventSink for Events {
     fn emit(&self, event: BridgeEvent) {
-        self.0.emit(event);
+        // A service can speak while the others are still being made. The page
+        // reads the state when it loads, so nothing is missed.
+        if self.0.host.get().is_some() {
+            self.0.emit(event);
+        }
     }
 }

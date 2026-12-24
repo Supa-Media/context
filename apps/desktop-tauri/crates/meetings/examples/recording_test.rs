@@ -88,8 +88,8 @@ fn listen(frames: &[AudioFrame], channel: Channel) -> Heard {
     let samples: Vec<f64> = frames
         .iter()
         .filter(|frame| frame.channel == channel)
-        .flat_map(|frame| frame.data[44..].chunks_exact(2))
-        .map(|pair| f64::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0)
+        .flat_map(|frame| frame.data[44..].as_chunks::<2>().0)
+        .map(|pair| f64::from(i16::from_le_bytes(*pair)) / 32_768.0)
         .collect();
     let peak = samples
         .iter()

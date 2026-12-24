@@ -77,9 +77,8 @@ impl AudioBackend for PulseAudio {
                 // Ends when `Parec` is dropped: the pipe closes with the child.
                 while let Ok(read @ 1..) = stdout.read(&mut bytes[held..]) {
                     let filled = held + read;
-                    for pair in bytes[..filled].chunks_exact(2) {
-                        let _ = producer
-                            .push(f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0);
+                    for pair in bytes[..filled].as_chunks::<2>().0 {
+                        let _ = producer.push(f32::from(i16::from_le_bytes(*pair)) / 32_768.0);
                     }
                     held = filled % 2;
                     bytes[0] = bytes[filled - 1];

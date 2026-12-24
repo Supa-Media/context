@@ -43,10 +43,19 @@ pub fn before_state(data_dir: &Path) -> Result<(), String> {
 
 /// Called on the main thread before the event loop. Start slow work on
 /// `tauri::async_runtime`, not here.
-pub fn native(_plumbing: Plumbing) -> Native {
+pub fn native(plumbing: Plumbing) -> Native {
+    let (capture, meetings): (Arc<dyn CaptureService>, Arc<dyn MeetingsService>) =
+        match crate::meetings::open(&plumbing) {
+            Ok(both) => (both.clone(), both),
+            // Recording with nowhere to keep the words would lose them.
+            Err(why) => {
+                eprintln!("[desktop] meetings are off for this launch: {why}");
+                (Arc::new(Unavailable), Arc::new(Unavailable))
+            }
+        };
     Native {
-        capture: Arc::new(Unavailable),
-        meetings: Arc::new(Unavailable),
+        capture,
+        meetings,
         imessage: Arc::new(Unavailable),
         machine: Arc::new(Unavailable),
         local_agent: Arc::new(Unavailable),

@@ -142,7 +142,7 @@ fn session_body(
 pub struct Controller {
     deps: Deps,
     recorder: Recorder,
-    journal: Journal,
+    journal: Mutex<Journal>,
     /// Held across a whole begin, pause or end, so two of them never overlap.
     step: Mutex<()>,
     live: Mutex<Option<Live>>,
@@ -153,7 +153,7 @@ impl Controller {
     pub fn new(deps: Deps) -> Arc<Self> {
         Arc::new_cyclic(|me| Self {
             recorder: Recorder::new(deps.backend.clone(), deps.timing),
-            journal: Journal::open(&deps.data_dir),
+            journal: Mutex::new(Journal::open(&deps.data_dir)),
             step: Mutex::new(()),
             live: Mutex::new(None),
             me: me.clone(),
@@ -224,12 +224,19 @@ impl Controller {
 
     /// Refresh the file a crash would leave behind.
     fn note_progress(&self) {
-        let mut live = self.live.lock().unwrap();
-        if let Some(live) = live.as_mut().filter(|live| live.queues) {
+        // The disk is slow and the menu bar reads `live`, so it is not held
+        // for the write. The journal's own lock keeps the writes in order.
+        let journal = self.journal.lock().unwrap();
+        let meeting = {
+            let mut live = self.live.lock().unwrap();
+            let Some(live) = live.as_mut().filter(|live| live.queues) else {
+                return;
+            };
             live.meeting.recorded_ms = live.recorded_ms();
             live.meeting.last_seen_at = iso(now_ms());
-            self.journal.write(&live.meeting);
-        }
+            live.meeting.clone()
+        };
+        journal.write(&meeting);
     }
 
     /// Start a meeting. Blocks while macOS asks about the microphone, so never
@@ -474,7 +481,7 @@ impl Controller {
             live.meeting.clone()
         };
         if self.file_ending(&meeting) {
-            self.journal.clear();
+            self.journal.lock().unwrap().clear();
         }
     }
 
@@ -510,14 +517,14 @@ impl Controller {
         if self.recording() {
             return None;
         }
-        let meeting = self.journal.left_behind()?;
+        let meeting = self.journal.lock().unwrap().left_behind()?;
         log::warn!(
             "meeting_recovered session={} segments={}",
             meeting.id,
             meeting.segment_count
         );
         if self.file_ending(&meeting) {
-            self.journal.clear();
+            self.journal.lock().unwrap().clear();
         }
         Some(meeting.id)
     }

@@ -13,7 +13,7 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   rustup target add "$target"
-  cargo build --release --locked --example recording_test --target "$target"
+  cargo build --release -p context-meetings --example recording_test --target "$target"
 done
 
 app="$out/Context recording test.app"
@@ -21,7 +21,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp mac/Info.plist "$app/Contents/Info.plist"
 lipo -create -output "$app/Contents/MacOS/recording-test" \
-  target/{aarch64,x86_64}-apple-darwin/release/examples/recording_test
+  ../../target/{aarch64,x86_64}-apple-darwin/release/examples/recording_test
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 echo "$app"
