@@ -223,7 +223,7 @@ export function queueObligation(row) {
  * @param {any} sql
  * @param {{rows?: any, now?: () => number}} deps
  */
-export function botInbox(sql, { rows = null, now = Date.now, directory = () => null, orgCore = () => false } = {}) {
+export function botInbox(sql, { rows = null, objects = null, now = Date.now, directory = () => null, orgCore = () => false } = {}) {
   preparePositions(sql);
   for (const statement of SCHEMA) sql.exec(statement);
   addDueColumn(sql);
@@ -269,7 +269,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
   function tidy(bot = null, at = now()) {
     const held = all(sql.exec(`SELECT rowid AS id, * FROM ws_bot_asks WHERE kind = 'mail' AND thread_key != ''${bot === null ? "" : " AND bot = ?"}`, ...(bot === null ? [] : [bot])));
     for (const row of held) {
-      const place = threadPlace(sql, { noteId: row.note_id, thread: row.thread_key, sender: row.sender, at: Number(row.at), names: [row.bot, row.handed_from] }, at);
+      const place = threadPlace(sql, objects, { noteId: row.note_id, thread: row.thread_key, sender: row.sender, at: Number(row.at), names: [row.bot, row.handed_from] }, at);
       if (place === null) continue;
       if (place.ended) {
         drop(row);

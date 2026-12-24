@@ -75,7 +75,7 @@ export function stateOf(row) {
  * @param {any} sql
  * @param {{bots?: () => any, facts?: any, areasRoot?: () => string|null, tell?: (message: object) => any, managed?: (bot: string) => boolean, signal?: (message: object) => any, rows?: any, arm?: () => void, now?: () => number}} deps
  */
-export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, managed = () => false, signal = () => null, rows = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
+export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, managed = () => false, signal = () => null, rows = null, objects = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   // An ask seen or acked after it escalated for being unseen, from before a seen closed that escalation: closed at its
   // seen time, so it leaves the delegate's and the sender's lists (Hermes' t_98e0). Idempotent, and cheap.
@@ -106,7 +106,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   }
 
   /** The queue's row for this ask (`botInbox.js`), or undefined when it left the queue. */
-  const queued = (bot, noteKey, threadKey) => (tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT legacy FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
+  const queued = (bot, noteKey, threadKey) => (tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
 
   /** Whether the bot answered or closed something in this note since `at` (the queue's log, `botEvents.js`). */
   const answeredSince = (bot, noteKey, at) => tableExists(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
@@ -114,9 +114,14 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   /**
    * Whether the ask's thread ended and left its note with nothing owed (`askThread.js`), archived as a rule. A thread
    * that ended by going quiet after an answer has no close line, and nobody writes in the archive, so nothing else would
-   * settle the ask (Steve's t_kq3q, 2026-12-24).
+   * settle the ask (Steve's t_kq3q, 2026-12-24). An ask still queued is read as the queue's own `tidy` reads it, so
+   * the two never differ: a handover starts the state's clock anew, and only the queue keeps the line's own time.
    */
-  const threadEnded = (row, at) => threadPlace(sql, { noteId: row.note_id, thread: row.thread_key, sender: row.sender, at: Number(row.sent_at), names: [row.bot] }, at)?.ended === true;
+  function threadEnded(row, at) {
+    const held = queued(row.bot, row.note_key, row.thread_key);
+    const line = held === undefined ? { sender: row.sender, at: Number(row.sent_at) } : { sender: held.sender, at: Number(held.at) };
+    return threadPlace(sql, objects, { noteId: row.note_id, thread: row.thread_key, ...line, names: [row.bot, held?.handed_from] }, at)?.ended === true;
+  }
 
   function deadLetter(row, at, reason) {
     const principal = principalOf(bots(), row.bot, { facts, areasRoot });

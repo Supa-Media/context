@@ -23,7 +23,7 @@ async function dead(lines) {
   const space = workspace();
   await space.make("n1", LIVE, note(lines));
   space.mail.run();
-  const states = askStates(space.sql, { rows: space.rows, now: () => space.clock.now });
+  const states = askStates(space.sql, { rows: space.rows, objects: space.objects, now: () => space.clock.now });
   // The queue holds the line until its bot reads it (`botInbox.js`).
   space.sql.exec("CREATE TABLE ws_bot_asks (bot TEXT, note_key TEXT, thread_key TEXT, legacy INTEGER, handed_from TEXT)");
   space.sql.exec("INSERT INTO ws_bot_asks (bot, note_key, thread_key, legacy) VALUES ('ada', 'n1', ?, 0)", THREAD);
@@ -63,7 +63,7 @@ test("one already stuck when its thread was archived long ago is settled too, dr
     if (reason === "dropped") space.sql.exec("DELETE FROM ws_bot_asks");
     await archive(space, ms(0, 30));
     // The object starts again on the new code, with nothing said in the thread since.
-    askStates(space.sql, { rows: space.rows }).run(ms(0, 31));
+    askStates(space.sql, { rows: space.rows, objects: space.objects }).run(ms(0, 31));
     assert.equal(row().done_by, "archived", reason);
     assert.deepEqual(listed(), { owner: 0, sender: 0 }, reason);
   }

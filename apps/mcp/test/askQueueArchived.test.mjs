@@ -36,8 +36,8 @@ async function queued(lines, { thread = THREAD, filled = true } = {}) {
   if (filled) space.mail.run();
   const now = () => space.clock.now;
   obligations(space.sql);
-  const states = askStates(space.sql, { rows: space.rows, now });
-  const inbox = withAskStates(botInbox(space.sql, { rows: space.rows, now }), states, space.sql, { rows: space.rows, now });
+  const states = askStates(space.sql, { rows: space.rows, objects: space.objects, now });
+  const inbox = withAskStates(botInbox(space.sql, { rows: space.rows, objects: space.objects, now }), states, space.sql, { rows: space.rows, objects: space.objects, now });
   inbox.add({ bot: "builder", noteId: "n1", note: LIVE, kind: "mail", from: "lead", at: ms(5), ask: true, addressed: "one", thread });
   states.accepted("builder", { noteId: "n1", note: LIVE }, thread, ms(6));
   const check = (when = LATER) => inbox.check("builder", () => true, when, true);
