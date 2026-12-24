@@ -562,7 +562,7 @@ test("a grep before the first build makes nothing: today's grep answers, and the
 
 test("a log that grows at its end and is cut at its start keeps its parts in its own places", { skip }, async () => {
   const ws = workspace();
-  const block = (n) => `entry ${n} ${"lorem ipsum dolor ".repeat(500)}\n`;
+  const block = (n) => `block ${n} ${"lorem ipsum dolor ".repeat(500)}\n`;
   for (const n of [1, 2]) ws.row(n, `projects/log-${n}.md`);
   ws.text(2, "the neighbour's needle\n");
   for (let n = 0; n < 40; n += 1) {
@@ -573,7 +573,7 @@ test("a log that grows at its end and is cut at its start keeps its parts in its
   }
   const { parts } = ws.sql.exec("SELECT parts FROM ws_grep_notes WHERE path = 'projects/log-1.md'").toArray()[0];
   assert.ok(Math.max(...slotsOf(parts)) <= 4, `slots ${slotsOf(parts)}`);
-  assert.deepEqual((await page(ws, "team", { pattern: "entry 42 " })).notes.map(({ path }) => path), ["projects/log-1.md"]);
+  assert.deepEqual((await page(ws, "team", { pattern: "block 42 " })).notes.map(({ path }) => path), ["projects/log-1.md"]);
 });
 
 test("a note the index cannot hold is read whole, and holds back none after it", { skip }, async () => {
