@@ -24,6 +24,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
 import { assigneeOf, ownedProjects } from "./ownedProjects.js";
+import { isReadingOnce } from "./readOnce.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
@@ -96,6 +97,18 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       const found = facts.props({ paths: [path] }, () => true).props?.[0];
       if (!found || found.sealed) return null;
       return JSON.parse(found.props ?? "null")?.properties ?? {};
+    } catch {
+      return null;
+    }
+  };
+  /** `propsAt` for many notes, asked at once (at most `MAX_PROJECTS`): a Map by path, or null where the ask failed and each is asked by itself. */
+  const propsTogether = (paths) => {
+    try {
+      const found = new Map();
+      for (const each of facts.props({ paths }, () => true).props ?? []) {
+        if (!each.sealed) found.set(each.path, JSON.parse(each.props ?? "null")?.properties ?? {});
+      }
+      return found;
     } catch {
       return null;
     }
@@ -281,10 +294,11 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (mail === "") return [];
       const listed = rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root));
       // Counts only: how many project notes were read and how many are this bot's, for the check-in's own health.
+      const together = isReadingOnce(sql) ? propsTogether(listed.slice(0, MAX_PROJECTS).map((row) => row.path).filter(sees)) : null;
       const owned = ownedProjects(
         {
           projects: () => listed.slice(0, MAX_PROJECTS),
-          propsAt,
+          propsAt: together === null ? propsAt : (path) => together.get(path) ?? null,
           textOf,
           // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
           isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
