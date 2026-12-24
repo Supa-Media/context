@@ -85,11 +85,13 @@ export interface BotPanelProps {
   editEnvironment?: (name: string | null) => void;
   /** Opens a helper's thread, its chat, from the Helpers line (the Bots page); absent, it opens in Agent Mail. */
   openHelper?: (path: string) => void;
+  /** Opens the reader's chat with it in this panel's place (the Bots page's side panel); absent, its button is Mail. */
+  openChat?: () => void;
 }
 
 type Tab = "activity" | "mail" | "seats" | "setup";
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper }: BotPanelProps) {
+export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper, openChat }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const linkedCodex = useLinkedCodex();
   const loginId = useGoogleLogin();
@@ -309,10 +311,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           <OwnerFace face={faceOf(bot.name)} size={56} />
         </View>
         <View style={styles.headText}>
-          <Text variant="paneTitle" role="heading" aria-level={2} numberOfLines={1}>
+          <Text variant="paneTitle" role="heading" aria-level={2} numberOfLines={2}>
             {bot.name}
           </Text>
-          <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-kind">
+          <Text variant="treeMeta" style={styles.muted} numberOfLines={2} testID="bot-panel-kind">
             {kind}
           </Text>
           {managed && (settings.harness==="antigravity" || live?.active?.harness==="antigravity") ? <>
@@ -331,7 +333,12 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
         <View style={styles.acts}>
           {/* One solid button a view: while its status shows its first setup step, that step is the solid one. */}
-          <Button kind={setupFirst || tab === "mail" ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
+          {/* Nothing reaches a bot that isn't set up, so it has no Chat until it is. */}
+          {openChat !== undefined ? setupFirst ? null : (
+            <Button kind={tab === "mail" ? "quiet" : "primary"} label="Chat" accessibilityLabel={`Chat with ${bot.name}`} onPress={openChat} testID="bot-panel-chat" />
+          ) : (
+            <Button kind={setupFirst || tab === "mail" ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
+          )}
           {manual ? <Button kind="quiet" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
           {managed && editsCaps ? <Button kind="quiet" label={cardPaused ? "Resume" : "Pause"} onPress={() => void pauseToggle()} testID="bot-panel-pause" /> : null}
         </View>
@@ -361,7 +368,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
               const who = last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail";
               return (
                 <Pressable key={each.path} role="button" onPress={() => openMail(each.path)} style={styles.line} accessibilityLabel={`${who} in ${each.placeTitle}: ${last?.text ?? ""}`}>
-                  <Text variant="treeMeta" style={styles.when}>{last ? agoLabel(last.at) : ""}</Text>
+                  <Text variant="treeMeta" style={styles.when} numberOfLines={1}>{last ? agoLabel(last.at) : ""}</Text>
                   <Text variant="tree" style={styles.lineText} numberOfLines={1}>
                     {`${who} in ${each.placeTitle}`}
                     <Text variant="tree" style={styles.muted}>{last?.text ? ` · ${last.text}` : ""}</Text>
@@ -528,7 +535,7 @@ const makeStyles = (colors: Colors) =>
     week: { alignSelf: "flex-start", paddingBottom: space.x1 },
     line: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 32 },
     lineText: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
-    when: { color: colors.muted, width: 56 },
+    when: { color: colors.muted, width: 72, flexShrink: 0 },
     group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
     fact: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
     factLabel: { flexGrow: 1, flexShrink: 0 },

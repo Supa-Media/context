@@ -126,7 +126,7 @@ describe("the panel", () => {
     const io = { ...fakeIO(status("idle", 0)), status: async () => null };
     const { container } = await panel({ run: io, props: { ...CARD, reach: "webhook" } });
     expect(strip(one("bot-panel-kind", container).textContent)).toBe("Context managed · Claude Code");
-    expect(strip(one("bot-panel-status", container).textContent)).toBe("No answer from the runner. New mail still starts a run.");
+    expect(strip(one("bot-panel-status", container).textContent)).toBe("Online. No answer from the runner. New mail still starts a run.");
     expect(all("bot-setup-reach", container)).toHaveLength(0);
     expect(all("bot-setup-hook", container)).toHaveLength(0);
     expect(all("bot-setup-steps", container)).toHaveLength(0);

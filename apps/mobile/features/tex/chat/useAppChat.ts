@@ -54,6 +54,8 @@ import {
   RETRY_MS,
   TOAST_MS,
   texCountOf,
+  waitingAfter,
+  type Waiting,
   type AppChatView,
   type State,
 } from "./appChatView";
@@ -117,7 +119,7 @@ export function useAppChat(options: {
   const localSeq = useRef(0);
   const answering = useRef(new Set<string>());
   const typingSince = useRef<number | null>(null);
-  const waitingNow = useRef<{ texCount: number } | null>(null);
+  const waitingNow = useRef<State["waiting"]>(null);
   const giveUp = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const kick = useRef<() => void>(() => {});
   /** The pictures, files and reply of each send still pending, so a failed one can be sent again. */
@@ -155,8 +157,8 @@ export function useAppChat(options: {
   };
 
   /** A turn the person opened: fast polling until Tex answers, and given up after `FAST_WINDOW_MS`. */
-  const openTurn = useCallback((lines: readonly ChatLine[]) => {
-    const mine = { texCount: texCountOf(lines) };
+  const openTurn = useCallback((lines: readonly ChatLine[], rowId: string | null = null) => {
+    const mine: Waiting = { texCount: texCountOf(lines), at: Date.now(), rowId };
     waitingNow.current = mine;
     setState((s) => ({ ...s, waiting: mine }));
     clearTimeout(giveUp.current);
@@ -217,6 +219,7 @@ export function useAppChat(options: {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       inFlight = true;
       const mine = ++listing.current;
+      const readFrom = Date.now();
       const answer = await ask(waitRequest(since));
       inFlight = false;
       if (stopped || mark !== epoch.current) return;
@@ -224,14 +227,15 @@ export function useAppChat(options: {
       const read: ChatRead =
         answer === null ? { kind: "failed", sentence: UNREACHABLE_SENTENCE } : readChat(answer.status, answer.body);
       if (read.kind === "listed") {
-        since = read.digest;
+        // A read from before the turn the person just opened can't end it: the next one is not held, so it can.
+        since = waitingNow.current !== null && readFrom < waitingNow.current.at ? null : read.digest;
         if (read.typing && typingSince.current === null) typingSince.current = Date.now();
         if (!read.typing) typingSince.current = null;
         setState((s) => {
           const lines = mergeRows(s.lines, read.rows);
           // Kept for the next time this chat is drawn (`startingState`); idempotent, so safe in an updater.
           rememberLines(scope, lines);
-          const waiting = s.waiting !== null && texCountOf(lines) > s.waiting.texCount ? null : s.waiting;
+          const waiting = waitingAfter(s.waiting, lines, { ...read, readFrom });
           if (waiting === null) waitingNow.current = null;
           return { ...s, phase: "listed", lines, typing: read.typing, run: read.run, loadError: null, waiting };
         });
@@ -309,7 +313,7 @@ export function useAppChat(options: {
             // The id the next read replaces this line by.
             lines: s.lines.map((line) => (isPending(line) && line.localId === localId ? { ...line, msgId: read.msgId } : line)),
           }));
-          openTurn(latest.current.lines);
+          openTurn(latest.current.lines, read.msgId);
           kick.current();
         } else {
           setState((s) => ({
@@ -599,7 +603,7 @@ export function useAppChat(options: {
       if (reply !== null && readStopped(reply.status, reply.body)) {
         waitingNow.current = null;
         clearTimeout(giveUp.current);
-        setState((s) => ({ ...s, toast: STOPPED_TOAST, waiting: null }));
+        setState((s) => ({ ...s, toast: STOPPED_TOAST, waiting: null, typing: false, run: null }));
         clearTimeout(toastTimer.current);
         toastTimer.current = setTimeout(() => setState((s) => (s.toast === STOPPED_TOAST ? { ...s, toast: null } : s)), TOAST_MS);
       } else if (reply === null) {
@@ -616,7 +620,7 @@ export function useAppChat(options: {
       const row = serverRowOf(latest.current.lines, rowId);
       if (row === undefined || row.who !== "me" || (row.state !== "failed" && row.state !== "stopped")) return;
       changeRow(rowId, (r) => ({ ...r, state: "sent" }), () => row, retryRequest(rowId), UNREACHABLE_SENTENCE, () => {
-        openTurn(latest.current.lines);
+        openTurn(latest.current.lines, rowId);
         kick.current();
       });
     },
@@ -631,6 +635,7 @@ export function useAppChat(options: {
       busy: state.typing || state.waiting !== null || state.run !== null,
       sending: state.sendsInFlight > 0,
       error: state.loadError ?? state.error,
+      unread: state.loadError !== null,
       answers: state.answers,
       send,
       retry,
@@ -643,6 +648,7 @@ export function useAppChat(options: {
       downloadFile,
       typing,
       run: state.run,
+      openedAt: state.waiting?.at ?? null,
       stop,
       retryRow,
       toast: state.toast,
