@@ -33,7 +33,7 @@ import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
 import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/grep.js";
 import { FILE_SHAPES } from "./rows.js";
-import { limitWorkspaceGrep } from "./grepConcurrency.js";
+import { GREP_BUSY, limitWorkspaceGrep, takeWideGrepTurn } from "./grepConcurrency.js";
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
@@ -117,11 +117,18 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, conc
   const matcher = compileGrep(fields.pattern, { regex: fields.regex === true, caseSensitive: fields.caseSensitive === true });
   if (matcher.error) return { served: true, error: matcher.error };
 
+  let turn = null;
   try {
     const { rules, overrides } = judge.parsed;
     // A pattern that names its folder (`inbox/mail/direct/a.md`) lists that folder, never the whole tree.
     const within = base !== "" && (folder === "" || `${base}/`.startsWith(`${folder}/`)) ? base : folder;
     const prefix = within === "" ? "" : `${within}/`;
+    // Decided by what was asked, never by what the folder holds, so a wait or `GREP_BUSY` says nothing of a hidden one.
+    if (prefix === "" && concurrencyEnabled) {
+      turn = await takeWideGrepTurn(store);
+      if (turn === null) return { served: true, error: GREP_BUSY };
+    }
+    const turnWaitMs = turn?.waitedMs ?? 0;
     // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does (`manifestPage`).
     const under = await filesUnderInTurns(store.rows, prefix, yieldTo);
     if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null };
@@ -140,10 +147,13 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, conc
 
     if (total > 250) {
       const queued = await limitWorkspaceGrep(store, concurrencyEnabled, () => readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo));
-      return { ...queued.value, queueWaitMs: queued.queueWaitMs };
+      // `total` counts only notes this reader may see, so this too says nothing of a hidden one.
+      if (queued.value === null) return { served: true, error: GREP_BUSY };
+      return { ...queued.value, queueWaitMs: turnWaitMs + queued.queueWaitMs };
     }
-    return { ...await readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo), queueWaitMs: 0 };
+    return { ...await readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo), queueWaitMs: turnWaitMs };
   } finally {
+    turn?.end();
     matcher.release();
   }
 }
