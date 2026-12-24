@@ -198,7 +198,10 @@ jobs:
       - name: Time it in turn with the released Electron app
         if: always()
         working-directory: apps/desktop
-        run: node verify/src/run.mjs --app "$INSTALLED" --beside "$(bash verify/released-app.sh "$RUNNER_TEMP/released")" --only none --runs 10 --out "$RUNNER_TEMP/timing.json"
+        # The Electron app was not marked as a download, so neither is this one while they are compared.
+        run: |
+          xattr -dr com.apple.quarantine "$INSTALLED"
+          node verify/src/run.mjs --app "$INSTALLED" --beside "$(bash verify/released-app.sh "$RUNNER_TEMP/released")" --only none --runs 10 --out "$RUNNER_TEMP/timing.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
