@@ -60,6 +60,7 @@ function fake({ run = {}, says = () => "executing", other = "", human = false } 
       fetch: async (request) => {
         const body = await request.json();
         if (new URL(request.url).pathname === "/runner/state" && body.work) sent.push(body.work);
+        bot.heard?.(body);
         return Response.json({ ok: true });
       },
     },
@@ -151,4 +152,13 @@ test("a message a coordinator takes is said at once, with no claim and no reply 
   assert.equal(answer.live, true);
   await bot.settle();
   assert.deepEqual(bot.sent.map(said), [[{ note: ASK.note, thread: ASK.thread, how: "run" }]]);
+});
+
+test("a coordinator's turn is said from its box: what it is doing, and the model it runs on", async () => {
+  const health = [];
+  const bot = fake({ run: { coordinator: true }, says: () => poll({ claims: [], quick: [], steps: {}, doing: "mcp__context__search", model: "claude-haiku-5-5" }) });
+  bot.heard = (body) => body.health && health.push(body.health.running?.model);
+  await bot.alarm();
+  assert.equal(bot.sent.at(-1)[0].step, "Searching notes");
+  assert.deepEqual(health, ["claude-haiku-5-5"]);
 });

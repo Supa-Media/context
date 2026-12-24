@@ -13,6 +13,7 @@
  * read what the step is about.
  */
 
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { RUN_DIR } from "./container.js";
 import { HUMAN_ACTIVE, HUMAN_INBOX, REPLY_TIMEOUT_MS } from "./humanReplyPlan.mjs";
 import { fromPerson } from "./personFirst.mjs";
@@ -26,6 +27,17 @@ export const STOPPED_KEPT_MS = 24 * 60 * 60_000;
 export const MAX_WORK = 20;
 const MAX_ROWS = 60;
 const MAX_STEP = 80;
+
+/**
+ * What a coordinator is doing, by the tool its turn last called: these words and no others. The box is
+ * untrusted and a call's own words could be about any note, so only a tool's name is taken, and only to look it up.
+ */
+const DOING = Object.freeze({
+  mcp__context__orient: "Reading notes", mcp__context__fetch: "Reading notes", mcp__context__search: "Searching notes", mcp__context__write: "Saving a note",
+  mcp__threads__start_thread: "Starting a helper", mcp__threads__resume_thread: "Starting a helper", mcp__threads__nudge_thread: "Checking on its helpers",
+  mcp__threads__check_work: "Checking on its helpers", mcp__threads__find_threads: "Checking on its helpers", mcp__threads__read_report: "Checking on its helpers",
+  mcp__threads__check_pull_request: "Checking a pull request", waiting: "Waiting on its helpers",
+});
 
 const THREAD = /^t_[a-z0-9]{1,16}$/;
 const at = (item) => ({ note: item.note, thread: item.thread });
@@ -50,7 +62,10 @@ export function workScript(dir = RUN_DIR) {
     `for(const n of names.slice(0,${MAX_WORK})){const i=read(d+"/"+n);if(i)quick.push({note:i.note,thread:i.thread})}}` +
     `const held=new Set(claims.map(c=>"t-"+c.group)),steps={};if(jobs.length<=${MAX_ROWS})for(const t of (read(D+"/threads.json")||{}).threads||[]){if(!held.has(t.id)||t.endedAt)continue;` +
     `const s=(t.steps||[]).find(s=>s&&s.state==="doing");if(s)steps[t.id.slice(2)]=String(s.text).slice(0,${MAX_STEP})}` +
-    `if(claims.length||quick.length)console.log("\\nwork "+JSON.stringify({claims,quick,steps}));`
+    // A coordinator's own word (`coordinator.mjs`). Between turns it waits for its helpers, where one is running.
+    `const o=read(D+"/coordinator-now.json")||{},model=typeof o.model==="string"?o.model.slice(0,80):undefined;let doing=typeof o.doing==="string"?o.doing.slice(0,80):undefined;` +
+    `if(doing==="waiting"&&!((read(D+"/threads.json")||{}).threads||[]).some(t=>t&&!t.endedAt))doing=undefined;` +
+    `if(claims.length||quick.length||doing||model)console.log("\\nwork "+JSON.stringify({claims,quick,steps,doing,model}));`
   );
 }
 
@@ -78,6 +93,9 @@ export function boxWork(output) {
   return {
     claims: rows(raw?.claims).map((claim) => ({ ...at(claim), ...(notes.get(String(claim.group))?.size === 1 && steps.has(String(claim.group)) ? { step: steps.get(String(claim.group)) } : {}) })),
     quick: rows(raw?.quick).map(at),
+    ...(typeof raw?.doing === "string" && Object.hasOwn(DOING, raw.doing) ? { doing: DOING[raw.doing] } : {}),
+    // The model its turns run on, where it is one we list: a coordinator's need not be the one its card names.
+    ...(botRunner.modelOf(raw?.model) === null ? {} : { model: raw.model }),
   };
 }
 
@@ -94,13 +112,14 @@ export function workOf({ run = null, box = { claims: [], quick: [] }, stopped = 
   if (run !== null) {
     const since = Number.isSafeInteger(run.startedAt) ? run.startedAt : now;
     const until = now + WORK_KEPT_MS;
-    // A thread the slot is answering says so even while the run holds it: an answer is on its way.
-    for (const item of box.quick) add(item, { how: "quick", since: now, until: now + QUICK_KEPT_MS });
+    // A thread the slot is answering says so even while the run holds it: an answer is on its way. It is given the
+    // run's own start, the same in every report, so the time the page counts never goes back.
+    for (const item of box.quick) add(item, { how: "quick", since, until: now + QUICK_KEPT_MS });
     for (const claim of box.claims) add(claim, { how: "main", since, until, ...(claim.step === undefined ? {} : { step: claim.step }) });
     // A run a person's message started is for that message until it answers (`fastPath`). Any other run with a list
     // of work says which threads it has taken; one without a list has all it was given. A coordinator answers a person
     // itself, or hands it to a thread with no claim, so its list would say nothing of the message it is on.
-    if (run.scope || run.coordinator || !run.unified) for (const ask of (run.asks ?? []).filter(fromPerson)) add(ask, { how: "run", since, until });
+    if (run.scope || run.coordinator || !run.unified) for (const ask of (run.asks ?? []).filter(fromPerson)) add(ask, { how: "run", since, until, ...(run.coordinator && box.doing ? { step: box.doing } : {}) });
   }
   for (const each of stopped) if (each.until > now) add(each, { how: "stopped", since: each.since, until: each.until });
   return work;

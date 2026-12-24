@@ -12,9 +12,21 @@ person wrote while a bot's helpers were still working, but its main session had 
 - **A turn does no task work, and cannot.** It gets Context and nine thread tools (`coordinatorTools.mjs`): start,
   nudge, stop, finish and restart a thread, settle a row, read the work, a report or a pull request. No shell and no
   file tools are offered, and anything else is denied by the command line, not by the prompt. Each turn is stopped at
-  90 seconds and the next one is told. If a person was still waiting (a slow provider can use up a turn before a reply
-  is sent), the next turn only answers them and has 4 minutes; the rest of the work is in the turn after.
-- **It runs on the card's small model** (`model_small`). Each thread's model follows the size the coordinator gives it.
+  3 minutes (90 seconds while it ran on the small model) and the next one is told. If a person was still waiting (a slow
+  provider can use up a turn before a reply is sent), the next turn only answers them and has 4 minutes; the rest of the
+  work is in the turn after.
+- **It runs on the card's own model** (`model`), on every turn. Until 2026-12-24 it ran on the small one, and Seyi, whose
+  CTO bot is set to Opus, got its answers from Haiku: "why does the orchestrator always respond in Haiku, it is the most
+  infuriating thing ever". It also decides who does what, so every turn has the model, not only the ones that answer a
+  person. A session started on another model is not gone on with. When a sign-in hits its limit the run ends and the
+  next one starts on the next sign-in, on the same model. Each thread's model follows the size the coordinator gives it,
+  and a size the card names no model for is never smaller than the card's own (`modelClasses.cjs`). The reply slot of
+  every other bot answers on the card's model too. `CARD_MODEL_REPLIES=0` on the runner Worker goes back for both.
+- **It knows how its people want to be written to.** It starts without reading its long notes, so "Eastern time only" was
+  in Context and in none of its replies. One short note beside a person's bots, `people.md` in the folder that holds
+  them, is read as a run starts and given to every turn and every thread (`peopleNote.mjs`). It decides wording only and
+  allows nothing. The coordinator adds a line when a person tells it something new. No note, or one that can't be read,
+  changes nothing.
 - **Each wake starts from a snapshot built in code**: who still waits for an answer, every thread with its checklist
   ("3 of 5 done, now: ..."), and the work not started. The model never has to remember what is open.
 - **Its session goes on across runs**, kept in the bot's home. Past 60,000 tokens it is replaced by a new one that
@@ -68,7 +80,7 @@ has what it would answer. `test/coordinatorRelay.test.mjs` fails if this is reve
 **A stop is not a crash.** `bot_run stop` on 2026-12-23 rested two bots' own models for three hours, because the run ended
 like a box that died. A run someone stopped now changes nothing about the bot's health, its backup or its retries.
 
-A coordinator's own turns are priced at the small model they ran on, and each thread's at its own (`runCost`).
+A coordinator's own turns are priced at the model they ran on, and each thread's at its own (`runCost`).
 
 Off switches: remove the card line, or set `COORDINATOR` to `0` on the runner Worker for every bot at once. Reversing
 it: `infra/bot-runner/test/coordinator.test.mjs` fails.

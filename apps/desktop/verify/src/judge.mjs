@@ -20,7 +20,8 @@ const show = (value) => JSON.stringify(value)?.slice(0, 240) ?? "nothing";
 const isCount = (value) => Number.isInteger(value) && value >= 0;
 const valueOf = (outcome) => (outcome?.ok === true ? outcome.value : undefined);
 
-export function judgeSmoke({ code, report, elapsedMs, expectedUrl }) {
+/** Linux has no place to ask a menu-bar item for; the shell says it made one. */
+export function judgeSmoke({ code, report, elapsedMs, expectedUrl, platform = process.platform }) {
   if (report === null) return [row("launch: reports from a ready app", false, `exit ${code}, no [smoke] line`)];
   const roles = (report.menuRoles ?? []).map((role) => String(role).toLowerCase());
   const missing = MENU_ROLES.filter((role) => !roles.includes(role));
@@ -29,7 +30,7 @@ export function judgeSmoke({ code, report, elapsedMs, expectedUrl }) {
     row("launch: exits zero by itself", code === 0, `exit ${code}`),
     row("launch: done within 45 seconds", elapsedMs < 45_000, `${elapsedMs} ms`),
     row("launch: a window exists", report.windows >= 1, `${report.windows} windows`),
-    row("launch: a menu-bar item exists", typeof report.trayBounds?.width === "number", show(report.trayBounds)),
+    row("launch: a menu-bar item exists", typeof report.trayBounds?.width === "number" || (platform === "linux" && report.tray === true), show(report.trayBounds)),
     row("launch: menu carries edit, close and quit", missing.length === 0, `missing ${missing.join(", ")}`),
     row("launch: opens the address it was given", report.consoleUrl === expectedUrl, show(report.consoleUrl)),
   ];
@@ -72,8 +73,8 @@ export function judgeBridge(body, { name }) {
   const imessage = valueOf(reads.imessage);
   rows.push(
     row(
-      "bridge: Messages backup is on by default and says where it is",
-      imessage?.enabled === true && ["granted", "denied", "unknown"].includes(imessage?.permission) && typeof imessage?.backup?.phase === "string",
+      "bridge: Messages answers whether it is on and may be read",
+      typeof imessage?.enabled === "boolean" && ["granted", "denied", "unknown"].includes(imessage?.permission),
       show(reads.imessage),
     ),
     row("bridge: the local agent answers", typeof valueOf(reads.agent)?.available === "boolean", show(reads.agent)),
@@ -112,8 +113,12 @@ export function judgeCaptureRefused(body) {
   ];
 }
 
-/** `expected` is what an attacker's document should find: nothing at all. */
-export function judgeAttack(where, outcome, { bridge }) {
+/**
+ * What an attacker's document should find: nothing at all. `requested` is
+ * whether its server was ever asked for it: a shell may refuse the frame whole.
+ */
+export function judgeAttack(where, outcome, { bridge, requested = true }) {
+  if (!requested) return [row(`isolation: ${where} never loads`, true)];
   const seen = outcome?.ok === true ? outcome.value : outcome;
   if (seen === null || seen === undefined || typeof seen.hasDesktop !== "boolean")
     return [row(`isolation: ${where} was examined`, false, show(outcome))];

@@ -142,7 +142,7 @@ export class BotRunner extends DurableObject {
 
   /** Tells the workspace how the bot is and what it is on, when that changed (`botState.js`): one at a time, so an older word never lands last. */
   report() {
-    this.#reports = this.#reports.then(async () => sendState(this, { work: await this.workNow() })).catch(() => log({ event: "state_failed" }));
+    this.#reports = this.#reports.then(async () => sendState(this, { work: await this.workNow(), model: this.#box?.model })).catch(() => log({ event: "state_failed" }));
     return this.#reports;
   }
 
@@ -215,7 +215,7 @@ export class BotRunner extends DurableObject {
     }
     await this.storage.put({ run: { ...run, asks }, queue: pending, ...(pending.length === 0 ? { queuedAt: null } : {}) });
     if (slotted.length > 0) {
-      this.#box = { claims: this.#box?.claims ?? [], quick: [...slotted, ...(this.#box?.quick ?? [])] };
+      this.#box = { ...this.#box, claims: this.#box?.claims ?? [], quick: [...slotted, ...(this.#box?.quick ?? [])] };
     }
     // Said at once, not at the next poll: the slot has the message, or the coordinator does.
     if (slotted.length > 0 || (run.coordinator && asks !== run.asks)) this.ctx.waitUntil(this.report());

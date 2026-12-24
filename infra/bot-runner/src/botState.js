@@ -60,12 +60,15 @@ export function backupOf({ fallbackUntil, rests, lastRun, now }) {
   return { model: lastRun?.backup === true ? lastRun.model : null, until: fallbackUntil };
 }
 
-async function healthPart(runner, sent, now) {
+async function healthPart(runner, sent, model, now) {
   const { storage } = runner;
   const [state, run, ledger] = [await runner.read("state", "idle"), await runner.read("run"), ledgerFor(await runner.read("ledger"), now)];
   const spend = { usd: ledger.spentUsd, raised: ledger.raisedUsd, until: dayEnd(now) };
-  const running = (state === "running" || state === "finishing") && run ? { model: run.model ?? null, backup: run.fallback === true, until: now + RUN_KEPT_MS } : null;
-  const lastRun = running ? { model: running.model, backup: running.backup, harness: run.harness } : (sent?.lastRun ?? null);
+  // What a coordinator's turns run on, once its box said so: it stands for the rest of that run.
+  const seen = run?.coordinator ? (model ?? (sent?.seen?.run === run.startedAt ? sent.seen.model : null)) : null;
+  const running = (state === "running" || state === "finishing") && run ? { model: seen ?? run.model ?? null, backup: run.fallback === true, until: now + RUN_KEPT_MS } : null;
+  // The backup after a run is named by the run's own model, not by the one that answered.
+  const lastRun = running ? { model: run.model ?? null, backup: running.backup, harness: run.harness } : (sent?.lastRun ?? null);
   const problem = running ? null : problemOf({
     state,
     queue: await runner.read("queue", []),
@@ -81,7 +84,7 @@ async function healthPart(runner, sent, now) {
     now,
   });
   const backup = running ? null : backupOf({ fallbackUntil: await runner.read("fallbackUntil", 0), rests: await runner.read("rests"), lastRun, now });
-  return { health: { running, problem, backup, spend }, lastRun };
+  return { health: { running, problem, backup, spend }, lastRun, seen: seen === null ? null : { run: run.startedAt, model: seen } };
 }
 
 /** What makes two of them the same: everything but the ends that only move with the clock. */
@@ -90,13 +93,13 @@ const sameAs = ({ running, problem, backup, spend }) =>
 
 /**
  * Sends what changed, or what is due again. `work` is what the bot is on, by thread, or undefined where the caller does
- * not know: what was said of it before then stands until its own end.
+ * not know: what was said of it before then stands until its own end. `model` is the one a coordinator's box named.
  */
-export async function sendState(runner, { work, now = Date.now() } = {}) {
+export async function sendState(runner, { work, model, now = Date.now() } = {}) {
   const who = await runner.read("who");
   if (who === null) return null;
   const sent = await runner.read("stateSent");
-  const { health, lastRun } = await healthPart(runner, sent, now);
+  const { health, lastRun, seen } = await healthPart(runner, sent, model, now);
   const key = sameAs(health);
   const every = health.running ? RUN_AGAIN_MS : health.problem ? PROBLEM_AGAIN_MS : Infinity;
   const healthDue = key !== sent?.key || now - sent.at >= every;
@@ -110,6 +113,7 @@ export async function sendState(runner, { work, now = Date.now() } = {}) {
       await runner.storage.put("stateSent", {
         ...(sent ?? {}),
         lastRun,
+        seen,
         ...(healthDue ? { key, at: now, problem: health.problem && { kind: health.problem.kind, since: health.problem.since } } : {}),
         ...(workDue ? { doing, workAt: now } : {}),
       });

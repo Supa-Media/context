@@ -22,6 +22,7 @@ import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
 import { taskItem, workList, workTasks } from "./workList.js";
+import { settleComment } from "./settleComment.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import { phase } from "../mcp/phase.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -342,6 +343,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     }
     // This identity comes from the grant, after the same bound-bot check as ordinary work reads.
     const managed = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    if (hold.block?.done === true) return await settleComment(store, boundMail, answer, hold.block, { work, reviews, managed });
     if (hold.block != null) {
       // A blocker on one of its asks (`askBlockers.js`): the task it names, at the version it saw, is found in this
       // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
