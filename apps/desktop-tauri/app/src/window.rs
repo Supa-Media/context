@@ -203,6 +203,8 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
     keep_newest(shell);
     #[cfg(debug_assertions)]
     report_page(&window);
+    #[cfg(target_os = "macos")]
+    warm_spelling(shell);
     Ok(())
 }
 
@@ -434,6 +436,19 @@ fn keep_newest(shell: &Arc<Shell>) {
         loop {
             kept.refresh(&fetch).await;
             tokio::time::sleep(REFRESH_EVERY).await;
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn warm_spelling(shell: &Arc<Shell>) {
+    let shell = shell.clone();
+    tauri::async_runtime::spawn(async move {
+        for _ in 0..120 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if shell.page.console_is_up() {
+                return crate::platform::warm_spelling(&shell.app).await;
+            }
         }
     });
 }
