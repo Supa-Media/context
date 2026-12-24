@@ -29,7 +29,9 @@ let worlds = 0;
 /** Ada's workspace: her assistant Forge (pos-2) and Anvil (pos-3), with `cards` in place of or beside Forge's card. */
 async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   const WS = `ws_lost_answer_${(worlds += 1)}`;
-  const { sql, transact } = durableSqlite();
+  const { sql: plain, transact } = durableSqlite();
+  let statements = 0;
+  const sql = { exec: (query, ...binds) => ((statements += 1), plain.exec(query, ...binds)) };
   const state = {
     id: { toString: () => WS },
     storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
@@ -101,13 +103,17 @@ async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
   );
   const reading = { client, home: "object", scope: "team", names: [], workspaceId: WS, userId: "acct-ada" };
   /** One request from Ada's connection, as `botCheckAnswer` answers it; `full` stands for the full orient. */
-  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", hold = {} } = {}) => {
+  const checkIn = async ({ oneTrip = true, asked = "Forge", lost = null, held = false, formerNames = [], clientId = "claude", cut = false, hold = {} } = {}) => {
+    const took = [];
     ops.length = 0;
+    statements = 0;
     bodies.length = 0;
     lose = lost;
     const store = {
       ...(oneTrip ? { orientOneTripCheck: true } : {}),
       ...(held ? { orientHeldBinding: true } : {}),
+      ...(cut ? { orientCheckOnce: true } : {}),
+      phase: Object.assign((_name, run) => run(), { took: (name, ms) => Number.isFinite(ms) && took.push(name) }),
       actor: { name: "@ada", formerNames, workspaceId: WS, grantId: "g1", clientId },
       objectReading: reading,
       objectBots: objectFirstBots({ ...reading, log: () => {} }),
@@ -115,7 +121,7 @@ async function world({ cards = { [FORGE]: card("Forge") } } = {}) {
     };
     const result = await botCheckAnswer(store, asked, async (since) => ({ content: [{ type: "text", text: `FULL ORIENT since ${since === null ? "never" : "before"}` }] }), Date.now(), undefined, hold);
     lose = null;
-    return { text: result.content[0].text.replace(/cursor: "\d+"/, "cursor"), isError: result.isError === true, ops: [...ops], bodies: [...bodies] };
+    return { text: result.content[0].text.replace(/cursor: "\d+"/, "cursor"), isError: result.isError === true, ops: [...ops], bodies: [...bodies], took, statements };
   };
   const handOver = (note = CHAT, thread = "t_paint") =>
     raw.sql.exec("INSERT INTO ws_bot_handovers (sender, from_bot, to_bot, note, note_key, thread, why, at) VALUES ('forge', 'anvil', 'quill', ?, ?, ?, 'offline', ?)", note, note, thread, Date.now());
@@ -272,4 +278,26 @@ test("a managed runner is known by its connection in one trip, and a check-in th
   w.handOver();
   const waited = await w.checkIn({ clientId: "context_bot_runner_forge", hold: { wait: 0.01 } });
   assert.ok(!waited.ops.includes("ws.bots.checkin") && waited.ops.includes("ws.bots.check"));
+});
+
+test("with mcp.orient-check-once on too, the one trip gets the cut and the timing, and says the same", { skip }, async () => {
+  const w = await settled();
+  await w.ask("pos-2", CHAT);
+  const plain = await w.checkIn();
+  const both = await w.checkIn({ cut: true });
+  assert.match(both.text, /^1 new for Forge:/);
+  assert.equal(both.text, plain.text);
+  assert.deepEqual([plain, both].map(({ ops, bodies }) => [ops.filter((op) => op.startsWith("ws.bots.check")), bodies.map((body) => body.once)]), [[["ws.bots.checkin"], [undefined]], [["ws.bots.checkin"], [true]]]);
+  assert.ok(both.statements < plain.statements * 0.9, `the object looked things up once: ${both.statements} of ${plain.statements}`);
+  assert.deepEqual([plain.took, both.took], [["check_waited", "check_worked"], ["check_waited", "check_worked"]]);
+});
+
+test("with both flags on, a lost answer still tells its handover notice once, on the second try", { skip }, async () => {
+  const w = await settled();
+  w.handOver();
+  const told = await w.checkIn({ lost: "answer", cut: true });
+  assert.deepEqual(told.bodies.map((body) => body.once), [true, true], "the second try gets the cut as well");
+  assert.equal(told.bodies[0].id, told.bodies[1].id);
+  assert.match(told.text, /your ask in \S+ \(thread t_paint\) passed from anvil to quill/);
+  assert.match((await w.checkIn({ cut: true })).text, /^Nothing new/);
 });

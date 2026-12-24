@@ -261,6 +261,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [What an AI client reads is kept, in the customer's bucket](./gateway-protocol/stored-reads.md)
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
+- [A bot's check-in looks each thing up once](./gateway-protocol/check-in-reads-once.md)
 
 ## [Markdown forms](./forms.md)
 
