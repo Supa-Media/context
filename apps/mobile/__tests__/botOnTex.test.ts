@@ -208,10 +208,11 @@ describe("Activity is the work list", () => {
   });
 
   test("words from a bot are bounded and kept to one line", () => {
-    const item = workItemsOf({ threads: [{ ...THREADS[1], say: `a\n${"b".repeat(900)}`, options: ["Yes", "Yes", "", 4, "c".repeat(90), "d", "e", "f"] }] })![0]!;
-    expect(item.say!.length).toBe(500);
+    const item = workItemsOf({ threads: [{ ...THREADS[1], say: `a\n${"b".repeat(1_900)}`, options: ["Yes", "Yes", "", 4, "c".repeat(81), "d".repeat(80), "two\nlines", "e", "f", "g"] }] })![0]!;
+    expect(item.say!.length).toBe(1_000);
     expect(item.say).not.toContain("\n");
-    expect(item.options).toEqual(["Yes", "c".repeat(60), "d", "e"]);
+    // Too long is left out, never cut: a cut answer sent back is one nobody offered.
+    expect(item.options).toEqual(["Yes", "d".repeat(80), "e", "f"]);
   });
 
   test("answering, approving and stopping each send one act for that item", async () => {
@@ -272,6 +273,7 @@ describe("Activity is the work list", () => {
     expect(await io({ status: 500, body: {} }).work!("b")).toHaveProperty("error");
     expect(await io(null).work!("b")).toHaveProperty("error");
     expect(await io({ status: 200, body: { threads: THREADS } }).work!("b")).toHaveProperty("items");
+    expect(await io({ status: 409, body: { error: "refused", message: "It already finished." } }).workAct!("b", "t-1", { do: "stop" })).toEqual({ error: "It already finished." });
     const sent: unknown[] = [];
     await botRunIOOver(async (body) => (sent.push(body), { status: 200, body: { ok: true } })).workAct!("b", "t-2", { do: "answer", text: "Software" });
     expect(sent).toEqual([{ op: "work-act", bot: "b", id: "t-2", do: "answer", text: "Software" }]);

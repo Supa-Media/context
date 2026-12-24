@@ -19,13 +19,16 @@ export interface WorkItem extends WorkThread {
 /** What a person does to one item: `answer` carries their words. */
 export type WorkAct = { readonly do: "stop" | "restart" | "approve" } | { readonly do: "answer"; readonly text: string };
 
-const MAX_SAY = 500;
+const MAX_SAY = 1_000;
 const MAX_OPTIONS = 4;
-const MAX_OPTION = 60;
+const MAX_OPTION = 80;
 // eslint-disable-next-line no-control-regex
 const line = (value: unknown, most: number) => (typeof value === "string" ? value.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, most).trim() : "");
 
 const ORDER: readonly WorkThread["state"][] = ["waiting", "review", "working", "failed", "done"];
+
+/** An offered answer goes back word for word, so one that is not whole and on one line is left out, never cut to fit. */
+const offered = (each: unknown): each is string => typeof each === "string" && each !== "" && line(each, MAX_OPTION) === each;
 
 /** The gateway's answer as items, what needs a person first, then the newest; null for anything that is not a work list. */
 export function workItemsOf(body: unknown): WorkItem[] | null {
@@ -36,7 +39,7 @@ export function workItemsOf(body: unknown): WorkItem[] | null {
   return workListOf({ threads: raw })
     .threads.map((thread) => {
       const extra = extras.get(thread.id);
-      const options = Array.isArray(extra?.options) ? extra.options.map((each) => line(each, MAX_OPTION)).filter((each) => each !== "") : [];
+      const options = Array.isArray(extra?.options) ? extra.options.filter(offered) : [];
       return { ...thread, say: line(extra?.say, MAX_SAY) || null, options: [...new Set(options)].slice(0, MAX_OPTIONS) };
     })
     .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.lastProgressAt - a.lastProgressAt);
