@@ -25,6 +25,11 @@ idle Mac costs next to nothing.
   write and has private access, with the token in the header. The same rule
   as posting a backup. A socket lasts 15 minutes and is opened again under a
   fresh check; revoking the grant closes it at once.
+  Nothing ties the route to the desktop app: any app the person gave write and
+  private access can connect and pose as their Mac. It cannot make the real Mac
+  read or send, but it can answer a search with made-up texts, and once sending
+  exists it can receive a text meant to be sent and claim that it was. That is the
+  trust the backup route already gives such an app.
 - **Who may ask:** whoever could read the backup, by the same check
   (`textsCleared`): the owner on a private connection, never a group chat,
   never another workspace. Everyone else gets the answer they would get with no
