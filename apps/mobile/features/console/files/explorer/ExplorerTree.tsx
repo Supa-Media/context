@@ -159,7 +159,7 @@ export function ExplorerTree({
             <PlaceIcon place="trash" size={16} />
           </View>
           {trash.open ? (
-            <HereMark seed="trash" testID="explorer-trash-here">
+            <HereMark seed="trash" group="tree" testID="explorer-trash-here">
               <Text variant="tree" style={styles.trashLabelOpen}>
                 trash
               </Text>
