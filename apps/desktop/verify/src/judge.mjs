@@ -5,6 +5,8 @@
  * of `{ id, ok, detail }`. Nothing reported is a failure, never a skip.
  */
 
+import fileKinds from "../../../../packages/shared/src/texShared/fileKinds.cjs";
+
 const BRIDGE_VERSION = 12;
 const CAPABILITIES = ["systemAudio", "mic", "detection", "tray", "outbox", "connection"];
 const MENU_ROLES = ["undo", "redo", "cut", "copy", "paste", "selectall", "close", "quit"];
@@ -187,7 +189,7 @@ export function judgeConnect({ connecting, connected, gateway, meetings, files }
     row("meetings: a hotel Wi-Fi page does not count as sent", valueOf(connected?.portal)?.queued === true && connected?.held?.pending > 0, show(connected?.portal)),
     // Retried a minute later, by design; what is owed at once is not losing it.
     row("meetings: and that meeting is held or sent, never dropped", whole(during) || connected?.end?.pending === 3, show([sent(during), connected?.end])),
-    row("meetings: ending a meeting online answers with its note", valueOf(connected?.online)?.notePath?.endsWith(".md") && whole(after), show(connected?.online)),
+    row("meetings: ending a meeting online answers with its note", fileKinds.isNotePath(valueOf(connected?.online)?.notePath ?? "") && whole(after), show(connected?.online)),
     row("meetings: nothing is given up on", connected?.end?.parked === 0, show(connected?.end)),
   ];
 }
