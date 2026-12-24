@@ -25,6 +25,8 @@ export const neededFor = (thread) => (thread.kind === "work" ? weigh(TURN.helper
 
 const MAX_TURNS = 150;
 const LIMITED = "You've hit your session limit";
+/** How often the box reads whether a helper's processes are busy (`MEMORY_SAMPLE_MS` in `helperPool.mjs`). */
+const BUSY_MS = 5000;
 const isList = (answer) => Array.isArray(answer);
 const noteOf = (answer) => (isList(answer) ? answer.map((row) => row.note).filter((note) => typeof note === "string") : [String(answer?.note ?? answer)]).join(" ");
 
@@ -203,6 +205,8 @@ export function stagehands(world) {
     for (const thread of tasks.map((task) => context.find(task.thread)).filter(Boolean)) {
       context.read(thread.id);
       thread.workers.add(child);
+      // A silent helper that went with its box is dealt with once its work is taken up again.
+      for (const stall of world.stalls) if (stall.on === thread.id && !stall.child.scope.alive) stall.noticed("started again");
       const attempt = trying(thread.id);
       if (thread.kind !== "work") {
         await model.turn(15, 40, attempt);
@@ -212,14 +216,20 @@ export function stagehands(world) {
       while (thread.left > 0) {
         messages(box, group);
         if (world.takeFault("hang", host)) {
-          const stall = world.stalled(host, `helper ${group}`);
+          const stall = Object.assign(world.stalled(host, `helper ${group}`), { on: thread.id, child });
           child.silent = true;
           child.onDie = () => stall.noticed("stopped");
           return hang();
         }
         if (thread.heavy > 0 && thread.left <= thread.heavy) {
-          // One long silent command, such as a full test run.
-          await box.withHeavySlot(() => clock.sleep(thread.left * 60_000));
+          // One long silent command, such as a full test run. Its processes are busy, which counts as progress
+          // (`sampleHelpers`); waiting for the slot does not.
+          await box.withHeavySlot(async () => {
+            for (const end = clock.now + thread.left * 60_000; clock.now < end;) {
+              await clock.sleep(Math.min(BUSY_MS, end - clock.now));
+              child.thread?.progress();
+            }
+          });
           thread.left = 0;
         } else {
           await model.turn(HELPER_TURN_SECONDS * 0.7, HELPER_TURN_SECONDS * 1.3, attempt);

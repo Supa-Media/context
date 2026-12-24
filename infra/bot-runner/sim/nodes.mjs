@@ -75,6 +75,8 @@ export class NodeBox extends Box {
     const { clock, code } = this.world;
     const child = this.spawn("node-run", [""], { env: { MODEL: model, HELPER_SESSION: `--${resumed ? "resume" : "session-id"} ${session}` } });
     const record = this.record({ run, thread, model, session, child });
+    // The box's own reading of a busy helper, as the pool gives it to a thread.
+    child.thread = { progress: () => { record.lastProgressAt = clock.now; } };
     let rest = "", result = null;
     child.stdout.on("data", (chunk) => {
       record.lastProgressAt = clock.now;

@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { workScript } from "../src/workSignal.js";
-import { Scope, onKill, runIn } from "./clock.mjs";
+import { Scope, currentScope, onKill, runIn } from "./clock.mjs";
 
 const RUN_DIR = "/tmp/botrun";
 const REAL_ENV = { ...process.env };
@@ -99,7 +99,8 @@ export class Box {
     this.dir = join(mkdtempSync(join(SCRATCH, "runner-sim-")), "run");
     this.bootedAt = world.clock.now + world.random.whole(3000, 9000);
     this.children = new Set();
-    this.heavy = { held: 0, waiting: 0 };
+    /** The processes that hold a heavy slot and that wait for one. */
+    this.slots = { held: new Set(), waiting: new Set() };
     this.lock = Promise.resolve();
     this.main = null;
     this.slot = null;
@@ -174,6 +175,12 @@ export class Box {
 
   // ── The heavy slots (`heavy-lock.sh`) ──
 
+  /** How many hold a slot and wait for one. A process that ended counts for neither: the kernel drops its lock. */
+  get heavy() {
+    const living = (scopes) => [...scopes].filter((scope) => scope.alive).length;
+    return { held: living(this.slots.held), waiting: living(this.slots.waiting) };
+  }
+
   fit(slots) {
     return Math.max(0, Math.floor((this.mib - RESERVE - HEAVY * slots) / LIGHT) - 1);
   }
@@ -190,15 +197,16 @@ export class Box {
   /** Runs `work` holding a heavy slot, waiting for one as the lock script does. */
   async withHeavySlot(work) {
     const { clock } = this.world;
-    this.heavy.waiting += 1;
+    const [scope, { held, waiting }] = [currentScope(), this.slots];
+    waiting.add(scope);
     const room = () => this.heavy.held < SLOTS[this.mib] && RESERVE + LIGHT * (this.helpers().length + 1) + HEAVY * (this.heavy.held + 1) <= this.mib;
     while (!room()) await clock.sleep(5000);
-    this.heavy.waiting -= 1;
-    this.heavy.held += 1;
+    waiting.delete(scope);
+    held.add(scope);
     try {
       return await work();
     } finally {
-      this.heavy.held -= 1;
+      held.delete(scope);
     }
   }
 

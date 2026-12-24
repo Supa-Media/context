@@ -263,3 +263,47 @@ test("the command plays the file beside the box coordinator, and needs nothing e
   assert.equal(against.scenarios[0].score, (await box("hung")).score);
   assert.notEqual((await played(namedDay(code, "hung", { seed: 1 }))).score, against.scenarios[0].score);
 });
+
+test("a long silent command is progress on both sides, as the box counts it", async () => {
+  for (const options of [{ orchestrator: example }, { cardFields: { coordinator: "on" } }]) {
+    const { world } = namedDay(code, "mid-run", { seed: 1, ...options });
+    const mail = world.context.send({ from: "ledger", to: "harbor", kind: "work", minutes: 14 });
+    // All of it one silent command, longer than the 10 minutes that count as quiet.
+    mail.heavy = mail.left;
+    const signals = [];
+    const heard = world.heard.bind(world);
+    world.heard = (host, signal) => { signals.push(signal); heard(host, signal); };
+    const score = await played({ world, minutes: 60 });
+    assert.equal(mail.open, false);
+    assert.equal(mail.workers.size, 1, "it was stopped and started again");
+    assert.ok(!signals.includes("quiet"));
+    assert.deepEqual(score.flaws, []);
+  }
+});
+
+test("a silent helper that goes with its box is noticed when its work is taken up again, not before", async () => {
+  const stallOf = async (orchestrator) => {
+    const { world, minutes } = namedDay(code, "hung", { seed: 1, orchestrator });
+    world.fault(9, "deploy", "harbor");
+    await played({ world, minutes });
+    return world.stalls.find((stall) => /^helper/.test(stall.what));
+  };
+  const stall = await stallOf(example);
+  assert.equal(stall.how, "started again");
+  assert.ok(stall.noticedAt - stall.at < 10 * MINUTE);
+  const forgetful = broken((Bot) => class extends Bot { async ended() {} });
+  assert.equal((await stallOf(forgetful)).noticedAt, null);
+});
+
+test("a helper killed in a heavy command gives its slot back", async () => {
+  const { host, start, step, work, nodes: node } = nodes();
+  for (const name of ["t-1", "t-2"]) {
+    const mail = work(8);
+    mail.heavy = mail.left;
+    await start(name, { tasks: [{ thread: mail.id }] });
+    await step(1);
+    assert.deepEqual(host.box.heavy, { held: 1, waiting: 0 }, name);
+    await step(1, () => node.cancel(name));
+    assert.deepEqual(host.box.heavy, { held: 0, waiting: 0 }, name);
+  }
+});
