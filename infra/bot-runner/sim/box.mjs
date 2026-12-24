@@ -255,8 +255,9 @@ export class Box {
     const adapter = harnesses.harnessOf(env.HELPER_HARNESS);
     const glue = adapter.command(seconds);
     this.run.env.POOL_DEADLINE_MS = String(Date.now() + (seconds - harnesses.helperStopLead(seconds)) * 1000);
+    // No helper notes (null): they are written to Context over the network, which nothing here may reach.
     const pool = helperPool
-      .supervise(this.dir, this.code.work.dispatchedGroups, adapter.helper, this.code.work.helperLimit())
+      .supervise(this.dir, this.code.work.dispatchedGroups, adapter.helper, this.code.work.helperLimit(), null)
       .then(() => 0, () => 1);
     const command = plan?.humanReplyCommandOf(env.HELPER_HARNESS) ?? null;
     const slot = command && env.HUMAN_REPLY_SLOT === "1" && env.COORDINATOR !== "1" ? this.#replySlot(humanReply, env.HELPER_HARNESS, command) : null;

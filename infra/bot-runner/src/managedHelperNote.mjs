@@ -4,13 +4,18 @@ import { randomUUID } from 'node:crypto';
 const IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/;
 const MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
-const FAILURE = new Set(['spawn', 'killed-deadline', 'killed-shutdown', 'killed-idle', 'signal', 'exit', 'no-result', 'max-turns', 'error', 'empty-report', 'supervisor']);
+const FAILURE = new Set(['spawn', 'killed-deadline', 'killed-shutdown', 'killed-idle', 'killed-memory', 'killed-stopped', 'signal', 'exit', 'no-result', 'max-turns', 'error', 'empty-report', 'supervisor']);
 
 const quoted = (value) => JSON.stringify(value);
 const label = (value) => String(value ?? '').replace(/[\r\n\x00-\x1f\x7f]/g, ' ').trim().slice(0, 80);
 
-/** Task labels use only a validated note path and step, never a claim's untrusted free text. */
+/**
+ * The name the bot's coordinator gave the thread (`work thread`), else a label of validated note paths and steps, never
+ * an assignment's untrusted free text.
+ */
 export function managedTask(tasks) {
+  const given = typeof tasks?.[0]?.name === 'string' ? label(tasks[0].name) : '';
+  if (given) return given;
   const labels = [];
   for (const task of Array.isArray(tasks) ? tasks : []) {
     const note = task?.note;
@@ -41,6 +46,19 @@ export function managedHelperNote({ bot, name, harness, model, tasks, started, e
 export function managedHelperEnd(outcome) {
   if (outcome?.status === 'done') return { status: 'done', progress: 'Finished' };
   return { status: 'stopped', progress: FAILURE.has(outcome?.reason) ? outcome.reason : 'error' };
+}
+
+/** How often a running helper's note is saved at most, however fast its steps go by. */
+export const NOTE_EVERY_MS = 20_000;
+
+/** The lines of the note a report changes: its status, its one progress line, and its Progress list. */
+export function progressLines({ steps, state }) {
+  const current = steps.find((step) => step.state === 'doing')?.text ?? steps.at(-1)?.text ?? 'Starting';
+  return {
+    status: state,
+    progress: quoted(label(current)),
+    list: steps.length ? steps.map((step) => `- [${step.state === 'done' ? 'x' : ' '}] ${label(step.text)}`).join('\n') : '- [ ] Starting',
+  };
 }
 
 /** `bots/<owner>/<bot>/about.md` → `bots/<owner>/<bot>/helpers/`; null for any card path that is not a clean note path. */
@@ -76,15 +94,36 @@ export function helperNotes({ url, folder, bot, harness = 'claude-code', request
       const name = { 'claude-code': 'Claude', codex: 'Codex', antigravity: 'Antigravity' }[harness] ?? 'Helper';
       const note = { bot, name, harness, model, tasks, started, ends };
       try { await call({ path, content: managedHelperNote(note) }); } catch { return null; }
+      let shown = progressLines({ steps: [], state: 'working' }), pending = null, saving = null, savedAt = at.getTime();
+      const save = async () => {
+        if (pending === null) return;
+        const next = progressLines(pending);
+        pending = null;
+        const edits = [['status: ', 'status'], ['progress: ', 'progress'], ['', 'list']]
+          .filter(([, key]) => next[key] !== shown[key]).map(([before, key]) => ({ old: before + shown[key], new: before + next[key] }));
+        if (edits.length === 0) return;
+        savedAt = now().getTime();
+        try {
+          await call({ path, args: { edits } });
+          shown = next;
+        } catch { /* the next report is saved over what the note still shows */ }
+      };
       return {
         path,
         started,
         live: harness === 'claude-code',
+        /** Shows the helper's checklist and status (`threadSteps.mjs`); at most one save each NOTE_EVERY_MS. */
+        update(said) {
+          pending = said;
+          if (saving === null && now().getTime() - savedAt >= NOTE_EVERY_MS) saving = save().finally(() => { saving = null; });
+        },
         async finish(outcome) {
+          await saving;
+          await save();
           const end = managedHelperEnd(outcome);
           try { await call({ path, args: { edits: [
-            { old: 'status: working', new: `status: ${end.status}\nended: ${now().toISOString()}\noutcome: ${quoted(end.progress)}` },
-          ] } }); } catch { /* the note keeps saying working until its ends: time */ }
+            { old: `status: ${shown.status}`, new: `status: ${end.status}\nended: ${now().toISOString()}\noutcome: ${quoted(end.progress)}` },
+          ] } }); } catch { /* the note keeps its status until its ends: time */ }
         },
       };
     },

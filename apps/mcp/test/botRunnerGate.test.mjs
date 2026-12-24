@@ -396,3 +396,11 @@ test("a run carries the person's runner.helper-classes flag, so turning it off p
   const off = harness({ flags: ["bots.runner"] });
   assert.equal((await (await serveRunnerGate(start({}), env, off.deps)).json()).run.helperClasses, false);
 });
+
+test("helpers keep notes the bot's panel shows, unless the card says helper_notes: off (SUPA-325)", async () => {
+  const notes = async (helper_notes) => {
+    const { deps } = harness({ card: { path: "bots/nora/ledger/about.md", props: { ...CLOUD, ...(helper_notes ? { helper_notes } : {}) }, name: "Ledger", owner: "@nora", mine: true } });
+    return (await (await serveRunnerGate(start({}), env, deps)).json()).run.helperNotes;
+  };
+  assert.deepEqual([await notes(), await notes("on"), await notes("off")], [true, true, false]);
+});
