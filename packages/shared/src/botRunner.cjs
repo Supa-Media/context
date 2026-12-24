@@ -9,8 +9,8 @@
  *   computer a person lent, through the `context-machine` runner: docs/decisions/app-and-console/computers.md) or
  *   `self-hosted` (the default: the box, a desktop or any machine running the bot itself). Every existing card stays
  *   self-hosted until its person switches it.
- * - `computer:` for `runs_on: computer`, which one: `any` (the default: the first that admits the bot, its owner's
- *   own first) or one machine's id. A computer runs `claude-code` and `codex` on its own sign-in; no key is sent.
+ * - `computer:` for `runs_on: computer`, which one: `any` (the default: the first of its owner's own that admits
+ *   the bot, never a colleague's) or one machine's id. A computer runs `claude-code` and `codex` on its own sign-in; no key is sent.
  * - `harness:` the agent program a run starts. runs `claude-code` and `codex` on Cloudflare; the others stay self-hosted.
  * - `model:` the model id the harness is started with.
  * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key` or `deepseek-key`. The credential itself
@@ -44,7 +44,7 @@ const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencod
 const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
 /** What a lent computer can start, on its own sign-in. */
 const COMPUTER_HARNESSES = Object.freeze(["claude-code", "codex"]);
-/** `computer:` with no machine named: the first computer that admits the bot. */
+/** `computer:` with no machine named: the first of its owner's own computers that admits the bot. */
 const ANY_COMPUTER = "any";
 /** A machine's id, as the workspace object keeps it (`workspaceStore/machines.js`). */
 const COMPUTER_ID = /^[A-Za-z0-9_-]{1,64}$/;
