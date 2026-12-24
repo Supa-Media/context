@@ -98,12 +98,17 @@ had no due time, and nothing read the one its words named.
 - **Both bots see it.** The one that owes the answer has the due time in its list, soonest first, and an ask it only
   acknowledged counts as work again once it is late. The one that asked has the late ask in its own list, so it can ask
   somebody else.
+- **The bot that asked has to act on a late one.** It is work in its list, not something it waits on: listed as waiting,
+  as it first was, every bot skipped it. Writing in that thread after the due time (who has it now, or a second ask)
+  takes it off, and one the other bot said it is on only waits. Late asks alone wake their asker once, then again only
+  when another goes late or after the usual six hours' rest, never at every look.
 - **Time passing decides nothing.** A late ask is not closed, answered or approved, and nobody else is told. Sending
   every late one to a manager or an assistant was left out: that is Seyi's to decide, and it could bury them.
 - **Not** a person's ask, an ask on a person (an assistant still has a day), a project's step, or an ask whose bot
   recorded what it waits on, which is left out of the asker's list.
 
-In `apps/mcp/src/workspaceStore/asks/answerBy.js`, held by `apps/mcp/test/askAnswerBy.test.mjs`.
+In `apps/mcp/src/workspaceStore/asks/answerBy.js`, held by `apps/mcp/test/askAnswerBy.test.mjs` and, for the wake,
+`workWake.test.mjs`.
 
 ## What a simplification would cost
 
