@@ -119,6 +119,25 @@ impl Shelf {
         Ok(shelf)
     }
 
+    /// Brings in the queue another folder holds, once: its file is renamed when everything in it is safely in this one.
+    /// The Electron app kept its files in a folder of a different name on some computers.
+    pub fn adopt(&self, dir: &Path) -> io::Result<()> {
+        let theirs = dir.join("outbox.json");
+        let same = theirs.canonicalize().ok() == self.path.canonicalize().ok();
+        if !theirs.exists() || (same && self.path.exists()) {
+            return Ok(());
+        }
+        let mut read = disk::read(&theirs)?;
+        read.queue.drop_misaddressed();
+        self.change(|q| q.adopt(read.queue))?;
+        disk::retire(&theirs)?;
+        if let Some(aside) = read.damaged {
+            (self.on_event)(Event::Damaged(aside));
+        }
+        (self.on_event)(Event::Changed);
+        Ok(())
+    }
+
     fn held(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -307,6 +326,13 @@ impl Outbox {
 
     pub fn forget(&self, session_id: &str) -> io::Result<()> {
         self.shelf.forget(session_id)
+    }
+
+    /// See [`Shelf::adopt`].
+    pub fn adopt(&self, dir: &Path) -> io::Result<()> {
+        self.shelf.adopt(dir)?;
+        self.request_drain();
+        Ok(())
     }
 
     pub fn session(&self, session_id: &str) -> SessionStatus {

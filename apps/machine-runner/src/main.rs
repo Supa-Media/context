@@ -155,7 +155,7 @@ async fn main() {
     let args = Args::parse();
     if let Err(e) = real_main(args).await {
         eprintln!("context-machine: {e:#}");
-        std::process::exit(1);
+        std::process::exit(e.downcast_ref::<Ended>().map_or(1, Ended::exit_code));
     }
 }
 
@@ -385,6 +385,39 @@ fn dial_url(opts: &RunOpts, saved: &state::Machine, endpoint: &str) -> Result<St
     Ok(url)
 }
 
+/// The gateway ended this runner for good. The app that started it decides what to do by the exit code
+/// (`apps/desktop-tauri/crates/machine-host`).
+#[derive(Debug)]
+struct Ended(protocol::GoodbyeReason);
+
+impl Ended {
+    fn exit_code(&self) -> i32 {
+        use protocol::GoodbyeReason::*;
+        match self.0 {
+            // The grant does not go with this key. The app forgets the grant and registers again.
+            BadSignature => 3,
+            // A person disconnected this machine, so only a person may connect it again.
+            Revoked => 4,
+            Replaced => 5,
+            Protocol => 1,
+        }
+    }
+}
+
+impl std::fmt::Display for Ended {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        use protocol::GoodbyeReason::*;
+        f.write_str(match self.0 {
+            Revoked => "this machine was disconnected in Context; run `context-machine pair` to connect it again",
+            Replaced => "another runner connected as this machine",
+            BadSignature => "the gateway did not accept this machine's key; run `context-machine pair` again",
+            Protocol => "the gateway did not understand this runner; update it",
+        })
+    }
+}
+
+impl std::error::Error for Ended {}
+
 pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
     let say = |line: serde_json::Value| {
         if opts.status_json {
@@ -456,17 +489,11 @@ pub(crate) async fn run(state: State, opts: &RunOpts) -> Result<()> {
     };
     let ended: Result<()> = tokio::select! {
         reason = conn::run_forever(m.clone(), dial, out_rx, on_state) => {
-            use protocol::GoodbyeReason::*;
-            match reason {
-                Revoked => {
-                    // The grant is dead: delete it so nothing tries it again.
-                    let _ = std::fs::remove_file(state.dir.join("grant"));
-                    Err(anyhow::anyhow!("this machine was disconnected in Context; run `context-machine pair` to connect it again"))
-                }
-                Replaced => Err(anyhow::anyhow!("another runner connected as this machine")),
-                BadSignature => Err(anyhow::anyhow!("the gateway did not accept this machine's key; run `context-machine pair` again")),
-                Protocol => Err(anyhow::anyhow!("the gateway did not understand this runner; update it")),
+            if reason == protocol::GoodbyeReason::Revoked {
+                // The grant is dead: delete it so nothing tries it again.
+                let _ = std::fs::remove_file(state.dir.join("grant"));
             }
+            Err(Ended(reason).into())
         }
         _ = shutdown() => { eprintln!("stopping"); Ok(()) }
     };
