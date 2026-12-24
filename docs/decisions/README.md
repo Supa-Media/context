@@ -249,6 +249,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every change ends with its outcome, as data](./gateway-protocol/change-outcomes.md)
 - [Orient again with `since`, and only what changed comes back](./gateway-protocol/orient-since.md)
 - [Each workspace draws orient's map in its own object](./gateway-protocol/orient-map-in-object.md)
+- [A bot's check-in is one trip to its workspace object](./gateway-protocol/check-in-one-trip.md)
 - [A note is read inside its workspace object in one call](./gateway-protocol/note-read-in-object.md)
 - [The gateway runs beside its workspace objects](./gateway-protocol/gateway-placement.md)
 - [An edit's row lookup carries the note's Markdown](./gateway-protocol/edit-lookup-body.md)

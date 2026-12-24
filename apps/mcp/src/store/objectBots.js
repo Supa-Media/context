@@ -3,7 +3,27 @@
  * for a session that reads that object (`objectReader`). `null` where it does not; `state()` answers `null` where the
  * object did not serve it, and a reader then says nothing about runs or budgets rather than guessing.
  */
+import { speakersOf } from "../tools/notes/botCards.js";
 import { objectReader } from "./objectLookup.js";
+
+/** What a check-in's answer carries on to `orient/botCheck.js`, from one the object served. */
+function checkAnswerOf(answer) {
+  const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
+  const cursor = Number.isSafeInteger(answer.cursor) && answer.cursor >= 0 ? answer.cursor : null;
+  const missed = answer.missed && Array.isArray(answer.missed.lines) ? { lines: answer.missed.lines, more: Number(answer.missed.more) || 0 } : null;
+  // Asks it holds for others and its own asks needing a look (`workspaceStore/askStates.js`), when there are any.
+  const held = Array.isArray(answer.asksHeld) && answer.asksHeld.length > 0 ? { held: answer.asksHeld } : {};
+  const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
+  // The asks waiting on the person it assists (`workspaceStore/asks/forPerson.js`).
+  const forPeople = Array.isArray(answer.forPeople) && answer.forPeople.length > 0 ? { forPeople: answer.forPeople } : {};
+  // What it asked that closes for want of a reply (`workspaceStore/asks/unanswered.js`).
+  const unanswered = Array.isArray(answer.unanswered?.asks) ? { unanswered: answer.unanswered } : {};
+  // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
+  const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
+  // Asks about finished projects that this check-in closes (`workspaceStore/asks/finishedAsks.js`).
+  const finished = Array.isArray(answer.finished) && answer.finished.length > 0 ? { finished: answer.finished } : {};
+  return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...forPeople, ...unanswered, ...finished, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
+}
 
 /**
  * @param {Parameters<typeof objectReader>[0]} options
@@ -36,21 +56,25 @@ export function objectFirstBots(options) {
         const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}) });
         if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
-        const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
-        const cursor = Number.isSafeInteger(answer.cursor) && answer.cursor >= 0 ? answer.cursor : null;
-        const missed = answer.missed && Array.isArray(answer.missed.lines) ? { lines: answer.missed.lines, more: Number(answer.missed.more) || 0 } : null;
-        // Asks it holds for others and its own asks needing a look (`workspaceStore/askStates.js`), when there are any.
-        const held = Array.isArray(answer.asksHeld) && answer.asksHeld.length > 0 ? { held: answer.asksHeld } : {};
-        const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
-        // The asks waiting on the person it assists (`workspaceStore/asks/forPerson.js`).
-        const forPeople = Array.isArray(answer.forPeople) && answer.forPeople.length > 0 ? { forPeople: answer.forPeople } : {};
-        // What it asked that closes for want of a reply (`workspaceStore/asks/unanswered.js`).
-        const unanswered = Array.isArray(answer.unanswered?.asks) ? { unanswered: answer.unanswered } : {};
-        // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
-        const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
-        // Asks about finished projects that this check-in closes (`workspaceStore/asks/finishedAsks.js`).
-        const finished = Array.isArray(answer.finished) && answer.finished.length > 0 ? { finished: answer.finished } : {};
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...forPeople, ...unanswered, ...finished, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
+        return checkAnswerOf(answer);
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /**
+     * A check-in whose binding the object finds itself, in one trip (`workspaceStore/serveBotCheckIn.js`), for `asked`
+     * on `actor`'s own grant: `{bot, answer}`, `{bot, stale}` with the lifecycle sheets to hand over before the check,
+     * `{refused: true}` where it would not say yes, or null where unserved. Only the first records a check-in.
+     */
+    async checkIn(asked, { actor, after = null, fullAfterMs = null, work = false }) {
+      if (typeof client.botsCheckIn !== "function" || typeof actor?.grantId !== "string" || actor.grantId === "") return null;
+      try {
+        const answer = await client.botsCheckIn({ ...judged, asked, grantId: actor.grantId, clientId: actor.clientId ?? null, names: speakersOf({ actor }), after, fullAfterMs, ...(work ? { work } : {}) });
+        if (answer?.served !== true) return null;
+        if (typeof answer.bot !== "string" || answer.bot === "") return { refused: true };
+        if (Array.isArray(answer.stale)) return { bot: answer.bot, stale: answer.stale.filter((path) => typeof path === "string") };
+        return Array.isArray(answer.check?.items) ? { bot: answer.bot, answer: checkAnswerOf(answer.check) } : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
