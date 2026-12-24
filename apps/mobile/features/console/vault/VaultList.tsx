@@ -24,8 +24,10 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-nativ
 import { Button } from "../../design/components/Button";
 import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 import { TextLink } from "../../design/components/TextLink";
+import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { touchType } from "../../design/tokens";
 import { errorMessageOf } from "../../vault/vaultLink";
 import {
   VAULT_FILTERS,
@@ -312,7 +314,7 @@ export function VaultList({
                 ? "Reading…"
                 : "Keys your AIs use, never see"}
           </Text>
-          <Button kind="primary" size="sm" label="+ New key" disabled={busy} testID="vault-new" onPress={() => open({ mode: "add" })} />
+          <Button kind="primary" size="md" label="New key" icon={({ size, color }) => <Icon name="plus" size={size} color={color} />} disabled={busy} testID="vault-new" onPress={() => open({ mode: "add" })} />
         </View>
       )}
       {entries !== null && entries.length === 0 && adding === null ? (
@@ -570,7 +572,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     frame: { gap: 12 },
     head: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 32 },
-    headTitle: { flex: 1, minWidth: 0, color: colors.text },
+    // The panel is narrow, so its title is the scale's second size: "7 keys · 1 login" stays on one line beside New key.
+    headTitle: { flex: 1, minWidth: 0, color: colors.text, fontSize: touchType.h3, lineHeight: 26 },
     // Side by side, when the panel is dragged wide: the list, a hairline, the key.
     split: { flexDirection: "row", alignItems: "stretch", gap: 0, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     listSide: { flex: 1, paddingTop: 10, paddingRight: 14 },

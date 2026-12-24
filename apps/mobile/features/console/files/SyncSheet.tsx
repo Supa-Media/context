@@ -7,7 +7,7 @@ import { FocusRing } from "../../design/components/FocusRing";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import type { SyncFacts } from "../../offline/copy";
 import { baseName, displayName, displayPath, parentPath } from "./paths";
 import { describeSyncMark, type OpRow as QueuedOp, type PendingMarks } from "./pendingMarks";
@@ -250,7 +250,6 @@ function OperationRow({
   onOpen?: () => void;
   onAnswer?: (id: string, answer: "override" | "retry" | "discard") => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const status = describeSyncMark(op.mark);
   return (
@@ -262,7 +261,7 @@ function OperationRow({
         disabled={onOpen === undefined}
         style={styles.opText}
       >
-        <Icon name="file" size={17} color={colors.muted} />
+        <Icon name="file" size={17} />
         <View style={styles.rowText}>
           <Text variant="rowTitle" numberOfLines={2}>
             {`${op.text} · ${status}`}
@@ -306,7 +305,6 @@ function NoteRow({
   mark: ReturnType<PendingMarks["stateFor"]>;
   onPress: () => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   const folder = parentPath(path);
@@ -322,7 +320,7 @@ function NoteRow({
       style={styles.row}
       testID={`sync-note-${path}`}
     >
-      <Icon name="file" size={17} color={colors.muted} />
+      <Icon name="file" size={17} />
       <View style={styles.rowText}>
         <Text variant="rowTitle" numberOfLines={1}>
           {name}

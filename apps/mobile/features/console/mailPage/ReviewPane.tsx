@@ -14,7 +14,7 @@ import { Icon } from "../../design/components/Icon";
 import { Button, ButtonGroupContext } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { pointerType, radii, space, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { MAIL_BAR } from "./MailThread";
 import { owedTitle, type OwedItem } from "./owedInbox";
 import type { OwedAsk } from "./useOwed";
@@ -62,7 +62,6 @@ export function ReviewPane({
   onBack?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [read, setRead] = useState<Read>({ status: "reading" });
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ words: string; problem: boolean } | null>(null);
@@ -137,7 +136,7 @@ export function ReviewPane({
     <View style={styles.phoneHead}>
       {onBack !== undefined ? (
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Owed" style={styles.back} testID="mail-back">
-          <Icon name="chevronLeft" size={20} color={colors.accent} />
+          <Icon name="chevronLeft" size={20} />
           <Text style={styles.backWord}>Owed</Text>
         </Pressable>
       ) : null}
@@ -182,7 +181,7 @@ export function ReviewPane({
               style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.link, !wide && styles.linkPhone, hovered && styles.hover]}
               testID="review-open-thread"
             >
-              <Icon name="chevronRight" size={16} color={colors.noteLink} />
+              <Icon name="chevronRight" size={16} />
               <Text variant="tree" style={styles.linkWord} numberOfLines={2}>
                 {about}
               </Text>

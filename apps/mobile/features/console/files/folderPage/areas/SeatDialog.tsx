@@ -14,7 +14,7 @@ import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { OwnerSearch } from "../../owners";
 import { Chip, ReachFields } from "./ReachFields";
 import { SeatAgentPicker, SeatKindPicker, SeatPersonPicker, ownerKindOf, type OwnerKind } from "./SeatOwnerPicker";
@@ -326,10 +326,9 @@ function Block({ title, hint, children }: { title: string; hint?: string; childr
 
 /** The trailing × on a metric or rule row. */
 function Remove({ label, onPress }: { label: string; onPress: () => void }) {
-  const colors = useColors();
   return (
     <Pressable role="button" accessibilityLabel={label} onPress={onPress} hitSlop={8}>
-      <Icon name="close" size={14} color={colors.muted} />
+      <Icon name="close" size={14} />
     </Pressable>
   );
 }

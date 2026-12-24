@@ -889,7 +889,8 @@ export function FolderPage({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     contents: { marginTop: space.x3 },
-    loopsScroll: { flexGrow: 0, marginTop: space.x2 },
+    // The choices carry 6 of their own room for the highlighter; the first word still starts on the title's line.
+    loopsScroll: { flexGrow: 0, marginTop: space.x2, marginLeft: -6 },
     loops: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     addBar: { flexDirection: "row", justifyContent: "flex-end", marginBottom: space.x2 },
     // Wider than the column it sits in, and centred on it, so it overflows both sides alike.

@@ -14,7 +14,7 @@ import { anchorFromEvent } from "../../../../design/components/menuAnchor";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { CONTRIBUTIONS, type Contribution } from "./seat";
 
 const NONE = "none";
@@ -25,7 +25,6 @@ export function contributionLabel(word: Contribution | null): string {
 
 export function PanelContribution({ value, canEdit, onSave }: { value: Contribution | null; canEdit: boolean; onSave: (next: Contribution | null) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [anchor, setAnchor] = useState<Anchor | null | undefined>(undefined);
   const detail = CONTRIBUTIONS.find((c) => c.word === value)?.detail ?? "";
   const pick = (id: string) => {
@@ -46,7 +45,7 @@ export function PanelContribution({ value, canEdit, onSave }: { value: Contribut
             testID="area-panel-contribution-pick"
           >
             <Text variant="treeMeta" style={value === null ? styles.muted : styles.word}>{contributionLabel(value)}</Text>
-            <Icon name="chevronDown" size={12} color={colors.text2} />
+            <Icon name="chevronDown" size={12} />
           </Pressable>
         </View>
       ) : (

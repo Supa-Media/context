@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { radii } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { Icon } from "../../design/components/Icon";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
@@ -36,7 +36,6 @@ export function MeetingRow({
   /** Nothing is going to send this one on its own. See `meetingBadge`. */
   stranded?: boolean;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const badge = meetingBadge(meeting, { stranded });
   const subtitle = meetingSubtitle(meeting, { locale });
@@ -52,7 +51,7 @@ export function MeetingRow({
       testID={`meeting-row-${meeting.id}`}
     >
       <View style={styles.mark} aria-hidden>
-        <Icon name={meeting.state === "complete" ? "file" : "folder"} size={17} color={colors.text2} />
+        <Icon name={meeting.state === "complete" ? "file" : "folder"} size={17} />
       </View>
 
       <View style={styles.grow}>
@@ -65,7 +64,7 @@ export function MeetingRow({
       </View>
 
       {badge === null ? (
-        <Icon name="chevronRight" size={16} color={colors.heroDim} />
+        <Icon name="chevronRight" size={16} />
       ) : (
         <Pill tone={badge.tone} numberOfLines={1} style={styles.badge}>
           {badge.label}

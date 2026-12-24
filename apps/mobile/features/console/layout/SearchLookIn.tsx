@@ -118,7 +118,7 @@ function LookInChips({
               testID={`look-in-${chip.look}`}
             >
               <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`look-in:${chip.look}`} style={styles.chip}>
-                {chip.icon === null ? null : <Icon name={chip.icon} size={15} color={on ? colors.pickInk : colors.text2} />}
+                {chip.icon === null ? null : <Icon name={chip.icon} size={15} color={on ? colors.pickInk : colors.accent} />}
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>{chip.label}</Text>
                 {chip.count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(chip.count)}</Text>}
               </SketchBox>
@@ -147,7 +147,6 @@ function PlaceRows({
   onOpenFolder: (path: string) => void;
   onOpenTag: (tag: string) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   if (folders.length === 0 && tags.length === 0) {
     if (look !== "folders" && look !== "tags") return null;
@@ -175,7 +174,7 @@ function PlaceRows({
             style={({ pressed }) => [styles.row, index > 0 && styles.rule, pressed && styles.pressed]}
             testID="search-folder"
           >
-            <Icon name="folder" size={20} color={colors.text2} />
+            <Icon name="folder" size={20} />
             <View style={styles.rowText}>
               <Marked text={hit.label} ranges={hit.ranges} />
               <Text variant="meta" numberOfLines={1}>
@@ -196,7 +195,7 @@ function PlaceRows({
             style={({ pressed }) => [styles.row, (folders.length > 0 || index > 0) && styles.rule, pressed && styles.pressed]}
             testID="search-tag"
           >
-            <Icon name="tag" size={20} color={colors.text2} />
+            <Icon name="tag" size={20} />
             <View style={styles.rowText}>
               <Text style={styles.rowLabel} numberOfLines={1}>
                 {"Tagged "}

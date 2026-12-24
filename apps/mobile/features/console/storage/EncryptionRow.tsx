@@ -33,7 +33,7 @@ export function EncryptionRow({ storage }: { storage: ConsoleStorage }) {
         {copy.title ? (
           <View style={styles.titleRow}>
             {copy.lock ? (
-              <Icon name="lock" size={14} color={copy.state === "encrypted" ? colors.okText : colors.text2} />
+              <Icon name="lock" size={14} color={copy.state === "encrypted" ? colors.okText : colors.accent} />
             ) : null}
             <Text variant="check" style={styles.title} testID="storage-encryption-title">
               {copy.title}

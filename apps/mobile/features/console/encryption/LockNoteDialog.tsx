@@ -98,7 +98,6 @@ export function LockNoteDialog({
           <TextField
             label="Passphrase"
             labelHidden
-            size="md"
             style={styles.input}
             value={passphrase}
             onChangeText={setPassphrase}
@@ -127,7 +126,6 @@ export function LockNoteDialog({
           <TextField
             label="Passphrase again"
             labelHidden
-            size="md"
             style={styles.input}
             value={again}
             onChangeText={setAgain}
@@ -142,7 +140,6 @@ export function LockNoteDialog({
           <TextField
             label={`Type ${ACKNOWLEDGEMENT_PHRASE} to confirm`}
             labelHidden
-            size="md"
             style={styles.input}
             value={acknowledged}
             onChangeText={setAcknowledged}

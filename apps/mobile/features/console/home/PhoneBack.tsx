@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, radii, space, touchType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import type { PhoneBackTarget } from "./phoneBack";
 
 /**
@@ -47,7 +47,6 @@ export function PhoneBack({
   plain?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const nearest = levels[levels.length - 1]!;
   const home = levels[0]!;
   return (
@@ -64,7 +63,7 @@ export function PhoneBack({
         testID="phone-back"
       >
         <View style={plain ? styles.chevron : styles.key}>
-          <Icon name="chevronLeft" size={20} color={plain ? colors.text2 : colors.accent} />
+          <Icon name="chevronLeft" size={20} />
         </View>
         {(nearest.view === undefined || bare) && !plain ? null : (
           <Text style={plain ? styles.where : styles.label} numberOfLines={1}>

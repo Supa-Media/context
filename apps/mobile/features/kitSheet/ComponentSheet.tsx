@@ -13,10 +13,11 @@ import { Loading } from "../design/components/Loading";
 import { Row as MenuRow, Separator as MenuSeparator } from "../design/components/MenuRow";
 import { SideScroll } from "../design/components/SideScroll";
 import { StatusWords } from "../design/components/StatusWords";
+import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
 import { Switch } from "../design/components/Switch";
 import { Text, type TextVariant } from "../design/components/Text";
 import { useColors, useScheme, useThemedStyles, type Colors } from "../design/theme";
-import { pointerType, radii, space } from "../design/tokens";
+import { fonts, pointerType, radii, space, touchType } from "../design/tokens";
 
 /**
  * `/preview/kit` — every shared component in the theme kit, laid out as one
@@ -77,8 +78,8 @@ const COLOUR_GROUPS: ReadonlyArray<{ title: string; keys: ReadonlyArray<keyof Co
 
 const RADII: ReadonlyArray<{ name: string; corner: number; use: string }> = [
   { name: "inner", corner: radii.sm, use: "Row, chip, input, small button" },
-  { name: "container", corner: radii.card, use: "Card, panel, menu, popover" },
-  { name: "outer", corner: radii.console, use: "Window, dialog, sheet" },
+  { name: "container", corner: radii.control, use: "Button, text box, list row" },
+  { name: "outer", corner: radii.popup, use: "Card, menu, dialog" },
 ];
 
 const SPACES: ReadonlyArray<{ name: keyof typeof space; step: number }> = (Object.keys(space) as (keyof typeof space)[]).map(
@@ -224,7 +225,7 @@ function ColourSection() {
 function RadiusSection() {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Family n={3} title="Radius" kit="Three corners that nest: 6, 10, 16">
+    <Family n={3} title="Radius" kit="Three corners that nest: 6, 10, 14">
       {RADII.map((r) => (
         <State key={r.name} label={`${r.name} · ${r.corner}`}>
           <View style={[styles.radiusBox, { borderRadius: r.corner }]} />
@@ -308,16 +309,16 @@ function InputSection() {
   return (
     <Family n={6} title="Input" kit="TextField, ChoiceGroup, Switch, FormError">
       <State label="default (filled)">
-        <TextField label="Project name" value={name} onChangeText={setName} size="md" />
+        <TextField label="Project name" value={name} onChangeText={setName} />
       </State>
       <State label="empty, with hint">
-        <TextField label="Description" hint="One line people see in the list" placeholder="What is this for?" value={empty} onChangeText={setEmpty} optional size="md" />
+        <TextField label="Description" hint="One line people see in the list" placeholder="What is this for?" value={empty} onChangeText={setEmpty} optional />
       </State>
       <State label="error">
-        <TextField label="Email" value={bad} onChangeText={setBad} error="That email is missing its domain" size="md" />
+        <TextField label="Email" value={bad} onChangeText={setBad} error="That email is missing its domain" />
       </State>
       <State label="disabled">
-        <TextField label="Workspace address" value="context.lc/supa" editable={false} size="md" />
+        <TextField label="Workspace address" value="context.lc/supa" editable={false} />
       </State>
       <State label="sizes sm / md / lg">
         <TextField label="Small" labelHidden placeholder="Small" value="" onChangeText={noop} size="sm" />
@@ -352,15 +353,15 @@ function MenuSection() {
   return (
     <Family n={7} title="Menu" kit="Menu (opens from its button) with MenuRow rows">
       {([false, true] as const).map((touch) => (
-        <State key={String(touch)} label={touch ? "rows, phone (44pt)" : "rows, pointer (32px)"}>
+        <State key={String(touch)} label={touch ? "rows, phone (48)" : "rows, pointer (44)"}>
           <View style={styles.menuBox}>
-            <MenuRow id="open" label="Open in new tab" shortcut={touch ? undefined : "⌘↵"} touch={touch} onActivate={noop} />
-            <MenuRow id="rename" label="Rename" focused touch={touch} onActivate={noop} />
-            <MenuRow id="move" label="Move to" submenu touch={touch} onActivate={noop} />
-            <MenuRow id="who" label="Only me" detail="Who can read this note" checked touch={touch} onActivate={noop} />
-            <MenuRow id="pin" label="Pin (disabled)" disabled touch={touch} onActivate={noop} />
-            <MenuSeparator touch={touch} />
-            <MenuRow id="delete" label="Delete forever…" danger touch={touch} onActivate={noop} />
+            <MenuRow id="open" gutter label="Open in new tab" shortcut={touch ? undefined : "⌘↵"} touch={touch} onActivate={noop} />
+            <MenuRow id="rename" gutter ruled label="Rename" focused touch={touch} onActivate={noop} />
+            <MenuRow id="moveTo" gutter ruled label="Move to" submenu touch={touch} onActivate={noop} />
+            <MenuRow id="visibility" gutter ruled label="Only me" detail="Who can read this note" checked touch={touch} onActivate={noop} />
+            <MenuRow id="pin" gutter ruled label="Pin (disabled)" disabled touch={touch} onActivate={noop} />
+            <MenuSeparator />
+            <MenuRow id="delete" gutter label="Delete forever…" danger touch={touch} onActivate={noop} />
           </View>
         </State>
       ))}
@@ -374,9 +375,9 @@ function CardSection() {
     <Family n={8} title="Card / panel" kit="Card, Card Row, FieldList">
       <State label="card with facts">
         <Card>
-          <Text variant="rowTitle">Harbor refit</Text>
+          <Text role="heading" aria-level={3} style={styles.cardTitle}>Harbor refit</Text>
           <Text variant="rowSub">Owner: Seyi · Due Jan 12</Text>
-          <CardRow divided>
+          <CardRow divided style={styles.cardFoot}>
             <Text variant="meta">14 notes</Text>
             <Text variant="meta" style={styles.push}>
               Edited 2 minutes ago
@@ -419,14 +420,13 @@ function TableSection() {
 
 function ListRowSection() {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [picked, setPicked] = useState(0);
   return (
     <Family n={10} title="List row" kit="PressRow">
       <State label="default / selected / disabled" wide>
         {PEOPLE.map((p, i) => (
           <PressRow key={p.name} accessibilityLabel={p.name} selected={picked === i} onPress={() => setPicked(i)} style={styles.listRow}>
-            <Icon name="folder" size={16} color={colors.muted} />
+            <Icon name="folder" size={16} />
             <View style={styles.grow}>
               <Text variant="rowTitle">{p.name}</Text>
               <Text variant="rowSub">{p.detail}</Text>
@@ -434,7 +434,7 @@ function ListRowSection() {
           </PressRow>
         ))}
         <PressRow accessibilityLabel="Archived project" disabled style={styles.listRow}>
-          <Icon name="archive" size={16} color={colors.muted} />
+          <Icon name="archive" size={16} />
           <View style={styles.grow}>
             <Text variant="rowTitle">Archived project (disabled)</Text>
             <Text variant="rowSub">Read only</Text>
@@ -453,14 +453,14 @@ function DialogSection() {
       <State label="open one" wide>
         <View style={styles.wrapRow}>
           <Button kind="quiet" size="md" label="Open dialog" hasPopup="dialog" onPress={() => setOpen("dialog")} testID="kit-open-dialog" />
-          <Button kind="quiet" size="md" label="Open sheet" hasPopup="dialog" onPress={() => setOpen("sheet")} testID="kit-open-sheet" />
+          <Button kind="quiet" size="md" label="Open phone dialog" hasPopup="dialog" onPress={() => setOpen("sheet")} testID="kit-open-sheet" />
           <Button kind="quiet" size="md" label="Open alert" hasPopup="dialog" onPress={() => setOpen("alert")} testID="kit-open-alert" />
         </View>
-        <Text variant="meta">On a phone every dialog without an anchor becomes a sheet from the bottom.</Text>
+        <Text variant="meta">On a phone a dialog is the same card in the middle, with full-width buttons.</Text>
       </State>
       {open === "dialog" ? (
         <Dialog title="Rename project" onClose={() => setOpen(null)}>
-          <TextField label="Name" value="Harbor refit" onChangeText={noop} size="md" />
+          <TextField label="Name" value="Harbor refit" onChangeText={noop} />
           <DialogActions>
             <Button variant="dialog" label="Cancel" onPress={() => setOpen(null)} />
             <Button variant="dialogPrimary" label="Rename" onPress={() => setOpen(null)} />
@@ -514,7 +514,7 @@ function ScrollerSection() {
       <State label="tabs that overflow" wide>
         <SideScroll contentContainerStyle={styles.scrollerRow}>
           {SCROLLER_ITEMS.map((item, i) => (
-            <Button key={item} kind={i === 0 ? "primary" : "quiet"} size="sm" label={item} onPress={noop} />
+            <SwipeChoice key={item} label={item} on={i === 0} onPress={noop} />
           ))}
         </SideScroll>
       </State>
@@ -613,6 +613,8 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.lineStrong,
       backgroundColor: colors.menuSurface,
     },
+    cardTitle: { fontFamily: fonts.reading, fontSize: touchType.h3, lineHeight: 26, fontWeight: "600", color: colors.text, marginBottom: 6 },
+    cardFoot: { marginTop: 12, paddingBottom: 0 },
     push: { marginLeft: "auto" },
     listRow: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x2, paddingHorizontal: space.x3 },
     grow: { flex: 1, minWidth: 0 },
