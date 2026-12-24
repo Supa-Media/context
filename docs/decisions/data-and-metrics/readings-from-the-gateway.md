@@ -39,6 +39,13 @@ seconds, then reads every sheet itself.
   let go after the last of them. The large synced sheets don't fit
   `data/sheetCache.js`, whose cap protects the isolate, so each ask reads them;
   it now holds them one after another instead of all at once.
+- **Only the columns the metrics name are kept** (`data/narrowSheet.js`), with the
+  sheet's first date column. The first fix (#1566) let sheets go one after
+  another but still read each whole, and the first two asks after it went live
+  started and never finished. The narrow read is held to `parseSheet` cell for
+  cell by `narrowSheet.test.mjs`.
+- **An ask is finished even after the app gives up on it**, so its log line says
+  how long it took; one that logs only its start died.
 - **A date column is read once per ask** (`dates` in `data/formula/evaluate.js`),
   not for every window of every metric.
 - The sources' about notes are read in one call, and a metric's own kept sheet
