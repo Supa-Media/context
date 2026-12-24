@@ -11,23 +11,26 @@
 
 import { noticeToPerson } from "./notices.js";
 
-/** Each problem the runner names: the mail's subject and its one plain sentence, in the bot's voice. */
+/**
+ * Each problem the runner names: the mail's subject, and in the bot's voice what happened, then what is needed of the
+ * person, or that nothing is.
+ */
 export const ALERT_WHYS = {
   "no sign-in": {
     topic: "I can't run: no model sign-in",
-    text: "I can't run: I have no model sign-in for my billing. Open my panel on the Bots page and connect one under Billing, and I'll pick up my mail on the next run.",
+    text: "I can't run, because I have no model sign-in. What I need from you: open my panel on the Bots page and connect one under Billing. Then mail me and I'll start.",
   },
   "no access": {
     topic: "I can't run: Context can't sign me in",
-    text: "I can't run: Context couldn't sign me in. Open my panel on the Bots page and check that you can still edit this workspace and that my card is yours.",
+    text: "I can't run, because Context couldn't sign me in. What I need from you: check that you can still edit this workspace and that my card names you as my person, then mail me and I'll try again.",
   },
   failing: {
     topic: "My last runs failed",
-    text: "My last few runs failed one after another. Open my panel on the Bots page to see the last error, and check my model sign-in under Billing.",
+    text: "my last few runs failed, so work you gave me may not be done. What I need from you: open my panel on the Bots page to see the error, and if it is about my sign-in, reconnect it under Billing.",
   },
   stuck: {
-    topic: "My mail is waiting and no run started",
-    text: "My mail has waited well past my batch window and no run has started. Open my panel on the Bots page; mailing me again starts a run.",
+    topic: "I have mail waiting and haven't started",
+    text: "I have mail waiting and haven't been able to start on it for a while. You don't need to do anything: Context keeps trying to start me. If it's urgent, mail me here and it tries again right away.",
   },
 };
 
