@@ -10,15 +10,12 @@
  * `machineBots.test.mjs`, because `ws.machine.assign` admits again.
  */
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { runAct } from "../src/botRunner/appRoute.js";
 import { runLines } from "../src/botRunner/cardLines.js";
-import { viaRunner } from "../src/botRunner/deliver.js";
-import { BOT_COMPUTER_OP, botComputers, routeMachineEvent } from "../src/botRunner/machineRun.js";
-import { endComputerGrant, environmentNeedsSecrets, finishComputerRun, startComputerRun } from "../src/botRunner/machineRunGate.js";
+import { BOT_COMPUTER_OP } from "../src/botRunner/machineRun.js";
+import { environmentNeedsSecrets } from "../src/botRunner/machineRunGate.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
-import { workspaceMachines } from "../src/workspaceStore/machines.js";
 import { MACHINE_HEADER, machineSockets } from "../src/workspaceStore/machineSockets.js";
 import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import botPresence from "../../../packages/shared/src/botPresence.cjs";
@@ -28,154 +25,7 @@ import { durableSqlite } from "./durableSqlite.mjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { FACTS, fakeSocket, keyPair, protocol } from "./machineWorld.mjs";
 import { withServedTree } from "./servedTree.mjs";
-
-const WS = "ws_team";
-const TOKEN = "cat_" + "a".repeat(64);
-const SECRET = "sk-live-" + "9".repeat(40);
-const MAIL_TEXT = "the payroll file is wrong, call me";
-const NEW = { ...FACTS, whenRule: true, botRuns: true, runSettings: true };
-const COMPUTER = { runs_on: "computer", harness: "claude-code", billing: "subscription", belongs_to: "@nora", holder: "Ledger" };
-const ENV = { WORKSPACE_STORE: {}, PUBLIC_ORIGIN: "https://mcp.example.invalid" };
-const MINUTE = 60_000;
-
-function sqlite() {
-  const db = new DatabaseSync(":memory:");
-  return {
-    exec(query, ...binds) {
-      const statement = db.prepare(query);
-      if (/^\s*(SELECT|PRAGMA)/i.test(query)) return { toArray: () => statement.all(...binds) };
-      statement.run(...binds);
-      return { toArray: () => [] };
-    },
-  };
-}
-
-/** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"] } = {}) {
-  const clock = { at: 1_793_770_000_000 };
-  const now = () => clock.at;
-  const sql = sqlite();
-  const accepted = [];
-  const tex = [];
-  const calls = { minted: [], ended: [], saved: [], bound: [], retold: [], armed: 0 };
-  const cards = { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER } }, ...given };
-  const state = { acceptWebSocket: (ws) => accepted.push(ws), getWebSockets: () => accepted.filter((ws) => ws.readyState === 1) };
-  const machines = workspaceMachines(sql, { now });
-  const pending = [];
-  let computers = null;
-  const sockets = machineSockets(state, sql, machines, {
-    now,
-    pair: () => [fakeSocket(), fakeSocket()],
-    upgraded: (client) => ({ status: 101, webSocket: client }),
-    notify: (event) => routeMachineEvent(event, { machines, computers, tex: (forTex) => void tex.push(forTex) }),
-  });
-  const store = { machines, machineSockets: sockets };
-  // The gate's dependencies: the control plane mints a grant only for a known handle, and the session is that person's.
-  const gate = {
-    now,
-    controlPlane: {
-      botRunGrant: async (workspaceId, { owner, bot }) => {
-        const handle = owner.replace(/^@/, "");
-        if (!users[handle]) return null;
-        calls.minted.push({ workspaceId, owner, bot });
-        return { grant: { accessToken: `${TOKEN}${handle}`, workspaceId, expiresAt: clock.at + 60 * MINUTE, userId: users[handle] } };
-      },
-      botRunEnd: async (workspaceId, where) => {
-        calls.ended.push({ workspaceId, ...where });
-        return { status: "ended" };
-      },
-    },
-    resolve: async (token) => ({ workspaceId: WS, actorUserId: users[token.slice(TOKEN.length)], scope: "team", flags }),
-    openStore: async (session) => ({ userId: session.actorUserId }),
-    attach: (opened, session) => {
-      opened.actor = { userId: session.actorUserId, workspaceId: WS, name: null };
-    },
-    findCard: async (opened, bot) => {
-      const card = cards[bot];
-      if (!card) return null;
-      const owner = String(card.props.belongs_to ?? "").replace(/^@/, "");
-      return { path: card.path, props: card.props, name: card.props.holder ?? bot, owner, mine: users[owner] === opened.userId, home: "bots" };
-    },
-    bind: async (_store, what) => {
-      calls.bound.push(what);
-      return { ok: true };
-    },
-    callTool: async (params) => {
-      calls.saved.push(params.arguments.args);
-      return { content: [] };
-    },
-    readNote: async () => (environmentNote === null ? { isError: true } : { content: [{ type: "text", text: `path\n\n${environmentNote}` }] }),
-    listVault: async () => {
-      if (vaultThrows) throw new Error("vault unavailable");
-      return vault;
-    },
-  };
-  computers = botComputers(sql, {
-    now,
-    machines,
-    sockets,
-    cardOf: (bot) => cards[bot] ?? null,
-    workspaceId: () => WS,
-    start: (ask, place) => startComputerRun(ENV, ask, place, gate),
-    finish: (done) => finishComputerRun(ENV, done, gate),
-    endGrant: (where) => endComputerGrant(ENV, where, gate),
-    retell: (message) => void calls.retold.push(message),
-    arm: () => void (calls.armed += 1),
-    later: (work) => void pending.push(work),
-  });
-  const w = {
-    clock,
-    sql,
-    machines,
-    sockets,
-    computers,
-    cards,
-    calls,
-    tex,
-    gate,
-    /** Everything the queue started in the background, run to its end. */
-    async settle() {
-      while (pending.length > 0) await pending.shift();
-    },
-    async add(id, ownerId, settings = {}) {
-      const keys = await keyPair();
-      await serveMachineCall(store, "ws.machine.add", { machine: { id, name: `${id} name`, os: "linux", ownerId, publicKey: keys.publicKey, folders: ["/srv/code"] } });
-      machines.set(id, { bots: "mine", ...settings });
-      return { id, keys };
-    },
-    async connect(machine, facts = NEW) {
-      const response = sockets.accept({ headers: new Headers({ [MACHINE_HEADER]: JSON.stringify({ machineId: machine.id, workspaceId: WS }) }) });
-      assert.equal(response.status, 101);
-      const server = accepted[accepted.length - 1];
-      const signature = await machine.keys.sign(protocol.helloSigningText(machine.id, server.sent[0].nonce));
-      await sockets.message(server, JSON.stringify({ type: "hello", protocol: 1, machineId: machine.id, signature, runner: "0.2.0", facts, slots: protocol.slotCounts(facts.memoryMb, facts.cores), runs: [] }));
-      await w.settle();
-      return server;
-    },
-    async frame(server, message) {
-      await sockets.message(server, JSON.stringify(message));
-      await w.settle();
-    },
-    /** An item as the workspace object hands it over: through `viaRunner`, with the mail's own words on it. */
-    async deliver(message = {}, env = ENV) {
-      const answer = await viaRunner(env, WS, { bot: "ledger", note: "bots/nora/ledger/mail/nora.md", from: "@nora", text: MAIL_TEXT, ...message }, (bot) => cards[bot] ?? null, "team", computers);
-      await w.settle();
-      return answer;
-    },
-    assigns: (server) => server.sent.filter((frame) => frame.type === "assign"),
-    row: (bot = "ledger") => computers.rows().find((row) => row.bot === bot) ?? null,
-  };
-  return w;
-}
-
-async function running(options) {
-  const w = world(options);
-  const machine = await w.add("mch_nora", "user_nora");
-  const server = await w.connect(machine);
-  await w.deliver();
-  const [assign] = w.assigns(server);
-  return { w, machine, server, assign };
-}
+import { COMPUTER, ENV, MAIL_TEXT, MINUTE, NEW, SECRET, TOKEN, WS, running, world } from "./botOnMachineWorld.mjs";
 
 test("the card's word: computer is a place of its own, never Cloudflare, and names any computer or one id", () => {
   assert.deepEqual([...botRunner.RUNS_ON], ["self-hosted", "cloudflare", "computer"]);
