@@ -1,11 +1,11 @@
 # Does Expo hold an Apple alert key for our iPhone app? Without one Apple refuses every phone alert
 # (docs/decisions/communications.md).
 #
-# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG. The script prints one fixed line, yes or no, and no id. It
-# only reads, and never asks for the key itself.
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG. The script prints one fixed line, and the only value
+# this file hands it is the token, which GitHub masks. It only reads, and never asks for the key itself.
 #
-# Manual only, and only from main: the Expo token lives in the `production` environment, whose branch policy is `main`
-# and `prod-deploy/*`. No input, no install.
+# Manual only. The job's own `if` keeps it to main, because the `production` environment, which holds the Expo token,
+# lets other branches in too. No input, no install.
 name: Apple alert key
 
 on:
@@ -21,6 +21,7 @@ concurrency:
 jobs:
   check:
     name: Check for the Apple alert key
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 5
@@ -37,6 +38,4 @@ jobs:
       - name: Ask Expo
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || secrets.EAS_PROJECT_ID }}
-          IOS_BUNDLE: lc.context.mobile
         run: node .github/scripts/apple-alert-key.mjs
