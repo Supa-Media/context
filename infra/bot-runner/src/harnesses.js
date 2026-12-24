@@ -4,6 +4,7 @@ import { prepareGoogle } from "./agy-box.js";
 import { emitAntigravityDiagnostic } from "./agyDiagnostics.js";
 import { CODEX, CODEX_ORCHESTRATOR, codexSetup } from "./codex.js";
 import { AGY_HOME, AGY_RUN, AGY_USER, COORDINATOR_SCRIPT, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
+import { IDLE_STOP_FILE } from "./idleStop.js";
 import { promptOf, googlePrompt } from "./prompts.js";
 import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
 import { HUMAN_ACTIVE, HUMAN_DONE, HUMAN_INBOX, HUMAN_LOCK, HUMAN_STOP, STOP_WAIT_SECONDS, forkReplyCommandOf, humanReplyCommandOf, replyHarnessOf } from "./humanReplyPlan.mjs";
@@ -40,6 +41,8 @@ function withPool(helper, main, seconds, humanHarness = null) {
     ] : []),
     main,
     'status=$?',
+    // The runner stopped a model that went quiet (`idleStop.js`): the run ends as a timeout, not as the kill signal.
+    `if [ -e ${IDLE_STOP_FILE} ]; then status=124; fi`,
     'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
     '  echo "$status" > /tmp/botrun/model-exit',
     '  if ! wait "$pool"; then',

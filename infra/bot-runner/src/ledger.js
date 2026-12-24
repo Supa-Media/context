@@ -195,7 +195,11 @@ export function statusOf({ ledger, state, lastRunAt, lastError, health, workspac
 }
 
 /** A short reason a run ended badly, from its exit code and result: categories only, never a log line. */
+/** A run whose model went quiet and was stopped early (`idleStop.js`). */
+export const IDLE_STOP_ERROR = "The bot went quiet mid-run, so Context ended the run early instead of waiting for the 2-hour stop. Unfinished work will be checked again.";
+
 export function errorOf(exitCode, result) {
+  if (result?.idleStopped === true) return IDLE_STOP_ERROR;
   if (exitCode === 124 || exitCode === 137) return "The run took over 2 hours and was stopped.";
   if (result && typeof result === "object") {
     // A clean model exit whose every helper failed is not a healthy run (SUPA-208).
