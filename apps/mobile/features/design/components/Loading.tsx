@@ -27,6 +27,7 @@ export const LOADING_FLAG = "design.kit-loading";
  * wait sits at the side as a line, as the hand-drawn ones did.
  *
  * It says what is waiting, never zero or empty: `words` is what is happening ("Loading your mail", "Opening").
+ * The spinner is drawn in `muted`, as its words are: blue means here, active, yours, and is never a status (tokens/colors.ts).
  */
 export type LoadingPlace = "pane" | "line";
 
@@ -58,7 +59,7 @@ export function Loading({
     <View style={[place === "pane" && on ? styles.pane : styles.line, style]} role="status" aria-busy accessibilityLabel={words} {...(testID === undefined ? {} : { testID })}>
       {shown ? (
         <View style={styles.row}>
-          {reduced ? null : <ActivityIndicator size="small" color={colors.accent} testID={testID === undefined ? undefined : `${testID}-spinner`} />}
+          {reduced ? null : <ActivityIndicator size="small" color={colors.muted} testID={testID === undefined ? undefined : `${testID}-spinner`} />}
           {wordless && !reduced ? null : <Text style={styles.words}>{words}</Text>}
         </View>
       ) : null}

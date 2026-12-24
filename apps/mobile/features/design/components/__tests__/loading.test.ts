@@ -13,6 +13,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Loading } from "../Loading";
 import { motion } from "../../tokens";
+import { darkColors, lightColors } from "../../tokens/colors";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -95,6 +96,14 @@ describe("Loading", () => {
     expect(find("strip-spinner")).not.toBeNull();
     expect(find("strip")!.textContent).toBe("");
     expect(find("strip")!.getAttribute("aria-label")).toBe("Loading your mail");
+  });
+
+  test("its spinner is quiet, never brand blue: blue is never a status (tokens/colors.ts)", async () => {
+    await mount(createElement(Loading, { words: "Loading your mail", testID: "hue" }));
+    await wait(motion.loadingQuietMs);
+    const drawn = find("hue-spinner")!.outerHTML.toLowerCase();
+    for (const accent of [darkColors.accent, lightColors.accent]) expect(drawn).not.toContain(accent.toLowerCase());
+    expect([darkColors.muted, lightColors.muted].some((muted) => drawn.includes(muted.toLowerCase()))).toBe(true);
   });
 
   test("with its flag rolled back it shows at once, at the side, as before", async () => {
