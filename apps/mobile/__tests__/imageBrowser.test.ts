@@ -164,6 +164,19 @@ describe("images through the file browser", () => {
     expect(reads[0]!.args).toMatchObject({ notePath: NOTE, leaf: KEY });
   });
 
+  test("a note with no such picture draws none, and is asked again next time", async () => {
+    // The server's answer for a note that moved or no longer names it (SUPA-256): an absence, not an error.
+    actions[name("readNoteImage")] = async () => null;
+    unmount = mount();
+    await settle();
+    await act(async () => browser.select(NOTE));
+    await settle();
+
+    expect(await browser.loadImage(KEY)).toBeNull();
+    expect(await browser.loadImage(KEY)).toBeNull();
+    expect(calls.filter((call) => call.name === name("readNoteImage")).length).toBe(2);
+  });
+
   test("a remote image goes through the proxy, never through the bucket read", async () => {
     const REMOTE = "https://img.example/logo.png";
     actions[name("readRemoteImage")] = async () => ({ bytes: BYTES.buffer, contentType: "image/png" });
