@@ -68,6 +68,15 @@ export async function boundBotsHeld(store) {
   return bots;
 }
 
+/**
+ * The binding a check-in reuses behind flag `mcp.orient-bound-held`: the one kept a minute, but never a kept "bound as
+ * none". That can be a read that failed, or a login bound a moment ago, and would refuse a bot its own mail for a minute.
+ */
+export async function boundBotsForCheck(store) {
+  const bots = await boundBotsHeld(store);
+  return bots.length > 0 ? bots : boundBotsOf(store);
+}
+
 export function boundBotsOf(store) {
   const actor = store?.actor;
   if (actor === null || typeof actor !== "object") return Promise.resolve([]);
@@ -140,6 +149,7 @@ export async function bindBot(store, { bot, name, drop = [] }) {
   if (answer.ok !== true) return { error: typeof answer.error === "string" ? answer.error : "no answer" };
   // Asked again next time, so the answer holds every bot this connection is, the new one with them.
   asked.delete(store.actor);
+  heldBound.delete(`${store.actor.workspaceId}:${grantId}`);
   const logins = Array.isArray(answer.logins) ? answer.logins.filter((each) => typeof each === "string" && each !== "").slice(0, 20) : [];
   return { ok: true, logins };
 }
