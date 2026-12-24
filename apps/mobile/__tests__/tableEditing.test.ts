@@ -28,7 +28,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
-import { editorExtensions } from "../features/console/files/editorSetup";
+import { editorExtensions, runCommand } from "../features/console/files/editorSetup";
 import { engageEditor } from "../features/console/files/livePreview";
 import { MARKERS, insertTable, toggleWrap } from "../features/console/files/markdownFormat";
 
@@ -209,6 +209,17 @@ describe("the reveal rule, at the size of a cell", () => {
     cell.dispatchEvent(new window.FocusEvent("blur"));
     expect(cell.textContent).toBe("bold");
     expect(cell.querySelector(".cm-lp-strong")).not.toBeNull();
+    view.destroy();
+  });
+
+  test("the blur command releases a cell, not only the document", () => {
+    // What refuses a swipe's caret, and what the phone's Done key sends.
+    const view = mount();
+    const cell = cellOf(view, 0, 0);
+    cell.focus();
+    expect(document.activeElement).toBe(cell);
+    runCommand(view, { name: "blur" });
+    expect(document.activeElement).not.toBe(cell);
     view.destroy();
   });
 

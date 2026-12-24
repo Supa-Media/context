@@ -393,7 +393,11 @@ export function runCommand(
   askLink?: (text: string) => void,
 ): void {
   if (command.name === "blur") {
-    view.contentDOM.blur();
+    // A table cell or a form field is an editable element of its own, so
+    // blurring `contentDOM` alone would leave the caret (and the keyboard) in it.
+    const focused = view.root.activeElement as HTMLElement | null;
+    if (focused !== null && view.dom.contains(focused)) focused.blur();
+    else view.contentDOM.blur();
     return;
   }
   // Drawing, not editing: a reader sees it too, and it never takes focus.
