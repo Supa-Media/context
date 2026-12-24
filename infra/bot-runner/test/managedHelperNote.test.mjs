@@ -29,159 +29,224 @@ test('helper folder sits beside the card and rejects odd paths', () => {
   assert.equal(helperFolder(''), null);
 });
 
+import { NOTE_AFTER_MS, NOTE_BATCH_MS } from '../src/managedHelperNote.mjs';
+
+const START = Date.parse('2026-12-23T10:00:00.000Z');
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/**
+ * A stand-in for the gateway: notes by path, every call kept in `sent`, edits applied as the gateway applies them
+ * (each `old` there exactly once, or nothing is saved), and the clock and timers in the test's hands.
+ */
+function world({ harness, refuse = () => false } = {}) {
+  const made = { at: START, sent: [], timers: [], notes: new Map() };
+  const answer = (result) => ({ ok: true, text: async () => JSON.stringify({ result }) });
+  const refused = answer({ isError: true, content: [{ type: 'text', text: 'this workspace is busy right now' }] });
+  const saveOne = ({ path, content, args }) => {
+    if (typeof content === 'string') { made.notes.set(path, content); return true; }
+    let next = made.notes.get(path);
+    if (next === undefined) return false;
+    for (const edit of args.edits) {
+      if (next.split(edit.old).length !== 2) return false;
+      next = next.replace(edit.old, () => edit.new);
+    }
+    made.notes.set(path, next);
+    return true;
+  };
+  const request = async (_url, init) => {
+    const { name, arguments: args } = JSON.parse(init.body).params;
+    made.sent.push({ name, ...args });
+    if (refuse(args, name)) return refused;
+    if (name === 'fetch') return made.notes.has(args.id) ? answer({ content: [{ type: 'text', text: `etag: "e"\npath: ${args.id}\n\n${made.notes.get(args.id)}` }] }) : refused;
+    if (args.action === 'save_many') {
+      const lines = args.args.notes.map((note) => `outcome: ${JSON.stringify({ applied: !made.refuseNote?.(note) && saveOne(note), path: note.path })}`);
+      return answer({ content: [{ type: 'text', text: `some of ${lines.length} notes saved\n${lines.join('\n')}` }] });
+    }
+    return saveOne(args) ? answer({}) : answer({ isError: true });
+  };
+  const later = (run, ms) => { made.timers.push({ run, ms, at: made.at }); return made.timers.length; };
+  made.notesFor = (extra = {}) => helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', harness, request, later, now: () => new Date(made.at), ...extra });
+  /** Moves the clock on and runs each timer that came due, once. */
+  made.pass = async (ms) => {
+    made.at += ms;
+    for (const timer of made.timers) if (!timer.ran && timer.at + timer.ms <= made.at) { timer.ran = true; timer.run(); }
+    await settle();
+  };
+  return made;
+}
+
 test('managed notes identify the harness that actually runs the helper', async () => {
   for (const [harness, name] of [['claude-code', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity']]) {
-    let content;
-    const request = async (_url, init) => {
-      content = JSON.parse(init.body).params.arguments.content;
-      return { ok: true, text: async () => JSON.stringify({ result: {} }) };
-    };
-    const notes = helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', harness, request });
-    await notes.start({ group: 1, tasks: [] });
+    const made = world({ harness });
+    const note = await made.notesFor().start({ group: 1, tasks: [] });
+    await note.finish({ status: 'done' });
+    const content = made.notes.get(note.path);
     assert.match(content, new RegExp(`helper: "${name}"`));
     assert.match(content, new RegExp(`harness: "${harness}"`));
   }
 });
 
-test('notes are written at start and rewritten at finish, and write failures never throw', async () => {
-  const sent = [];
-  const request = async (_u, init) => { sent.push(JSON.parse(init.body).params.arguments); return { ok: true, text: async () => JSON.stringify({ result: {} }) }; };
-  const notes = helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request, now: () => new Date('2026-12-23T10:00:00.000Z') });
-  const note = await notes.start({ group: 4, model: 'm', tasks: [{ note: 'projects/p/about.md', text: 'secret' }] });
+test('a thread that ends inside its first minute is one save, the whole note as it ended, and write failures never throw', async () => {
+  const made = world();
+  const note = await made.notesFor().start({ group: 4, model: 'm', tasks: [{ note: 'projects/p/about.md', text: 'secret' }] });
+  assert.match(note.path, /^bots\/a\/b\/helpers\/2026-12-23-run-4-100000-[0-9a-f-]{36}\.md$/);
+  await made.pass(30_000);
+  note.update({ steps: [{ text: 'Read the brief', state: 'done' }, { text: 'Write the fix', state: 'doing' }], state: 'waiting' });
+  await made.pass(20_000);
+  assert.equal(made.sent.length, 0, 'nothing is saved while the thread is under a minute old');
   await note.finish({ status: 'failed', reason: 'exit', stderr: 'secret' });
-  assert.equal(sent.length, 2);
-  assert.equal(sent[0].path, sent[1].path);
-  assert.match(sent[0].content, /status: working/);
-  assert.deepEqual(sent[1].args.edits, [
-    { old: 'status: working', new: 'status: stopped\nended: 2026-12-23T10:00:00.000Z\noutcome: "exit"' },
-  ]);
-  assert.doesNotMatch(JSON.stringify(sent[1]), /secret/);
-  const down = helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request: async () => { throw new Error('down'); } });
-  assert.equal(await down.start({ group: 1, tasks: [] }), null);
-  const refused = helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request: async () => ({ ok: true, text: async () => JSON.stringify({ result: { isError: true } }) }) });
-  assert.equal(await refused.start({ group: 1, tasks: [] }), null);
+  assert.equal(made.sent.length, 1);
+  assert.equal(made.sent[0].path, note.path);
+  // The same text a note made at the start and edited since would hold.
+  const whole = world();
+  const before = managedHelperNote({ bot: 'b', name: 'Claude', harness: 'claude-code', model: 'm', tasks: [{ note: 'projects/p/about.md' }], started: '2026-12-23T10:00:00.000Z', ends: '2026-12-23T12:00:00.000Z' });
+  assert.equal(made.sent[0].content, before
+    .replace('status: working', 'status: stopped\nended: 2026-12-23T10:00:50.000Z\noutcome: "exit"')
+    .replace('progress: "Starting"', 'progress: "Write the fix"')
+    .replace('- [ ] Starting', '- [x] Read the brief\n- [ ] Write the fix'));
+  assert.doesNotMatch(JSON.stringify(made.sent), /secret/);
+  await made.pass(120_000);
+  assert.equal(made.sent.length, 1, 'and nothing after its end');
+  assert.equal(whole.sent.length, 0);
+  const down = helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', later: (run) => { queueMicrotask(run); }, request: async () => { throw new Error('down'); } });
+  const lost = await down.start({ group: 1, tasks: [] });
+  lost.update({ steps: [], state: 'working' });
+  await lost.finish({ status: 'done' });
+});
+
+test('threads started together get their notes in one save a minute on, and one that ended by then is left out', async () => {
+  const made = world();
+  const notes = made.notesFor();
+  const started = [];
+  for (let group = 1; group <= 4; group++) { started.push(await notes.start({ group, tasks: [] })); made.at += 1_000; }
+  made.at += NOTE_BATCH_MS;
+  const late = await notes.start({ group: 5, tasks: [] });
+  await made.pass(5_000);
+  await started[3].finish({ status: 'done' });
+  assert.equal(made.sent.length, 1, 'the short one saved itself, once');
+  started[0].update({ steps: [{ text: 'First step', state: 'doing' }], state: 'working' });
+  await made.pass(NOTE_AFTER_MS - 24_000);
+  assert.equal(made.sent.length, 2);
+  assert.equal(made.sent[1].action, 'save_many');
+  assert.deepEqual(made.sent[1].args.notes.map((note) => note.path), started.slice(0, 3).map((note) => note.path));
+  assert.match(made.sent[1].args.notes[0].content, /- \[ \] First step/);
+  assert.match(made.sent[1].args.notes[1].content, /^status: working$/m);
+  // The one started later is saved on its own minute, as an ordinary save.
+  await made.pass(NOTE_AFTER_MS);
+  assert.equal(made.sent.length, 3);
+  assert.equal(made.sent[2].path, late.path);
+  assert.equal(typeof made.sent[2].content, 'string');
+  // From here each is edited where it is.
+  await started[1].finish({ status: 'done' });
+  assert.deepEqual(made.sent[3].args.edits, [{ old: 'status: working', new: `status: done\nended: ${new Date(made.at).toISOString()}\noutcome: "Finished"` }]);
+  assert.match(made.notes.get(started[1].path), /^status: done$/m);
+});
+
+test('a note the one save left out is saved whole when its thread ends, and a report made meanwhile is not lost', async () => {
+  const made = world();
+  const notes = made.notesFor();
+  const kept = await notes.start({ group: 1, tasks: [] });
+  const dropped = await notes.start({ group: 2, tasks: [] });
+  made.refuseNote = (note) => note.path === dropped.path;
+  await made.pass(NOTE_AFTER_MS);
+  assert.equal(made.notes.has(kept.path), true);
+  assert.equal(made.notes.has(dropped.path), false);
+  dropped.update({ steps: [{ text: 'Still going', state: 'doing' }], state: 'working' });
+  await made.pass(1_000);
+  await dropped.finish({ status: 'done' });
+  assert.match(made.notes.get(dropped.path), /^status: done\nended: /m);
+  assert.match(made.notes.get(dropped.path), /- \[ \] Still going/);
+  // A whole save refused: every note in it is saved at its own end.
+  const busy = world({ refuse: (args) => args.action === 'save_many' });
+  const both = [await busy.notesFor().start({ group: 1, tasks: [] })];
+  await busy.pass(NOTE_AFTER_MS);
+  await both[0].finish({ status: 'done' });
+  assert.match(busy.notes.get(both[0].path), /^status: done$/m);
 });
 
 test('only a Claude Code helper note is live and carries a seen line', async () => {
   for (const [harness, live] of [['claude-code', true], ['codex', false], ['antigravity', false]]) {
-    let content;
-    const request = async (_url, init) => { content = JSON.parse(init.body).params.arguments.content; return { ok: true, text: async () => '{"result":{}}' }; };
-    const note = await helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', harness, request }).start({ group: 1, tasks: [] });
+    const made = world({ harness });
+    const note = await made.notesFor().start({ group: 1, tasks: [] });
     assert.equal(note.live, live);
     assert.match(note.started, /^\d{4}-\d\d-\d\dT/);
-    assert.equal(/^seen: none$/m.test(content), live);
+    await made.pass(NOTE_AFTER_MS);
+    assert.equal(/^seen: none$/m.test(made.notes.get(note.path)), live);
   }
 });
 
 test('a helper\'s checklist and status are saved to its note, at most once a minute, and the end replaces either status', async () => {
-  let content = '', at = Date.parse('2026-12-23T10:00:00.000Z'), writes = 0;
-  // Applies edits as the gateway does: each `old` must be there, or nothing is saved.
-  const request = async (_url, init) => {
-    const args = JSON.parse(init.body).params.arguments;
-    writes++;
-    if (args.content) content = args.content;
-    else {
-      let next = content;
-      for (const edit of args.args.edits) {
-        if (!next.includes(edit.old)) return { ok: true, text: async () => '{"result":{"isError":true}}' };
-        next = next.replace(edit.old, () => edit.new);
-      }
-      content = next;
-    }
-    return { ok: true, text: async () => '{"result":{}}' };
-  };
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  const note = await helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request, now: () => new Date(at) }).start({ group: 1, tasks: [] });
+  const made = world();
+  const note = await made.notesFor().start({ group: 1, tasks: [] });
   const steps = [{ text: 'Read the brief', state: 'done' }, { text: 'Write the fix', state: 'doing' }];
   note.update({ steps, state: 'working' });
-  await settle();
-  assert.equal(writes, 1, 'too soon after the note was made');
-  at += 59_000;
-  note.update({ steps, state: 'working' });
-  await settle();
-  assert.equal(writes, 1, 'still inside the minute');
-  at += 1_000;
+  await made.pass(NOTE_AFTER_MS);
+  assert.equal(made.sent.length, 1, 'the note, with the report made before it was saved');
+  assert.match(made.notes.get(note.path), /## Progress\n\n- \[x\] Read the brief\n- \[ \] Write the fix\n/);
   note.update({ steps, state: 'waiting' });
-  await settle();
-  assert.match(content, /^status: waiting$/m);
-  assert.match(content, /^progress: "Write the fix"$/m);
-  assert.match(content, /## Progress\n\n- \[x\] Read the brief\n- \[ \] Write the fix\n/);
-  at += 60_000;
+  await made.pass(59_000);
+  assert.equal(made.sent.length, 1, 'still inside the minute');
+  await made.pass(1_000);
+  assert.equal(made.sent.length, 2);
+  assert.match(made.notes.get(note.path), /^status: waiting$/m);
+  assert.match(made.notes.get(note.path), /^progress: "Write the fix"$/m);
+  await made.pass(30_000);
   note.update({ steps, state: 'waiting' });
-  await settle();
-  assert.equal(writes, 2, 'nothing changed, nothing saved');
+  await made.pass(1_000);
+  assert.equal(made.sent.length, 2, 'nothing changed, nothing saved');
   note.update({ steps: steps.map((step) => ({ ...step, state: 'done' })), state: 'waiting' });
   await note.finish({ status: 'done' });
+  assert.equal(made.sent.length, 3, 'the last list and the end, in one save');
+  const content = made.notes.get(note.path);
   assert.match(content, /- \[x\] Write the fix/);
   assert.match(content, /^status: done$/m);
   assert.doesNotMatch(content, /status: waiting/);
 });
 
 test('a thread that goes quiet after a report still shows it once the minute is up, and nothing is saved after its end', async () => {
-  let at = Date.parse('2026-12-23T10:00:00.000Z');
-  const saves = [], timers = [];
-  const request = async (_url, init) => { saves.push(JSON.parse(init.body).params.arguments); return { ok: true, text: async () => '{"result":{}}' }; };
-  const later = (run, ms) => { timers.push({ run, ms }); return timers.length; };
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  const note = await helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request, now: () => new Date(at), later }).start({ group: 1, tasks: [] });
-  at += 10_000;
+  const made = world();
+  const note = await made.notesFor().start({ group: 1, tasks: [] });
+  await made.pass(NOTE_AFTER_MS);
+  await made.pass(10_000);
   note.update({ steps: [{ text: 'First', state: 'doing' }], state: 'working' });
   note.update({ steps: [{ text: 'Second', state: 'doing' }], state: 'waiting' });
-  assert.deepEqual(timers.map(({ ms }) => ms), [50_000], 'one wait, for the rest of the minute');
-  at += 50_000;
-  timers[0].run();
-  await settle();
-  assert.equal(saves.length, 2);
-  assert.match(JSON.stringify(saves[1]), /status: waiting.*Second/);
-  assert.doesNotMatch(JSON.stringify(saves[1]), /First/);
+  assert.deepEqual(made.timers.filter((timer) => !timer.ran).map(({ ms }) => ms), [50_000], 'one wait, for the rest of the minute');
+  await made.pass(50_000);
+  assert.equal(made.sent.length, 2);
+  assert.match(JSON.stringify(made.sent[1]), /status: waiting.*Second/);
+  assert.doesNotMatch(JSON.stringify(made.sent[1]), /First/);
   note.update({ steps: [{ text: 'Third', state: 'done' }], state: 'working' });
   await note.finish({ status: 'done' });
-  assert.equal(saves.length, 4, 'the last list, then the end');
-  assert.match(JSON.stringify(saves[2]), /Third/);
-  at += 60_000;
-  timers[1].run();
-  await settle();
-  assert.equal(saves.length, 4);
+  assert.equal(made.sent.length, 3);
+  assert.match(JSON.stringify(made.sent[2]), /Third/);
+  await made.pass(120_000);
+  assert.equal(made.sent.length, 3);
 });
 
 test('a note its helper edited by hand still ends, and only its status line changes', async () => {
-  let content = '';
-  const answer = (result) => ({ ok: true, text: async () => JSON.stringify({ result }) });
-  const request = async (_url, init) => {
-    const { name, arguments: args } = JSON.parse(init.body).params;
-    if (name === 'fetch') return answer({ content: [{ type: 'text', text: `etag: "e"\npath: ${args.id}\n\n${content}` }] });
-    if (args.content) { content = args.content; return answer({}); }
-    for (const edit of args.args.edits) {
-      // As the gateway: the old text must be there exactly once.
-      if (content.split(edit.old).length !== 2) return answer({ isError: true });
-      content = content.replace(edit.old, () => edit.new);
-    }
-    return answer({});
-  };
-  const note = await helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request, now: () => new Date('2026-12-23T10:00:00.000Z') }).start({ group: 1, tasks: [] });
-  content = content.replace('status: working', 'status: Done') + '\nI set status: Done myself.\n';
+  const made = world();
+  const note = await made.notesFor().start({ group: 1, tasks: [] });
+  await made.pass(NOTE_AFTER_MS);
+  made.notes.set(note.path, made.notes.get(note.path).replace('status: working', 'status: Done') + '\nI set status: Done myself.\n');
   await note.finish({ status: 'done' });
-  assert.match(content, /^status: done\nended: 2026-12-23T10:00:00\.000Z\noutcome: "Finished"$/m);
-  assert.match(content, /I set status: Done myself\./);
+  assert.match(made.notes.get(note.path), /^status: done\nended: 2026-12-23T10:01:00\.000Z\noutcome: "Finished"$/m);
+  assert.match(made.notes.get(note.path), /I set status: Done myself\./);
 });
 
 test('an end a busy workspace refuses is tried again, and gives up after the last wait', async () => {
-  for (const [refusals, ends] of [[2, true], [Infinity, false]]) {
-    let content = '', refused = 0;
-    const waits = [];
-    const request = async (_url, init) => {
-      const { name, arguments: args } = JSON.parse(init.body).params;
-      const answer = (result) => ({ ok: true, text: async () => JSON.stringify({ result }) });
-      if (args.content) { content = args.content; return answer({}); }
-      if (refused < refusals) { refused++; return answer({ isError: true, content: [{ type: 'text', text: 'this workspace is busy right now' }] }); }
-      if (name === 'fetch') return answer({ content: [{ type: 'text', text: content }] });
-      for (const edit of args.args.edits) content = content.replace(edit.old, () => edit.new);
-      return answer({});
-    };
-    const later = (run, ms) => { waits.push(ms); queueMicrotask(run); };
-    const note = await helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request, later }).start({ group: 1, tasks: [] });
-    await note.finish({ status: 'done' });
-    assert.equal(/^status: done\nended: /m.test(content), ends);
-    assert.deepEqual(waits, ends ? [5_000] : [5_000, 20_000]);
+  for (const early of [false, true]) {
+    for (const [refusals, ends] of [[2, true], [Infinity, false]]) {
+      let refused = 0, busy = false;
+      const made = world({ refuse: () => busy && refused++ < refusals });
+      const note = await made.notesFor().start({ group: 1, tasks: [] });
+      if (!early) await made.pass(NOTE_AFTER_MS);
+      busy = true;
+      const ending = note.finish({ status: 'done' });
+      for (let turn = 0; turn < 3; turn++) await made.pass(20_000);
+      await ending;
+      assert.equal(/^status: done\nended: /m.test(made.notes.get(note.path) ?? ''), ends, `${early ? 'never saved' : 'saved'}, ${refusals} refusals`);
+      assert.deepEqual(made.timers.filter((timer) => timer.ms === 5_000 || timer.ms === 20_000).map(({ ms }) => ms), ends && !early ? [5_000] : [5_000, 20_000]);
+      // A saved note's refused end spends a try on reading it; a note never saved is simply sent again.
+    }
   }
 });
