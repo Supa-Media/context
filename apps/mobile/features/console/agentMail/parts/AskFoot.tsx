@@ -9,13 +9,14 @@ import { Picking } from "./Picking";
 import { PICKED, type AskActs } from "./useAskActs";
 import { WhyBox } from "./WhyBox";
 
-export function AskFoot({ acts }: { acts: AskActs }) {
+/** `chat` is the open chat, whose foot has only the line for what was done in it, or null for Needs you. */
+export function AskFoot({ acts, chat }: { acts: AskActs; chat: string | null }) {
   const { compact } = useMailLook();
   const [closing, setClosing] = useState(false);
   const count = acts.picked.size;
   // Nothing left picked puts the box away, so the next pick starts at the bar.
   if (count === 0 && closing) setClosing(false);
-  if (count === 0) return acts.said === null ? null : <UndoLine message={acts.said} touch={compact} onUndo={acts.undo ?? undefined} style={styles.said} testID="agent-mail-ask-said" undoTestID="agent-mail-ask-undo" />;
+  if (count === 0 || chat !== null) return acts.said === null || acts.saidIn !== chat ? null : <UndoLine message={acts.said} touch={compact} onUndo={acts.undo ?? undefined} style={styles.said} testID="agent-mail-ask-said" undoTestID="agent-mail-ask-undo" />;
   return (
     <Picking count={count} acts={[{ label: "Mark done", onPress: () => setClosing(true), testID: "agent-mail-picking-close" }]} problem={acts.failed} onClear={acts.clear}>
       {!closing ? undefined : (

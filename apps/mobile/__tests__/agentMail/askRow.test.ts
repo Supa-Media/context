@@ -533,6 +533,13 @@ describe("Later", () => {
     await press("agent-mail-ask-later");
     expect(find("agent-mail-ask-when")).toBeNull();
     expect(row()).not.toContain("tomorrow");
+    // The line is that chat's: Needs you and any other chat don't say it.
+    expect(find("agent-mail-ask-said")).not.toBeNull();
+    await press("agent-mail-asks");
+    expect(find("agent-mail-ask-said")).toBeNull();
+    await press(`agent-mail-chat-${BRAM.chat}`);
+    expect(find("agent-mail-ask-said")).toBeNull();
+    await press(`agent-mail-chat-${MARLOW}`);
     await press(`agent-mail-later-${one.thread}`);
     await press("menu-item-later:back");
     expect(row()).not.toContain("Comes back");

@@ -34,8 +34,8 @@ export interface AskActs {
   problem(ask: string, kind: AskKind): string | null;
   /** Does it: the row goes at once, and comes back with its box open if it would not. `asker` is who is told, by name, or null. */
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
-  /** Puts these off until then, or with null brings them back. They move at once, and back if they would not. From a chat (`inList` false) no row of this list is next. */
-  later(asks: readonly AskRow[], until: number | null, inList?: boolean): void;
+  /** Puts these off until then, or with null brings them back. They move at once, and back if they would not. Done from a chat, `chat` is its key: no row of this list is next, and the line is that chat's. */
+  later(asks: readonly AskRow[], until: number | null, chat?: string | null): void;
   /** The page's clock, which the times offered are from. */
   now(): number;
   /** The rows picked that are still in the list. While any is, a press on a row picks it. */
@@ -50,6 +50,8 @@ export interface AskActs {
   failed: string | null;
   /** What just happened, for a few seconds. */
   said: string | null;
+  /** The chat it was done in, whose foot says it, or null for Needs you. */
+  saidIn: string | null;
   /** Takes back what the line says: opens a close again, or puts an ask back where it was. Null where nothing can be. */
   undo: (() => void) | null;
 }
@@ -92,7 +94,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
   const [next, setNext] = useState<AskActs["next"]>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ ask: string; kind: AskKind; problem: string } | null>(null);
-  const [said, setSaid] = useState<{ words: string; closed?: readonly AskResult[]; back?: () => void } | null>(null);
+  const [said, setSaid] = useState<{ words: string; closed?: readonly AskResult[]; back?: () => void; chat?: string | null } | null>(null);
   useEffect(() => {
     if (said === null) return;
     const timer = setTimeout(() => setSaid(null), SAID_MS);
@@ -117,6 +119,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
     write,
     problem: (ask, kind) => (refused?.ask === ask && refused.kind === kind ? refused.problem : null),
     said: said?.words ?? null,
+    saidIn: said?.chat ?? null,
     undo: said?.back !== undefined ? said.back : said?.closed === undefined || said.closed.length === 0 ? null : () => {
       const closed = said.closed!;
       setSaid({ words: closed.length === 1 ? "Opening it again." : `Opening ${closed.length} again.` });
@@ -166,15 +169,15 @@ export function useAskActs(store: MailStore, asks: HeldAsks, now: () => number =
         setSaid({ words: `${closed} done. ${results.some((each) => each.told) ? "Whoever asked was told why." : ""}`.trim(), closed: closedIn(results) });
       });
     },
-    later: (asks, until, inList = true) => {
+    later: (asks, until, chat = null) => {
       const move = (to: (ask: AskRow) => number | null, back?: () => void) => {
         const first = to(asks[0]!);
-        if (inList) {
+        if (chat === null) {
           setAt(null);
           setNext({ ask: rowAfter(store, asks[0]!.ask) ?? asks[0]!.ask, from: null });
         }
-        setSaid({ words: first === null ? "Back in Your turn." : backWords(new Date(first).toISOString(), now()), back });
-        for (const ask of asks) void store.putOff(ask.ask, to(ask)).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}` }));
+        setSaid({ words: first === null ? "Back in Your turn." : backWords(new Date(first).toISOString(), now()), back, chat });
+        for (const ask of asks) void store.putOff(ask.ask, to(ask)).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}`, chat }));
       };
       move(() => until, () => move((ask) => (ask.back_at == null ? null : Date.parse(ask.back_at))));
     },
