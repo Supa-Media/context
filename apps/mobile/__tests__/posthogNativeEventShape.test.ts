@@ -57,6 +57,9 @@ async function sendAll(client: PostHog) {
   return sent;
 }
 
+/** The SDK writes its file 100 ms after a change. */
+const saved = () => new Promise((resolve) => setTimeout(resolve, 200));
+
 beforeEach(() => {
   sent = [];
   files = {};
@@ -96,20 +99,19 @@ describe.each(Object.entries(LINKS))("the app is opened by %s", (_what, link) =>
     globalThis.fetch = (async () => { throw new Error("offline"); }) as unknown as typeof fetch;
     const earlier = start(PostHog, earlierOptions);
     await earlier.ready();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await earlier.flushStorage();
-    const saved = { ...files };
+    await saved();
+    const phone = { ...files };
     // The SDK's own `url`, saved to the phone as it was: the case is real.
-    expect(JSON.stringify(saved)).toMatch(MARKER);
+    expect(JSON.stringify(phone)).toMatch(MARKER);
 
     globalThis.fetch = online;
-    files = saved;
+    files = phone;
     opensWith(null);
     const later = startApp();
     const wire = await sendAll(later);
     expect(wire.filter((event) => event.event === "Application Opened")).toHaveLength(2);
     expect(JSON.stringify(wire)).not.toMatch(MARKER);
-    await later.flushStorage();
+    await saved();
     expect(JSON.stringify(files)).not.toMatch(MARKER);
   });
 });
