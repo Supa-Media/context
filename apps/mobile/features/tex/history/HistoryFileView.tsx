@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { ScreenViewport, useSurfacePadding } from "../../app/Screen";
 import { densityFor } from "../../app/frame";
 import { layout } from "../../design/tokens";
@@ -14,6 +14,7 @@ import { gatewaySource } from "../page/texPageSource";
 import { chatFileKind, groupChatAt, historyFileChat } from "./historyFile";
 import { HistoryFileLines } from "./HistoryFileLines";
 import { ConversationsList } from "../conversations/ConversationsList";
+import { Loading } from "../../design/components/Loading";
 
 /**
  * A history file opened in the app (`tex/history.ledger.json`, or a group
@@ -95,7 +96,7 @@ export function HistoryFileView({
     ) : waiting || chat === null ? (
       <View style={{ gap: 12, paddingTop: pad.top, paddingHorizontal: pad.side }}>
         {head}
-        <ActivityIndicator size="small" />
+        <Loading words="Loading the file" />
       </View>
     ) : kind === "conversations" ? (
       <ScrollView style={styles.fill} contentContainerStyle={{ gap: 12, paddingTop: pad.top, paddingBottom: pad.bottom + 24, paddingHorizontal: pad.side }} testID="conversations-file">
