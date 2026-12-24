@@ -32,6 +32,31 @@ export interface LinkedNote {
   dismiss: () => void;
 }
 
+interface Screen {
+  files: FileBrowser;
+  from: string | null;
+  follow?: (path: string, mode: NoteLinkOpen, anchor?: string) => void;
+  onSearch?: (words: string) => void;
+  ask: (asked: LinkedNote["asked"]) => void;
+}
+
+/**
+ * The screen showing now. A note's address is its name, so opening a note, or
+ * renaming the open one, mounts a new screen: an answer that arrives after that
+ * belongs to this one, and the screen that was pressed can't tell it has gone.
+ * Null where no note is showing, in settings say, and the answer is dropped.
+ */
+let showing: { current: Screen } | null = null;
+/** An open picker whose screen went, for the next screen if it has the same note. */
+let carried: { asked: LinkedNote["asked"]; was: Screen } | null = null;
+
+/** The same note, by the same name or by the one it has just been given: a new note takes its title's name seconds later. */
+function sameNote(was: Pick<Screen, "files" | "from">, now: Pick<Screen, "files" | "from">): boolean {
+  if (was.files.contextId !== now.files.contextId) return false;
+  const renamed = now.files.renamed;
+  return was.from === now.from || (renamed != null && renamed.from === was.from && renamed.to === now.from);
+}
+
 export function useLinkedNote({
   files,
   from,
@@ -48,15 +73,31 @@ export function useLinkedNote({
   allowed: boolean;
 }): LinkedNote {
   const on = useFlagWhereConnected(NOTE_UX_FLAG);
-  const latest = useRef({ files, from, follow, onSearch });
-  latest.current = { files, from, follow, onSearch };
+  const [asked, setAsked] = useState<LinkedNote["asked"]>(null);
+  const latest = useRef<Screen>({ files, from, follow, onSearch, ask: setAsked });
+  latest.current = { files, from, follow, onSearch, ask: setAsked };
   /** The names being looked up or made: a second press is the first one's. */
   const asking = useRef(new Set<string>());
-  const [asked, setAsked] = useState<LinkedNote["asked"]>(null);
-  useEffect(() => setAsked(null), [from]);
+  const shown = useRef(asked);
+  shown.current = asked;
+  useEffect(() => {
+    showing = latest;
+    if (carried !== null && sameNote(carried.was, latest.current)) setAsked(carried.asked);
+    carried = null;
+    return () => {
+      if (showing === latest) showing = null;
+      carried = shown.current === null ? null : { asked: shown.current, was: latest.current };
+    };
+  }, []);
+  const before = useRef(latest.current);
+  useEffect(() => {
+    if (!sameNote(before.current, latest.current)) setAsked(null);
+    before.current = latest.current;
+  }, [from, files.contextId]);
 
   const go = useCallback((path: string, anchor?: string) => {
-    const now = latest.current;
+    const now = showing?.current;
+    if (now === undefined) return;
     if (now.follow !== undefined) now.follow(path, "foreground", anchor);
     else now.files.select(path);
   }, []);
@@ -69,11 +110,12 @@ export function useLinkedNote({
       const key = looseName(target);
       if (asking.current.has(key)) return;
       asking.current.add(key);
+      showing = latest;
       void (async () => {
         const paths = await readNotePaths();
         // Somebody who has moved on is not brought back, and nothing is made behind them.
-        if (latest.current.from !== start.from) return;
-        const now = latest.current;
+        const now = showing?.current;
+        if (now === undefined || now.from === null || !sameNote(start, now)) return;
         if (paths === null) {
           const name = displayName(baseName(target.trim()));
           now.files.say(`Couldn't check whether ${name} already exists, so it was not made.`);
@@ -82,14 +124,14 @@ export function useLinkedNote({
         }
         const plan = planLinkedNote({
           target,
-          from: start.from!,
+          from: now.from,
           paths,
           hasFolder: (folder) => now.files.listings[folder] !== undefined || findEntry(now.files.listings, folder)?.kind === "folder",
         });
         if (plan.kind === "open") go(plan.path, anchor);
-        else if (plan.kind === "pick") setAsked({ name: plan.name, paths: plan.paths, at });
+        else if (plan.kind === "pick") now.ask({ name: plan.name, paths: plan.paths, at });
         else if (plan.kind === "refuse") now.files.say(plan.message);
-        else await createLinkedNote(plan.folder, plan.name, (path) => go(path));
+        else await now.files.createLinkedNote?.(plan.folder, plan.name, (path) => go(path));
       })().finally(() => asking.current.delete(key));
     },
     [go],
