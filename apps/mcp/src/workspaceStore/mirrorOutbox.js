@@ -17,6 +17,7 @@ const SCHEMA = [
   )`,
   // Access changes the control plane has taken, kept a while for a push it read before it took them (`unseen`).
   `CREATE TABLE IF NOT EXISTS ws_mirror_taken (seq INTEGER PRIMARY KEY, change TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS ws_mirror_taken_at ON ws_mirror_taken (at)`,
   `CREATE TABLE IF NOT EXISTS ws_mirror_meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
 ];
 
@@ -65,12 +66,10 @@ export function mirrorOutbox(sql) {
 
     /** The access changes a push read at `readAt` may not have seen, oldest first: taken since then, or still queued. */
     unseen(readAt) {
-      return all(
-        sql.exec(
-          `SELECT seq, change FROM ws_mirror_taken WHERE at >= ? UNION ALL SELECT seq, change FROM ws_mirror WHERE json_extract(change, '$.op') IN ${ACCESS_CHANGES} ORDER BY seq`,
-          readAt - CLOCK_MARGIN_MS,
-        ),
-      ).map((row) => JSON.parse(row.change));
+      const taken = all(sql.exec("SELECT seq, change FROM ws_mirror_taken WHERE at >= ?", readAt - CLOCK_MARGIN_MS));
+      // full-scan-ok: the queue holds only what the mirror has not taken yet, and every queued access change is wanted.
+      const queued = all(sql.exec(`SELECT seq, change FROM ws_mirror WHERE json_extract(change, '$.op') IN ${ACCESS_CHANGES}`));
+      return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).map((row) => JSON.parse(row.change));
     },
 
     /** Forget changes the mirror has refused for good. */

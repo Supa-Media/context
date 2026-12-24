@@ -356,6 +356,7 @@ export function workspaceAccess(sql) {
     /** The held records whose row stands somewhere else than the path they were sent with: `[{kind, sent, live}]`. */
     moved() {
       const live = livePaths();
+      // full-scan-ok: runs once per push, which has just written every one of these rows.
       return all(sql.exec("SELECT token, kind, path FROM ws_access"))
         .map((row) => ({ kind: row.kind, sent: row.path, live: live(row) ?? row.path }))
         .filter((row) => row.live !== row.sent);
