@@ -39,6 +39,7 @@ test/inboxFolders.test.mjs
 test/gatewaySourceGuards.test.mjs
 test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
+test/historyMirrorWrites.test.mjs
 test/historyTable.test.mjs
 test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
