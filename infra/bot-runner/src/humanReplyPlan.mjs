@@ -200,7 +200,7 @@ export function snapshotText(live) {
   if (live.urgentExtra) budget.push("started past the daily spend limit for a person's urgent message");
   if (live.cutoff) budget.push("past the person-first cutoff: only people's messages are taken, background work waits for the next run");
   if (live.wrapUp) budget.push("wrapping up: the run is nearly over and dispatches no new helpers");
-  if (live.modelExited) budget.push("the main run's model has finished its turn");
+  if (live.modelExited) budget.push("the main run's model has finished its turn: a directive is acted on by the next run, once the running helpers finish");
   if (budget.length) lines.push(`budget: ${budget.join("; ")}`);
   let text = lines.join("\n");
   if (text.length > SNAPSHOT_MAX) text = text.slice(0, SNAPSHOT_MAX - 1) + "…";

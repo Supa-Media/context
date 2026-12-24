@@ -40,6 +40,15 @@ function withPool(helper, main, seconds, humanHarness = null) {
     ] : []),
     main,
     'status=$?',
+    'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
+    '  echo "$status" > /tmp/botrun/model-exit',
+    '  if ! wait "$pool"; then',
+    '    touch /tmp/botrun/pool-failed /tmp/botrun/continue',
+    '    if [ "$status" = 0 ]; then status=75; fi',
+    '  fi',
+    'fi',
+    // The slot outlives the main session: helpers can work on long after it, and a person who writes then is answered
+    // by the slot, not left in an inbox nobody reads until the run ends. It stops once the last helper is done.
     ...(humanCommand ? [
       'if [ -n "${human_slot:-}" ]; then',
       `  touch ${HUMAN_STOP}`,
@@ -50,13 +59,6 @@ function withPool(helper, main, seconds, humanHarness = null) {
       '  wait "$human_killer" 2>/dev/null || true',
       'fi',
     ] : []),
-    'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
-    '  echo "$status" > /tmp/botrun/model-exit',
-    '  if ! wait "$pool"; then',
-    '    touch /tmp/botrun/pool-failed /tmp/botrun/continue',
-    '    if [ "$status" = 0 ]; then status=75; fi',
-    '  fi',
-    'fi',
     'exit "$status"',
   ].join("\n");
 }
