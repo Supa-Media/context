@@ -6,7 +6,7 @@
  * `shares.shared-with-me-in-objects` flag, the rows come from one non-live ask per change of the person's object's
  * `shared_to_me` rows, and fall back to the live query whenever that path is not served.
  *
- * Sabotage (temporary local edits, reverted): `withObjectTitles` returning `items` unchanged → "the object's title is
+ * Sabotage (temporary local edits, reverted): `withoutHiddenGrants` returning `items` → "a grant the object judging its workspace refuses" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
  * shown over the list's own" fails. `signal` ignoring the flag (`on` forced true) → "flag off" fails.
  */
 
@@ -96,6 +96,23 @@ const share = (entryPath: string, title: string | null): SharedItem => ({
   createdAt: 1,
 });
 
+const grant = (noteId: string, title: string): SharedItem =>
+  ({
+    kind: "grant",
+    workspaceId: "ws_b",
+    slug: "bo",
+    displayName: "Bo",
+    workspaceKind: "shared",
+    noteId,
+    entryPath: `${noteId}.md`,
+    itemKind: "file",
+    sharedBy: null,
+    sharedByHandle: null,
+    sharedByName: null,
+    title,
+    createdAt: 1,
+  }) as SharedItem;
+
 let mockLast: SharedList | null = null;
 let seen: SharedItem[] | undefined | "unset" = "unset";
 const unmounts: (() => void)[] = [];
@@ -140,6 +157,14 @@ afterEach(() => {
 });
 
 describe("@shared's titles from the workspace objects", () => {
+  test("a grant the object judging its workspace refuses is left out; shares and other grants stay", async () => {
+    mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("kept", "Kept"), grant("taken", "Taken")]);
+    mockAnswers.set(TITLES, { titles: [], hidden: [{ workspaceId: "ws_b", noteId: "taken" }] });
+    mount();
+    await settle();
+    expect(titlesOf()).toEqual(["Plan", "Kept"]);
+  });
+
   test("the object's title is shown over the list's own, and the rows wait for it", async () => {
     mockAnswers.set(LIST, [share("plan.md", null), share("old.md", "Old")]);
     mockAnswers.set(TITLES, [{ workspaceId: "ws_a", entryPath: "plan.md", title: "Launch week plan" }]);

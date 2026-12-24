@@ -9,22 +9,25 @@
  *   pnpm sim:org --var RELIABLE_ASKS=0        the same with one of the runner's settings changed
  *   pnpm sim:org --against ../main            another checkout's runner beside this one's
  *   pnpm sim:org --started 30                 the same with 30 projects started a day, to see where the bots fill up
+ *   pnpm sim:org --grounding seats.json       with each seat's measured grounding (`pnpm sim:grounding`), by seat
  *   pnpm sim:org --days 8                     more days of the month played in full, for steadier times and costs
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { resolve as resolvePath } from "node:path";
 import { text as textOf } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { SEEDS, SPAN_DAYS, fitPractice, joined, limitsOf } from "./join.mjs";
-import { ASSUMED, BOTS, CLOSENESS, MEASURED, POLICY_CHANGES, PRACTICE, QUALITY, TIMED } from "./org.mjs";
+import { ASSUMED, BOTS, BUILDER_SEAT, CLOSENESS, GROUNDING, MEASURED, POLICY_CHANGES, PRACTICE, QUALITY, TIMED, groundedAt } from "./org.mjs";
+import { RATES } from "./grounding.mjs";
 import { playWorkday } from "./workday.mjs";
 import { loadCode } from "./world.mjs";
 
 const { values: options } = parseArgs({
   options: {
-    seed: { type: "string", default: "1" }, days: { type: "string", default: "4" }, policy: { type: "string" }, started: { type: "string" }, card: { type: "string", multiple: true }, var: { type: "string", multiple: true },
+    seed: { type: "string", default: "1" }, days: { type: "string", default: "4" }, policy: { type: "string" }, started: { type: "string" }, grounding: { type: "string" }, card: { type: "string", multiple: true }, var: { type: "string", multiple: true },
     repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" },
     list: { type: "boolean" }, fit: { type: "boolean" }, json: { type: "boolean" }, play: { type: "boolean" },
   },
@@ -86,7 +89,7 @@ const words = ({ quality, medianHours, meanHours, timed, finishedShare, measured
   ["Cost a day", `${dollars(measured.tokenUsdPerDay)} tokens, ${dollars(measured.boxUsdPerDay)} boxes`],
 ];
 
-const LIMITS = { bots: "bots answered and built at once", people: "people answered at once, day and night", pulls: "a project's pull requests followed at once", closing: "projects closed 2 hours after the last merge", setAside: "no project were set aside for good", started: "a quarter more projects started" };
+const LIMITS = { bots: "bots answered and built at once", people: "people answered at once, day and night", pulls: "a project's pull requests followed at once", closing: "projects closed as soon as they were live", setAside: "no project were set aside for good", started: "a quarter more projects started" };
 
 function report({ now, before, changed, limits }) {
   const lines = [];
@@ -98,12 +101,19 @@ function report({ now, before, changed, limits }) {
     const { factor, daysSince } = result.seats[name];
     return `${factor.toFixed(2)}, ${daysSince === null ? "never heard from a person" : `last heard from one ${daysSince.toFixed(1)} days ago`}${factor < CLOSENESS.drifted ? " (drifted)" : ""}`;
   };
+  const grounded = ({ grounding }, name) => {
+    const rates = grounding[name];
+    if (typeof rates === "number") return `${rates.toFixed(2)}, by the change`;
+    if (!rates || RATES.every((each) => rates[each] == null)) return `${groundedAt(rates).toFixed(2)}, not measured`;
+    return `${groundedAt(rates).toFixed(2)} (${RATES.map((each) => `${each} ${rates[each] == null ? "?" : percent(rates[each])}`).join(", ")})`;
+  };
   lines.push("", "How close each specialist is to a person, 0 to 1, on an average day:");
   for (const name of Object.keys((before ?? now).seats)) lines.push(`  ${name.padEnd(26)}${before ? seat(before, name).padEnd(56) : ""}${seat(now, name)}`);
+  lines.push("", "How well grounded each bot is, 0 to 1, from reading before writing, keeping notes and backing claims:");
+  for (const name of [...Object.keys((before ?? now).seats), BUILDER_SEAT]) lines.push(`  ${name.padEnd(26)}${before ? grounded(before, name).padEnd(56) : ""}${grounded(now, name)}`);
   lines.push("", `What holds projects back${before ? ", with the change" : ""}. A month finishes ${whole(limits.now.finished)}, each in ${whole(limits.now.hours)} hours on average. If`);
   for (const [key, name] of Object.entries(LIMITS)) lines.push(`  ${`${name}:`.padEnd(50)}${whole(limits[key].finished)} finished, in ${whole(limits[key].hours)} hours`);
   const { measured, passes, settled } = now;
-  const { timed } = before ?? now;
   lines.push("", "How far to trust it:",
     `  Played in full with the real runner code: ${measured.days} days of the month. Bots' answer times, build times and costs come from those days and are carried over the rest.`,
     `  Projects, asks and approvals: ${SEEDS} random months of ${SPAN_DAYS} days through the real approval code. Brackets hold 8 in 10 days, weeks or months.`,
@@ -111,13 +121,15 @@ function report({ now, before, changed, limits }) {
     "Measured on a real organization, Dec 15 to 23, 2026:",
     `  ${MEASURED.openedPerDay} projects started and ${MEASURED.finishedPerDay} finished a day, ${percent(MEASURED.setAsideShare)} set aside, ${MEASURED.pullsPerProject} pull requests a finished project, ${MEASURED.otherPullsPerDay} other pull requests a day (long-running projects, or none).`,
     `  ${TIMED.projects} finished projects timed: ${TIMED.average} to ${TIMED.averageAtMost} hours on average, ${TIMED.median} to ${TIMED.medianAtMost} in the middle case, as only the day each began is known. "Start to finish" is timed the same way, over projects started and finished in one week. That misses the slowest, so "with the slowest ones" counts them all, and is a guess.`,
-    `  After the last merge the real ones took ${TIMED.after.average} hours on average and ${TIMED.after.median} in the middle case; the simulated ones take ${hours(timed.after.average)} and ${hours(timed.after.median)}.`,
+    `  After the last merge the real ones took ${TIMED.after.average} hours on average and ${TIMED.after.median} in the middle case. That was before the ${PRACTICE.closeWithinHours}-hour closing rule, so \`--policy close-by-owner\` is the one to hold beside them.`,
     `  ${percent(PRACTICE.briefsLate)} of briefs are approved after the first merge. ${percent(TIMED.unchecked)} of projects were closed without their last check.`,
     "  How often people write to each seat, Dec 20 to 23. Most seats only moved to that mail on the last day, so a seat may be closer than shown.",
-    `Fitted to those times: ${PRACTICE.betweenPulls.medianHours} hours before each next pull request of a project and ${PRACTICE.closing.medianHours} hours before the last check and closing, both in the middle case, 1 in 10 of the last over ${PRACTICE.closing.p90Hours}.`,
+    `Fitted to those times: ${PRACTICE.betweenPulls.medianHours} hours before each next pull request of a project and ${PRACTICE.closing.medianHours} hours before the last check and closing, both in the middle case, 1 in 10 of the last over ${PRACTICE.closing.p90Hours}. The closing rule cuts that last wait to ${PRACTICE.closeWithinHours} hours after the last merge.`,
     "Assumed, not measured:",
-    `  Quality points: ${QUALITY.person} for a person's review, ${QUALITY.changed} times their closeness for each specialist whose comment changed the project (${QUALITY.counted} at most), ${QUALITY.commented} for each other comment. A comment changes a project ${percent(QUALITY.changeShare)} of the time. A vote that comes after the decision is not counted.`,
+    "  Every bot follows the closing rule, every time.",
+    `  Quality points: ${QUALITY.person} for a person's review, ${QUALITY.changed} times their closeness and grounding for each specialist whose comment changed the project (${QUALITY.counted} at most), ${QUALITY.commented} for each other comment. A comment changes a project ${percent(QUALITY.changeShare)} of the time. A vote that comes after the decision is not counted.`,
     `  A message from a person closes ${percent(CLOSENESS.gain)} of a specialist's distance; half the closeness fades in ${CLOSENESS.halfLifeDays} days; it never falls under ${CLOSENESS.floor}.`,
+    `  A grounding rate nobody measured counts as ${GROUNDING.unmeasured}. A builder with no grounding would do ${percent(GROUNDING.rework)} of its pull requests again; today's rework is already in the measured counts.`,
     `  A person releases ${percent(ASSUMED.personReleases)} of projects and answers in 3 waking hours in the middle case.`,
     `  A small project is ${ASSUMED.pulls.S} pull request, a medium ${ASSUMED.pulls.M}, a large ${ASSUMED.pulls.L}, ${ASSUMED.together} built at a time; each takes a helper 4 to 60 minutes. ${BOTS.length} bots; tokens a turn as in \`pnpm sim\`.`);
   return lines.join("\n");
@@ -135,11 +147,12 @@ async function main() {
   if (rates && !(rates.openedPerDay > 0)) throw new Error("--started takes a number of projects a day");
   const changes = [policy?.about, rates && `${rates.openedPerDay} projects started a day`, ...(options.card ?? []).map((each) => `"${each.replace("=", ": ")}" on every card`), ...options.var ?? [], options.against && "this checkout's runner"].filter(Boolean);
 
-  const run = (change, on, more) => joined({ seed, days, change, rates: more, play: playOn(on) });
+  const grounding = options.grounding === undefined ? undefined : JSON.parse(readFileSync(options.grounding, "utf8"));
+  const run = (change, on, more) => joined({ seed, days, change, rates: more, grounding, play: playOn(on) });
   const before = changes.length ? await run(null, { repo: options.against ? resolvePath(options.against) : repo, ...plain }) : null;
   const now = await run(policy?.change ?? null, { repo, ...settings }, rates);
   if (options.fit) return console.log(JSON.stringify({ ...fitPractice({ measured: now.measured }), real: TIMED }, null, 2));
-  const limits = limitsOf({ seed, change: policy?.change ?? null, rates, measured: now.measured });
+  const limits = limitsOf({ seed, change: policy?.change ?? null, rates, grounding, measured: now.measured });
   console.log(options.json ? JSON.stringify({ now, before, limits }) : report({ now, before, changed: changes.join(", "), limits }));
 }
 

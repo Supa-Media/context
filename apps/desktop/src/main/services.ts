@@ -25,7 +25,7 @@ import { transcribeChunk } from "./transcribe.ts";
 import { ImessageSyncService } from "./imessage.ts";
 import { MessagesBackupService, backupBridgeStatus, machineLabel } from "./messagesBackup.ts";
 import { DesktopUpdater } from "./updater.ts";
-import { createNotepad, createPanel } from "./windows.ts";
+import { createNotepad, createPanel, markQuitting } from "./windows.ts";
 import { FAKE, RENDERER_DIR, RENDERER_UI } from "./launchFlags.ts";
 import type { MainActions, MainContext, MainServices } from "./context.ts";
 import type { PreparedLaunch } from "./startup.ts";
@@ -168,6 +168,7 @@ export async function createServices(
     signed: __CONTEXT_DESKTOP_SIGNED__,
     capturing: () => controller.recording,
     onStateChange: () => push(),
+    willInstall: () => markQuitting(),
     log: (message) => console.log(message),
   });
 
@@ -196,6 +197,7 @@ export async function createServices(
 
   // Let Tex use this Mac: started now if the person turned it on before, and told to the console as it changes.
   const machine = await createAppMachineRunner({
+    loginPath: prepared.loginPath,
     consoleToken: () => connection.token(),
     endpoint: () => ctx.settings.gatewayEndpoint,
     onChange: (status) => ctx.consoleBridge?.emitMachine(status),

@@ -1,0 +1,57 @@
+# A question about one level reads one level (2026-12-24)
+
+SUPA-203. On 2026-12-23, 11 PM to midnight ET, the busiest workspace's object computed for 41 of the hour's 60
+minutes and refused 432 reads as overloaded. Two profiles of it put a quarter of that time in one place: listing the
+files a reader may see (`ws.rows.manifest`), each call reading and judging every row under the folder it was asked
+about. In six minutes of gateway logs, 210 of 711 listings were of the whole tree, about ten thousand keys, and 120 of
+those were a new connection asking for the names at the top level, a dozen of them
+(`mcp/sessionInstructions.js`, on `initialize` and `server/discover`). The owner, 2026-12-24: "can you make sure this
+super long path isnt used anywhere else? I want to knock this out everywhere."
+
+**Decision.** A caller that needs the names in one folder asks for one level, and the object answers one level
+without walking what is below it.
+
+- The object's one-level answer (`ws.rows.children`, `workspaceStore/manifest.js` `childrenPage`) reads the live file
+  rows in path order a few at a time, and once it has a key the reader may see under a subfolder it starts again past
+  that subfolder (`<folder>0`, the byte after `/`). Ten folders holding ten thousand notes cost tens of rows. Before,
+  it read and judged every row under the folder, as the listing does.
+- `tree/level.js` `levelLayout(store, folder)` is the gateway's one-level question: the object's answer where this
+  session reads the object, else the served listing's (`tree/served.js`), in the shape `listImmediateLayout` gives.
+  The connect sketch's top level is its first caller. New code that wants a folder's children uses it, never
+  `treeKeys`, `treeEntries` or a listing of `""`.
+
+**What does not change.** Every row is still judged by the object's own check (`serve.js` `judgeFor`), so a folder
+is named only when the reader may see a note in it, and a subfolder none of whose notes the reader sees is walked to
+its end, because only each note's own judgment says so. A folder the reader cannot see answers as an empty one and
+still costs one read. The gateway judges every name again with `canSee`. An object that does not serve the ask
+hands it to the listing; failing or behind is busy, as before.
+
+**What a simplification would cost.** Jumping to just past the first key of a subfolder, not past the subfolder,
+walks every subtree again. Jumping past `<folder>0` without including it drops a file whose name is a folder's plus
+`0`. Skipping a subfolder because its folder rule hides it drops a note shared by name inside it.
+`apps/mcp/test/objectChildren.test.mjs` holds the answer equal to a whole walk's over a tree of names that sort
+around `/` and `0`, at both scopes, and bounds the rows read; `test/sessionInstructionsTree.test.mjs` holds that the
+sketch asks one level, reads no manifest page, and names no folder `canSee` refuses (each confirmed by sabotage).
+
+## A caller that reads a folder's notes asks for those notes (2026-12-24)
+
+The same night, 384 of the 711 listings were of two org chart folders, the areas folder (about a thousand keys) and
+the positions folder (260), on every `orient` and `project_authority`: the chart reads each position's note and each
+area's `about.md`, and listed every mail, lesson and task file beside them to find those.
+
+**Decision.** `tree/level.js` `folderEntries(store, folder, narrowing)` lists a folder narrowed to what the caller
+reads: `depth` levels (the listing's existing `withinDepth`), or `only: "abouts"`, the `about.md` notes alone, read on
+their own index (`ws_rows_abouts`). The org chart (`projects/organizationFiles.js`) asks for the positions folder's
+first level and the areas' `about.md` notes; orient's seats (`orient/area.js` `seatEntries`) for both at once, the
+areas' `about.md` notes and the folder's first two levels, where the person cards are, in one call and only under
+`mcp.orient-narrow-listing`, so that flag's rollback rolls it back.
+
+**The narrowing is a saving, never a filter.** The control plane's listing does not narrow and answers the whole
+subtree, so every caller still keeps the keys it wants and judges each with `canSee`. A narrowed answer carries
+nothing a whole one would not. An `only` the object does not know is not served.
+
+**What a simplification would cost.** Trusting a narrowed answer without the caller's own match and `canSee` opens a
+note the tree handed by mistake. `test/objectManifest.test.mjs` holds the object's answer at both scopes,
+`test/organizationFiles.test.mjs` that the chart asks narrowly and opens nothing hidden or beside the notes when the
+tree hands everything, and `test/orientArea.test.mjs` that the seats read the same either way (each confirmed by
+sabotage).

@@ -49,6 +49,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
+- [A question about one level reads one level](./storage-and-credentials/one-level-listings.md) (2026-12-24)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
 - [A workspace object's background jobs run from one list of due times](./storage-and-credentials/one-alarm-scheduler.md) (2026-12-16)
 - [The forwarding ledger is read from the workspace object](./storage-and-credentials/forwarding-in-objects.md) (2026-11-06)
@@ -454,6 +455,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot can run on Cloudflare, and its keys are opened only for one run](./app-and-console/bot-runner.md) (2026-12-11)
 - [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Bots share their environment's model sign-ins](./app-and-console/bot-runner.md#bots-share-their-environments-model-sign-ins-supa-300-2026-12-23) (2026-12-23)
+- [A bot has as many backups as there are accounts](./app-and-console/bot-backup-accounts.md) (2026-12-23)
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [A bot can be a coordinator of its own threads](./app-and-console/bot-coordinators.md) (2026-12-23)
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
@@ -857,6 +859,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
 - Auto-merge turns itself on when a pull request is ready
+- Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 
 ## [Routines](./routines.md)
 

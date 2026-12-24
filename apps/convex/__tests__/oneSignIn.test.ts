@@ -56,6 +56,15 @@ afterEach(() => {
 });
 
 describe("the flag", () => {
+  test("no-google: the page is on, and Google is off even with a client set", async () => {
+    const t = setupTest();
+    expect(await t.query(api.functions.oneSignIn.settings, {})).toEqual({ on: true, google: true });
+    vi.stubEnv("CONTEXT_ONE_SIGNIN", "no-google");
+    expect(await t.query(api.functions.oneSignIn.settings, {})).toEqual({ on: true, google: false });
+    expect((await t.fetch("/auth/google/start")).status).toBe(404);
+    expect((await t.fetch("/auth/google/callback")).status).toBe(404);
+  });
+
   test("unset: the routes answer 404, settings say off, and the provider refuses a row made while it was on", async () => {
     const t = setupTest();
     const ada = await createUser(t, gmail("ada"));

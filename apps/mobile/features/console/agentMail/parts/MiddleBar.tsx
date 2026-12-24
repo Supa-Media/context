@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
-import { pointerType, radii } from "../../../design/tokens";
+import { radii } from "../../../design/tokens";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import { chatName, namesOf, seatLine, shownSides } from "../data/names";
 import type { MailParty } from "../data/types";
@@ -30,10 +30,10 @@ export function ChatBar({ back, status, parties, title, info, onInfo }: BarProps
     <Bar style={styles.middleBar}>
       {back}
       <PressRow accessibilityLabel={`${title ?? namesOf(parties)}, details`} ariaExpanded={info} onPress={onInfo} radius={radii.card} style={[styles.who, compact && styles.whoTouch]} hoverStyle={styles.hover} testID="agent-mail-who">
-        <ChatFace parties={parties} size={compact ? 32 : 26} ground={colors.noteSheet} />
-        <View style={compact ? styles.whoStack : styles.whoLine}>
+        <ChatFace parties={parties} size={look.face} ground={colors.noteSheet} />
+        <View style={styles.whoLine}>
           <Named {...chatName(parties, title)} style={[styles.name, { fontSize: look.row }]} />
-          {seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: compact ? pointerType.meta : look.row }]}>{seat}</Text>}
+          {seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, styles.position, { fontSize: compact ? look.sub : look.row }]}>{seat}</Text>}
         </View>
       </PressRow>
       <View style={styles.grow} />

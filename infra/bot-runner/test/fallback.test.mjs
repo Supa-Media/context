@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { FALLBACK_MS, restAfter, restingAt } from "../src/fallback.js";
+import { FALLBACK_MS, fallbackAsk, movesOn, refreshAsk, rest, restAfter, restAfterRun, restingAt } from "../src/fallback.js";
 
 const { fallbackOf, DEFAULT_FALLBACK_MODEL, modelOf, runSettings, costOf, MODELS } = botRunner;
 const AGY = { runs_on: "cloudflare", harness: "antigravity", billing: "subscription", model: "fixture", antigravity_account: "a".repeat(36) };
@@ -98,4 +98,51 @@ test("Claude Opus 5.6 and Sonnet 5.6 are on the model list, priced like 5.5, and
   const codex = { runs_on: "cloudflare", harness: "codex", billing: "subscription", model: "gpt-6.1-terra", fallback: "claude" };
   assert.equal(fallbackOf({ ...codex, fallback_model: "claude-opus-5-6" }).model, "claude-opus-5-6");
   assert.equal(fallbackOf({ ...codex, fallback_model: "claude-sonnet-5-6" }).model, "claude-sonnet-5-6");
+});
+
+/** The Durable Object's storage, as `fallback.js` uses it. */
+function memory(seed = {}) {
+  const data = new Map(Object.entries(seed));
+  return { get: async (key) => data.get(key), put: async (key, value) => void data.set(key, value), data };
+}
+
+test("each sign-in rests by itself, a backup's too, and is asked for again when its rest ends", async () => {
+  const storage = memory();
+  const now = 1000;
+  const limited = { exit: 1, result: { limited: true } };
+  assert.deepEqual(await fallbackAsk(storage, now), {});
+  assert.equal(await restAfterRun(storage, { step: "claude-code/own", more: true }, limited, now), true);
+  // A backup that hits its limit hands on too: it used to be started again and again.
+  assert.equal(await restAfterRun(storage, { step: "codex/account-1", more: true, fallback: true }, limited, now + 5), true);
+  assert.deepEqual(await fallbackAsk(storage, now + 6), { resting: ["claude-code/own", "codex/account-1"] });
+  // Nothing after it: it rests, but the run is not handed on.
+  assert.equal(await restAfterRun(storage, { step: "codex/account-2", more: false }, { exit: 1, result: {} }, now + 6), false);
+  // The first one's rest is over: the next start passes over the others only.
+  assert.deepEqual(await fallbackAsk(storage, now + FALLBACK_MS), { resting: ["codex/account-1", "codex/account-2"] });
+  // A clean run ends its own rest and drops the ones that are over.
+  await restAfterRun(storage, { step: "codex/account-1" }, { exit: 0, result: {} }, now + FALLBACK_MS);
+  assert.deepEqual(Object.keys(storage.data.get("rests")), ["codex/account-2"]);
+});
+
+test("a run someone stopped rests nothing, and one that can't launch rests its own step", async () => {
+  const storage = memory();
+  assert.equal(await restAfterRun(storage, { step: "claude-code/own", more: true }, { exit: null, result: {}, stopped: true }), false);
+  assert.deepEqual(await fallbackAsk(storage), {});
+  await rest(storage, { step: "claude-code/own" });
+  assert.deepEqual(await fallbackAsk(storage), { resting: ["claude-code/own"] });
+  assert.equal(storage.data.has("fallbackUntil"), false);
+});
+
+test("a gateway that names no step keeps the one rest it had, and a refresh asks for the run's own sign-in", async () => {
+  const storage = memory();
+  assert.equal(await restAfterRun(storage, { backup: true }, { exit: 1, result: {} }), true);
+  assert.deepEqual(await fallbackAsk(storage), { fallback: true });
+  assert.deepEqual(refreshAsk({ step: "codex/account-1", fallback: true }), { fallback: true, step: "codex/account-1" });
+  assert.deepEqual(refreshAsk({ step: null }), {});
+  assert.deepEqual(refreshAsk({ step: "a b/own" }), {});
+  // Only a limit moves on at once; another failure waits its usual time.
+  assert.equal(movesOn({ step: "claude-code/own", more: true }, { limited: true }), true);
+  assert.equal(movesOn({ step: "claude-code/own", more: false }, { limited: true }), false);
+  assert.equal(movesOn({ step: "claude-code/own", more: true }, { is_error: true }), false);
+  assert.equal(movesOn({ environmentHealthyPeers: true }, { codexFailure: "rate" }), true);
 });

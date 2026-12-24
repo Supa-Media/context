@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { coordinate, loadSession } from "../src/coordinator.mjs";
 import { claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
-import { SESSION_LIMIT_TOKENS, againOf, eventText, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
+import { SESSION_LIMIT_TOKENS, againOf, eventText, leftOf, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
 import { TOOLS, callTool, respond } from "../src/coordinatorTools.mjs";
 import { coordinatorOn } from "../src/coordinatorPlan.mjs";
 import { harnesses } from "../src/harnesses.js";
@@ -81,6 +81,7 @@ const usage = { input_tokens: 10, output_tokens: 1 };
   fs.appendFileSync(base + "/wakes", JSON.stringify({ input, model: args[args.indexOf("--model") + 1], resumed: args.includes("--resume") }) + "\\n");
   emit({ type: "system", subtype: "init", session_id: args[args.indexOf(args.includes("--resume") ? "--resume" : "--session-id") + 1] });
   emit({ type: "assistant", message: { id: "m" + Date.now(), content: [{ type: "text", text: "ok" }], usage } });
+  emit({ type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } });
   ${turnSource}
   server.kill();
   emit({ type: "result", result: "Answered.", is_error: false, usage });
@@ -203,12 +204,14 @@ const fs = require("node:fs"), args = process.argv.slice(2), input = fs.readFile
 const count = fs.existsSync(dir + "/turns") ? fs.readFileSync(dir + "/turns", "utf8").trim().split("\\n").length : 0;
 fs.appendFileSync(dir + "/turns", JSON.stringify({ args, input }) + "\\n");
 const emit = (row) => fs.writeSync(1, JSON.stringify(row) + "\\n");
-const say = (text, size = 100) => { emit({ type: "assistant", message: { id: "m" + count, content: [], usage: { input_tokens: size, output_tokens: 1 } } }); emit({ type: "result", result: text, is_error: false, usage: { input_tokens: size, output_tokens: 1 } }); };
+const used = () => emit({ type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } });
+const say = (text, size = 100) => { used(); emit({ type: "assistant", message: { id: "m" + count, content: [], usage: { input_tokens: size, output_tokens: 1 } } }); emit({ type: "result", result: text, is_error: false, usage: { input_tokens: size, output_tokens: 1 } }); };
 ${claude}
 `, { mode: 0o755 });
   const out = [];
   const env = { PATH: process.env.PATH, HOME: home, COORDINATOR_HOME: join(home, ".coordinator"), MODEL: "claude-opus-5-6", HELPER_MODELS: '{"small":"claude-haiku-5-5"}' };
-  return { dir, home: env.COORDINATOR_HOME, out, env, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
+  const now = (s) => writeFileSync(join(base, "snapshots"), JSON.stringify([{ ...full[0], ...s }]));
+  return { dir, home: env.COORDINATOR_HOME, out, env, now, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
     run: (extra = {}) => coordinate({ dir, env: { ...env, ...extra }, times: FAST, claude: bin, emit: (text) => out.push(text) }) };
 }
 const working = { id: "t-1", name: "Build", state: "working", ended: false, keys: ["x:1"] };
@@ -254,6 +257,20 @@ test("signals wake it once each, a thread's end is not told twice, and a burst i
   assert.equal(told[0].input.match(/quiet for 10 minutes/g).length, 1);
   assert.match(told[0].input, /red checks/);
   writeFileSync(join(l.dir, "helper-1.json"), '{"status":"done"}');
+  await done;
+});
+
+test("a thread stopped and restarted in one turn does not wake it again once settled", linux, async (t) => {
+  const again = { ...working, id: "t-2" };
+  const l = loop(t, { snapshots: [{ threads: [working] }, { threads: [again] }], claude: 'if (count === 0) fs.writeFileSync(dir + "/helper-1.json", \'{"status":"failed","reason":"killed-stopped"}\'); say("ok");' });
+  const done = l.run();
+  await until(() => existsSync(join(l.dir, "helper-1.json")), "the stopped thread's result");
+  await sleep(1500);
+  assert.ok(l.turns().length <= 2, `${l.turns().length} turns with nothing new`);
+  l.now({ threads: [{ ...again, state: "done", ended: true }] });
+  writeFileSync(join(l.dir, "helper-2.json"), '{"status":"done"}');
+  await until(() => l.turns().some((x) => /Ended: settle it now/.test(x.input)), "the end of the running thread");
+  l.now({});
   await done;
 });
 
@@ -337,6 +354,8 @@ test("a Codex bot's session goes on across runs, in a home of its own, and each 
 
 test("Codex's own tools are off, its sandbox read-only, and no call waits for an approval nobody can give", () => {
   const config = codexConfig({ prompt: 'Say "hi"\nthen stop', servers: { context: { url: "https://context.invalid/mcp" }, threads: { command: "node", args: ["/x.mjs"], env: { A: "b\"c" } } } });
+  // GPT-6 models reach Context and the threads only through it: off, Anvil's first run had no tools and did nothing.
+  assert.doesNotMatch(config, /code_mode/);
   for (const line of ['sandbox_mode = "read-only"', 'approval_policy = "never"', "shell_tool = false", "unified_exec = false", "enabled = false", 'web_search = "disabled"', 'developer_instructions = "Say \\"hi\\"\\nthen stop"', 'A = "b\\"c"', 'bearer_token_env_var = "CONTEXT_TOKEN"'])
     assert.ok(config.split("\n").includes(line), line);
   assert.equal(config.match(/default_tools_approval_mode = "approve"/g).length, 2);
@@ -369,7 +388,9 @@ test("a turn has no built-in tool: only Context and the thread tools, everything
 test("coordinator mode needs the card, a unified Claude Code or Codex run and the switch", () => {
   const run = { coordinator: true, harness: "claude-code" };
   for (const harness of ["claude-code", "codex", undefined]) assert.equal(coordinatorOn(undefined, { ...run, harness }, true), true);
-  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", { ...run, coordinator: "on" }, true], ["1", run, false], ["1", { ...run, harness: "antigravity" }, true], ["1", { ...run, fallback: true }, true]])
+  // A bot resting its own harness runs on its backup, and is a coordinator there too.
+  for (const harness of ["claude-code", "codex"]) assert.equal(coordinatorOn("1", { ...run, harness, fallback: true }, true), true);
+  for (const [value, each, unified] of [["0", run, true], ["off", run, true], ["1", { ...run, coordinator: "on" }, true], ["1", run, false], ["1", { ...run, harness: "antigravity" }, true]])
     assert.equal(coordinatorOn(value, each, unified), false);
   const env = (coordinator) => orchestrationEnv(harnesses["claude-code"], { bot: "worker" }, { coordinator }, true);
   assert.equal(env(true).COORDINATOR, "1");
@@ -401,6 +422,47 @@ test("it wakes itself again only for an unanswered person or work that moves", (
   assert.equal(ask({ work: [{}], free: 0 }), null);
   assert.equal(ask({ work: [{}], late: true }), null);
   assert.equal(ask({ threads: [{ ended: true }] }, { before: { moved: "b" }, idle: 1 }), null, "a turn that moved nothing twice rests");
+  assert.equal(ask({ work: [{ key: "a:1" }] }, { left: new Set(["a:1"]) }), null, "a row it already left");
+  assert.equal(ask({ work: [{ key: "a:1" }, { key: "b:1" }] }, { left: new Set(["a:1"]) }), "work", "a new row beside it");
+});
+
+// 2026-12-24: one mail a bot had marked as on it cost two more model turns after every turn that did something.
+test("a row the coordinator looked at twice and left doesn't wake it again until it changes", () => {
+  const state = (moved, work, over = {}) => ({ people: [], threads: [], work: work.map((key) => ({ key })), free: 1, late: false, moved, ...over });
+  const next = (left, before, snapshot, idle) => leftOf({ left, before: { ...snapshot, moved: before }, snapshot, idle });
+  assert.deepEqual([...next(new Set(), "a", state("b", ["r:1"]), 0)], [], "its turn did something");
+  assert.deepEqual([...next(new Set(), "b", state("b", ["r:1"]), 0)], [], "one more try");
+  const left = next(new Set(), "b", state("b", ["r:1"], { threads: [{ id: "t-1", ended: true }] }), 1);
+  assert.deepEqual([...left], ["t-1", "r:1"]);
+  assert.deepEqual([...next(left, "b", state("c", ["r:1"], { free: 0 }), 0)], ["r:1"], "a settled thread is forgotten, a full box forgets nothing");
+  assert.deepEqual([...next(left, "b", state("c", ["r:2"]), 0)], [], "a newer version is new work");
+  assert.deepEqual([...next(new Set(), "b", state("b", ["r:1"], { free: 0 }), 1)], [], "a row it had no slot for was not left");
+  assert.deepEqual([...leftOf({ left: new Set(), before: state("b", ["r:1"]), snapshot: state("b", ["r:1", "n:1"]), idle: 1 })], ["r:1"], "a row that came during the turn was not looked at");
+});
+
+test("work left alone is looked at twice, then no longer wakes it", linux, async (t) => {
+  const b = await box(t, [mail("a", "bot-x"), mail("b", "bot-y")], `
+    const first = !fs.existsSync(base + "/first");
+    fs.writeFileSync(base + "/first", "");
+    if (first) await tool("start_thread", { name: "Look", brief: "Look at it.", size: "small", keys: ["a:1"] });
+    if (input.includes("Ended: settle it now")) { await context({ answer: "a" }); await tool("finish_thread", { thread: "t-1", evidence: "the reply is there" }); }`);
+  b.shell(runCommand());
+  await until(() => b.wakes().length === 3, "the two looks after the first turn");
+  await sleep(600);
+  assert.equal(b.wakes().length, 3);
+  writeFileSync(join(b.base, "thread-done"), "");
+  await until(() => existsSync(join(b.dir, "exit")), "the run's end");
+  assert.equal(b.wakes().length, 4, "settling the thread is one turn, with the other row still left");
+});
+
+test("finishing a thread says which of its rows are still open, once", async (t) => {
+  const dir = scratch(t, "coordinator-finish-");
+  const finish = async (work) => callTool("finish_thread", { thread: "t-1", evidence: "replied in the thread" }, { dir, work: async ([action]) => {
+    if (action === "snapshot") return { ok: true, out: JSON.stringify({ people: [], work, threads: [{ id: "t-1", ended: true, state: "done", keys: ["a:1", "b:1"] }] }), error: "" };
+    return { ok: action === "retry", out: "", error: "Stale claim" };
+  } });
+  assert.deepEqual(await finish([{ key: "z:1" }]), { ok: true, text: "Settled t-1." });
+  assert.match((await finish([{ key: "a:2" }, { key: "z:1" }])).text, /^Settled t-1\. Still open[^:]*: a:2\. .*settle_work it now/);
 });
 
 test("a turn's tokens are counted whether or not it was cut off", () => {
@@ -427,4 +489,21 @@ test("the thread tools pass each argument whole, never through a shell, and answ
   assert.equal(await respond({ method: "notifications/initialized" }, { dir }), null);
   assert.equal((await respond({ id: 1, method: "tools/list" }, { dir })).result.tools, TOOLS);
   assert.equal((await respond({ id: 2, method: "tools/call", params: { name: "bash" } }, { dir, work })).result.isError, true);
+});
+
+test("a run that never reached its tools ends as a failure and forgets its session; a quiet one does not", linux, async (t) => {
+  const work = [{ key: "x:1", kind: "row" }];
+  const mute = (text) => `emit({ type: "result", result: ${JSON.stringify(text)}, is_error: false, usage: {} });`;
+  const blind = loop(t, { snapshots: [{ work }], claude: mute("I could not reach my tools.") });
+  assert.equal((await blind.run()).failed, true);
+  const end = JSON.parse(blind.out.at(-1));
+  assert.deepEqual([end.subtype, end.is_error], ["error_no_tools", true]);
+  assert.deepEqual([loadSession(blind.home).id, loadSession(blind.home).recaps.length], [null, 0], "the next one does not start by believing it");
+  // Every call refused is the same as none.
+  const refused = loop(t, { snapshots: [{ work }], claude: 'emit({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "no" }] } });' + mute("No.") });
+  assert.equal((await refused.run()).failed, true);
+  assert.equal((await loop(t, { snapshots: [{}], claude: mute("Nothing to do.") }).run()).failed, false);
+  assert.equal((await loop(t, { snapshots: [{ work }], claude: 'say("Left it for later.");' }).run()).failed, false);
+  const call = (status) => JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", status, error: status === "failed" ? { message: "no" } : null } });
+  assert.deepEqual(["completed", "failed"].map((status) => codexOutcome({ stdout: call(status) }, null, null).calls), [1, 0]);
 });

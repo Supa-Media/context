@@ -53,6 +53,7 @@ export const ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   "install",
   "invite",
   "join",
+  "kit",
   "lab",
   "login",
   "mail",

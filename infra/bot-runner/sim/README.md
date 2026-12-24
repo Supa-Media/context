@@ -67,6 +67,7 @@ pnpm sim:org                             as things stand
 pnpm sim:org --policy three-approvals    one policy changed, side by side (--list names them)
 pnpm sim:org --card coordinator=on       one line changed on every bot's card; --var and --against work too
 pnpm sim:org --started 30                30 projects started a day
+pnpm sim:org --grounding seats.json      each seat's own measured grounding
 pnpm sim:org --fit                       fit the waits of real projects again
 ```
 
@@ -76,7 +77,7 @@ pnpm sim:org --fit                       fit the waits of real projects again
    until the number of finished projects settles (`join.mjs`).
 
 **Quality** follows Dev's definition (`QUALITY` in `org.mjs`): a person's review counts most, then each specialist whose
-comment changed the project, times how close that specialist is to a person at that moment, then every other comment. A
+comment changed the project, times how close that specialist is to a person at that moment and how well grounded it is, then every other comment. A
 comment is a vote, a brief sign-off or an escalation; asking an area's owner to deploy is not a review. Which comments
 change a project is a made-up rate until somebody measures it. A yes given after the code was merged changed nothing.
 
@@ -89,12 +90,33 @@ voters have heard from their person, and `regular-check-ins` asks every 2 days a
 `org.mjs` also holds the made-up organization, the policy changes, the rates measured on a real organization
 (`MEASURED`, `TIMED`) and everything assumed (`ASSUMED`). Measure the rates again when they get old.
 
+**Grounding** (`grounding.mjs`) is how far a bot reads the notes before it writes, keeps them up, and backs its claims.
+It is counted, not simulated: `pnpm sim:grounding <folder>` reads copies of session and mail notes and prints the three
+rates for each bot. It cannot see helpers' own calls or whether a link backs the claim beside it, and it says "not
+measured" where it saw too little. Rename the bots of its `--json` answer to this organization's seats and pass the file
+to `--grounding`; a missing rate counts as 0.7. Keep real numbers out of this repository. A seat's grounding multiplies
+what its comments are worth, and a builder's sets how many pull requests are done again, which costs time and money.
+`--policy well-grounded` and `--policy badly-grounded` show what it is worth.
+
 **Waits** (`closing.mjs`). Real projects wait after the work is done, not before it: most briefs are approved after the
 first merge, and two thirds of a project's life comes after its last one, waiting for the last check and closing. The
 policy simulator has no such steps, so each of its projects is laid out again with those waits (`PRACTICE`), fitted to 44
-timed projects with a few that take days. The 2-hour closing rule was left out of the fit, to check it: for the real projects
-it works out at 11.1 hours on average, for the simulated ones about 12. `--policy close-in-2-hours` tries that rule, and
-`--policy briefs-first` runs the policies as written, with no brief approved late. Not modeled: CI waits, merge conflicts, and work whose size depends on its quality.
+timed projects with a few that take days. Since context#1457 the bot that merges a project's last change closes it within
+2 hours, so that is the normal case here, assuming every bot does it in time; `--policy close-by-owner` is how it was
+when those projects were timed. The rule was left out of the fit, to check it: for the real projects it works out at 11.1
+hours on average, for the simulated ones about 12. `--policy briefs-first` runs the policies as written, with no brief approved late. Not modeled: CI waits, merge conflicts, and work whose size depends on its quality.
+
+**Baseline**, seed 1, Dec 24, 2026, with the 2-hour closing rule and no grounding file. Run it again after a change to the
+rates in `org.mjs` or to the runner, and update this.
+
+| | A day | A week | A month |
+| --- | --- | --- | --- |
+| Projects finished | 10 | 67 | 286 |
+| Pull requests merged | 94 | 657 | 2,811 |
+| Cost at list price | $160 | $1,117 | $4,787 |
+
+Quality 11 of 100. Start to finish 11.9 hours on average and 4.3 in the middle case; with `close-by-owner`, 23.9 and
+15.9. The real organization finished 7 a day when it was measured, so the simulator is somewhat optimistic.
 
 ## Adding to it
 

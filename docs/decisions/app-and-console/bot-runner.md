@@ -225,7 +225,7 @@ or review items start a model. Keep the fixed mail window for ordinary changes.
 A due routine, an owner's manual wake or a validated urgent handoff skips the
 batch delay, while spending pauses still hold. The bot's owner can request an immediate
 check from the panel or an unbound writable MCP connection with
-`manage area {bot_run:{op:"wake",bot}}`. The response acknowledges delivery.
+`manage area {bot_run:{op:"wake",bot}}`. The response acknowledges delivery. Every op shares one ownership check; one that can't be read says "try again", never "not yours".
 Use `op:"status"` to distinguish waiting, running and paused states. For
 urgent mail, use `write mail` with `{kind:"ask",to:bot,text,urgent:true}`
 on the owner's own mail note in that bot's folder. A bound agent can escalate a directed ask with
@@ -646,7 +646,7 @@ none of its own for that harness:
 - **Own first, absent only.** For each harness the bot's own sign-in goes first. The environment's is used only when the
   bot has no entry of its own for that harness (a disconnected ChatGPT connection counts as none). One that is there but
   does not open, has expired or pays another way is never stood in for: the run moves on to the next ranked harness, as
-  an own-credential error always did. A vault that can't be listed counts as "has one".
+  an own-credential error always did. A card with `fallbacks:` differs: [bot-backup-accounts](./bot-backup-accounts.md).
 - **Sealed like a network secret.** Each is a vault entry (`apps/mcp/src/botRunner/environmentSignIns.js`) whose sealed
   meta names the environment and harness (`runnerEnvironment`) and its creator; only the bot's own person's entries,
   in this workspace's vault, for the card's environment and that harness, are ever opened. They never match a bot's own
@@ -697,4 +697,4 @@ once used a fresh session that knew nothing of the run: it said "0 helpers runni
   refuses it, so it never asks for a reply. `work` shows each steer once in its next answer (`steers.mjs`),
   `next-asks` prints it marked, and an unseen one is carried to the next run once.
 
-`HUMAN_REPLY_SLOT=0` turns the slot off. Reversing it: `humanReplyFork` or `humanReplySlot.test.mjs` fails.
+`HUMAN_REPLY_SLOT=0` turns the slot off; each reply logs `human_reply_end`. Reversing it: `humanReplyFork` or `humanReplySlot.test.mjs` fails.

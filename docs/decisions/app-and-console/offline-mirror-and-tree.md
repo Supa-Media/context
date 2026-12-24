@@ -357,6 +357,9 @@ age bound reached them: every complete sync re-derives, from the server's own
 `canSee`, what this device may hold. A `FILE_NOT_FOUND` from `readNotes` is an
 answer about that path and drops it even from an incomplete run.
 
+A moved head syncs its own context, at most once a minute:
+[device-sync-floor](./device-sync-floor.md).
+
 #### The ancestor rule
 
 A three-way merge needs the body at the version the draft was typed on

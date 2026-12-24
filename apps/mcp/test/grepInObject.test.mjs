@@ -47,7 +47,7 @@ function durableSql() {
   };
 }
 
-function namespace() {
+function namespace(onStore = null, concurrency = true) {
   const objects = new Map();
   return {
     idFromName: (name) => ({ name }),
@@ -55,7 +55,8 @@ function namespace() {
       if (!objects.has(id.name)) {
         const sql = durableSql();
         const kept = texObjects(sql);
-        const store = { objects: kept, rows: workspaceRows(sql), members: workspaceMembers(sql), facts: workspaceFacts(sql, kept) };
+        const store = { objects: kept, rows: workspaceRows(sql), members: workspaceMembers(sql), facts: workspaceFacts(sql, kept), grepConcurrencyEnabled: concurrency };
+        onStore?.(store);
         objects.set(id.name, { fetch: (request) => serveWorkspaceStore(store, request) });
       }
       return objects.get(id.name);
@@ -81,8 +82,8 @@ const NOTES = [
   ["projects/locked.md", "---\ncontext_encryption: v1\n---\nTODO hidden\n"],
 ];
 
-async function seeded(notes = NOTES) {
-  const env = { WORKSPACE_STORE: namespace() };
+async function seeded(notes = NOTES, { onStore = null, concurrency = true } = {}) {
+  const env = { WORKSPACE_STORE: namespace(onStore, concurrency) };
   const ws = workspaceClient(env, "ws_one");
   await ws.rows.put([
     ...notes.map(([path], n) => ({ id: `n${n}`, noteId: ID(n), path, kind: "file", uploaded: 1_762_000_000_000, at: 10 })),
@@ -93,6 +94,9 @@ async function seeded(notes = NOTES) {
   await ws.setHome(HOMES.OBJECT);
   return ws;
 }
+
+const directGrep = (ws, request = {}) => ws.grep({ scope: "private", groups: [], ...request });
+const manyNotes = (count = 300) => Array.from({ length: count }, (_, n) => [`many/${String(n).padStart(4, "0")}.md`, `needle ${n}\n`]);
 
 const READERS = {
   team: { scope: "team", groups: [] },
@@ -176,6 +180,88 @@ test("a long grep lets another read of the object in between its slices", { skip
   assert.equal(answer.read, notes.length, "the grep still reads every note in one call");
   assert.equal(answer.cursor, null);
   assert.deepEqual(order, ["other", "grep"], "the second read is answered while the first grep is still going");
+});
+
+test("ws.grep queues only after files narrow the candidates", { skip }, async () => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let held = false;
+  const ws = await seeded(manyNotes(), { onStore(store) {
+    const get = store.objects.get.bind(store.objects);
+    store.objects.get = (...args) => {
+      if (!held) { held = true; entered.resolve(); return release.promise.then(() => get(...args)); }
+      return get(...args);
+    };
+  } });
+  const large = directGrep(ws, { pattern: "needle", limit: 500 });
+  await entered.promise;
+  const narrow = await directGrep(ws, { pattern: "needle", files: "many/0000.md" });
+  assert.equal(narrow.total, 1);
+  assert.equal(narrow.queueWaitMs, 0, "a files-filtered one-note grep does not wait for the large scan");
+  release.resolve();
+  assert.equal((await large).read, 300);
+});
+
+test("two large ws.grep scans serialize per object", { skip }, async () => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let active = 0;
+  let maxActive = 0;
+  const ws = await seeded(manyNotes(), { onStore(store) {
+    const get = store.objects.get.bind(store.objects);
+    store.objects.get = async (...args) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      if (active === 1) { entered.resolve(); await release.promise; }
+      try { return get(...args); } finally { active -= 1; }
+    };
+  } });
+  const first = directGrep(ws, { pattern: "needle", limit: 500 });
+  await entered.promise;
+  const second = directGrep(ws, { pattern: "needle", limit: 500 });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  release.resolve();
+  const [, answer] = await Promise.all([first, second]);
+  assert.ok(answer.queueWaitMs > 0, `second scan waited ${answer.queueWaitMs}ms`);
+});
+
+test("ws.grep concurrency can be disabled per object", { skip }, async () => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let active = 0;
+  let maxActive = 0;
+  const ws = await seeded(manyNotes(), { concurrency: false, onStore(store) {
+    const get = store.objects.get.bind(store.objects);
+    store.objects.get = async (...args) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      if (active === 1) { entered.resolve(); await release.promise; }
+      try { return get(...args); } finally { active -= 1; }
+    };
+  } });
+  const first = directGrep(ws, { pattern: "needle", limit: 500 });
+  await entered.promise;
+  const second = directGrep(ws, { pattern: "needle", limit: 500 });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  release.resolve();
+  const [, answer] = await Promise.all([first, second]);
+  assert.equal(answer.queueWaitMs, 0, "disabled concurrency records no queue wait");
+  assert.ok(maxActive > 1, "the second large scan overlaps when concurrency is disabled");
+});
+
+test("a failed ws.grep releases the queue", { skip }, async () => {
+  let fail = true;
+  const ws = await seeded(manyNotes(), { onStore(store) {
+    const get = store.objects.get.bind(store.objects);
+    store.objects.get = (...args) => {
+      if (fail) { fail = false; throw new Error("synthetic body read failure"); }
+      return get(...args);
+    };
+  } });
+  await assert.rejects(directGrep(ws, { pattern: "needle", limit: 500 }));
+  const answer = await directGrep(ws, { pattern: "needle", limit: 500 });
+  assert.equal(answer.read, 300);
+  assert.equal(answer.queueWaitMs, 0, "the failed scan left no held queue entry");
 });
 
 test("a partial grep with no match yet says it is not a final answer, on both paths", { skip }, async () => {

@@ -20,7 +20,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fromPerson } from "./personFirst.mjs";
 import { humanReplyModel } from "./humanReplyPlan.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
-import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, noUsage, wakeText } from "./coordinatorWake.mjs";
+import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
 export const TIMES = Object.freeze({
@@ -108,7 +108,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const ends = new Set(); // threads whose end a turn has seen
   const told = new Set(); // messages between threads a turn has seen
   const asked = new Map(); // how many turns were shown each unanswered message
-  let steers = [], turns = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
+  let left = new Set(); // work and ended threads it has looked at twice and left as they are
+  let steers = [], turns = 0, calls = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
   let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
 
   const program = (command, args, options) => runProgram(command, args, { env, killMs: times.kill, onChild, ...options });
@@ -118,11 +119,13 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     const result = await program(join(dir, "work"), ["refresh"], { timeoutMs, ...(known ? { until: () => freshPerson(known), poll: times.poll } : {}) });
     return result.code === 0 && !result.cut;
   };
-  let now = null;
+  let now = null, fresh = false;
   const look = async () => {
     const result = await program(join(dir, "work"), ["snapshot"], { timeoutMs: 20_000 });
+    fresh = false;
     // One read that fails must not end the loop while threads run: the last snapshot stands until the next one.
     try { now = JSON.parse(result.stdout); } catch (error) { if (now === null) throw error; return now; }
+    fresh = true;
     if (Array.isArray(now.steer)) steers.push(...now.steer);
     groups = now.threads.filter((t) => !t.ended).map((t) => t.id.slice(2));
     return now;
@@ -159,6 +162,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       emit(result.stdout.endsWith("\n") || !result.stdout ? result.stdout : result.stdout + "\n");
       const outcome = models.outcome(result, prepared, session);
       addUsage(usage, outcome.usage);
+      calls += outcome.calls;
       if (outcome.acted) Object.assign(session, { id: outcome.sessionId ?? id, context: outcome.context, total: outcome.total ?? null });
       return { ...outcome, resume };
     };
@@ -206,6 +210,10 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // New mail means the list is old. `work start` read it a moment ago for the first turn.
     if (again !== "start" && events.some((e) => e.item.type !== "signal")) await refresh(person ? times.refreshForPerson : times.refresh);
     const before = await look();
+    // A thread stopped and restarted in one turn ends after that turn's snapshot and is settled before the next: there is
+    // nothing to tell, and its result file must not wake the model again and again (2026-12-23, one bot every 15 seconds).
+    if (fresh) for (const name of finished) if (!before.threads.some((t) => name === `helper-${t.id.slice(2)}.json`)) ends.add(name);
+    if (!again && !events.length && finished.every((name) => ends.has(name))) continue;
     // A slow provider can use up a whole turn before a reply is sent. The next one then only answers, with longer to do it;
     // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
@@ -236,11 +244,15 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     fails = 0;
     await refresh(times.refresh, new Set(events.map((e) => e.name)));
     const after = await look();
-    again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle });
+    again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle, left });
+    if (!focus) left = leftOf({ left, snapshot: after, before, idle });
     idle = after.moved !== before.moved ? 0 : idle + 1;
   }
-  const failed = fails > 0;
-  emit(JSON.stringify({ type: "result", subtype: failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
+  const blind = unreached({ turns, calls, failed: fails > 0, limited: last.limited, snapshot: now });
+  // A session that says it has no tools would go on believing it.
+  if (blind) { if (session.id) models.drop(session.id, prepared, env); Object.assign(session, { id: null, context: 0, total: null, recaps: [] }); saveSession(); }
+  const failed = fails > 0 || blind;
+  emit(JSON.stringify({ type: "result", subtype: blind ? "error_no_tools" : failed ? "error_during_execution" : "success", is_error: failed, num_turns: turns, ...(failed && last.limited ? { limited: true } : {}), result: failed ? last.text.slice(0, 500) : `${turns} wakes`, model, usage }) + "\n");
   return { turns, failed, usage };
 }
 
