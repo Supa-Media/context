@@ -316,6 +316,16 @@ describe("typing, refusals and other people while a new note joins", () => {
     expect(browser.editor.draft).toBe("# \n\nMilk.\n");
   });
 
+  test("in older storage, whose reads never answer a shared version, the note goes on as it was", async () => {
+    onRead = async (path) => ({ ...read(path), text: "not what was saved", etag: "another-older-version" });
+    await writeNew("# \n\nMilk.\n");
+    await pass(2300);
+    expect(reads).toBe(3);
+    expect(browser.editor.etag).toBe(RAW);
+    expect(browser.editor.draft).toBe("# \n\nMilk.\n");
+    expect(browser.editor.status).toBe("saved");
+  });
+
   test("when every read fails, the next words are still stored by an ordinary save", async () => {
     onRead = async () => { throw new Error("the read failed in this test"); };
     await writeNew("# \n\nMilk.\n");

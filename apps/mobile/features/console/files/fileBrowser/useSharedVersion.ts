@@ -22,9 +22,12 @@ interface JustWritten {
   /** The version the write answered with. */
   etag: string;
   /**
-   * Whether the editor may move onto the shared version now. While it may
-   * not, the answer is dropped and the note is read again once it may.
-   * Absent: always.
+   * An ordinary save's: whether the editor may move onto the shared version
+   * now. While it may not, the answer is dropped and the note is read again
+   * once it may. An answer that is not shared changes nothing, so a note in
+   * older storage goes on as the save left it.
+   *
+   * Absent for a queued write, which follows whatever the read answers.
    */
   quiet?: () => boolean;
 }
@@ -45,7 +48,7 @@ export function useSharedVersion(deps: SharedVersionDeps) {
   }, []);
 
   return useCallback(
-    ({ path, shownAt = path, etag, quiet = () => true }: JustWritten): void => {
+    ({ path, shownAt = path, etag, quiet }: JustWritten): void => {
       if (workspaceId === null) return;
       const generation = openRun.current;
       // Still the open this write came from, on the version it made. A later
@@ -61,7 +64,7 @@ export function useSharedVersion(deps: SharedVersionDeps) {
       const whenQuiet = (attempt: number) => {
         setTimeout(() => {
           if (!current()) return;
-          if (quiet()) reread(attempt);
+          if (quiet?.() !== false) reread(attempt);
           else whenQuiet(attempt);
         }, QUIET_MS);
       };
@@ -76,9 +79,10 @@ export function useSharedVersion(deps: SharedVersionDeps) {
         void readNote({ workspaceId, path })
           .then((canonical) => {
             if (!current()) return;
-            // Something was typed, sent or renamed while the read was out.
-            if (!quiet()) return whenQuiet(attempt);
             const shared = canonical.etag.startsWith("c2.");
+            if (!shared && quiet !== undefined) return retry(attempt);
+            // Something was typed, sent or renamed while the read was out.
+            if (quiet?.() === false) return whenQuiet(attempt);
             dispatch({
               type: "queueCanonicalized",
               etag: canonical.etag,
