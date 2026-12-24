@@ -122,6 +122,10 @@ function selfTest() {
     ["a screen trips 1", of("apps/mobile/features/projects/ProjectRow.tsx", test).includes(1)],
     ["sign-in trips 2", of("apps/mcp/src/oauth.js", test).includes(2)],
     ["who can see what trips 2", of("apps/mcp/src/privacy/engine.js", test).includes(2)],
+    ...["grepHere", "listing", "manifest", "serve"].map((name) => [
+      `${name}.js, which applies who can see a note, trips 2`,
+      of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",
+    ]),
     ["the file that starts bot runs trips 2", of("infra/bot-runner/src/runner.js", test).includes(2)],
     ["whose bot a card is trips 2", of("apps/mcp/src/botRunner/cards.js", test).includes(2)],
     ["a workflow trips 2", of(".github/workflows/ci.yml").includes(2)],
