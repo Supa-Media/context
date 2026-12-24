@@ -83,6 +83,7 @@ export function noteDocument(view: NoteView) {
     itemHint,
     setLineState,
     holdLink,
+    onAskLink,
     moving,
     settledAt,
     setFocused,
@@ -552,6 +553,7 @@ export function noteDocument(view: NoteView) {
           onOpenTag={onOpenTag}
           onMissingNote={onMissingNote}
           onLinkHold={holdLink}
+          onAskLink={onAskLink}
           onSuggest={onSuggest}
           onPickSuggestion={onPickSuggestion}
           /*

@@ -8,8 +8,11 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { densityFor } from "../../app/frame";
+import { Dialog } from "../../design/components/Dialog";
 import { FocusRing } from "../../design/components/FocusRing";
 import { Icon } from "../../design/components/Icon";
 import { TextField } from "../../design/components/Input";
@@ -58,6 +61,7 @@ export function LinkSheet({
 }): JSX.Element {
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const [typed, setTyped] = useState("");
   const rows = useMemo(() => linkRows(typed, paths, self), [typed, paths, self]);
 
@@ -78,6 +82,53 @@ export function LinkSheet({
       }),
     [],
   );
+
+  const find = (
+    <>
+      <TextField
+        label="Web address or note"
+        labelHidden
+        value={typed}
+        onChangeText={setTyped}
+        placeholder="Paste a web address, or type a note's name"
+        autoFocus
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="done"
+        onSubmitEditing={() => {
+          if (rows.length > 0) onPick(rows[0].link);
+        }}
+        onKeyPress={(event) => {
+          if (event.nativeEvent.key === "Escape") onCancel();
+        }}
+        // 16, not the pointer 13: iOS Safari zooms the page into any
+        // field set smaller, and this one opens with the keyboard.
+        style={styles.field}
+        testID="link-sheet-field"
+      />
+
+      <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+        {rows.map((row, index) => (
+          <LinkSheetRow key={row.key} row={row} first={index === 0} onPress={() => onPick(row.link)} />
+        ))}
+      </ScrollView>
+    </>
+  );
+
+  /*
+    A computer has no thumb to bring a sheet to: the link key opens the same
+    field and rows in the one dialog, in the middle of the window.
+  */
+  if (Platform.OS === "web" && !compact) {
+    return (
+      <Dialog title="Link" onClose={onCancel} testID="link-sheet">
+        <Text variant="rowSub" numberOfLines={1}>
+          on &ldquo;{words}&rdquo;
+        </Text>
+        {find}
+      </Dialog>
+    );
+  }
 
   return (
     <Modal aria-label="Link" transparent animationType="slide" visible onRequestClose={onCancel}>
@@ -106,33 +157,7 @@ export function LinkSheet({
               </View>
             </View>
 
-            <TextField
-              label="Web address or note"
-              labelHidden
-              value={typed}
-              onChangeText={setTyped}
-              placeholder="Paste a web address, or type a note's name"
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="done"
-              onSubmitEditing={() => {
-                if (rows.length > 0) onPick(rows[0].link);
-              }}
-              onKeyPress={(event) => {
-                if (event.nativeEvent.key === "Escape") onCancel();
-              }}
-              // 16, not the pointer 13: iOS Safari zooms the page into any
-              // field set smaller, and this one opens with the keyboard.
-              style={styles.field}
-              testID="link-sheet-field"
-            />
-
-            <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
-              {rows.map((row, index) => (
-                <LinkSheetRow key={row.key} row={row} first={index === 0} onPress={() => onPick(row.link)} />
-              ))}
-            </ScrollView>
+            {find}
           </Pressable>
         </Pressable>
       </KeyboardAvoidingView>
