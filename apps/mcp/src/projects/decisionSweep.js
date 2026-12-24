@@ -3,6 +3,7 @@ import { objectReader } from "../store/objectLookup.js";
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
 import { MARKDOWN_READS_FLAG } from "./markdownRead.js";
 import { flagOn } from "../flags.js";
+import { phase } from "../mcp/phase.js";
 
 const LIMIT = 4;
 const scheduled = new WeakSet();
@@ -59,7 +60,7 @@ export function scheduleDecisionSweep({ store, session, bot, retry = runProjectA
         try {
           // Retry reauthorizes against the decision's live scope and owns the
           // write and delivery checks. Its result never joins the inbox answer.
-          await retry(session, store, { action: "retry", id: entry.decisionId });
+          await phase(store, "decision_retry", () => retry(session, store, { action: "retry", id: entry.decisionId }));
         } catch {
           reportFailure("retry_decision");
         }
