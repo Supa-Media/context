@@ -9,6 +9,9 @@ on:
     inputs:
       signed_run:
         description: The run that signed the app to measure
+      branch:
+        description: Also build this branch and time its parts, on Apple silicon
+        type: boolean
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   merge_group:
@@ -26,7 +29,13 @@ jobs:
   mac:
     name: Launch, memory and size on a Mac
     if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'desktop-speed')
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-latest, zip: "*-arm64-mac.zip" }
+          - { arch: x64, os: macos-15-intel, zip: "*[0-9]-mac.zip" }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -38,13 +47,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # The signed preview, from the run of sign-desktop-tauri.yml that made it.
-          SIGNED_RUN: ${{ inputs.signed_run || '51547100504' }}
+          SIGNED_RUN: ${{ inputs.signed_run || '51567989716' }}
         run: |
           mkdir -p "$RUNNER_TEMP/work" && cd "$RUNNER_TEMP/work"
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-arm64-mac.zip' --output electron.zip
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Context-mac-arm64.dmg' --output electron.dmg
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '${{ matrix.zip }}' --output electron.zip
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Context-mac-${{ matrix.arch }}.dmg' --output electron.dmg
           ditto -x -k electron.zip .
-          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" --name context-rust-preview-arm64 --dir signed
+          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" --name context-rust-preview-${{ matrix.arch }} --dir signed
           ditto -x -k signed/*.zip .
           bench="$GITHUB_WORKSPACE/apps/desktop-tauri/bench"
           swiftc -O "$bench/WindowWatch.swift" -o windowwatch
@@ -65,6 +74,7 @@ jobs:
       # This branch's program inside the signed app's bundle, so only the program
       # differs. The debug assertions are what let the bench turn parts of it off.
       - name: Build this branch
+        if: inputs.branch && matrix.arch == 'arm64'
         working-directory: apps/desktop-tauri
         env:
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
@@ -75,43 +85,41 @@ jobs:
           cp "$GITHUB_WORKSPACE/apps/desktop-tauri/target/release/context-desktop" "Branch.app/Contents/MacOS/$(defaults read "$PWD/Branch.app/Contents/Info" CFBundleExecutable)"
           codesign --force --sign - Branch.app
       - name: See where a launch spends its time
+        if: inputs.branch && matrix.arch == 'arm64'
         run: |
           CONTEXT_DESKTOP_UI_URL=https://context.lc/console node apps/desktop-tauri/bench/where.mjs "$RUNNER_TEMP/work" branch 4 "$RUNNER_TEMP/work/Branch.app/Contents/MacOS/context-desktop" --fake-signals "--user-data-dir=$RUNNER_TEMP/work/where-data"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: desktop-where
-          path: ${{ runner.temp }}/work/where
-      # The verify bench sees most launches take a second longer than the rest,
-      # with a page from a local server. With its own data folder, and as a person
-      # starts it.
+      # On Apple silicon's cloud Macs the same page takes 0.2 s in some launches and
+      # 1.2 s in others. Each launch is timed beside how fast the machine is then.
       - name: Look for what a slow launch waits for
         env:
           WHERE_PAGE: "1"
         run: |
           work="$RUNNER_TEMP/work"
           program="$work/Context Preview.app/Contents/MacOS/$(defaults read "$work/Context Preview.app/Contents/Info" CFBundleExecutable)"
-          node apps/desktop-tauri/bench/where.mjs "$work" folder 10 "$program" --fake-signals "--user-data-dir=$work/slow-data"
-          node apps/desktop-tauri/bench/where.mjs "$work" usual 10 "$program" --fake-signals
+          node apps/desktop-tauri/bench/where.mjs "$work" folder 14 "$program" --fake-signals "--user-data-dir=$work/slow-data"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-slow
+          name: desktop-slow-${{ matrix.arch }}
           path: ${{ runner.temp }}/work/where
       - name: Measure
         run: |
-          echo "Where the page's code comes from: the app, the service worker, WebKit's own cache:" >> "$GITHUB_STEP_SUMMARY"
-          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 11 tauri tauri-web tauri-cache tauri-hosted | tee -a "$GITHUB_STEP_SUMMARY"
-          mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/code.json"
-          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 10 electron-plain signed branch-plain branch | tee -a "$GITHUB_STEP_SUMMARY"
+          bench="node apps/desktop-tauri/bench/measure-mac.mjs $RUNNER_TEMP/work"
+          $bench 10 electron-plain signed | tee -a "$GITHUB_STEP_SUMMARY"
           mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/console.json"
-          echo "Until the picture of the last screen, which is not the console:" >> "$GITHUB_STEP_SUMMARY"
-          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 5 branch-look | tee -a "$GITHUB_STEP_SUMMARY"
-          ls "$RUNNER_TEMP/work/signed-data" "$RUNNER_TEMP/work/signed-data/mirror" || true
+      # Where the page's code comes from (the app, the service worker, WebKit's own
+      # cache, the hosted page), then until the picture of the last screen.
+      - name: Measure this branch's parts
+        if: inputs.branch && matrix.arch == 'arm64'
+        run: |
+          bench="node apps/desktop-tauri/bench/measure-mac.mjs $RUNNER_TEMP/work"
+          $bench 11 tauri tauri-web tauri-cache tauri-hosted branch-plain branch | tee -a "$GITHUB_STEP_SUMMARY"
+          mv "$RUNNER_TEMP/work/launches.json" "$RUNNER_TEMP/work/code.json"
+          $bench 5 branch-look | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-speed
+          name: desktop-speed-${{ matrix.arch }}
           path: |
             ${{ runner.temp }}/work/code.json
             ${{ runner.temp }}/work/console.json

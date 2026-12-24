@@ -9,6 +9,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, join } from "node:path";
+import { machineNow } from "./machine.mjs";
 
 const [work, name, times, program, ...args] = process.argv.slice(2);
 const folder = join(work, "where");
@@ -40,6 +41,8 @@ for (let n = 0; n < Number(times); n += 1) {
   // Every other launch goes without, because sampling slows what it watches.
   const watchers = n % 2 === 0 && !quiet ? [sample(basename(program), "app"), sample("com.apple.WebKit.WebContent", "page")] : [];
   await sleep(1500);
+  const machine = quiet ? machineNow() : null;
+  if (quiet) await sleep(1000);
   ran = null;
   asked = [];
   started = new Date();
@@ -58,6 +61,6 @@ for (let n = 0; n < Number(times); n += 1) {
   const predicate = `process == "${basename(program)}" OR process == "com.apple.WebKit.WebContent" OR process == "com.apple.WebKit.Networking" OR (process == "WindowServer" AND eventMessage CONTAINS "${app.pid}") OR process == "syspolicyd" OR process BEGINSWITH "XProtect" OR (process == "runningboardd" AND eventMessage CONTAINS "WebContent")`;
   const log = execFileSync("sudo", ["log", "show", "--last", `${seconds}s`, "--info", "--debug", "--signpost", "--style", "compact", "--predicate", predicate], { encoding: "utf8", maxBuffer: 1 << 29 });
   writeFileSync(file("log"), `# started ${started.toISOString()} window ${Math.round(Number(window) - started)} ms\n${log}`);
-  console.log(`${name} ${n}: window at ${Math.round(Number(window) - started)} ms, ${quiet ? `page at ${ran && ran - started} ms (${asked.join(", ")}), ` : ""}${log.split("\n").length} log lines`);
+  console.log(`${name} ${n}: window at ${Math.round(Number(window) - started)} ms, ${quiet ? `page at ${ran && ran - started} ms (${asked.join(", ")}), machine ${JSON.stringify(machine)}, ` : ""}${log.split("\n").length} log lines`);
   await sleep(3000);
 }

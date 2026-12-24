@@ -15,6 +15,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { machineNow } from "./machine.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [work, runsText, ...arms] = process.argv.slice(2);
@@ -189,7 +190,10 @@ for (let n = 0; n < runs; n += 1) {
   for (const arm of arms) {
     if (n === 0 && arm === "electron") rmSync(join(work, "electron-profile"), { recursive: true, force: true });
     try {
+      const machine = machineNow();
+      await sleep(1000);
       const result = await (/^(signed|electron-plain|branch.*)$/.test(arm) ? launchOutside : launch)(arm, n);
+      result.machine = machine;
       all.push(result);
       console.error(JSON.stringify(result));
     } catch (error) {

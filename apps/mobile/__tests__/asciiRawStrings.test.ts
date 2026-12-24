@@ -11,7 +11,7 @@ import { splitWebsiteCast } from "@context/shared";
   a regular expression reads the escape itself.
 */
 const ROOT = join(__dirname, "..", "..", "..");
-const RAW = /String\.raw`[^`]*[^\x00-\x7F`][^`]*`/;
+const RAW = /String\.raw`[^`]*\P{ASCII}[^`]*`/u;
 
 function sources(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
