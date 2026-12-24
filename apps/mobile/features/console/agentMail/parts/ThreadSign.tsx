@@ -37,7 +37,7 @@ export function ThreadSign({ thread, closed, talk, me, bots, clock = Date.now }:
       {sign === null ? null : sign.kind === "working" ? (
         <>
           <MailFace party={sign.party} size={24} working />
-          <Text numberOfLines={1} style={[styles.words, words]}>{sign.words}</Text>
+          <Text numberOfLines={2} style={[styles.words, words]}>{sign.words}</Text>
         </>
       ) : (
         <SketchBox look={sign.marked ? "statusLine" : null} color={sign.kind === "stopped" ? colors.crit : colors.warn} seed={`mail:${sign.words}`} style={styles.marked}>

@@ -39,5 +39,5 @@ then read the step. Reversing it fails "attack: a step is never sent for a helpe
 
 ## Only the face moves
 
-The bot's own eyes look left, right and blink every 4 seconds; a bot with a picture fades to half and back. It is a live
+The bot's own eyes look left, right and blink every 4 seconds; a bot with a picture fades to two thirds and back. It is a live
 indicator, the one kind of loop the UI guide allows, and it is still under reduced motion.

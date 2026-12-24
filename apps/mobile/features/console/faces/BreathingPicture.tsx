@@ -1,4 +1,4 @@
-/** A bot's own picture while it works: it has no eyes to move, so it fades to half and back. Still under reduced motion. */
+/** A bot's own picture while it works: it has no eyes to move, so it fades to two thirds and back. Still under reduced motion. */
 
 import { useEffect, useRef } from "react";
 import { Animated, Easing, type ImageStyle, type StyleProp } from "react-native";
@@ -12,7 +12,7 @@ export function BreathingPicture({ src, style }: { src: string; style: StyleProp
   useEffect(() => {
     if (reduced) return;
     const to = (toValue: number) => Animated.timing(fade, { toValue, duration: HALF_MS, easing: Easing.bezier(0.2, 0, 0, 1), useNativeDriver: false });
-    const loop = Animated.loop(Animated.sequence([to(0.5), to(1)]));
+    const loop = Animated.loop(Animated.sequence([to(0.65), to(1)]));
     loop.start();
     return () => {
       loop.stop();
