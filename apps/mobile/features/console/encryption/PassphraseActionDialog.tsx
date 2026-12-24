@@ -73,7 +73,6 @@ export function PassphraseActionDialog({
         <TextField
           label="Current passphrase"
           labelHidden
-          size="md"
           style={styles.input}
           value={current}
           onChangeText={setCurrent}
@@ -90,7 +89,6 @@ export function PassphraseActionDialog({
             <TextField
               label="New passphrase"
               labelHidden
-              size="md"
               style={styles.input}
               value={next}
               onChangeText={setNext}
@@ -105,7 +103,6 @@ export function PassphraseActionDialog({
             <TextField
               label="New passphrase again"
               labelHidden
-              size="md"
               style={styles.input}
               value={again}
               onChangeText={setAgain}

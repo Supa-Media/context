@@ -208,8 +208,8 @@ export function MailList({
       {faces ? <FaceKeys onFind={onFind} onNew={onNew} /> : null}
       {look.compact ? (
         <View style={styles.keys}>
-          <BottomKey icon="search" label="Search" onPress={onFind} color={colors.text} />
-          <BottomKey icon="compose" label="New" onPress={onNew} color={colors.text} />
+          <BottomKey icon="search" label="Search" onPress={onFind} color={colors.accent} />
+          <BottomKey icon="compose" label="New" onPress={onNew} color={colors.accent} />
         </View>
       ) : null}
     </View>

@@ -96,6 +96,8 @@ html[data-typing] [data-steps-back] { opacity: 0.35; }
   --lp-heading: ${colors.text};
   --lp-muted: ${colors.text2};
   --lp-link: ${colors.noteLink};
+  --lp-check: ${colors.switchOn};
+  --lp-check-ink: ${colors.switchKnob};
   --lp-missing: ${dark ? 0.75 : 0.55};
   --lp-code-bg: ${colors.chipFill};
   --lp-mark: ${colors.markWash};

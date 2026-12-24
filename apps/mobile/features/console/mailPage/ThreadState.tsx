@@ -9,7 +9,7 @@ import { StatusWords, type StatusTone } from "../../design/components/StatusWord
 import type { StateWords } from "./threads";
 
 /** A wait is `waiting`, an answer `ok`, and every other state plain `done` grey. */
-const toneOf = (tone: StateWords["tone"]): StatusTone => (tone === "warn" ? "waiting" : tone === "ok" ? "ok" : "done");
+const toneOf = (tone: StateWords["tone"]): StatusTone => (tone === "warn" ? "waiting" : tone === "ok" ? "ok" : "quiet");
 
 export function ThreadState({ state, lead, testID = "mail-thread-state" }: { state: StateWords; lead?: string; testID?: string }) {
   return (

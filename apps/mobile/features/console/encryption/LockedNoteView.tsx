@@ -172,7 +172,6 @@ export function LockedNoteView({
         <TextField
           label="Passphrase"
           labelHidden
-          size="md"
           containerStyle={styles.gate}
           style={styles.input}
           value={passphrase}

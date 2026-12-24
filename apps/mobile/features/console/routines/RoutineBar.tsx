@@ -93,7 +93,7 @@ export function RoutineBar({
     <View style={[styles.wrap, pad]} testID="routine-bar">
       <View style={styles.bar}>
         <View style={styles.when}>
-          <Icon name="clock" size={15} color={colors.text2} />
+          <Icon name="clock" size={15} />
           <Text variant="rowSub" style={styles.schedule} testID="routine-schedule">
             {view.schedule}
           </Text>

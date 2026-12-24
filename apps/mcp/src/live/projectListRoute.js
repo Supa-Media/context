@@ -23,7 +23,7 @@
  * request (`workspaceStore/projectIndex.js` `projectIndexMode`; SUPA-310's rollback switch, on by default as shadow).
  *
  * Served from the index, a project also carries its lifecycle where the index can tell it for certain
- * (`workspaceStore/projectSheets.js`): `{path, own, etag, steps}`, the sheet that governs it and its steps at the
+ * (`workspaceStore/projectSheets.js`): `{path, own, etag, text}`, the sheet that governs it, as the List draws it, at the
  * version the sheet row holds now. A project without one is read by the app as before. In shadow, the object hands over
  * a few lifecycles it would have served (`lifecycleCheck`); each is read here from the sheet as stored and compared,
  * and the result counted in the object (`projectIndexParity`). A sheet saved since is not compared.
@@ -40,7 +40,7 @@ import { projectIdPrefix } from "../projects/projectPaths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { projectIndexMode } from "../workspaceStore/projectIndex.js";
-import { sheetSummary } from "../workspaceStore/projectSheets.js";
+import { drawnSheet } from "../workspaceStore/projectSheets.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { onceMore } from "./mailNotesRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
@@ -110,20 +110,20 @@ export function indexSaid(store, index, log = console.log) {
 }
 
 /**
- * The shadow lifecycle check: each sheet read as stored and its steps compared with what the index would have served.
+ * The shadow lifecycle check: each sheet read as stored and compared, as the List draws it, with what the index would have served.
  * Counted in the object; never fails or changes the List.
  */
 async function checkLifecycles(store, client, judged, checks) {
   if (checks.length === 0 || typeof store?.get !== "function") return;
   try {
     const results = await Promise.all(
-      checks.map(async ({ path, etag, steps, sealed }) => {
+      checks.map(async ({ path, etag, text: kept, sealed }) => {
         const found = await store.get(path).catch(() => null);
         if (found === null || typeof found?.text !== "function" || found.etag !== etag) return null;
         const text = await found.text().catch(() => null);
         if (typeof text !== "string") return null;
         if (isEncryptedNote(text) || sealed === true) return { path, same: isEncryptedNote(text) && sealed === true };
-        return { path, same: JSON.stringify(sheetSummary(text)) === JSON.stringify(steps) };
+        return { path, same: drawnSheet(text) === kept };
       }),
     );
     const compared = results.filter((result) => result !== null);

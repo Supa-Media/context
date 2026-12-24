@@ -14,7 +14,7 @@ import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace, StatusDot, type Face } from "../Glyphs";
 import { groupLabel } from "../../listBlock/words";
 import type { StatusTone } from "../StatusPill";
@@ -42,7 +42,6 @@ const toneOf = (project: AreaProject): StatusTone => project.group ?? "unplaced"
 
 export function PanelProjects({ area, tools, onProblem }: { area: string; tools: PanelProjectsTools; onProblem: (problem: string | null) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { projects, attach } = tools;
   const [restOpen, setRestOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -91,7 +90,7 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
                     style={[styles.detach, { opacity: hovered || Platform.OS !== "web" ? 1 : 0 }]}
                     testID={`area-panel-detach-${project.folder}`}
                   >
-                    <Icon name="close" size={11} color={colors.muted} />
+                    <Icon name="close" size={11} />
                   </Pressable>
                 )}
               </>

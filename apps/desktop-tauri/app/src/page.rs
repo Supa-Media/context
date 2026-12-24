@@ -1,0 +1,162 @@
+//! What the window is showing, and whether that page may be told anything.
+
+use std::sync::Mutex;
+
+use context_desktop_bridge::origin;
+use serde_json::Value;
+use tauri::ipc::Channel;
+use url::Url;
+
+#[derive(Default)]
+struct Held {
+    /// The page that last committed. A navigation that has only started does
+    /// not count: the old page is still there.
+    committed: Option<Url>,
+    listener: Option<Channel<Value>>,
+    /// The two addresses open while a connect is in flight, and only then.
+    authorize: Option<Url>,
+    callback: Option<Url>,
+    zoom_level: f64,
+    loaded: bool,
+}
+
+pub struct Page {
+    live: Url,
+    held: Mutex<Held>,
+}
+
+impl Page {
+    pub fn new(live: Url) -> Self {
+        Self {
+            live,
+            held: Mutex::default(),
+        }
+    }
+
+    /// Whether a navigation may start, in the window or in a frame inside it.
+    pub fn may_navigate(&self, target: &Url) -> bool {
+        let held = self.held.lock().unwrap();
+        held.authorize.as_ref() == Some(target)
+            || origin::may_navigate(target, &self.live, held.callback.as_ref())
+    }
+
+    /// A page committed. `false` when the window may not show it.
+    pub fn commit(&self, url: &Url) -> bool {
+        let mut held = self.held.lock().unwrap();
+        held.committed = Some(url.clone());
+        held.loaded = false;
+        held.authorize.as_ref() == Some(url)
+            || origin::is_console_page(url, &self.live, held.callback.as_ref())
+    }
+
+    pub fn finished(&self) {
+        self.held.lock().unwrap().loaded = true;
+    }
+
+    pub fn current(&self) -> Option<Url> {
+        self.held.lock().unwrap().committed.clone()
+    }
+
+    /// The console itself is up, and its bridge has asked to be told things.
+    pub fn console_is_up(&self) -> bool {
+        let held = self.held.lock().unwrap();
+        held.loaded
+            && held.listener.is_some()
+            && held
+                .committed
+                .as_ref()
+                .is_some_and(|url| origin::origin_of(url) == origin::origin_of(&self.live))
+    }
+
+    pub fn listen(&self, listener: Channel<Value>) {
+        self.held.lock().unwrap().listener = Some(listener);
+    }
+
+    /// The page to push to, when the page that is up may be told things. Called
+    /// on the main thread, where commits are also seen, so a push is never
+    /// decided for one page and delivered to the next.
+    pub fn listener(&self) -> Option<Channel<Value>> {
+        let held = self.held.lock().unwrap();
+        let committed = held.committed.as_ref()?;
+        origin::pinned_origin(committed, &self.live)?;
+        held.listener.clone()
+    }
+
+    pub fn open_approval(&self, authorize: Url, callback: Url) {
+        let mut held = self.held.lock().unwrap();
+        held.authorize = Some(authorize);
+        held.callback = Some(callback);
+    }
+
+    /// `true` when there was one to close.
+    pub fn close_approval(&self) -> bool {
+        let mut held = self.held.lock().unwrap();
+        held.callback = None;
+        held.authorize.take().is_some()
+    }
+
+    /// `None` is Actual Size. Answers the new zoom factor.
+    pub fn zoom(&self, step: Option<f64>) -> f64 {
+        let mut held = self.held.lock().unwrap();
+        held.zoom_level = step.map_or(0.0, |step| (held.zoom_level + step).clamp(-6.0, 6.0));
+        context_desktop_bridge::window::zoom_factor(held.zoom_level)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn url(raw: &str) -> Url {
+        Url::parse(raw).unwrap()
+    }
+
+    fn heard() -> (Channel<Value>, std::sync::Arc<Mutex<u32>>) {
+        let count = std::sync::Arc::new(Mutex::new(0));
+        let seen = count.clone();
+        let channel = Channel::new(move |_| {
+            *seen.lock().unwrap() += 1;
+            Ok(())
+        });
+        (channel, count)
+    }
+
+    #[test]
+    fn a_page_on_another_site_is_sent_back_and_told_nothing() {
+        let page = Page::new(url("https://context.lc/console"));
+        page.listen(heard().0);
+        assert!(page.listener().is_none(), "nothing has committed");
+        assert!(page.commit(&url("https://context.lc/console/note")));
+        assert!(page.listener().is_some());
+        assert!(!page.commit(&url("https://evil.example/")));
+        assert!(page.listener().is_none());
+        assert!(!page.commit(&url("https://context.lc.evil.example/console")));
+        assert!(page.listener().is_none());
+    }
+
+    #[test]
+    fn the_failure_page_is_shown_and_told_nothing() {
+        let page = Page::new(url("https://context.lc/console"));
+        page.listen(heard().0);
+        assert!(page.commit(&url("app://console/__offline")));
+        assert!(page.listener().is_none());
+    }
+
+    #[test]
+    fn an_approval_opens_two_addresses_and_closes_both() {
+        let page = Page::new(url("https://context.lc/console"));
+        let authorize = url("https://mcp.context.lc/oauth/authorize?state=a");
+        let callback = url("http://127.0.0.1:4100/callback");
+        assert!(!page.may_navigate(&authorize));
+        page.open_approval(authorize.clone(), callback.clone());
+        assert!(page.may_navigate(&authorize));
+        assert!(!page.may_navigate(&url("https://mcp.context.lc/oauth/authorize?state=b")));
+        assert!(page.commit(&url("http://127.0.0.1:4100/callback?code=x")));
+        assert!(page.listener().is_none());
+        assert!(!page.may_navigate(&url("http://127.0.0.1:4101/callback")));
+        assert!(page.close_approval());
+        assert!(!page.close_approval());
+        assert!(!page.may_navigate(&authorize));
+        assert!(!page.may_navigate(&callback));
+    }
+}

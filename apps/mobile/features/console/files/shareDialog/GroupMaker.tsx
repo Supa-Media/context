@@ -51,7 +51,6 @@ export function GroupMaker({
         <TextField
           label="Group name"
           labelHidden
-          size="md"
           containerStyle={makerField}
           value={state.label}
           onChangeText={(label) => onChange({ ...state, label })}

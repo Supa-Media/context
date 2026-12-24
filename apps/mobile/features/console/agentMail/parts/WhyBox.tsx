@@ -41,7 +41,6 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow,
         label={label}
         hint={hint}
         error={problem ?? undefined}
-        size="md"
         autoFocus
         value={words}
         maxLength={LONGEST}
