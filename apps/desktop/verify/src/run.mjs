@@ -7,7 +7,8 @@
  *
  * `--from-electron`, on Linux with a release build, also moves a person from
  * the Electron app to this shell. `--runs N` sets how many
- * launches are timed. `--name` is what the app calls itself to the page: the
+ * launches are timed, and `--beside another.app` times that one in turn with it.
+ * `--name` is what the app calls itself to the page: the
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
@@ -26,6 +27,7 @@ const option = (name, fallback = null) => (flag(name) ? argv[argv.indexOf(name) 
 const extra = argv.flatMap((each, index) => (each === "--shell-arg" ? [argv[index + 1]] : []));
 
 const shell = shellFrom({ app: option("--app"), electron: flag("--electron"), args: extra });
+const beside = option("--beside") ? shellFrom({ app: option("--beside"), electron: false, args: extra }) : null;
 const runs = Number(option("--runs", "5"));
 const script = await probeBundle();
 
@@ -205,31 +207,38 @@ const checks = {
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-async function measure({ home, page }) {
-  const cold = [];
-  const memory = [];
-  const on = profile();
+/** One launch of `using`: how long until its page reported, and what it then held. */
+async function timeOnce({ home, page }, using, on) {
+  const before = webkitHelpers();
+  home.forget();
+  const running = launch(using, { profile: on, url: page("ready") });
+  const ready = await home.report("ready", 60_000);
+  // Settled, not mid-start: both shells do their first work in this window.
+  if (ready !== null) await new Promise((resolve) => setTimeout(resolve, 4_000));
+  const memory = ready === null ? null : memoryOf(running.pid, before);
+  await running.stop();
+  return ready === null ? null : { ms: ready.atMs - running.startedAtMs, memory };
+}
+
+/**
+ * The shells take turns, launch by launch. A cloud Mac's speed drifts by more
+ * than the two differ, and timing one after the other lays that on one of them.
+ */
+async function measure(tools, shells) {
+  const timed = shells.map((using) => ({ using, on: profile(), took: [] }));
   for (let index = 0; index < runs; index += 1) {
-    const before = webkitHelpers();
-    home.forget();
-    const running = launch(shell, { profile: on, url: page("ready") });
-    const ready = await home.report("ready", 60_000);
-    if (ready === null) {
-      await running.stop();
-      return { failed: "the page never reported" };
-    }
-    cold.push(ready.atMs - running.startedAtMs);
-    // Settled, not mid-start: both shells do their first work in this window.
-    await new Promise((resolve) => setTimeout(resolve, 4_000));
-    memory.push(memoryOf(running.pid, before));
-    await running.stop();
+    for (const each of timed) each.took.push(await timeOnce(tools, each.using, each.on));
   }
-  return {
-    launchToPageMs: { median: median(cold.slice(1).length > 0 ? cold.slice(1) : cold), first: cold[0], all: cold },
-    memoryMb: median(memory.map((each) => each.mb)),
-    processes: memory.at(-1).processes,
-    sizeMb: shell.source ? null : Math.round(sizeOf(shell.bundle ?? shell.command) / 1024 / 102.4) / 10,
-  };
+  return timed.map(({ using, took }) => {
+    if (took.includes(null)) return { failed: "the page never reported" };
+    const cold = took.map((each) => each.ms);
+    return {
+      launchToPageMs: { median: median(cold.slice(1).length > 0 ? cold.slice(1) : cold), first: cold[0], all: cold },
+      memoryMb: median(took.map((each) => each.memory.mb)),
+      processes: took.at(-1).memory.processes,
+      sizeMb: using.source ? null : Math.round(sizeOf(using.bundle ?? using.command) / 1024 / 102.4) / 10,
+    };
+  });
 }
 
 const only = option("--only")?.split(",");
@@ -260,18 +269,21 @@ await runChecks(Object.keys(checks).filter((name) => !only || only.includes(name
 
 // Alone, after everything else has gone: a timing taken beside other work is not a timing.
 let measured = null;
+let besideMeasured = null;
 if (runs > 0 && (!only || flag("--runs"))) {
   const tools = await bench();
-  measured = await measure(tools);
+  [measured, besideMeasured = null] = await measure(tools, beside ? [shell, beside] : [shell]);
   await tools.close();
   console.log(`\nmeasured  ${JSON.stringify(measured)}`);
+  if (beside) console.log(`beside it ${JSON.stringify(besideMeasured)}`);
 }
 
 for (const path of profiles) rmSync(path, { recursive: true, force: true, maxRetries: 5 });
 
 const failed = rows.filter((each) => !each.ok).length;
-const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured };
+const result = { shell: shell.name, platform: `${process.platform}-${process.arch}`, at: new Date().toISOString(), passed: rows.length - failed, failed, rows, measured, beside: besideMeasured };
 if (option("--out")) writeFileSync(option("--out"), `${JSON.stringify(result, null, 2)}\n`);
 console.log(`\n${shell.name}: ${rows.length - failed} passed, ${failed} failed`);
-const answered = rows.length > 0 || measured?.launchToPageMs !== undefined;
+const timed = beside ? besideMeasured : measured;
+const answered = rows.length > 0 || timed?.launchToPageMs !== undefined;
 process.exit(failed === 0 && answered ? 0 : 1);

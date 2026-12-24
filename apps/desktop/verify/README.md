@@ -27,7 +27,9 @@ Add `--only bridge,restart` for some of the checks, `--runs 0` to skip timing,
 | `offline` | The copied console opens with no network, and a first launch without one says so |
 | `upgrade` | On Linux, an installed copy takes over the Electron app's unsent meeting and the page's localStorage. On a Mac both apps must be signed, so the signing workflow's `move-from-old.sh` asks instead |
 
-`--only none --runs 5` times it and checks nothing. To check a signed build before
+`--only none --runs 5` times it and checks nothing. To compare two apps, add
+`--beside other.app`: they take turns, because a cloud Mac's speed drifts by more
+than the two differ. To check a signed build before
 anybody installs it, run the "Desktop verify" workflow by hand with the run id of the
 "Deploy Desktop" run that made it.
 

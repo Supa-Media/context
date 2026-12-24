@@ -187,11 +187,11 @@ jobs:
           [ -z "${bad:-}" ]
       - name: Verify
         working-directory: apps/desktop
-        run: node verify/src/run.mjs --app "$INSTALLED" --out "$RUNNER_TEMP/signed.json"
-      - name: Time the released Electron app here too
+        run: node verify/src/run.mjs --app "$INSTALLED" --runs 0 --out "$RUNNER_TEMP/signed.json"
+      - name: Time it in turn with the released Electron app
         if: always()
         working-directory: apps/desktop
-        run: node verify/src/run.mjs --app "$(bash verify/released-app.sh "$RUNNER_TEMP/released")" --only none --runs 5 --out "$RUNNER_TEMP/electron.json"
+        run: node verify/src/run.mjs --app "$INSTALLED" --beside "$(bash verify/released-app.sh "$RUNNER_TEMP/released")" --only none --runs 10 --out "$RUNNER_TEMP/timing.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
