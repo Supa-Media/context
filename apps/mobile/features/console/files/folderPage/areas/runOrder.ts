@@ -78,7 +78,7 @@ export function runOrderOf(body: unknown): RunOrder | null {
   };
 }
 
-export type OrderState = { readonly kind: "loading" } | { readonly kind: "failed" } | { readonly kind: "ready"; readonly order: RunOrder };
+export type OrderState = { readonly kind: "loading" } | { readonly kind: "failed" } | { readonly kind: "ready"; readonly order: RunOrder; /** Which save this order came back from, while the row is open: it says Saved. */ readonly saved?: number };
 
 /** The row's value while it is shut: "Claude, Codex, Google", "Claude only". */
 export function orderValue(state: OrderState): string {
