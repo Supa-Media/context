@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ViewStyle } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
@@ -64,7 +64,9 @@ type Open =
  * draw it: ••• → Add property is the way in (`addPropertyAsk.ts`).
  *
  * The line keeps its height when it is empty, so nothing below it moves when
- * the control appears.
+ * the control, or who changed the note last, appears. On a note just made on a
+ * phone neither can, and the height was a hole between the title and the first
+ * line (M10, SUPA-343): there the empty line is not drawn (`keepsRoom`).
  *
  * A reader who may not edit sees the values and nothing to press but "N more".
  */
@@ -77,6 +79,8 @@ export function PropertyChips({
   touch,
   revealed,
   offers,
+  keepsRoom = true,
+  room,
   rows,
   onSet,
   addAsked,
@@ -99,6 +103,10 @@ export function PropertyChips({
   rows: PropertyRow[];
   /** Changes any property by name; undefined where the note can't be changed. */
   onSet?: SetProperty;
+  /** Whether an empty line keeps its height; see `ChipsPlacementProps`. */
+  keepsRoom?: boolean;
+  /** The space round the line, where the placement has no box of its own to give it (native). */
+  room?: ViewStyle;
   /** Bumped by ••• → Add property: open the rows on a new one. `0` is never asked. */
   addAsked: number;
   /** Who changed the note last, when it was not the reader's own hand. */
@@ -219,8 +227,10 @@ export function PropertyChips({
       : []),
   ];
 
+  if (!keepsRoom && items.length === 0 && !expanded && open === null && problem === null) return null;
+
   return (
-    <View style={styles.wrap} testID="note-chips">
+    <View style={[styles.wrap, room]} testID="note-chips">
       {expanded ? (
         <Properties rows={rows} touch={touch} addAsked={addAsked + asks} onSet={onSet} onClose={() => setExpanded(false)} />
       ) : (

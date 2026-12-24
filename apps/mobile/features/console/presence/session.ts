@@ -111,10 +111,14 @@ export function presenceReducer(state: PresenceState, action: PresenceAction): P
 
     case "dropped": {
       if (state.phase === "unavailable" || state.phase === "idle") return state;
+      // A room never reached was not lost: its first connection is still
+      // opening until it has failed `FIRST_OPEN_TRIES` times. `connected` and
+      // the welcome both leave "connecting", so a drop after either is a loss.
+      const stillOpening = state.phase === "connecting" && state.attempts + 1 < FIRST_OPEN_TRIES;
       // Members are kept and their carets are not drawn. See the header.
       return {
         ...state,
-        phase: "reconnecting",
+        phase: stillOpening ? "connecting" : "reconnecting",
         you: null,
         youCanWrite: false,
         stale: true,
@@ -268,6 +272,16 @@ export const REFRESH_AFTER_UNOPENED = 2;
 export function shownMembers(state: PresenceState): PresenceMember[] {
   return state.members.filter((one) => !one.isYou);
 }
+
+/**
+ * Failed attempts at a room this client has not been in yet that are still
+ * "opening it". Below this the first connection is on its way and there is
+ * nothing to say; from here on it is a connection that does not open, and the
+ * header says so. Three, because the third attempt is the first one with a
+ * replaced credential (`REFRESH_AFTER_UNOPENED`), so its failure is the first
+ * that no ordinary retry was going to fix.
+ */
+export const FIRST_OPEN_TRIES = 3;
 
 /** What the header says. Empty when there is nothing worth saying. */
 export function presenceSummary(state: PresenceState): string {

@@ -316,6 +316,8 @@ html[data-typing] [data-steps-back] { opacity: 0.35; }
   .cm-lp-root .cm-lp-property-slot-untitled { padding: 0 0 32px; }
   .cm-lp-root .cm-lp-property-slot-untitled > * { top: 0; }
 }
+/* Nothing drawn in the box, so no room for it: a note just made on a phone (PropertyChips.tsx, keepsRoom). */
+.cm-lp-root .cm-lp-property-slot:has(> :empty) { padding: 0; }
 ${livePreviewStyles}
 ${commentStyles(colors, fonts.body)}
 ${mockPinStyles(colors, fonts.body)}
