@@ -67,8 +67,11 @@ export async function createAppMachineRunner(deps: {
 
   // The runner finds `claude` and `codex` on PATH, and launchd gave this app none of the person's.
   // The login shell's, read once at launch (`readLoginPath`), with the CLIs' usual homes added.
-  const loginPath = await deps.loginPath;
-  const env = { ...process.env, PATH: runnerPath(loginPath, homedir(), process.env.PATH) };
+  // Not awaited here: this runs before the window opens. The runner waits for it before it starts (`ready`).
+  let loginPath: string | null = null;
+  const ready = deps.loginPath.then((path) => {
+    loginPath = path;
+  });
 
   const power = new Set<() => void>();
   powerMonitor.on("on-ac", () => power.forEach((fn) => fn()));
@@ -82,8 +85,14 @@ export async function createAppMachineRunner(deps: {
     grantStore: encryptedFileStore(app.getPath("userData"), safeStorage, "machine.enc"),
     computerName: () => computerName,
     exec: (command, args) => run(command, args, { timeoutMs: 20_000 }),
+    ready,
     // No shell, and stderr kept off: it can carry a CLI's own output, which is not ours to log.
-    spawn: (command, args) => spawn(command, [...args], { stdio: ["ignore", "pipe", "ignore"], shell: false, env }),
+    spawn: (command, args) =>
+      spawn(command, [...args], {
+        stdio: ["ignore", "pipe", "ignore"],
+        shell: false,
+        env: { ...process.env, PATH: runnerPath(loginPath, homedir(), process.env.PATH) },
+      }),
     fetch: (...args) => fetch(...args),
     power: {
       onBattery: () => powerMonitor.isOnBatteryPower(),

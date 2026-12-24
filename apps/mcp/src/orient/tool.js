@@ -36,6 +36,7 @@ import { orientMailSection, readMailHealth } from "../../../../packages/shared/s
 import { phase } from "../mcp/phase.js";
 import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer, visibleEntries } from "./area.js";
+import { POLICIES_ROOTS } from "../projects/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
 import { botCheckAnswer, recordCheckInSince } from "./botCheck.js";
@@ -192,7 +193,7 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   }
   if (about === "pages") return toolText(PAGE_GUIDE);
   // The org section alone (`orgGuide.js`): what a bot runner reads first on every run, cheaper than the whole overview.
-  if (about === "org") return toolText(await orgAboutAnswer(store, { scope, entries: () => visibleEntries(store, scope, rules, overrides), sees: (path) => canSee(path, scope, rules, overrides) }));
+  if (about === "org") return toolText(await orgAboutAnswer(store, { scope, entries: () => visibleEntries(store, scope, rules, overrides, POLICIES_ROOTS), sees: (path) => canSee(path, scope, rules, overrides) }));
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
   if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
   // Each bot's obligations opened and fulfilled over 24h and 7d (`obligationsAnswer.js`, SUPA-255).
@@ -246,7 +247,9 @@ async function overview(store, scope, rules, overrides) {
     timed("org", () =>
       orgGuideForConnection(store, {
         scope,
-        entries: () => visibleEntries(tree, scope, rules, overrides),
+        // The org section reads the policies alone from these (`orgGuide.js` `policiesOf`), so a narrow listing reads
+        // their two folders, never the whole tree (@supa, 2026-12-24: ten thousand keys, 1.3 s, on a seated bot's orient).
+        entries: () => visibleEntries(tree, scope, rules, overrides, POLICIES_ROOTS),
         sees: (path) => canSee(path, scope, rules, overrides),
       }).catch(() => ""),
     ),

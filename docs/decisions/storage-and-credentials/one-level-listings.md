@@ -66,3 +66,11 @@ with a `depth`: three levels of the bots folder, two of the older one in the are
 `only: "abouts"`, because a card's file name is matched in any case and the index is not. Orient is left as it is: it
 reads those folders once for everything it shows, and narrowing the cards there would add trips.
 `test/botRunnerCards.test.mjs` holds the depths asked and that an owner's card is found, capitals included.
+
+## The org section lists the policies' folders (2026-12-24)
+
+A seated bot's orient, and `orient { about: "org" }` on every bot run, listed the whole tree (ten thousand keys, 1.3 s
+a call in the logs) for `orgGuide.js` `policiesOf`, which keeps only the notes under the two policies folders. Both
+callers in `orient/tool.js` now pass `POLICIES_ROOTS` to `visibleEntries`, so under `mcp.orient-narrow-listing` those
+two folders are listed and nothing else. `test/orgGuide.test.mjs` holds that the whole tree is not asked and the
+answer is the same.

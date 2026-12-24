@@ -148,7 +148,7 @@ export interface NoteLinkContext {
    * already checked by `webUrl`. Absent means this surface cannot open one,
    * and such a link then takes the caret like any other text.
    */
-  onOpenUrl?: (url: string) => void;
+  onOpenUrl?: (url: string, mode?: NoteLinkOpen) => void;
   /**
    * A `#tag` written in the note was clicked or tapped (`tagGrammar.ts`), to
    * show the notes carrying it. Absent means this surface has nowhere to show
@@ -451,7 +451,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   /** Follow what `targetUnder` found. */
   const follow = (target: { path?: string; anchor?: string; url?: string; tag?: string }, mode: NoteLinkOpen): void => {
     if (target.path !== undefined) ref.current.onOpen(target.path, mode, target.anchor);
-    else if (target.url !== undefined) ref.current.onOpenUrl?.(target.url);
+    else if (target.url !== undefined) ref.current.onOpenUrl?.(target.url, mode);
     else if (target.tag !== undefined) ref.current.onOpenTag?.(target.tag);
   };
 

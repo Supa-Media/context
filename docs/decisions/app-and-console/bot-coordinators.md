@@ -57,6 +57,14 @@ snapshot, and it counts as new work again when its version changes or after a th
 also names the rows its own reply left open, so they are settled in the same turn. The standing rules say a bot's line
 that asks nothing gets no reply and no thread: two bots had been waking each other with thanks.
 
+**One run is one connection to Context.** Every turn is a new model process, and each opened its own connection and asked
+for the same instructions and tools: one bot opened 118 in 30 minutes on 2026-12-24, a load everyone in its workspace
+felt. A turn now connects to the loop (`coordinatorRelay.mjs`), which asks Context those opening questions once and
+passes every tool call on as it came. It keeps no answer to a call and holds no key: the bot's grant is still put on
+outside the box. If it can't start, turns connect straight to Context. The loop also reads the work list again only
+after new mail or a turn that may have changed it (`changes`), and the rules say not to call `orient`: the wake already
+has what it would answer. `test/coordinatorRelay.test.mjs` fails if this is reversed.
+
 **A stop is not a crash.** `bot_run stop` on 2026-12-23 rested two bots' own models for three hours, because the run ended
 like a box that died. A run someone stopped now changes nothing about the bot's health, its backup or its retries.
 

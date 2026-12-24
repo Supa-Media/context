@@ -23,6 +23,8 @@ export interface MailLook {
   /** A chat’s row in a list, and the face at its start. */
   chat: number;
   face: number;
+  /** Someone’s position beside their name: the scale’s smallest, a clear step under it. */
+  seat: number;
 }
 
 const POINTER: MailLook = {
@@ -37,6 +39,7 @@ const POINTER: MailLook = {
   icon: 16,
   chat: 36,
   face: 24,
+  seat: pointerType.meta,
 };
 const TOUCH: MailLook = {
   compact: true,
@@ -50,6 +53,7 @@ const TOUCH: MailLook = {
   icon: 20,
   chat: 48,
   face: 32,
+  seat: pointerType.meta,
 };
 
 export function useMailLook(): MailLook {

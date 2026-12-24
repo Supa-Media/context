@@ -59,7 +59,8 @@ async function box(t, tasks, turnSource) {
 const fs = require("node:fs"), { execFileSync } = require("node:child_process"), { spawn } = require("node:child_process");
 const args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), base = ${JSON.stringify(base)};
 const emit = (row) => console.log(JSON.stringify(row));
-const context = (ask) => fetch(${JSON.stringify(url)}, { method: "POST", body: JSON.stringify({ params: { arguments: ask } }) });
+const used = (name) => emit({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
+const context = (ask) => (used("mcp__context__write"), fetch(${JSON.stringify(url)}, { method: "POST", body: JSON.stringify({ params: { arguments: ask } }) }));
 const usage = { input_tokens: 10, output_tokens: 1 };
 (async () => {
   if (!args.includes("--tools")) {
@@ -73,6 +74,7 @@ const usage = { input_tokens: 10, output_tokens: 1 };
   const lines = require("node:readline").createInterface({ input: server.stdout })[Symbol.asyncIterator]();
   let n = 0;
   const tool = async (name, args) => {
+    used("mcp__threads__" + name);
     server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "tools/call", params: { name, arguments: args } }) + "\\n");
     const { result } = JSON.parse((await lines.next()).value);
     fs.appendFileSync(base + "/tools", name + ": " + result.content[0].text + "\\n");
@@ -193,7 +195,7 @@ function loop(t, { snapshots, claude }) {
   writeFileSync(join(base, "snapshots"), JSON.stringify(full));
   writeFileSync(join(dir, "work"), `#!/usr/bin/env node
 const fs = require("node:fs");
-if (process.argv[2] !== "snapshot") process.exit(0);
+if (process.argv[2] !== "snapshot") { fs.appendFileSync(${JSON.stringify(join(base, "asked"))}, process.argv[2] + "\\n"); process.exit(0); }
 const all = JSON.parse(fs.readFileSync(${JSON.stringify(join(base, "snapshots"))}, "utf8"));
 console.log(JSON.stringify(all[0]));
 if (all.length > 1) fs.writeFileSync(${JSON.stringify(join(base, "snapshots"))}, JSON.stringify(all.slice(1)));
@@ -211,8 +213,8 @@ ${claude}
   const out = [];
   const env = { PATH: process.env.PATH, HOME: home, COORDINATOR_HOME: join(home, ".coordinator"), MODEL: "claude-opus-5-6", HELPER_MODELS: '{"small":"claude-haiku-5-5"}' };
   const now = (s) => writeFileSync(join(base, "snapshots"), JSON.stringify([{ ...full[0], ...s }]));
-  return { dir, home: env.COORDINATOR_HOME, out, env, now, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
-    run: (extra = {}) => coordinate({ dir, env: { ...env, ...extra }, times: FAST, claude: bin, emit: (text) => out.push(text) }) };
+  return { dir, home: env.COORDINATOR_HOME, asked: () => (existsSync(join(base, "asked")) ? readFileSync(join(base, "asked"), "utf8").trim().split("\n") : []), out, env, now, turns: () => readFileSync(join(dir, "turns"), "utf8").trim().split("\n").map((l) => JSON.parse(l)),
+    run: (extra = {}, more = {}) => coordinate({ ...more, dir, env: { ...env, ...extra }, times: FAST, claude: bin, emit: (text) => out.push(text) }) };
 }
 const working = { id: "t-1", name: "Build", state: "working", ended: false, keys: ["x:1"] };
 
@@ -506,4 +508,29 @@ test("a run that never reached its tools ends as a failure and forgets its sessi
   assert.equal((await loop(t, { snapshots: [{ work }], claude: 'say("Left it for later.");' }).run()).failed, false);
   const call = (status) => JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", status, error: status === "failed" ? { message: "no" } : null } });
   assert.deepEqual(["completed", "failed"].map((status) => codexOutcome({ stdout: call(status) }, null, null).calls), [1, 0]);
+});
+
+test("the work list is read again only after a turn that may have changed it", async (t) => {
+  const used = (name) => `emit({ type: "assistant", message: { content: [{ type: "tool_use", name: "${name}" }] } });`;
+  const read = loop(t, { snapshots: [{}], claude: `${used("mcp__context__fetch")} ${used("mcp__threads__start_thread")} say("read a note");` });
+  await read.run();
+  assert.deepEqual(read.asked(), []);
+  const wrote = loop(t, { snapshots: [{}], claude: `${used("mcp__context__write")} say("answered");` });
+  await wrote.run();
+  assert.deepEqual(wrote.asked(), ["refresh"]);
+  assert.equal(codexOutcome({ stdout: JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", server: "context", tool: "write", status: "completed" } }) }, null, null).changed, true);
+  assert.equal(codexOutcome({ stdout: JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", server: "context", tool: "fetch", status: "completed" } }) }, null, null).changed, false);
+});
+
+test("a turn connects to Context through the loop's own address, or straight when there is none", async (t) => {
+  const urlOf = async (relay) => {
+    const l = loop(t, { snapshots: [{}], claude: 'fs.writeFileSync(dir + "/seen", fs.readFileSync(args[args.indexOf("--mcp-config") + 1])); say("ok");' });
+    await l.run({}, { relay });
+    return JSON.parse(readFileSync(join(l.dir, "seen"), "utf8")).mcpServers.context;
+  };
+  let closed = 0;
+  const headers = { Authorization: "Bearer ${CONTEXT_TOKEN}" };
+  assert.deepEqual(await urlOf(async (target) => ({ url: target + "/near", close: () => { closed += 1; } })), { type: "http", url: "http://127.0.0.1:1/mcp/near", headers });
+  assert.equal(closed, 1);
+  assert.deepEqual(await urlOf(async () => { throw new Error("no port"); }), { type: "http", url: "http://127.0.0.1:1/mcp", headers });
 });

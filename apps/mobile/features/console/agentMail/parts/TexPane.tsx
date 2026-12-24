@@ -4,12 +4,13 @@ import type { ComponentType, ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
+import type { TexBodyProps } from "../ports";
 import { makeStyles } from "./appStyles";
 import { Bar } from "./Bits";
 import { TexFace } from "./Faces";
 import { useMailLook } from "./look";
 
-export function TexPane({ Tex, back, status }: { Tex: ComponentType<{ active: boolean }>; back: ReactNode; status: ReactNode }) {
+export function TexPane({ Tex, onOpen, back, status }: { Tex: ComponentType<TexBodyProps>; onOpen: (href: string) => void; back: ReactNode; status: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   return (
@@ -23,7 +24,7 @@ export function TexPane({ Tex, back, status }: { Tex: ComponentType<{ active: bo
         <View style={styles.grow} />
         {look.compact ? status : null}
       </Bar>
-      <View style={styles.tex}><Tex active /></View>
+      <View style={styles.tex}><Tex active onOpen={onOpen} /></View>
     </View>
   );
 }

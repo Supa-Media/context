@@ -83,14 +83,23 @@ export function addUsage(total, usage) {
 }
 const LIMIT = /\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\b/i;
 
+const NO_CHANGE = new Set([...["orient", "search", "fetch"].map((name) => "mcp__context__" + name),
+  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
+/**
+ * Whether the work list has to be read again after a tool call. Settling a row does: the next read is what checks that
+ * its answer was really sent (`deliveryReviews` in `work.mjs`). So does a call this doesn't know.
+ */
+export const changes = (name) => !NO_CHANGE.has(name);
+
 /** What one `claude -p` turn did, from its stream-json output, its exit code and whether the loop cut it off. */
 export function turnOutcome({ stdout = "", code = null, cut = false }) {
   const messages = new Map();
-  let result = null, sessionId = null, acted = false, context = 0, calls = 0;
+  let result = null, sessionId = null, acted = false, context = 0, calls = 0, changed = false;
   for (const line of String(stdout).split("\n")) {
     let row;
     try { row = JSON.parse(line); } catch { continue; }
     if (row?.type === "system" && row.subtype === "init" && typeof row.session_id === "string") sessionId = row.session_id;
+    if (row?.type === "assistant" && Array.isArray(row.message?.content)) changed ||= row.message.content.some((c) => c?.type === "tool_use" && changes(c.name));
     if (row?.type === "assistant" && row.message?.usage) {
       acted ||= !row.error;
       messages.set(row.message.id ?? messages.size, row.message.usage);
@@ -105,7 +114,7 @@ export function turnOutcome({ stdout = "", code = null, cut = false }) {
   const usage = noUsage();
   if (result?.usage) addUsage(usage, result.usage);
   else for (const each of messages.values()) addUsage(usage, each);
-  return { ok: !cut && code === 0 && result !== null && result.is_error !== true, cut, acted, limited: result?.is_error === true && LIMIT.test(text), sessionId, context, calls, text, usage };
+  return { ok: !cut && code === 0 && result !== null && result.is_error !== true, cut, acted, limited: result?.is_error === true && LIMIT.test(text), sessionId, context, calls, changed, text, usage };
 }
 
 /**

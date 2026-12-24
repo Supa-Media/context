@@ -8,6 +8,7 @@ import type { PageLink } from "../parts/MailWords";
 import { waitingId } from "./outgoing";
 import type { MailState } from "./store";
 import type { AskRow, MailParty, MailView, PeopleMap } from "./types";
+import { noteHref } from "../../nav";
 import { pageName } from "./words";
 
 /** What the middle holds. `null` is a phone's list, or a pointer's page before anything is chosen. */
@@ -35,7 +36,12 @@ export interface Showing {
 
 /** The key of a chat there is no mail in yet: who it would be with (`live/wire.ts`). */
 const NEW = "new:";
-const linkTo = (path: string): PageLink => ({ path, href: "", title: pageName(path) });
+/** A page of another workspace is said with its name in front, `@other/projects/plan.md`, so a refresh finds it again. */
+const pathOf = ({ path, workspace }: PageLink): string => (workspace === undefined ? path : `@${workspace}/${path}`);
+function linkTo(said: string): PageLink {
+  const [, workspace, path = said] = /^@([a-z0-9][a-z0-9-]*)\/(.+)$/.exec(said) ?? [];
+  return { path, href: workspace === undefined ? "" : noteHref(workspace, path), title: pageName(path), ...(workspace === undefined ? {} : { workspace }) };
+}
 
 /** The note a thread is kept in, as the reads have said it, or null while none has. */
 function noteOfThread(state: MailState, { thread, chat }: OpenThread): string | null {
@@ -63,11 +69,11 @@ export function addressOf(showing: Showing, state: MailState, list: boolean): Ma
   if (open !== null) {
     const note = waitingId(open.thread) === null ? noteOfThread(state, open) : null;
     if (note === null) return null;
-    return { ...at, view: place?.kind === "asks" || place?.kind === "closed" ? place.kind : view, note, thread: open.thread.slice(open.thread.lastIndexOf(":") + 1), page: page?.path ?? null };
+    return { ...at, view: place?.kind === "asks" || place?.kind === "closed" ? place.kind : view, note, thread: open.thread.slice(open.thread.lastIndexOf(":") + 1), page: page === null ? null : pathOf(page) };
   }
-  if (place?.kind === "closed") return { ...at, view: "closed", note: asked?.page.path ?? null };
+  if (place?.kind === "closed") return { ...at, view: "closed", note: asked === null ? null : pathOf(asked.page) };
   if (place?.kind === "asks") {
-    if (asked !== null) return { ...at, view: "asks", note: asked.page.path };
+    if (asked !== null) return { ...at, view: "asks", note: pathOf(asked.page) };
     // A pointer's page opens on Asks, so there it is the plain address; Team, until its first chat is known, is Team's.
     if (view === "team") return { ...at, view: state.chats.team.rows === null ? "team" : "asks" };
     return { ...at, view: list ? "asks" : "inbox" };
