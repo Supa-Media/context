@@ -387,12 +387,15 @@ async function main() {
       const {text,...ana}=await state(a.page);row.ana=ana;row.onAnaScreen=text.includes("ANASECOND");
       if(b){
         const bs=await state(b.page);row.bo={liveSync:bs.liveSync,saver:bs.saver,status:bs.status};row.onBoScreen=bs.text.includes("ANASECOND");
-        await type(b.page,"\nBOFIRST words");
+        const lockAt=()=>b.page.evaluate(()=>({edit:document.querySelector(".cm-content")?.getAttribute("contenteditable")??null,focus:document.activeElement===document.querySelector(".cm-content"),collab:window.fixture.presence.collaboration?.status??null,phase:window.fixture.presence.phase}));
+        row.boLockBefore=await lockAt();
+        await type(b.page,"\nBOFIRST words");row.boLockAfter=await lockAt();
         row.boStored=await has(at,"BOFIRST",20000);
+        if(!row.boStored){const {text:shown,...rest}=await state(b.page);row.boThen={...rest,shown};row.storedThen=await stored(at);row.boLockThen=await lockAt();}
         await sleep(1500);
         row.secondStoredAfterBo=((await stored(at))??"").includes("ANASECOND");
       }
-      if(!row.secondStored){
+      if(!row.secondStored&&!process.env.QUICK){
         // Does it come back? The other person leaves, then Ana reloads.
         if(b){await b.context.close();sessions.pop();await sleep(5000);row.storedAfterBoLeft=((await stored(at))??"").includes("ANASECOND");}
         await a.page.goto(a.page.url().replace(/note=[^&]*/,"note="+encodeURIComponent(at)));
