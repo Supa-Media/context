@@ -209,6 +209,7 @@ export class WorkspaceStore {
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
+      grepConcurrencyEnabled: this.env?.CONTEXT_GREP_CONCURRENCY !== "off",
       objects,
       rows,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
