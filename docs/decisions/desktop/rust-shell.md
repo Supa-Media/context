@@ -34,6 +34,18 @@ one of them commits in the window itself, the window goes back to the console.
 In between, that page has no bridge, because the window's address is not the
 pinned one. Held by `page::tests`.
 
+### The page has no way to ask for the screen
+
+`on_permission_request` refuses every request it hears about, and on a Mac wry
+does not tell it about the screen: WebKit showed its own picker, and on an Apple
+silicon Mac the app went away. So the window turns WebKit's
+`_screenCaptureEnabled` setting off and `getDisplayMedia` does not exist in any
+page or frame. WebKit's private permission method would also refuse, but it
+starts at macOS 13 and this app runs on 12. A script that deletes the function
+is weaker, because a new frame has it again. Meetings record through the bridge
+and are not touched. Held by `--smoke-load`, which asks the live page on a Mac
+and fails if the function is there.
+
 ### The page's script is committed
 
 The bridge script is bundled from TypeScript into `app/src/preload.generated.js`
