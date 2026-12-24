@@ -16,7 +16,7 @@
 
 import { narrowerVisibility, SEALED } from "../privacy/engine.js";
 import { renderAccess } from "../privacy/rowAccess.js";
-import { keepRules, rulesEtag } from "./accessWrite.js";
+import { bareGrantee, keepRules, rulesEtag } from "./accessWrite.js";
 
 const RULE_AUDIENCES = ["member", "guest"];
 const keyOf = (grantee) => `${grantee.kind}:${grantee.id}`;
@@ -133,7 +133,10 @@ function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
     const grantees = row.grantees.flatMap((grantee) => {
       const given = word.list.get(keyOf(grantee));
       if (given === null) return [];
-      return [given?.role === "view" && grantee.role === "edit" ? { ...grantee, role: "view" } : grantee];
+      const kept = given?.role === "view" && grantee.role === "edit" ? { ...grantee, role: "view" } : grantee;
+      // Kept, and named as given by whoever gave it last here; the fresh push has the control plane's own answer.
+      if (given === undefined || !state.granters || writerOf(kept, kept.grantedBy) === given.by) return [kept];
+      return [given.by === null ? bareGrantee(kept) : { ...kept, grantedBy: given.by }];
     });
     // A wait the note took with it closes the path no longer; the note's own row does.
     if (word.waited !== undefined && word.base === "private") {
