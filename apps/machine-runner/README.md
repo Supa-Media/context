@@ -173,8 +173,8 @@ The gateway checks the rules too, but the runner never trusts it to: every
   folder of its own (`src/confine.rs`): its shell runs in the system's
   sandbox with the owner's files hidden, nothing outside the folder writable
   and no network, and its file tools are held to the same folder. It needs
-  Claude Code 2.1.341 or newer, and `bwrap` and `socat` on Linux (Ubuntu's
-  `bwrap-userns-restrict` AppArmor profile stops `bwrap` working here); a computer
+  Claude Code 2.1.341 or newer, and `bwrap` and `socat` on Linux ("On Ubuntu"
+  below: as shipped, its own rules stop them); a computer
   without them refuses it (`not_ready`) rather than running it plainly. Codex
   is refused (`tool`), because its sandbox reads the whole disk.
 - **Owner only.** Computer use. Full permission and the folder's own
@@ -212,6 +212,28 @@ says `always`, and a local `always` never loosens Context's `away` or `never`.
   process per turn.
 
 Each run's process group is killed on cancel, deadline or exit.
+
+### On Ubuntu
+
+Ubuntu's AppArmor profile for `bwrap` (`bwrap-userns-restrict`) lets a sandbox
+start and refuses the one Claude Code makes inside it. The runner notices,
+and refuses somebody else's bots and offline jobs there rather than running
+them with no sandbox. It never changes the profile itself. The computer's
+owner can, with `bubblewrap` and `socat` installed: this puts Claude Code's
+[own profile for `bwrap`](https://code.claude.com/docs/en/sandbox-troubleshooting.md)
+in its place, so any program may make user namespaces through `bwrap` and
+Ubuntu's limit stays on every other.
+
+    if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
+      sudo mkdir -p /etc/apparmor.d/disable
+      sudo ln -sf /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
+      sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+    fi
+    printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' 'profile bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '  include if exists <local/bwrap>' '}' | sudo tee /etc/apparmor.d/bwrap
+    sudo apparmor_parser -r /etc/apparmor.d/bwrap
+
+To undo it, remove `/etc/apparmor.d/bwrap` and the link in `disable/`, and
+restart.
 
 ## Spikes and checks
 

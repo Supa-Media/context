@@ -120,15 +120,15 @@ jobs:
           sudo apt-get install -y -q bubblewrap socat
 
       # As Ubuntu ships it, its AppArmor profile for bubblewrap refuses the inner namespace Claude Code makes. The
-      # runner has to notice that and take no such run, so that is checked first; then the profile is lifted.
+      # runner has to notice that and take no such run, so that is checked first; then the profile is replaced, by the
+      # steps the README gives a person ("On Ubuntu").
       - name: A computer whose sandbox can't work is noticed
         if: runner.os == 'Linux'
         run: |
           if sudo grep -q unpriv_bwrap /sys/kernel/security/apparmor/profiles; then
             cargo test --bins -- --ignored --exact confine::tests::ubuntus_own_bwrap_profile_counts_as_no_sandbox
-            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
           fi
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sed -n "/^### On Ubuntu/,/^##/{/^    /s/^    //p}" README.md | bash -eux
 
       - name: Test
         run: CONTEXT_TEST_CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" cargo test
