@@ -28,9 +28,9 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
-let lastProps: { value: string; editable: boolean } | null = null;
+let lastProps: { value: string; editable: boolean; typingSoon?: boolean } | null = null;
 jest.mock("../features/console/files/LiveEditor", () => ({
-  LiveEditor: (props: { value: string; editable: boolean }) => {
+  LiveEditor: (props: { value: string; editable: boolean; typingSoon?: boolean }) => {
     lastProps = props;
     return null;
   },
@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 /** A pointer layout at the given width, canEdit as given — see noteProperties.test.ts. */
-function mount(width: number, canEdit: boolean, state: EditorState = stateFor()): HTMLDivElement {
+function mount(width: number, canEdit: boolean, state: EditorState = stateFor(), more: Record<string, unknown> = {}): HTMLDivElement {
   Object.defineProperty(document.documentElement, "clientWidth", {
     value: width,
     configurable: true,
@@ -89,6 +89,7 @@ function mount(width: number, canEdit: boolean, state: EditorState = stateFor())
         onDiscard: () => {},
         onUseTheirs: () => {},
         onKeepMine: () => {},
+        ...more,
       }),
     );
   });
@@ -113,6 +114,19 @@ describe("R2 — a read-only note is read by the same renderer everywhere", () =
     mount(1280, true);
     expect(lastProps).not.toBeNull();
     expect(lastProps!.editable).toBe(true);
+  });
+
+  test("a note waiting for its shared document says typing is coming, only to somebody who may type", () => {
+    const waiting = { presence: { collaboration: { ready: false, drafting: false } } };
+    const ready = { presence: { collaboration: { ready: true, drafting: false } } };
+    const said = (canEdit: boolean, more: Record<string, unknown>) => {
+      mount(1280, canEdit, stateFor(), more);
+      return [lastProps!.editable, lastProps!.typingSoon];
+    };
+    expect(said(true, waiting)).toEqual([false, true]);
+    expect(said(true, ready)).toEqual([true, false]);
+    expect(said(false, waiting)).toEqual([false, false]);
+    expect(said(true, { ...waiting, reading: true })).toEqual([false, false]);
   });
 
   // Dev, 2026-12-24: a note whose read failed left an empty editor that took typing and dropped every word.

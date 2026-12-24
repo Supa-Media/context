@@ -25,6 +25,8 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   activityEditable: boolean;
   styles: NoteEditorStyles;
   editable: boolean;
+  /** Editable once the shared document arrives, and drawn that way already. */
+  typingSoon: boolean;
   passphraseLocked: boolean;
   drawing: boolean;
   /** A `.csv` note drawn as a sheet (`SheetView`) rather than as text. */
