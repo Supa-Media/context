@@ -112,7 +112,7 @@ pub trait ConnectionService: Send + Sync + 'static {
 /// The few things that need the window system. The shell implements it.
 #[async_trait]
 pub trait PlatformService: Send + Sync + 'static {
-    fn check_spelling(&self, word: &str) -> SpellingCheck;
+    async fn check_spelling(&self, word: &str) -> SpellingCheck;
     /// The folder picker. `None` is Cancel.
     async fn pick_folders(&self) -> Option<Vec<String>>;
     fn open_full_disk_access_settings(&self);

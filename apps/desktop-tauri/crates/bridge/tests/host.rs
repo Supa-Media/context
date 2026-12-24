@@ -102,7 +102,7 @@ impl ConnectionService for Spy {
 
 #[async_trait]
 impl PlatformService for Spy {
-    fn check_spelling(&self, word: &str) -> SpellingCheck {
+    async fn check_spelling(&self, word: &str) -> SpellingCheck {
         SpellingCheck {
             misspelled: true,
             suggestions: vec![word.to_owned(); 9],
