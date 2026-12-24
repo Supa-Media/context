@@ -133,10 +133,11 @@ before either goes on for staff (SUPA-322, [PR #1724](https://github.com/Supa-Me
 
 `check-in-flags-off.yml`, started by hand from main, puts the time in the flag's own Convex setting
 (`CHECK_IN_FLAGS_OFF_ONE_TRIP` or `CHECK_IN_FLAGS_OFF_CHECK_ONCE`). `functions/lib/featureFlags.ts` reads that before the
-console's row and the code, so the flag is off for everyone. The workflow then walks every person with the reconcile
-that already runs hourly, which writes only where a set moved, and passes only once a whole walk has nothing left to
-write and nobody failed. `clear` removes the setting. On production it needs a review on #1724 made after the off; bots
-share one GitHub login, so that is a record and not a lock.
+console's row and the code, so the flag is off for everyone. The workflow then writes every person's set again with the
+reconcile that already runs hourly (`all: true`), and passes only once one whole walk has written everybody and failed
+nobody. It does not trust the record of earlier writes: a write whose answer was lost is in the person's object and not
+in that record. `clear` removes the setting. On production it needs a review on #1724 made after the off, with a line
+"Approved to clear" and the flag's id; bots share one GitHub login, so that is a record and not a lock.
 
 - It can only turn off, and only these two. Clearing gives back what the code and the console's row say, so an Off set
   by a person in the console still holds.

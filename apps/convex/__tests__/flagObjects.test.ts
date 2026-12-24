@@ -8,7 +8,8 @@
  * `onlyIfMoved` ignored in `pushPersonFlags` fails "writes only where the set moved"; leaving `flags` out of
  * `/gateway/session` fails the last test. For the check-in off switch:
  * `switchedOff` answering false, or dropped from `flagsFor` alone, fails "taken from staff" and "wins over a console
- * row"; `chain` ignored fails "walked page by page".
+ * row"; `chain` ignored fails "walked page by page"; the walk without `all`
+ * fails "an answer lost"; a refused write counted as written fails "keeps a later write".
  */
 
 import { createRequire } from "node:module";
@@ -94,16 +95,24 @@ function objects(t: TestConvex) {
     },
   };
   let writes = 0;
+  let losing = false;
   vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
   vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (!String(url).startsWith(`${GATEWAY}/internal/workspace-store`)) throw new Error(`unexpected fetch ${url}`);
     if (decodeURIComponent(new Headers(init.headers).get("x-tex-call") ?? "").includes("person.flags.put")) writes += 1;
-    return await handleWorkspaceStoreDoor(new Request(url, init), env, { controlPlane });
+    const answer = await handleWorkspaceStoreDoor(new Request(url, init), env, { controlPlane });
+    // The object did what it was asked, and nobody hears.
+    if (losing) throw new Error("the answer was lost");
+    return answer;
   });
   return {
     flagsOf: (workspaceId: Id<"workspaces">) => (stores.get(`workspace:${workspaceId}`)?.person as unknown as { flags: { ids(): string[] } } | undefined)?.flags.ids() ?? null,
     writes: () => writes,
+    loseAnswers: (on: boolean) => void (losing = on),
+    /** A write already in the object, stamped `at`. */
+    hold: (workspaceId: Id<"workspaces">, record: { flags: string[]; at: number }) =>
+      (stores.get(`workspace:${workspaceId}`)!.person as unknown as { flags: { put(record: object): void } }).flags.put(record),
   };
 }
 
@@ -236,7 +245,8 @@ describe("the check-in off switch (scripts/check-in-flags-off.mjs)", () => {
     vi.useRealTimers();
     for (const id of [ONCE, TRIP]) delete list[id]!.staff;
   });
-  const walk = (t: TestConvex, after: string | null = null) => t.action(internal.functions.flagObjects.reconcile, { after, chain: false });
+  /** As the script walks: everybody written, whatever an earlier push recorded. */
+  const walk = (t: TestConvex, after: string | null = null) => t.action(internal.functions.flagObjects.reconcile, { after, all: true, chain: false });
 
   test("off is taken from staff's object in one walk, the other flag stays, and clear gives it back", async () => {
     const t = setupTest();
@@ -247,13 +257,11 @@ describe("the check-in off switch (scripts/check-in-flags-off.mjs)", () => {
     expect(world.flagsOf(admin.workspaceId)).toEqual([ONCE, TRIP, "tex.staff"]);
 
     vi.stubEnv(CHECK_ONCE_OFF_ENV_VAR, AT);
-    // Only the staff person's set moved, so only their object is written.
-    expect(await walk(t)).toMatchObject({ pushed: 1, same: 1, failed: 0, next: null });
+    expect(await walk(t)).toMatchObject({ pushed: 2, same: 0, failed: 0, next: null });
     expect(world.flagsOf(admin.workspaceId)).toEqual([TRIP, "tex.staff"]);
-    expect(await walk(t)).toMatchObject({ pushed: 0, same: 2, failed: 0 });
 
     vi.stubEnv(CHECK_ONCE_OFF_ENV_VAR, "");
-    expect(await walk(t)).toMatchObject({ pushed: 1 });
+    expect(await walk(t)).toMatchObject({ pushed: 2, failed: 0 });
     expect(world.flagsOf(admin.workspaceId)).toEqual([ONCE, TRIP, "tex.staff"]);
   });
 
@@ -288,7 +296,7 @@ describe("the check-in off switch (scripts/check-in-flags-off.mjs)", () => {
     expect([ONCE, TRIP, "tex.staff", "tex.sample"].map((id) => switchedOff(id))).toEqual([true, true, false, false]);
   });
 
-  test("with no gateway address, staff who still hold the flag count as failed, never as nothing to write", async () => {
+  test("with no gateway address, staff who still hold the flag count as failed", async () => {
     const t = setupTest();
     const admin = await switchedPerson(t, STAFF, "grace");
     await switchedPerson(t, "ada@example.invalid", "ada");
@@ -296,8 +304,47 @@ describe("the check-in off switch (scripts/check-in-flags-off.mjs)", () => {
     await walk(t);
     vi.stubEnv(CHECK_ONCE_OFF_ENV_VAR, AT);
     vi.stubEnv("STORAGE_MOVER_ORIGIN", "");
-    expect(await walk(t)).toMatchObject({ pushed: 0, same: 1, failed: 1 });
+    expect(await walk(t)).toMatchObject({ pushed: 0, same: 0, failed: 2 });
     expect(world.flagsOf(admin.workspaceId)).toContain(ONCE);
+  });
+
+  test("an answer lost while the flag went on doesn't leave it on: the walk writes the object, not the record", async () => {
+    const t = setupTest();
+    for (const id of [ONCE, TRIP]) delete list[id]!.staff;
+    const admin = await switchedPerson(t, STAFF, "grace");
+    const world = objects(t);
+    await walk(t);
+    expect(world.flagsOf(admin.workspaceId)).toEqual(["tex.staff"]);
+
+    // The flags go on for staff. The hourly push is saved in the object and its answer is lost.
+    for (const id of [ONCE, TRIP]) list[id]!.staff = true;
+    world.loseAnswers(true);
+    expect(await t.action(internal.functions.flagObjects.reconcile, {})).toMatchObject({ pushed: 0, failed: 1 });
+    world.loseAnswers(false);
+    expect(world.flagsOf(admin.workspaceId)).toEqual([ONCE, TRIP, "tex.staff"]);
+
+    // Both off: the wanted set is again the one last recorded, so the hourly walk sees nothing to write.
+    vi.stubEnv(CHECK_ONCE_OFF_ENV_VAR, AT);
+    vi.stubEnv(ONE_TRIP_OFF_ENV_VAR, AT);
+    expect(await t.action(internal.functions.flagObjects.reconcile, {})).toMatchObject({ pushed: 0, same: 1, failed: 0 });
+    expect(world.flagsOf(admin.workspaceId)).toContain(ONCE);
+
+    expect(await walk(t)).toMatchObject({ pushed: 1, failed: 0 });
+    expect(world.flagsOf(admin.workspaceId)).toEqual(["tex.staff"]);
+  });
+
+  test("an object that keeps a later write counts as failed, and the refused set is not recorded", async () => {
+    const t = setupTest();
+    const admin = await switchedPerson(t, STAFF, "grace");
+    const world = objects(t);
+    await walk(t);
+    world.hold(admin.workspaceId, { flags: [ONCE], at: Date.now() + 60_000 });
+    const recorded = () => t.query(internal.functions.flagObjects.flagSetFor, { userId: admin.userId });
+    const before = (await recorded())?.pushed;
+    vi.stubEnv(CHECK_ONCE_OFF_ENV_VAR, AT);
+    expect(await walk(t)).toMatchObject({ pushed: 0, failed: 1 });
+    expect(world.flagsOf(admin.workspaceId)).toEqual([ONCE]);
+    expect((await recorded())?.pushed).toBe(before);
   });
 
   test("walked page by page, no page is also scheduled", async () => {

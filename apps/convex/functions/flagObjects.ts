@@ -61,16 +61,18 @@ export type OpenFlags = (ctx: ActionCtx, workspaceId: Id<"workspaces">) => Flags
 const openFlags: OpenFlags = (ctx, workspaceId) => consoleWorkspaceClient(ctx, workspaceId) as unknown as FlagsObject | null;
 
 /** Write one person's set into their object. `onlyIfMoved` skips a person whose last push already matches. */
-export async function pushPersonFlags(ctx: ActionCtx, userId: Id<"users">, onlyIfMoved: boolean, open: OpenFlags = openFlags): Promise<"pushed" | "same" | "skipped" | "unopened"> {
+export async function pushPersonFlags(ctx: ActionCtx, userId: Id<"users">, onlyIfMoved: boolean, open: OpenFlags = openFlags): Promise<"pushed" | "same" | "skipped" | "unwritten"> {
   const want = await ctx.runQuery(internal.functions.flagObjects.flagSetFor, { userId });
   if (want === null) return "skipped";
   const joined = want.flags.join(",");
   if (onlyIfMoved && want.pushed === joined) return "same";
   const client = open(ctx, want.workspaceId);
-  if (client === null) return "unopened";
+  if (client === null) return "unwritten";
   const at = Date.now();
   const answer = await client.access.flags.put({ flags: want.flags, at });
-  if (answer?.kept !== true && answer?.kept !== false) throw new Error("the person object did not take the flags");
+  // The object holds a later write than this one, which may be an older set: not recorded, so it is tried again.
+  if (answer?.kept === false) return "unwritten";
+  if (answer?.kept !== true) throw new Error("the person object did not take the flags");
   await ctx.runMutation(internal.functions.flagObjects.markFlagsPushed, { workspaceId: want.workspaceId, flags: joined, at });
   return "pushed";
 }
@@ -130,8 +132,8 @@ export const reconcile = internalAction({
         const result = await pushPersonFlags(ctx, userId, !all);
         if (result === "pushed") pushed += 1;
         else if (result === "same") same += 1;
-        // No gateway address: this person's set moved and could not be written, which is not "nothing to write".
-        else if (result === "unopened") failed += 1;
+        // No gateway address, or a later write kept: this set isn't in their object, which is not "nothing to write".
+        else if (result === "unwritten") failed += 1;
         else skipped += 1;
       } catch {
         failed += 1;

@@ -6,11 +6,13 @@
  * row and the code. `clear` removes it; a console row set to `off` still holds. Neither can turn on a flag the code
  * and the console leave off, and no other flag is accepted.
  *
- * On production `clear` needs a review on the pull request that turns the flags on, made after the `off`. Bots share
- * one GitHub login, so that can't prove who approved: it is a record, not a lock.
+ * On production `clear` needs a review on the pull request that turns the flags on, made after the `off`, with a line
+ * of its own that says "Approved to clear <flag>". Bots share one GitHub login, so that can't prove who approved: it is
+ * a record, not a lock.
  *
- * Then it walks every person with the existing hourly reconcile, which writes only where a person's set moved, until
- * one whole walk finds nothing left to write and no failure. Only that proves the change reached everybody.
+ * Then it writes every person's set, page after page, until one whole walk has written everybody and failed nobody.
+ * What Convex recorded about earlier writes is not trusted: a write whose answer was lost is in the person's object
+ * and not in that record.
  *
  * THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: only the flag id, counts and seconds are printed. The CLI's
  * stderr is dropped (`scripts/check-convex-run-stderr.mjs`), and the deployment's settings never leave this process.
@@ -56,27 +58,33 @@ export function offSince(listed, setting) {
   return line?.slice(setting.length + 1).replace(/["']/g, "").trim() || null;
 }
 
-/** Refuses a review that is not on the trial's pull request, or was made before the flag was switched off. */
-export function checkReview(review, since) {
+/** The line a review must hold, alone, to approve restarting one flag. An objection that says "approve" never fits it. */
+export const approvalLine = (flag) => `Approved to clear ${flag}`;
+
+/** Refuses a review that is not on the trial's pull request, does not approve this, or came before the off. */
+export function checkReview(review, since, flag) {
   const [made, off] = [Date.parse(review?.submitted_at ?? ""), Date.parse(since)];
   if (review?.pull_request_url !== `https://api.github.com/repos/${REPO}/pulls/${TRIAL_PR}` || Number.isNaN(made)) {
     throw new Error("that approval could not be read");
   }
   if (Number.isNaN(off) || made <= off) throw new Error("that approval is older than the off it would clear; it needs a new one");
+  // Bots' reviews all arrive as COMMENTED, so the words decide; one that asks for changes or was dismissed never counts.
+  if (review.state !== "COMMENTED" && review.state !== "APPROVED") throw new Error("that review asks for changes or was dismissed");
+  const lines = String(review.body ?? "").split("\n").map((line) => line.replace(/[*`]/g, "").trim().replace(/\.$/, ""));
+  if (!lines.includes(approvalLine(flag))) throw new Error(`that review doesn't approve it; it needs the line "${approvalLine(flag)}"`);
 }
 
-/** One walk over every person: how many were written, already right, and could not be written, page after page. */
+/** One walk that writes every person's set, page after page: how many were written, and how many could not be. */
 export function walk(run) {
   let after = null;
-  const total = { pushed: 0, same: 0, failed: 0, skipped: 0 };
+  const total = { pushed: 0, failed: 0, skipped: 0 };
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const answer = JSON.parse(run(["convex", "run", "functions/flagObjects:reconcile", JSON.stringify({ after, chain: false })]));
-    const counts = [answer?.pushed, answer?.same, answer?.failed, answer?.skipped];
+    const answer = JSON.parse(run(["convex", "run", "functions/flagObjects:reconcile", JSON.stringify({ after, all: true, chain: false })]));
+    const counts = [answer?.pushed, answer?.failed, answer?.skipped];
     if (!counts.every(Number.isInteger) || !(answer.next === null || typeof answer.next === "string")) {
       throw new Error("unexpected answer");
     }
     total.pushed += answer.pushed;
-    total.same += answer.same;
     total.failed += answer.failed;
     total.skipped += answer.skipped;
     if (answer.next === null) return total;
@@ -87,65 +95,66 @@ export function walk(run) {
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** Make the change, then walk until a whole walk writes nothing and fails nobody, or the deadline passes. */
+/** Make the change, then walk until one whole walk writes everybody and fails nobody, or the deadline passes. */
 export async function switchFlag(inputs, { run = npx, readReview = githubReview, now = Date.now, wait = pause, log = console.log } = {}) {
   const { flag, action, setting, review } = checkInputs(inputs);
   const started = now();
-  const read = () => {
-    let listed;
-    try {
-      listed = run(["convex", "env", "list"]);
-    } catch {
-      throw new Error("the deployment's settings could not be read");
+  /** Tries again until the deadline. The error is `why`, never the CLI's, which could quote a setting. */
+  const keepTrying = async (attempt, why) => {
+    for (;;) {
+      try {
+        return await attempt();
+      } catch {
+        if (now() - started >= DEADLINE_MS) throw new Error(why);
+        await wait(RETRY_MS);
+      }
     }
-    return offSince(listed, setting);
   };
-  const since = read();
-  if (action === "clear" && since !== null && review !== undefined) checkReview(await readReview(review), since);
-  // Off is written every time, so its time is always the last press and an older approval can't clear it.
-  if (action === "off" || since !== null) {
-    try {
-      run(action === "off" ? ["convex", "env", "set", setting, new Date(started).toISOString()] : ["convex", "env", "remove", setting]);
-    } catch {
-      throw new Error("the setting could not be changed; run it again");
-    }
-    if ((read() !== null) !== (action === "off")) throw new Error("the setting did not take the change; run it again");
+  const read = () => offSince(run(["convex", "env", "list"]), setting);
+
+  // An off reads nothing first, so a failed read can't stop it.
+  if (action === "clear" && review !== undefined) {
+    const since = await keepTrying(read, "the deployment's settings could not be read; nothing was changed, run it again");
+    if (since !== null) checkReview(await keepTrying(() => readReview(review), "the approval could not be read; nothing was changed, run it again"), since, flag);
   }
+  const want = action === "off" ? new Date(started).toISOString() : null;
+  const change = want === null ? ["convex", "env", "remove", setting] : ["convex", "env", "set", setting, want];
+  await keepTrying(() => {
+    try {
+      run(change);
+    } catch {
+      // It may have been saved with its answer lost, or already be gone: what the setting holds now decides.
+    }
+    // This press's own time: an earlier off left in the setting is not this one saved.
+    if (read() !== want) throw new Error("not changed yet");
+  }, `the setting could not be confirmed, so ${flag} may not be ${action === "off" ? "off" : "cleared"} for anybody yet; run it again`);
   log(`${flag}: ${action}, setting saved after ${Math.round((now() - started) / 1000)} s`);
 
-  let written = 0;
   let last = "no walk finished";
-  while (now() - started < DEADLINE_MS) {
+  do {
     try {
-      const { pushed, same, failed, skipped } = walk(run);
-      written += pushed;
-      // Nobody at all is not everybody: it means the walk could not open anyone's object.
-      last = pushed + same + failed === 0 ? "nobody could be checked" : `${failed} could not be written`;
-      if (pushed === 0 && failed === 0 && same > 0) {
-        const seconds = Math.round((now() - started) / 1000);
-        return { seconds, written, checked: same, skipped };
-      }
-      if (failed === 0 && pushed > 0) continue;
+      const { pushed, failed, skipped } = walk(run);
+      if (pushed > 0 && failed === 0) return { seconds: Math.round((now() - started) / 1000), written: pushed, skipped };
+      // Nobody at all is not everybody: it means there was no one to write to.
+      last = pushed + failed === 0 ? "nobody could be written" : `${failed} could not be written`;
     } catch {
       // Never quoted: the CLI's error may name a deployment or a person.
       last = "a walk did not finish";
     }
     await wait(RETRY_MS);
-  }
-  throw new Error(`the setting is saved, but not everybody has it after ${DEADLINE_MS / 60000} minutes (${last}). Run it again; the hourly reconcile also retries`);
+  } while (now() - started < DEADLINE_MS);
+  throw new Error(`the setting is saved, but not everybody has it after ${DEADLINE_MS / 60000} minutes (${last}). Run it again; the hourly reconcile can miss somebody`);
 }
 
-/** One review, read with the run's own read-only token. The error is ours: GitHub's could quote anything. */
+/** One review, read with the run's own read-only token; null when there is no such review. */
 async function githubReview(id) {
-  try {
-    const answer = await fetch(`https://api.github.com/repos/${REPO}/pulls/${TRIAL_PR}/reviews/${id}`, {
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${process.env.GITHUB_TOKEN}` },
-      signal: AbortSignal.timeout(20_000),
-    });
-    return answer.ok ? await answer.json() : null;
-  } catch {
-    return null;
-  }
+  const answer = await fetch(`https://api.github.com/repos/${REPO}/pulls/${TRIAL_PR}/reviews/${id}`, {
+    headers: { accept: "application/vnd.github+json", authorization: `Bearer ${process.env.GITHUB_TOKEN}` },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (answer.status === 404) return null;
+  if (!answer.ok) throw new Error("not read");
+  return await answer.json();
 }
 
 function npx(args) {
@@ -155,10 +164,10 @@ function npx(args) {
 async function main(env) {
   if (!env.CONVEX_DEPLOY_KEY) throw new Error("CONVEX_DEPLOY_KEY is not set");
   const inputs = { environment: env.ENVIRONMENT, flag: env.FLAG, action: env.ACTION, approval: env.APPROVAL };
-  const { seconds, written, checked, skipped } = await switchFlag(inputs);
+  const { seconds, written, skipped } = await switchFlag(inputs);
   const lines = [
-    `${inputs.flag}: ${inputs.action} reached everybody in ${seconds} s (${written} written, ${checked} checked, ${skipped} with nothing to write to).`,
-    "The gateway can keep a session for up to 10 seconds more.",
+    `${inputs.flag}: ${inputs.action} reached everybody in ${seconds} s (${written} written, ${skipped} with nothing to write to).`,
+    "A session already open can keep the old answer for up to 10 seconds more, or up to a minute for Tex's own.",
     ...(inputs.action === "clear" && inputs.environment === "production" ? [`Approval: ${inputs.approval}`] : []),
   ];
   console.log(lines.join("\n"));
