@@ -11,10 +11,10 @@
  */
 import { demand } from "../../../apps/mcp/src/projects/orgSim/calibrate.js";
 import { HOUR, MAX_ASKS, SCOPE_FACTOR, rng, sampleLatency, simulate } from "../../../apps/mcp/src/projects/orgSim/engine.js";
-import { seeded } from "./clock.mjs";
+import { luckOf, seeded } from "./clock.mjs";
 import { asPractised } from "./closing.mjs";
 import { Closeness, messagesOf, personOf } from "./contact.mjs";
-import { AREAS, ASSUMED, BOTS, BUILDER_SEAT, CLOSENESS, MEASURED, ORGANIZATION, PRACTICE, SPECIALISTS, TIMED, votersOf } from "./org.mjs";
+import { AREAS, ASSUMED, BOTS, BUILDER_SEAT, CLOSENESS, MEASURED, ORGANIZATION, PRACTICE, SPECIALISTS, TIMED, groundedAt, reworkOf, votersOf } from "./org.mjs";
 import { qualityOf, reviewsOf } from "./quality.mjs";
 
 const DAY = 24 * HOUR;
@@ -38,14 +38,15 @@ const ascending = (list) => [...list].sort((a, b) => a - b);
 const mean = (list) => (list.length === 0 ? 0 : list.reduce((sum, each) => sum + each, 0) / list.length);
 
 /** What the policy simulator is given for one seed. `measured` is what the runner's days answered, if any have run. */
-function inputFor({ seed, change, measured = null, rates = {}, patience = 1 }) {
+function inputFor({ seed, change, measured = null, rates = {}, patience = 1, grounding = {} }) {
   const days = WARM_DAYS + SPAN_DAYS;
   const { personReleases, openedPerDay, ...organization } = { ...ORGANIZATION, ...ASSUMED, ...MEASURED, ...rates };
   const input = change ? change({ ...organization, personReleases }) : { ...organization, personReleases };
   const { positions, links, policies, checkIn, practice } = input;
+  const seats = Object.fromEntries(positions.map(({ id }) => [id, input.grounding ?? grounding[id]]));
   const asks = demand({ seed, start: START, hours: days * 24, perDay: openedPerDay, areas: Object.fromEntries(AREAS.map((area) => [area, 1])), customerFacing: input.personReleases });
   return {
-    positions, links, policies, asks, checkIn, patience, practice: { ...PRACTICE, ...practice, ...rates.practice },
+    positions, links, policies, asks, checkIn, patience, grounding: seats, practice: { ...PRACTICE, ...practice, ...rates.practice },
     calibration: { ...Object.fromEntries(PEOPLE.map((actor) => [actor, { ...PERSON, perDay: PERSON.perDay / patience }])), ...measured?.seats },
     options: {
       seed, start: START, hours: days * 24, builder: BUILDER_SEAT, dropRate: MEASURED.setAsideShare,
@@ -105,6 +106,15 @@ function checkedIn(input, contacts) {
 }
 
 /**
+ * The pull requests a project takes. The usual count was measured with the builder's work as it is, rework included, so
+ * only a builder better or worse grounded than today's (`before`) changes it.
+ */
+function pullsOf(name, scope, before, after) {
+  const pulls = (ASSUMED.pulls[scope] * reworkOf(groundedAt(after))) / reworkOf(groundedAt(before));
+  return Math.max(1, Math.floor(pulls) + (luckOf(`${name} rework`).next() < pulls % 1 ? 1 : 0));
+}
+
+/**
  * One seed's months: the policy simulator's projects and events, and every message from a person to a seat
  * (`contacts`). The simulator takes `MAX_ASKS` projects a run, so more than that are split into streams run beside
  * each other and put together again. Bots' and builders' queues are already in the measured times, so the one queue
@@ -117,23 +127,26 @@ export function monthOf({ alter = (input) => input, seed, ...options }) {
   const messages = messagesOf({ seed, start: START, days: WARM_DAYS + SPAN_DAYS, positions: ORGANIZATION.positions });
   const runs = Array.from({ length: streams }, (_, i) => {
     const made = checkedIn(alter(inputFor({ ...options, rates, patience: streams, seed: seed + i * 1000 })), messages);
-    const run = asPractised(simulate(made.input), made.input.practice);
+    const simulated = simulate(made.input);
+    const builder = made.input.grounding[BUILDER_SEAT];
+    const projects = simulated.projects.map((project) => ({ ...project, pulls: pullsOf(`${simulated.seed} ${project.id}`, project.scope, options.grounding?.[BUILDER_SEAT], builder) }));
+    const run = asPractised({ ...simulated, projects }, made.input.practice);
     const name = (text) => (streams === 1 ? text : text.replace(/\bp(\d+)\b/g, (_name, number) => `p${Number(number) + i * 1000}`));
     return {
       projects: run.projects.map((project) => ({ ...project, id: name(project.id), arriveAt: made.openedAt.get(project.id) ?? project.arriveAt })),
       events: [...run.events, ...made.events].map((event) => ({ ...event, ...(event.project && { project: name(event.project) }), ...(event.text && { text: name(event.text) }) })),
-      added: made.contacts.slice(messages.length),
+      added: made.contacts.slice(messages.length), grounding: made.input.grounding,
     };
   });
   const inOrder = (list) => list.sort((a, b) => a.at - b.at);
-  return { seed, messages, projects: runs.flatMap((run) => run.projects), events: inOrder(runs.flatMap((run) => run.events)), contacts: inOrder([...messages, ...runs.flatMap((run) => run.added)]) };
+  return { seed, messages, grounding: runs[0].grounding, projects: runs.flatMap((run) => run.projects), events: inOrder(runs.flatMap((run) => run.events)), contacts: inOrder([...messages, ...runs.flatMap((run) => run.added)]) };
 }
 
 /** Day `index` (counted from the start) of a policy run, as the work one runner day is given. */
 export function workloadOf(result, positions, index) {
   const from = START + index * DAY;
   const mails = new Map(positions.filter((each) => each.kind === "bot").map((each) => [each.id, each.actor]));
-  const scopes = new Map(result.projects.map((project) => [project.id, project.scope]));
+  const projects = new Map(result.projects.map((project) => [project.id, project]));
   const today = result.events.filter((event) => event.at >= from && event.at < from + DAY);
   const random = seeded(result.seed * 31 + index);
   const others = Array.from({ length: MEASURED.otherPullsPerDay }, () => ({ at: random.whole(0, DAY - 1) }));
@@ -143,7 +156,7 @@ export function workloadOf(result, positions, index) {
   return {
     seed: result.seed * 100 + index, start: from,
     mail: today.filter((event) => event.type === "mail" && mails.has(event.to)).map((event) => ({ at: event.at - from, from: mails.get(BUILDER_SEAT), to: mails.get(event.to) })),
-    builds: today.filter((event) => event.type === "build").map((event) => ({ at: event.at - from, id: event.project, scope: scopes.get(event.project), pulls: ASSUMED.pulls[scopes.get(event.project)] })),
+    builds: today.filter((event) => event.type === "build").map((event) => ({ at: event.at - from, id: event.project, scope: projects.get(event.project).scope, pulls: projects.get(event.project).pulls })),
     others, messages,
   };
 }
@@ -198,7 +211,7 @@ export function summaryOf(runs, positions, measured) {
   const counters = {
     started: (run, from, to) => run.projects.filter((project) => within(project.arriveAt, from, to)).length,
     finished: (run, from, to) => finished(run, from, to).length,
-    pulls: (run, from, to) => finished(run, from, to).reduce((sum, project) => sum + ASSUMED.pulls[project.scope], 0) + (MEASURED.otherPullsPerDay * measured.pullsShare * (to - from)) / DAY,
+    pulls: (run, from, to) => finished(run, from, to).reduce((sum, project) => sum + project.pulls, 0) + (MEASURED.otherPullsPerDay * measured.pullsShare * (to - from)) / DAY,
     mail: (run, from, to) => mail(run, from, to, false),
     personAsks: (run, from, to) => mail(run, from, to, true),
   };
@@ -227,6 +240,7 @@ export function summaryOf(runs, positions, measured) {
       specialists: mean(reviews.map((each) => each.specialists.size)), changed: changes.length / Math.max(1, reviews.length), closeness: mean(changes.map((each) => each.factor)),
     },
     seats: seatsOf(runs),
+    grounding: runs[0].grounding,
     timed: timedOf(runs),
   };
 }
@@ -247,11 +261,11 @@ const NO_WAIT = Object.freeze({ medianHours: 0.001, p90Hours: 0.002 });
  * the average hours from start to finish, timed as the real ones were (`timedOf`). It needs only the policy side, so it is quick; a faster runner can win at
  * most what `bots` says.
  */
-export function limitsOf({ seed = 1, change = null, rates, measured }) {
+export function limitsOf({ seed = 1, change = null, rates, grounding, measured }) {
   const instant = { medianMs: 1000, p90Ms: 1100, perDay: 100_000 };
   const measuredFast = { ...measured, seats: Object.fromEntries(BOTS.map(({ mail }) => [mail, instant])), build: { medianHours: 0.05, p90Hours: 0.06 } };
   const without = (options) => {
-    const runs = seedsOf({ seed, change, measured, rates, ...options });
+    const runs = seedsOf({ seed, change, measured, rates, grounding, ...options });
     return { finished: mean(runs.map((run) => counted(run).length)), hours: timedOf(runs).average };
   };
   return {
@@ -302,12 +316,12 @@ export const sampled = (count) => Array.from({ length: count }, (_, i) => WARM_D
  * Takes turns until they agree. `play(workloads)` answers one `playWorkday` result per workload, so the caller decides
  * how the days are shared out over processors.
  */
-export async function joined({ seed = 1, change = null, rates, days = 4, play }) {
+export async function joined({ seed = 1, change = null, rates, grounding, days = 4, play }) {
   let measured = null;
   const passes = [];
   for (;;) {
     const { positions } = change ? change(ORGANIZATION) : ORGANIZATION;
-    const runs = seedsOf({ seed, change, measured, rates });
+    const runs = seedsOf({ seed, change, measured, rates, grounding });
     const count = mean(runs.map((run) => counted(run).length));
     const last = passes.at(-1);
     passes.push({ finished: count, answerMinutes: measured?.answerMinutes?.median ?? null, buildHours: measured?.build.medianHours ?? null });

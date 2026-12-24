@@ -67,6 +67,7 @@ pnpm sim:org                             as things stand
 pnpm sim:org --policy three-approvals    one policy changed, side by side (--list names them)
 pnpm sim:org --card coordinator=on       one line changed on every bot's card; --var and --against work too
 pnpm sim:org --started 30                30 projects started a day
+pnpm sim:org --grounding seats.json      each seat's own measured grounding
 pnpm sim:org --fit                       fit the waits of real projects again
 ```
 
@@ -76,7 +77,7 @@ pnpm sim:org --fit                       fit the waits of real projects again
    until the number of finished projects settles (`join.mjs`).
 
 **Quality** follows Dev's definition (`QUALITY` in `org.mjs`): a person's review counts most, then each specialist whose
-comment changed the project, times how close that specialist is to a person at that moment, then every other comment. A
+comment changed the project, times how close that specialist is to a person at that moment and how well grounded it is, then every other comment. A
 comment is a vote, a brief sign-off or an escalation; asking an area's owner to deploy is not a review. Which comments
 change a project is a made-up rate until somebody measures it. A yes given after the code was merged changed nothing.
 
@@ -88,6 +89,14 @@ voters have heard from their person, and `regular-check-ins` asks every 2 days a
 
 `org.mjs` also holds the made-up organization, the policy changes, the rates measured on a real organization
 (`MEASURED`, `TIMED`) and everything assumed (`ASSUMED`). Measure the rates again when they get old.
+
+**Grounding** (`grounding.mjs`) is how far a bot reads the notes before it writes, keeps them up, and backs its claims.
+It is counted, not simulated: `pnpm sim:grounding <folder>` reads copies of session and mail notes and prints the three
+rates for each bot. It cannot see helpers' own calls or whether a link backs the claim beside it, and it says "not
+measured" where it saw too little. Rename the bots of its `--json` answer to this organization's seats and pass the file
+to `--grounding`; a missing rate counts as 0.7. Keep real numbers out of this repository. A seat's grounding multiplies
+what its comments are worth, and a builder's sets how many pull requests are done again, which costs time and money.
+`--policy well-grounded` and `--policy badly-grounded` show what it is worth.
 
 **Waits** (`closing.mjs`). Real projects wait after the work is done, not before it: most briefs are approved after the
 first merge, and two thirds of a project's life comes after its last one, waiting for the last check and closing. The

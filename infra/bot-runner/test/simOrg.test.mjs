@@ -128,7 +128,7 @@ test("who commented comes from the run, as close as they were then: a vote again
 
 test("a late brief is approved after the last merge, and its votes change nothing", () => {
   const at = (hours) => hours * HOUR;
-  const run = { seed: 1, start: 0, hours: 100, projects: [{ id: "p1", scope: "S", arriveAt: 0, shippedAt: at(8) }, { id: "p2", scope: "S", arriveAt: 0, shippedAt: null, stuck: { why: "dropped" } }], events: [
+  const run = { seed: 1, start: 0, hours: 100, projects: [{ id: "p1", scope: "S", pulls: 1, arriveAt: 0, shippedAt: at(8) }, { id: "p2", scope: "S", pulls: 1, arriveAt: 0, shippedAt: null, stuck: { why: "dropped" } }], events: [
     { at: 0, type: "mail", to: "cto", text: "Brief for p1" }, { at: at(1), type: "vote", from: "cto", project: "p1", outcome: "approve" },
     { at: at(2), type: "build", project: "p1" }, { at: at(5), type: "mail", to: "founder", text: "Deploy p1" }, { at: at(8), type: "ship", project: "p1" },
   ] };
@@ -178,7 +178,7 @@ test("a check-in before a project makes specialists close, at the price of a per
     assert.ok(first.seats[seat].factor > CLOSENESS.drifted && regular.seats[seat].factor > CLOSENESS.drifted, seat);
   }
   for (const changed of [first, regular]) {
-    assert.ok(changed.quality.mean > now.quality.mean + 1);
+    assert.ok(changed.quality.mean > 1.04 * now.quality.mean, `${changed.quality.mean} beside ${now.quality.mean}`);
     assert.ok(changed.spans.month.personAsks.mean > now.spans.month.personAsks.mean + 10);
   }
   assert.ok(first.medianHours > now.medianHours + 0.5, "the project does not wait for the person");

@@ -42,7 +42,7 @@ export const AREAS = Object.freeze(Object.keys(VOTERS));
 const policiesWith = ({ approvals = 2, escalate = "30m" } = {}) => Object.fromEntries(Object.entries(VOTERS).map(([area, voters]) => [area,
   `---\narea: ${area}\ndecision: routine_change\nbot_approvals: ${approvals}\neligible_positions: [${voters.join(", ")}]\nallow_proposer_vote: false\nescalate_after: ${escalate}\n---\n\n# Routine\n`]));
 
-export const ORGANIZATION = Object.freeze({ positions: POSITIONS, links: LINKS, policies: policiesWith(), checkIn: null, practice: {} });
+export const ORGANIZATION = Object.freeze({ positions: POSITIONS, links: LINKS, policies: policiesWith(), checkIn: null, practice: {}, grounding: null });
 /** Who votes on an area's projects. */
 export const votersOf = (area) => VOTERS[area];
 /** Every seat that judges projects: all bots but the builder. */
@@ -129,6 +129,22 @@ export const QUALITY = Object.freeze({
   changeShare: 0.4, // assumed: comments that change a project; a vote against always does
 });
 
+/**
+ * How well a seat's bot is grounded (`grounding.mjs`): the mean of its measured rates. Real numbers name real bots, so
+ * they come in a file (`--grounding`), and a rate or a seat without one is taken as `unmeasured`.
+ */
+export const GROUNDING = Object.freeze({
+  unmeasured: 0.7, // assumed
+  rework: 0.5, // assumed: the share of its pull requests a builder with no grounding at all does again
+});
+export function groundedAt(rates) {
+  if (typeof rates === "number") return rates;
+  const each = ["read", "kept", "proved"].map((name) => rates?.[name] ?? GROUNDING.unmeasured);
+  return each.reduce((sum, rate) => sum + rate, 0) / each.length;
+}
+/** How many pull requests a project takes beside one done right the first time. */
+export const reworkOf = (grounding) => 1 + GROUNDING.rework * (1 - grounding);
+
 const policy = (options) => (input) => ({ ...input, policies: policiesWith(options) });
 /** Policy changes to try by name; `change` answers the organization with it made. */
 export const POLICY_CHANGES = Object.freeze({
@@ -140,5 +156,7 @@ export const POLICY_CHANGES = Object.freeze({
   "briefs-first": { about: "as written: nothing is built before its brief is approved", change: (input) => ({ ...input, practice: { briefsLate: 0 } }) },
   "check-in-first": { about: "a specialist who has drifted checks in with their person before a project they vote on starts", change: (input) => ({ ...input, checkIn: { before: true } }) },
   "regular-check-ins": { about: "every specialist checks in with their person every 2 days", change: (input) => ({ ...input, checkIn: { everyDays: 2 } }) },
+  "well-grounded": { about: "every bot reads the notes first, keeps them up and backs its claims", change: (input) => ({ ...input, grounding: 1 }) },
+  "badly-grounded": { about: "bots do that 3 times in 10", change: (input) => ({ ...input, grounding: 0.3 }) },
   "people-release": { about: "a person releases every project", change: (input) => ({ ...input, personReleases: 1 }) },
 });
