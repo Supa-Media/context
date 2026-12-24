@@ -9,7 +9,8 @@ Nothing here runs yet: every part ships behind a flag that is off.
 - **Tex's graph on Workers runs every bot.** Handing out a bot's work and restarting its helpers is done in Workers and
   Workflows. A computer or a cloud box only runs the engine: it can be started, sent a message, cancelled and asked how it is.
 - **On a person's own plan the real coding tool writes the reply** (Claude Code, Codex or Antigravity), on their computer
-  or in our cloud box. Our model sends a quick first text when it is slow.
+  or in our cloud box. Our model sends a quick first text when it is slow, but none
+  with "Only run on my computers" on.
 - **The backup order** is the chosen computer, another computer the same person owns (only with `computer: any`), our
   cloud box, then the model every user gets, which is a setting and not hardcoded. "Only run on my computers" removes the
   last two. Chats and reply checks still live in our cloud then, and the screen says so.
