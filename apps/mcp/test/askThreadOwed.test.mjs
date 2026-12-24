@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/texShared/mail.cjs";
 import { addToCopy, planArchive } from "../src/mail/archive.js";
 import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { lateAnswers } from "../src/workspaceStore/asks/answerBy.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botHandover } from "../src/workspaceStore/botHandover.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
@@ -378,4 +379,29 @@ test("the object's alarm alone clears a finished ask from its bot's queue", asyn
   routines.run();
   assert.equal(space.all("SELECT * FROM ws_bot_asks").length, 0, "with no bot checking in");
   assert.equal(space.all("SELECT * FROM ws_ask_states")[0].done_by, "archived");
+});
+
+test("an ask with a due time keeps it where its thread went, and leaves the asker's late list when it ends", async () => {
+  const PAIR = "inbox/mail/direct/bot-builder--bot-lead.md";
+  const DUE = ms(30);
+  const late = (space) => lateAnswers({ sql: space.sql, rows: space.rows }, "lead", () => true, LATER).map((each) => [each.bot, each.note, each.dueAt]);
+  const open = ({ sql }) => obligations(sql).open({ source: "mail", noteId: "n1", thread: THREAD, owedBy: "builder", at: ms(0), due: DUE });
+  const moved = await world([ASK], [{ at: ms(0) }]);
+  open(moved.space);
+  assert.deepEqual(late(moved.space), [["builder", LIVE, DUE]]);
+  await moved.space.make("n2", PAIR, note([ASK]));
+  await moved.space.put("n1", note([]));
+  assert.deepEqual(moved.check().map((item) => [item.note, item.due]), [[PAIR, DUE]]);
+  assert.deepEqual(late(moved.space), [["builder", PAIR, DUE]]);
+  const owed = await world([OPENED, WORK, WHICH, SECOND], [{ at: ms(3) }]);
+  open(owed.space);
+  await archive(owed.space);
+  assert.deepEqual(owed.check().map((item) => [item.note, item.due]), [[LIVE, DUE]], "archived, and still owed");
+  assert.deepEqual(late(owed.space).length, 1);
+  // Ended with its obligation never receipted, as one from before the queue heard of its answer.
+  const ended = await world([ASK, DONE], [{ at: ms(0) }]);
+  open(ended.space);
+  await archive(ended.space);
+  assert.deepEqual(ended.check(), []);
+  assert.deepEqual(late(ended.space), []);
 });
