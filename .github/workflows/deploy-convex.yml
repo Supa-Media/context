@@ -288,7 +288,7 @@ jobs:
           # working state: the tab says PostHog isn't connected.
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
-          # Existing public project token for opt-in exception capture.
+          # The public, write-only project token, for errors and feedback counts (SUPA-256).
           POSTHOG_PROJECT_TOKEN: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY || secrets.EXPO_PUBLIC_POSTHOG_KEY }}
           # Tex's saved browser profiles (`functions/browserProfiles.ts`): the
           # same Browserbase key the screenshot Worker drives browsers with,
