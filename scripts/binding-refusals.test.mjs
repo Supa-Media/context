@@ -53,3 +53,11 @@ test("pages are followed, and the service and filters are asked for", async () =
   assert.deepEqual(bodies[0].parameters.filters.map((f) => f.value), ["context-mcp", "storage_unavailable"]);
   await assert.rejects(readLines({ from, to: from + 1, accountId: "a", token: "t", filters: [], fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({}) }) }));
 });
+
+test("a failed object call is counted by why it failed, and a failure word is printed only as short words", () => {
+  const asked = (failure) => lineOf(event({ event: "workspace_binding_opened", source: "control_plane", reason: "object_unavailable", ...(failure === undefined ? {} : { failure }), workspaceId: "w1" }));
+  assert.equal(asked("overloaded").reason, "object_unavailable:overloaded");
+  assert.equal(asked("status_500").reason, "object_unavailable:status_500");
+  assert.equal(asked(undefined).reason, "object_unavailable");
+  assert.equal(asked("projects/a.md").reason, "object_unavailable:other");
+});

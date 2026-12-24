@@ -28,7 +28,7 @@ const TOP_PX = 120;
 const JUST_NOW_MS = 60_000;
 const NO_BOTS: readonly { party: MailParty; now: BotNow }[] = [];
 
-export function ThreadLog({ held, me, people, two, reach = "both", bots = NO_BOTS, clock, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; /** Who a message to several went to. */ reach?: string; /** The thread's bots, with what is known of each now. */ bots?: readonly { party: MailParty; now: BotNow }[]; clock?: () => number; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
+export function ThreadLog({ held, me, people, two, reach = "both", bots = NO_BOTS, clock, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; /** Who a message to several went to. */ reach?: string; /** The thread's bots, with what is known of each now. */ bots?: readonly { party: MailParty; now: BotNow }[]; clock?: () => number; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop" | "group") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const log = useRef<ScrollView>(null);

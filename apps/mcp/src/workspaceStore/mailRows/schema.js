@@ -66,9 +66,11 @@ const STATEMENTS = [
   // One row per note holding mail: what a list of chats pages over, so listing 50 chats never groups every thread.
   // `threads` is the note's total, archived ones included, and `open` those not closed; `joined` is its names as JSON,
   // and `gone` those who left and have not come back: null on a row from before it was kept, until `writer.js` reads it.
+  // `grouped` is a group note's name and members as JSON (`mail/botGroups.js`), null on any other and on one not saved since
+  // it was kept.
   `CREATE TABLE IF NOT EXISTS ws_mail_notes (
      note_id TEXT PRIMARY KEY, chat TEXT NOT NULL, last_at INTEGER NOT NULL, threads INTEGER NOT NULL DEFAULT 0,
-     open INTEGER NOT NULL DEFAULT 0, joined TEXT NOT NULL DEFAULT '[]', etag TEXT NOT NULL, gone TEXT
+     open INTEGER NOT NULL DEFAULT 0, joined TEXT NOT NULL DEFAULT '[]', etag TEXT NOT NULL, gone TEXT, grouped TEXT
    ) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS ws_mail_notes_last ON ws_mail_notes (last_at DESC, note_id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_notes_chat ON ws_mail_notes (chat)",
@@ -115,7 +117,9 @@ export function ensureMailRows(sql) {
   for (const statement of STATEMENTS) sql.exec(statement);
   const columns = sql.exec("SELECT name FROM pragma_table_info('ws_mail_notes')").toArray().map((column) => column.name);
   if (!columns.includes("gone")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN gone TEXT");
+  if (!columns.includes("grouped")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN grouped TEXT");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_gone ON ws_mail_notes (note_id) WHERE gone IS NULL");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_grouped ON ws_mail_notes (note_id) WHERE grouped IS NOT NULL");
   made.add(sql);
 }
 

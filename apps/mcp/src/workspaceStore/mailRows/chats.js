@@ -6,8 +6,9 @@
  * Any other is a note many may write in: an app or a one-off helper that signed a line is marked `kind: "app"` and
  * counted as nobody, and whoever left the note's mail is dropped.
  *
- * Inbox is mail between the reader and one other, and a group only while something in it is theirs to answer: a thread
- * still open that waits on them or was sent to them by name. Every other chat they may see is Team's.
+ * Inbox is mail between the reader and one other, and a group with people in it that they are a member of
+ * (`mail/botGroups.js`). A group of bots alone, or any other note many write in, is only while something in it is theirs
+ * to answer: a thread still open that waits on them or was sent to them by name. Every other chat they may see is Team's.
  *
  * The reader's own people, whom they report to, work beside and are reported to by (`yourPeople.js`), are on the Inbox's
  * first page however old their mail is, and with no time where there is none yet (Seyi, 2026-12-22 and 2026-12-23), so
@@ -21,9 +22,10 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { overdueIn } from "./asks.js";
-import { chatNotes, headOf, sidesOf, withOf } from "./chatSides.js";
+import { chatNotes, groupIn, headOf, sidesOf, withOf } from "./chatSides.js";
 import { pinnedChats } from "./pins.js";
 import { pairOf } from "./sameChat.js";
+import { isPersonMember } from "../../mail/botGroups.js";
 
 const { alsoOf } = mail;
 const { AUTO_CLOSE_MS } = mailThreads;
@@ -66,6 +68,8 @@ function callsReader(ctx, notes) {
 
 /** Whether a chat is in the reader's Inbox; `sides` is `withOf`'s. */
 function isInbox(ctx, chat, notes, sides) {
+  const group = groupIn(notes);
+  if (group !== null && group.members.some(isPersonMember)) return group.members.some((each) => ctx.reader.isMe(each));
   const mine = notes.filter((note) => sidesOf(ctx, note.note_id).some((side) => ctx.reader.isMe(side)));
   if (mine.length === 0) return false;
   const pair = pairOf(chat);
@@ -104,7 +108,7 @@ function chatOf(ctx, chat, notes, { parties }) {
   return {
     chat,
     ...headOf(ctx, chat, notes),
-    section: (parties.length === 1 ? reader.yours.get(reader.seatFor(parties[0])?.id)?.section : undefined) ?? "others",
+    section: (groupIn(notes) === null && parties.length === 1 ? reader.yours.get(reader.seatFor(parties[0])?.id)?.section : undefined) ?? "others",
     note: ctx.uses(notes[0].note_id),
     last_at: notes[0].last_at,
     waiting_on_you: mine.n,
@@ -140,7 +144,7 @@ function personRow(ctx, seat) {
   for (const [chat, notes] of known) {
     if (notes.length === 0) continue;
     const sides = withOf(ctx, chat, notes);
-    if (sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
+    if (groupIn(notes) === null && sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
   }
   return pair === null ? null : quietRow(ctx, pair, section);
 }

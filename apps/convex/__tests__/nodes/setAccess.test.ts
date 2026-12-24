@@ -326,7 +326,7 @@ describe("the gateway's setAccess op", () => {
 });
 
 describe("the gateway's resolveHandles op", () => {
-  test("an owner gets the handles answered; an editor of the same workspace is refused", async () => {
+  test("an owner gets the handles answered; an editor only those of the workspace's own members; a member is refused", async () => {
     const { t, alice, aliceWs } = await twoConnectedTenants();
     const carol = await createUser(t, "carol@example.invalid");
     await t.run(async (ctx) => {
@@ -336,6 +336,11 @@ describe("the gateway's resolveHandles op", () => {
     await addMember(t, aliceWs, editor, "editor", alice);
     const ACCESS_EDITOR = token("tenant_a_editor");
     await seedConnectedClient(t, { workspaceId: aliceWs, userId: editor, clientId: CLIENT_A_SIBLING, accessToken: ACCESS_EDITOR });
+    const reader = await createUser(t, "reader@example.invalid");
+    await addMember(t, aliceWs, reader, "member", alice);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("names", { name: "reader", kind: "user", userId: reader, claimedBy: reader, claimedAt: Date.now() });
+    });
 
     const handles = ["@carol", "@nobody-holds-this"];
     expect(
@@ -349,6 +354,15 @@ describe("the gateway's resolveHandles op", () => {
     });
     expect(
       await bodyOf(await gatewayPost(t, "/gateway/privacy", { accessToken: ACCESS_EDITOR, expectedWorkspaceId: aliceWs, op: "resolveHandles", handles })),
+    ).toEqual({ ok: true, resolved: handles.map((handle) => ({ handle, grantee: null })) });
+    // Who is in the workspace an editor can list already, and may put in a group chat (SUPA-292).
+    expect(
+      await bodyOf(await gatewayPost(t, "/gateway/privacy", { accessToken: ACCESS_EDITOR, expectedWorkspaceId: aliceWs, op: "resolveHandles", handles: ["@reader", "@carol"] })),
+    ).toEqual({ ok: true, resolved: [{ handle: "@reader", grantee: { kind: "user", id: reader } }, { handle: "@carol", grantee: null }] });
+    const ACCESS_READER = token("tenant_a_reader");
+    await seedConnectedClient(t, { workspaceId: aliceWs, userId: reader, clientId: CLIENT_A_SIBLING, accessToken: ACCESS_READER });
+    expect(
+      await bodyOf(await gatewayPost(t, "/gateway/privacy", { accessToken: ACCESS_READER, expectedWorkspaceId: aliceWs, op: "resolveHandles", handles: ["@reader"] })),
     ).toEqual({ ok: false });
   });
 });
