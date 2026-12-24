@@ -52,7 +52,7 @@ One nesting family on every device: **6** for a row, chip or check box; **10** f
 
 ## Elevation
 
-Lines first. A card is a hairline (`line`) on `surface2`, never a shadow. Only what floats over the page casts one, and there are four, lit from where the thing comes from: `floating` (toolbar, popover), `drawer` (from the side), `rising` (a sheet from the bottom), `window` (a dialog). Dark mode uses its own deeper set. A dialog sits over the `scrim`.
+Lines first. A card is a hairline (`line`) on `surface2`, never a shadow. Only what floats over the page casts one, and there are five, lit from where the thing comes from: `floating` (toolbar, popover), `bubble` (the small bar over selected words or a cell, with a thin edge drawn in the shadow), `drawer` (from the side), `rising` (a sheet from the bottom), `window` (a dialog). Dark mode uses its own deeper set. A dialog sits over the `scrim`.
 
 ## See it
 
