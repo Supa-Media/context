@@ -657,14 +657,15 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
   // A save under website/ says which address or part of the site it is, and that it waits for Publish.
   const siteLine = websiteSaveLine([args?.path, path], body);
+  const mailSentWith = store.explicitToolContract?.next.mailSentWith ?? "write action mail";
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
   return withActivityHint(toolText(
     `written: ${path} (etag ${put.etag})\nvisibility: ${desiredVisibility}` +
       (restoredOpening
         ? "\nfront matter: the opening --- line was missing, so it was put back; the properties above it would otherwise have been lost"
         : "") +
-      (keptMail ? "\nmail: this save left out the note's mail, so it was kept at the end; mail is sent with write action mail, never rewritten" : "") +
-      (mailPutBack ? "\nmail: this save carried the note's mail changed, so the note's own mail was put back; mail is sent with write action mail, never rewritten" : "") +
+      (keptMail ? `\nmail: this save left out the note's mail, so it was kept at the end; mail is sent with ${mailSentWith}, never rewritten` : "") +
+      (mailPutBack ? `\nmail: this save carried the note's mail changed, so the note's own mail was put back; mail is sent with ${mailSentWith}, never rewritten` : "") +
       (publishedForLink
         ? " (published to this workspace so the link can open it; the answers note keeps its own visibility)"
         : "") +
