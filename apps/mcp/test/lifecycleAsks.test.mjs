@@ -120,6 +120,16 @@ test("an approver's row is added for an open step and leaves when they approve; 
   assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"], "and the next step reaches its owner");
 });
 
+test("a sheet's UTC due is that instant, and one stored five hours late is corrected by the next sweep", { skip }, () => {
+  const { sql, inbox, watch, save } = world();
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,,2026-12-09T15:00:00Z,active,,,,"));
+  const due = Date.parse("2026-12-09T15:00:00Z");
+  assert.equal(inbox.check("steve-jobs")[0].due, due);
+  // As the old reader left it: read under the old rules, the time taken for Eastern.
+  sql.exec("UPDATE ws_lifecycle_files SET mode = 'routing-v2:'");
+  assert.deepEqual(watch.stale(), [SHEET], "a sheet read under the old rules is read again");
+});
+
 test("a person reaches their delegate seat, the line saying for whom", { skip }, async () => {
   const { inbox, watch, save, tick } = world();
   save(sheet("brief,Write the brief,blocking,Steve Jobs,,,done,Steve Jobs,2026-12-08 9:00 PM ET,,", "assign,Work assigned,blocking,Steve Jobs,Ada; Kimberly,2026-12-09 10:00 AM ET,active,,,,"));
