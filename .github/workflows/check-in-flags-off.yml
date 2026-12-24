@@ -1,0 +1,72 @@
+# Turn one of the two check-in flags off for everyone in minutes, with no deploy, or take that off again after a new
+# approval (`scripts/check-in-flags-off.mjs`; docs/decisions/app-and-console/feature-flags.md). They change how bots
+# check in, including the bots that would revert them. A bot can start it:
+#
+#   gh workflow run check-in-flags-off.yml --ref main -f environment=production -f flag=mcp.orient-check-once -f action=off
+#
+# - If GitHub refuses the start (the bots' shared login has an hourly limit), keep trying until it takes it.
+# - Then check that the run finished green. A newer run for the same flag replaces one still waiting its turn.
+# - Bots share one login, so the run can't show which bot started it: add a line with the run's link to SUPA-322.
+#
+# It can't touch another flag, and it can't turn on what the code or the console leaves off.
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: only the flag id, counts and seconds are printed.
+# Manual only, from main.
+name: Check-in flags off
+run-name: "${{ inputs.flag }}: ${{ inputs.action }} (${{ inputs.environment }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment."
+        type: choice
+        options: [staging, production]
+        default: staging
+      flag:
+        description: "Which flag."
+        type: choice
+        options: [mcp.orient-one-trip-check, mcp.orient-check-once]
+      action:
+        description: "off: off for everyone, at once. clear: take that off again, only after a new approval."
+        type: choice
+        options: ["off", clear]
+        default: "off"
+      approval:
+        description: "For clear on production: a link to the new approval, a review on #1724 made after the off."
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# One run at a time for each flag on each deployment; a run under way is never cancelled.
+concurrency:
+  group: check-in-flags-off-${{ inputs.environment }}-${{ inputs.flag }}
+  cancel-in-progress: false
+
+jobs:
+  switch:
+    # A dispatch from any other branch would run that branch's copy of this file with the deployment's key.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Switch the flag and wait until everybody has it
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          FLAG: ${{ inputs.flag }}
+          ACTION: ${{ inputs.action }}
+          APPROVAL: ${{ inputs.approval }}
+        run: node ../../scripts/check-in-flags-off.mjs
