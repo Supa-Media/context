@@ -23,6 +23,12 @@ If a kept script does not run, or nothing is drawn after ten seconds, the page
 loads the hosted console once. A page with no network is left alone, because a
 reload would only take away what it has.
 
+The fonts the document asks for early are written into it. WebKit does not
+draw until a font it was told to preload arrives, and at `https://context.lc`
+the request goes through the console's service worker, which has to start first:
+about 0.8 s on the test Mac, with the page's scripts already here. `launch.rs`
+fails if the launch document asks the network for anything before it draws.
+
 ### The console is not packed into the installer
 
 It would add 3.3 MB to a download of about 3 MB, and be out of date within

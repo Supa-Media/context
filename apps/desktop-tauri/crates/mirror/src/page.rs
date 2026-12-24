@@ -97,6 +97,23 @@ fn later_scripts(table: &str) -> String {
     )
 }
 
+fn preload(path: &str) -> String {
+    format!("<link rel=\"preload\" href=\"{path}\"")
+}
+
+/// Whether the document asks for `path` before anything needs it.
+pub fn preloads(html: &str, path: &str) -> bool {
+    html.contains(&preload(path))
+}
+
+fn remove_tag(html: &mut String, opening: &str) {
+    if let Some(at) = html.find(opening) {
+        if let Some(length) = html[at..].find('>') {
+            html.replace_range(at..=at + length, "");
+        }
+    }
+}
+
 /// Loads the hosted page instead, once, if a kept script will not load or nothing is drawn in ten seconds.
 ///
 /// A copy that does not start must not be what every launch opens. Reloading
@@ -109,14 +126,28 @@ const POLICY: &str = r#"<meta http-equiv="Content-Security-Policy" content="obje
 
 /// The document at `index`, for the live address, with its scripts read from `disk` and its styles written into it.
 ///
-/// Fonts stay at the live address. A font from another origin needs that
-/// origin's permission, and the web view already caches these.
+/// So are the fonts the document asks for early. WebKit will not draw until it
+/// has them, and at the live address they wait for the console's service worker
+/// to start. The rest stay there: a font from another origin needs that origin's
+/// permission, and the web view already caches these. What only a browser wants,
+/// the manifest and the tab's icon, is left out.
 pub fn from_this_disk(pages: &Pages, index: &str, live: &str, disk: &str) -> Option<String> {
     let (content_type, document) = pages.get(index)?;
     if !is_html(content_type) {
         return None;
     }
     let mut html = String::from_utf8_lossy(document).into_owned();
+    let early: Pages = pages
+        .iter()
+        .filter(|(path, (kind, _))| kind.contains("font") && preloads(&html, path))
+        .map(|(path, font)| (path.clone(), font.clone()))
+        .collect();
+    for path in early.keys() {
+        remove_tag(&mut html, &preload(path));
+    }
+    for tag in ["<link rel=\"manifest\"", "<link rel=\"icon\""] {
+        remove_tag(&mut html, tag);
+    }
     let mut later = String::new();
     for (path, (kind, body)) in pages {
         if kind.contains("javascript") {
@@ -129,7 +160,7 @@ pub fn from_this_disk(pages: &Pages, index: &str, live: &str, disk: &str) -> Opt
                 write!(later, "{name}:{},", address.replace('<', "\\u003c")).ok()?;
             }
         } else if kind.starts_with("text/css") {
-            let mut style = String::from_utf8_lossy(body).into_owned();
+            let mut style = with_fonts(&String::from_utf8_lossy(body), &early);
             for open in ["url(\"", "url('", "url("] {
                 style = style.replace(&format!("{open}/"), &format!("{open}{live}/"));
             }

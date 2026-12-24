@@ -43,11 +43,16 @@ impl Mirror {
             return None;
         }
         let index = manifest.entries.get(&manifest.index)?;
+        let document = self.store.read(index)?;
         let mut pages = Pages::new();
         for entry in manifest.entries.values() {
             let style = entry.content_type.starts_with("text/css");
+            let early = entry.content_type.contains("font")
+                && page::preloads(&String::from_utf8_lossy(&document), &entry.path);
             // Scripts are only named here. Reading their bytes would be the slow part of the launch.
-            let body = if style || entry.path == index.path {
+            let body = if entry.path == index.path {
+                document.clone()
+            } else if style || early {
                 self.store.read(entry)?
             } else if self.store.has(entry) {
                 Vec::new()
