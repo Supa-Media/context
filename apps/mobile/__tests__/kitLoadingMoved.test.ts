@@ -1,11 +1,11 @@
 /**
  * The loading family of the UI standardization (SUPA-337, SUPA-336): screens moved onto the kit's Loading
  * stay there. Each file here once drew its own ActivityIndicator; it now draws `Loading`, which says what is
- * waiting and stays quiet for the first moment (UI/UX guide, section 7). The list only grows, one batch at a
- * time, until the family is at zero and scripts/check-hand-set-styles.mjs blocks the raw spinner everywhere.
+ * waiting and stays quiet for the first moment (UI/UX guide, section 7). The family is now at zero: no
+ * screen draws a raw spinner. A pane or a list draws `Loading`; a button, or a few words, draws `Busy`.
  */
 import { describe, expect, it } from "@jest/globals";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const MOVED = [
@@ -27,6 +27,16 @@ describe("screens moved onto the kit Loading", () => {
     const source = readFileSync(join(root, file), "utf8");
     expect(source).not.toMatch(/\bActivityIndicator\b/);
     expect(source).toMatch(/from "(\.\.\/)+design\/components\/Loading"/);
+  });
+
+  it("no screen draws the platform's spinner", () => {
+    const sources = ["app", "features"].flatMap((dir) =>
+      readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
+        .filter((file) => /\.tsx?$/.test(file))
+        .map((file) => join(dir, file)),
+    );
+    expect(sources.length).toBeGreaterThan(500);
+    expect(sources.filter((file) => /<ActivityIndicator\b/.test(readFileSync(join(root, file), "utf8")))).toEqual([]);
   });
 
   it("the asks list's first wait fills its column, so the pane Loading sits mid-height", () => {

@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
+import { Icon } from "../../design/components/Icon";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Pill } from "../../design/components/Pill";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { T, Twist } from "../page/TexPageParts";
 import { jobCount, type HistoryDay, type HistoryLine } from "./historyLines";
 import { TimingPill, TurnTiming, timingFor } from "./TurnTiming";
@@ -119,6 +120,7 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
   // The file's artboard names a turn's tool calls "Tools" where the page leaves the name blank.
   const line = look !== "page" && given.calls && !given.who ? { ...given, who: "Tools", tone: "quiet" as const } : given;
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const [openCall, setOpenCall] = useState<string | null>(null);
   const quiet = line.tone === "quiet" || line.tone === "thinking";
   const failed = step && line.entry.kind === "tool" && line.entry.ok === false && line.calls === undefined;
@@ -159,14 +161,14 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
           {line.replyTo ? (
             <View style={styles.quote} testID="history-reply-quote">
               <T size={13} tone="muted" line={1.4}>
-                {`↳ ${line.replyTo}`}
+                {line.replyTo}
               </T>
             </View>
           ) : null}
           <View style={styles.said}>
             {line.calls ? <Twist open={open} /> : null}
+            {failed ? <Icon name="close" size={12} color={colors.crit} style={styles.failedMark} /> : null}
             <T size={quiet ? (look === "page" ? 13 : 14) : 15} line={1.45} tone={failed ? "crit" : quiet ? "muted" : "text"} style={[styles.saidWords, line.tone === "thinking" ? styles.thinking : null]}>
-              {failed ? "✕ " : ""}
               {line.job ? `${line.job} · ` : ""}
               {line.text}
             </T>
@@ -218,6 +220,7 @@ const makeStyles = (colors: Colors) =>
     time: { width: 64 },
     who: { width: 56 },
     words: { flex: 1, minWidth: 0, gap: 2 },
+    failedMark: { marginTop: 4 },
     said: { flexDirection: "row", gap: 4, alignItems: "flex-start" },
     saidWords: { flexShrink: 1, minWidth: 0 },
     wordsStacked: { gap: 2 },

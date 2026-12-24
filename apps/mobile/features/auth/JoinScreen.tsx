@@ -1,11 +1,7 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { Text } from "../design/components/Text";
-import { space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { FlowWait } from "../flow/FlowEnd";
 import { joinScreenFor } from "./joinInvite";
 import { LoginScreen } from "./LoginScreen";
 
@@ -25,27 +21,6 @@ export function JoinScreen() {
   const preview = useQuery(api.functions.referrals.preview, live ? { token } : "skip");
   const state = joinScreenFor(live ? token : undefined, preview);
 
-  if (state.kind === "loading") return <JoinLoading />;
+  if (state.kind === "loading") return <FlowWait words="Checking this invite…" testID="join-loading" />;
   return <LoginScreen join={state} />;
 }
-
-function JoinLoading() {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.ground}>
-      <CenteredScroll testID="join-loading">
-        <View style={styles.row}>
-          <ActivityIndicator color={colors.text2} size="small" />
-          <Text variant="rowSub">Checking this invite…</Text>
-        </View>
-      </CenteredScroll>
-    </View>
-  );
-}
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
-    row: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.x2, paddingVertical: 48 },
-  });

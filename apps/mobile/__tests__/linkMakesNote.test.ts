@@ -69,6 +69,27 @@ describe("what a press does", () => {
   });
 });
 
+describe("Create on the Not found page", () => {
+  const create = (path: string, paths: readonly string[]) =>
+    planLinkedNote({ target: `/${path}`, from: path, paths, hasFolder: () => false, anywhere: true });
+
+  test("opens the one note with the name, in whatever folder", () => {
+    expect(create("bible/romans-8.md", [FROM, "bible/index.md", "far/away/Romans 8.md"])).toEqual({ kind: "open", path: "far/away/Romans 8.md" });
+    expect(create("romans-8.md", [FROM, "far/away/Romans 8.md"])).toEqual({ kind: "open", path: "far/away/Romans 8.md" });
+  });
+
+  test("asks which of several, even when one is nearer", () => {
+    const paths = ["bible/index.md", "bible/study/Romans 8.md", "far/away/romans-8.md"];
+    expect(create("bible/romans-8.md", paths)).toEqual({ kind: "pick", name: "romans-8", paths: paths.slice(1) });
+  });
+
+  test("makes it at the address when no note has the name, and opens it if it is there by now", () => {
+    expect(create("bible/romans-8.md", [FROM, "bible/index.md"])).toEqual({ kind: "make", folder: "bible", name: "romans-8.md" });
+    expect(create("romans-8.md", [FROM])).toEqual({ kind: "make", folder: "", name: "romans-8.md" });
+    expect(create("bible/romans-8.md", ["bible/romans-8.md", "x/romans-8.md"])).toEqual({ kind: "open", path: "bible/romans-8.md" });
+  });
+});
+
 describe("a path link goes to the check only when the whole list has arrived without it", () => {
   const follow = jest.fn();
   const press = jest.fn();
@@ -194,6 +215,22 @@ describe("a link written as a path", () => {
     expect(onOpen).not.toHaveBeenCalled();
     expect(plan("/bible/hope.md", paths)).toEqual({ kind: "make", folder: "bible", name: "hope.md" });
     expect(plan("/hope.md", paths)).toEqual({ kind: "make", folder: "", name: "hope.md" });
+  });
+
+  test("above the top of the workspace, it is faded and a press asks, so the reason is said", () => {
+    for (const doc of ["[[../../../romans]] x", "[a](../../../romans.md) x", "[[../../../romans#v1]] x"]) {
+      const onMissing = jest.fn();
+      const link = faded(doc, { onMissing, whole: false });
+      expect(link.classList.contains("cm-note-link-makes")).toBe(true);
+      click(link);
+      const target = onMissing.mock.calls[0]![0] as string;
+      const answer = plan(target);
+      expect(answer.kind === "refuse" && answer.message).toMatch(/above the top of this workspace/);
+      cleanup?.();
+    }
+    // Where notes can't be made, or with the flag off, it is left as it was; so are a picture and a web address.
+    expect(faded("[[../../../romans]] x", { onMissing: undefined })).toBeNull();
+    for (const doc of ["![[../../../romans]] x", "[a](https://x.com/../../..) x", "[[../../romans]] x"]) expect(faded(doc, { whole: false })).toBeNull();
   });
 
   test("stays solid for a note or folder that is there, a picture, or a list that isn't whole", () => {

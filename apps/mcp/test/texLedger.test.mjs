@@ -32,7 +32,7 @@ import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 
 const GROUP = "a".repeat(64);
 const OTHER_GROUP = "b".repeat(64);
-const session = (workspaceId = "ws_a") => ({ workspaceKind: "personal", workspaceId, actorUserId: `u_${workspaceId}`, actorClientId: "context_texts", scope: "private", scopes: [] });
+const session = (workspaceId = "ws_a") => ({ workspaceKind: "personal", role: "owner", workspaceId, actorUserId: `u_${workspaceId}`, actorClientId: "context_texts", scope: "private", scopes: [] });
 
 /** Every owner's object, each with a ledger of its own, shared across the stores built over them (one deployment). */
 function deployment() {
@@ -105,9 +105,9 @@ test("the door answers what store.texLedger answers: the same entries, the same 
 test("every answer survives a JSON trip whole, as over the service binding", async () => {
   const { storeFor } = deployment();
   const store = storeFor("ws_a");
-  await texLedgerAction(store, { op: "append", chat: "texts", entries: [text("t1", 1_000, "hi")] });
+  await texLedgerAction(store, { op: "append", chat: "texts", entries: [text("t1", 1_000, "hi")] }, session("ws_a"));
   for (const args of [{ op: "open" }, { op: "read", chat: "texts", options: { slim: true } }, { op: "oldest", chat: "texts" }, { op: "oldest", chat: "none" }, { op: "warm_used", chat: "texts" }]) {
-    const result = await texLedgerAction(store, args);
+    const result = await texLedgerAction(store, args, session("ws_a"));
     assert.deepEqual(JSON.parse(result.content[0].text), JSON.parse(JSON.stringify(result.structuredContent)), args.op);
   }
 });
@@ -121,11 +121,11 @@ test("a group chat the store was built for is its own ledger, and one it was not
   assert.equal(texStore("person:ws_a").ledger.read("chat").entries.length, 0, "never to the person's");
   assert.equal((await opened(groupStore, session("ws_a"), OTHER_GROUP)).methods, null, "another chat's key opens nothing");
   assert.equal((await opened(storeFor("ws_a"), session("ws_a"), GROUP)).methods, null, "a person's store does not reach a group's ledger");
-  const refused = await texLedgerAction(storeFor("ws_a"), { op: "read", group: GROUP, chat: "chat" });
+  const refused = await texLedgerAction(storeFor("ws_a"), { op: "read", group: GROUP, chat: "chat" }, session("ws_a"));
   assert.equal(refused.isError, true);
   assert.equal(texStore(`chat:${GROUP}`).ledger.read("chat").entries.length, 1);
   // Not a string, not null: no ledger, as `store.texLedger` would answer for such a name.
-  for (const odd of [7, { key: GROUP }, [GROUP], true]) assert.equal((await texLedgerAction(groupStore, { op: "open", group: odd })).structuredContent.methods, null, JSON.stringify(odd));
+  for (const odd of [7, { key: GROUP }, [GROUP], true]) assert.equal((await texLedgerAction(groupStore, { op: "open", group: odd }, session("ws_a"))).structuredContent.methods, null, JSON.stringify(odd));
 });
 
 test("read_many is several reads of the same ledger in one call, each answered as its own read, never another chat's", async () => {
@@ -147,7 +147,7 @@ test("read_many is several reads of the same ledger in one call, each answered a
   // A chat the store was not built for, and a person's store asking for a group: no ledger, never the person's own.
   await ledgerOf(storeFor("ws_a"), session("ws_a")).append("chat", [text("p1", 1_000, "person's words")]);
   for (const [store, key] of [[groupStore, OTHER_GROUP], [storeFor("ws_a"), GROUP]]) {
-    const answer = await texLedgerAction(store, { op: "read_many", group: key, reads: [{ chat: "chat" }] });
+    const answer = await texLedgerAction(store, { op: "read_many", group: key, reads: [{ chat: "chat" }] }, session("ws_a"));
     assert.equal(answer.isError, true);
     assert.equal(JSON.stringify(answer).includes("person's words"), false);
   }
@@ -159,7 +159,7 @@ test("another workspace's ledger is unreachable: an argument never names whose s
   const mine = ledgerOf(storeFor("ws_a"), session("ws_a"));
   assert.deepEqual((await mine.read("texts")).entries, [], "a's ledger holds none of b's");
   for (const args of [{ op: "read", chat: "texts", workspaceId: "ws_b" }, { op: "read", chat: "texts", owner: "person:ws_b" }, { op: "read", chat: "texts", group: "person:ws_b" }, { op: "read", chat: "texts", group: "../person:ws_b" }]) {
-    const answer = await texLedgerAction(storeFor("ws_a"), args);
+    const answer = await texLedgerAction(storeFor("ws_a"), args, session("ws_a"));
     assert.equal(JSON.stringify(answer).includes("b's secret"), false, JSON.stringify(args));
   }
   assert.equal(texStore("person:ws_b").ledger.read("texts").entries.length, 1);
@@ -171,17 +171,17 @@ test("another workspace's ledger is unreachable: an argument never names whose s
 test("only the methods Tex uses are callable: wipe, chats and a prototype's names are refused", async () => {
   const { storeFor, texStore } = deployment();
   const store = storeFor("ws_a");
-  await texLedgerAction(store, { op: "append", chat: "texts", entries: [text("t1", 1_000, "keep me")] });
+  await texLedgerAction(store, { op: "append", chat: "texts", entries: [text("t1", 1_000, "keep me")] }, session("ws_a"));
   for (const op of ["wipe", "chats", "constructor", "__proto__", "toString", "hasOwnProperty", "keepRounds", "append ", "", null, 3]) {
-    const answer = await texLedgerAction(store, { op, chat: "texts" });
+    const answer = await texLedgerAction(store, { op, chat: "texts" }, session("ws_a"));
     assert.equal(answer.isError, true, `op ${JSON.stringify(op)} refused`);
   }
   assert.equal(texStore("person:ws_a").ledger.read("texts").entries.length, 1, "nothing was wiped");
   assert.equal(TEX_LEDGER_METHODS.includes("wipe") || TEX_LEDGER_METHODS.includes("chats"), false);
   // A method the ledger lacks is refused, never looked for elsewhere.
   const partial = { texLedger: () => ({ read: async () => ({ entries: [] }) }) };
-  assert.deepEqual((await texLedgerAction(partial, { op: "open" })).structuredContent.methods, ["read"]);
-  assert.equal((await texLedgerAction(partial, { op: "append", chat: "texts", entries: [] })).isError, true);
+  assert.deepEqual((await texLedgerAction(partial, { op: "open" }, session("ws_a"))).structuredContent.methods, ["read"]);
+  assert.equal((await texLedgerAction(partial, { op: "append", chat: "texts", entries: [] }, session("ws_a"))).isError, true);
   assert.deepEqual((await opened(partial, session())).methods, ["read"], "the methods the ledger has, and only those");
 });
 
@@ -198,7 +198,7 @@ test("open says whether the store keeps ledgers at all, and a refusal keeps its 
 test("the model cannot reach tex_ledger: the dispatcher every model call takes does not know it", async () => {
   const { storeFor, texStore } = deployment();
   const store = storeFor("ws_a");
-  await texLedgerAction(store, { op: "append", chat: "texts", entries: [text("t1", 1_000, "private")] });
+  await texLedgerAction(store, { op: "append", chat: "texts", entries: [text("t1", 1_000, "private")] }, session("ws_a"));
   const answer = await callToolForSession({ name: "tex_ledger", arguments: { op: "read", chat: "texts" } }, store, session("ws_a")).catch((error) => ({ thrown: error }));
   assert.ok(answer.thrown || answer.isError === true, "refused");
   assert.equal(JSON.stringify(answer.isError ? answer : {}).includes("private"), false, "nothing read");

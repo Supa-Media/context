@@ -46,8 +46,6 @@ const { SharedSidebar } =
   require("../features/console/shared/SharedSidebar") as typeof import("../features/console/shared/SharedSidebar");
 const { SwitcherMenu } =
   require("../features/console/SwitcherMenu") as typeof import("../features/console/SwitcherMenu");
-const { phoneSheetParts } =
-  require("../features/console/AccountSheet") as typeof import("../features/console/AccountSheet");
 type SharedItem = import("../features/console/shared/sharedInbox").ShareItem;
 type ConsoleData = import("../features/console/types").ConsoleData;
 type ConsoleContext = import("../features/console/types").ConsoleContext;
@@ -217,21 +215,6 @@ describe("the account menu row", () => {
     const none = menu(undefined);
     none.press("account-switcher");
     expect(none.find("switcher-shared")).toBeNull();
-  });
-
-  test("on the phone's sheet it is @shared too, among the workspaces, with no detail line", () => {
-    const parts = (unseen: number) =>
-      phoneSheetParts([
-        {
-          key: "workspaces",
-          rows: [{ id: "shared", label: "@shared", badge: unseen > 0, testID: "switcher-shared" }],
-        },
-      ]);
-    expect(parts(0).workspaces.map((row) => row.label)).toEqual(["@shared"]);
-    expect(parts(0).workspaces[0]!.detail).toBeUndefined();
-    // New is the dot at the row's right edge (`AccountSheet`), not a word.
-    expect(parts(1).workspaces[0]!.badge).toBe(true);
-    expect(parts(1).workspaces[0]!.detail).toBeUndefined();
   });
 });
 

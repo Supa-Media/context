@@ -2,7 +2,8 @@ import { useCallback, useState, type ReactNode } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { NoteReader } from "./NotePreview";
 import { useReadNote } from "../files/useReadNote";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { densityFor } from "../../app/frame";
 import { Pill } from "../../design/components/Pill";
 import { SideScroll } from "../../design/components/SideScroll";
 import { Text } from "../../design/components/Text";
@@ -64,6 +65,8 @@ export function WorkspaceChips({
   onNarrow: (slug: string | null) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  // A phone's line is short, and its Filters say the same thing below.
+  const phone = densityFor(useWindowDimensions().width) === "compact";
   // One workspace is nothing to choose between.
   if (contexts.length < 2) return null;
   const chip = (slug: string | null, label: string) => {
@@ -75,9 +78,11 @@ export function WorkspaceChips({
         {chip(null, "All workspaces")}
         {contexts.map((context) => chip(context.slug, `@${context.slug}`))}
       </SideScroll>
-      <Text style={styles.hint} numberOfLines={1}>
-        or type in:
-      </Text>
+      {phone ? null : (
+        <Text style={styles.hint} numberOfLines={1}>
+          or type in:
+        </Text>
+      )}
     </View>
   );
 }
@@ -210,7 +215,9 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: space.x2,
-      paddingHorizontal: layout.readingMargin,
+      // The first choice's words start where the rows' do: these, the scroll's 4 and the choice's own 6.
+      paddingLeft: 6,
+      paddingRight: space.x4,
       // Clear of the field's rule above, as below (Dev2, 2026-10-14: "too close").
       paddingTop: space.x3,
       paddingBottom: space.x2,

@@ -27,6 +27,7 @@ You need,Use,Look (Sayo's picks marked),Never
 "A side panel on a phone (a bot's chat, its settings)",PushedPage,"Phone only: a full page over the page, no bar of its own (what it holds carries its one Back); the browser's Back and the keyboard handled (Dev, 2026-12-20)","Drawing the panel inside the page's column, under its header and behind its bottom bar"
 "Something that just happened, with Undo",Undo line,"Sayo: a quiet line of words with Undo after them, 8 seconds, no floating box. Dev (Dec 22): Undo is a bold word with no underline, the words stay muted, and a line about the trash leads with an 18px brush drawing in Tex blue (the sidebar's trash, a crossed-out cloud when it waits for a connection) or a red '!' when it was refused",An alert dialog for a success; a floating card
 "A group of facts",Card + Row + Grow,"Hairline, corner 14, padding 18, a Libron 20 title",A shadowed card; a card inside a card
+"The picked one in a list that is not a ListRow (search results, Agent Mail's chats)",PickedName,"The highlighter behind the name, with a status icon left outside it (Dev, 2026-12-24)","A beige or tinted box behind the row; a blue outline"
 "A row in a list",ListRow in a ListGroup,"A 36 round face or a 22 drawn icon, the name with one fact under it, and one thing on the right: a time, a count, a status or one button. 64 tall, 54 with no second line; the hairline starts at the words; bold means new, the highlighter means picked. A group's heading is 15 bold in ink (Dev, 2026-12-24)","A card per row; a grey small-caps heading; a typed › at the end; two buttons on one row"
 "A list somebody sorts by its columns",TableHead + TableRow (Table),"Column names at 13, muted; pressing one sorts, and it alone carries an arrow. Rows are 52 tall on hairlines, numbers right aligned. On a phone it becomes list rows (Dev, 2026-12-24)","A table that scrolls sideways on a phone; grey header fills"
 "A row with a layout of its own",PressRow,Full row is the target,Nested buttons inside a row
@@ -57,11 +58,12 @@ Loading,"A spinner and ""Loading"" hand-drawn per screen, pinned to one side of 
 
 ## Rules for every component
 
-- **States:** rest, hover (desktop), pressed (opacity 0.82), focused (a 2px ring outside the edge, keyboard only), disabled (opacity 0.45, never hidden without a reason), loading (the words stay; a quiet spinner replaces the icon).
+- **States:** rest, hover (desktop), pressed (opacity 0.82), focused (a 2px ring outside the edge, keyboard only), disabled (opacity 0.45, never hidden without a reason), loading (the words stay; `Busy`, the # writing itself, replaces the icon).
 - **Size goes with the place, not the importance.** A Cancel and a Delete side by side are the same size; the main one is the solid one.
 - **One solid button per view.** Two on one screen means no main action.
 - **Every press target is 44 on touch** (the drawing may be smaller, as the switch and icon buttons are). A phone's browser drops `hitSlop`, so a small control holds a `TouchSlop`; a row that scrolls sideways keeps 7 above and below its words, or it cuts it.
 - **A row that is one button says its whole line** to a screen reader: its name, its fact and what is on the right. Another control on the row sits beside that button, never inside it.
+- **A state on a row is its `tone`**: `SettingsRow` draws the tick or the clock before the value ("Connected"), never the word alone.
 - **What a row can do but rarely does goes in its •••** (`MoreMenu`): Remove, Report or block.
 - **Light, dark and phone are part of a component, not extras.** A component change ships with all three shot.
 

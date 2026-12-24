@@ -84,7 +84,7 @@ export function ClosedForYou({
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const { rows, people } = closed;
-  if (rows === null) return closed.failed ? <DidNotLoad what="This list" retry={onRetry} /> : <Loading words="Loading" place="pane" />;
+  if (rows === null) return closed.failed ? <DidNotLoad place="pane" what="This list" retry={onRetry} /> : <Loading words="Loading" place="pane" />;
   if (rows.length === 0) return <EmptyState icon="checkCircle" headline="Nothing closed" detail="When a bot closes an ask for you, it shows here with the reason, and you can reopen it." testID="agent-mail-closed-none" />;
   const inset = narrow ? space.x3 : 0;
   /** Beside a day, while rows are picked: the rest of that day. */

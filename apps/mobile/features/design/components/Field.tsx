@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { StatusIcon } from "./StatusWords";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import { layout, radii, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
@@ -90,13 +91,9 @@ export function Check({ tone, children }: { tone: "ok" | "warn"; children: React
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.check}>
-      <Text
-        variant="check"
-        style={[styles.checkGlyph, tone === "ok" ? styles.checkOk : styles.checkWarn]}
-        aria-hidden
-      >
-        {tone === "ok" ? "✓" : "!"}
-      </Text>
+      <View style={styles.checkMark}>
+        <StatusIcon tone={tone === "ok" ? "ok" : "waiting"} />
+      </View>
       <Text variant="check" style={styles.checkBody}>
         {children}
       </Text>
@@ -157,13 +154,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     alignItems: "flex-start",
     gap: 9,
   },
-  /*
-    "✓" and "!" have different advance widths, so the body text after them
-    started at different x positions. A fixed glyph column lines the text up.
-  */
-  checkGlyph: { width: 12, textAlign: "center" },
-  checkOk: { color: colors.ok, fontWeight: "700" },
-  checkWarn: { color: colors.warn, fontWeight: "700" },
+  /* Level with the first line of the words beside it. */
+  checkMark: { marginTop: 1 },
   checkBody: { flex: 1, minWidth: 0 },
   hint: {
     marginTop: space.x3,

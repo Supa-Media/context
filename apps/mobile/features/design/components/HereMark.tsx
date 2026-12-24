@@ -48,7 +48,7 @@ export function HereMark({
   useEffect(() => {
     // `useReducedMotion` starts true until it knows; the swipe waits for a false.
     if (!fresh || !measured || reduced) return;
-    const run = Animated.timing(progress, { toValue: 1, duration: motion.drawMs, easing: Easing.bezier(0.2, 0, 0, 1), useNativeDriver: false });
+    const run = Animated.timing(progress, { toValue: 1, duration: motion.crossMs, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: false });
     run.start();
     return () => run.stop();
   }, [fresh, measured, reduced, progress]);

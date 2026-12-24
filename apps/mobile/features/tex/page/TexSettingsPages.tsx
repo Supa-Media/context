@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { Image, Pressable, TextInput, View } from "react-native";
+import { Image, Pressable, View } from "react-native";
 import { writeClipboard } from "../../design/clipboard";
 import { useColors } from "../../design/theme";
-import { texPageType } from "../../design/tokens";
-import { useFieldFont } from "../../design/fieldFont";
+import { TextField } from "../../design/components/Input";
 import type { TexComputerState } from "../useTexComputer";
 import type { ViewProps } from "./TexPageBody";
-import { InList, ListBox, ListRow, pageStyles, SubPage, T, useWide } from "./TexPageParts";
+import { InList, ListBox, ListRow, SubPage, T, useWide } from "./TexPageParts";
 import { useTexList, useTexMachines } from "./useTexPage";
 import { GroupMachines } from "./TexGroupMachines";
 import { Button } from "../../design/components/Button";
@@ -25,23 +24,22 @@ const MAX_INSTRUCTIONS = 1_500;
  * the quick picks that added lines to it are retired (Dev2, 2026-11-11; retire-settings.md).
  */
 function Instructions({ text, save, testID }: { text: string; save: (values: Record<string, string>) => void; testID: string }) {
-  const colors = useColors();
   const wide = useWide();
-  const field = useFieldFont(texPageType.field);
   const [draft, setDraft] = useState(text);
   useEffect(() => setDraft(text), [text]);
   return (
     <View>
-      <TextInput
+      <TextField
+        label="How Tex talks"
+        labelHidden
+        size={wide ? "md" : "lg"}
         value={draft}
         onChangeText={setDraft}
         onBlur={() => (draft.trim() !== text.trim() ? save({ instructions: draft }) : undefined)}
         multiline
         maxLength={MAX_INSTRUCTIONS}
         placeholder="How should Tex talk?"
-        placeholderTextColor={colors.muted}
-        accessibilityLabel="How Tex talks"
-        style={[pageStyles(colors, wide).input, field, { height: 108, paddingVertical: 10 }]}
+        style={{ height: 108 }}
         testID={`${testID}-instructions`}
       />
     </View>

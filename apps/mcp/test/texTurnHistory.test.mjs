@@ -42,7 +42,7 @@ import { GATEWAY_SECRET } from "./controlPlaneStub.mjs";
 const PHONE = "+15555550411";
 const TURN = "turn-history-0001";
 const KEY = `${TURN_PREFIX}${TURN}.json`;
-const session = { actorClientId: "context_texts", actorUserId: "user_hist", grantId: "grant_hist", workspaceId: "ws_hist", workspaceKind: "personal" };
+const session = { actorClientId: "context_texts", actorUserId: "user_hist", grantId: "grant_hist", workspaceId: "ws_hist", workspaceKind: "personal", role: "owner" };
 const door = { env: { GATEWAY_SECRET }, controlPlane: { texterIdentity: async () => ({ phones: [PHONE] }) }, token: "cat_hist_token" };
 const MODEL_ENV = { AI_GATEWAY_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", AI_GATEWAY_ID: "gw", AI_GATEWAY_TOKEN: `gw-token-${"a".repeat(20)}` };
 

@@ -16,6 +16,7 @@ import { forgetAllMeetings } from "../meetings/local";
 import { forgetSpooledAudio, spooledAudioCounts } from "../meetings/capture";
 import { meetingKeys } from "../meetings/keys";
 import type { OutboxCounts } from "./outbox";
+import { openMailStore } from "./mailStore";
 import { openStore } from "./store";
 import { openMirrorStore } from "./mirrorStore";
 import { forgetMirrorStatus } from "./mirrorStatus";
@@ -404,7 +405,7 @@ export async function forgetContextCopies(workspaceId: string): Promise<ForgetRe
 
 async function clearContext(workspaceId: string): Promise<ForgetResult> {
   try {
-    const store = openStore();
+    const store = openMailStore();
     await forgetWorkspace(store, workspaceId);
     // A context somebody left takes its guide record with it, for the reason
     // sign-out takes all of them: `written` names notes in a context they can
@@ -581,7 +582,7 @@ export async function unsentOnDevice(
   */
   try {
     return await withDeadline(
-      waitingOnDevice(openStore(), exceptQueueIn),
+      waitingOnDevice(openMailStore(), exceptQueueIn),
       "the count of unsent work",
       () => NOTHING_WAITING,
     );

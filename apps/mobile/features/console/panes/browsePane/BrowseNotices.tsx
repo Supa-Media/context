@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { TextLink } from "../../../design/components/TextLink";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import type { FileBrowser } from "../../files/browser";
@@ -191,9 +192,9 @@ export function BrowseNotices({
           style={[styles.noticeInline, styles.noticeWarn]}
           testID={`browse-context-move-${move.id}`}
         >
-          <Text variant="hint" style={styles.noticeWarnText}>
+          <StatusWords tone="waiting" style={styles.moveWords}>
             {move.text}
-          </Text>
+          </StatusWords>
           {/*
             Links on the sentence's own line, not buttons stacked under it: a
             move's notice is a status line, and two full buttons below a

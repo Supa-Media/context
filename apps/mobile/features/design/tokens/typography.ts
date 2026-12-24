@@ -114,8 +114,6 @@ export const areasType = {
 export const texPageType = {
   /** The address bar over the small live look at Tex's browser. */
   miniAddress: 9,
-  /** A field on the page, before `useFieldFont` raises it on a phone. */
-  field: 14,
 } as const;
 
 /**

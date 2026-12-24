@@ -15,7 +15,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { AGENT_SETUP_PREVIEWS, type AgentSetupPreviewKey } from "../features/agentSetup/previews";
+import { AGENT_SETUP_PREVIEWS, type AgentSetupPreviewKey } from "../features/e2e/agentSetupScreens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

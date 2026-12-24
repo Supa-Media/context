@@ -164,6 +164,49 @@ describe("images through the file browser", () => {
     expect(reads[0]!.args).toMatchObject({ notePath: NOTE, leaf: KEY });
   });
 
+  /*
+    Agent Mail and a folder page's side panel borrow the editor and leave the
+    selection where it was, so the note on screen is the borrowed one. Naming
+    the selection made the server refuse every picture ("Image not found").
+  */
+  test.each<[string, string | null]>([["nothing", null], ["another note", OTHER], ["a folder", "1-projects"]])(
+    "a note borrowed over %s vouches for its own images and forms",
+    async (_under, under) => {
+      actions[name("readRemoteImage")] = async () => ({ bytes: BYTES.buffer, contentType: "image/png" });
+      const forms = ["submitForm", "voteForm", "updateSubmission", "retractSubmission"];
+      for (const form of forms) actions[`functions/forms:${form}`] = async () => null;
+      unmount = mount();
+      await settle();
+      if (under !== null) await act(async () => browser.select(under));
+      await settle();
+      await act(async () => void browser.openBeside!(NOTE));
+      await settle();
+
+      expect(await browser.loadImage(KEY)).toBe("data:image/png;base64,iVBORw0KGgo=");
+      await browser.loadImage("https://img.example/logo.png");
+      await browser.submitForm({ formId: "f", values: [] });
+      await browser.voteForm!({ formId: "f", responseId: "r", vote: "up" });
+      await browser.updateFormResponse!({ formId: "f", responseId: "r", values: [] });
+      await browser.retractFormResponse!({ formId: "f", responseId: "r" });
+
+      const sent = calls.filter((call) => /NoteImage|RemoteImage|forms:/.test(call.name)).map((call) => call.args as { notePath?: string; path?: string });
+      expect(sent.map((args) => args.notePath ?? args.path)).toEqual([NOTE, NOTE, NOTE, NOTE, NOTE, NOTE]);
+    },
+  );
+
+  test("once the borrowed note closes, the selected note vouches again", async () => {
+    unmount = mount();
+    await settle();
+    await act(async () => browser.select(OTHER));
+    await act(async () => void browser.openBeside!(NOTE));
+    await settle();
+    await act(async () => void browser.closeBeside!(NOTE));
+    await settle();
+    await browser.loadImage(KEY);
+    const reads = calls.filter((call) => call.name === name("readNoteImage"));
+    expect(reads.map((call) => (call.args as { notePath: string }).notePath)).toEqual([OTHER]);
+  });
+
   test("a remote image goes through the proxy, never through the bucket read", async () => {
     const REMOTE = "https://img.example/logo.png";
     actions[name("readRemoteImage")] = async () => ({ bytes: BYTES.buffer, contentType: "image/png" });

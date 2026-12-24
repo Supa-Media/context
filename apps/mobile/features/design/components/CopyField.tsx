@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { Text } from "./Text";
 
 /**
- * `.copyfield` — a monospaced value in a well, with an optional copy button
+ * `.copyfield` — a monospaced value in an outline, as a field is, with an optional copy button
  * that flips to "Copied" for a moment. The state machine behind the label is
  * `copyController.ts`.
  */
@@ -50,13 +50,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 10,
-    paddingRight: 10,
-    paddingLeft: 15,
+    paddingVertical: 7,
+    paddingRight: 7,
+    paddingLeft: 14,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radii.xl,
-    backgroundColor: colors.well,
+    borderColor: colors.controlLine,
+    borderRadius: radii.control,
   },
   value: {
     flex: 1,

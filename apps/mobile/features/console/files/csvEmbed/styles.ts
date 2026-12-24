@@ -103,9 +103,10 @@ export const csvEmbedStyles = `
 .cm-lp-csv-glyph {
   font-family: var(--lp-mono);
   font-size: ${typeScale.label}px;
-  color: var(--lp-soft);
+  color: var(--lp-accent-text);
   margin-right: 6px;
 }
+.cm-lp-csv-type { width: 14px; height: 14px; vertical-align: -2px; }
 .cm-lp-csv-table .cm-lp-csv-n { text-align: right; }
 .cm-lp-csv-table tr:last-child td { border-bottom: 0; }
 .cm-lp-csv-table th:last-child, .cm-lp-csv-table td:last-child { border-right: 0; }

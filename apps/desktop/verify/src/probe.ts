@@ -193,6 +193,13 @@ function frame(src: string): Promise<Outcome> {
   );
 }
 
+const askForScreen = () =>
+  attempt(async () => {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    for (const track of stream.getTracks()) track.stop();
+    return "granted";
+  });
+
 async function devicePermissions(): Promise<Record<string, Outcome>> {
   return {
     microphone: await attempt(async () => {
@@ -205,11 +212,7 @@ async function devicePermissions(): Promise<Record<string, Outcome>> {
       for (const track of stream.getTracks()) track.stop();
       return "granted";
     }),
-    screen: await attempt(async () => {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
-      for (const track of stream.getTracks()) track.stop();
-      return "granted";
-    }),
+    screen: await askForScreen(),
     geolocation: await attempt(
       () =>
         new Promise((resolve, reject) =>
@@ -353,6 +356,17 @@ const scenarios: Record<string, () => Promise<void>> = {
     location.assign(`${foreign}/?scenario=escaped&via=link&collector=${encodeURIComponent(collector)}`);
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     await report("still-here", { href: location.origin });
+  },
+  /** WebKit turns the request down by itself unless a press is behind it, so without one the shell is never asked. */
+  async press() {
+    const button = document.body.appendChild(document.createElement("button"));
+    button.style.cssText = "position:fixed;inset:0";
+    button.onclick = async () => {
+      button.onclick = null;
+      await report("pressing", null);
+      await report("pressed", await askForScreen());
+    };
+    await report("press-here", null);
   },
   async frame() {
     window.parent.postMessage(await attack(window as unknown as Loose), "*");

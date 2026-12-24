@@ -138,7 +138,7 @@ export function ManagedSettling({
             title={step.label}
             control={
               step.state === "waiting" ? null : (
-                <StatusWords tone={step.state === "done" ? "ok" : "waiting"}>{step.state === "done" ? "Done" : "Working"}</StatusWords>
+                <StatusWords tone={step.state === "done" ? "ok" : "track"}>{step.state === "done" ? "Done" : "Working"}</StatusWords>
               )
             }
           />

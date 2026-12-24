@@ -17,10 +17,10 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalQuery, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { expandFolder } from "./lib/nodes/folderLinks";
+import { nodePaths } from "./lib/nodes/paths";
+import { expandFolder, queueFileLinks, REPAIR_PAIRS } from "./lib/nodes/folderLinks";
 
-/** Files one entry carries: a page of a move, well inside one rewrite's reach. */
-export const REPAIR_PAIRS = 200;
+export { REPAIR_PAIRS };
 /** Passes one entry gets before it is dropped. */
 export const REPAIR_ATTEMPTS = 5;
 /** A pass holds its workspace's queue this long; one that stopped is taken over after it. */
@@ -31,6 +31,8 @@ export const REPAIR_NOTES = 1_000;
 const ENTRIES_PER_PASS = 10;
 /** Entries one cron tick looks at. */
 const DUE_PAGE = 200;
+/** Paths one `inbound` entry is told are still queued (an array's limit is 8,192). Past them it is told none, and leaves every relative link alone. */
+export const QUEUED_PATHS = 8_000;
 
 const pair = v.object({ from: v.string(), to: v.string() });
 
@@ -41,6 +43,22 @@ async function queueOf(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise
     .take(REPAIR_ATTEMPTS + ENTRIES_PER_PASS);
 }
 
+/** Both ends of every move the workspace has queued, or `undefined` when there are more than `QUEUED_PATHS`. */
+async function queuedPaths(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<string[] | undefined> {
+  const paths = new Set<string>();
+  for await (const { pairs, folder } of ctx.db.query("linkRepairs").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))) {
+    for (const { from, to } of pairs) paths.add(from).add(to);
+    if (folder !== undefined) {
+      paths.add(folder.from);
+      const root = await ctx.db.get(folder.rootId);
+      const at = root === null ? null : await (await nodePaths(ctx.db, workspaceId)).pathOf(root);
+      if (at !== null) paths.add(at);
+    }
+    if (paths.size > QUEUED_PATHS) return undefined;
+  }
+  return [...paths];
+}
+
 const leased = (entry: Doc<"linkRepairs">, now: number) => entry.leaseAt !== undefined && now - entry.leaseAt < REPAIR_LEASE_MS;
 
 /** Queue the files a move carried, a page to an entry, and start a pass. A move of nothing queues nothing. */
@@ -48,12 +66,7 @@ export const enqueue = internalMutation({
   args: { workspaceId: v.id("workspaces"), pairs: v.array(pair), now: v.number() },
   returns: v.null(),
   handler: async (ctx, { workspaceId, pairs, now }) => {
-    const moved = pairs.filter((entry) => entry.from !== entry.to);
-    if (moved.length === 0) return null;
-    for (let at = 0; at < moved.length; at += REPAIR_PAIRS) {
-      await ctx.db.insert("linkRepairs", { workspaceId, pairs: moved.slice(at, at + REPAIR_PAIRS), attempts: 0, createdAt: now });
-    }
-    await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
+    await queueFileLinks(ctx, workspaceId, pairs, now);
     return null;
   },
 });
@@ -64,13 +77,13 @@ export const enqueue = internalMutation({
  */
 export const claim = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())) })),
+  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())) })),
   handler: async (ctx, { workspaceId, now }) => {
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
-    for (const queued of queue) {
+    for (const waiting of queue) {
       // A folder moved on built paths names its row, not its files: its next page becomes the entry taken now.
-      const entry = queued.folder === undefined ? queued : await expandFolder(ctx, queued, now);
+      const entry = waiting.folder === undefined ? waiting : await expandFolder(ctx, waiting, now);
       if (entry === null) continue;
       if (entry.attempts >= REPAIR_ATTEMPTS) {
         console.warn(JSON.stringify({ event: "linkRepairs.dropped", workspaceId, files: entry.pairs.length, error: entry.error ?? null }));
@@ -78,7 +91,14 @@ export const claim = internalMutation({
         continue;
       }
       await ctx.db.patch(entry._id, { leaseAt: now, attempts: entry.attempts + 1 });
-      return { id: entry._id, pairs: entry.pairs, ...(entry.only === undefined ? {} : { only: entry.only }) };
+      const queued = entry.inbound === undefined ? undefined : await queuedPaths(ctx, workspaceId);
+      return {
+        id: entry._id,
+        pairs: entry.pairs,
+        ...(entry.only === undefined ? {} : { only: entry.only }),
+        ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
+        ...(queued === undefined ? {} : { queued }),
+      };
     }
     return null;
   },
@@ -121,7 +141,13 @@ export const repairWorkspace = internalAction({
         const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
           workspaceId,
           scope: "private",
-          operation: { kind: "repairLinks", pairs: entry.pairs, ...(entry.only === undefined ? {} : { only: entry.only }) },
+          operation: {
+            kind: "repairLinks",
+            pairs: entry.pairs,
+            ...(entry.only === undefined ? {} : { only: entry.only }),
+            ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
+            ...(entry.queued === undefined ? {} : { queued: entry.queued }),
+          },
         })) as { kind: string; notes?: number; links?: number; capped?: boolean; failed?: string[] };
         if (result.kind !== "linksRepaired" || result.capped === true) {
           await ctx.runMutation(internal.functions.linkRepairs.fail, { id: entry.id, error: "REWRITE_CAPPED" });

@@ -39,6 +39,7 @@ const session = (userId = "user_a", workspaceId = "ws_1") => ({
   workspaceId,
   actorUserId: userId,
   actorClientId: "context_texts",
+  workspaceKind: "personal",
   role: "owner",
 });
 

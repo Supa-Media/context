@@ -26,19 +26,16 @@
  * is the right behaviour anyway for a document somebody was handed.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useAction, useConvexAuth } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../design/components/Button";
-import { BackButton } from "../design/components/BackButton";
-import { Card } from "../design/components/Card";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { StageBackdrop } from "../design/components/StageBackdrop";
 import { Text } from "../design/components/Text";
-import { radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
+import { FlowGroup, FlowNote, FlowPage, type FlowBar } from "../flow/Flow";
+import { FlowEnd, FlowWait } from "../flow/FlowEnd";
+import { RowButton, SettingsRow } from "../console/settings/rows/SettingsRow";
 import { noteHref } from "../console/nav";
 import { PLATFORM_ORIGIN } from "../site/host";
 import { NoteBody } from "./NoteBody";
@@ -294,56 +291,32 @@ export function ShareScreen({
     );
   }
 
-  return (
-    <View style={styles.ground} testID="share-page">
-      <StageBackdrop />
-      <CenteredScroll>
-        {view.kind === "loading" ? <Loading /> : null}
-        {view.kind === "unavailable" ? <Unavailable /> : null}
-        {view.kind !== "ready" ? null : view.note.kind === "folder" ? (
-          <Folder
-            note={view.note}
-            awayFromEntry={view.awayFromEntry}
-            onOpen={open}
-            onBack={backToEntry}
-          />
-        ) : (
-          <Note
-            note={view.note}
-            awayFromEntry={view.awayFromEntry}
-            onOpen={open}
-            onBack={backToEntry}
-            onEdit={edit}
-            address={collectAddress(token, shortLink)}
-          />
-        )}
-        {site !== undefined ? <PublishedWith /> : null}
-        {view.kind === "ready" && report !== undefined ? <View style={styles.report}>{report}</View> : null}
-      </CenteredScroll>
-    </View>
+  const onSite = site !== undefined;
+  if (view.kind === "loading") return <FlowWait bare={onSite} words="Opening the note…" testID="share-page" />;
+  if (view.kind !== "ready") return <Unavailable bare={onSite} />;
+
+  const foot = (
+    <>
+      {onSite ? <PublishedWith /> : null}
+      {report !== undefined ? <View style={styles.report}>{report}</View> : null}
+    </>
+  );
+  // On a customer's own domain the page is their website, so no bar of ours.
+  const back = view.awayFromEntry ? { label: linkLabel(view.note.entryPath), onPress: backToEntry } : undefined;
+  const bar = back !== undefined ? { back } : onSite ? null : {};
+  return view.note.kind === "folder" ? (
+    <Folder note={view.note} bar={bar} onOpen={open} foot={foot} />
+  ) : (
+    <Note note={view.note} bar={bar} onOpen={open} onEdit={edit} address={collectAddress(token, shortLink)} foot={foot} />
   );
 }
 
 /** A members-only link reached at a customer's domain. */
 function SiteSignIn({ onContinue }: { onContinue: () => void }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.ground} testID="share-site-sign-in">
-      <StageBackdrop />
-      <CenteredScroll>
-        <Card>
-          <View style={styles.unavailable}>
-            <Text variant="paneTitle" role="heading" aria-level={1}>
-              Members only
-            </Text>
-            <Text variant="paneSub">
-              This page is shared with the members of a Context workspace. Sign in on Context to read it.
-            </Text>
-            <Button label="Continue on Context" variant="accent" onPress={onContinue} />
-          </View>
-        </Card>
-      </CenteredScroll>
-    </View>
+    <FlowEnd bare icon="lock" title="Members only" testID="share-site-sign-in" action={{ label: "Continue on Context", onPress: onContinue }}>
+      This page is shared with the members of a Context workspace. Sign in on Context to read it.
+    </FlowEnd>
   );
 }
 
@@ -365,19 +338,6 @@ function PublishedWith() {
   );
 }
 
-function Loading() {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Card>
-      <View style={styles.centered}>
-        <ActivityIndicator color={colors.muted} />
-        <Text variant="meta">Opening the note…</Text>
-      </View>
-    </Card>
-  );
-}
-
 /**
  * One screen for every refusal.
  *
@@ -385,21 +345,11 @@ function Loading() {
  * nothing about which of the six reasons applies, because the server
  * deliberately does not know either by the time it answers.
  */
-function Unavailable() {
-  const styles = useThemedStyles(makeStyles);
+export function Unavailable({ bare = false }: { bare?: boolean }) {
   return (
-    <Card>
-      <View style={styles.unavailable}>
-        <Text variant="paneTitle" role="heading" aria-level={1}>
-          This note is not available
-        </Text>
-        <Text variant="paneSub">
-          The link may have been taken back, or it may have been shared with a
-          different account than the one you are signed in with. Ask whoever sent
-          it to share it again.
-        </Text>
-      </View>
-    </Card>
+    <FlowEnd bare={bare} icon="link" title="This note is not available" testID="share-page">
+      The link may have been taken back, or shared with a different account. Ask whoever sent it to share it again.
+    </FlowEnd>
   );
 }
 
@@ -427,82 +377,59 @@ function Unavailable() {
  * may edit in their own console; a folder is not a document and there is
  * nothing to open in an editor.
  */
-function Folder({
-  note,
-  awayFromEntry,
-  onOpen,
-  onBack,
-}: {
-  note: SharedNote;
-  awayFromEntry: boolean;
-  onOpen: (path: string) => void;
-  onBack: () => void;
-}) {
-  const styles = useThemedStyles(makeStyles);
+export function Folder({ note, bar, onOpen, foot }: { note: SharedNote; bar: FlowBar | null; onOpen: (path: string) => void; foot: ReactNode }) {
   const folders = note.entries.filter((entry) => entry.kind === "folder");
   const files = note.entries.filter((entry) => entry.kind === "file");
 
   return (
-    <View style={styles.note}>
-      {awayFromEntry ? (
-        <BackButton alone to={linkLabel(note.entryPath)} onPress={onBack} />
-      ) : null}
-
-      <Card>
-        <View style={styles.head}>
-          <Text variant="eyebrow">
-            {note.openToAnyone ? "Shared by link" : "Shared with you"}
-          </Text>
-          <Text variant="paneTitle" role="heading" aria-level={1}>
-            {linkLabel(note.path)}
-          </Text>
-        </View>
-
-        {note.entries.length === 0 ? (
-          <Text variant="paneSub" testID="share-folder-empty">
-            Nothing here.
-          </Text>
-        ) : (
-          <View testID="share-folder-entries">
-            {/* Folders first, then notes — the order a file browser uses. */}
-            {[...folders, ...files].map((entry) => (
-              <Pressable
-                key={entry.path}
-                onPress={() => onOpen(entry.path)}
-                accessibilityRole="link"
-                accessibilityLabel={entry.name}
-                testID={`share-folder-entry-${entry.path}`}
-                style={styles.entry}
-              >
-                <Text variant="paneSub">
-                  {entry.kind === "folder" ? `${entry.name}/` : linkLabel(entry.path)}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </Card>
-    </View>
+    <FlowPage title={linkLabel(note.path)} bar={bar} testID="share-page">
+      <FlowGroup>
+        <SettingsRow icon={note.openToAnyone ? "link" : "people"} title={sharedHow(note)} value="To read. Nothing can be changed here" />
+      </FlowGroup>
+      {note.entries.length === 0 ? (
+        <FlowNote testID="share-folder-empty">Nothing here.</FlowNote>
+      ) : (
+        <FlowGroup testID="share-folder-entries">
+          {/* Folders first, then notes — the order a file browser uses. */}
+          {[...folders, ...files].map((entry) => (
+            <SettingsRow
+              key={entry.path}
+              icon={entry.kind === "folder" ? "folder" : "note"}
+              title={entry.kind === "folder" ? entry.name : linkLabel(entry.path)}
+              opens={{ label: entry.name, onPress: () => onOpen(entry.path), testID: `share-folder-entry-${entry.path}` }}
+            />
+          ))}
+        </FlowGroup>
+      )}
+      {foot}
+    </FlowPage>
   );
 }
 
-function Note({
+/**
+ * Which kind of link this is, because the two are read differently: somebody
+ * sent an unlisted link is holding something forwardable.
+ */
+function sharedHow(note: SharedNote): string {
+  return note.openToAnyone ? "Shared by link" : "Shared with you";
+}
+
+export function Note({
   note,
-  awayFromEntry,
+  bar,
   onOpen,
-  onBack,
   onEdit,
   address,
+  foot,
 }: {
   note: SharedNote;
-  awayFromEntry: boolean;
+  bar: FlowBar | null;
   onOpen: (path: string) => void;
-  onBack: () => void;
   onEdit: (slug: string, path: string) => void;
   /** How this page's link is addressed on the wire, for a form on it. */
   address: CollectAddress | null;
+  foot: ReactNode;
 }) {
-  const styles = useThemedStyles(makeStyles);
   /*
     `?? ""` and not a cast. `text` is null only for a folder, and a folder is
     rendered by `Folder` above — but a component that threw on the impossible
@@ -547,95 +474,49 @@ function Note({
     [address, collecting],
   );
 
+  /*
+    This page is read-only by construction — it draws rendered markdown and
+    there is no write action anywhere in the feature. That is right for the
+    person a link was sent to and wrong for the person who *wrote* the note and
+    opened their own link, so the way out is offered only to a reader whose own
+    membership already lets them edit, decided by the server
+    (`editableInContext`) and never here: a client that worked it out for itself
+    would, when wrong, name somebody else's context to a stranger holding a link.
+  */
+  const editable = note.editableInContext;
   return (
-    <View style={styles.note}>
-      {awayFromEntry ? (
-        <BackButton alone to={linkLabel(note.entryPath)} onPress={onBack} />
-      ) : null}
+    <FlowPage title={title} bar={bar} testID="share-page">
+      <FlowGroup>
+        <SettingsRow
+          icon={note.openToAnyone ? "link" : "people"}
+          title={sharedHow(note)}
+          value={editable === null ? "A copy to read. It can't be edited here" : "You can edit it in your workspace"}
+          {...(editable === null ? { valueTestID: "share-read-only" } : {})}
+          wrap
+          control={
+            editable === null ? undefined : <RowButton label="Edit" accessibilityLabel="Open in your workspace to edit" onPress={() => onEdit(editable, note.path)} testID="share-edit" />
+          }
+        />
+      </FlowGroup>
 
-      <Card>
-        <View style={styles.head}>
-          {/*
-            Says which kind of link this is, because the two are read
-            differently. Somebody sent an unlisted link is holding something
-            forwardable, and a page that let them assume otherwise would be the
-            product being quiet about the one thing about it that matters.
-          */}
-          <Text variant="eyebrow">
-            {note.openToAnyone ? "Shared by link" : "Shared with you"}
-          </Text>
-          <Text variant="paneTitle" role="heading" aria-level={1}>
-            {title}
-          </Text>
-          {/*
-            This page is read-only by construction — it draws rendered markdown
-            and there is no write action anywhere in the feature. That is right
-            for the person a link was sent to and wrong for the person who
-            *wrote* the note and opened their own link, for whom it is their own
-            document behind glass.
+      <NoteBody blocks={body} renderCode={renderForm} />
 
-            So the way out is offered only to a reader whose own membership
-            already lets them edit, decided by the server (`editableInContext`)
-            and never here — a client that worked out for itself who may edit
-            would be a second place for that answer to be wrong, and the
-            direction it would fail is naming somebody else's context to a
-            stranger holding a link.
-          */}
-          {note.editableInContext === null ? (
-            <Text variant="meta" testID="share-read-only">
-              You are reading a shared copy. It cannot be edited here.
-            </Text>
-          ) : (
-            <Pressable
-              onPress={() => onEdit(note.editableInContext!, note.path)}
-              accessibilityRole="link"
-              testID="share-edit"
-            >
-              <Text variant="meta">Open in your console to edit →</Text>
-            </Pressable>
-          )}
-        </View>
-
-        <NoteBody blocks={body} renderCode={renderForm} />
-
-        {parsed.truncated ? (
-          <Text variant="meta" style={styles.truncated}>
-            This note is longer than what is shown here.
-          </Text>
-        ) : null}
-      </Card>
+      {parsed.truncated ? <FlowNote>This note is longer than what is shown here.</FlowNote> : null}
 
       {links.length > 0 ? (
-        <Card>
-          <View style={styles.links}>
-            <Text variant="eyebrow">Also shared with you</Text>
-            <Text variant="paneSub">
-              The notes this one links to. Everything else in this context stays
-              private.
-            </Text>
-            <View style={styles.linkList}>
-              {links.map((path) => (
-                <Button key={path} label={linkLabel(path)} onPress={() => onOpen(path)} />
-              ))}
-            </View>
-          </View>
-        </Card>
+        <FlowGroup title="Also shared with you">
+          {links.map((path) => (
+            <SettingsRow key={path} icon="note" title={linkLabel(path)} opens={{ label: linkLabel(path), onPress: () => onOpen(path) }} />
+          ))}
+        </FlowGroup>
       ) : null}
-    </View>
+      {foot}
+    </FlowPage>
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  ground: { flex: 1, backgroundColor: colors.ground },
-  centered: { alignItems: "center", gap: 12, paddingVertical: 24 },
-  unavailable: { gap: 10 },
-  entry: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 2 },
-  note: { gap: 14, width: "100%" },
-  head: { gap: 6, marginBottom: 14 },
-  truncated: { marginTop: 14 },
-  links: { gap: 10 },
-  linkList: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  card: { borderRadius: radii.xl },
+  ground: { flex: 1, backgroundColor: colors.noteSheet },
   publishedWith: { alignSelf: "center", paddingVertical: 18 },
   report: { alignSelf: "center", paddingVertical: 12 },
   reportText: { color: colors.muted },

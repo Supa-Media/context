@@ -19,6 +19,9 @@ content.
 - Replay does not capture console logs or network telemetry.
 - Screen names replace context handles and invite/share capabilities with route
   parameters.
+- The phone app's PostHog events never carry the address that opened the app or
+  person fields. Events saved on the phone by an earlier version are cleaned
+  before they are sent.
 - Sentry does not send default PII. Its final event and breadcrumb processors
   redact authorization, cookie, secret, token, note-content, OAuth-code, and AWS
   access-key shaped values.
@@ -35,6 +38,12 @@ then restores only that one top-level field from `EXPO_PUBLIC_POSTHOG_KEY`.
 Never preserve the event's incoming value, and never exempt nested `token`
 fields from redaction: without the routing key PostHog silently drops the
 event, while a broader exemption could leak a real credential.
+
+The web transport builds each PostHog event from four top-level fields: `uuid`,
+`event`, `properties` and `timestamp`. The SDK's person fields (`$set`,
+`$set_once`, `$unset`) are never sent, and neither is the browser tab's title.
+The SDK's feature flag requests are off: we use no flags, and those requests do
+not pass through the event filter.
 
 ## Feedback reports and the Privacy & feedback switches
 
@@ -279,6 +288,8 @@ each switch is the way back. Both tools run for a day, then Sentry's copy ends.
 | Incident notes | nothing; PostHog's alert files the note | delete the alert | delete Sentry's webhook |
 
 A message is never sent from the web or a Worker: it can hold a note's words.
+Nor is a web function's name: each frame says `?`, because PostHog's reader
+rejects the whole event, and so files no issue or alert, when the field is absent.
 Convex's integrations send it as Convex always has to Sentry, and nothing in
 this repository can scrub that, so turning on its PostHog card is a choice made
 in the dashboard: Deployment Settings → Integrations → PostHog Error Tracking,

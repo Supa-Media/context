@@ -5,10 +5,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEVLOG_EXPLORING_DISCLAIMER, DEVLOG_SECTIONS, type DevlogWeek } from "@context/shared";
 import { CloseButton } from "../../design/components/CloseButton";
 import { BackButton } from "../../design/components/BackButton";
+import { EmptyState } from "../../design/components/EmptyState";
+import { Loading } from "../../design/components/Loading";
+import { GroupHeading } from "../../design/components/ListRow";
 import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { leading, pointerType, space, touchType } from "../../design/tokens";
+import { leading, space, touchType } from "../../design/tokens";
 import { PLATFORM_ORIGIN } from "../../site/host";
 import { DEVLOG_ROUTE, savedOn, shippedLines, type WhatsNewState } from "./whatsNew";
 import { densityFor } from "../../app/frame";
@@ -88,22 +91,15 @@ export function WhatsNewPanel({
         </View>
 
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-          {state.kind === "loading" ? <Loading /> : null}
+          {state.kind === "loading" ? <Loading words="Loading what's new" place="pane" testID="whats-new-loading" /> : null}
           {state.kind === "error" ? (
-            <View style={styles.centred} testID="whats-new-error">
-              <Text variant="rowTitle">Couldn't load what's new</Text>
+            <EmptyState headline="Couldn't load what's new" action={{ label: "Try again", onPress: onRetry, testID: "whats-new-retry" }} testID="whats-new-error">
               <View style={styles.links}>
-                <Link label="Try again" onPress={onRetry} testID="whats-new-retry" />
                 <Link label="Open the devlog" onPress={() => void Linking.openURL(`${PLATFORM_ORIGIN}${DEVLOG_ROUTE}`)} />
               </View>
-            </View>
+            </EmptyState>
           ) : null}
-          {state.kind === "none" ? (
-            <View style={styles.centred}>
-              <Text variant="rowTitle">No updates yet</Text>
-              <Text variant="treeMeta">Weekly notes on what changed will show up here.</Text>
-            </View>
-          ) : null}
+          {state.kind === "none" ? <EmptyState headline="No updates yet" detail="Weekly notes on what changed will show up here." /> : null}
           {state.kind === "offline" ? (
             <View testID="whats-new-offline">
               <Text variant="treeMeta" style={styles.noticeText}>
@@ -138,7 +134,7 @@ function Week({ week }: { week: DevlogWeek }) {
         const items = key === "shipped" ? shipped.lines : week.sections[key];
         return (
           <View key={key} style={styles.section} testID={`whats-new-${key}`}>
-            <SectionTag label={heading} />
+            <GroupHeading>{heading.charAt(0).toUpperCase() + heading.slice(1)}</GroupHeading>
             {key === "exploring" && items.length > 0 ? (
               <Text variant="treeMeta" style={styles.disclaimer}>
                 {sentenceCase(DEVLOG_EXPLORING_DISCLAIMER)}
@@ -156,7 +152,9 @@ function Week({ week }: { week: DevlogWeek }) {
               ))
             )}
             {key === "shipped" && shipped.more > 0 ? (
-              <Link label={`${shipped.more} more`} onPress={() => setExpanded(true)} testID="whats-new-more" />
+              <View style={styles.more}>
+                <Link label={`${shipped.more} more`} onPress={() => setExpanded(true)} testID="whats-new-more" />
+              </View>
             ) : null}
           </View>
         );
@@ -165,33 +163,9 @@ function Week({ week }: { week: DevlogWeek }) {
   );
 }
 
-/**
- * A section's label: the page's words in sentence case, muted, with no dot, no
- * capsule and no colour of its own (rules.md, "eyebrow" labels).
- */
-function SectionTag({ label }: { label: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Text variant="eyebrow" style={styles.tagText}>
-      {label.charAt(0).toUpperCase() + label.slice(1)}
-    </Text>
-  );
-}
-
-function Loading() {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.week} accessibilityLabel="Loading what's new" testID="whats-new-loading">
-      {[40, 90, 75, 82, 60].map((width, index) => (
-        <View key={index} style={[styles.bar, { width: `${width}%` }]} />
-      ))}
-    </View>
-  );
-}
-
-/** A quiet link: muted words, no underline at rest (the shared `TextLink`). */
+/** A link in the panel: the app's blue, no underline at rest (the shared `TextLink`). */
 function Link({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  return <TextLink label={label} tone="quiet" onPress={onPress} testID={testID} />;
+  return <TextLink label={label} onPress={onPress} testID={testID} />;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -214,7 +188,7 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       gap: space.x2,
       minHeight: 52,
-      paddingHorizontal: space.x3,
+      paddingHorizontal: space.x4,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
@@ -227,9 +201,8 @@ const makeStyles = (colors: Colors) =>
     body: { padding: space.x4, gap: space.x3 },
     week: { gap: space.x4 },
     section: { gap: space.x1 },
-    tagText: { color: colors.muted, textTransform: "none", letterSpacing: 0, fontSize: pointerType.meta },
     muted: { color: colors.muted },
-    disclaimer: { fontStyle: "italic", color: colors.muted },
+    disclaimer: { color: colors.muted },
     /** A flat row with a hairline under it: no bullet, no card. */
     item: {
       paddingVertical: 8,
@@ -237,13 +210,12 @@ const makeStyles = (colors: Colors) =>
       borderBottomColor: colors.line,
     },
     itemText: { color: colors.text },
-    centred: { alignItems: "center", gap: space.x2, paddingVertical: space.x6 },
-    links: { flexDirection: "row", gap: space.x3 },
+    links: { alignItems: "center" },
+    more: { alignItems: "flex-start", paddingTop: space.x1 },
     noticeText: { color: colors.muted },
-    bar: { height: 10, borderRadius: 5, backgroundColor: colors.surface3 },
     foot: {
       flexDirection: "row",
-      paddingHorizontal: space.x3,
+      paddingHorizontal: space.x4,
       paddingVertical: space.x2,
       borderTopWidth: 1,
       borderTopColor: colors.line,
