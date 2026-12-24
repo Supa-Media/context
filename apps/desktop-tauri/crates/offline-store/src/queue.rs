@@ -33,7 +33,6 @@ pub struct Displaced {
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS item (key TEXT PRIMARY KEY, value TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS displaced (key TEXT NOT NULL, value TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (key, value)) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS done (name TEXT PRIMARY KEY) WITHOUT ROWID;
 ";
 
 impl QueueStore {
@@ -184,31 +183,6 @@ impl QueueStore {
             .collect::<rusqlite::Result<_>>()?;
         Ok(found)
     }
-
-    /// Whether [`import_once`](Self::import_once) has already finished under `name`.
-    pub(crate) fn imported(&self, name: &str) -> Result<bool> {
-        Ok(self
-            .db()
-            .query_row("SELECT 1 FROM done WHERE name = ?1", [name], |_| Ok(()))
-            .optional()?
-            .is_some())
-    }
-
-    /// Adds what is not here yet and marks `name` done, in one step. Never overwrites: what is here is newer.
-    pub(crate) fn import_once(&self, name: &str, items: &[(String, String)]) -> Result<usize> {
-        let mut db = self.db();
-        let tx = db.transaction()?;
-        let mut added = 0;
-        for (key, value) in items {
-            added += tx.execute(
-                "INSERT OR IGNORE INTO item (key, value, at) VALUES (?1, ?2, 0)",
-                params![key, value],
-            )?;
-        }
-        tx.execute("INSERT OR IGNORE INTO done (name) VALUES (?1)", [name])?;
-        tx.commit()?;
-        Ok(added)
-    }
 }
 
 fn keep_aside(db: &Connection, key: &str, value: &str, at: i64) -> Result<()> {
@@ -250,9 +224,5 @@ fn salvage(aside: &Path, db: &mut Connection) {
                 params![key, value, at],
             );
         }
-    }
-    // An import that ran must not run again over words that were sent or deleted since.
-    if let Ok(name) = old.query_row("SELECT name FROM done", [], |r| r.get::<_, String>(0)) {
-        let _ = db.execute("INSERT OR IGNORE INTO done (name) VALUES (?1)", [name]);
     }
 }

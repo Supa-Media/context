@@ -9,8 +9,6 @@ pub enum Error {
     Io(std::io::Error),
     /// The caller sent something this store does not hold.
     Invalid(&'static str),
-    /// The Electron app's storage could not be read.
-    Electron(String),
 }
 
 impl fmt::Display for Error {
@@ -23,9 +21,6 @@ impl fmt::Display for Error {
             },
             Error::Io(e) => write!(f, "storage failed: {}", e.kind()),
             Error::Invalid(what) => write!(f, "invalid request: {what}"),
-            Error::Electron(why) => {
-                write!(f, "the previous app's storage could not be read: {why}")
-            }
         }
     }
 }

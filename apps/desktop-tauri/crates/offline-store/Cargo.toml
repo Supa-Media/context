@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 rusqlite = { version = "0.37", features = ["bundled"] }
-rusty-leveldb = { version = "4", default-features = false, features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 
