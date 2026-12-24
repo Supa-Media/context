@@ -1,6 +1,6 @@
 /** New group, in the list's place: its name, who is in it, and the one key that opens its chat. */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
@@ -30,7 +30,14 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
   const fieldFont = useFieldFont(areasType.value);
   const { name, with: picked } = group;
   const [problem, setProblem] = useState<string | null>(null);
+  const nameBox = useRef<TextInput>(null);
   const all = picked.length + 1;
+  /** A refusal is about the name, so the keyboard goes to it. */
+  const start = () => {
+    const refused = onStart({ name: name.trim(), with: picked });
+    setProblem(refused);
+    if (refused !== null) nameBox.current?.focus();
+  };
   const label = [styles.label, { fontSize: look.meta }];
   return (
     <View style={[styles.column, look.compact && styles.columnTouch]} testID="agent-mail-new-group">
@@ -40,6 +47,7 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
       </Bar>
       <Text style={label}>Name</Text>
       <TextInput
+        ref={nameBox}
         value={name}
         onChangeText={(next) => (setProblem(null), onGroup({ ...group, name: next }))}
         onKeyPress={(event) => event.nativeEvent.key === "Escape" && onBack()}
@@ -56,7 +64,7 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
       <PickPeople api={api} me={me} yours={yours} inIt={[]} picked={picked} onPicked={(next) => onGroup({ ...group, with: next })} most={GROUP_MOST - 1} onEscape={onBack} />
       <View style={styles.foot}>
         <Text style={[styles.muted, { fontSize: look.meta }]}>{TEAM_READS}</Text>
-        <Button kind="primary" size={look.compact ? "lg" : "md"} label={all < GROUP_LEAST ? "Start group" : `Start group of ${all}`} disabled={all < GROUP_LEAST} onPress={() => setProblem(onStart({ name: name.trim(), with: picked }))} style={styles.wide} testID="agent-mail-group-start" />
+        <Button kind="primary" size={look.compact ? "lg" : "md"} label={all < GROUP_LEAST ? "Start group" : `Start group of ${all}`} disabled={all < GROUP_LEAST} onPress={start} style={styles.wide} testID="agent-mail-group-start" />
       </View>
     </View>
   );

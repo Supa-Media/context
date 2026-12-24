@@ -149,6 +149,7 @@ test("a name a group already has is said at Start, before anything is written", 
   await type("agent-mail-group-name", "regatta  WEEK");
   await press("agent-mail-group-start");
   expect(find("agent-mail-new-group")!.textContent).toContain("There’s already a group with that name.");
+  expect(document.activeElement).toBe(find("agent-mail-group-name"));
   await type("agent-mail-group-name", "Race week");
   expect(find("agent-mail-new-group")!.textContent).not.toContain("already a group");
   await press("agent-mail-group-start");
