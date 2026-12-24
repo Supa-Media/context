@@ -20,8 +20,8 @@ pub type Answer<T> = Result<T, String>;
 /// Recording a meeting: microphone, system audio, detection.
 #[async_trait]
 pub trait CaptureService: Send + Sync + 'static {
-    /// Only what this build and this Mac can really do. `system_audio`, `mic`
-    /// and `detection` are read; the shell fills in the other three.
+    /// Only what this build and this Mac can really do. The shell
+    /// fills in `tray` and `connection`.
     fn capabilities(&self) -> Capabilities;
     async fn start(&self, request: StartCaptureRequest) -> Answer<CaptureStarted>;
     async fn pause(&self) -> Answer<()>;
