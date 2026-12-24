@@ -630,6 +630,7 @@ test/botEnvironmentAntigravity.test.mjs
 test/botEnvironmentGate.test.mjs
 test/botEnvironmentSignIns.test.mjs
 test/botEnvironmentMultiAccount.test.mjs
+test/botSignInSteps.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
 test/grepGlob.test.mjs

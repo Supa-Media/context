@@ -21,8 +21,12 @@
  *   `claude-haiku-5-5` when the card names none. A fallback needs the bot's sign-in for it (ChatGPT for Codex,
  *   Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
  * - `fallbacks:` the ranked list of harnesses tried after the card's own, in order (`[codex, claude]`), each with the
- *   same model rules as `fallback:`. When the card has it, it replaces `fallback:`; `none` or `[]` is no fallback
- *   (SUPA-300). A card with `fallback:` alone keeps the one backup it had.
+ *   same model rules as `fallback:`, plus `google` (`antigravity`, `gemini-4-neon-medium` unless the card names another
+ *   Antigravity model). When the card has it, it replaces `fallback:`; `none` or `[]` is no fallback
+ *   (SUPA-300). A card with `fallback:` alone keeps the one backup it had. `fallback_model:` may be a list, one model
+ *   for each backup (`[claude-sonnet-5-5, gpt-6.1-terra]`): each takes the first one it can run. A card with the list
+ *   runs on its environment's accounts before any sign-in of its own (`sharesAccounts`); a list of only its own harness
+ *   (`fallbacks: [claude]` on a Claude bot) means those accounts and no other harness.
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
  *
@@ -207,8 +211,23 @@ function runsOnCloudflare(props) {
 const DEFAULT_FALLBACK_MODEL = "gpt-6.1-terra";
 /** The model a fallback to Claude starts with when the card names none. */
 const DEFAULT_CLAUDE_FALLBACK_MODEL = "claude-haiku-5-5";
+/** The model a fallback to Antigravity starts with when the card names none it could be. */
+const DEFAULT_GOOGLE_FALLBACK_MODEL = "gemini-4-neon-medium";
+/** The `fallbacks:` words that name Antigravity. */
+const GOOGLE_FALLBACKS = Object.freeze(["google", "antigravity"]);
 /** The `fallback:` words that name Claude Code. */
 const CLAUDE_FALLBACKS = Object.freeze(["claude", "claude-code", "claude-haiku"]);
+
+const listWords = (value) =>
+  (Array.isArray(value) ? value : typeof value === "string" ? value.replace(/^\s*\[|\]\s*$/g, "").split(",") : []).map(word).filter(Boolean);
+
+/** The first model `fallback_model:` names that `provider` runs, or `otherwise`. */
+function fallbackModel(p, provider, otherwise) {
+  const named = listWords(p.fallback_model);
+  // Antigravity's own model ids are not on our list; the account's sealed model list decides whether it may run one.
+  if (provider === "google") return named.find((id) => modelOf(id) === null && /^[a-z0-9][a-z0-9._-]{0,127}$/.test(id)) ?? otherwise;
+  return named.find((id) => modelOf(id)?.provider === provider) ?? otherwise;
+}
 
 /**
  * What a Cloudflare run starts when its own harness is unavailable, out of quota or keeps failing: the settings of the
@@ -222,31 +241,24 @@ function fallbackOf(props) {
   if (settings.runsOn !== "cloudflare") return null;
   if (settings.harness === "codex") {
     if (!CLAUDE_FALLBACKS.includes(word(p.fallback))) return null;
-    const namedClaude = modelOf(p.fallback_model);
-    const claudeModel = namedClaude !== null && namedClaude.provider === "anthropic" ? namedClaude.id : DEFAULT_CLAUDE_FALLBACK_MODEL;
-    return { ...settings, harness: "claude-code", model: claudeModel, billing: CLAUDE_SIGN_IN, plan: null };
+    return { ...settings, harness: "claude-code", model: fallbackModel(p, "anthropic", DEFAULT_CLAUDE_FALLBACK_MODEL), billing: CLAUDE_SIGN_IN, plan: null };
   }
   const said = word(p.fallback);
   const wanted = said === "codex" || (said === "" && settings.harness === "antigravity");
   if (!wanted) return null;
-  const named = modelOf(p.fallback_model);
-  const model = named !== null && named.provider === "openai" ? named.id : DEFAULT_FALLBACK_MODEL;
-  return { ...settings, harness: "codex", model, billing: CHATGPT_SIGN_IN, plan: null };
+  return { ...settings, harness: "codex", model: fallbackModel(p, "openai", DEFAULT_FALLBACK_MODEL), billing: CHATGPT_SIGN_IN, plan: null };
 }
-
-const listWords = (value) =>
-  (Array.isArray(value) ? value : typeof value === "string" ? value.replace(/^\s*\[|\]\s*$/g, "").split(",") : []).map(word).filter(Boolean);
 
 /** One fallback harness's settings, from a `fallback:` word, or null for a word that names none. */
 function fallbackSettings(settings, said, p) {
-  const named = modelOf(p.fallback_model);
   if (CLAUDE_FALLBACKS.includes(said)) {
-    const model = named !== null && named.provider === "anthropic" ? named.id : DEFAULT_CLAUDE_FALLBACK_MODEL;
-    return { ...settings, harness: "claude-code", model, billing: CLAUDE_SIGN_IN, plan: null };
+    return { ...settings, harness: "claude-code", model: fallbackModel(p, "anthropic", DEFAULT_CLAUDE_FALLBACK_MODEL), billing: CLAUDE_SIGN_IN, plan: null };
+  }
+  if (GOOGLE_FALLBACKS.includes(said)) {
+    return { ...settings, harness: "antigravity", model: fallbackModel(p, "google", DEFAULT_GOOGLE_FALLBACK_MODEL), billing: ANTIGRAVITY_SIGN_IN, plan: null };
   }
   if (said !== "codex") return null;
-  const model = named !== null && named.provider === "openai" ? named.id : DEFAULT_FALLBACK_MODEL;
-  return { ...settings, harness: "codex", model, billing: CHATGPT_SIGN_IN, plan: null };
+  return { ...settings, harness: "codex", model: fallbackModel(p, "openai", DEFAULT_FALLBACK_MODEL), billing: CHATGPT_SIGN_IN, plan: null };
 }
 
 /**
@@ -269,6 +281,14 @@ function fallbacksOf(props) {
     ranked.push(next);
   }
   return ranked;
+}
+
+/**
+ * Whether a bot runs on its environment's accounts before any sign-in of its own: only when its card has a `fallbacks:`
+ * list (naming its own harness is enough), because it changes whose plan its work is billed to.
+ */
+function sharesAccounts(props) {
+  return listWords(props?.fallbacks).some((said) => said !== "none");
 }
 
 /** Dollars, estimated at list price, for tokens in and out on `model`. Zero for a model not on the list. */
@@ -303,8 +323,10 @@ function spendDay(at = Date.now()) {
 module.exports = {
   fallbackOf,
   fallbacksOf,
+  sharesAccounts,
   DEFAULT_FALLBACK_MODEL,
   DEFAULT_CLAUDE_FALLBACK_MODEL,
+  DEFAULT_GOOGLE_FALLBACK_MODEL,
   CLAUDE_SIGN_IN,
   CHATGPT_SIGN_IN,
   ANTIGRAVITY_SIGN_IN,

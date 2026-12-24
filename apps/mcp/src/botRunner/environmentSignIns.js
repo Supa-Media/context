@@ -11,8 +11,8 @@
  * bot's own entries never match here (they carry `runner.bot` or `codex.bot`), and these never match a bot's own
  * lookups.
  *
- * The bot's own sign-in always goes first (`gate.js`): an environment's is used for a harness only when the bot has
- * none of its own for it. One that is there but does not open, has expired or pays the wrong way is not replaced by
+ * A card with a `fallbacks:` list uses these first (`signInSteps.js`). On any other the bot's own sign-in goes first: an
+ * environment's is used for a harness only when the bot has none of its own for it. One that is there but does not open, has expired or pays the wrong way is not replaced by
  * the environment's; the run moves on to the next ranked harness instead.
  *
  * Within a harness, healthy (non-resting) accounts are spread deterministically by bot name so bots do not all pile
@@ -117,7 +117,9 @@ function nextAccountId(entries) {
  * Healthy (non-resting) live accounts for `(environment, harness)`, rotated deterministically by `bot` so bots
  * distribute across accounts while keeping sticky affinity until an account rests.
  */
-function orderedHealthy(entries, { environment, harness, bot = "", now = Date.now(), excludeAccounts = [] }) {
+function orderedHealthy(entries, { environment, harness, bot = "", now = Date.now(), excludeAccounts = [], account: only = null }) {
+  // A run that is going on renews the very account it started on, whether or not that one rests by now.
+  if (only !== null) return latestByAccount(entries).filter(({ account, entry }) => live(entry) && account === only);
   const excluded = new Set(Array.isArray(excludeAccounts) ? excludeAccounts : []);
   const healthy = latestByAccount(entries).filter(({ account, entry }) => live(entry) && !restingAt(entry, now) && !excluded.has(account));
   if (healthy.length <= 1 || typeof bot !== "string" || bot === "") return healthy;
@@ -389,9 +391,9 @@ export async function restEnvironmentAccount(store, environment, harness, accoun
  * Opens a healthy Claude sign-in from `environment`'s pool for one run: `{billing, token, account, hasOtherHealthy}`,
  * or null when no healthy account opens.
  */
-export async function openEnvironmentClaude(store, environment, { bot = "", now = Date.now(), excludeAccounts = [] } = {}) {
+export async function openEnvironmentClaude(store, environment, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null } = {}) {
   const entries = await entriesOf(store, environment, "claude-code");
-  const candidates = orderedHealthy(entries, { environment, harness: "claude-code", bot, now, excludeAccounts });
+  const candidates = orderedHealthy(entries, { environment, harness: "claude-code", bot, now, excludeAccounts, account: only });
   for (let i = 0; i < candidates.length; i += 1) {
     const { account, entry } = candidates[i];
     const secret = await readSecret(...scope(store), entry.id);
@@ -407,15 +409,21 @@ export async function openEnvironmentClaude(store, environment, { bot = "", now 
   return null;
 }
 
+/** How many healthy accounts `environment` has for `harness` (and, for Antigravity, `model`) beyond `excludeAccounts`. */
+export async function healthyEnvironmentAccounts(store, environment, harness, { model, now = Date.now(), excludeAccounts = [] } = {}) {
+  const healthy = orderedHealthy(await entriesOf(store, environment, harness), { environment, harness, now, excludeAccounts });
+  return (harness === "antigravity" ? healthy.filter(({ entry }) => servesModel(entry, model)) : healthy).length;
+}
+
 const isRateLimitMessage = (message) => typeof message === "string" && /\b429\b|rate.?limit|too many requests/i.test(message);
 
 /**
  * Opens a healthy ChatGPT sign-in from `environment`'s pool for one run, refreshing it when it is due. Fails over to
  * the next healthy account in the pool when one cannot open; marks a 429/rate-limited account resting automatically.
  */
-export async function openEnvironmentCodex(store, environment, fetcher, report, { bot = "", now = Date.now(), excludeAccounts = [] } = {}) {
+export async function openEnvironmentCodex(store, environment, fetcher, report, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null } = {}) {
   const entries = await entriesOf(store, environment, "codex");
-  const candidates = orderedHealthy(entries, { environment, harness: "codex", bot, now, excludeAccounts })
+  const candidates = orderedHealthy(entries, { environment, harness: "codex", bot, now, excludeAccounts, account: only })
     .filter(({ entry }) => entry.meta.codex?.environment === environment);
   for (let i = 0; i < candidates.length; i += 1) {
     const { account, entry } = candidates[i];
@@ -435,19 +443,22 @@ export async function openEnvironmentCodex(store, environment, fetcher, report, 
   return null;
 }
 
+/** Whether an Antigravity account lists `model` and its saved quota has some left. */
+function servesModel(entry, model) {
+  const info = entry.meta.runnerEnvironment;
+  if (model && !(Array.isArray(info?.models) && info.models.some((row) => row?.id === model))) return false;
+  return !quotaExhaustedSnapshot(info?.quota);
+}
+
 /**
  * Opens a healthy Antigravity (Google) profile from `environment`'s pool for one run:
  * `{billing, profile: {key, data}, account, hasOtherHealthy}`, or null when no healthy account matches.
  * Skips accounts whose saved quota snapshot shows all buckets exhausted (`remaining <= 0`).
  */
-export async function openEnvironmentAntigravity(store, environment, model, { bot = "", now = Date.now(), excludeAccounts = [] } = {}) {
+export async function openEnvironmentAntigravity(store, environment, model, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null } = {}) {
   const entries = await entriesOf(store, environment, "antigravity");
-  const candidates = orderedHealthy(entries, { environment, harness: "antigravity", bot, now, excludeAccounts })
-    .filter(({ entry }) => {
-      const info = entry.meta.runnerEnvironment;
-      if (model && !(Array.isArray(info?.models) && info.models.some((row) => row?.id === model))) return false;
-      return !quotaExhaustedSnapshot(info?.quota);
-    });
+  const candidates = orderedHealthy(entries, { environment, harness: "antigravity", bot, now, excludeAccounts, account: only })
+    .filter(({ entry }) => servesModel(entry, model));
   for (let i = 0; i < candidates.length; i += 1) {
     const { account, entry } = candidates[i];
     const auth = (await readSecret(...scope(store), entry.id))?.antigravity;
