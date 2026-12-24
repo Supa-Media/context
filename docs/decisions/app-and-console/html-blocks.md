@@ -76,5 +76,10 @@ forms, fetches, the session, a full-screen cover, with a control that runs).
 Pictures are `data:` only: a picture kept in the workspace does not show in a
 block yet. Links in a block do nothing;
 pressing one in Chromium can open an empty connection to its host (measured
-2026-12-24: no request and no bytes), and nothing opens one without a press. The frame's ground is white in dark
+2026-12-24: no request and no bytes). The frame's ground is white in dark
 mode, as a drawing made for a light page needs.
+
+In Chromium a block, like an `html-preview` block, can connect to another site
+when the note opens, with nothing pressed: no web request follows and nothing
+from the session gets out, but that site can tell the note was opened, when, and
+from which network address.
