@@ -6,13 +6,13 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use context_desktop_bridge::origin;
-use serde_json::json;
+use context_desktop_bridge::{origin, window as sizes};
+use serde_json::{json, Value};
 use tauri::Manager;
 
 use crate::flags::{packaged, Flags, Smoke};
 use crate::shell::Shell;
-use crate::{menu, tray, window};
+use crate::{ground, menu, tray, window};
 
 const DEADLINE: Duration = Duration::from_secs(30);
 const NEEDED: [&str; 7] = ["undo", "cut", "copy", "paste", "selectall", "close", "quit"];
@@ -53,35 +53,29 @@ pub fn report(shell: &Arc<Shell>) {
         {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        let screen = if shell.page.console_is_up() {
-            can_ask_for_the_screen(&shell).await
-        } else {
-            None
-        };
+        let page = ask_the_page(&shell).await;
         let held = shell.clone();
         // On the main thread, and after the event loop has begun.
         let _ = shell
             .app
-            .run_on_main_thread(move || judge(&held, load, screen));
+            .run_on_main_thread(move || judge(&held, load, &page));
     });
 }
 
-/// Whether the live page has `getDisplayMedia`. None is a page that did not say.
-async fn can_ask_for_the_screen(shell: &Shell) -> Option<bool> {
-    let (send, answer) = tokio::sync::oneshot::channel();
-    let send = std::sync::Mutex::new(Some(send));
-    window::get(shell)?
-        .eval_with_callback(
-            "typeof navigator.mediaDevices?.getDisplayMedia === 'function'",
-            move |said| {
-                if let Some(send) = send.lock().ok().and_then(|mut held| held.take()) {
-                    let _ = send.send(said);
-                }
-            },
-        )
-        .ok()?;
-    let said = tokio::time::timeout(Duration::from_secs(5), answer).await;
-    serde_json::from_str(&said.ok()?.ok()?).ok()
+/// What only the live page can say. Null is a page that did not.
+async fn ask_the_page(shell: &Shell) -> Value {
+    let Some(window) = window::get(shell).filter(|_| shell.page.console_is_up()) else {
+        return Value::Null;
+    };
+    let question = r#"({
+        screen: typeof navigator.mediaDevices?.getDisplayMedia === "function",
+        ground: getComputedStyle(document.body).backgroundColor,
+    })"#;
+    window::ask(&window, question).await.unwrap_or_default()
+}
+
+fn css((red, green, blue): (u8, u8, u8)) -> String {
+    format!("rgb({red}, {green}, {blue})")
 }
 
 fn on_failure_page(shell: &Shell) -> bool {
@@ -91,7 +85,7 @@ fn on_failure_page(shell: &Shell) -> bool {
         .is_some_and(|url| url.path() == origin::MIRROR_FAILURE_PATH)
 }
 
-fn judge(shell: &Arc<Shell>, load: bool, screen: Option<bool>) {
+fn judge(shell: &Arc<Shell>, load: bool, page: &Value) {
     let windows = shell.app.webview_windows().len();
     let roles = menu::roles(&shell.app);
     let loaded = shell.page.console_is_up();
@@ -100,6 +94,10 @@ fn judge(shell: &Arc<Shell>, load: bool, screen: Option<bool>) {
         let size = rect.size.to_logical::<f64>(1.0);
         json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height })
     });
+    let screen = page["screen"].as_bool();
+    let ground = page["ground"].as_str().unwrap_or_default();
+    let painted = ground::first(shell);
+    let painted = css((painted.0, painted.1, painted.2));
     let report = json!({
         "ready": true,
         "packaged": packaged(),
@@ -114,6 +112,8 @@ fn judge(shell: &Arc<Shell>, load: bool, screen: Option<bool>) {
         "rendererDirExists": true,
         "loaded": loaded,
         "canAskForScreen": screen,
+        "ground": painted,
+        "pageGround": ground,
     });
     println!("[smoke] {report}");
 
@@ -136,6 +136,12 @@ fn judge(shell: &Arc<Shell>, load: bool, screen: Option<bool>) {
             1,
             "the console did not load, and there is no saved copy to show instead",
         );
+    }
+    // Another page than the console has a ground of its own. Elsewhere the theme
+    // is known only once there is a window, which is then painted again.
+    let known = [sizes::LIGHT_GROUND, sizes::DARK_GROUND].map(css);
+    if cfg!(target_os = "macos") && ground != painted && known.iter().any(|own| own == ground) {
+        end(1, "the window is painted one colour and its page another");
     }
     // Linux asks `on_permission_request`, which refuses. A Mac does not ask it.
     if cfg!(target_os = "macos") && load {

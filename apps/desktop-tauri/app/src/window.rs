@@ -13,6 +13,7 @@ use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, Permission
 use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use url::Url;
 
+use crate::ground;
 use crate::launch;
 use crate::offline;
 use crate::picture;
@@ -132,7 +133,6 @@ fn build(
             .map(|back| (back.size.width, back.size.height)))
         .unwrap_or(sizes::DEFAULT_SIZE);
     let (min_width, min_height) = sizes::minimum_size(1.0);
-    let (red, green, blue) = sizes::BACKGROUND;
 
     let start = back
         .as_ref()
@@ -144,7 +144,7 @@ fn build(
         .title("Context")
         .inner_size(width, height)
         .min_inner_size(min_width, min_height)
-        .background_color(tauri::window::Color(red, green, blue, 255))
+        .background_color(ground::first(shell))
         // A smoke run on somebody's Mac should not take their keyboard.
         .focused(seen && shell.flags.smoke.is_none())
         .visible(seen)
@@ -190,6 +190,7 @@ fn build(
             PageLoadEvent::Finished => {
                 watched.page.finished();
                 watched.moved.read_back(&watched, &window);
+                ground::learn(&watched);
             }
         })
         .on_new_window(|target, _features| {
@@ -222,6 +223,8 @@ fn build(
             window.navigate(start)?;
         }
     }
+    #[cfg(not(target_os = "macos"))]
+    ground::paint(shell, &window);
 
     let closing = shell.clone();
     window.on_window_event(move |event| match event {
@@ -231,9 +234,18 @@ fn build(
         }
         // What is on the screen now is about to change.
         WindowEvent::Focused(true) => picture::forget(&closing.data_dir),
-        // Somebody turned to something else. That is also how closing looks.
-        WindowEvent::Focused(false) if closing.page.console_is_up() => {
-            tauri::async_runtime::spawn(picture::keep(closing.clone()));
+        // Somebody turned to something else. That is also how closing looks,
+        // and the next window may be a new one.
+        WindowEvent::Focused(false) => {
+            ground::learn(&closing);
+            if closing.page.console_is_up() {
+                tauri::async_runtime::spawn(picture::keep(closing.clone()));
+            }
+        }
+        WindowEvent::ThemeChanged(_) => {
+            if let Some(window) = get(&closing) {
+                ground::paint(&closing, &window);
+            }
         }
         _ => {}
     });
@@ -286,6 +298,21 @@ fn no_screen_capture(window: &WebviewWindow) -> tauri::Result<()> {
 
 pub fn get(shell: &Shell) -> Option<WebviewWindow> {
     shell.app.get_webview_window(LABEL)
+}
+
+/// What the page answers, or None if it does not within five seconds.
+pub async fn ask(window: &WebviewWindow, question: &str) -> Option<serde_json::Value> {
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let tell = std::sync::Mutex::new(Some(tell));
+    window
+        .eval_with_callback(question, move |answer| {
+            if let Some(tell) = tell.lock().ok().and_then(|mut held| held.take()) {
+                let _ = tell.send(answer);
+            }
+        })
+        .ok()?;
+    let answer = tokio::time::timeout(Duration::from_secs(5), told).await;
+    serde_json::from_str(&answer.ok()?.ok()?).ok()
 }
 
 pub fn show(shell: &Shell) {

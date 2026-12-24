@@ -10,6 +10,7 @@ mod dialogs;
 mod flags;
 #[cfg(debug_assertions)]
 mod folder;
+mod ground;
 mod head_start;
 mod instance;
 mod ipc;
