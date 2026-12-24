@@ -11,6 +11,7 @@
  *   - Which ledger is exactly what `store.texLedger(group)` answers for the session's own store
  *     (`store/texRouting.js`): `group` null is the person's own (`person:<workspaceId>`), a group key is that chat's
  *     only when the store was built for it. Nothing here widens that: any other answers as no ledger at all.
+ *   - With no group, every op takes the session check in `ownWorkspaceSession.js` before the store is asked.
  *   - Only the methods Tex's call sites use (`OPS`); `wipe`, `chats` and anything else are refused. The chat inside a
  *     ledger is checked by the ledger itself, as it always was.
  *   - Every answer is JSON: `{ value }` for a method's answer, `{ methods, keeps }` for `open` (the methods the ledger
@@ -19,6 +20,7 @@
  *     name, message and code, which Tex's wrapper (`Supa-Media/tex:tex/gateway/agent/ledgerDoor.js`) throws again.
  */
 
+import { ownWorkspaceSession } from "./ownWorkspaceSession.js";
 import { toolError } from "./results.js";
 
 export const TEX_LEDGER_TOOL = "tex_ledger";
@@ -56,11 +58,12 @@ function ledgerOf(store, group) {
 
 /**
  * One `tex_ledger` call: `{ op, group, chat, ... }` on the session's own store. `group` is null (or left out) for
- * the person's own chat, or a group chat's key.
+ * the person's own chat, or a group chat's key. `session` is the call's own, from the control plane.
  */
-export async function texLedgerAction(store, args) {
+export async function texLedgerAction(store, args, session) {
   const a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
   const group = a.group === undefined ? null : a.group;
+  if (group === null && !ownWorkspaceSession(session)) return toolError("No ledger for this connection. Name a group chat's key, or connect to your own personal workspace, then try again.");
   if (a.op === "open") {
     const ledger = ledgerOf(store, group);
     return ok({ methods: ledger === null ? null : TEX_LEDGER_METHODS.filter((method) => typeof ledger[method] === "function"), keeps: typeof store?.texLedger === "function" });

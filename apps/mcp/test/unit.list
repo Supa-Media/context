@@ -521,6 +521,7 @@ test/texRoutineDoor.test.mjs
 test/texLabCounts.test.mjs
 test/texLabLedger.test.mjs
 test/texLedger.test.mjs
+test/texSessionCheck.test.mjs
 test/texState.test.mjs
 test/chatLedgerShared.test.mjs
 test/texModel.test.mjs
