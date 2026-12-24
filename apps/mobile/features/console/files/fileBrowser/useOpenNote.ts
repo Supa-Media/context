@@ -26,6 +26,7 @@ import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import { carriedDraft } from "./carriedDraft";
+import type { FileBrowserOptions } from "./types";
 import { withKeptWords } from "./keptWords";
 import { INSTANT_OPEN_MS } from "./timing";
 import { useFollowRename } from "./useFollowRename";
@@ -397,7 +398,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         // in an editor that has moved on to another context, another note, or
         // no note at all — see the module comment at the top of this file.
         if (openRun.current !== mine) return;
-        const kept = restored === undefined ? withKeptWords(note, await keptTyping(forwardedTo ?? path)) : { note };
+        const kept = withKeptWords(note, restored === undefined ? await keptTyping(forwardedTo ?? path) : null);
         if (openRun.current !== mine) return;
         const carried = carriedDraft(carriedFrom, note, editorRef.current, collaborationPaths.current);
         dispatch({ type: "opened", note: kept.note, fromCache, notice, restored: restored ?? carried ?? kept.restored });
