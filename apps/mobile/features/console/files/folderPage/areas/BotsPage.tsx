@@ -56,12 +56,16 @@ import { botMailNote } from "./bots";
 import { useChatLasts } from "../../../../botChat/useChatLasts";
 import { chatListOrder, lastLineWords, listTime, type ChatListItem } from "../../../../botChat/botChatModel";
 import { PushedPage } from "../../../../design/components/PushedPage";
+import type { FolderListSource } from "../../listBlock/model";
+import { useBotHelperNotes } from "./useBotHelperNotes";
 
 export interface BotsPageProps {
   root: string;
   /** On a bot's own folder page, that bot's slug: the page is that bot's panel. */
   only?: string;
   notes: readonly ListNote[];
+  /** Reads the open bot's own `helpers/` folder, which sits below what the page's notes hold (`useBotHelperNotes.ts`). */
+  source?: FolderListSource;
   compact: boolean;
   canEdit: boolean;
   /** The reader's own `@handle`. */
@@ -197,6 +201,8 @@ export function BotsPage(props: BotsPageProps) {
   const ownersBots = only !== undefined && onlyBot === undefined ? bots.filter((each) => each.mailFolder.startsWith(`${only}/`)) : [];
   const listOnly = ownersBots.length > 0 ? undefined : only;
   const bot = listOnly !== undefined ? onlyBot : selected === null ? undefined : bots.find((each) => each.slug === selected);
+  const helperBot = bot ?? (helperOpen === null ? undefined : bots.find((each) => each.slug === helperOpen.bot));
+  const helperNotes = useBotHelperNotes(props.source, helperBot?.card.path, notes);
   // Only the open bot's mail is read, for its panel: every bot's was read in full as the page opened, up to 60 notes,
   // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
@@ -261,8 +267,9 @@ export function BotsPage(props: BotsPageProps) {
       ? null
       : { name: envOpen.name, ...(envOpen.addSecret === true ? { addSecret: true } : {}), folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
   const talkingTo = helperOpen?.bot ?? chatting;
-  const chatBot = chatOn && listOnly === undefined && talkingTo !== null ? bots.find((each) => each.slug === talkingTo) : undefined;
-  const helper = chatBot === undefined || helperOpen === null ? undefined : helpersOf(chatBot, notes).find((each) => each.path === helperOpen.path);
+  // On a bot's own folder page the only chat is one of its helpers' threads, opened over the panel the page draws.
+  const chatBot = !chatOn || talkingTo === null ? undefined : listOnly === undefined ? bots.find((each) => each.slug === talkingTo) : onlyBot?.slug === talkingTo ? onlyBot : undefined;
+  const helper = chatBot === undefined || helperOpen === null ? undefined : helpersOf(chatBot, helperNotes).find((each) => each.path === helperOpen.path);
   let chatProps: BotChatScreenProps | null = null;
   if (chatBot !== undefined && run !== undefined && me !== undefined && create !== undefined && (helperOpen === null || helper !== undefined)) {
     const path = helper?.path ?? botMailNote(chatBot, me);
@@ -270,10 +277,11 @@ export function BotsPage(props: BotsPageProps) {
     // A helper's thread goes back to its bot's panel, where its Helpers line opened it.
     const back = helper === undefined ? () => setChatting(null) : () => setSelected(slug);
     chatProps = {
-      bot: chatBot, me, path, exists: notes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
+      bot: chatBot, me, path, exists: helperNotes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
       ...(helper === undefined ? {} : { helper }),
       ...(workspaceId === undefined ? {} : { workspaceId }), ...(lookups === undefined ? {} : { lookups }),
-      ...(onPanel === undefined ? { onBack: back } : {}),
+      // Beside a bot's own page no list row closes the thread, so it keeps its way back there too.
+      ...(onPanel === undefined || listOnly !== undefined ? { onBack: back } : {}),
       onOpenPanel: () => {
         setSelected(slug);
         if (onPanel === undefined && helper === undefined) setFromChat(slug);
@@ -282,6 +290,10 @@ export function BotsPage(props: BotsPageProps) {
       ...(readPicture === undefined ? {} : { readPicture }),
     };
   }
+  const botPanel =
+    bot === undefined
+      ? null
+      : { bot, root, notes: helperNotes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(chatOn ? { openHelper: (path: string) => openHelper(bot.slug, path) } : {}), ...(back === undefined ? {} : { back }), onClose: () => (listOnly !== undefined ? open(botsFolder(root)) : fromChat !== null && fromChat === selected ? openChat(fromChat) : setSelected(null)) };
   const panel =
     envProps !== null
       ? { env: envProps }
@@ -289,18 +301,28 @@ export function BotsPage(props: BotsPageProps) {
       ? { add: addProps }
       : chatProps !== null
       ? { chat: chatProps }
-      : bot === undefined
-      ? null
-      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(chatOn ? { openHelper: (path: string) => openHelper(bot.slug, path) } : {}), ...(back === undefined ? {} : { back }), onClose: () => (listOnly !== undefined ? open(botsFolder(root)) : fromChat !== null && fromChat === selected ? openChat(fromChat) : setSelected(null)) };
+      : botPanel;
   useEffect(() => slot.set(panel));
-  const panelOpen = (bot !== undefined || addProps !== null || envProps !== null || chatProps !== null) && onPanel !== undefined && listOnly === undefined;
+  const panelOpen = (bot !== undefined || addProps !== null || envProps !== null || chatProps !== null) && onPanel !== undefined && (listOnly === undefined || chatProps !== null);
   useEffect(() => {
     onPanel?.(panelOpen ? (width: number) => <PanelSlotView slot={slot} width={width} /> : null);
   }, [onPanel, panelOpen, slot]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
 
-  // A bot's own folder page (`bots/<owner>/<bot>/`) is that bot's panel, drawn as the page.
-  if (listOnly !== undefined && panel !== null && !("env" in panel) && !("add" in panel) && !("chat" in panel)) return <AnyBotPanel {...panel} width={inPlace} />;
+  // A bot's own folder page (`bots/<owner>/<bot>/`) is that bot's panel, drawn as the page. A helper's thread opens
+  // beside it, or on a phone as a page pushed over it, and the panel stays as it was for the way back.
+  if (listOnly !== undefined && botPanel !== null) {
+    return (
+      <>
+        <AnyBotPanel {...botPanel} width={inPlace} />
+        {chatProps === null || onPanel !== undefined ? null : (
+          <PushedPage onBack={chatProps.onBack ?? (() => setHelperOpen(null))} testID="bots-phone-page">
+            <BotChatScreen {...chatProps} />
+          </PushedPage>
+        )}
+      </>
+    );
+  }
   // On a phone each panel is a full page pushed over the list (`PushedPage.tsx`): the chat with its back chevron
   // (chat-ui-spec section 1), and a bot's settings, Add a bot and an environment with their "‹ Bots".
   const phoneWidth = Math.min(560, Math.max(280, windowWidth - 2 * space.x4));
