@@ -250,7 +250,9 @@ Point 8 is separate: a `group` or `members` grant sends each member it names one
 
 **Order of work.**
 1. This entry.
-2. Dates on the held grants (point 10), so that they are in place before the backfill.
+2. Dates on the held grants (point 10), after the pending change to `accessRows.js` (#1640) is live, so that they are in
+   place before the backfill. The pushes are paged and spread out, and a workspace whose push was refused is pushed
+   again until it holds a dated set.
 3. The writer and its outbox, with a member's names (point 8), after the pending change to `accessRows.js` (#1640) is
    live.
 4. A backfill from each object's own rows, paged and spread out, with `@supa` last and outside its evening peak. It
