@@ -422,8 +422,33 @@ sweep runs only main's copy: on `workflow_run` after the secretless
 `ready-signal.yml` (opened, pushed, marked ready, unlabelled), and on a
 15-minute schedule as a backstop. It checks nothing out, and each run sweeps
 every open pull request into main. A draft is
-never marked ready for its author: a draft means "not finished", even when it
-is green.
+never marked ready by the workflow: it can't tell a finished draft from an
+unfinished one, even when it is green. The person or agent who gives the last
+approval can, so that step is theirs (next section).
+
+## The last approval marks it ready
+
+Approved pull requests sat green in draft because nobody owned the last step:
+on 2026-12-24 two had waited over two hours, and finished drafts were 15% of
+the time in the slowest tenth of pull requests that week.
+
+- **Asking for approval says the work is finished** at the commit named in the
+  ask. An author who still has something to do first says so in the ask.
+- **Whoever gives the last required approval marks the pull request ready**
+  within 15 minutes, if its head is still the approved commit. Auto-merge then
+  turns itself on. Checks still running are fine, because auto-merge waits.
+- **Leave it a draft, and tell the author why,** when there is a hold, an open
+  objection, a condition on an approval not yet met, a failed or missing
+  required check, a required review or QA pass not recorded, a merge order it
+  has to wait for, or a path whose owner has not said yes.
+- **With no approval needed,** the author marks it ready within 15 minutes of
+  finishing.
+- **Auto-merge does not stay on one commit.** An author who pushes again first
+  turns auto-merge off and makes it a draft; the new commit needs its
+  approvals again.
+
+This adds no approval: which changes need one is decided elsewhere
+([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
 
 ## Required checks fail closed on a skip
 
