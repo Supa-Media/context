@@ -79,7 +79,10 @@ mod tests {
             name: Some("Ada".into()),
             service: Service::Sms,
         };
-        assert_eq!(answer(Ok(ada)), Ok(json!({ "name": "Ada", "service": "SMS" })));
+        assert_eq!(
+            answer(Ok(ada)),
+            Ok(json!({ "name": "Ada", "service": "SMS" }))
+        );
         assert_eq!(
             answer(Err::<Answer, _>(Refused::NotDelivered)),
             Err(AskError::new("not_delivered"))

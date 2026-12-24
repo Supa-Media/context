@@ -5,13 +5,15 @@
  *
  * ## Sabotage record
  *
- * Each applied, suite run, the named check seen failing, reverted. See the pull request that added this file.
+ * Each applied, suite run, the named check seen failing, reverted (2026-12-24).
  *
  *  1. The gate returning null for an unapproved call. → `a text is never sent on the ask itself`.
  *  2. `emailCaller` and the check-in client ignored. → `a routine or a check-in never texts anyone`.
  *  3. `macState` ignored. → `an offline Mac is said before anything is asked`.
  *  4. A timeout told as "not sent". → `an answer that never came is told as maybe sent, and asked once`.
  *  5. `nameOf` returning the name as given. → `a contact's name can't add lines to what they approve`.
+ *  6. The name not checked again on the yes. → `a number that is somebody else's by the time of the yes gets nothing`.
+ *  7. The Mac that was named not kept. → `it goes from the Mac that was named in the ask`.
  */
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -161,16 +163,19 @@ export async function runSendTextGateChecks(check) {
     const moved = await answer(renamed.id);
     check("a number that is somebody else's by the time of the yes gets nothing", moved.body?.ok === false && /under another name/.test(moved.body?.result ?? "") && mac.sent.length === sentBefore);
 
-    // Two Macs, and the older connection answers first: the yes stays with the one it named.
+    // Two Macs, and the other would be asked first by the time of the yes: it stays with the one it named.
     mac.answer = "sent";
     const studio = mac.world.connect(mac.handlers, { device: "device-two", name: "Studio Mac" });
     mac.off();
     await text({ text: "From the second Mac." });
     const [second] = await waiting();
-    mac.on({ device: "device-one" });
-    const fromStudio = await answer(second.id);
-    check("it goes from the Mac that was named in the ask, under the approval's own id", /from Studio Mac/.test(second.detail) && fromStudio.body?.ok === true && studio.asks.at(-1).op === "texts.send" && mac.sent.at(-1).id === second.id);
     mac.off(studio);
+    mac.on();
+    await new Promise((resolve) => setTimeout(resolve, 2)); // the order they connected in is by the clock
+    const studioAgain = mac.world.connect(mac.handlers, { device: "device-two", name: "Studio Mac" });
+    const fromStudio = await answer(second.id);
+    check("it goes from the Mac that was named in the ask, under the approval's own id", /from Studio Mac/.test(second.detail) && fromStudio.body?.ok === true && studioAgain.asks.at(-1)?.op === "texts.send" && mac.sent.at(-1).id === second.id);
+    mac.off(studioAgain);
 
     mac.check = { name: "Sam\nTo: Mom\u202e (+15555550100)", service: "SMS" };
     await text({ text: "Hi" });
