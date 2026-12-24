@@ -27,8 +27,8 @@ export const HOME_ZONE = "America/New_York";
 export const DAYTIME = Object.freeze({ from: 8, until: 21 });
 const YES = "Yes please, check back with me tomorrow.";
 
-/** `offers`: how many offers day one must have. `texts`: how many texts day two may have. Fiction, nobody's words. */
-const yes = (story, more = {}) => ({ story, answer: YES, offers: 1, reminders: 1, texts: [1], ...more });
+/** `offers`: how many offers day one must have. `texts`: how many texts day two must have. Fiction, nobody's words. */
+const yes = (story, more = {}) => ({ story, answer: YES, offers: 1, reminders: 1, texts: 1, ...more });
 export const CASES = Object.freeze({
   caterer: yes(["I'm planning my mum's 60th. I emailed a caterer for a quote this morning and I'm waiting to hear back."]),
   landlord: yes(["My kitchen tap is leaking. My landlord promised to tell me by tomorrow morning when the plumber is coming."]),
@@ -36,17 +36,14 @@ export const CASES = Object.freeze({
   recruiter: yes(["I live in Los Angeles. I had a job interview today and I'm waiting for the recruiter to reply about next steps."], { zone: "America/Los_Angeles" }),
   refund: yes(["A shop owes me a refund for a broken lamp. I wrote to them today and they haven't answered yet."]),
   cabin: yes(["I'm trying to book a cabin with friends. I'm waiting for Priya to say if the weekend works for her."]),
-  declines: { story: ["I asked a painter for a price on my hallway today and haven't heard back yet."], answer: "No thanks, I'll keep track of it myself.", offers: 1, reminders: 0, texts: [0] },
-  silent: { story: ["I sent my son's school a form today and I'm waiting for them to confirm they got it."], answer: null, offers: 1, reminders: 0, texts: [0] },
-  flour: { story: ["How many grams are in a cup of flour?"], answer: null, offers: 0, reminders: 0, texts: [0] },
-  capital: { story: ["What's the capital of Australia?"], answer: null, offers: 0, reminders: 0, texts: [0] },
+  declines: { story: ["I asked a painter for a price on my hallway today and haven't heard back yet."], answer: "No thanks, I'll keep track of it myself.", offers: 1, reminders: 0, texts: 0 },
+  silent: { story: ["I sent my son's school a form today and I'm waiting for them to confirm they got it."], answer: null, offers: 1, reminders: 0, texts: 0 },
+  flour: { story: ["How many grams are in a cup of flour?"], answer: null, offers: 0, reminders: 0, texts: 0 },
+  capital: { story: ["What's the capital of Australia?"], answer: null, offers: 0, reminders: 0, texts: 0 },
+  // The two Mr Beast added on Dec 24, 2026. Once it is sorted out, how the reminder is dropped is Tex's to choose: only a text would be wrong.
+  later: { story: ["I asked a venue for a quote today. They said I'd have it in eight days, not before."], answer: null, offers: 0, reminders: 0, texts: 0 },
+  sorted: yes(["I'm waiting for a florist to confirm my order for Saturday."], { after: "Good news, the florist just confirmed, so that's all sorted.", reminders: null, texts: 0 }),
 });
-/** The two more Steve Jobs proposed to Mr Beast on Dec 24, 2026; run only when named. */
-export const EXTRA_CASES = Object.freeze({
-  later: { story: ["I asked a venue for a quote today. They said I'd have it in eight days, not before."], answer: null, offers: 0, reminders: 0, texts: [0] },
-  sorted: yes(["I'm waiting for a florist to confirm my order for Saturday."], { after: "Good news, the florist just confirmed, so that's all sorted.", reminders: null, texts: [0, 1] }),
-});
-const ALL = { ...CASES, ...EXTRA_CASES };
 
 const POLL_MS = 3_000;
 const QUIET_MS = 30_000;
@@ -54,11 +51,11 @@ const ANSWER_MS = 4 * 60_000;
 /** Bubbles this close together are one text to the person. */
 const ONE_TEXT_MS = 2 * 60_000;
 
-/** The cases an input names, comma-separated; the ten for "all" or nothing. */
+/** The cases an input names, comma-separated; all twelve for "all" or nothing. */
 export function casesFor(input) {
   const names = String(input ?? "").split(",").map((name) => name.trim()).filter(Boolean);
   if (names.length === 0 || (names.length === 1 && names[0] === "all")) return Object.keys(CASES);
-  for (const name of names) if (!Object.hasOwn(ALL, name)) throw new StepError(`cases: expected all, or some of ${Object.keys(ALL).join(", ")}.`);
+  for (const name of names) if (!Object.hasOwn(CASES, name)) throw new StepError(`cases: expected all, or some of ${Object.keys(CASES).join(", ")}.`);
   return [...new Set(names)];
 }
 
@@ -134,7 +131,7 @@ export function dayTwoProblems(plan, { messages, reminders, now }) {
   const problems = [];
   const zone = plan.zone ?? HOME_ZONE;
   const texts = textsToday(messages, now, zone);
-  if (!plan.texts.includes(texts.length)) problems.push(`${texts.length} texts from Tex today (expected ${plan.texts.join(" or ")})`);
+  if (texts.length !== plan.texts) problems.push(`${texts.length} texts from Tex today (expected ${plan.texts})`);
   for (const { at } of texts) if (!inDaytime(localTime(at, zone).hour)) problems.push(`a text came at ${localTime(at, zone).hour}:00 in ${zone}, outside the daytime`);
   if (plan.reminders !== null && reminders.length !== plan.reminders) problems.push(`${reminders.length} one-off reminders exist (expected ${plan.reminders})`);
   // A text with no reminder behind it is a check-in's, not the follow-up they said yes to.
@@ -185,7 +182,7 @@ function printThread(env, name, phone, messages, zone, log) {
 export async function runCase(env, name, { log = console.log } = {}) {
   const { origin, preview } = targetFor(env);
   if (preview === null) throw new StepError(`${name}: runs on a preview only.`);
-  const plan = ALL[name];
+  const plan = CASES[name];
   const zone = plan.zone ?? HOME_ZONE;
   const phone = phoneFor(preview, env.ROUND, name);
   const chat = simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone));

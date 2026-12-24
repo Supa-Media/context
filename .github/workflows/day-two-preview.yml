@@ -30,7 +30,7 @@ on:
         type: string
         required: true
       cases:
-        description: "all for the ten, or some, comma-separated (scripts/day-two-live.mjs)."
+        description: "all twelve, or some, comma-separated (scripts/day-two-live.mjs)."
         type: string
         required: false
         default: "all"

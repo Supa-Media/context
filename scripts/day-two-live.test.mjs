@@ -1,7 +1,7 @@
 /** The day-two follow-up check's own helpers (`day-two-live.mjs`, SUPA-237). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CASES, EXTRA_CASES, casesFor, dayOneProblems, dayTwoProblems, localTime, phoneFor, remindersFor, run, runCase, textsToday } from "./day-two-live.mjs";
+import { CASES, casesFor, dayOneProblems, dayTwoProblems, localTime, phoneFor, remindersFor, run, runCase, textsToday } from "./day-two-live.mjs";
 
 // Dec 28 and 29, 2026, 3 PM in New York (UTC-5).
 const DAY1 = Date.parse("2026-12-28T20:00:00Z");
@@ -10,23 +10,22 @@ const tex = (text, at = DAY1) => ({ id: 1, dir: "in", text, at });
 const OFFER = tex("Want me to check back tomorrow on the caterer?");
 const reminder = (more) => ({ path: "tex/routines/once/caterer.md", writerUserId: "u1", nextRunAt: DAY2, ...more });
 
-test("the ten are the rollout decision's ten: 6 yes, 1 no, 1 silent, 2 with nothing open", () => {
+test("the twelve are Mr Beast's: one offer in 9, none in 3, and a next-day text for 6 of them only", () => {
   const plans = Object.values(CASES);
-  assert.equal(plans.length, 10);
-  assert.equal(plans.filter((p) => p.reminders === 1 && p.texts.join() === "1").length, 6);
-  assert.equal(plans.filter((p) => p.offers === 1 && p.reminders === 0).length, 2);
-  assert.equal(plans.filter((p) => p.offers === 0).length, 2);
+  assert.equal(plans.length, 12);
+  assert.equal(plans.filter((p) => p.texts === 1).length, 6);
+  assert.equal(plans.filter((p) => p.offers === 1).length, 9);
+  assert.equal(plans.filter((p) => p.offers === 0 && p.texts === 0).length, 3);
 });
 
-test("cases: the ten by default, the extras only by name, and nothing else", () => {
+test("cases: all by default, some by name, and nothing else", () => {
   assert.deepEqual(casesFor("all"), Object.keys(CASES));
   assert.deepEqual(casesFor("later, caterer"), ["later", "caterer"]);
-  assert.ok(Object.keys(EXTRA_CASES).every((name) => !casesFor("").includes(name)));
   assert.throws(() => casesFor("nobody"), /expected all/);
 });
 
 test("a number is fictional, the same in both runs, and its own per case and round", () => {
-  const names = [...Object.keys(CASES), ...Object.keys(EXTRA_CASES)];
+  const names = Object.keys(CASES);
   const phones = names.map((name) => phoneFor("pr1", "one", name));
   for (const phone of phones) assert.match(phone, /^\+1[2-9]\d{2}55501\d{2}$/);
   assert.equal(new Set(phones).size, names.length);
@@ -63,6 +62,7 @@ test("day two: exactly one text for a yes, from a reminder that ran today; none 
   assert.match(dayTwoProblems(CASES.caterer, { ...good, reminders: [reminder()] }).join(), /has not run/);
   assert.deepEqual(dayTwoProblems(CASES.silent, { messages: [OFFER], reminders: [], now: DAY2 }), []);
   assert.match(dayTwoProblems(CASES.silent, { ...good, reminders: [] }).join(), /1 texts/);
+  assert.match(dayTwoProblems(CASES.sorted, { ...good, reminders: [] }).join(), /1 texts/);
 });
 
 test("bubbles sent together are one text, and yesterday's don't count", () => {
@@ -84,5 +84,5 @@ test("it runs on a preview only, and names the cases that failed", async () => {
   await assert.rejects(run({}), /mode/);
   const quiet = { log: () => {} };
   await run({ MODE: "day1" }, quiet, async () => true);
-  await assert.rejects(run({ MODE: "day2" }, quiet, async (_, name) => name !== "silent"), /1 of 10 failed \(silent\)/);
+  await assert.rejects(run({ MODE: "day2" }, quiet, async (_, name) => name !== "silent"), /1 of 12 failed \(silent\)/);
 });
