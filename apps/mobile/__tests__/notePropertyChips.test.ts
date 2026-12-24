@@ -234,6 +234,43 @@ describe("a note with properties", () => {
   });
 });
 
+// The menu dismisses itself after a choice, which took the box the choice had just opened with it (#1657).
+describe("a choice that opens a box", () => {
+  const DUE = "---\nstatus: to do\ndue: 2026-10-15\n---\n\n# Order the machine\n";
+
+  test("Pick a date… opens the date box, and the menu is gone", async () => {
+    const app = mount({ draft: DUE });
+    await app.press(app.chip("note-chip-due"));
+    await app.press(app.anywhere("menu-item-pick:due"));
+    expect(app.anywhere("menu-root")).toBeNull();
+    expect(app.anywhere("quick-add-due-panel")).not.toBeNull();
+    expect(app.changes).toEqual([]);
+  });
+
+  test("Tags, under Add a property, opens the tag box", async () => {
+    const app = mount();
+    await add(app, "tags");
+    expect(app.anywhere("menu-root")).toBeNull();
+    expect(app.anywhere("quick-add-tag-panel")).not.toBeNull();
+  });
+
+  test("Owner, under Add a property, opens the people list", async () => {
+    const app = mount({ folderLists: { load: async () => null, searchOwners: async () => ({ people: [], agents: [], truncated: false }) } });
+    await add(app, "owner");
+    expect(app.anywhere("owner-picker")).not.toBeNull();
+  });
+
+  test("a press outside still closes the menu", async () => {
+    const app = mount({ draft: DUE });
+    await app.press(app.chip("note-chip-due"));
+    expect(app.anywhere("menu-root")).not.toBeNull();
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(app.anywhere("menu-root")).toBeNull();
+  });
+});
+
 test("the folder's own words, in their groups", async () => {
   const folderLists: FolderListSource = {
     load: async () => null,

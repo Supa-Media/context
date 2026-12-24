@@ -96,7 +96,10 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.manifest({folder, cursor, scope, groups, audience})` → `{served: true, entries: [{path, etag, size, updatedAt, noteId}], cursor}`
  *   or `{served: false}`: the agent tools' listing, judged the same way (`workspaceStore/manifest.js`)
  * - `rows.tree({cursor, scope, groups, audience})` → `{served: true, entries, folders, cursor, truncated, manifestUsable}`
- *   or `{served: false}`: the app's whole-tree walk, `syncManifest`'s shape (`manifest.js` `treePage`)
+ *   or `{served: false}`: the app's whole-tree walk, `syncManifest`'s shape (`manifest.js` `treePage`). With `mark: true`
+ *   the first page may carry a `marker`; with `since: marker` the answer is only what changed, `{served: true, changes:
+ *   true, entries, gone, folders, goneFolders, marker}`, or `{served: true, full: reason}` for "take the whole list".
+ *   Tex's setup read is given neither: its rules are made for each call
  * - `rows.put(rows)`, `rows.remove(ids, at)`, `rows.get(ids)`, `rows.list({after, limit})`
  * - `rows.snapshot({epoch, rows, last, mode})`: a whole copy in pages; `replace` swaps on the last page, `merge` upserts
  * - `rows.names({paths, canWrite})` → `{served, files, folders, behind?}`: a writer's "is that name taken?", unfiltered,
@@ -117,7 +120,7 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.listing({path, scope, groups, audience})` → `{served, listing, behind?}`: one folder at a clearance the control plane resolved
  * - `grants.view({userId, emails, blocked?, noteId|path, list?})` → `{served: false}` | `{served: true, view: null | {path, kind,
  *   noteId, names, mayEdit, entries?, more?}}`: an outsider's grant judged here from this object's own grant rows and
- *   guest rules (`grantView.js`), for the gateway's `/files/granted-read` and `/files/granted-list`
+ *   guest rules (`grantView.js`), for the granted read through Convex (`lib/grants/fromObject.ts`)
  * - `rules.put(heldRules, audience)`, `rules.get(audience)`
  * - `apply({rows, removed, at, rules: {member?, guest?}})`: rows, removals and rules in one storage transaction
  * - `state()` → `{home, backfilledAt, encryption, rows, objects, accessVersion, members: {home, members, invites, reachPending}}`; `setHome(home)`; `setEncryption("none"|"keyed")`; `markBackfilled(at)`
@@ -177,8 +180,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}) }),
       manifest: async ({ folder = "", cursor = null, depth = null, only = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.manifest", { folder, ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), ...(typeof only === "string" ? { only } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
-      tree: async ({ cursor = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
-        await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
+      tree: async ({ cursor = null, since = null, mark = false, setupRead = false, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
+        await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), ...(since && !setupRead ? { since } : {}), ...(mark === true && !setupRead ? { mark: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       snapshot: async ({ epoch, rows, last = false, mode = "replace" }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode }),
@@ -273,12 +276,12 @@ export function workspaceClient(env, workspaceId, slug = null) {
     orgLive: async ({ scope, groups = [], audience = "member", userId = null, from = null, to = null }) => await ask("ws.org.live", { scope, groups, audience, ...(userId ? { userId } : {}), ...(from !== null && to !== null ? { from, to } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     // `waitMs` holds it until something new is owed, `after` is the cursor an earlier answer carried (`serveBotCheck.js`).
-    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, scope, groups = [], audience = "member", userId = null }) =>
-      await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), ...(id !== null ? { id } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // The same check-in with its binding found there, in one trip (`serveBotCheckIn.js`): `asked` is the name it gave,
     // `grantId`, `clientId` and `names` the connection's own, as the gateway resolved them.
-    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, scope, groups = [], audience = "member", userId = null }) =>
-      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(id !== null ? { id } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, once = false, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // Position mail (`workspaceStore/positionConversations.js`, SUPA-234): `action` is acts, inbox, candidates,
     // answerable or settle; every path judged at that same clearance.
     botsPosition: async ({ action, by, as = null, to = null, ref = null, human = false, scope, groups = [], audience = "member", userId = null }) =>

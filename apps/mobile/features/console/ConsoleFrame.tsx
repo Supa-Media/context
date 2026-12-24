@@ -72,6 +72,7 @@ import {
   consoleAsidePanel,
   consoleBottomBar,
   consoleAccountSlot,
+  homeBars,
   consoleExplorer,
   consoleSyncSlot,
 } from "./layout/slots";
@@ -95,7 +96,7 @@ import type { MailAddress } from "./mailPage/mailAddress";
 import { MailRouteProvider, mailRouteFacts, mailTabLabel, useConsoleMailRoute } from "./mailPage/MailRouteContext";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
-import { usePreviousPage } from "./home/phoneHistory";
+import { usePhoneHistoryEnd, usePreviousPage } from "./home/phoneHistory";
 import { useSyncSheetRequests } from "./files/syncSheetRequest";
 
 /**
@@ -317,6 +318,7 @@ export function ConsoleFrame({
   // Inbox or Folders, for the ‹ on Folders (`home/homeView.ts`).
   const homeView = useHomeView();
   const previousPage = usePreviousPage();
+  usePhoneHistoryEnd();
   const trashRoute = useConsoleTrashRoute(router, params.trashOpen === true, { // `?trash=1`, in the same slot
     available: !data.demo && visitor === undefined,
     workspaceId: data.selectedContextId,
@@ -565,6 +567,7 @@ export function ConsoleFrame({
         onSearch={insideContext && aside === undefined ? () => setPaletteOpen(true) : undefined}
         syncSlot={consoleSyncSlot({ phone, browsing, data, setSyncOpen, note: paperNote })}
         paperBar={phone && browsing && !overCover}
+        homeBar={phone && browsing ? homeBars({ data, switcherProps, setSyncOpen, setPaletteOpen, setSearchScope, canCreate, setBarDialog }) : undefined}
         /*
           The phone's top-left account slot: one component for a member and a
           visitor, opening the switcher's own rows as a bottom sheet — see
@@ -671,6 +674,7 @@ export function ConsoleFrame({
             contextLabel={contextLabel}
             setBarDialog={setBarDialog}
             onNewNote={() => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" }))}
+            {...(insideContext ? { onSearch: () => setPaletteOpen(true) } : {})}
             onDismiss={() => setActionsOpen(false)}
           />
         ) : null}

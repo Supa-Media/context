@@ -158,7 +158,12 @@ keeps every push and then lays its own recent changes over it, in the same trans
   deciding access. The rules are then rendered here, each row at its path now.
 - **Where the two renderings differ**, each path takes the narrower of the rules sent and the object's own rendering.
   Where rules are kept without a set (a push in several calls sends its set last, and a set may be refused), only the
-  rows this object moved or closed are treated so.
+  rows this object moved or closed are treated so. Moved means every path a row had since those rules were read,
+  trash and restore included: one renamed and renamed back stands where the set has it, and they may name it elsewhere.
+  Moves are kept as long as access changes are, for this. A row in the trash that such rules do not name is treated so too.
+- **Until a push's set lands, the object does not decide access.** While the rules held are newer than the set, access
+  changes and moves go to the control plane, as they do after a refused set: a rendering from the older set would be
+  refused, or would undo what those rules say. A restore works on the rules held.
 - **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
   held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
   control plane never holds. Five in a row at most, counted afresh once a push needed no other.
@@ -182,6 +187,39 @@ While the mirror is in flight, Convex may still push rows the move just changed.
 the fields it changed (`own_at`, `own_fields`); a push that disagrees with a claim is skipped, a push that agrees
 releases it, a row the object retired stays retired, and a snapshot never drops a row with a live claim
 (`rows.js`, tested in `workspaceRowsOwnership.test.mjs`). Dropping any of these lets a stale push undo a move.
+
+## What comes back from the trash keeps its access (2026-12-24)
+
+A trashed row keeps its access record, and rules name rows by path. So a restore judges the caller by the rules as they
+stood when the row was trashed (`rulesAsTrashed`, which the Trash list already used), and keeps the rules again once the
+row is back, in the same transaction (`apps/mcp/src/workspaceStore/trashRules.js`): rendered from the access set, or,
+where this object does not render its own, the rules held with each trash name's rule at the name it returned to. A row
+with an access record and no rule is private until the next push. The caller is judged once more by those rules before
+the restore commits.
+
+A folder with an access setting stays when its last note is trashed, though a move or trash otherwise removes a folder
+it empties: the setting is what that note comes back to. The cost is an empty folder left in the tree for its owner.
+
+A note with no setting of its own is read by a folder above it, and that folder may be moved, trashed or remade while
+the note is in the trash. So a trash records the nearest folder above with a setting, by its id and path
+(`trashCovers.js`, table `ws_trash_covers`). While that folder stands there with a setting, the note follows it, as a
+live note does. Otherwise the note is the team's only where the folder, wherever it is now, still is; where it is not,
+or is gone, the note is its owner's in the Trash list and is given a private setting of its own as it is restored, in
+the same transaction and queued for the control plane ahead of the move. So is any restored row the rules then held
+would show to more people than before. The cost: such a note no longer follows its folder, and its owner opens it by
+hand. A restore while a push is part way (its rules here, its set still to come) works on the rules held, not on a
+rendering from the older set.
+
+What is in the trash with no such record (trashed before the object kept them, or by the control plane) is treated the
+same way unless it has a setting of its own: nothing says it was the team's. No date is kept, so a rollback changes
+nothing. The cost: an ordinary team note trashed that way is its owner's until they open it again.
+A folder below the recorded one, at or above the old name, that is open to more people than it does not speak for what
+is in the trash either: that is its owner's too, even where the owner opened that same folder since.
+
+Another row may have taken the old name meanwhile, and left it again. So a rule at that name counts only as far as it
+shows the row to nobody its own setting does not or, where it has none, nobody the folder above does not
+(`trashOwnName.js`); the rules kept after a restore are settled the same way.
+Tests: `apps/mcp/test/trashKeepsAccess.test.mjs`, `trashOwnName.test.mjs`.
 
 ## The app trashes and restores through the object (2026-11-03)
 

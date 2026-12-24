@@ -10,7 +10,8 @@
  * - **When**: that many minutes after it was sent, or sooner where its words say so ("by 3 PM"). Words that name a later
  *   time do not move it.
  * - **Past it**: the ask reads as late in the list of the bot that owes it, and in the list of the bot that asked, which
- *   may ask somebody else. Nothing is closed, answered or approved by the time passing, and nobody else is told.
+ *   may ask somebody else. There it is work to do (`chase`) until the asker writes in that thread after the due time, and
+ *   one the other bot said it is on only waits. Nothing is closed, answered or approved by the time passing, and nobody else is told.
  *
  * The due time is kept on the obligation (`obligations.js` `due_at`). Names, ids and times only, never a line's words.
  */
@@ -18,6 +19,7 @@
 import { ASK_POLICY_PATHS, askPolicyOf } from "../../asks/askPolicy.js";
 import { blockerOf } from "../askBlockers.js";
 import { askDueAt } from "../askDue.js";
+import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { isWorking, obligationId } from "../obligations.js";
 
 const MINUTE_MS = 60_000;
@@ -71,20 +73,33 @@ function askerOf(sql, row) {
  * The asks `asker` sent to bots that are past due, in notes `sees` lets it read, as `askStates.js` `sentBy` lists one. One
  * whose bot said what it waits on is left out: asking again would not move it.
  */
-export function lateAnswers({ sql, rows }, asker, sees, now) {
+export function lateAnswers(store, asker, sees, now) {
+  const { sql, rows } = store;
   const late = [];
   for (const row of all(sql.exec("SELECT * FROM ws_obligations WHERE receipt IS NULL AND source = 'mail' AND power IS NULL AND via != 'returned' AND due_at < ? ORDER BY due_at, id", now))) {
     if (askerOf(sql, row) !== asker || row.handled_by === asker || blockerOf(row, now) !== null) continue;
     const note = rows.byNoteId(row.note_id)?.path ?? null;
     if (note === null || !sees(note)) continue;
-    late.push({ bot: row.handled_by, note, thread: row.thread, state: isWorking(row, now) ? "accepted" : "unanswered", dueAt: row.due_at, overdue: true });
+    const working = isWorking(row, now);
+    const done = chased(store, asker, row.note_id, row.thread, row.due_at);
+    late.push({ bot: row.handled_by, note, thread: row.thread, state: working ? "accepted" : "unanswered", dueAt: row.due_at, overdue: true, ...(done ? { chased: true } : working ? {} : { chase: true }) });
   }
   return late;
+}
+
+/** Whether `asker` wrote in the thread after `dueAt`: it asked again, or said who has it now, so the late ask is dealt with. */
+function chased({ sql, mailRows }, asker, noteId, thread, dueAt) {
+  if (!mailRows) return false;
+  return all(sql.exec(`SELECT 1 FROM ${T.messages} WHERE thread = ? AND sender = ? AND at > ? LIMIT 1`, `${noteId}:${thread}`, asker, dueAt)).length > 0;
 }
 
 /** What `bot` sent that needs its eye: the asks `askStates.js` keeps, then the late ones it does not already list. */
 export function sentNeedingLook(store, bot, sees, now) {
   const sent = store.areaRoutines.inbox.states?.sentBy(bot, sees, now) ?? [];
-  const listed = new Set(sent.map((each) => `${each.note}\n${each.thread}`));
-  return [...sent, ...lateAnswers(store, bot, sees, now).filter((each) => !listed.has(`${each.note}\n${each.thread}`))];
+  const keyOf = (each) => `${each.note}\n${each.thread}`;
+  const late = new Map(lateAnswers(store, bot, sees, now).map((each) => [keyOf(each), each]));
+  const listed = new Set(sent.map(keyOf));
+  // One already with a manager, or closed unanswered, is not the asker's to chase.
+  const both = (each, { chase, chased: done } = {}) => ({ ...each, ...(chase && !each.dead && !each.escalatedTo ? { chase } : {}), ...(done ? { chased: done } : {}) });
+  return [...sent.map((each) => both(each, late.get(keyOf(each)))), ...[...late].filter(([key]) => !listed.has(key)).map(([, each]) => each)];
 }

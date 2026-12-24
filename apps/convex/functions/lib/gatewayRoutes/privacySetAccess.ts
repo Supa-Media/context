@@ -56,6 +56,7 @@ function parse(body: Record<string, unknown>):
       expectedVersion: number | undefined;
       expectedRow: string | undefined;
       kind: "file" | "folder" | undefined;
+      tier: "private" | "team" | undefined;
     }
   | null {
   const path = stringField(body, "path");
@@ -68,6 +69,8 @@ function parse(body: Record<string, unknown>):
   if (expectedRow !== undefined && !isAccessRowFingerprint(expectedRow)) return null;
   if (body.kind !== undefined && body.kind !== "file" && body.kind !== "folder") return null;
   const kind = body.kind as "file" | "folder" | undefined;
+  const tier = body.tier;
+  if (tier !== undefined && ((tier !== "private" && tier !== "team") || body.grantees !== undefined)) return null;
   let grantees: Grantee[] | "inherit" | undefined;
   if (body.grantees === undefined) grantees = undefined;
   else if (body.grantees === "inherit") grantees = "inherit";
@@ -76,7 +79,7 @@ function parse(body: Record<string, unknown>):
     if (parsed.some((grantee) => grantee === null)) return null;
     grantees = parsed as Grantee[];
   } else return null;
-  return { path, base, grantees, expectedVersion: expected as number | undefined, expectedRow: expectedRow as string | undefined, kind };
+  return { path, base, grantees, expectedVersion: expected as number | undefined, expectedRow: expectedRow as string | undefined, kind, tier };
 }
 
 /**
@@ -102,6 +105,7 @@ export async function setAccessOp(
       ...(args.expectedVersion === undefined ? {} : { expectedVersion: args.expectedVersion }),
       ...(args.expectedRow === undefined ? {} : { expectedRow: args.expectedRow }),
       ...(args.kind === undefined ? {} : { kind: args.kind }),
+      ...(args.tier === undefined ? {} : { tier: args.tier }),
       actor,
     }),
     { settle: GATEWAY_SETTLE },

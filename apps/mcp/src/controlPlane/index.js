@@ -27,7 +27,6 @@ import { createRowsMirrorMethods } from "./rowsMirror.js";
 import { createBotMailMethods } from "./botMail.js";
 import { createBotRunMethods } from "./botRuns.js";
 import { createIdentityMethods } from "./identity.js";
-import { createGrantReaderMethods } from "./grantReader.js";
 import { createTranscriptionMethods } from "./transcription.js";
 import { createTexCommandMethods } from "./texCommands.js";
 import { createTexPageMethods } from "./texPage.js";
@@ -54,7 +53,6 @@ export function createControlPlane(env, options = {}) {
   return {
     ...createSessionMethods({ post, required, env, sessionObjects: options.sessionObjects }),
     ...createGrantMethods({ post, required }),
-    ...createGrantReaderMethods({ post }),
     ...createReportingMethods({ post, required }),
     ...createUsageExportMethods({ post }),
     ...createJobMethods({ post, required }),

@@ -25,7 +25,7 @@ import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.
 import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
-import { grepHere } from "./grepHere.js";
+import { settledGrep } from "./grepHere.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush } from "./serveAccess.js";
@@ -48,7 +48,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { serveBotCheck } from "./serveBotCheck.js";
+import { serveBotCheck, withArrival } from "./serveBotCheck.js";
 import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 
@@ -381,10 +381,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
     if (op === "ws.bots.check" || op === "ws.bots.checkin") {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-      if (op === "ws.bots.checkin") return Response.json(await serveBotCheckIn(store, fields, () => judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request })));
+      if (op === "ws.bots.checkin") return Response.json(await serveBotCheckIn(store, fields, () => judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request }), timing));
       const judge = judgeFor(rows, fields, store.members ?? null);
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
-      return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }));
+      return Response.json(withArrival(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }), timing));
     }
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
@@ -554,7 +554,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.grep":
         // `search` with `grep`, over this object's own notes for one reader (`grepHere.js`).
         if (!store.objects || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => grepHere(store, judgeFor(rows, fields, store.members ?? null), fields)));
+        return Response.json(await settledAnswer(store, () => settledGrep(store, () => judgeFor(rows, fields, store.members ?? null), fields)));
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });

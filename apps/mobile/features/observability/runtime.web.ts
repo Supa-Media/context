@@ -313,6 +313,7 @@ export function postHogWebOptions({
       maskTextSelector: "*",
       blockSelector: "img, video, canvas, input[type=file], [data-ph-block]",
       maskAttributeFn: maskReplayAttribute,
+      slimDOMOptions: { comment: true },
       recordCrossOriginIframes: false,
       maskCapturedNetworkRequestFn: (request: CapturedNetworkRequest) => ({
         ...request,

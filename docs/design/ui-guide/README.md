@@ -8,13 +8,13 @@ This is the plain-text copy for the repository. The live mocks and every review 
 
 Sayo's opening principle, Dec 8, 2026 (added by Claude with Sayo's OK).
 
-**Sayo's picks so far (Dec 8, from the review comments):** R1 pencil and paper, R8 regular buttons (changed from the stamp at 11:33 PM ET), boxed fields in forms, R15 paper on the phone, calls 2 to 8 (below, each marked "picked"), seven pencil moments for motion (section 6), the trimmed account menu with a blue highlighter on the workspace you are in (section 4), and the hard rule **no status pills, anywhere**: status is plain words with a coloured pencil mark (section 2). Sayo also liked the sign-in and sign-up direction in the sign-in sketch (animated Tex, the dizzy reaction); Steve scopes it, and its screens join this guide then.
+**Sayo's picks so far (Dec 8, from the review comments):** R1 pencil and paper, R8 regular buttons (changed from the stamp at 11:33 PM ET), boxed fields in forms, R15 paper on the phone, calls 2 to 8 (below, each marked "picked"), seven pencil moments for motion (section 6), the trimmed account menu with a blue highlighter on the workspace you are in (section 4), and the hard rule **no status pills, anywhere**: status is a small drawn icon, then plain words (section 2; Dev, 2026-12-24, replacing the coloured pencil marks). Sayo also liked the sign-in and sign-up direction in the sign-in sketch (animated Tex, the dizzy reaction); Steve scopes it, and its screens join this guide then.
 
 **Every call answered (Sayo, 11:46 PM ET Dec 8):** keep R2 to R7 and R9 to R14 as they are; call 1 the step track; call 9 A; call 10 the note page #FBF8F1, note titles 32 and wiki-style blue links; call 11 all six behaviour rules. Also confirmed: the motion limits, the blue highlight on the open note in the file list, and bold names instead of dots in the account menu. Sayo approved the guide at 12:24 AM ET Dec 9, so it is the rule: nobody, person or agent, builds or changes Context's UI without reading the section that covers it first ([section 9](./9-how-agents-use-this.md); enforcing it is Steve's process call).
 
 **Freeze:** Sayo froze UI and UX changes at 9:28 PM ET Dec 8 and lifted the freeze when he approved this guide (12:24 AM ET Dec 9). Held UI pull requests are re-checked against the guide before they move.
 
-**The style in one line: pencil and paper** (R1, Sayo, Dec 8, confirmed in review). Warm paper and ink on every screen, one blue that means "yours" and "do this", regular buttons with 10 corners and boxed fields, status as plain words with a coloured pencil mark, picks circled in pencil, serif titles over a plain sans interface, hairlines instead of shadows, and motion you barely notice. It is built only from the app's own tokens and components. Nothing on screen should look like a template.
+**The style in one line: pencil and paper** (R1, Sayo, Dec 8, confirmed in review). Warm paper and ink on every screen, one blue that means "yours" and "do this", regular buttons with 10 corners and boxed fields, status as a small drawn icon and plain words, picks circled in pencil, serif titles over a plain sans interface, hairlines instead of shadows, and motion you barely notice. It is built only from the app's own tokens and components. Nothing on screen should look like a template.
 
 ## Everything decided so far
 
@@ -52,7 +52,7 @@ R15,Phone colours,"Paper on the phone: under 880 the app keeps the same paper an
 7,Empty pages,"A words and one action, B with the # mark",A,"Picked: the # mark, three words at most, one button only when there is a next step",[7-patterns-and-states](./7-patterns-and-states.md)
 8,Shared pages (.page),"A a regular note, B a regular note with a status line, C keep .page",A,"Picked B, no pill",[10-shared-pages](./10-shared-pages.md)
 9,Dialogs and long forms on a phone,"A a centred card for a short question, a full page with Back for a form; B always a page; C today's bottom sheet",A,Picked A,[5-phone-and-desktop](./5-phone-and-desktop.md)
-10,Three note-editor questions,"10a page colour, 10b title size, 10c link underline colour",One paper; 30; Tex blue,"Picked: note page #FBF8F1 (dark #1C1A17), title 32, wiki-style links in link blue #3B5BDB / #657CE6 with no underline until hover or focus",[12-writing-notes](./12-writing-notes.md)
+10,Three note-editor questions,"10a page colour, 10b title size, 10c link underline colour",One paper; 30; Tex blue,"Picked: note page #FBF8F1 (dark #1C1A17), title 32, wiki-style links in link blue #3B5BDB / #7087EA with no underline until hover or focus",[12-writing-notes](./12-writing-notes.md)
 11,The behaviour rules,"Confirm, change or drop each of six rules",Confirm all six,Confirmed all six,[11-behaviour](./11-behaviour.md)
 ```
 

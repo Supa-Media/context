@@ -126,6 +126,7 @@ export function InviteFriendsView({
       ) : (
         <View style={styles.field}>
           <TextField
+            size="md"
             label="Friend's email"
             labelHidden
             containerStyle={styles.emailField}

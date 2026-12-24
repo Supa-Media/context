@@ -1,13 +1,13 @@
 /**
- * Who reads through a grant, for the gateway's `/files/granted-read` and `/files/granted-list` (`apps/mcp/src/live/grantReadRoute.js`),
- * which have the granting workspace's object judge the grant (`apps/mcp/src/workspaceStore/grantView.js`). The object
+ * Who reads through a grant, for the granted read (`lib/grants/fromObject.ts`) and the grants dry run, which have the
+ * granting workspace's object judge the grant (`apps/mcp/src/workspaceStore/grantView.js`). The object
  * holds the grant rows; the person's own facts stay here: their confirmed addresses (an email grant opens by them,
  * `ownedConfirmedEmailsOf`), everyone they have blocked (the object drops grants a blocked person wrote, from the
  * writers its held set carries; a set that carries none leaves such a reader to Convex as before), and whether the
  * account is the reserved reviewer.
  *
- * Asked by `/gateway/grant-reader` with the session's own access token, so the gateway can only learn these for the
- * person whose token it holds. Behind `shares.granted-in-objects`: the gateway asks only when the flag is on.
+ * `/gateway/grant-reader` asks with a session's own access token, so the gateway could only learn these for the person
+ * whose token it holds. Nothing has called it since the gateway's two granted routes were removed (SUPA-369).
  */
 
 import { v } from "convex/values";

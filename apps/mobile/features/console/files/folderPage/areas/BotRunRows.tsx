@@ -15,8 +15,9 @@ import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { densityFor } from "../../../../app/frame";
-import { layout, radii, space } from "../../../../design/tokens";
+import { layout, radii, space, touchType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowText } from "./RowText";
 import { BILLINGS, BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ManagedHarness } from "./ManagedHarness";
@@ -87,17 +88,18 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   };
   const billing =
     run.harness === "claude-code" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
-      <Text variant="tree" style={styles.value} numberOfLines={1}>
-        {`${billingWords(run)} · `}
+      <View style={styles.linked}>
+        <RowText style={styles.linkedWords}>{billingWords(run)}</RowText>
         <TextLink
           label="Reconnect"
+          style={compact && { fontSize: touchType.ui }}
           onPress={() => {
             setReconnect(true);
             setOpen("billing");
           }}
           testID="bot-run-reconnect"
         />
-      </Text>
+      </View>
     ) : (
       billingWords(run)
     );
@@ -111,7 +113,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
           ["environment", "Environment", environmentWords(environment)],
           ["workspace", "Workspace", workspaceWords(workspace, fresh.fresh !== "no")],
           ["batch", "Mail batch", batchWords(run)],
-          ["box", "Box", <BoxLine key="box" run={run} compact={compact} scaling={boxScaling} />],
+          ["box", "Box", <BoxLine key="box" run={run} scaling={boxScaling} />],
           ["helpers", "Helper limit", String(run.helperLimit)],
         ] as [RowId, string, React.ReactNode][])
       : []),
@@ -130,9 +132,9 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
         // The box is read-only for everyone: it follows the card's helper_limit, edited on the Helper limit row.
         if (readOnly || id === "box") {
           return (
-            <View key={id} style={[styles.row, compact && styles.touchRow]} testID={`bot-run-row-${id}`}>
-              <Text variant="tree" style={styles.label}>{label}</Text>
-              {typeof value === "string" ? <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</Text> : value}
+            <View key={id} style={[styles.row, compact && styles.touchRow, id === "box" && styles.boxRow]} testID={`bot-run-row-${id}`}>
+              <RowText label style={styles.label}>{label}</RowText>
+              {typeof value === "string" ? <RowText style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</RowText> : value}
             </View>
           );
         }
@@ -146,13 +148,13 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
               style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, compact && styles.touchRow, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
               testID={`bot-run-row-${id}`}
             >
-              <Text variant="tree" style={styles.label}>
+              <RowText label style={styles.label}>
                 {label}
-              </Text>
+              </RowText>
               {typeof value === "string" ? (
-                <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>
+                <RowText style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>
                   {value}
-                </Text>
+                </RowText>
               ) : (
                 value
               )}
@@ -182,21 +184,21 @@ const NBSP = "\u00a0";
 /**
  * The box a run starts on and what it costs (SUPA-241; projects/bot-box-scaling/ui-spec.md): size, memory, vCPU, the
  * cost per running hour and the helper count, from the table and flag the runner reads. One Text, so a screen reader
- * reads the badge and the cost as one string; on a narrow screen each item takes its own line.
+ * reads the badge and the cost as one string; each item takes its own line, as the panel is too narrow for them all on one.
  */
-function BoxLine({ run, compact, scaling }: { run: RunSettings; compact: boolean; scaling: boolean }) {
+function BoxLine({ run, scaling }: { run: RunSettings; scaling: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const box = boxFor(run.helperLimit, scaling);
   const [size, ...rest] = boxParts(box, run.helperLimit);
   const larger = box.instance !== BOXES[0]?.instance;
   return (
-    <Text variant="tree" style={[styles.value, styles.box]} testID="bot-run-value-box">
+    <RowText style={[styles.value, styles.box]} testID="bot-run-value-box">
       {size}
       {larger ? " · " : null}
-      {larger ? <Text variant="tree" style={styles.badge} testID="bot-run-box-larger">Larger than default</Text> : null}
-      {/* No-break spaces inside each item, so a wrapped line breaks only between items, never "10 / helpers". */}
-      {rest.map((part) => (compact ? "\n" : " · ") + part.replace(/ /g, NBSP)).join("")}
-    </Text>
+      {larger ? <RowText style={styles.badge} testID="bot-run-box-larger">Larger than default</RowText> : null}
+      {/* No-break spaces inside each item, so a line never breaks as "10 / helpers". */}
+      {rest.map((part) => "\n" + part.replace(/ /g, NBSP)).join("")}
+    </RowText>
   );
 }
 
@@ -308,14 +310,19 @@ const makeStyles = (colors: Colors) =>
     minutes: { position: "relative" },
     minutesBox: { width: 72 },
     minutesUnit: { position: "absolute", left: 72 + space.x2, top: 0, lineHeight: 28 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     touchRow: { minHeight: layout.minTouchTarget },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
     label: { flexGrow: 1, flexShrink: 0 },
     value: { color: colors.text, flexShrink: 1, maxWidth: "62%", textAlign: "right" },
+    // Its value ends in a link, which goes to a second line in a narrow panel and is never cut.
+    linked: { flexShrink: 1, flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", columnGap: space.x2 },
+    linkedWords: { color: colors.text },
     editor: { gap: space.x3, paddingTop: space.x1, paddingBottom: space.x3, paddingHorizontal: space.x2, marginHorizontal: -space.x2, marginBottom: space.x1, backgroundColor: colors.chipFill, borderBottomLeftRadius: radii.sm, borderBottomRightRadius: radii.sm },
     problem: { color: colors.critText },
-    box: { maxWidth: "70%" },
+    box: { maxWidth: "100%" },
+    // Its label sits on the first of its lines.
+    boxRow: { alignItems: "flex-start", paddingVertical: space.x1 },
     badge: { color: colors.text, fontWeight: "600" },
   });

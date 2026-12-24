@@ -10,8 +10,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
 import { useReducedMotion } from "../useReducedMotion";
+import { ArrivingPage, modalMotion } from "./ArrivingPage";
 import { BackButton } from "./BackButton";
 import { CloseButton } from "./CloseButton";
+import { PageSlide, type SlideDirection } from "./PageSlide";
 import { Text } from "./Text";
 import { fonts, layout, radii, space, touchType } from "../tokens";
 
@@ -68,6 +70,7 @@ export function Overlay({
   children,
   onBack,
   backLabel,
+  page,
   onDismiss,
   testID,
 }: {
@@ -125,6 +128,14 @@ export function Overlay({
    * "Settings" and the content can carry the heading.
    */
   backLabel?: string;
+  /**
+   * Which of its pages this is, for a caller that steps between several: `""`
+   * is the first, and a page under another is `"storage/keys"`. A change is a
+   * navigation, so what is under the bar arrives as any page does
+   * (`PageSlide`): deeper from the right and back from the left on a phone, a
+   * small nudge on a computer.
+   */
+  page?: string;
   onDismiss: () => void;
   testID?: string;
 }) {
@@ -155,6 +166,14 @@ export function Overlay({
     console header's `surface2`, because the bar below it is `ground` here.
   */
   const band = <ShellTitleBand color={colors.ground} />;
+  const arriving = (inside: ReactNode) =>
+    page === undefined ? (
+      inside
+    ) : (
+      <PageSlide pageKey={page} directionOf={stepDirection} testID={testID ? `${testID}-page` : undefined}>
+        {inside}
+      </PageSlide>
+    );
 
   /**
    * The phone's bar: a back chevron to the list, the screen's name, the close.
@@ -211,10 +230,11 @@ export function Overlay({
       <Modal
         aria-label={title ?? name}
         visible
-        animationType={reduced ? "none" : "slide"}
+        {...modalMotion("slide", reduced)}
         onRequestClose={onBack ?? onDismiss}
         testID={testID}
       >
+        <ArrivingPage>
         {/*
           `padding` on iOS shortens the sheet by the keyboard's height so the
           bottom of a form stays reachable; Android resizes the window and
@@ -236,8 +256,9 @@ export function Overlay({
               {title}
             </Text>
           ) : null}
-          <View style={styles.phoneBody}>{sidebar ?? children}</View>
+          <View style={styles.phoneBody}>{arriving(sidebar ?? children)}</View>
         </KeyboardAvoidingView>
+        </ArrivingPage>
       </Modal>
     );
   }
@@ -273,11 +294,12 @@ export function Overlay({
   return (
     <Modal
       aria-label={title ?? name}
-      animationType={reduced ? "none" : "fade"}
+      {...modalMotion("fade", reduced)}
       onRequestClose={onDismiss}
       visible
       testID={testID}
     >
+      <ArrivingPage>
       {/*
         A plain View, where this used to be a scrim wrapping a panel that
         swallowed its own presses. With nothing dismissable behind it there is
@@ -302,12 +324,19 @@ export function Overlay({
             style={[styles.main, sidebar === undefined ? null : styles.mainBesideList]}
             testID={testID ? `${testID}-pane` : undefined}
           >
-            {children}
+            {arriving(children)}
           </View>
         </View>
       </View>
+      </ArrivingPage>
     </Modal>
   );
+}
+
+/** Which way a step between an overlay's pages goes: the first page is `""`, and a page is under the one its key starts with. */
+export function stepDirection(from: string, to: string): SlideDirection {
+  if (from === to) return "none";
+  return to === "" || from.startsWith(`${to}/`) ? "back" : "forward";
 }
 
 const makeStyles = (colors: Colors) =>

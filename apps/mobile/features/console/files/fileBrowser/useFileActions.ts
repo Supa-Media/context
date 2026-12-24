@@ -22,6 +22,7 @@ import { objectServes } from "./objectServes";
 import { listOneFolder } from "./folderListing";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
+import { movePage } from "../../home/phoneHistory";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
@@ -31,9 +32,17 @@ type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsVa
 
 export function useFileActions(deps: FileActionsDeps) {
   const { options, folderIcons } = deps;
-  const { moved } = folderIcons;
+  const { moved: iconMoved } = folderIcons;
 
   const workspaceId = options.workspaceId as Id<"workspaces"> | null;
+  // What follows a file to its new path: its folder's icon, and the phone's ‹.
+  const moved = useCallback(
+    (from: string, to: string) => {
+      iconMoved(from, to);
+      movePage(from, to, workspaceId);
+    },
+    [iconMoved, workspaceId],
+  );
   const workspaceGenerationRef = useRef({ workspaceId, epoch: 0 });
   if (workspaceGenerationRef.current.workspaceId !== workspaceId) {
     workspaceGenerationRef.current = { workspaceId, epoch: workspaceGenerationRef.current.epoch + 1 };

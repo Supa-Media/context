@@ -9,11 +9,15 @@
  * person". Letting a plain member through `runSeat` failed "a plain member ... is refused". Dropping `requireSwitched`
  * from the `behind` handlers failed "the write-behind twins refuse"; minting through the plain mutation for a switched
  * owner failed "a switched owner's run grant is written behind".
+ *
+ * With a grant for each run on: reusing any active row failed "two runs of one bot at once"; ending every live row
+ * failed it and "a late end". With it off, ending only the named tokens failed "off: one row".
  */
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { hashToken } from "../functions/lib/crypto";
 import { addMember, captureError, createUser, createWorkspace, errorCode, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 
@@ -172,6 +176,98 @@ describe("a bot's run grant", () => {
       await ctx.db.delete(row!._id);
     });
     expect(await sessionFor(t, body.grant.accessToken)).toBeNull();
+  });
+});
+
+/** `bots.grant-per-run` for everyone, or off for everyone, by its console row. */
+async function grantPerRun(t: TestConvex, by: Id<"users">, mode: "everyone" | "off") {
+  await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: "bots.grant-per-run", mode, updatedAt: 0, updatedBy: by }));
+}
+
+describe("a grant for each run of a bot (bots.grant-per-run)", () => {
+  const run = (supa: Id<"workspaces">) => ({ workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance" });
+  const endOf = async (t: TestConvex, supa: Id<"workspaces">, tokens?: string[], bot = "finance", owner = "@nora") =>
+    await gatewayPost(t, "/gateway/bots/run-end", {
+      workspaceId: supa,
+      owner,
+      bot,
+      ...(tokens === undefined ? {} : { hashedAccessTokens: await Promise.all(tokens.map((token) => hashToken(token))) }),
+    });
+
+  test("two runs of one bot at once: neither loses access, and ending one leaves the other", async () => {
+    const { t, nora, supa } = await world();
+    await grantPerRun(t, nora, "everyone");
+    const first = (await json(await mint(t, run(supa)))).grant;
+    const second = (await json(await mint(t, run(supa)))).grant;
+    expect(second.grantId).not.toBe(first.grantId);
+    expect(await sessionFor(t, first.accessToken)).toMatchObject({ grantId: first.grantId, clientId: "context_bot_runner_finance" });
+    expect(await sessionFor(t, second.accessToken)).toMatchObject({ grantId: second.grantId, clientId: "context_bot_runner_finance" });
+
+    expect(await json(await endOf(t, supa, [first.accessToken]))).toEqual({ status: "ended" });
+    expect(await sessionFor(t, first.accessToken)).toBeNull();
+    expect(await sessionFor(t, second.accessToken)).toMatchObject({ grantId: second.grantId });
+    expect(await json(await endOf(t, supa, [first.accessToken]))).toEqual({ status: "none" });
+  });
+
+  test("a late end of a finished run does not end the run now on its row", async () => {
+    const { t, nora, supa } = await world();
+    await grantPerRun(t, nora, "everyone");
+    const old = (await json(await mint(t, run(supa)))).grant;
+    await endOf(t, supa, [old.accessToken]);
+    const next = (await json(await mint(t, run(supa)))).grant;
+    // An expired row is used again, so rows never pile up past the runs live at once.
+    expect(next.grantId).toBe(old.grantId);
+    expect(await json(await endOf(t, supa, [old.accessToken]))).toEqual({ status: "none" });
+    expect(await sessionFor(t, next.accessToken)).toMatchObject({ grantId: next.grantId });
+  });
+
+  test("a run's end names every token its refreshes brought; naming none ends them all, as an older gateway asks", async () => {
+    const { t, nora, supa } = await world();
+    await grantPerRun(t, nora, "everyone");
+    const tokens: string[] = [];
+    for (let i = 0; i < 4; i += 1) tokens.push((await json(await mint(t, run(supa)))).grant.accessToken);
+    expect(await json(await endOf(t, supa, tokens.slice(0, 2)))).toEqual({ status: "ended" });
+    const live = async () => (await Promise.all(tokens.map((token) => sessionFor(t, token)))).map((session) => session !== null);
+    expect(await live()).toEqual([false, false, true, true]);
+    expect(await json(await endOf(t, supa))).toEqual({ status: "ended" });
+    expect(await live()).toEqual([false, false, false, false]);
+  });
+
+  test("a token named under another bot or another person ends nothing, and a malformed list is a 400 that ends nothing", async () => {
+    const { t, nora, supa } = await world();
+    await grantPerRun(t, nora, "everyone");
+    const { accessToken } = (await json(await mint(t, run(supa)))).grant;
+    expect(await json(await endOf(t, supa, [accessToken], "ops"))).toEqual({ status: "none" });
+    expect(await json(await endOf(t, supa, [accessToken], "finance", "@ana"))).toEqual({ status: "none" });
+    for (const hashedAccessTokens of [[], "x", null, [accessToken], [7], Array.from({ length: 9 }, () => "a".repeat(64))]) {
+      expect((await gatewayPost(t, "/gateway/bots/run-end", { workspaceId: supa, owner: "@nora", bot: "finance", hashedAccessTokens })).status).toBe(400);
+    }
+    expect(await sessionFor(t, accessToken)).not.toBeNull();
+  });
+
+  test("off: one row for the bot, its next grant replaces the last, and any end ends it, whatever it names", async () => {
+    const { t, nora, supa } = await world();
+    await grantPerRun(t, nora, "off");
+    const first = (await json(await mint(t, run(supa)))).grant;
+    const second = (await json(await mint(t, run(supa)))).grant;
+    expect(second.grantId).toBe(first.grantId);
+    expect(await sessionFor(t, first.accessToken)).toBeNull();
+    expect(await sessionFor(t, second.accessToken)).not.toBeNull();
+    expect(await json(await endOf(t, supa, [first.accessToken]))).toEqual({ status: "ended" });
+    expect(await sessionFor(t, second.accessToken)).toBeNull();
+  });
+
+  test("with no console row it is on for staff's bots alone", async () => {
+    vi.stubEnv(ADMIN_EMAILS_ENV_VAR, "nora@example.invalid");
+    try {
+      const { t, nora, supa } = await world();
+      await t.run((ctx) => ctx.db.patch(nora, { emailVerificationTime: 1 }));
+      const minted = async (owner: string) => (await json(await mint(t, { ...run(supa), owner }))).grant.grantId;
+      expect(await minted("@nora")).not.toBe(await minted("@nora"));
+      expect(await minted("@ana")).toBe(await minted("@ana"));
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 
