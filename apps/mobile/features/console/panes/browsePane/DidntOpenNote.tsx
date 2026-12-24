@@ -26,6 +26,7 @@ export function DidntOpenNote({ path, trying, onRetry }: { path: string; trying:
         <Loading place="pane" words="Opening" testID="note-didnt-open-trying" />
       ) : (
         <EmptyState
+          icon="file"
           headline={`${displayName(baseName(path))} didn’t open`}
           detail={DIDNT_OPEN_DETAIL}
           action={{ label: "Try again", onPress: onRetry, testID: "note-didnt-open-retry" }}
