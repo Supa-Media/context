@@ -263,13 +263,19 @@ the deploy to work around.
 **The shared host is not republished (decided 2026-12-24).** A preview shares
 the namespaces in `context-preview-pool` only while its gateway code matches the
 host's published commit, and main moves away from that commit within minutes. In
-the 24 hours to 11:14 AM ET that day, 112 of 261 merges changed one of the 293
-files the check compares, about 10 minutes apart at the median, and five landed
+the 24 hours to 11:14 AM ET that day, 112 of 261 merges changed a file the check
+compares, about 10 minutes apart at the median, and five landed
 within 30 minutes of the one publish. Comparing only what the host itself
 bundles would still leave 58 of 261. So nobody republishes the host, by hand or
-on a schedule, and it stays as it was published from `596dd844`. Room comes from
-deleting idle previews, with their owner's yes, and keeping at least 20
-namespaces free.
+on a schedule. It stays in place as published from `596dd844`; deleting it or
+changing its settings needs the CTO's yes first.
+
+Room comes from letting one new preview at a time add namespaces (context#1660,
+merged 2026-12-24) and from deleting idle previews, keeping at
+least 20 namespaces free. Each deletion needs the owner's yes and three checks:
+its project is finished or closed; nobody is using it and it holds no only copy
+of evidence we need; and the target is that pull request's own preview, never
+production, staging or the shared host.
 
 Sharing comes back only after the host's own code is much smaller, so that it
 rarely changes. Until then a preview that shares, which a branch cut from
