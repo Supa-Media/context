@@ -16,7 +16,7 @@
  * trashed (`rulesAsTrashed`), so a private note moved to the trash is still private there.
  */
 
-import { canSee, PrivacyOverrides } from "../privacy/engine.js";
+import { canSee, overrideFor, PrivacyOverrides } from "../privacy/engine.js";
 import { TRASH_ROOT } from "./treeOps.js";
 import { closedAt, trashCovers } from "./trashCovers.js";
 import { trashMovers } from "./trashMovers.js";
@@ -147,7 +147,7 @@ export function rulesOfTrashed(sql, live, folder, item) {
   const as = rulesAsTrashed(live, folder);
   const covers = trashCovers(sql);
   if (!covers.lost(folder, item.trash, live.rules)) return { as, lost: false };
-  const named = item.kind === "file" ? as.overrides.has(item.path) : as.rules.some((rule) => rule.prefix === item.path);
+  const named = item.kind === "file" ? overrideFor(as.overrides, item.path) !== undefined : as.rules.some((rule) => rule.prefix === item.path);
   if (named && covers.ownSetting(item.trash)) return { as, lost: false };
   return { as: closedAt(as, item), lost: true };
 }
