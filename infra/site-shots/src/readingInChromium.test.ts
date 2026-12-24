@@ -38,6 +38,16 @@ describe.skipIf(!process.env.READING_IN_CHROMIUM)("a page's sections in Chromium
     expect(elements.find(([label]) => label === "Last")).toEqual(["Last", undefined]);
   });
 
+  it.each([
+    ["a hidden button", (name: string) => `<h3>${name}</h3><button style="display:none">Quick add</button>`],
+    ["a disabled button", (name: string) => `<h3>${name}</h3><button disabled>Add</button>`],
+    ["an image link above its title", (name: string) => `<a href="https://a.example/${name}" aria-label="Photo"><img alt="" width="40" height="40"></a><h3>${name}</h3>`],
+  ])("keeps a clickable card's title to the card when it holds only %s", async (_, card) => {
+    const elements = await read(`<div onclick="void 0">${card("Alpha")}</div><div onclick="void 0">${card("Beta")}</div><button>Checkout</button>`);
+    expect(elements.at(-1)?.[0]).toBe("Checkout");
+    expect(elements.filter(([, section]) => section)).toEqual([]);
+  });
+
   it("says where See also starts", async () => {
     const before = Array.from({ length: 305 }, (_, i) => `<li><a href="https://a.example/p${i}">Page ${i}</a></li>`).join("");
     const elements = await read(`<ul>${before}</ul><h2>See also</h2><ul><li><a href="https://a.example/d">Discman</a></li>

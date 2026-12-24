@@ -64,14 +64,16 @@ export function snapshotSource(base: number, max: number): string {
   /*
     A heading inside something numbered is that thing's own words (a link, a
     clickable card), not a section's. A box that can only take focus or a
-    click and wraps other numbered things (a tab panel, a focusable main) is a
-    container, so a heading in it starts a section.
+    click is a container (a tab panel, a focusable main) when something numbered
+    follows the heading inside it, so that heading starts a section. With only
+    a hidden or disabled control there, or one above the heading, the heading
+    would carry on to whatever comes after the box.
   */
   const container = "[tabindex], [onclick]";
   const control = query.split(", ").filter((s) => !s.startsWith("[tabindex]") && s !== "[onclick]").join(", ");
   const ownWords = (el) => {
     const owner = el.closest(query);
-    return !!owner && (!!el.closest(control) || !(owner.matches(container) && owner.querySelector(query)));
+    return !!owner && (!!el.closest(control) || !(owner.matches(container) && [...owner.querySelectorAll(query)].some((x) => !x.disabled && visible(x) && (el.compareDocumentPosition(x) & 4))));
   };
   const all = document.body ? document.body.querySelectorAll("*") : [];
   for (let i = 0; i < all.length && i < ${MAX_SCANNED}; i++) {
