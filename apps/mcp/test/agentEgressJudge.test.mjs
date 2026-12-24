@@ -295,6 +295,8 @@ export async function runAgentEgressJudgeChecks(check) {
     const doorAsked = model.requests[before];
     const workspace = /\(in the workspace (@[^)]+)\)/.exec(judgeText(doorAsked))?.[1];
     const probeAsked = [];
+    // Every model is told the time to the minute, which can turn between the two.
+    const timeless = (request) => JSON.stringify(request).replace(/\d{1,2}:\d{2}/g, "now");
     await judgeWords(
       ASKED.today({ words: keyWords, host: "api.parcelbird.example", workspace }),
       { url: "https://gateway.ai.cloudflare.com/v1/x/y/anthropic/v1/messages", token: "t".repeat(24), creditKey: null },
@@ -302,7 +304,7 @@ export async function runAgentEgressJudgeChecks(check) {
     );
     check(
       "the saved-key probe sends the model exactly what a tool call sends it",
-      workspace !== undefined && model.requests.length === before + 1 && JSON.stringify(probeAsked[0]) === JSON.stringify(doorAsked) &&
+      workspace !== undefined && model.requests.length === before + 1 && timeless(probeAsked[0]) === timeless(doorAsked) &&
         Object.values(ASKED).every((ask) => /^@[a-z-]+$/.test(ask({ words: keyWords, host: "x", method: "GET" }).workspace)),
     );
 

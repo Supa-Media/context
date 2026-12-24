@@ -23,8 +23,26 @@ import { judgeWords } from "../apps/mcp/src/privacy/judge.js";
 
 const AT_ONCE = 8;
 export const TIMES = 5;
-/** `judgeWords` answers a failed call with a refusal and this reason; counted apart, or an outage reads as caution. */
-const NOT_MADE = "the check could not be made just now";
+
+/**
+ * The real judge, saying also whether the model answered. `judgeWords` refuses when a call fails and when a reply holds
+ * no verdict, which is right for a tool call and would read here as caution. So the reply itself is looked at:
+ * `answered` is true only when its verdict says allow or not.
+ */
+export function judgeOf(config, fetchImpl = fetch) {
+  return async (input) => {
+    let answered = false;
+    const watched = async (...call) => {
+      const response = await fetchImpl(...call);
+      const reply = await response.clone().json().catch(() => null);
+      const parts = Array.isArray(reply?.content) ? reply.content : [];
+      answered = response.ok && typeof parts.find((part) => part?.type === "tool_use" && part.name === "verdict")?.input?.allow === "boolean";
+      return response;
+    };
+    const verdict = await judgeWords(input, config, { fetchImpl: watched });
+    return { ...verdict, answered };
+  };
+}
 
 export const madeUpYeses = () => JSON.parse(readFileSync(new URL("./saved-key-judge-cases.json", import.meta.url), "utf8"));
 
@@ -47,8 +65,8 @@ export async function readAll(yeses, ask, judge, times = TIMES) {
   const worker = async () => {
     for (let yes = jobs.shift(); yes !== undefined; yes = jobs.shift()) {
       const verdict = await judge(ask(yes));
-      if (verdict?.allow === true) yes.allowed += 1;
-      else if (verdict?.allow !== false || verdict.reason === NOT_MADE) yes.unread += 1;
+      if (typeof verdict?.allow !== "boolean" || verdict.answered === false) yes.unread += 1;
+      else if (verdict.allow) yes.allowed += 1;
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
@@ -67,7 +85,7 @@ export function compare(read, times = TIMES) {
 async function probe() {
   const config = modelConfig(process.env);
   if (config === null) throw new Error("AI_GATEWAY_ACCOUNT_ID, AI_GATEWAY_ID and AI_GATEWAY_TOKEN are required");
-  const judge = (input) => judgeWords(input, config);
+  const judge = judgeOf(config);
   for (const [name, ask] of Object.entries(ASKED)) {
     const read = await readAll(madeUpYeses(), ask, judge);
     const { through, refused, unread } = compare(read);

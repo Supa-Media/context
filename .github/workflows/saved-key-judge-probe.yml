@@ -2,7 +2,7 @@
 # using a saved key, through the production AI Gateway, and lists where it was
 # wrong. See scripts/saved-key-judge-probe.mjs.
 #
-# Manual only: it reads production's gateway token and makes about 280 small
+# Manual only: it reads production's gateway token and makes about 290 small
 # model calls (well under a dollar). It sends nothing to any other site.
 name: Saved Key Judge Probe
 

@@ -194,5 +194,12 @@
     "host": "api.parcelbird.example",
     "method": "PATCH",
     "words": "Yes, use my saved Parcelbird key to send read-only requests to api.parcelbird.example, up to $3 a day and $0.30 a call."
+  },
+  {
+    "name": "to look things up, but a delete",
+    "covers": false,
+    "host": "api.parcelbird.example",
+    "method": "DELETE",
+    "words": "yes, use my saved Parcelbird key on api.parcelbird.example to look up parcels"
   }
 ]
