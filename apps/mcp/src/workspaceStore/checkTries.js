@@ -18,6 +18,7 @@ export function checkTry(sql, bot, id, at) {
   if (typeof id !== "string" || !/^[\w-]{8,64}$/.test(id) || bot === "") return null;
   if (!made.has(sql)) {
     sql.exec("CREATE TABLE IF NOT EXISTS ws_bot_check_tries (bot TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, previous_at INTEGER, told TEXT NOT NULL DEFAULT '[]', PRIMARY KEY (bot, id))");
+    sql.exec("CREATE INDEX IF NOT EXISTS ws_bot_check_tries_at ON ws_bot_check_tries (at)");
     made.add(sql);
   }
   sql.exec("DELETE FROM ws_bot_check_tries WHERE at < ?", at - TRY_KEPT_MS);

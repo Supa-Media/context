@@ -178,8 +178,9 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
     noticesFor(sender, sees = () => true, { again = [], onTold = (_ids) => {} } = {}) {
       const name = mailJoinName(sender);
       if (name === "") return [];
-      const shown = all(sql.exec(`SELECT * FROM ws_bot_handovers WHERE sender = ?${again.length > 0 ? "" : " AND told_at IS NULL"} ORDER BY at, id`, name))
-        .filter((row) => (row.told_at === null || again.includes(row.id)) && sees(row.note))
+      const retold = again.length === 0 ? [] : all(sql.exec("SELECT * FROM ws_bot_handovers WHERE id IN (SELECT value FROM json_each(?)) AND sender = ? AND told_at IS NOT NULL ORDER BY at, id", JSON.stringify(again), name));
+      const shown = [...retold, ...all(sql.exec("SELECT * FROM ws_bot_handovers WHERE sender = ? AND told_at IS NULL ORDER BY at, id", name))]
+        .filter((row) => sees(row.note))
         .slice(0, NOTICES_AT_ONCE);
       onTold(shown.map((row) => row.id));
       for (const row of shown) sql.exec("UPDATE ws_bot_handovers SET told_at = ? WHERE id = ?", now(), row.id);
