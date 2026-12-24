@@ -198,10 +198,15 @@ export function botComputers(sql, deps) {
     }
     busy.add(bot);
     // What this run serves is taken now: an item that arrives from here on asks for another run.
-    setState(bot, "starting", { again: 0 });
+    setState(bot, "starting", { again: 0, reason: "starting", reason_at: now() });
+    // Where the start is, as it goes: a start that stops answering says at which step.
+    const mark = (stage) => {
+      const held = rowOf(bot);
+      if (held !== null && held.state === "starting") setState(bot, "starting", { reason: `starting_${String(stage).slice(0, 20)}` });
+    };
     let answer;
     try {
-      answer = await deps.start({ workspaceId: deps.workspaceId(), bot, owner: row.owner, kind: row.kind, note: row.note, urgent: row.urgent === 1, items: row.items }, place);
+      answer = await deps.start({ workspaceId: deps.workspaceId(), bot, owner: row.owner, kind: row.kind, note: row.note, urgent: row.urgent === 1, items: row.items }, place, { mark });
     } catch {
       answer = { ok: false, reason: "busy" };
     } finally {
@@ -306,6 +311,8 @@ export function botComputers(sql, deps) {
         sql.exec("INSERT INTO ws_bot_computer (bot, owner, kind, note, urgent, items, first_at, last_at, due_at, state, state_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, 'waiting', ?)", bot, `@${who}`, kind, note, urgent ? 1 : 0, at, at, due, at);
       } else if (row.state === "waiting") {
         sql.exec("UPDATE ws_bot_computer SET owner = ?, kind = ?, note = ?, urgent = MAX(urgent, ?), items = items + 1, last_at = ?, due_at = MIN(due_at, ?) WHERE bot = ?", `@${who}`, kind, note, urgent ? 1 : 0, at, due, bot);
+        // A person's line or a wake is tried now, whatever the last refusal said about waiting.
+        if (urgent) sql.exec("UPDATE ws_bot_computer SET try_at = 0, hold = 0 WHERE bot = ?", bot);
       } else {
         // A run is starting or going: this asks for one more after it, due when this item is.
         sql.exec("UPDATE ws_bot_computer SET kind = ?, note = ?, urgent = ?, items = CASE WHEN again = 1 THEN items + 1 ELSE 1 END, first_at = CASE WHEN again = 1 THEN first_at ELSE ? END, last_at = ?, due_at = CASE WHEN again = 1 THEN MIN(due_at, ?) ELSE ? END, again = 1 WHERE bot = ?", kind, note, urgent ? 1 : 0, at, at, due, due, bot);

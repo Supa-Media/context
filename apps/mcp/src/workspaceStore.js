@@ -556,7 +556,7 @@ export class WorkspaceStore {
       sockets: this.machines,
       cardOf: runnerCards,
       workspaceId: () => rows.workspaceId(),
-      start: async (ask, place) => (await computerGate()).startComputerRun(this.env, ask, place),
+      start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
       endGrant: async (where) => (await computerGate()).endComputerGrant(this.env, where),
       retell: (message) => tellBot(message),

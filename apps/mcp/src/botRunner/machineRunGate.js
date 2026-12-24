@@ -43,6 +43,9 @@ const GRANT_MS = 60 * 60 * 1000;
 /** The gate's skip words, as the reason a computer bot's status carries. */
 const SKIPS = Object.freeze({ "no grant": "noGrant", "not their bot": "notTheirBot", "workspace busy": "busy", "no session": "noSession", "wrong workspace": "noSession" });
 
+/** How long one step of a start may take before it is given up and tried again. */
+const STEP_MS = 20_000;
+
 const mcpUrlOf = (env) => `${String(env?.PUBLIC_ORIGIN ?? "https://mcp.context.lc").replace(/\/+$/, "")}/mcp`;
 const oneLine = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -110,6 +113,34 @@ const handleOf = (owner) => String(owner ?? "").replace(/^@/, "").toLowerCase();
  */
 export async function startComputerRun(env, ask, place, deps = {}) {
   const d = defaults(env, deps);
+  // Each step is named as it begins and may take only so long: a step that never answers becomes a reason the bot's
+  // person can read (`timeout_<step>`) and the next try, never a run left "starting".
+  const mark = typeof deps.mark === "function" ? deps.mark : () => {};
+  const stepMs = Number.isFinite(deps.stepMs) ? deps.stepMs : STEP_MS;
+  let stalled = null;
+  const step = (name, work) => async (...args) => {
+    mark(name);
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(() => work(...args)),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            stalled = name;
+            reject(new Error(`timeout ${name}`));
+          }, stepMs);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  d.resolve = step("session", d.resolve);
+  d.openStore = step("store", d.openStore);
+  d.findCard = step("card", d.findCard);
+  d.bind = step("bind", d.bind);
+  d.readNote = step("environment", d.readNote);
+  d.listVault = step("vault", d.listVault);
   const owner = handleOf(ask.owner);
   const where = { owner: `@${owner}`, bot: ask.bot };
   const body = { workspaceId: ask.workspaceId, bot: ask.bot, botName: ask.bot };
@@ -119,7 +150,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const watched = Object.create(d.controlPlane);
   watched.botRunGrant = async (...args) => {
     try {
-      return await d.controlPlane.botRunGrant(...args);
+      return await step("grant", (...inner) => d.controlPlane.botRunGrant(...inner))(...args);
     } catch (error) {
       failed = Number.isInteger(error?.status) ? `controlPlane${error.status}` : "controlPlane";
       throw error;
@@ -128,12 +159,13 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const opened = await openForBot(body, owner, where, env, { ...d, controlPlane: watched });
   if (opened.skipped) {
     const said = await opened.skipped.json().catch(() => ({}));
-    return { ok: false, reason: failed ?? SKIPS[said?.skip] ?? "noSession" };
+    return { ok: false, reason: stalled !== null ? `timeout_${stalled}` : (failed ?? SKIPS[said?.skip] ?? "noSession") };
   }
   const { grant, store, session, card, end } = opened;
   // Whose bot this is, for the computer's own `bots` rule: the person the control plane minted the grant for.
   const ownerId = typeof session.actorUserId === "string" && session.actorUserId !== "" ? session.actorUserId : typeof store.actor?.userId === "string" ? store.actor.userId : "";
-  const refuse = (reason) => {
+  const refuse = (given) => {
+    const reason = stalled !== null ? `timeout_${stalled}` : given;
     end(reason);
     return { ok: false, reason, ...(ownerId ? { ownerId } : {}) };
   };
@@ -166,7 +198,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const named = typeof card.props?.model === "string" && card.props.model.trim().toLowerCase() === settings.model;
   const placed = await Promise.resolve()
     .then(() =>
-      place({
+      step("place", place)({
         bot: { ownerId, name: ask.bot },
         want: { machineId: settings.computer, tool },
         assign: {
