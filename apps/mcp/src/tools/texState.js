@@ -26,6 +26,7 @@
  *   - Every key is checked against the allow-list below, per operation, before
  *     the store is touched; anything else is refused. The lists are exactly
  *     what those call sites use, no wider.
+ *   - In a personal workspace every op takes the session check below (`sessionMay`) before the store is touched.
  *   - A list answers only keys of the shapes its folder may hold, so a key it
  *     answers can always be read or deleted by the same rules.
  *   - The store's answer is passed through as it is: a store error is thrown as
@@ -116,6 +117,19 @@ export function stateKeyAllowed(op, key) {
   return false;
 }
 
+/** The client a routine's run signs in as (`apps/convex/functions/lib/routines/model.ts` `ROUTINES_CLIENT_ID`). */
+const ROUTINES_CLIENT = "context_routines";
+
+/**
+ * Whether this session may make this call, by the workspace's kind and its role there, both the control plane's: the
+ * workspace's owner, and a shared workspace's session, as the lists above allow; a routine's own login, its runs' record
+ * and nothing else (all a run reads or writes here). A session that names neither kind is no one's.
+ */
+function sessionMay(session, op, key) {
+  if (session?.workspaceKind === "shared" || (session?.workspaceKind === "personal" && session.role === "owner")) return true;
+  return session?.actorClientId === ROUTINES_CLIENT && (op === "get" || op === "put") && typeof key === "string" && ROUTINE_RUNS.test(key);
+}
+
 /** Whether a list may name `prefix`. */
 export function stateFolderAllowed(prefix) {
   return typeof prefix === "string" && !dotted(prefix) && LISTS.some((entry) => entry.folder.test(prefix));
@@ -159,11 +173,12 @@ async function list(store, { prefix, limit, cursor }) {
  * One `tex_state` call on the session's own store: `{ op: "get" | "put" | "delete" | "list", key, value, prefix, limit, cursor }`.
  * get → `{ found, text }`; put and delete → `{ done: true }`; list → `{ keys, objects: [{ key, uploaded }], truncated, cursor }`.
  */
-export async function toolTexState(store, args) {
+export async function toolTexState(store, args, session) {
   const given = args !== null && typeof args === "object" && !Array.isArray(args) ? args : {};
   const extra = Object.keys(given).find((name) => !ARGUMENTS.has(name));
   if (extra !== undefined) return toolError(`${TEX_STATE_TOOL} takes no ${extra}: leave it out, then try again.`);
   const { op, key, value, prefix, limit, cursor } = given;
+  if (!sessionMay(session, op, key)) return toolError(`${TEX_STATE_TOOL} keeps nothing for this connection: connect to your own personal workspace, then try again.`);
   if (op === "list") return list(store, { prefix, limit, cursor });
   if (!["get", "put", "delete"].includes(op)) return toolError(`${TEX_STATE_TOOL} has no such op: pass get, put, delete or list.`);
   if (!stateKeyAllowed(op, key)) return toolError(`${TEX_STATE_TOOL} cannot ${op} that key: use one of Tex's own plumbing keys.`);
