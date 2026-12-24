@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type JSX } from "react";
 import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
 import { motion, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
-import { useReducedMotion } from "../useReducedMotion";
 import type { QuietIconName } from "./quietIcons";
+import { useSharedReducedMotion } from "./Reveal";
 import { UndoLine } from "./UndoLine";
 
 /**
@@ -108,7 +108,7 @@ function Toast({
   strip: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const reduced = useReducedMotion();
+  const reduced = useSharedReducedMotion();
   const [paused, setPaused] = useState(false);
 
   /**
@@ -133,9 +133,10 @@ function Toast({
   const opacity = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduced) {
-      // No fade, no travel — the toast is simply there. `useReducedMotion`
-      // starts `true`, so this is also the pre-resolution state and nothing
-      // animates before we know what the person asked for.
+      // No fade, no travel: the toast is simply there. The answer is the one
+      // the whole app shares, known before a toast is ever shown. Asked per
+      // toast it began at "reduced", which drew every toast whole on its
+      // first frame, so the arrival below never showed.
       opacity.setValue(1);
       return;
     }

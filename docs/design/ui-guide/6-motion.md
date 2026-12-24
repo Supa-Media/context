@@ -61,7 +61,7 @@ What,Arrives,Leaves,Component
 - **Start fast, settle soft.** The change answers at once and eases into place. No bounce, overshoot, wobble or spring.
 - **Only the thing that changed moves.** The rest of the page holds still; a list never re-animates what was already there.
 - **Never animate to stall.** No shimmer skeletons, no spinner that plays while the answer is already in hand. A pane stays quiet until it has an answer (section 7).
-- **Reduced motion:** every animation becomes an instant change, through `useReducedMotion`. A drag still follows the finger. Nothing is lost when motion is off.
+- **Reduced motion:** every animation becomes an instant change. A drag still follows the finger. Nothing is lost when motion is off. Something that moves as it arrives (a menu, the Undo line, a page) reads the answer the whole app shares, `useSharedReducedMotion`, so it knows on its first frame; `useReducedMotion` asks again per component and starts at reduced, which is right for a loop and too late for an arrival.
 - **No looping motion** anywhere in the interface, except something live (recording, someone typing, a bot working, the # while a page loads).
 
 ## Not in the code yet (Dec 24, 2026)
@@ -69,7 +69,7 @@ What,Arrives,Leaves,Component
 Each line goes when its change lands.
 
 - A menu, a question and the Undo line leave at once; a question arrives with the platform's fade.
-- A page with Close, and a page pushed on a phone, slide up from the bottom.
+- A page with Close, and a page pushed on a phone, slide up from the bottom. A page on a computer changes at once.
 - The back swipe jumps Home when the finger lifts; nothing follows it.
 - A press, a switch, a pick, a tick, a cross-out, archiving and a status change do not move.
 - Odd speeds: Tex's hand-back (1400, and 320 with a bounce), a tapback (a spring), the run card (700 and 800), the note placeholder (700), the map's live ring (1600).
