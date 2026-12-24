@@ -101,7 +101,9 @@ test("the first clearing takes off what was left behind, and a live bot keeps it
   for (const id of ["gLive", "gIdle", "gRunOver", "gRunning", "gRevoked", "gGone"]) await bindAs(world, id, "atlas");
   assert.ok(world.team.botLogins.wake() <= Date.now(), "the first clearing is due as soon as a login is held");
   world.team.due.touch("botlogins");
-  assert.equal(world.team.due.isDue("botlogins"), true);
+  // Asked as of a second from now: "due now" is read off the clock again inside, so a millisecond ticking over between
+  // the two reads made it look not yet due.
+  assert.equal(world.team.due.isDue("botlogins", Date.now() + 1_000), true);
   const { before, after, silent } = await world.team.botLogins.clear();
   assert.deepEqual({ before, after, silent }, { before: 6, after: 3, silent: 0 });
   for (const id of ["gLive", "gIdle", "gRunning"]) assert.deepEqual(heldBy(world, id), ["atlas"], id);

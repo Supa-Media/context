@@ -42,6 +42,7 @@ import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
 import { runnerCard } from "./cards.js";
+import { noticeToManager, noticeToPerson } from "./notices.js";
 import { unifiedInbox } from "./unified.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { openAntigravity } from "./agyVault.js";
@@ -168,7 +169,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const exempt = spent >= limitUsd && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
   if (spent >= limitUsd && !exempt) {
-    if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }));
+    if (body.pausedMailed !== true) await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }));
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
 
@@ -384,23 +385,26 @@ export function cardsWithoutLimit(cards) {
   return cards.filter((card) => card?.props?.runs_on === "cloudflare" && !String(card.props.daily_limit ?? "").trim()).map((card) => card.path);
 }
 
-/** The bot tells its person (and, with the flag on, its manager), in their own mail with it, that it stopped at its limit. Once a day; best effort. */
-async function mailPause(store, session, card, { bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
-  const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
-  if (folder === null) return;
+/**
+ * The bot tells its person, and its manager when its card names one, that it stopped at its limit (`notices.js`). Once a
+ * day; best effort. One failed notice never stops the other, and each is logged with the mail step's own reason.
+ */
+async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
   await bind(store, { bot, name: card.name }).catch(() => null);
-  const text = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today. Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
+  const to = { store, session, callTool };
+  const topic = "Paused at my daily limit";
+  const paused = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today.`;
+  const text = `${paused} Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
   const failed = [];
-  for (const to of manager === null ? [owner] : [owner, manager]) {
-    // One failed write never stops the other; failures are reported to the caller, which logs them.
-    try {
-      const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${to}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
-      if (answer?.isError === true) failed.push(to);
-    } catch {
-      failed.push(to);
-    }
+  const owed = await noticeToPerson(to, card, owner, { text, topic });
+  if (owed !== null) failed.push(`${owner}: ${owed}`);
+  if (manager !== null) {
+    const told = `${paused} I start again after midnight ET, or sooner if @${owner} raises my limit for today. If work I owe can't wait, please give it to someone else.`;
+    const refused = await noticeToManager(to, card, bot, manager, { text: told, topic });
+    if (refused !== null) failed.push(`${manager}: ${refused}`);
   }
-  if (failed.length > 0) throw new Error(`pause mail not delivered to ${failed.join(", ")}`);
+  if (failed.length > 0) log({ event: "pause_mail_failed", workspaceId, bot, why: `pause mail not delivered to ${failed.join("; ")}` });
+  else log({ event: "pause_mail", workspaceId, bot, mailed: true });
 }
 
 /** Ids and reasons only: never a token, a key or a card's text. */

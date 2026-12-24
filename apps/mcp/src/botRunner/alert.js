@@ -9,6 +9,8 @@
  * these few things, to the bot's own person, in the bot's own mail.
  */
 
+import { noticeToPerson } from "./notices.js";
+
 /** Each problem the runner names: the mail's subject and its one plain sentence, in the bot's voice. */
 export const ALERT_WHYS = {
   "no sign-in": {
@@ -41,20 +43,10 @@ export function alertShaped(body) {
 /** Mails the bot's person as the bot, then ends the grant `gate.js` minted for it. */
 export async function sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }) {
   const { topic, text } = ALERT_WHYS[body.why];
-  const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
-  let mailed = false;
-  if (folder !== null) {
-    try {
-      const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
-      if (bound.ok === true) {
-        const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${owner}.md`, args: { text, topic } } }, store, session);
-        mailed = answer?.isError !== true;
-      }
-    } catch {
-      mailed = false;
-    }
-  }
+  const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
+  const refused = bound.ok === true ? await noticeToPerson({ store, session, callTool }, card, owner, { text, topic }) : "not bound";
+  const mailed = refused === null;
   await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
-  log({ event: "alert", workspaceId: body.workspaceId, bot: body.bot, why: body.why, mailed });
+  log({ event: "alert", workspaceId: body.workspaceId, bot: body.bot, why: body.why, mailed, ...(mailed ? {} : { refused }) });
   return mailed ? { ok: true } : { skip: "not mailed" };
 }

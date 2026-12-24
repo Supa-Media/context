@@ -457,6 +457,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A mid-run reply forks the live run, and hands its directive back](./app-and-console/bot-runner.md#a-mid-run-reply-forks-the-live-run-and-hands-its-directive-back-2026-12-23) (2026-12-23)
 - [The runner signals a bot's coordinator](./app-and-console/coordinator-signals.md) (2026-12-23)
 - [Light helpers and heavy slots](./app-and-console/bot-runner.md#light-helpers-and-heavy-slots-supa-317-seyi-2026-12-23) (2026-12-23)
+- [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)
 - [Test users are marked, never deleted, and kept out of the figures and the mail](./app-and-console/test-users.md#test-users-are-marked-never-deleted-and-kept-out-of-the-figures-and-the-mail-2026-12-07) (2026-12-07)
 - [A seat's settings are notes and the chart, changed in one side panel](./app-and-console/seat-settings.md#a-seats-settings-are-notes-and-the-chart-changed-in-one-side-panel-dev2-2026-12-16) (2026-12-16)
 - [Above the right rail's rule, full-page apps; below it, side-panel apps](./app-and-console/rail-pages-and-panels.md#above-the-rails-rule-full-page-apps-below-it-side-panel-apps-2026-11-26) (2026-11-26)

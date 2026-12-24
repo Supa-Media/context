@@ -46,7 +46,7 @@ import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
-import { FOLLOW_UP, fastPath, reliableAsksOn, settleOwed } from "./reliableAsks.js";
+import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
 import { coordinatorOn } from "./coordinatorPlan.mjs";
@@ -602,7 +602,7 @@ export class BotRunner extends DurableObject {
         queue.push({ type: "continuation", unified: "1", ...(urgent ? { urgency: "urgent" } : {}) });
       }
       // A fast run's follow-up takes the background and bot work it left out; owed asks run even on a parked inbox.
-      const waiting = [...owed.items, ...(parked ? [] : [...queue, ...pending, ...signals, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
+      const waiting = [...owed.items, ...(parked ? [] : [...[...queue, ...pending].map((item) => (reliableAsksOn(this.env) ? missedRun(item) : item)), ...signals, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
       const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
       await this.storage.put({ ledger, queue: waiting, queuedAt, lastError: error, failStreak, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
       await this.storage.delete("run");

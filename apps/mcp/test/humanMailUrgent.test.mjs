@@ -122,13 +122,25 @@ test("10 messages over 20 minutes wake at most once a minute (check 7)", { skip 
   for (let i = 1; i < wakes.length; i++) assert.ok(wakes[i] - wakes[i - 1] >= 60_000);
 });
 
-test("the 31st person wake of a day is capped, per bot across people (checks 8 and 10)", { skip }, () => {
+test("a person's wakes past the day's 30 still wake, once a minute, but none may pass the spend limit (checks 8 and 10)", { skip }, () => {
   const sql = durableSql();
   const now = Date.now();
   for (let i = 0; i < HUMAN_WAKES_PER_DAY; i++) assert.equal(humanWake(sql, `@p${i}`, "finance", now + i), "wake");
-  assert.equal(humanWake(sql, "@late", "finance", now + 100), "capped");
+  assert.equal(humanWake(sql, "@late", "finance", now + 100), "limited");
+  assert.equal(humanWake(sql, "@late", "finance", now + 5_000), "coalesced", "still one a minute");
+  assert.equal(humanWake(sql, "@late", "finance", now + 61_000), "limited");
   assert.equal(humanWake(sql, "@late", "ledger", now + 100), "wake", "another bot has its own bound");
-  assert.equal(humanWake(sql, "@late", "finance", now + 24 * 3_600_000 + 1), "wake", "the bound rolls after a day");
+  assert.equal(humanWake(sql, "@late", "finance", now + 24 * 3_600_000 + 1), "wake", "the bound rolls after a day, and limited wakes never used it up");
+});
+
+test("the owner's 31st message of the day starts a run now, without the flag that passes the spend limit", { skip }, () => {
+  const clock = { now: Date.now() };
+  const w = world({ clock });
+  for (let i = 0; i < HUMAN_WAKES_PER_DAY; i++) humanWake(w.sql, `@p${i}`, "finance", clock.now);
+  const told = personLine(w, clock, "[topic: A] are you there?");
+  assert.equal(told.urgent, true);
+  assert.equal(told.hold, undefined);
+  assert.equal(told.human, undefined);
 });
 
 test("a check-in bot is not woken, but the line still ranks first there (check 9)", { skip }, () => {
@@ -230,7 +242,7 @@ test("the runner gets a person's waking line as urgent with the person flag; a h
   for (const [message, urgent, human, batch] of [
     [{ urgent: true, human: true, version: "v1" }, true, "1", 15],
     [{ hold: "coalesced", version: "v2" }, false, undefined, 1],
-    [{ hold: "capped", version: "v3" }, false, undefined, 15],
+    [{ urgent: true, version: "v3" }, true, undefined, 15],
   ]) {
     const { sent, run } = runnerCall(message);
     assert.deepEqual(await run(), { ok: true, status: 200 });
