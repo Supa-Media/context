@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Animated, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Animated, Pressable, StyleSheet, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
 import { motion } from "../tokens/motion";
 import { useColors, useThemedStyles, type Colors } from "../theme";
