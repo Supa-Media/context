@@ -53,6 +53,8 @@ function repoFile(relative: string): string {
  * exists to make loud.
  */
 const SET_ELSEWHERE: Record<string, string> = {
+  POSTHOG_ERRORS_ENABLED:
+    "set by hand only for the controlled error-tracking rollout; absent keeps capture disabled, and a deploy must not enable it",
   APP_ENV: "synced only by scripts/staging-env.mjs; absent production value keeps the staging bypass disabled",
   STAGING_CONVEX_DEPLOYMENT: "synced only by scripts/staging-env.mjs from the staging GitHub environment variable",
   CONVEX_TEST_MAP_RECORD:
