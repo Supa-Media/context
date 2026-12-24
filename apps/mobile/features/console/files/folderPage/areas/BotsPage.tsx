@@ -55,7 +55,7 @@ import { BotChatScreen, type BotChatScreenProps } from "../../../../botChat/BotC
 import { botMailNote } from "./bots";
 import { useChatLasts } from "../../../../botChat/useChatLasts";
 import { chatListOrder, lastLineWords, listTime, type ChatListItem } from "../../../../botChat/botChatModel";
-import { PushedPage } from "../../../../design/components/PushedPage";
+import { PushedPage, usePushedOver } from "../../../../design/components/PushedPage";
 
 export interface BotsPageProps {
   root: string;
@@ -299,6 +299,9 @@ export function BotsPage(props: BotsPageProps) {
   }, [onPanel, panelOpen, slot]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
 
+  const pushes = onPanel === undefined && listOnly === undefined;
+  const arrives = usePushedOver(pushes && panel !== null, pushes);
+
   // A bot's own folder page (`bots/<owner>/<bot>/`) is that bot's panel, drawn as the page.
   if (listOnly !== undefined && panel !== null && !("env" in panel) && !("add" in panel) && !("chat" in panel)) return <AnyBotPanel {...panel} width={inPlace} />;
   // On a phone each panel is a full page pushed over the list (`PushedPage.tsx`): the chat with its back chevron
@@ -310,20 +313,20 @@ export function BotsPage(props: BotsPageProps) {
     </ScrollView>
   );
   const phonePage =
-    onPanel !== undefined || listOnly !== undefined || panel === null ? null : envProps !== null ? (
-      <PushedPage name="Environment" onBack={envProps.onClose} testID="bots-phone-page">
+    !pushes || panel === null ? null : envProps !== null ? (
+      <PushedPage name="Environment" onBack={envProps.onClose} arrives={arrives} level={2} testID="bots-phone-page">
         {phonePanel(<AnyEnvironmentPanel {...envProps} width={phoneWidth} />)}
       </PushedPage>
     ) : addProps !== null ? (
-      <PushedPage name="Add a bot" onBack={addProps.onClose} testID="bots-phone-page">
+      <PushedPage name="Add a bot" onBack={addProps.onClose} arrives={arrives} testID="bots-phone-page">
         {phonePanel(<AddBotPanel {...addProps} width={phoneWidth} />)}
       </PushedPage>
     ) : chatProps !== null ? (
-      <PushedPage name="Chat" onBack={chatProps.onBack ?? (() => setChatting(null))} testID="bots-phone-page">
+      <PushedPage name="Chat" onBack={chatProps.onBack ?? (() => setChatting(null))} arrives={arrives} level={helper === undefined ? 0 : 2} paper testID="bots-phone-page">
         <BotChatScreen {...chatProps} />
       </PushedPage>
     ) : bot !== undefined && "bot" in panel ? (
-      <PushedPage name="Bot settings" onBack={panel.onClose} testID="bots-phone-page">
+      <PushedPage name="Bot settings" onBack={panel.onClose} arrives={arrives} level={1} testID="bots-phone-page">
         {phonePanel(<AnyBotPanel {...panel} width={phoneWidth} />)}
       </PushedPage>
     ) : null;

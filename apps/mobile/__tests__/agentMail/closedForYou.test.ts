@@ -78,7 +78,7 @@ test("each row says who closed it, why and by which rule, and nothing is asked f
   expect(find("agent-mail-closed-ask-ob-23")!.textContent).toContain("By a rule since removed: Weekly updates need no answer");
   expect(find("agent-mail-closed-rule-ob-23")).toBeNull();
   // Pushed back on already: who, why, and no second Reopen.
-  expect(find("agent-mail-reopened-ob-29")!.textContent).toBe("Marlow opened it again. Back in AsksI can’t order it without a yes from you.");
+  expect(find("agent-mail-reopened-ob-29")!.textContent).toBe("Marlow opened it again. Back in Needs youI can’t order it without a yes from you.");
   expect(find("agent-mail-reopen-ob-29")).toBeNull();
   // It opens beside the list, to be answered there.
   await press("agent-mail-closed-open-ob-29");
@@ -116,7 +116,7 @@ test("Reopen keeps the row in its place, says so, offers its rule, and reads Ask
   const reads = mail.asked.filter((each) => each === "asks").length;
   await press("agent-mail-reopen-ob-30");
   expect(mail.asked).toContain("reopen:ob-30");
-  expect(find("agent-mail-reopened-ob-30")!.textContent).toBe("Open again, back in Asks");
+  expect(find("agent-mail-reopened-ob-30")!.textContent).toBe("Open again, back in Needs you");
   expect(find("agent-mail-reopen-ob-30")).toBeNull();
   expect(find("agent-mail-closed-rule-ob-30")!.textContent).toBe("Change the rule");
   expect(order()).toEqual(before);
@@ -176,7 +176,7 @@ test("several are picked and opened together, and one that would not says why in
   await settle();
   expect(calls).toEqual([12]);
   expect(find("agent-mail-picking")).toBeNull();
-  expect(find("agent-mail-closed-said")!.textContent).toContain("11 open again, back in Asks. 1 stayed closed. Its row says why.");
+  expect(find("agent-mail-closed-said")!.textContent).toContain("11 open again, back in Needs you. 1 stayed closed. Its row says why.");
   expect(find("agent-mail-closed-ask-ob-111")!.textContent).toContain("This one was answered.Try again");
   expect(find("agent-mail-reopened-ob-100")).not.toBeNull();
 });

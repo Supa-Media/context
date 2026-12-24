@@ -154,7 +154,7 @@ function usePicks(closed: ClosedAsks, on: boolean, reopen: (asks: readonly strin
       clear();
       void reopen(asks).then((opened) => {
         const shut = asks.length - opened;
-        const back = opened === 0 ? "" : `${opened} open again, back in Asks.`;
+        const back = opened === 0 ? "" : `${opened} open again, back in Needs you.`;
         setSaid(shut === 0 ? back : `${back} ${shut} stayed closed. ${shut === 1 ? "Its row says" : "Their rows say"} why.`.trim());
       });
     },

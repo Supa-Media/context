@@ -27,16 +27,16 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 
 ## Status
 
-- **No status pills, a hard rule for everything (Sayo, Dec 8).** Never a capsule, badge, tinted tag or coloured dot. A status is plain words with a pencil mark: green underline on track, amber underline waiting, red highlighter blocked or failed, plain grey done (section 2). The one dot allowed is on the face of a bot with a problem in Agent Mail (section 2).
+- **No status pills, a hard rule for everything (Sayo, Dec 8).** Never a capsule, badge, tinted tag or coloured dot. A status is a small drawn icon, then plain words: green check done, blue ring on track, amber clock waiting, red ring blocked or failed (section 2; Dev, 2026-12-24). The one dot allowed is on the face of a bot with a problem in Agent Mail (section 2).
 - **Say what is needed:** "Waiting on Jon", not "Waiting"; "Blocked: no quote", not "Blocked". Case is consistent (A-P5).
 - **Health is shown only when it needs attention.** Finished work shows no health. Grey ages, never amber, for something merely old.
-- **Due dates on lifecycle steps (Steve, Dec 9).** A step line shows its due time from the `due` column in lifecycle.csv, in plain words after the step: "Order the slip rails · due 6:00 PM ET Dec 9". An open step past its due time says "overdue" instead, in the warn colour with the amber pencil underline; no chip, badge or new colour. A done, skipped or parked step shows no due date at all. Times follow the copy rule: 12-hour, with the zone.
-- **Parked steps (Steve, Dec 9, t_hjjd).** A lifecycle step whose state is `parked` is on hold on purpose: it reads "Write the brief: parked, <why>" with the amber pencil underline, as waiting words do, and "Parked" in plain meta on its line, as "Skipped" does. The reason is shown as the sheet writes it, as a blocked step's is. It asks nobody (no Approve, Skip or Blocked) and holds the steps after it.
+- **Due dates on lifecycle steps (Steve, Dec 9).** A step line shows its due time from the `due` column in lifecycle.csv, in plain words after the step: "Order the slip rails · due 6:00 PM ET Dec 9". An open step past its due time says "overdue" instead, with the amber clock; no chip, badge or new colour. A done, skipped or parked step shows no due date at all. Times follow the copy rule: 12-hour, with the zone.
+- **Parked steps (Steve, Dec 9, t_hjjd).** A lifecycle step whose state is `parked` is on hold on purpose: it reads "Write the brief: parked, <why>" with the amber clock, as waiting words have, and "Parked" in plain meta on its line, as "Skipped" does. The reason is shown as the sheet writes it, as a blocked step's is. It asks nobody (no Approve, Skip or Blocked) and holds the steps after it.
 - How a project shows where it stands is call 1, below (picked: the step track) (first drawn in status-line-options, all four with pills; redrawn here without).
 
 ## Call 1: the status line (picked: 3, the step track)
 
-**Sayo picked 3, the step track (11:46 PM ET Dec 8):** the project's steps in a row, done ones crossed out in pencil, the current one carrying the status mark. The other three stay in the mock for comparison. Switch the option and the status. The step lines underneath carry Steve's due-date rule: switch the clock to "After due" and the open step past its time says "overdue" in amber; done and skipped steps never show a date.
+**Sayo picked 3, the step track (11:46 PM ET Dec 8):** the project's steps in a row, done ones crossed out in pencil, the current one carrying the status icon. The other three stay in the mock for comparison. Switch the option and the status. The step lines underneath carry Steve's due-date rule: switch the clock to "After due" and the open step past its time says "overdue" in amber; done and skipped steps never show a date.
 
 **Recommendation 1, the quiet sentence:** the mark says how it is going and the words say what happens next, in the same line people already read. 2 adds who said it and when, useful once updates are written by people. 3 is for projects with fixed steps. 4 says least.
 
@@ -44,7 +44,7 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 
 ```csv
 State,Rule
-Loading,"Keep the last content, or stay quiet. Never show zero, empty or 'not connected' before the answer arrives (an absence is a claim). After about 1 second the # writes itself: alone in a waiting pane, beside what is happening on a line (Dev, Dec 24); after 10, show progress."
+Loading,"Keep the last content, or stay quiet. Never show zero, empty or 'not connected' before the answer arrives (an absence is a claim). After about 1 second the # writes itself: alone in a waiting pane, beside what is happening on a line (Dev, Dec 24). One # to a page: parts that load on their own share it (`LoadingGroup`), the widest pane still waiting or the first section, and the rest stay quiet (Dev, Dec 24: ""this looks crazy""); after 10, show progress."
 Empty,"Say why it is empty and give the one next action (call 7). An empty filter says so and offers to clear it."
 Error,"Next to the thing that failed, in plain words, with a fix or Try again. Never a code alone. Never blame the person."
 Offline,"The status bar says so; edits queue and say they will sync; nothing pretends to have saved."

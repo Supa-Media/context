@@ -33,8 +33,8 @@ export const RANKED_COLUMNS: readonly Column[] = [
   { label: "Updated", width: COLUMNS.updated, sortKey: "updated" },
   { label: "Links", width: COLUMNS.links, align: "right" },
 ];
-/** Beside a panel: the widest the health words grow, and the narrowest a name is squeezed to make room for them. */
-export const MID_HEALTH_MAX = 320;
+/** Beside a panel: the widest the health words grow (the table's column), and the narrowest a name is squeezed to make room for them. */
+export const MID_HEALTH_MAX = COLUMNS.health;
 export const MID_NAME_MIN = 120;
 /** How much the List has room for (`densityOf` in `RankedList.tsx`). */
 export type ListDensity = "wide" | "mid" | "narrow";

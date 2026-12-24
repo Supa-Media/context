@@ -56,11 +56,11 @@ async function fixture(extraAreas, flags = []) {
         return {
           async fetch(request) {
             const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call")));
-            const body = op === "ws.facts" || op === "ws.rows.manifest" ? await request.clone().json() : null;
+            const body = ["ws.facts", "ws.rows.manifest", "ws.bots.check", "ws.bots.checkin"].includes(op) ? await request.clone().json() : null;
             const key = op === "ws.facts" ? `${op}:${body.ask}` : op;
             // Which folder a listing asked for: "" is the whole tree, a scan of every row the object holds.
             if (op === "ws.rows.manifest") manifestFolders.push(body.folder ?? "");
-            const entry = { op: key, status: null };
+            const entry = { op: key, status: null, ...(op.startsWith("ws.bots.check") ? { once: body.once === true } : {}) };
             ops.push(entry);
             const response = await object.fetch(request);
             entry.status = response.status;
@@ -153,7 +153,7 @@ async function fixture(extraAreas, flags = []) {
     assert.ok(ops.every(({ status }) => status === 200), JSON.stringify(ops));
     const byOp = {};
     for (const { op } of ops) byOp[op] = (byOp[op] ?? 0) + 1;
-    return { text, byOp, folders: [...manifestFolders].sort() };
+    return { text, byOp, folders: [...manifestFolders].sort(), once: ops.flatMap((entry) => ("once" in entry ? [entry.once] : [])) };
   };
 }
 
@@ -250,4 +250,17 @@ test("a runner's repeat check-in asks its workspace object once with mcp.orient-
   }
   const plain = (text) => text.replace(/cursor: "\d+"/, "cursor");
   assert.equal(plain((await on("orient", args)).text), plain((await off("orient", args)).text));
+});
+
+// SUPA-322: only the flag asks the object to look each thing up once, in either kind of check-in, through the real tool
+// call. Sabotage: have `tools/dispatch.js` set `orientCheckOnce` always, or never → fails.
+test("a check-in looks each thing up once only with mcp.orient-check-once on", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const args = { for: "Grok Bot", check: true };
+  for (const [flags, once] of [[[], false], [["mcp.orient-one-trip-check"], false], [["mcp.orient-check-once"], true], [["mcp.orient-check-once", "mcp.orient-one-trip-check"], true]]) {
+    const run = await fixture(0, flags);
+    for (const extra of [{}, { work: true }]) assert.deepEqual((await run("orient", { ...args, ...extra })).once, [once], JSON.stringify({ flags, extra }));
+  }
 });
