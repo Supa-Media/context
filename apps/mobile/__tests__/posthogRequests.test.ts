@@ -97,3 +97,21 @@ test("a page view is sent without the page's title", () => {
     $screen_name: "/console", token: apiKey,
   });
 });
+
+test("campaign tags, click ids and search words are not sent, nor is the rest of the query", () => {
+  Object.defineProperty(document, "referrer", { configurable: true, value: "https://www.google.com/search?q=fictional+words" });
+  history.replaceState(null, "", "/?utm_source=fictional-source&gclid=fictional-click&other=fictional");
+  try {
+    load().client.identify("fixture-user");
+    const { client, requests } = load();
+    for (const name of ["$screen", "$pageview", "button_tapped"]) client.capture(name, { $screen_name: "/" }, { send_instantly: true });
+    client.captureException(new Error("fixture"));
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(new Event("beforeunload"));
+    expect(requests.length).toBeGreaterThan(3);
+    expect(JSON.stringify(requests)).not.toMatch(MARKER);
+    expect(JSON.stringify(requests)).not.toMatch(/utm_|gclid|ph_keyword/);
+  } finally {
+    delete (document as { referrer?: string }).referrer;
+  }
+});
