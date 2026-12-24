@@ -7,11 +7,14 @@ import { baseName, displayName, folderLabel, parentPath } from "./paths";
  * The shared `Menu` (UI guide 3-components, Menu), each row a note and its folder.
  */
 export function WhichNoteMenu({
+  name,
   paths,
   anchor,
   onPick,
   onDismiss,
 }: {
+  /** What the link says. The heading, with the sentence under it, which the heading line is too narrow for. */
+  name: string;
   paths: readonly string[];
   /** The link that was pressed. Absent from the Not found page, and the menu then sits at the top. */
   anchor?: LinkRect;
@@ -20,7 +23,8 @@ export function WhichNoteMenu({
 }) {
   return (
     <Menu<string>
-      title={paths.length === 2 ? "Two notes have this name" : "Several notes have this name"}
+      title={name}
+      titleDetail={paths.length === 2 ? "Two notes have this name" : "Several notes have this name"}
       items={paths.map((path, index) => {
         const folder = parentPath(path).replace(/\/$/, "");
         return {

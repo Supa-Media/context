@@ -396,7 +396,7 @@ export function BrowseDocument({
     onSearch: onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, current?.slug == null ? [] : [current.slug])),
     allowed: files.canEdit && data.visitor === undefined && (notFound !== null || !files.editor.readOnly),
   });
-  const whichNote = linked.asked === null ? null : <WhichNoteMenu paths={linked.asked.paths} anchor={linked.asked.at} onPick={linked.pick} onDismiss={linked.dismiss} />;
+  const whichNote = linked.asked === null ? null : <WhichNoteMenu name={linked.asked.name} paths={linked.asked.paths} anchor={linked.asked.at} onPick={linked.pick} onDismiss={linked.dismiss} />;
   // Tell the people and tools on the map which note this person has open.
   useAnnounceOpenNote(
     current?.id,
