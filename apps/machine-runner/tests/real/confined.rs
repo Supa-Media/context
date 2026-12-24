@@ -158,14 +158,56 @@ fn write(p: &Path, s: &str) {
     std::fs::write(p, s).unwrap();
 }
 
-#[tokio::test]
-async fn a_strangers_bot_reads_and_writes_only_its_own_folder() {
-    // Set but naming nothing real fails: only a machine that was never asked to prove it skips.
+/// The Claude Code to try. Set but naming nothing real fails: only a machine that was never asked to prove it skips.
+fn real_claude() -> Option<PathBuf> {
     let Some(real) = std::env::var_os("CONTEXT_TEST_CLAUDE") else {
         eprintln!("skipped: CONTEXT_TEST_CLAUDE names no Claude Code");
-        return;
+        return None;
     };
-    let real = std::fs::canonicalize(real).expect("CONTEXT_TEST_CLAUDE names a Claude Code");
+    Some(std::fs::canonicalize(real).expect("CONTEXT_TEST_CLAUDE names a Claude Code"))
+}
+
+fn sign_in(r: &Rig, model: &Model, real: &Path) {
+    // The real tool, signed in to the scripted model. Root (a container) may only use a plain run's permissions when
+    // told it is in a box; that is for the control below and never reaches a confined run.
+    let claude = r.bin.join("claude");
+    std::fs::write(
+        &claude,
+        format!(
+            "#!/bin/bash\nif [ \"$1\" = auth ]; then echo '{{\"loggedIn\": true}}'; exit 0; fi\ncase \"$*\" in *bypassPermissions*) export IS_SANDBOX=1;; esac\nexport ANTHROPIC_BASE_URL=http://127.0.0.1:{} ANTHROPIC_API_KEY=sk-ant-api03-test\nexec '{}' \"$@\"\n",
+            model.port,
+            real.display()
+        ),
+    )
+    .unwrap();
+}
+
+fn start(r: &Rig, port: u16, home: &Path, work: &Path, path: &str) -> tokio::process::Child {
+    tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"))
+        .args([
+            "--data-dir",
+            r.state.to_str().unwrap(),
+            "run",
+            "--no-keep-awake",
+        ])
+        .args([
+            "--socket-url",
+            &format!("ws://127.0.0.1:{port}/machines/socket"),
+        ])
+        .env("PATH", path)
+        .env("HOME", home)
+        .env("CONTEXT_MACHINE_WORK", work)
+        .env("OWNERS_KEY", SENTINEL)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::inherit())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_strangers_bot_reads_and_writes_only_its_own_folder() {
+    let Some(real) = real_claude() else { return };
     let r = rig();
     let model = Model::start().await;
     let home = r.root.join("home");
@@ -195,44 +237,12 @@ async fn a_strangers_bot_reads_and_writes_only_its_own_folder() {
             &format!("---\nname: theirs\ndescription: {SENTINEL}\n---\n{SENTINEL}\n"),
         );
     }
-    // The real tool, signed in to the scripted model. Root (a container) may only use a plain run's permissions when
-    // told it is in a box; that is for the control below and never reaches a confined run.
-    let claude = r.bin.join("claude");
-    std::fs::write(
-        &claude,
-        format!(
-            "#!/bin/bash\nif [ \"$1\" = auth ]; then echo '{{\"loggedIn\": true}}'; exit 0; fi\ncase \"$*\" in *bypassPermissions*) export IS_SANDBOX=1;; esac\nexport ANTHROPIC_BASE_URL=http://127.0.0.1:{} ANTHROPIC_API_KEY=sk-ant-api03-test\nexec '{}' \"$@\"\n",
-            model.port,
-            real.display()
-        ),
-    )
-    .unwrap();
+    sign_in(&r, &model, &real);
 
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
-    let mut runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"))
-        .args([
-            "--data-dir",
-            r.state.to_str().unwrap(),
-            "run",
-            "--no-keep-awake",
-        ])
-        .args([
-            "--socket-url",
-            &format!("ws://127.0.0.1:{port}/machines/socket"),
-        ])
-        .env(
-            "PATH",
-            format!("{}:{}", r.bin.display(), std::env::var("PATH").unwrap()),
-        )
-        .env("HOME", &home)
-        .env("CONTEXT_MACHINE_WORK", &work)
-        .env("OWNERS_KEY", SENTINEL)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::inherit())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+    let path = format!("{}:{}", r.bin.display(), std::env::var("PATH").unwrap());
+    let mut runner = start(&r, port, &home, &work, &path);
     let (mut ws, _) = accept(&r, &l, &[]).await;
 
     let list = secrets
@@ -343,4 +353,69 @@ async fn a_strangers_bot_reads_and_writes_only_its_own_folder() {
     );
     let _ = std::fs::remove_file(&shared);
     let _ = runner.kill().await;
+}
+
+/// A run told to stay offline, with the owner's own reach otherwise. Its sandbox is the only thing holding that, so
+/// a host nobody allowed stays out of reach, and with no sandbox to be had no command runs at all.
+#[tokio::test]
+async fn an_offline_run_is_never_left_without_its_sandbox() {
+    let Some(real) = real_claude() else { return };
+    // What a computer has when `socat` was never installed: everything else. A Mac's sandbox comes with the system.
+    let parts: &[bool] = if cfg!(target_os = "linux") {
+        &[true, false]
+    } else {
+        &[true]
+    };
+    for &whole in parts {
+        let r = rig();
+        let model = Model::start().await;
+        let home = r.root.join("home");
+        let work = home.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        sign_in(&r, &model, &real);
+        let mut path = format!("{}:{}", r.bin.display(), std::env::var("PATH").unwrap());
+        if !whole {
+            let tools = r.root.join("tools");
+            std::fs::create_dir_all(&tools).unwrap();
+            for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap()) {
+                for tool in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                    if tool.file_name() != "socat" {
+                        let _ =
+                            std::os::unix::fs::symlink(tool.path(), tools.join(tool.file_name()));
+                    }
+                }
+            }
+            path = format!("{}:{}", r.bin.display(), tools.display());
+        }
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let mut runner = start(&r, port, &home, &work, &path);
+        let (mut ws, _) = accept(&r, &l, &[]).await;
+
+        let ran = work.join("ran");
+        model.script(vec![bash(format!(
+            "touch '{}'; curl -s -m 5 --noproxy '' -o /dev/null -w 'got-%{{http_code}}' http://localhost:{}/ ; true",
+            ran.display(),
+            model.port
+        ))]);
+        let mut offline = bot_assignment("run_off", "bot_own", "look");
+        offline["fromOwner"] = json!(true);
+        offline["network"] = json!(false);
+        send(&mut ws, offline).await;
+        let result = next(&mut ws, "result").await;
+        assert_eq!(
+            result["outcome"],
+            if whole { "finished" } else { "failed" },
+            "{result}"
+        );
+        assert_eq!(ran.exists(), whole, "{result} {:?}", model.results());
+        // 404 is the scripted model's own answer to a plain GET.
+        assert!(
+            !whole || model.all().contains("got-"),
+            "{:?}",
+            model.results()
+        );
+        assert!(!model.all().contains("got-404"), "{:?}", model.results());
+        let _ = runner.kill().await;
+    }
 }

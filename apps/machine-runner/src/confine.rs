@@ -108,6 +108,12 @@ pub async fn missing(tool: Tool) -> Option<String> {
             return Some(format!("needs Claude Code {a}.{b}.{c} or newer"));
         }
     }
+    no_sandbox().await
+}
+
+/// Why Claude Code can't hold a command here, or None when it can. Asked before a run rather than left to Claude
+/// Code: it lets a run start without its sandbox where it takes the whole computer to be one.
+pub async fn no_sandbox() -> Option<String> {
     if cfg!(target_os = "macos") {
         return None;
     }

@@ -202,8 +202,9 @@ says `always`, and a local `always` never loosens Context's `away` or `never`.
   runner chooses (`--session-id`, or `--resume` for a later part or after a
   restart). Permission `read` allows only Read, Glob and Grep; `edits` uses
   `acceptEdits` plus `Bash(<cmd>:*)` for the allowed commands; `full` is
-  `bypassPermissions`. With network off, a sandbox settings file (bubblewrap
-  on Linux; a no-network run refuses to start without it). Mail and
+  `bypassPermissions`. With network off, a sandbox settings file (a working
+  `bwrap` and `socat` on Linux; a no-network run refuses to start without
+  them, and its commands reach no host but Context's). Mail and
   interrupts go into the same stdin session.
 - **Codex**: `codex exec [resume ID] --json --skip-git-repo-check --cd DIR`
   with `--sandbox read-only|workspace-write` and the network setting, one

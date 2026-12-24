@@ -162,6 +162,13 @@ pub async fn run(
             .await;
     }
 
+    // An offline run has Claude Code's sandbox to keep it so, or it does not start.
+    if a.tool == Tool::Claude && !a.network && confine::no_sandbox().await.is_some() {
+        return fail(
+            "offline runs need a sandbox (bubblewrap and socat on Linux)",
+            &record,
+        );
+    }
     let driver = match prepare_driver(&ctx, &a, &run_dir, &place, resume, &record.session) {
         Ok(d) => d,
         Err(code) => return fail(code, &record),
@@ -244,12 +251,6 @@ fn prepare_driver(
             let settings = if network {
                 None
             } else {
-                if cfg!(target_os = "linux") && crate::facts::which("bwrap").is_none() {
-                    // Claude Code's sandbox needs bubblewrap on Linux; without
-                    // it a no-network run cannot be held to that, so it does
-                    // not start.
-                    return Err("no-network runs need bubblewrap (bwrap) installed");
-                }
                 let host = crate::cli::host_of(&a.grant.mcp_url).to_string();
                 let path = run_dir.join("settings.json");
                 std::fs::write(&path, crate::claude::sandbox_settings(&host).to_string())
