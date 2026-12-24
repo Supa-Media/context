@@ -83,7 +83,7 @@ export function ColumnMenu({
   );
 
   return (
-    <Popover anchor={anchor} width={280} maxHeight={phone ? 680 : 560} onDismiss={onClose} testID="sheet-column-menu">
+    <Popover name="Column menu" anchor={anchor} width={280} maxHeight={phone ? 680 : 560} onDismiss={onClose} testID="sheet-column-menu">
       <View style={styles.top}>
         <TextField
           label="Column name"

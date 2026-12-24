@@ -13,7 +13,9 @@ Context is a notes product. Telemetry may describe app behavior, never note
 content.
 
 - PostHog web replay masks every text input, rendered text node, image,
-  sensitive DOM attribute, video, canvas, and file input.
+  video, canvas, and file input, and every DOM attribute except the ones a
+  replay needs to draw the page (`replayAttributes.ts`).
+- Campaign tags, click ids and search words never leave as event properties.
 - Native replay is disabled. The native SDK cannot globally mask rendered text,
   so enabling it would expose context names and other private interface text.
 - Replay does not capture console logs or network telemetry.

@@ -35,9 +35,10 @@ import { StyleSheet, View } from "react-native";
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
+import { StatusWords } from "../design/components/StatusWords";
 import { Switch } from "../design/components/Switch";
 import { Text } from "../design/components/Text";
-import { ChoiceGroup, FormError, Notice, TextField } from "../design/components/Input";
+import { ChoiceGroup, FormError, TextField } from "../design/components/Input";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { HUMAN_CHECK_AVAILABLE, HumanCheck } from "./HumanCheck";
 import {
@@ -134,12 +135,8 @@ export function ShareForm({
   if (phase === "sent") {
     return (
       <View style={styles.form} testID="share-form-sent">
-        <Notice tone="ok">
-          <Text variant="rowSub">
-            Sent. Your answer has gone to whoever sent you this link — it cannot
-            be changed or taken back from here.
-          </Text>
-        </Notice>
+        <StatusWords tone="done">Sent</StatusWords>
+        <Text variant="rowSub">It went to whoever sent you this link. It cannot be changed or taken back from here.</Text>
       </View>
     );
   }
@@ -177,14 +174,12 @@ export function ShareForm({
       {error === null ? null : <FormError headline={error} />}
 
       <Text variant="meta" style={styles.final}>
-        Your answer is final. You are not signed in, so there is no way to come
-        back and change it, and you will not be able to read what anybody else
-        sent.
+        Your answer is final. You can't come back to change it, or read what anybody else sent.
       </Text>
 
       <Button
         label={phase === "sending" ? "Sending…" : "Send"}
-        variant="accent"
+        kind="primary"
         onPress={() => void send()}
         disabled={phase === "sending"}
         testID="share-form-send"

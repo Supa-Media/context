@@ -141,7 +141,7 @@ function SeatBox({ node, ctx }: { node: OrgNode; ctx: Ctx }) {
         disabled={onSeat === undefined}
         accessibilityRole="button"
         accessibilityLabel={`${positionName(position)}, ${holder === null ? "vacant" : `held by ${holder}`}`}
-        aria-selected={selected}
+        aria-pressed={selected}
         style={[styles.seat, compact && styles.seatPhone, roundTop, held.length + reports.length === 0 && roundBottom]}
         testID={`org-seat-${id}`}
       >

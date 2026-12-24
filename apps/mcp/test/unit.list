@@ -57,6 +57,7 @@ test/meaningSearch.test.mjs
 test/meaningFromObjectGate.test.mjs
 test/searchWordsRevamp.test.mjs
 test/appSearch.test.mjs
+test/appTimings.test.mjs
 test/meaningServe.test.mjs
 test/meaningById.test.mjs
 test/meaningWrite.test.mjs
@@ -313,6 +314,7 @@ test/noteVisibilityOp.test.mjs
 test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
+test/pushBehindObject.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
@@ -647,10 +649,12 @@ test/botEnvironmentMultiAccount.test.mjs
 test/botSignInSteps.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
+test/grepConcurrency.test.mjs
 test/grepFolderScope.test.mjs
 test/grepGlob.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
+test/grepWaitAccess.test.mjs
 test/groupRuleARoom.test.mjs
 test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
@@ -710,6 +714,7 @@ test/orgGuide.test.mjs
 test/orgGuide-latency.test.mjs
 test/orientLatency.test.mjs
 test/orientOneTrip.test.mjs
+test/oneTripLostAnswer.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs

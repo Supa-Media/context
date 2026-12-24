@@ -29,6 +29,7 @@ const mockStart = jest.fn();
 let mockHome: Record<string, unknown> | undefined;
 
 jest.mock("convex/react", () => ({
+  useConvex: () => undefined,
   useQuery: () => mockHome,
   useMutation: () => mockStep,
 }));

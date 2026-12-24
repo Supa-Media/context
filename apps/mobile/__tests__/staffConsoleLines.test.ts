@@ -69,7 +69,7 @@ describe("Lines page: render", () => {
 
   it("shows Loading until the setting answers", () => {
     const html = linesPage.render!(asD(fakeData({ setting: undefined } as never)));
-    expect(html).toContain("Loading…");
+    expect(html).toContain('aria-label="Loading"');
     expect(html).not.toContain("data-act=\"lnsave\"");
   });
 
