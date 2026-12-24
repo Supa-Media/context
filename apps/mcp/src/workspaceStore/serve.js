@@ -8,7 +8,6 @@
 import { BOT_STATE_OP, serveBotState, serveTexBots } from "./botStates.js";
 import { isBotStoreOp, serveBotStores } from "./botStores.js";
 import { serveMachineCall } from "./serveMachines.js";
-import { serveMacCall } from "./macSockets.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { canSee } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
@@ -324,8 +323,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === "ws.open" && fields.runnerWorkspace) rows.runnerWorkspace(fields.runnerWorkspace);
     const membership = await serveMembersCall(store, op, fields);
     if (membership !== null) return membership;
-    // The computers this workspace owns and their runs (`serveMachines.js`), and the person's Mac (`macSockets.js`).
-    const machine = (await serveMachineCall(store, op, fields)) ?? (await serveMacCall(store, op, fields));
+    // The computers this workspace owns and their runs, and the person's Mac (`serveMachines.js`).
+    const machine = await serveMachineCall(store, op, fields);
     if (machine !== null) return machine;
     // The sealed binding and the one call a request's store is opened from (`bindingRows.js`).
     // `ws.open` waits for an open mark like every read, and says whether one is still open (`marks.js`), so the
