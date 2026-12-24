@@ -271,3 +271,16 @@ test("while Tex in mail is off, nothing is read, marked or run", async () => {
   assert.deepEqual(world.read, []);
   assert.deepEqual(off.calls.map((entry) => entry.method), ["runWired"]);
 });
+
+// SUPA-254: an ask to an executive assistant position this person's Tex holds is Tex's ask too.
+test("an ask to a Tex-held seat is the run's ask when the seat is named; without it, only lines to tex are", () => {
+  const note = noteWith([
+    { kind: "mail", from: "steve-jobs", app: "Claude · @seyi", to: "role:pos-12", text: "Can you approve the post?", mailKind: "ask", at: "2026-12-24T20:06:00.000Z", used: 0 },
+  ]);
+  assert.equal(mailTurn(note, "2026-12-24T20:05:59.999Z"), null, "no seat named: a line to a position is not to tex");
+  const turn = mailTurn(note, "2026-12-24T20:05:59.999Z", ["pos-11", "pos-12"]);
+  assert.equal(turn.to, "steve-jobs");
+  assert.match(turn.ask, /Can you approve the post/);
+  assert.equal(mailTurn(note, "2026-12-24T20:05:59.999Z", ["pos-30"]), null, "another position's ask is not this seat's");
+  assert.equal(mailTurn(note, "2026-12-24T20:06:00.000Z", ["pos-12"]), null, "nothing new since the mark");
+});

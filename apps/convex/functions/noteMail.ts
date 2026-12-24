@@ -18,7 +18,7 @@ import { addressable, contextsForGrant, resolveLiveGrant, resolveRunGrant } from
 import { resolveHelperGrant } from "./lib/controlPlane/helperGrants";
 import { getMembership } from "./lib/workspaceAuth";
 import { deviceStillLive } from "./texMachineDevices";
-import { TEXTS_CLIENT_ID } from "./textLinks";
+import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { wakeChatReplyLook } from "./lib/textGroupLooks";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "@context/shared/src/texContract/texClients.cjs";
@@ -428,6 +428,93 @@ export const jobMailboxes = internalQuery({
 });
 
 /**
+ * An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254; Seyi, 2026-12-23: "lets have a
+ * new ask wake my EA whoever it is"). The workspace object that saved the line asks here, behind the gateway's secret,
+ * with nobody signed in: it has already checked that the line is an ask to a Tex-held seat, and that its writer is a
+ * member of this workspace or a bot of one (`workspaceStore/asks/texSeatWake.js`). There is no sender token, so the
+ * same-person rule of `askTexMail` cannot be read off one; the seat is the boundary instead.
+ *
+ * The owner's Tex gets a mailbox as "tex" on the note, as if it had sent there itself (`mail.js`: a person's own Tex
+ * that sends unjoined keeps a mailbox), bound to their live texting grant, reading from just before the ask (`since`).
+ * A "tex" another live connection holds on the note is never taken. One run waits per mailbox, under the same hourly
+ * cap as `askTexMail`. Only ids cross, never a word of the mail.
+ *
+ * Answers the owner's personal workspace and the mailbox, whose Tex store the workspace object wakes, or null for
+ * every refusal alike.
+ */
+async function seatAsk(ctx: MutationCtx, args: { workspaceId: string; path: string; owner: string; since: number; mailboxId: string }): Promise<{ owner: Id<"workspaces">; mailboxId: string } | null> {
+    if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId) || !Number.isFinite(args.since)) return null;
+    const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
+    const userId = ctx.db.normalizeId("users", args.owner);
+    if (workspaceId === null || userId === null) return null;
+    if ((await getMembership(ctx, workspaceId, userId)) === null) return null;
+    const personal = await personalWorkspaceOf(ctx, userId);
+    if (personal === null) return null;
+    const texts = (
+      await ctx.db
+        .query("oauthGrants")
+        .withIndex("by_workspace_user", (q) => q.eq("workspaceId", personal).eq("userId", userId))
+        .take(100)
+    ).find((g) => g.clientId === TEXTS_CLIENT_ID && g.status === "active");
+    if (texts === undefined) return null;
+    const rows = await ctx.db
+      .query("noteMailboxes")
+      .withIndex("by_workspace_path_name", (q) => q.eq("workspaceId", workspaceId).eq("path", args.path).eq("name", TEX_NAME))
+      .take(20);
+    let box: Doc<"noteMailboxes"> | null = null;
+    for (const row of rows) {
+      const grant = await ctx.db.get(row.grantId);
+      if (row.grantId === texts._id && isTexBox(row, grant)) {
+        box = row;
+        break;
+      }
+    }
+    if (box === null) {
+      for (const row of rows) {
+        if (await joinIsDead(ctx, row)) await ctx.db.delete(row._id);
+        else return null;
+      }
+      const id = await ctx.db.insert("noteMailboxes", {
+        mailboxId: args.mailboxId,
+        grantId: texts._id,
+        workspaceId,
+        path: args.path,
+        name: TEX_NAME,
+        readThrough: new Date(args.since - 1).toISOString(),
+        createdAt: Date.now(),
+      });
+      box = (await ctx.db.get(id))!;
+    }
+    const now = Date.now();
+    const runs = await ctx.db
+      .query("texMailRuns")
+      .withIndex("by_mailbox", (q) => q.eq("mailboxId", box!.mailboxId))
+      .take(MAX_TEX_MAIL_RUNS_PER_HOUR + 100);
+    let recent = 0;
+    let waiting = false;
+    for (const run of runs) {
+      if (now - run.createdAt >= HOUR_MS) await ctx.db.delete(run._id);
+      else {
+        recent += 1;
+        if (run.status === "due") waiting = true;
+      }
+    }
+    if (!waiting) {
+      if (recent >= MAX_TEX_MAIL_RUNS_PER_HOUR) return null;
+      await ctx.db.insert("texMailRuns", {
+        mailboxId: box.mailboxId,
+        userId,
+        ownerWorkspaceId: texts.workspaceId,
+        workspaceId,
+        path: args.path,
+        status: "due",
+        createdAt: now,
+      });
+    }
+    return { owner: texts.workspaceId, mailboxId: box.mailboxId };
+}
+
+/**
  * Wake a person's own Tex for mail sent to it on a note (Dev, 2026-11-27: "Tex in mail should be the same flow as tex
  * in comments, its own mini tex"; `docs/decisions/note-mail.md`). The gateway asks with the sender's token, right
  * after the line is written: the sender must be the mailbox's own person (another of their AI clients or helpers; never
@@ -439,13 +526,17 @@ export const jobMailboxes = internalQuery({
  */
 export const askTexMail = internalMutation({
   args: {
-    hashedAccessToken: v.string(),
+    hashedAccessToken: v.optional(v.string()),
     workspaceId: v.string(),
     path: v.string(),
     mailboxId: v.string(),
+    /** An ask to an executive assistant position Tex holds (SUPA-254): whose Tex, and the ask's time. No sender token. */
+    seat: v.optional(v.object({ owner: v.string(), since: v.number() })),
   },
-  returns: v.union(v.null(), v.object({ owner: v.id("workspaces") })),
+  returns: v.union(v.null(), v.object({ owner: v.id("workspaces"), mailboxId: v.optional(v.string()) })),
   handler: async (ctx, args) => {
+    if (args.seat !== undefined) return await seatAsk(ctx, { workspaceId: args.workspaceId, path: args.path, owner: args.seat.owner, since: args.seat.since, mailboxId: args.mailboxId });
+    if (args.hashedAccessToken === undefined) return null;
     if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return null;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return null;
@@ -492,6 +583,7 @@ export const askTexMail = internalMutation({
     return { owner: grant.workspaceId };
   },
 });
+
 
 /**
  * A group chat's Tex sent mail on a note without joining it: the chat keeps a mailbox there (`chatSeatMailbox`). Only

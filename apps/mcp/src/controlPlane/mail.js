@@ -69,6 +69,16 @@ export function createMailMethods({ post }) {
     },
 
     /**
+     * Wake the Tex that holds an executive assistant position for an ask sent to that seat (SUPA-254,
+     * `workspaceStore/asks/texSeatWake.js`): `{owner, mailboxId}`, the person's personal workspace and their Tex's
+     * mailbox on the note, or null for every refusal. Behind the gateway's secret; ids only.
+     */
+    async askTexSeatMail(workspaceId, path, owner, since) {
+      const answer = await post("/gateway/mail/tex", { workspaceId, path, seatOwner: owner, since });
+      return typeof answer?.owner === "string" && typeof answer?.mailboxId === "string" ? { owner: answer.owner, mailboxId: answer.mailboxId } : null;
+    },
+
+    /**
      * Wake a group chat's check-in for a line sent to its chat mailbox on this note (`functions/noteMail.ts`): true when
      * the control plane brought the check-in forward with the note named. Nothing is posted to the chat from here.
      */

@@ -1,0 +1,158 @@
+// An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254,
+// src/workspaceStore/asks/texSeatWake.js). Made-up people and mail only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { seedSeats } from "./orgSeats.mjs";
+import { at, line, note, workspace } from "./mailRowsFixture.mjs";
+import { texSeatWake, texSeatWakeOn, texSeats, writerMember } from "../src/workspaceStore/asks/texSeatWake.js";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
+import { mailBots } from "../src/workspaceStore/mailBots.js";
+import { texSitsFor } from "../src/workspaceStore/texAssistant.js";
+
+const MAIL = "inbox/mail/direct/pos-12--pos-20.md";
+const NOTE = "0199a000-0000-7000-8000-000000000012";
+const DAY = 21;
+const seat = (id, kind, actor, parent) => ({ id, kind, actor, parent, title: id, areas: [], path: "organization/positions/" + id + ".md" });
+const card = (slug, owner) => ({ path: "bots/" + owner + "/" + slug + "/about.md", folder: "bots/" + owner + "/" + slug, slug, ownerFolder: owner, props: { bot: slug, holder: slug, belongs_to: "@" + owner } });
+
+// Sayo (pos-11) has Tex as executive assistant (pos-12); Steve Jobs (pos-20) is Seyi's bot; helper is Sayo's own bot.
+async function office({ texSeat = true } = {}) {
+  const space = workspace({ now: Date.parse(at(30, DAY)) });
+  const seats = [
+    seat("pos-1", "human", "acct-seyi", null),
+    seat("pos-20", "bot", "steve-jobs", "pos-1"),
+    seat("pos-11", "human", "acct-sayo", "pos-1"),
+    seat("pos-12", "bot", texSeat ? "tex" : "billy", "pos-11"),
+    seat("pos-13", "bot", "helper", "pos-11"),
+  ];
+  seedSeats(space.sql, seats);
+  let lines = [];
+  await space.make(NOTE, MAIL, note(lines));
+  const people = commentPings(space.sql);
+  people.learn("@seyi", "acct-seyi");
+  people.learn("@sayo", "acct-sayo");
+  const cards = [card("steve-jobs", "seyi"), card("helper", "sayo"), card("billy", "sayo")];
+  const props = { "areas/people/sayo.md": { kind: "person" }, "areas/people/seyi.md": { kind: "person" } };
+  const facts = {
+    jobs: () => ({ jobs: { areas: "areas" } }),
+    props: ({ paths }) => ({ props: paths.filter((path) => props[path]).map((path) => ({ path, props: JSON.stringify({ properties: props[path] }) })) }),
+    projectList: () => ({ projects: [] }),
+  };
+  const bots = { cards: () => cards, cardOf: (name) => cards.find((each) => each.slug === name) ?? null, cardOfMail: (name) => cards.find((each) => each.slug === name) ?? null, texSits: (handle) => texSitsFor(space.sql, handle) };
+  const store = { sql: space.sql, rows: space.rows, objects: space.objects, facts, mailBots: mailBots(space.sql), areaRoutines: { bots } };
+  const asked = [];
+  const woken = [];
+  const flags = { on: true, refuse: false };
+  const wake = texSeatWake(store, {
+    ask: async (workspaceId, path, owner, since) => {
+      asked.push({ path, owner, since });
+      return flags.refuse ? null : { owner: "personal-" + owner, mailboxId: "mb_00000000000000aa" };
+    },
+    wake: async (owner, mailboxId) => void woken.push({ owner, mailboxId }),
+    workspaceId: () => "ws-supa",
+    enabled: () => flags.on,
+    now: () => space.clock.now,
+    defer: () => {},
+  });
+  const send = async (...more) => {
+    lines = [...lines, ...more];
+    await space.put(NOTE, note(lines));
+    wake.noted("notes/" + NOTE + ".md", { changed: true });
+  };
+  const run = () => wake.run();
+  return { space, store, wake, asked, woken, flags, send, run };
+}
+const ask = (minute, from, to = "role:pos-12", kind = "ask") => line(at(minute, DAY), from, to, "[topic: Approval] Can you approve?", { kind });
+
+test("another member's bot asking the Tex-held EA seat wakes that person's Tex", async () => {
+  const w = await office();
+  await w.send(ask(20, "steve-jobs"));
+  assert.deepEqual(await w.run(), ["acct-sayo"]);
+  assert.equal(w.asked.length, 1);
+  assert.equal(w.asked[0].path, MAIL);
+  assert.equal(w.asked[0].since, Date.parse(at(20, DAY)));
+  assert.deepEqual(w.woken, [{ owner: "personal-acct-sayo", mailboxId: "mb_00000000000000aa" }]);
+});
+
+test("the same person, their own bot, or another member asking the seat wakes Tex", async () => {
+  for (const from of ["@sayo", "helper", "@seyi"]) {
+    const w = await office();
+    await w.send(ask(20, from));
+    assert.deepEqual(await w.run(), ["acct-sayo"], from);
+  }
+});
+
+test("an ask to the person's own position, while Tex is their assistant, wakes Tex", async () => {
+  const w = await office();
+  await w.send(ask(20, "steve-jobs", "role:pos-11"));
+  assert.deepEqual(await w.run(), ["acct-sayo"]);
+});
+
+test("a plain note, a reply, an ack or a close to the seat wakes nobody", async () => {
+  for (const kind of [undefined, "ack", "close"]) {
+    const w = await office();
+    await w.send(line(at(20, DAY), "steve-jobs", "role:pos-12", "FYI, the deck is ready.", kind ? { kind } : {}));
+    assert.deepEqual(await w.run(), [], String(kind));
+  }
+  const w = await office();
+  await w.send(line(at(20, DAY), "steve-jobs", "role:pos-12", "Following up.", { re: at(19, DAY) }));
+  assert.deepEqual(await w.run(), [], "a reply with no ask");
+});
+
+test("a writer who is no member and no member's bot, or Tex itself, wakes nobody", async () => {
+  for (const from of ["outsider", "nobody-bot", "tex"]) {
+    const w = await office();
+    await w.send(ask(20, from));
+    assert.deepEqual(await w.run(), [], from);
+  }
+});
+
+test("a seat a bot holds, not Tex, wakes no Tex", async () => {
+  const w = await office({ texSeat: false });
+  await w.send(ask(20, "steve-jobs"));
+  assert.deepEqual(await w.run(), []);
+});
+
+test("re-saving wakes nobody; a new ask wakes again; several together make one wake", async () => {
+  const w = await office();
+  await w.send(ask(20, "steve-jobs"));
+  await w.run();
+  await w.send();
+  await w.run();
+  assert.equal(w.asked.length, 1, "saved again");
+  await w.send(ask(22, "steve-jobs"), ask(23, "helper"));
+  await w.run();
+  assert.equal(w.asked.length, 2);
+  assert.equal(w.asked[1].since, Date.parse(at(22, DAY)), "the earliest of the burst");
+});
+
+test("an ask from before the hour wakes nobody", async () => {
+  const w = await office();
+  await w.send(ask(20, "steve-jobs"));
+  w.space.clock.now += 2 * 60 * 60 * 1000;
+  assert.deepEqual(await w.run(), []);
+});
+
+test("the control plane refusing wakes no Tex store, and a failure fails nothing", async () => {
+  const w = await office();
+  w.flags.refuse = true;
+  await w.send(ask(20, "steve-jobs"));
+  assert.deepEqual(await w.run(), []);
+  assert.deepEqual(w.woken, []);
+});
+
+test("the switch, and the seats and writers it reads", async () => {
+  assert.equal(texSeatWakeOn({}), true);
+  assert.equal(texSeatWakeOn({ CONTEXT_TEX_SEAT_WAKE: "off" }), false);
+  const w = await office();
+  const seats = texSeats(w.store);
+  assert.deepEqual([...seats.get("acct-sayo")].sort(), ["pos-11", "pos-12"]);
+  assert.equal(seats.has("acct-seyi"), false);
+  assert.equal(writerMember(w.store, "steve-jobs"), "acct-seyi");
+  assert.equal(writerMember(w.store, "@sayo"), "acct-sayo");
+  assert.equal(writerMember(w.store, "outsider"), null);
+  const source = readFileSync(new URL("../src/workspaceStore.js", import.meta.url), "utf8");
+  assert.match(source, /this\.store\?\.texSeatWake\?\.noted\(key, change\)/);
+  assert.match(source, /runIfDue\("texseatwake"/);
+});

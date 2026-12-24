@@ -24,6 +24,13 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 import { newLedger } from "../../../../packages/shared/src/texContract/egressLedger.cjs";
 import { readNoteAs, targetOf } from "../../../../packages/shared/src/texContract/noteRunFacts.cjs";
 import { readsAs, runWired, sessionFacts, texWorker } from "./noteRunDoor.js";
+import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../projects/positionPaths.js";
+import { positionsFromNotes } from "../projects/positionsFromNotes.js";
+import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
+import { texSeated } from "../tools/notes/personSeat.js";
+import { factProps } from "../tree/facts.js";
+import { folderEntries } from "../tree/level.js";
+import { withTexSeats } from "../workspaceStore/orgChart.js";
 
 export const MAIL_RUN_PATH = "/tex/mail-run";
 /** The texting client (`apps/convex/functions/textLinks.ts` `TEXTS_CLIENT_ID`). */
@@ -39,6 +46,32 @@ const NEW_LINES = 10;
 const MAX_LINE = 4_000;
 const MAX_ASK = 4_000;
 const MAILBOX = /^mb_[a-z0-9]{8,32}$/;
+const SILENT = new Set(mail.SILENT_KINDS ?? []);
+
+/**
+ * The positions whose asks this person's Tex answers here (SUPA-254): the executive assistant position Tex holds
+ * straight under one of theirs, and their own positions while Tex is their assistant. Read from the position notes
+ * the run's session reads, as orient's Tex seat line reads them; none when it holds none.
+ */
+export async function texSeatIds(store) {
+  try {
+    const listed = (await folderEntries(store, POSITIONS_ROOT, { depth: 1 })).map(({ key }) => key);
+    const paths = preferFolders(listed.filter((path) => isPositionNotePath(path)));
+    if (paths.length === 0) return [];
+    const facts = await factProps(store, paths);
+    const notes = paths.map((path) => ({ path, properties: facts?.get(path)?.props?.properties })).filter((note) => note.properties);
+    const plain = positionsFromNotes(notes, [], true).positions;
+    const seats = withTexSeats(plain);
+    const names = new Set(speakersOf(store));
+    const mine = seats.filter((seat) => seat.kind === "human" && seat.tex !== true && names.has(String(seat.handle ?? "").toLowerCase()));
+    const ids = new Set(mine.flatMap((seat) => [seat.id, ...(seat.aliases ?? [])]));
+    const held = seats.filter((seat) => seat.tex === true && mine.some((own) => own.id === seat.parent));
+    for (const seat of held) for (const id of [seat.id, ...(seat.aliases ?? [])]) ids.add(id);
+    return held.length > 0 || (await texSeated(store, speakerOf(store)).catch(() => false)) ? [...ids] : [];
+  } catch {
+    return [];
+  }
+}
 
 const json = (body, status = 200) => Response.json(body, { status });
 const text = (value, max, min = 1) => typeof value === "string" && value.length >= min && value.length <= max;
@@ -54,12 +87,14 @@ function texting(session) {
  * Tex), as the ask, and the lines before them as the thread. A line to everyone, or to another name, is never Tex's
  * ask (Dev, 2026-11-29: Tex answered asks meant for Grok Bot). `null` when nothing new waits.
  */
-export function mailTurn(noteText, readThrough) {
+export function mailTurn(noteText, readThrough, seats = []) {
   const { events } = mail.parseMail(typeof noteText === "string" ? noteText : "");
   const lines = events.filter((event) => event.kind === "mail");
-  const fresh = mail
-    .newFor(lines, TEX, readThrough)
-    .filter((event) => event.to === TEX)
+  // An ask to an executive assistant position this person's Tex holds is Tex's ask too (SUPA-254, seat wake).
+  const seatTo = (event) => seats.some((id) => event.to === "role:" + id || (Array.isArray(event.also) && event.also.includes("role:" + id)));
+  const after = Number.isFinite(Date.parse(readThrough)) ? Date.parse(readThrough) : -Infinity;
+  const fresh = lines
+    .filter((event) => Date.parse(event.at) > after && event.from !== TEX && (event.to === TEX || (seats.length > 0 && seatTo(event) && !SILENT.has(event.mailKind))))
     .slice(-NEW_LINES);
   if (fresh.length === 0) return null;
   const first = lines.indexOf(fresh[0]);
@@ -110,11 +145,12 @@ async function serveRun(request, store, session, env, deps) {
   // `person_said` (`apps/mcp/src/tools/session.js` `judgedGate`). Tex's Worker marks each of its calls the same way.
   const run = { ...session, egress: { ...(session.egress ?? {}), complete: true, ledger: newLedger(), texting: false, ownRun: true } };
   Object.defineProperty(run, "accessToken", { value: session.accessToken, enumerable: false });
-  const dispatch = (deps.dispatchFor ?? readsAs)(store, run);
+  let dispatch = (deps.dispatchFor ?? readsAs)(store, run);
   const readStarted = Date.now();
   const note = await readNoteAs(dispatch, path, target.context);
   if (note === null) return json({ error: "not_readable" }, 404);
-  const turn = mailTurn(note.note, box.readThrough);
+  const seats = await texSeatIds(store);
+  const turn = mailTurn(note.note, box.readThrough, seats);
   const started = (deps.now ?? Date.now)();
   if (turn === null) {
     console.log(JSON.stringify({ event: "mail_run", outcome: "nothing" }));

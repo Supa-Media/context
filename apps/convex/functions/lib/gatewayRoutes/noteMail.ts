@@ -132,9 +132,23 @@ export async function gatewayMailJobsHandler(ctx: ActionCtx, body: Record<string
  * `askTexMail`). The token is the sender's; `null` answers every refusal alike.
  */
 export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  const accessToken = stringField(body, "accessToken");
   const workspaceId = stringField(body, "workspaceId");
   const path = stringField(body, "path");
+  // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since }`, from the
+  // workspace object that saved the line, with no sender token; `{ owner, mailboxId }` comes back.
+  if (body.seatOwner !== undefined) {
+    const seatOwner = stringField(body, "seatOwner");
+    const since = typeof body.since === "number" ? body.since : null;
+    if (workspaceId === null || path === null || seatOwner === null || since === null) return json({ owner: null });
+    const seated = await ctx.runMutation(internal.functions.noteMail.askTexMail, {
+      workspaceId,
+      path,
+      mailboxId: `mb_${randomOpaqueToken(8)}`,
+      seat: { owner: seatOwner, since },
+    });
+    return json(seated === null || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
+  }
+  const accessToken = stringField(body, "accessToken");
   const mailboxId = stringField(body, "mailboxId");
   if (accessToken === null || workspaceId === null || path === null || mailboxId === null) return json({ owner: null });
   const asked = await ctx.runMutation(internal.functions.noteMail.askTexMail, {
