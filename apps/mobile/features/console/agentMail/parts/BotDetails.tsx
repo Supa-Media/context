@@ -13,6 +13,7 @@ import { Button } from "../../../design/components/Button";
 import { Loading } from "../../../design/components/Loading";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
+import { OneSolid, StandingButton } from "../../../design/components/SolidButton";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -79,7 +80,7 @@ export function BotDetails({
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   return (
-    <>
+    <OneSolid>
       <View style={styles.who}>
         {face}
         {name === null ? null : <Text role="heading" aria-level={2} style={styles.name}>{name}</Text>}
@@ -88,7 +89,7 @@ export function BotDetails({
       {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? <BotNow sign={sign} known={null} /> : <Body name={name} sign={sign} bot={bot} file={file} onFile={onFile} onHelper={onHelper} />}
       {children}
       <OpenLinks links={links} />
-    </>
+    </OneSolid>
   );
 }
 
@@ -145,7 +146,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
       <BotNow sign={sign} known={known} where={bot.status?.first === true ? known : null} trouble={bot.trouble}>
         {bot.onChat === undefined && bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
           <View style={styles.acts}>
-            {bot.onChat === undefined ? null : <Button kind="primary" size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
+            {bot.onChat === undefined ? null : <StandingButton size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
             {bot.onWake === undefined || bot.paused ? null : <Button kind="quiet" size={size} label={busy === "wake" || woken ? "Waking up" : "Wake now"} disabled={busy !== null || woken} onPress={() => void act("wake", bot.onWake!)} testID="bot-panel-wake" />}
             {bot.onPause === undefined ? null : <Button kind="quiet" size={size} label={bot.paused ? "Resume" : "Pause"} disabled={busy !== null} onPress={() => void act("pause", bot.onPause!)} testID="bot-panel-pause" />}
           </View>

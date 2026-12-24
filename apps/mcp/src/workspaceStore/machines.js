@@ -33,8 +33,8 @@
  *     `bot` is `{ ownerId, name? }`, `want` is `{ machineId?: "any" | <id>,
  *     tool?: "claude" | "codex", folder?: string }` (any machine, the first of
  *     its tools that admits, the `@work` folder). The machines that would
- *     admit the bot now, the bot owner's own first, then by id; empty when
- *     none would. Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
+ *     admit the bot now, by id; empty when none would. Any means any the
+ *     bot's owner owns: a colleague's is picked only when it is named. Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
  *
  *   botMachineOrder(rows, botOwnerId) → rows, the bot owner's own first (pure).
  */
@@ -183,7 +183,8 @@ export function botMachineOrder(rows, botOwnerId) {
 }
 
 /**
- * The machines that would admit a bot's run now, its owner's own first (signature at the top of this file).
+ * The machines that would admit a bot's run now (signature at the top of this file). With none named, only the bot
+ * owner's own: a colleague who lends theirs to every bot is asked by name, never picked for somebody who said "any".
  * Reads only; `machines.admit` decides, so this can never list a machine an assignment would be refused on for a
  * rule (a slot may still be taken between the two).
  */
@@ -193,7 +194,7 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
   const named = want.machineId === undefined || want.machineId === null || want.machineId === "any" ? null : want.machineId;
   const picked = [];
   for (const machine of botMachineOrder(machines.list(), bot.ownerId)) {
-    if (named !== null && machine.id !== named) continue;
+    if (named === null ? machine.ownerId !== bot.ownerId : machine.id !== named) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
     const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });

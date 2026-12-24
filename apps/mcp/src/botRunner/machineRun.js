@@ -125,10 +125,10 @@ export function botComputers(sql, deps) {
     arm();
   };
 
-  /** Why no computer would admit the bot now: the named machine's own reason, or the most hopeful among them all. */
+  /** Why no computer would admit the bot now: the named machine's own reason, or the most hopeful among its owner's. */
   const whyNone = (bot, want) => {
     const named = want.machineId && want.machineId !== "any" ? want.machineId : null;
-    const candidates = machines.list().filter((machine) => machine.mailOnly !== true && (named === null || machine.id === named));
+    const candidates = machines.list().filter((machine) => machine.mailOnly !== true && (named === null ? machine.ownerId === bot.ownerId : machine.id === named));
     const codes = new Set();
     for (const machine of candidates) {
       const tool = want.tool ?? machine.tools[0];

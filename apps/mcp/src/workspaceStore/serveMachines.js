@@ -305,7 +305,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, ask: answered });
       }
       case MACHINE_OPS.FOR_BOT:
-        // The machines a bot's run could start on now, its owner's own first (`machines.js` `machinesForBot`).
+        // The machines a bot's run could start on now: its owner's own, or the one named (`machines.js` `machinesForBot`).
         store.machineSockets.prune?.();
         return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder }) });
       case MACHINE_OPS.NOTES:

@@ -7,6 +7,7 @@
 
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
+import { SolidButton } from "../../../../design/components/SolidButton";
 import { Icon } from "../../../../design/components/Icon";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../../design/components/Text";
@@ -90,7 +91,7 @@ export function EditFoot({ touch = false, onCancel, onSave, busy, note = "Applie
         {note}
       </Text>
       <Button label="Cancel" kind="quiet" size={touch ? "lg" : "sm"} onPress={onCancel} testID={`${testID}-cancel`} />
-      <Button label={busy ? "Saving…" : saveLabel} kind="primary" size={touch ? "lg" : "sm"} disabled={busy} onPress={onSave} testID={`${testID}-save`} />
+      <SolidButton label={busy ? "Saving…" : saveLabel} size={touch ? "lg" : "sm"} disabled={busy} onPress={onSave} testID={`${testID}-save`} />
     </View>
   );
 }

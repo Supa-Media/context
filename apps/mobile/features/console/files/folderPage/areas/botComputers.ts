@@ -15,7 +15,7 @@ import type { Machine } from "../../../../tex/page/texMachineTypes";
 /** What the rows read of a computer: who it is, whether it is connected, and whose bots it takes. */
 export type RunComputer = Pick<Machine, "id" | "name" | "state" | "bots" | "canBots" | "mine">;
 
-/** The card's `computer:` for "the first one that admits it" (`botRunner.cjs`). */
+/** The card's `computer:` for "the first of its owner's own that admits it" (`botRunner.cjs`). */
 export { ANY_COMPUTER };
 export const ANY_COMPUTER_WORDS = "Any with room";
 
@@ -39,9 +39,12 @@ export function computerRefusal(computer: RunComputer, botMine: boolean): string
   return null;
 }
 
-/** Whether any of the computers the reader can see would take a bot of theirs: what Add a bot asks before offering one. */
+/**
+ * Whether one of the reader's own computers would take a bot of theirs: what Add a bot asks before offering one. A new
+ * bot says `computer: any`, which is never a colleague's, so a colleague's alone offers nothing it could start on.
+ */
 export const anyComputerAllows = (computers: readonly RunComputer[] | null | undefined, botMine = true) =>
-  (computers ?? []).some((each) => listed(each) && computerRefusal(each, botMine) === null);
+  (computers ?? []).some((each) => listed(each) && each.mine !== false && computerRefusal(each, botMine) === null);
 
 export interface ComputerChoice {
   readonly id: string;
@@ -51,10 +54,10 @@ export interface ComputerChoice {
   readonly disabled?: boolean;
 }
 
-/** The Computer row's list: "Any with room", then each computer with its state, one that can't take the bot disabled. */
+/** The Computer row's list: "Any with room" and whose those are, then each computer with its state, one that can't take the bot disabled. */
 export function computerChoices(computers: readonly RunComputer[], botMine: boolean): ComputerChoice[] {
   return [
-    { id: ANY_COMPUTER, label: ANY_COMPUTER_WORDS },
+    { id: ANY_COMPUTER, label: ANY_COMPUTER_WORDS, meta: botMine ? "Your computers" : "Its owner's computers" },
     ...computers.filter(listed).map((each) => {
       const refused = computerRefusal(each, botMine);
       return refused === null ? { id: each.id, label: each.name, meta: computerStatus(each as Machine).words } : { id: each.id, label: each.name, meta: refused, disabled: true };

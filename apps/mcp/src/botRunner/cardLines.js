@@ -48,7 +48,7 @@ export function runLines(bot) {
       return { error: "invalid: bot.computer is \"any\" or one computer's id (letters, digits, - and _, up to 64); null to clear it. Pass one, then try again." };
     }
     lines.push(["computer", named]);
-    words.push(named === null || named === botRunner.ANY_COMPUTER ? "any computer that admits it" : `computer ${named}`);
+    words.push(named === null || named === botRunner.ANY_COMPUTER ? "any of its owner's computers that admits it" : `computer ${named}`);
   }
   return { lines, words };
 }
