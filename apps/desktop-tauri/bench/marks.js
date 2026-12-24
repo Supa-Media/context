@@ -49,6 +49,7 @@
       })(),
       fromDisk: performance.getEntriesByType("resource").filter((e) => e.name.startsWith("app:")).length,
       fromNetwork: performance.getEntriesByType("resource").filter((e) => e.name.includes("/_expo/") && e.name.startsWith("https:")).length,
+      bridge: typeof window.desktop === "object" && Object.isFrozen(window.desktop),
       subtle: !!(window.crypto && crypto.subtle),
       idb: typeof indexedDB,
       mic: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),

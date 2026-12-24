@@ -1,11 +1,13 @@
 //! What `app://console` answers.
 //!
-//! Only the page that says there is no saved copy yet. The offline work serves
-//! the saved copy here.
+//! The files of the console kept on this disk, for the document `launch` shows,
+//! and the page that says there is no saved copy yet. Never a document of the
+//! kept console: that one is shown at the console's own address or not at all.
 
 use std::borrow::Cow;
 
 use context_desktop_bridge::origin::{MIRROR_FAILURE_PATH, MIRROR_ORIGIN};
+use context_mirror::Mirror;
 use tauri::http::{Request, Response, StatusCode};
 use url::Url;
 
@@ -17,8 +19,17 @@ pub fn failure_url() -> Url {
 }
 
 /// `live` is the console's address, for the way back.
-pub fn serve(request: &Request<Vec<u8>>, live: &str) -> Response<Cow<'static, [u8]>> {
+pub fn serve(
+    request: &Request<Vec<u8>>,
+    live: &str,
+    kept: Option<&Mirror>,
+) -> Response<Cow<'static, [u8]>> {
     let uri = request.uri();
+    if uri.path() != MIRROR_FAILURE_PATH {
+        if let Some(file) = kept.and_then(|kept| kept_file(kept, &uri.to_string())) {
+            return file;
+        }
+    }
     let ours = uri.host() == Some("console") && uri.path() == MIRROR_FAILURE_PATH;
     let (status, body) = if ours {
         (
@@ -37,6 +48,19 @@ pub fn serve(request: &Request<Vec<u8>>, live: &str) -> Response<Cow<'static, [u
         .expect("constant headers")
 }
 
+fn kept_file(kept: &Mirror, address: &str) -> Option<Response<Cow<'static, [u8]>>> {
+    let file = kept.respond(address, "*/*", "");
+    if file.status != 200 || file.content_type.starts_with("text/html") {
+        return None;
+    }
+    Response::builder()
+        .header("content-type", file.content_type)
+        .header("x-content-type-options", "nosniff")
+        .header("cache-control", "no-store")
+        .body(Cow::Owned(file.body))
+        .ok()
+}
+
 fn attribute(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -52,6 +76,7 @@ mod tests {
         serve(
             &Request::builder().uri(uri).body(Vec::new()).unwrap(),
             "https://context.lc/",
+            None,
         )
         .status()
     }

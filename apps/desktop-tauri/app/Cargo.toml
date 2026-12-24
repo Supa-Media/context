@@ -15,6 +15,7 @@ tauri-build = "2.8.1"
 async-trait.workspace = true
 context-connection.workspace = true
 context-desktop-bridge.workspace = true
+context-mirror.workspace = true
 context-settings.workspace = true
 dirs = "6"
 gethostname = "1"
@@ -35,5 +36,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 rfd = { version = "0.18", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The version wry uses: the window's view is one of its types.
+webkit2gtk = "3"
 notify-rust = "4"
 rfd = { version = "0.18", default-features = false, features = ["gtk3"] }

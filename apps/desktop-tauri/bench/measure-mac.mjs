@@ -2,7 +2,9 @@
 // Launches each app several times on this Mac and prints what a person waits
 // for: window, first paint, first words, and the memory it settles at.
 //   node measure-mac.mjs <work dir> <runs> <arm>...
-// Arms: electron, or a WebViewProbe mode.
+// Arms: electron, tauri (a release build with debug assertions, which is what
+// lets it take marks.js), tauri-hosted (the same with no kept copy), or a
+// WebViewProbe mode.
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -78,11 +80,16 @@ async function overDebugger(port, deadline) {
 async function launch(arm, n) {
   const before = new Set(processes().map((p) => p.pid));
   const port = 9400 + n;
-  const command = arm === "electron"
+  const data = join(work, `${arm}-data`);
+  if (arm === "tauri-hosted") rmSync(join(data, "mirror"), { recursive: true, force: true });
+  const env = { ...process.env, CONTEXT_DESKTOP_UI_URL: "https://context.lc/console", CONTEXT_DESKTOP_INIT_SCRIPT: join(here, "marks.js") };
+  const command = arm.startsWith("tauri")
+    ? [join(work, "context-desktop"), ["--fake-signals", `--user-data-dir=${data}`]]
+    : arm === "electron"
     ? [join(work, "Context.app/Contents/MacOS/Context"), [`--remote-debugging-port=${port}`, `--user-data-dir=${join(work, "electron-profile")}`]]
     : [join(work, "probe"), [arm, join(work, "console"), join(here, "marks.js"), "4", "--hold"]];
   const started = Date.now();
-  const child = spawn(...command, { stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(...command, { stdio: ["pipe", "pipe", "inherit"], env });
   const watch = spawn(join(work, "windowwatch"), [String(child.pid)]);
   let watched = "";
   watch.stdout.on("data", (d) => (watched += d));
@@ -91,10 +98,12 @@ async function launch(arm, n) {
   else {
     let text = "";
     page = await new Promise((done, failed) => {
-      child.stdout.on("data", (d) => { text += d; if (text.includes("\n")) { const said = JSON.parse(text); done({ ...said.page, probeWindow: said.window, picture: said.picture }); }; });
+      child.stdout.on("data", (d) => { text += d; if (/"page":.*\n/.test(text)) { const said = JSON.parse(text.split("\n").find((line) => line.includes('"page":'))); done({ ...said.page, probeWindow: said.window, picture: said.picture }); }; });
       setTimeout(() => failed(new Error(`${arm} said nothing`)), 45_000).unref();
     });
   }
+  // The probe rests before it answers; the app answers at once, then fetches a newer console behind the page.
+  if (arm.startsWith("tauri")) await sleep(n === 0 ? 20_000 : 5000);
   const mem = memory(family(child.pid, before));
   child.kill("SIGTERM");
   await sleep(1500);

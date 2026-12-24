@@ -28,6 +28,7 @@ url = "2"
 
 context-desktop-bridge = { path = "crates/bridge" }
 context-connection = { path = "crates/connection" }
+context-mirror = { path = "crates/mirror" }
 context-settings = { path = "crates/settings" }
 
 [profile.release]

@@ -22,13 +22,23 @@ jobs:
   mac:
     name: Launch, memory and size on a Mac
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri
+      - name: Build the Rust app
+        working-directory: apps/desktop-tauri
+        env:
+          # Only so that it takes the bench's page script. Everything else is the release build.
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+        run: cargo build --release -p context-desktop
       - name: Get the released app and the live console
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,12 +49,14 @@ jobs:
           node "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/fetch-console.mjs" "$PWD/console"
           swiftc -O "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/WebViewProbe.swift" -o probe
           swiftc -O "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/WindowWatch.swift" -o windowwatch
+          cp "$GITHUB_WORKSPACE/apps/desktop-tauri/target/release/context-desktop" .
           cargo run -q --release --manifest-path "$GITHUB_WORKSPACE/apps/desktop-tauri/Cargo.toml" -p context-mirror --example keep -- "$PWD/kept"
-          { sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize; echo "download bytes: $(stat -f %z app.zip)"; echo "installed KB: $(du -sk Context.app | cut -f1)"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          zip -q9 rust.zip context-desktop
+          { sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize; echo "download bytes: $(stat -f %z app.zip)"; echo "installed KB: $(du -sk Context.app | cut -f1)"; echo "rust binary bytes: $(stat -f %z context-desktop), zipped $(stat -f %z rust.zip)"; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Measure
         run: |
           echo >> "$GITHUB_STEP_SUMMARY"
-          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 4 electron kept picture broken | tee -a "$GITHUB_STEP_SUMMARY"
+          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 5 electron tauri tauri-hosted | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

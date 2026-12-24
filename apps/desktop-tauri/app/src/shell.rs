@@ -8,6 +8,7 @@ use std::time::Duration;
 use context_connection::{Connector, GatewayConnection, KeychainStore, MemoryStore, SecretStore};
 use context_desktop_bridge::services::{CapturePhase, Services};
 use context_desktop_bridge::{BridgeEvent, EventSink, Host};
+use context_mirror::Mirror;
 use context_settings::SettingsStore;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
@@ -33,6 +34,8 @@ pub struct Shell {
     pub settings: Arc<SettingsStore>,
     pub connection: Arc<GatewayConnection>,
     pub page: Page,
+    /// The console kept on this disk. `None` only when the address is not a web one.
+    pub mirror: Option<Arc<Mirror>>,
     pub calendar: Mutex<Calendar>,
     pub connect: ConnectFlow,
     pub updates: Arc<dyn UpdateService>,
@@ -70,6 +73,12 @@ impl Shell {
             settings: settings.clone(),
             connection: connection.clone(),
             page: Page::new(flags.live.clone()),
+            mirror: Mirror::open(
+                &flags.data_dir,
+                flags.live.as_str(),
+                &app.package_info().version.to_string(),
+            )
+            .map(Arc::new),
             calendar: Mutex::default(),
             connect: ConnectFlow::default(),
             updates: Arc::new(NoUpdates),
