@@ -115,7 +115,9 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     // to its sender and never to the principal's delegate (Hermes, t_yrxi, 2026-12-09); an escalation it was under closes.
     const owner = reason === NOT_MEMBER ? mailJoinName(row.sender ?? "") || null : principal === null ? null : deadLetterOwnerOf(where(), principal);
     sql.exec("UPDATE ws_ask_states SET dead_at = ?, dead_owner = ?, dead_principal = ?, dead_reason = ?, escalation_closed_at = CASE WHEN ? THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END WHERE bot = ? AND note_key = ? AND thread_key = ?", at, owner, principal, reason, reason === NOT_MEMBER ? 1 : 0, at, row.bot, row.note_key, row.thread_key);
-    return { bot: row.bot, note: row.note, owner, reason };
+    // `self`: signed with its own recipient's name, the class #1117 (SUPA-277) removed; a log read tells it from a dark seat.
+    const self = row.sender != null && mailJoinName(row.sender) === row.bot;
+    return { bot: row.bot, note: row.note, noteId: row.note_id ?? null, thread: row.thread_key === "" ? null : row.thread_key, owner, reason, self };
   }
 
   function prune(at) {
@@ -231,7 +233,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         name,
         key,
         threadKey,
-        JSON.stringify(message),
+        // Kept as names and paths only: a retry carries no words (GB-276); the bot reads them in the note.
+        JSON.stringify(Object.fromEntries(Object.entries(message ?? {}).filter(([field]) => field !== "text"))),
         attempts + 1,
         now() + RETRY_BACKOFF_MS[attempts],
       );

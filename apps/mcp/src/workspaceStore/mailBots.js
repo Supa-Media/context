@@ -11,7 +11,8 @@
  *
  * The gateway binds a connection here only for its own session (`tools/notes/botBind.js`, an owner's or editor's,
  * once the card is found) and asks which bot a connection is when it signs or reads mail (`mail/boundBot.js`). A grant
- * id is an id, never a credential: a revoked connection's requests never reach here, so its row says nothing.
+ * id is an id, never a credential: a revoked connection's requests never reach here, so its row says nothing, and only
+ * takes up room. It goes when the connection ends (`botLogins.js`).
  */
 
 const SCHEMA = [
@@ -43,7 +44,7 @@ export function mailBots(sql, { now = () => Date.now() } = {}) {
   return {
     /**
      * Adds `bot` to what `grantId` is here, or renames it. `{ok: true, logins}` (the other connections bound as `bot`)
-     * or `{error}`. `drop` names bots this same
+     * or `{error}`, with `full: true` when only room is missing. `drop` names bots this same
      * connection stops being in the same step: a card that signed with its folder's name and now has a mail name of
      * its own leaves the old one to the other owner's bot that signs with it (`botBind.js`).
      */
@@ -51,8 +52,8 @@ export function mailBots(sql, { now = () => Date.now() } = {}) {
       if (!isGrant(grantId) || !isBot(bot) || !isName(name)) return { error: "Name the bot as its card names it." };
       schema();
       const held = rowsOf(sql.exec("SELECT bot FROM ws_mail_bot_logins WHERE grant_id = ? AND bot = ?", grantId, bot)).length > 0;
-      if (!held && Number(rowsOf(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_bot_logins"))[0]?.n ?? 0) >= MAX_BOUND) {
-        return { error: "This workspace already has too many bot logins." };
+      if (!held && this.count() >= MAX_BOUND) {
+        return { full: true, error: "This workspace already has too many bot logins." };
       }
       sql.exec(
         "INSERT INTO ws_mail_bot_logins (grant_id, bot, name, at) VALUES (?, ?, ?, ?) ON CONFLICT (grant_id, bot) DO UPDATE SET name = excluded.name, at = excluded.at",
@@ -80,6 +81,26 @@ export function mailBots(sql, { now = () => Date.now() } = {}) {
       const dropped = bots === undefined ? held : held.filter((bot) => bots.includes(bot));
       for (const bot of dropped) sql.exec("DELETE FROM ws_mail_bot_logins WHERE grant_id = ? AND bot = ?", grantId, bot);
       return { ok: true, dropped };
+    },
+
+    /** How many logins are held, over all the connections. */
+    count() {
+      schema();
+      return Number(rowsOf(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_bot_logins"))[0]?.n ?? 0); // full-scan-ok: at most MAX_BOUND (200) rows
+    },
+
+    /** The connections that hold a login, each with when it last bound. */
+    connections() {
+      schema();
+      return rowsOf(sql.exec("SELECT grant_id, MAX(at) AS at FROM ws_mail_bot_logins GROUP BY grant_id ORDER BY grant_id")).map((row) => ({ grantId: row.grant_id, at: Number(row.at) })); // full-scan-ok: at most MAX_BOUND (200) rows
+    },
+
+    /** Forgets an ended connection's logins, all of them, or none if it has bound again since `boundBy`. */
+    release(grantId, boundBy = null) {
+      if (!isGrant(grantId)) return;
+      schema();
+      if (boundBy !== null && rowsOf(sql.exec("SELECT 1 AS n FROM ws_mail_bot_logins WHERE grant_id = ? AND at > ? LIMIT 1", grantId, boundBy)).length > 0) return;
+      sql.exec("DELETE FROM ws_mail_bot_logins WHERE grant_id = ?", grantId);
     },
 
     /** Every bot `grantId` is here, `[{bot, name}]` in the order bound; empty when none. */

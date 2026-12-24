@@ -21,7 +21,7 @@ export interface RunSettings {
   dailyLimit: number;
   /** Minutes a Cloudflare bot's mail waits before a run, 1 to 30. */
   batchMinutes: number;
-  /** Maximum concurrent helpers per run, 1 to 6. */
+  /** Maximum concurrent helpers per run, 1 to 20. */
   helperLimit: number;
   warmMinutes: number;
 }
@@ -50,12 +50,16 @@ export interface Box {
   vcpu: number;
   memoryGiB: number;
   helpers: number;
+  /** Helpers that fit beside the main run and one heavy command (SUPA-317). */
+  besideHeavy: number;
+  /** Heavy commands that may run at once (SUPA-317). */
+  heavySlots: number;
   /** US dollars per running hour. */
   perHour: number;
 }
 export declare const BOXES: readonly Box[];
 export declare const BOX_SCALING: boolean;
-export declare function boxFor(helperLimit: number, scaling?: boolean): Box;
+export declare function boxFor(helperLimit: number, scaling?: boolean, classes?: boolean): Box;
 export declare function boxParts(box: Box, helperLimit: number): string[];
 export declare const MIN_BATCH_MINUTES: number;
 export declare const MAX_BATCH_MINUTES: number;
@@ -72,8 +76,11 @@ export declare function warmMinutesOf(value: unknown): number | null;
 export declare function runSettings(props: Record<string, unknown> | null | undefined): RunSettings;
 export declare const DEFAULT_FALLBACK_MODEL: string;
 export declare const DEFAULT_CLAUDE_FALLBACK_MODEL: string;
+export declare const DEFAULT_GOOGLE_FALLBACK_MODEL: string;
 /** The settings (Codex, or Claude Code for a Codex card) a Cloudflare run falls back to when its own harness can't run, or null. */
 export declare function fallbackOf(props: Record<string, unknown> | null | undefined): RunSettings | null;
+export declare function fallbacksOf(props: Record<string, unknown> | null | undefined): RunSettings[];
+export declare function sharesAccounts(props: Record<string, unknown> | null | undefined): boolean;
 export declare function runsOnCloudflare(props: Record<string, unknown> | null | undefined): boolean;
 export declare function costOf(model: string, tokensIn: number, tokensOut: number): number;
 export declare function tokenWords(count: number): string;

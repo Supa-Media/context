@@ -19,7 +19,9 @@
  *     clears it before the same call.
  *
  * A call says that mail arrived and where: the workspace, the area, the note
- * and who wrote. Never the message itself. The bot reads it through its own
+ * and who wrote, and the message's own words only where the workspace object
+ * cleared them for the bot's own clearance (GB-276), passed through to the one
+ * call and never stored or logged here. The bot reads the rest through its own
  * Context connection, at its own clearance, and answers there.
  */
 
@@ -362,10 +364,16 @@ export const authorizeObjectMail = internalMutation({
     const folder = args.type === "routine" ? "routines" : "mail";
     // A bot's helper's note (`bots/<bot>/helpers/…`) is mail to that bot too: its helper reports there (`botHelpers.ts`).
     const helperNote = args.type !== "routine" && (args.area === `bots/${args.bot}` || args.area.endsWith(`/bots/${args.bot}`)) && args.note.startsWith(`${args.area}/helpers/`);
-    if (args.area.length > 512 || !(args.note.startsWith(`${args.area}/${folder}/`) || helperNote) || args.note.includes("/../") || args.note.length > 512) return null;
+    // A conversation between positions or bots, or a named group (`apps/mcp/src/mail/botPairs.js`, `botGroups.js`), is a
+    // note in the one folder its kind has, with no area above it.
+    const directNote = args.type !== "routine" && DIRECT_FOLDERS.includes(args.area) && args.note.startsWith(`${args.area}/`) && /^[a-z0-9][a-z0-9-]*\.md$/.test(args.note.slice(args.area.length + 1));
+    if (args.area.length > 512 || !(args.note.startsWith(`${args.area}/${folder}/`) || helperNote || directNote) || args.note.includes("/../") || args.note.length > 512) return null;
     return await clearHookCall(ctx, workspaceId, args.bot);
   },
 });
+
+/** Where conversations with no area are kept: the gateway's `DIRECT_FOLDER` and `GROUP_FOLDER`. */
+const DIRECT_FOLDERS = ["inbox/mail/direct", "inbox/mail/groups"];
 
 /** A comments thread id (`packages/shared/src/texShared/comments.cjs` `ID`). */
 const COMMENT_THREAD = /^[a-z0-9]{4,12}$/;
@@ -481,6 +489,18 @@ export const callBotHook = internalAction({
       answer_in: v.optional(v.string()),
       thread: v.optional(v.string()),
       topic: v.optional(v.string()),
+      /** A person's mail is urgent, and `human` when they typed it in the Context app themselves. */
+      urgent: v.optional(v.boolean()),
+      sender_type: v.optional(v.union(v.literal("human"), v.literal("bot"), v.literal("system"))),
+      /**
+       * A line or comment's own words, which the workspace object sends only where the bot reads that note (GB-276);
+       * passed to this one call, never stored or logged. A wake's waiting notes and senders.
+       */
+      text: v.optional(v.string()),
+      notes: v.optional(v.array(v.string())),
+      senders: v.optional(v.array(v.string())),
+      /** A wake for a new ask on the person the bot assists (SUPA-254): their `@handle`. */
+      for_person: v.optional(v.string()),
       /** A comment call's comment key, sent again as `Idempotency-Key` on every attempt of this call. */
       comment_id: v.optional(v.string()),
       /** A form call's form note, answers sheet, row ids and how each arrived; never a value. */

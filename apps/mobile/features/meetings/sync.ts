@@ -1,3 +1,4 @@
+import { errorWords } from "../console/files/browser/errorWords";
 import { MeetingGatewayError, MeetingHeldByDevice, type MeetingsGateway } from "./gateway";
 import {
   ackStep,
@@ -285,6 +286,6 @@ function asGatewayError(error: unknown): { code: string; message: string } {
   */
   return {
     code: "UNKNOWN",
-    message: error instanceof Error ? error.message : "Something went wrong sending this meeting.",
+    message: errorWords(error, "Something went wrong sending this meeting."),
   };
 }

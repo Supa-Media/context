@@ -3,6 +3,7 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { callToolForSession } from "../tools/session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
+import { readMarkdownForGateway } from "./markdownRead.js";
 import { currentSteps, isFailedVerification, lifecycleSteps, plainName } from "../workspaceStore/lifecycleAsks.js";
 import { decisionPatch, decisionRow } from "./decisionPatch.js";
 import { projectRootsOf } from "./projectIds.js";
@@ -40,25 +41,28 @@ function requireScope(store, session, scope) {
  * per project root, all at once (MCP step trace, production, 2026-12-21: `obj:ws.collab.read` in 14% of orients,
  * p50 9.8 s summed per request). Only a pass that writes nothing shares one; a write reads afresh.
  */
-function readDecisionSheet({ store, session, project, sheets = null }) {
+function readDecisionSheet({ store, session, project, sheets = null, markdownReads = false }) {
   if (!(sheets instanceof Map)) return readDecisionSheetOnce({ store, session, project });
   requireScope(store, session, SCOPE_READ);
   if (!sheets.has(project)) {
-    const pending = readDecisionSheetOnce({ store, session, project });
+    const pending = readDecisionSheetOnce({ store, session, project, markdownReads });
     pending.catch(() => {});
     sheets.set(project, pending);
   }
   return sheets.get(project);
 }
 
-async function readDecisionSheetOnce({ store, session, project }) {
+async function readDecisionSheetOnce({ store, session, project, markdownReads = false }) {
   requireScope(store, session, SCOPE_READ);
+  // A read-only pass may read the stored text alone (`markdownRead.js`): a `.csv` has no editing history, so its
+  // etag, and the decision id hashed from it, are the ones `read_note` gives. A write always reads through `read_note`.
+  const readNote = markdownReads ? readMarkdownForGateway : readNoteForGateway;
   if (typeof project !== "string" || !SLUG.test(project)) throw new Error("Invalid lifecycle project");
   const roots = await projectRootsOf(store);
   const sheets = await Promise.all(
     roots.map(async (root) => {
       const path = `${root}/${project}/lifecycle.csv`;
-      const read = await readNoteForGateway(store, session.scope, path);
+      const read = await readNote(store, session.scope, path);
       const revision = /^etag: (\S+)/.exec(textOf(read))?.[1];
       if (!read.isError && read.opened?.path === path && revision) {
         return { path, revision, csv: read.opened.text };
@@ -69,7 +73,7 @@ async function readDecisionSheetOnce({ store, session, project }) {
   const visible = sheets.filter(Boolean);
   if (visible.length !== 1) throw new Error("Lifecycle decision sheet unavailable");
   const frontPath = visible[0].path.replace(/lifecycle\.csv$/, "about.md");
-  const front = await readNoteForGateway(store, session.scope, frontPath);
+  const front = await readNote(store, session.scope, frontPath);
   if (!front.isError && front.opened?.path === frontPath) {
     const status = noteProperties(front.opened.text)?.status;
     if (typeof status === "string" && /^(parked|deferred)$/i.test(status.trim())) throw new Error("Lifecycle decision sheet unavailable");
@@ -89,8 +93,8 @@ function activeGate(csv, step, decision) {
   return active;
 }
 
-export async function readDecisionStep({ store, session, project, step, decision, sheets = null }) {
-  const { csv, revision } = await readDecisionSheet({ store, session, project, sheets });
+export async function readDecisionStep({ store, session, project, step, decision, sheets = null, markdownReads = false }) {
+  const { csv, revision } = await readDecisionSheet({ store, session, project, sheets, markdownReads });
   const { link } = decisionCells(csv, step);
   const active = activeGate(csv, step, decision);
   return {

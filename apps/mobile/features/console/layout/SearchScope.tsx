@@ -34,7 +34,7 @@ export function SearchScopeChips({
   return (
     <View style={styles.row} testID="search-scope">
       <View accessibilityState={{ selected: true }} testID="search-scope-folder">
-        <SketchBox look="loop" color={colors.text} seed={`scope:${folder}`} style={styles.chip}>
+        <SketchBox look="pick" color={colors.pickWash} seed={`scope:${folder}`} style={styles.chip}>
           <Text style={[styles.text, styles.textOn]} numberOfLines={1}>{`In ${scopeLabel(folder)}`}</Text>
         </SketchBox>
       </View>
@@ -60,8 +60,8 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
       maxWidth: 220,
     },
-    // The scope in force is circled in pencil (owner, 2026-11-04, `sketch/`).
+    // The scope in force is swiped with the highlighter (the owner, 2026-12-22, `sketch/`).
     text: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text2 },
-    textOn: { color: colors.text, fontWeight: "600" },
+    textOn: { color: colors.pickInk, fontWeight: "600" },
     pressed: { opacity: 0.6 },
   });

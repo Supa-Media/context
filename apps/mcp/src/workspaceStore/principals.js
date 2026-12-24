@@ -6,6 +6,7 @@
  *   - A bot's principal is its card's owner (`belongs_to:`, else its owner folder; `botFolders.cjs` `cardOwner`). A
  *     person's handle is its own principal. A name with neither has none, and nothing is routed for it.
  *   - The principal's delegate is their person card's `delegate:` (`<areas>/people/<handle>.md`).
+ *     Tex there, or Tex in a position under theirs, is no bot to route to (`texAssists`).
  *   - Their dead-letter owner is the same card's `dead_letter:`, else their delegate.
  *
  * Either is answered only when it names a bot whose own card belongs to that same person: a card anyone may edit must
@@ -72,6 +73,20 @@ function ownedBot(bots, said, principal) {
 }
 
 /**
+ * Whether the person's assistant is Tex: their card says `delegate: Tex`, or Tex holds a position that reports straight
+ * to one of theirs (`texAssistant.js`), which wins over a bot the card still names. Tex is never a bot to route to: it
+ * is the person's own app, so what is theirs stays on them and their Tex goes through it as them.
+ *
+ * @param {{bots: any, facts: any, areasRoot: any}} where `bots.texSits(handle)`: whether the chart seats Tex so
+ * @param {string} principal `@handle`
+ */
+export function texAssists({ bots, facts, areasRoot }, principal) {
+  if (bareHandle(principal) === null) return false;
+  if (String(personProps(facts, areasRoot, principal)?.delegate ?? "").trim().toLowerCase() === "tex") return true;
+  return bots?.texSits?.(`@${bareHandle(principal)}`) === true;
+}
+
+/**
  * The principal's delegate bot, as its mail name: their person card's `delegate:`, when that bot is theirs. Null
  * otherwise.
  *
@@ -80,7 +95,7 @@ function ownedBot(bots, said, principal) {
  */
 export function delegateOfPrincipal({ bots, facts, areasRoot }, principal) {
   const props = personProps(facts, areasRoot, principal);
-  if (props === null) return null;
+  if (props === null || texAssists({ bots, facts, areasRoot }, principal)) return null;
   return ownedBot(bots, props.delegate, `@${bareHandle(principal)}`);
 }
 
@@ -96,5 +111,5 @@ export function deadLetterOwnerOf({ bots, facts, areasRoot }, principal) {
   const props = personProps(facts, areasRoot, principal);
   if (props === null) return null;
   const handle = `@${bareHandle(principal)}`;
-  return ownedBot(bots, props.dead_letter ?? props.dead_letters, handle) ?? ownedBot(bots, props.delegate, handle);
+  return ownedBot(bots, props.dead_letter ?? props.dead_letters, handle) ?? delegateOfPrincipal({ bots, facts, areasRoot }, principal);
 }

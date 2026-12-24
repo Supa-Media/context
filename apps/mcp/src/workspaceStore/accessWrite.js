@@ -98,6 +98,25 @@ const sameList = (a, b) => {
   return a.length === b.length && b.every((grantee) => held.get(keyOf(grantee)) === grantee.role);
 };
 
+/** A grantee as the mirror and the share list take it: who it is and the role, never who wrote it. */
+export const bareGrantee = (grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role });
+
+/**
+ * `list` as the object keeps it, with who wrote each `user` and `email` grant (`accessRows.js` `grantedBy`, SUPA-93
+ * step 2): a grantee still held with the same role keeps its writer; one added, or given another role, was written by
+ * this actor, as `lib/nodes/setAccess.ts` records `grantedBy` for the grants it inserts. No actor account, no writer.
+ */
+export function withGranters(list, heldList, actorUserId) {
+  const held = new Map(heldList.map((grantee) => [keyOf(grantee), grantee]));
+  return list.map((grantee) => {
+    const bare = bareGrantee(grantee);
+    if (grantee.kind !== "user" && grantee.kind !== "email") return bare;
+    const was = held.get(keyOf(grantee));
+    const by = was !== undefined && was.role === grantee.role ? was.grantedBy : actorUserId;
+    return typeof by === "string" && by !== "" ? { ...bare, grantedBy: by } : bare;
+  });
+}
+
 /**
  * `ctx`: `{rows, access, now}` (`serveWrites.js`). `body`: `{path, base?, grantees?, mode?: "set" | "add",
  * expectedVersion?, expectedRow?, kind?, actor: {role, userId?, clientId?}}`.
@@ -170,7 +189,7 @@ export function writeAccess(ctx, body) {
   }
 
   const version = Math.max(ctx.now, set.version + 1);
-  ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: nextBase, grantees: nextList }, version);
+  ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: nextBase, grantees: withGranters(nextList, heldList, actor.userId) }, version);
   keepRules(ctx, version);
   // Whether this may hide something from someone: anything but a base made `team` (or kept) with nobody's grant taken
   // or lowered. Every gateway read is judged by this object, which already has it. Whether the answer also waits for
@@ -187,13 +206,14 @@ export function writeAccess(ctx, body) {
     rowId: row.id,
     baseChanged: nextBase !== heldBase,
     listChanged: added.length > 0 || removed.length > 0,
-    added,
-    removed,
+    // Bare: the mirror's validator takes who and the role (`objectAccessMirror.ts` `accessGranteeValidator`).
+    added: added.map(bareGrantee),
+    removed: removed.map(bareGrantee),
     noteId: row.noteId ?? null,
     path: row.path,
     kind: row.kind,
     base: nextBase,
-    grantees: nextList,
+    grantees: nextList.map(bareGrantee),
     baseVersion: set.version,
     version,
     ...(actor.userId !== undefined ? { actorUserId: actor.userId } : {}),

@@ -1,5 +1,6 @@
 import { expect, test } from "@jest/globals";
-import { appLabel, OFF_RETRY_MS, offMark, sessionOfToken, shouldReport } from "../features/auth/useSignInDevice";
+import { appLabel, OFF_RETRY_MS, offMark, shouldReport } from "../features/auth/useSignInDevice";
+import { sessionOfToken } from "../features/auth/sessionOfToken";
 import { sessionTitle } from "../features/console/settings/panels/AccountSafetyCard";
 
 /**

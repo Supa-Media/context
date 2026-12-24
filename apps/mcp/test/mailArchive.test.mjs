@@ -1,37 +1,11 @@
-// Existing agent mail archived and started fresh, open threads carried over (`src/mail/archive.js`,
-// `src/tools/mailArchive.js`; `projects/mail-threading/appendix.md` §4). Synthetic mail only.
+// Threads closed for a week or more moved out of their live mail notes (`src/mail/archive.js`, `src/tools/mailArchive.js`,
+// SUPA-292). Synthetic mail only.
 //
-// Sabotage record (applied, run, named test observed failing, reverted; 2026-12-05):
-//  1. `planArchive` keeping every thread (`thread.state !== "closed"` → `true`)
-//     → "the live note keeps only the open threads, each as written" fails.
-//  2. The id check in `planArchive` dropped (`was === undefined` → `false` and SAME without "id")
-//     → "a note whose threads would read differently is left as it is and named" fails.
-//  3. The owner check in `toolMailArchive` dropped (`ownerOf` → `true`)
-//     → "only an owner at the private tier may archive mail" fails.
-//  4. Both archive guards dropped from `mailFoldersOf` (the SQL `substr(path, 1, 8) != 'archive/'` and `!isArchivedPath`)
-//     → "archived mail is no mail folder: the every-folder read, the area view and the Mail page skip it" fails.
-//  5. The older-newest early return in `botMail.js` `check` removed
-//     → "a save that takes old lines out tells nobody, and archived mail wakes nobody" fails.
-//
-// One call fits one request (2026-12-05: a run of 10 on a workspace of about 400 mail notes ended in Cloudflare's
-// 1102 after 2 notes). Measured on the gateway with a workspace object in one process (`searchBench` objects, editing
-// history on, 400 synthetic mail notes, 6.9 MB, 14,697 closed threads): about 55 to 90 ms of CPU per archived note,
-// growing with its size, and the old listing of every thread of every note was 6.2 MB of JSON, about 40 MB of heap,
-// held for the whole run. Sabotage record for the budget (applied, run, named test observed failing, reverted):
-//  6. The size check dropped from the run loop → "a run over many notes stops at its share of mail …",
-//     "a run stops at its time and at its limit …" and "repeated runs finish every note …" fail.
-//  7. The time check dropped → "a run stops at its time and at its limit, and always archives one note" fails.
-//  8. Every listed note kept as to do (no `closed > 0` filter) → "notes already archived are passed over without
-//     reading them or their archive copies" and four more fail.
-//  9. The listing asked without `counts` → the size, time, repeated-runs and passed-over tests fail.
-// 10. The per-note catch rethrowing → "a save that fails outright ends the run …" fails.
-// 11. The open asks after a run counted without the notes it wrote → "repeated runs finish every note …" fails.
-// 12. A note the reader may not open listed with its size → "the object lists a note by its counts and size …" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
-import { archiveCovered, archiveRootFor, isArchivedPath, planArchive, threadCounts } from "../src/mail/archive.js";
+import { COPY_BYTES, MOVE_BYTES, addToCopy, archiveRootFor, copyPath, isAgentMailNote, isArchivedPath, planArchive, threadCounts } from "../src/mail/archive.js";
 import { BYTE_BUDGET, DEFAULT_LIMIT, TIME_BUDGET_MS, toolMailArchive } from "../src/tools/mailArchive.js";
 import { toolMailNote } from "../src/tools/notes/mail.js";
 import { texObjects } from "../src/texStore/objects.js";
@@ -46,7 +20,7 @@ import { durableSqlite } from "./durableSqlite.mjs";
 const { joinedNames, newFor, parseMail } = mail;
 const { threadsOf } = mailThreads;
 
-const NOW = Date.parse("2026-12-04T12:00:00.000Z");
+const NOW = Date.parse("2026-12-11T12:00:00.000Z");
 const PATH = "areas/devops/mail/billy.md";
 const ROOT = "archive/mail-2026-12/";
 const ARCHIVE = `${ROOT}${PATH}`;
@@ -77,68 +51,93 @@ const LINES = [
 ];
 const TEXT = MAIL(LINES);
 
-test("the live note keeps only the open threads, each as written, and the open asks count the same", () => {
-  const before = threadsOf(parseMail(TEXT).events, NOW);
-  const plan = planArchive(TEXT, { archivePath: ARCHIVE, now: NOW });
-  assert.equal(plan.mismatch, undefined);
-  assert.equal(plan.openBefore, 2);
-  assert.equal(plan.openAfter, 2);
-  assert.equal(plan.closedArchived, 3);
-  assert.equal(plan.carried, 4);
-
-  // The note's own words above the mail are untouched, byte for byte.
-  const head = TEXT.slice(0, TEXT.indexOf("```mail"));
-  assert.equal(plan.text.slice(0, head.length), head);
-
-  const after = threadsOf(parseMail(plan.text).events, NOW);
-  assert.deepEqual(after.map((thread) => thread.state), ["answered", "waiting", "open", "waiting"]);
-  assert.equal(after.some((thread) => thread.state === "closed"), false);
-  for (const thread of after) {
-    const was = before.find((each) => each.id === thread.id);
-    assert.ok(was, `${thread.id} keeps its id`);
-    for (const key of ["at", "from", "to", "state", "waitingOn", "since", "lastAt", "replies", "answeredAt"]) assert.equal(thread[key], was[key], `${thread.id} ${key}`);
+const OLD = [LINES[2], LINES[3], LINES[4], LINES[5], LINES[6]];
+const LIVE = MAIL(LINES.filter((each) => !OLD.includes(each)));
+const COPIED = `# Earlier mail\n\nThreads from ${PATH}, closed for a week or more.\n\n\`\`\`mail\n${OLD.join("\n")}\n\`\`\`\n`;
+/** `copy` with everything `text` moves added, in as many goes as it takes. */
+function moveAll(text) {
+  const copies = [];
+  for (let goes = 0; goes < 50; goes += 1) {
+    const plan = planArchive(text, { now: NOW });
+    if (plan.skip) return { text, copies, goes };
+    assert.equal(plan.mismatch, undefined);
+    let next = addToCopy(copies.at(-1) ?? null, plan.lines, PATH);
+    if (next.full) next = addToCopy(null, plan.lines, PATH);
+    else copies.pop();
+    copies.push(next.text);
+    text = plan.text;
   }
-  // Topics: kept where there was one, taken from the ask's words where there was none.
-  assert.deepEqual(after.map((thread) => thread.topic), ["Answered today", "Ship memory", "Launch Monday", "Can you look at the logs?"]);
+  throw new Error("the moves do not end");
+}
 
-  // Every line of a carried thread is as written, its reply and ack included; the closed history is gone from it.
-  for (const line of [LINES[8], LINES[11], LINES[0], LINES[1]]) assert.ok(plan.text.includes(`${line}\n`), line);
-  assert.ok(plan.text.includes("Due Friday, until [[projects/x/task.md]].\n    Second line of the ask.\n"));
-  assert.ok(plan.text.includes("[used 2%]"));
-  for (const gone of ["Old untitled ask", "Did the deploy land?", "Rotate the logs", "done here"]) assert.equal(plan.text.includes(gone), false, gone);
-  // Each carried opener names where its earlier mail went, with its own time.
-  assert.ok(plan.text.includes(`Earlier mail in this note: ${ARCHIVE} (this line at 2026-12-04T10:00:00.000Z).`));
-  assert.equal(plan.text.split("Earlier mail in this note:").length - 1, 4);
+test("only threads closed for a week leave; every other byte of the note stays", () => {
+  const plan = planArchive(TEXT, { now: NOW });
+  assert.equal(plan.mismatch, undefined);
+  assert.deepEqual([plan.closedArchived, plan.carried, plan.openBefore, plan.openAfter, plan.oldLeft], [3, 4, 2, 2, 0]);
+  assert.equal(plan.text, LIVE);
+  assert.deepEqual(plan.lines, OLD);
+  // Two of those that stay are closed already, by a day's quiet, but not for a week.
+  assert.deepEqual(threadsOf(parseMail(plan.text).events, NOW).map((thread) => thread.state), ["closed", "waiting", "closed", "waiting"]);
+  assert.deepEqual(threadCounts(threadsOf(parseMail(TEXT).events, NOW), NOW), { closed: 5, old: 3, open: 2, waiting: 2 });
+  assert.equal(planArchive(plan.text, { now: NOW }).skip, "no threads closed for a week");
 });
 
 test("a mailbox joined before reads new mail after: joins kept, new lines new for it", () => {
-  const plan = planArchive(TEXT, { archivePath: ARCHIVE, now: NOW });
+  const plan = planArchive(TEXT, { now: NOW });
   assert.deepEqual(joinedNames(parseMail(plan.text).events), joinedNames(parseMail(TEXT).events));
-  const { changes } = mail.appendMail(plan.text, { at: "2026-12-04T12:30:00.000Z", from: "billy", app: "Grok", to: "workhorse", text: "[topic: After the move] Still there?" });
+  const { changes } = mail.appendMail(plan.text, { at: "2026-12-11T12:30:00.000Z", from: "billy", app: "Grok", to: "workhorse", text: "[topic: After the move] Still there?" });
   const next = changes.reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to), plan.text);
-  const fresh = newFor(parseMail(next).events, "workhorse", "2026-12-04T12:00:00.000Z");
-  assert.deepEqual(fresh.map((event) => event.at), ["2026-12-04T12:30:00.000Z"]);
-  // Planned again a moment later, the live note has nothing closed: nothing to move.
-  assert.equal(planArchive(plan.text, { archivePath: ARCHIVE, now: NOW }).skip, "no closed threads");
+  assert.deepEqual(newFor(parseMail(next).events, "workhorse", "2026-12-11T12:00:00.000Z").map((event) => event.at), ["2026-12-11T12:30:00.000Z"]);
 });
 
-test("a note whose threads would read differently is left as it is and named", () => {
-  // Two openers at one time: the second's id is told apart by order, so carrying it alone would change its id.
-  const twin = MAIL([
-    "- 2026-12-03T18:00:00.000Z billy to everyone: [topic: First] one",
-    "- 2026-12-03T18:00:00.000Z @nora to workhorse: [topic: Second] two",
-    "- 2026-12-03T19:00:00.000Z billy to everyone [close] [re 2026-12-03T18:00:00.000Z]: closed",
-  ]);
-  const plan = planArchive(twin, { archivePath: ARCHIVE, now: NOW });
-  assert.match(plan.mismatch, /another id|differently|open asks/);
+test("two threads told apart only by their order move together or not at all", () => {
+  const closed = "- 2026-12-01T19:00:00.000Z billy to everyone [close] [re 2026-12-01T18:00:00.000Z]: closed";
+  const twins = [
+    "- 2026-12-01T18:00:00.000Z billy to everyone: [topic: First] one",
+    "- 2026-12-01T18:00:00.000Z @nora to workhorse [ask]: [topic: Second] two",
+    closed,
+  ];
+  // The second still waits: moving the first would give it the first's id, and replies to it would go astray.
+  assert.equal(planArchive(MAIL(twins), { now: NOW }).skip, "no threads closed for a week");
+  const both = planArchive(MAIL([twins[0], twins[1].replace("workhorse [ask]", "everyone"), closed]), { now: NOW });
+  assert.equal(both.closedArchived, 2);
+  const copy = addToCopy(null, both.lines, PATH).text;
+  assert.equal(addToCopy(copy, both.lines, PATH).added, 0);
 });
 
-test("the archive root is the month's, and archived paths are known", () => {
+test("a long history leaves a share at a time, into copies that stay small, with no line lost or doubled", () => {
+  const text = bigMail(3, 3000, { open: true });
+  const done = moveAll(text);
+  assert.ok(done.goes >= 5, `${done.goes} goes`);
+  assert.ok(done.copies.length >= 3);
+  for (const copy of done.copies) assert.ok(copy.length <= COPY_BYTES);
+  const linesIn = (note) => parseMail(note).events.map((event) => note.slice(event.start, event.end).trimEnd());
+  assert.deepEqual([...done.copies, done.text].flatMap(linesIn).sort(), linesIn(text).sort());
+  assert.ok(planArchive(text, { now: NOW }).lines.join("\n").length <= MOVE_BYTES);
+});
+
+test("a copy takes each line once, and another message at a line's time sends it to the next part", () => {
+  assert.equal(addToCopy(null, OLD, PATH).text, COPIED);
+  assert.deepEqual(addToCopy(COPIED, OLD, PATH), { text: COPIED, added: 0 });
+  // A run that lost the race wrote part of it: the rest goes after.
+  const some = addToCopy(null, OLD.slice(0, 2), PATH).text;
+  assert.equal(addToCopy(some, OLD, PATH).text.split("Rotate the logs").length, 2);
+  assert.equal(addToCopy(some, OLD, PATH).added, 3);
+  // An opener the first archive runs carried with a topic and a pointer is the message the copy has.
+  const carried = OLD[0].replace(": Old untitled", ": [topic: Old untitled ask] Old untitled") + `\n    Earlier mail in this note: ${ARCHIVE} (this line at 2026-11-25T10:00:00.000Z).`;
+  assert.equal(addToCopy(COPIED, [carried], PATH).added, 0);
+  assert.equal(addToCopy(COPIED, [OLD[0].replace("Old untitled", "Another")], PATH).full, true);
+  assert.equal(addToCopy(COPIED.replace("Threads from", "x".repeat(COPY_BYTES)), [LINES[7]], PATH).full, true);
+});
+
+test("the archive root is the month's, copies are numbered, and every kind of mail note is moved from", () => {
   assert.equal(archiveRootFor(NOW), ROOT);
+  assert.equal(copyPath(ROOT, PATH), ARCHIVE);
+  assert.equal(copyPath(ROOT, PATH, 2), `${ROOT}areas/devops/mail/billy--2.md`);
   assert.equal(isArchivedPath(ARCHIVE), true);
   assert.equal(isArchivedPath(PATH), false);
-  assert.equal(archiveCovered(TEXT, `${TEXT}`), true);
-  assert.equal(archiveCovered(TEXT, MAIL(LINES.slice(0, 3))), false);
+  for (const path of [PATH, "inbox/mail/direct/pos-1--pos-3.md", "inbox/mail/direct/bot-a--bot-b.md", "inbox/mail/groups/launch.md", "projects/x/mail.md"]) assert.equal(isAgentMailNote(path), true, path);
+  for (const path of [ARCHIVE, "projects/x/about.md", "areas/devops/mail/sheet.csv"]) assert.equal(isAgentMailNote(path), false, path);
 });
 
 /** A context of notes the tool reads and writes through, as `toolReadNote` and `toolWriteNote` would. */
@@ -158,7 +157,7 @@ function context(notes, { role = "owner", counts = true, clock = () => NOW } = {
       if (isArchivedPath(path) || !(prefixes === null || prefixes.some((prefix) => path.startsWith(prefix)))) continue;
       const threads = threadsOf(parseMail(note.text).events, NOW);
       if (threads.length === 0) continue;
-      listed.push(counts && options?.counts === true ? { path, folder: "f", counts: threadCounts(threads), bytes: Buffer.byteLength(note.text) } : { path, folder: "f", threads });
+      listed.push(counts && options?.counts === true ? { path, folder: "f", counts: threadCounts(threads, NOW), bytes: Buffer.byteLength(note.text) } : { path, folder: "f", threads });
     }
     return { notes: listed, truncated: false };
   };
@@ -203,24 +202,24 @@ test("dry run is the default and writes nothing, with the same counts", async ()
   assert.match(said, /^Dry run, nothing written/);
 });
 
-test("a run archives the whole note byte for byte at its own visibility, then rewrites the live note; a second run changes nothing", async () => {
+test("a run writes the copy at the note's own visibility, then rewrites the live note; a second run changes nothing", async () => {
   const { held, writes, records, run } = context({ [PATH]: { text: TEXT, visibility: "team" } });
   const { json } = await run({ dry_run: false });
   assert.deepEqual(json.totals, { notes: 1, openBefore: 2, openAfter: 2, closedArchived: 3, skipped: 0 });
-  assert.equal(held.get(ARCHIVE).text, TEXT, "the archive copy is the note as it was, byte for byte");
+  assert.equal(held.get(ARCHIVE).text, COPIED);
   assert.equal(held.get(ARCHIVE).visibility, "team");
   // The archive is written first, and the live note only after, against the version read.
   assert.deepEqual(writes.map((write) => write.path), [ARCHIVE, PATH]);
   assert.equal(writes[0].confirm_team_publish, true);
   assert.equal(writes[1].expected_etag, "e0");
-  assert.equal(held.get(PATH).text, planArchive(TEXT, { archivePath: ARCHIVE, now: NOW }).text);
+  assert.equal(held.get(PATH).text, LIVE);
   // One activity entry: counts only, no path and no words.
   assert.equal(records.length, 1);
   assert.deepEqual(records[0], { action: "mail_archive", paths: [], details: { notes: 1, open_before: 2, open_after: 2, closed_archived: 3, skipped: 0, left: 0, team_visible: false } });
 
   const again = await run({ dry_run: false });
   assert.equal(again.json.totals.notes, 0);
-  // Done: nothing closed is left in it, so it is passed over unread.
+  // Done: nothing old is left in it, so it is passed over unread.
   assert.deepEqual(again.json.notes, []);
   assert.equal(again.json.nothingToArchive, 1);
   assert.equal(writes.length, 2, "nothing is written again");
@@ -236,34 +235,46 @@ test("a note held back is archived private, never wider", async () => {
   }
 });
 
-test("a note whose open asks would count differently is left untouched and reported", async () => {
-  const twin = MAIL([
-    "- 2026-12-03T18:00:00.000Z billy to everyone: [topic: First] one",
-    "- 2026-12-03T18:00:00.000Z @nora to workhorse: [topic: Second] two",
-    "- 2026-12-03T19:00:00.000Z billy to everyone [close] [re 2026-12-03T18:00:00.000Z]: closed",
-  ]);
-  const { held, writes, run } = context({ [PATH]: { text: twin, visibility: "team" }, "areas/ops/mail/nora.md": { text: TEXT, visibility: "team" } });
-  const { json } = await run({ dry_run: false });
-  const left = json.notes.find((note) => note.path === PATH);
-  assert.match(left.skipped, /^left as it is/);
-  assert.equal(left.openBefore, left.openAfter);
-  assert.equal(held.get(PATH).text, twin);
-  assert.equal(held.has(ARCHIVE), false);
-  assert.equal(writes.some((write) => write.path === PATH || write.path === ARCHIVE), false);
-  assert.equal(json.totals.notes, 1, "the other note is archived");
-  assert.equal(json.totals.skipped, 1);
-});
-
 test("a run that lost the race to a new line finishes on the next run without losing it", async () => {
   const { held, run } = context({ [PATH]: { text: TEXT, visibility: "team" } });
   // The archive copy from a run that was beaten to the live note: the live note then gained a line.
-  held.set(ARCHIVE, { text: TEXT, etag: "a1", visibility: "team" });
-  const grown = TEXT.replace("\n```\n", "\n- 2026-12-04T11:45:00.000Z workhorse (Claude) to everyone [re 2026-12-04T11:30:00.000Z]: Looking.\n```\n");
+  held.set(ARCHIVE, { text: COPIED, etag: "a1", visibility: "team" });
+  const grown = TEXT.replace("\n```\n", "\n- 2026-12-11T11:45:00.000Z workhorse (Claude) to @nora [re 2026-12-04T11:30:00.000Z]: Looking.\n```\n");
   held.set(PATH, { text: grown, etag: "e5", visibility: "team" });
   const { json } = await run({ dry_run: false });
   assert.equal(json.totals.notes, 1);
-  assert.equal(held.get(ARCHIVE).text, grown, "the copy is the newer whole note, which holds every line the old copy did");
+  assert.equal(held.get(ARCHIVE).text, COPIED, "nothing is added twice");
   assert.ok(held.get(PATH).text.includes("Looking."));
+  assert.equal(held.get(PATH).text.includes("Rotate the logs"), false);
+});
+
+test("a second move in a month adds to the copy, and never widens it", async () => {
+  const { held, writes, run } = context({ [PATH]: { text: TEXT, visibility: "team" } });
+  held.set(ARCHIVE, { text: addToCopy(null, OLD.slice(0, 1), PATH).text, etag: "a1", visibility: "private" });
+  const { json } = await run({ dry_run: false });
+  assert.equal(json.notes[0].archived, true);
+  assert.equal(held.get(ARCHIVE).text, COPIED);
+  assert.equal(held.get(ARCHIVE).visibility, "private");
+  assert.deepEqual([writes[0].expected_etag, writes[0].confirm_team_publish], ["a1", undefined]);
+});
+
+test("a save that adds dates to the copy does not stop the move", async () => {
+  const { held, run } = context({ [PATH]: { text: TEXT, visibility: "team" } });
+  const set = held.set.bind(held);
+  held.set = (path, value) => set(path, isArchivedPath(path) ? { ...value, text: `---\ncreated: 2026-12-22\nmodified: 2026-12-22\n---\n${value.text}` } : value);
+  const { json } = await run({ dry_run: false });
+  assert.equal(json.notes[0].archived, true, json.notes[0].skipped);
+  assert.equal(held.get(PATH).text.includes("Rotate the logs"), false);
+});
+
+test("a copy that does not read back with the same mail stops the move, and the live note is untouched", async () => {
+  const { held, run } = context({ [PATH]: { text: TEXT, visibility: "team" } });
+  const set = held.set.bind(held);
+  held.set = (path, value) => set(path, isArchivedPath(path) ? { ...value, text: value.text.replace(OLD[0], OLD[0].slice(0, -1)) } : value);
+  const { json } = await run({ dry_run: false });
+  assert.match(json.notes[0].skipped, /did not read back/);
+  assert.equal(json.notes[0].step, "read_back");
+  assert.equal(held.get(PATH).text, TEXT);
 });
 
 test("only an owner at the private tier may archive mail", async () => {
@@ -305,7 +316,7 @@ async function objectWorld() {
   store.rows.putRules({ etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "archive", visibility: "team" }], notes: [] }, "member");
   store.rows.setHome("object");
   store.rows.markBackfilled(1);
-  await store.objects.put(`notes/${OPEN_ID}.md`, planArchive(TEXT, { archivePath: ARCHIVE, now: NOW }).text);
+  await store.objects.put(`notes/${OPEN_ID}.md`, LIVE);
   await store.objects.put(`notes/${OLD_ID}.md`, TEXT);
   const ask = async (op, fields) =>
     await (await serveWorkspaceStore(store, new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ ...fields, workspaceId: "ws" }) }))).json();
@@ -361,7 +372,7 @@ test("a save that takes old lines out tells nobody, and archived mail wakes nobo
   const withClosedLast = MAIL([...LINES, "- 2026-12-04T11:50:00.000Z @nora to everyone [close] [re 2026-12-04T11:00:00.000Z]: done"]);
   save("n1", PATH, withClosedLast);
   const toldBefore = told.length;
-  save("n1", PATH, planArchive(withClosedLast, { archivePath: ARCHIVE, now: NOW }).text);
+  save("n1", PATH, planArchive(withClosedLast, { now: NOW }).text);
   assert.equal(told.length, toldBefore, "an older line left newest is told to nobody again");
   save("n2", ARCHIVE, withClosedLast.replace("11:50:00", "11:55:00"));
   assert.equal(told.length, toldBefore, "a copy under archive/ wakes nobody");
@@ -379,7 +390,7 @@ test("a run archives at most limit notes and names the rest; the next run goes o
   assert.equal(second.json.left, undefined);
   assert.equal(second.json.nothingToArchive, 2, "the two archived first are passed over, not read again");
   assert.deepEqual(second.json.notes.map((note) => note.path), [paths[2]]);
-  for (const path of paths) assert.equal(held.get(`${ROOT}${path}`).text, TEXT);
+  for (const path of paths) assert.equal(held.get(path).text, LIVE);
   const { said } = await run({ limit: 0 });
   assert.match(said, /limit is how many notes/);
 });
@@ -405,7 +416,7 @@ function bigMail(seed, threads, { open = false } = {}) {
 /** A workspace of `count` mail notes, every third with an open ask, some of them large. */
 function manyNotes(count) {
   const notes = {};
-  for (let n = 0; n < count; n += 1) notes[`areas/a${String(n).padStart(3, "0")}/mail/billy.md`] = { text: bigMail(n, n % 5 === 0 ? 400 : 40 + n, { open: n % 3 === 0 }), visibility: "team" };
+  for (let n = 0; n < count; n += 1) notes[`areas/a${String(n).padStart(3, "0")}/mail/billy.md`] = { text: bigMail(n, n % 5 === 0 ? 250 : 40 + n, { open: n % 3 === 0 }), visibility: "team" };
   return notes;
 }
 
@@ -416,7 +427,7 @@ test("a run over many notes stops at its share of mail and names what is left", 
   const { run, writes } = context(notes);
   const before = await statusOf(run);
   assert.equal(before.toArchive, 30);
-  const { json, said } = await run({ dry_run: false });
+  const { json, said } = await run({ dry_run: false, limit: 200 });
   assert.equal(json.stopped, "size");
   assert.ok(json.totals.notes >= 1 && json.totals.notes < 30, `${json.totals.notes} archived`);
   assert.equal(json.left, 30 - json.notes.length);
@@ -432,7 +443,7 @@ test("a run stops at its time and at its limit, and always archives one note", a
   // Each look at the run's clock moves it four seconds on.
   let time = 0;
   const timed = context(manyNotes(8), { clock: () => (time += 4_000) });
-  const { json } = await timed.run({ dry_run: false });
+  const { json } = await timed.run({ dry_run: false, limit: 200 });
   assert.equal(json.stopped, "time");
   assert.ok(json.totals.notes >= 1 && json.totals.notes <= Math.ceil(TIME_BUDGET_MS / 4_000));
   assert.equal(json.left, 8 - json.notes.length);
@@ -445,11 +456,11 @@ test("a run stops at its time and at its limit, and always archives one note", a
 
   // A note bigger than the whole budget is archived on its own, so a run never stands still.
   const huge = context({ "areas/big/mail/billy.md": { text: bigMail(1, Math.ceil(BYTE_BUDGET / 200)), visibility: "team" }, "areas/small/mail/billy.md": { text: TEXT, visibility: "team" } });
-  const one = await huge.run({ dry_run: false });
+  const one = await huge.run({ dry_run: false, limit: 200 });
   assert.equal(one.json.totals.notes, 1);
-  assert.equal(one.json.left, 1);
+  assert.equal(one.json.left, 2, "the small note, and the big one, which leaves a share at a time");
   assert.equal(one.json.stopped, "size");
-  assert.ok(DEFAULT_LIMIT <= 50, "the default limit stays small enough for one request");
+  assert.equal(DEFAULT_LIMIT, 2, "what production has carried every time (2026-12-05)");
 });
 
 test("repeated runs finish every note, with the workspace's open asks the same before and after each", async () => {
@@ -458,7 +469,7 @@ test("repeated runs finish every note, with the workspace's open asks the same b
   const start = await statusOf(run);
   let runs = 0;
   for (;;) {
-    const { json } = await run({ dry_run: false });
+    const { json } = await run({ dry_run: false, limit: 200 });
     runs += 1;
     assert.equal(json.openAsks.before, start.openAsks);
     assert.equal(json.openAsks.after, start.openAsks);
@@ -472,8 +483,8 @@ test("repeated runs finish every note, with the workspace's open asks the same b
   assert.equal(end.closedLeft, 0);
   assert.equal(end.openAsks, start.openAsks);
   for (const [path, note] of Object.entries(notes)) {
-    assert.equal(held.get(`${ROOT}${path}`).text, note.text, "every note's archive copy is the note as it was");
-    assert.equal(threadsOf(parseMail(held.get(path).text).events, NOW).filter((thread) => thread.state === "closed").length, 0);
+    const both = [held.get(`${ROOT}${path}`).text, held.get(path).text].flatMap((text) => parseMail(text).events.map((event) => text.slice(event.start, event.end)));
+    assert.deepEqual(both.sort(), parseMail(note.text).events.map((event) => note.text.slice(event.start, event.end)).sort(), "every line is in the copy or the live note, once");
   }
 });
 
@@ -508,13 +519,13 @@ test("status reads no note and writes nothing; an object that answers threads, n
   assert.deepEqual(world.reads, []);
   assert.equal(json.toArchive, 5);
   assert.equal(json.openAsks, 2);
-  assert.match(said, /^5 mail notes still hold closed threads/);
+  assert.match(said, /^5 mail notes still hold threads closed for a week/);
   assert.match((await world.run({ status: true, dry_run: false })).said, /status reads no note/);
   assert.match((await world.run({ status: "yes" })).said, /status is true/);
 
   const older = context(notes, { counts: false });
   assert.deepEqual((await older.run({ status: true })).json, json);
-  const ran = await older.run({ dry_run: false });
+  const ran = await older.run({ dry_run: false, limit: 200 });
   assert.equal(ran.json.totals.notes, 5, "with no sizes said, the limit and the time still hold a run");
 });
 
@@ -531,17 +542,17 @@ test("a save that fails outright ends the run with what it did said, and the nex
     }
     return set(key, value);
   };
-  const first = await run({ dry_run: false });
+  const first = await run({ dry_run: false, limit: 200 });
   assert.equal(first.json.stopped, "error");
   assert.equal(first.json.totals.notes, 0);
   assert.match(first.json.notes[0].skipped, /^not finished: the save failed \(TypeError\); run again to go on$/);
   assert.equal(first.json.left, 3);
-  assert.equal(held.get(`${ROOT}${Object.keys(notes)[0]}`).text, Object.values(notes)[0].text, "its copy was written first");
+  assert.ok(held.has(`${ROOT}${Object.keys(notes)[0]}`), "its copy was written first");
   assert.equal(first.json.openAsks.after, first.json.openAsks.before);
-  const second = await run({ dry_run: false });
+  const second = await run({ dry_run: false, limit: 200 });
   assert.equal(second.json.totals.notes, 4, "the note whose copy was written goes on from it");
   assert.equal((await statusOf(run)).toArchive, 0);
-  for (const [path, note] of Object.entries(notes)) assert.equal(held.get(`${ROOT}${path}`).text, note.text);
+  for (const [path, note] of Object.entries(notes)) assert.equal(parseMail(held.get(`${ROOT}${path}`).text).events.length + parseMail(held.get(path).text).events.length, parseMail(note.text).events.length);
 });
 
 test("the object lists a note by its counts and size, and a note the reader may not open by its counts only", async (t) => {
@@ -554,10 +565,10 @@ test("the object lists a note by its counts and size, and a note the reader may 
   const [note] = every.notes;
   assert.equal(note.path, PATH);
   assert.equal(note.threads, undefined);
-  assert.deepEqual(note.counts, { closed: 0, open: 4, waiting: 2 });
-  assert.equal(note.bytes, Buffer.byteLength(planArchive(TEXT, { archivePath: ARCHIVE, now: NOW }).text));
+  assert.deepEqual(note.counts, { closed: 2, old: 0, open: 2, waiting: 2 });
+  assert.equal(note.bytes, Buffer.byteLength(LIVE));
   // A note the reader may not open: its counts, with no path and no size.
   const { store } = await objectWorld();
   const hidden = threadsUnder(store, { sees: () => false }, { prefixes: ["areas/devops/mail/"], all: true, counts: true, now: NOW });
-  assert.deepEqual(hidden.notes, [{ path: null, folder: "areas/devops/mail/", counts: { closed: 0, open: 4, waiting: 2 } }]);
+  assert.deepEqual(hidden.notes, [{ path: null, folder: "areas/devops/mail/", counts: { closed: 2, old: 0, open: 2, waiting: 2 } }]);
 });

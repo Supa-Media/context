@@ -30,6 +30,12 @@ export interface ObjectAccessSet {
   chatHomes?: Record<string, string>;
   /** Chunked moves part way through, while which the rules name both paths (`withMovingAccess`). */
   moving: number;
+  /**
+   * Every `user` and `email` grantee carries its `grantedBy` when its grant has one: the rows came from the scan, or
+   * from a snapshot built with granters (`nodeAccessState.snapshotGranters`). Without it the object cannot apply the
+   * block rule, so it resolves no outsider from this set (`privacy-from-the-object.md`, the 2026-12-24 entry, point 3).
+   */
+  granters: boolean;
 }
 
 export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<ObjectAccessSet> {
@@ -44,13 +50,20 @@ export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces
       kind: row.kind,
       path: row.path,
       ...(row.base !== undefined ? { base: row.base } : {}),
-      grantees: row.grantees.map((grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role })),
+      grantees: row.grantees.map((grantee) => ({
+        kind: grantee.kind,
+        id: grantee.id,
+        role: grantee.role,
+        ...(grantee.grantedBy !== undefined ? { grantedBy: grantee.grantedBy } : {}),
+      })),
     })),
     pending: livePending(state?.pending, Date.now()).map((entry) => ({ path: entry.path, kind: entry.kind, base: entry.base, at: entry.at })),
     accounts: pinned !== null && pinned._id === workspaceId,
     sealsChats: seals,
     ...(seals ? { chatHomes: await chatHomeKeys(ctx) } : {}),
     moving: (await movingRowMoves(ctx.db, workspaceId)).length,
+    // `settingRowsOf` scans when no snapshot is stored, and the scan reads every grant's `grantedBy`.
+    granters: state?.snapshot === undefined || state.snapshotGranters === true,
   };
 }
 

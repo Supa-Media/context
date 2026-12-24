@@ -137,11 +137,4 @@ const PAGE_SKILL = [
   `Every page you write carries this line in its front matter, or the write is refused: \`skill: ${PAGE_SKILL_STAMP}\``,
 ].join("\n");
 
-
-/** The line a background job is told about writing its result as a page. */
-const PAGE_JOB_LINE =
-  "Write the deliverable as a page: a note named `<name>.page.md`. Read the page design skill first (orient about: \"pages\"): " +
-  "it says what goes first (the answer, then your pick as a vote), which block fits which facts (places, prices, tiers, itinerary, stats, timeline, contacts), " +
-  "and the stamp a page must carry; a page without it, or with a block that cannot be drawn, is refused with what to fix.";
-
-module.exports = { PAGE_SKILL, PAGE_SKILL_STAMP, PAGE_JOB_LINE };
+module.exports = { PAGE_SKILL, PAGE_SKILL_STAMP };

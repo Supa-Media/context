@@ -26,8 +26,7 @@ for (const state of ["registered", "denied", "failed"] as const) {
       const enable = host.querySelector('[data-testid="notifications-enable"]') as HTMLElement;
       await act(async () => enable.click());
       expect(mockEnable).toHaveBeenCalledTimes(1);
-      expect(host.textContent).toContain({ registered: "This device is registered", denied: "Notifications are off", failed: "Registration did not finish" }[state]);
-      expect(host.textContent).toContain("keep using Context without them");
+      expect(host.textContent).toContain({ registered: "On for this device", denied: "Off in system settings", failed: "Didn't finish. Try again." }[state]);
     } finally { act(() => root.unmount()); }
   });
 }

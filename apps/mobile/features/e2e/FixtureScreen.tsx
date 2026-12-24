@@ -46,6 +46,7 @@ import { TranscriptionConsentFixture } from "./TranscriptionConsentFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
+import { SettingsFixture } from "./SettingsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
@@ -53,6 +54,7 @@ import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
+import { AgentMailFixture } from "./AgentMailFixture";
 import { BotChatFixture } from "./BotChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
 import { WhatsNewFixture } from "./WhatsNewFixture";
@@ -116,6 +118,7 @@ export interface FixtureParams {
   fork?: string | string[];
   /** No `screen`: `1` draws the open note as moved to the trash. */
   trashed?: string | string[];
+  line?: string | string[];
   /**
    * Which of the visual board's optional surfaces to draw.
    *
@@ -152,8 +155,19 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** The visual frame with a folder open that lists nothing, as its owner sees it or as somebody shown none of it. */
+function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
+  const path = "3-resources/books";
+  const listings = {
+    ...data.files.listings,
+    [path]: { path, folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: true },
+  };
+  return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
+}
+
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
+  if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
   if (first(params.screen) === "vault-import") return <VaultImportFixture />;
   if (first(params.screen) === "ai") return <AiLibraryFixture at={first(params.at)} />;
   // The staff console's Features tab on invented flags and groups; `at=empty` draws it with no groups.
@@ -208,6 +222,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The shared Pill and TextField and their moved callers. See its own header.
   if (first(params.screen) === "faces") return <FacesFixture />;
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
+  // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
+  if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
   // The shared Banner and its callers. See its own header.
   if (first(params.screen) === "banner") return <BannerFixture />;
@@ -263,6 +279,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
         nextMeeting={first(params.meeting) === "soon"}
+        trashed={first(params.trashed) ?? null}
+        line={first(params.line) ?? null}
         shape={{
           ...(tabs === undefined ? {} : { tabs: fixtureTabs(Number(tabs)) }),
           // The empty states drawn in the real window: a missing note, and nothing open (guide 7).
@@ -270,7 +288,10 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
             ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: "1-projects/old-plan.md", notFound: "1-projects/old-plan.md" } }) }
             : first(params.at) === "nothing"
               ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: null } }) }
-              : {}),
+              // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
+              : first(params.at) === "empty-folder" || first(params.at) === "unshared-folder"
+                ? { data: (d: ConsoleData) => emptyFolder(d, first(params.at) === "empty-folder") }
+                : {}),
         }}
       />
     );
@@ -318,6 +339,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.tex) === "fake" && texInNoteFixture() === null) setTexInNoteFixture(fakeNoteRunFetch());
   // The console, and whatever a return from Stripe said on the way in.
   return (
-    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) === "1"} />
+    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) ?? null} line={first(params.line) ?? null} />
   );
 }

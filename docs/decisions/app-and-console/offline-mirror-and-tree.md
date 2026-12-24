@@ -60,6 +60,23 @@ folder made, a picture pasted, a folder renamed, two notes moved into it at
 once, a note edited under the folder's new name), nothing sent, then the
 signal back and the bucket exactly where the device left it.
 
+### A browser tab shows the copy of a note it opened before, read-only (2026-12-22)
+
+Decided by the owner, 2026-12-22, 11:03 AM ET ("yeah", SUPA-272 option C, instant pages), reversing the 2026-10-08
+"a browser tab keeps no copy" for opened notes only, on two terms: the saved copy is **read-only until the current
+version arrives**, and it is **labeled when it can't refresh**. Behind `app.browser-copy` (off by default, staff first).
+
+- The copy is the bounded read cache a tab already kept (`putNote`, `localStorage`, filed under the clearance that
+  read it); with the flag on, `instantCopy` serves it in a tab where it served `null`, and `useOpenNote` stops waiting
+  `INSTANT_OPEN_MS` for the server first (`offline.browserCopy`).
+- Read-only: the early copy is opened with `readOnly: true`. The server's answer replaces it (`reloaded`) with the
+  note's real mode. If the read fails by transport the copy stays, read-only, and says "Cached copy".
+- Access refused or note gone: `refuse` drops the copy at every clearance (`forgetNote`). A note someone lost access to
+  can show for as long as the first read takes; no longer.
+- Sign-out and account deletion clear it with every other copy (`forgetLocalCopies`). Queued edits and drafts are
+  untouched: they are typing, not a copy.
+- Reversing it: `browserCopy.test.ts` fails.
+
 ### Offline is the desktop and phone apps; online, lists read the server
 
 Decided by the owner, 2026-10-08: "when connected to the internet we should
@@ -113,6 +130,30 @@ reload draws it at once as the device's copy (rows first, server still asked).
 It dies with the tab and is cleared at sign-out and on leaving a
 context. A tab re-walks a context at most once per 15 seconds however often the
 tree signal fires.
+
+**Agent Mail's lists are kept the same way** (SUPA-290, 2026-12-22). The page
+opens on the Inbox, Team and Asks it last showed, says "Saved copy, updating",
+and replaces them with the server's. The copy (`offline/savedMail.ts`) is who
+each chat is with and what each ask is called, never a message's words. It is in
+`sessionStorage`, so it lasts through a reload and ends with the tab; it is keyed
+by reader and clearance, and cleared at sign-out and on leaving a workspace.
+Writing it to `localStorage` would leave a copy on the device, which a browser
+does not keep. Tests: `agentMail/live.test.ts` ("the saved copy") and
+`offlineForget.test.ts` ("Agent Mail's first drawing").
+
+**Mail written offline is kept on the device and sent once** (SUPA-290,
+2026-12-22). It is the person's own typing, so it is filed as a draft is
+(`offline/mailOutbox.ts`, kind `mail` in `keys.ts`): never swept by age, counted
+before a sign-out, cleared by one. `useSendWaitingMail` sends it at launch and
+on reconnection, in order within a thread, whether or not Agent Mail is open,
+and one tab at a time. The gateway has no key that tells one message sent twice
+from two alike, so what the thread already held is written down before each
+send; when an answer is lost, the next pass looks for the message there before
+sending again. Retrying without looking would post it twice. What the server
+refuses stays, with its reason, for the person to send again or remove. Only
+mail sent while the device is known to be offline waits: a send that fails
+online still says "That didn't send. Your words are still here." Test:
+`agentMail/outbox.test.ts`.
 
 Search was already server-first online (`useDeviceSearch`). The phone app's
 Home still counts from its copy, which is the app's offline copy by design.
@@ -297,6 +338,9 @@ lost on another machine left the notes it covered readable on this one until an
 age bound reached them: every complete sync re-derives, from the server's own
 `canSee`, what this device may hold. A `FILE_NOT_FOUND` from `readNotes` is an
 answer about that path and drops it even from an incomplete run.
+
+A moved head syncs its own context, at most once a minute:
+[device-sync-floor](./device-sync-floor.md).
 
 #### The ancestor rule
 

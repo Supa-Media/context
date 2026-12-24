@@ -128,7 +128,7 @@ export function DomainSetup({ domain, actions }: { domain: DomainView; actions: 
           />
         ) : (
           <Button
-            variant="accent"
+            kind="primary"
             label={`Set up with ${provider}`}
             onPress={() => void openProvider(oneClick.url)}
             style={wide ? styles.actionHug : styles.action}

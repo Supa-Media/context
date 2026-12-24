@@ -138,6 +138,11 @@ test("MCP adapter pages large inboxes and strips failing tool output", async () 
   });
   assert.equal(failure.result.isError, true);
   assert.doesNotMatch(JSON.stringify(failure), /private/);
+  // SUPA-317: the box's budget lines lead the overview; the adapter hands them on beside the rows.
+  const budget = "Box: Standard-3 (8 GiB, 2 vCPU)\nLight helpers: 3 of 10 running, 7 free.";
+  const withBudget = JSON.parse((await handle(request(0), async () => ({ stdout: budget + "\n" + JSON.stringify([{ id: 1 }]) }))).result.content[0].text);
+  assert.equal(withBudget.budget, budget);
+  assert.deepEqual(withBudget.rows, [{ id: 1 }]);
 });
 
 import { googlePrompt } from "../src/scripts.js";

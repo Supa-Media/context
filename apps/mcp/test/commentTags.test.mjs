@@ -96,7 +96,8 @@ test("a tag reaches the bot's check-in and its webhook, once, with the thread", 
   const first = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: "@grok-bot can you check this?", at: iso(NOW - 60_000) });
   save("n1", "projects/plan.md", first.text);
   // The comment's key rides along, so a webhook retry is recognised as the same comment.
-  assert.deepEqual(told, [{ type: "comment", bot: "grok-bot", area: "", note: "projects/plan.md", from: "@ada", thread: first.id, comment: `${first.id}|@ada|${iso(NOW - 60_000)}` }]);
+  // Its words go to the clearance gate (`hookClearance.js`, GB-276), which lets them leave only where the bot reads the note.
+  assert.deepEqual(told, [{ type: "comment", bot: "grok-bot", area: "", note: "projects/plan.md", from: "@ada", thread: first.id, comment: `${first.id}|@ada|${iso(NOW - 60_000)}`, text: "@grok-bot can you check this?" }]);
   assert.equal(added().length, 1);
   assert.equal(added()[0].reason, "mention");
   assert.equal(added()[0].thread, first.id);
@@ -119,7 +120,7 @@ test("a comment dated in the future does not silence the note for the real repli
   tick(60_000);
   const replyAt = iso(NOW + 60_000);
   save("n1", "projects/plan.md", reply(first.text, { thread: first.id, author: "@ada", body: "@grok-bot and now?", at: replyAt }));
-  assert.deepEqual(told.at(-1), { type: "comment", bot: "grok-bot", area: "", note: "projects/plan.md", from: "@ada", thread: first.id, comment: `${first.id}|@ada|${replyAt}` });
+  assert.deepEqual(told.at(-1), { type: "comment", bot: "grok-bot", area: "", note: "projects/plan.md", from: "@ada", thread: first.id, comment: `${first.id}|@ada|${replyAt}`, text: "@grok-bot and now?" });
 });
 
 // A device 10 minutes fast writes a comment dated 10 minutes ahead; the note takes it at real time, so its stored time
@@ -186,7 +187,7 @@ test("a delegate's check-in says whose mention it holds, and when it is overdue"
     },
   };
   const said = (await botCheckAnswer(store, "Grok Bot", null, NOW, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
-  assert.match(said, /mentioned in a comment for @nora \(you are their delegate\) by @kim/);
+  assert.match(said, /mentioned in a comment for @nora \(you are their executive assistant\) by @kim/);
   assert.match(said, /OVERDUE/);
   assert.match(said, /answer it yourself only when you are highly confident of what @nora would say/);
 });
@@ -251,6 +252,8 @@ test("the workspace object tells a tagged bot's webhook and its check-in, only w
         { type: "comment", bot: "grok-bot", note: "private/mine.md", thread: hidden.id, from: "@ada" },
       ],
     );
+    // Whether the bot's person (`belongs_to: "@ada"`) may open either note cannot be decided here (no members on this
+    // object), so no words leave for either (GB-276, `hookClearance.js`): the call is what it was before.
     assert.doesNotMatch(JSON.stringify(hooks), /check the date|private ask/);
 
     // A member's connection checking in as the bot sees the team note, with its words, and not the private one.
@@ -261,6 +264,60 @@ test("the workspace object tells a tagged bot's webhook and its check-in, only w
       [{ kind: "comment", note: "projects/plan.md", thread: shared.id, text: "@grok-bot can you check the date?" }],
     );
     assert.doesNotMatch(JSON.stringify(answer), /private ask/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("in its person's own workspace a tagged bot's webhook call carries a team note's words, never a private note's", { skip }, async () => {
+  // GB-276: `belongs_to: "@ada"` in Ada's personal workspace opens every note there, but its grant may be team-scoped,
+  // so only a note every member reads at team scope sends its words with the call (`hookClearance.js`).
+  const realFetch = globalThis.fetch;
+  const posted = [];
+  globalThis.fetch = async (url, init) => {
+    posted.push({ url: String(url), body: JSON.parse(init?.body ?? "{}") });
+    return new Response(JSON.stringify({ ok: true, status: 200 }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const { sql, transact } = durableSqlite();
+    const waits = [];
+    const state = {
+      id: { toString: () => "object-comment-words" },
+      storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
+      waitUntil: (promise) => waits.push(promise),
+      getWebSockets: () => [],
+      acceptWebSocket() {},
+      setWebSocketAutoResponse() {},
+    };
+    const object = new WorkspaceStore(state, { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret" });
+    const store = object.ready();
+    store.rows.pinWorkspace("ws_fake");
+    store.members.setMeta("identity", { kind: "personal", slug: "ada" });
+    store.rows.put(["areas", "areas/bots", "areas/bots/grok-bot", "projects", "private"].map((path, index) => ({ id: `folder-${index}`, path, kind: "folder", at: 1 })));
+    const cardId = "0199a000-0000-7000-8000-000000000001";
+    const written = await store.objects.put(`notes/${cardId}.md`, CARD);
+    store.rows.put([{ id: "row-card", noteId: cardId, path: "areas/bots/grok-bot/about.md", kind: "file", storageKey: `notes/${cardId}.md`, etag: written.etag, at: 2 }]);
+    store.rows.putRules(OBJECT_RULES, "member");
+    store.rows.setHome("object");
+    store.rows.markBackfilled(1);
+    const call = async (op, body) =>
+      await (await object.fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify(body) }))).json();
+    const words = `@grok-bot can you check the date? ${"x".repeat(5000)}`;
+    const plan = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: words, at: new Date().toISOString() });
+    const planId = "0199a000-0000-7000-8000-0000000000d1";
+    await call("ws.create", { workspaceId: "ws_fake", path: "projects/plan.md", noteId: planId, key: `notes/${planId}.md`, text: plan.text, tier: "team", at: 5 });
+    const mine = commentOn("# Mine\n\nThe launch.\n", { author: "@ada", body: "@grok-bot private ask", at: new Date().toISOString() });
+    const mineId = "0199a000-0000-7000-8000-0000000000d2";
+    await call("ws.create", { workspaceId: "ws_fake", path: "private/mine.md", noteId: mineId, key: `notes/${mineId}.md`, text: mine.text, tier: "private", at: 6 });
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.allSettled(waits.splice(0));
+    }
+    const hooks = posted.filter((each) => each.url.endsWith("/gateway/bots/mail")).map((each) => each.body);
+    assert.deepEqual(hooks.map(({ note, thread }) => ({ note, thread })), [{ note: "projects/plan.md", thread: plan.id }, { note: "private/mine.md", thread: mine.id }]);
+    assert.ok(hooks[0].text.startsWith("@grok-bot can you check the date?"));
+    assert.equal(hooks[1].text, undefined);
+    assert.doesNotMatch(JSON.stringify(hooks), /private ask/);
   } finally {
     globalThis.fetch = realFetch;
   }

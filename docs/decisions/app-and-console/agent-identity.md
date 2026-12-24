@@ -46,7 +46,7 @@ The activity answer carries the bot's mail name (`bot`) beside its name and
 colour. The console draws its picture from the bot directory
 (`faces/botIdentity.ts`), which reads each card's logo through the card, so a
 viewer who cannot read a card is never told its path. A bot the directory has
-not read is its initial on a tile. An older gateway's "@jon's Claude" is drawn
+not read is its character (below). An older gateway's "@jon's Claude" is drawn
 as "@jon (unbound)".
 
 `activity.md` keeps the app in each line's machine copy (`via`), so lines
@@ -69,7 +69,7 @@ something follows the same rule.
 - **Helpers** show as their bot, "Grok Bot", with its picture, never "Claude
   via Grok Bot". Their mail name and the tool answers an agent reads still say
   which helper it is.
-- **The live map's canvas** draws a bot's own logo or its initial, else the
+- **The live map's canvas** draws a bot's own logo or its character, else the
   person's face; never a robot tinted by which AI it is. The phone's map web
   view is sent the bot directory (`type: "bots"`). The hub's agents come from
   who is at work, not from the list of connected apps.
@@ -80,9 +80,9 @@ something follows the same rule.
   is not built yet (the gateway's note writes are not in that trail at all).
 - **Agent Mail.** Read receipts say "Read by Finance" or "Read by @seyi",
   never "@seyi's Cursor". Faces ask the bot directory first, and a bot with no
-  logo is its initial. A line's subtitle names whose connection wrote it,
+  logo is its character. A line's subtitle names whose connection wrote it,
   never the app.
-- **Areas cards and folder faces** draw a bot with no logo by its initial.
+- **Areas cards and folder faces** draw a bot with no logo by its character.
 
 Lists of apps by name stay as they are: Connections and clients settings,
 consent, the vault's "AIs that can use it", and agent-facing tool text.
@@ -106,3 +106,36 @@ Tests: `apps/mcp/test/agentActivityBots.test.mjs`,
 `apps/mcp/test/commentBotIdentity.test.mjs`,
 `apps/mcp/test/botHelpers.test.mjs`,
 `apps/mobile/__tests__/botIdentityEverywhere.test.ts`.
+
+## A bot with no picture is a keyboard character (Seyi, 2026-12-22)
+
+A bot whose card names no picture is drawn as one of 22 keyboard characters
+with eyes, in one of 12 inks, wherever a bot has a face: Agent Mail, the Bots
+page, Areas, comments, carets, the pile and the live map. This replaces the
+initial on a tile and the plain grey face named above. `#` is Tex's and is not
+one of them.
+
+- **The same bot is always the same one.** Its name picks the character and the
+  ink. Within a workspace a bot whose character is taken gets the next free
+  one, the oldest card first, so a new bot never changes an older one's face,
+  and none is shared until all 22 are used.
+- **Each ink is a pair, light and dark.** A web view is told the hex it draws,
+  not which scheme it is in.
+- **It is drawn whole, never cut into a circle.** A map tile or a caret flag, which
+  has a background of its own, sets it on a pale disc.
+- **A picture always wins.** `avatar:` on the card is drawn as before.
+- **A picture on its way is a plain circle** (SUPA-290). Drawing the character
+  first showed one bot with two faces, a second apart. The character is for a
+  card that names no picture, or one that can't be read. The bots and their
+  pictures are kept for the tab, by reader's role and theme and cleared at
+  sign-out, so a reload has the right face at once.
+- **A bot can choose.** `manage area`'s `bot.character` and `bot.color` take
+  a name, a mark or `random`, and write one line on the card,
+  `character: plus sky`. A random pick avoids what other cards picked. Choosing
+  a character clears the card's picture; `bot.avatar` sets a picture.
+  `setup_bot`'s picture step says so.
+
+The names are `packages/shared/src/botCharacters.cjs`, the drawings
+`faces/botCharacterShapes.ts`. Both lists are in one order, which is
+identity: add at the end, never reorder. Held by
+`apps/mobile/__tests__/botCharacter.test.ts` and `apps/mcp/test/setAreaCharacter.test.mjs`.

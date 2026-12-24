@@ -20,6 +20,7 @@ import { useColors, useThemedStyles, type Colors } from "../../../../design/them
 import { useMailIO } from "../../../mailPage/useMailIO";
 import { EMPTY_FORM, FIELD_ORDER, NETWORKS, NETWORK_HELP, NETWORK_LABEL, checkForm, formOf, nameOf, noteOf, titleOf, type EnvironmentForm, type EnvironmentSummary, type FormErrors, type FormField, type Network } from "./environments";
 import { EnvironmentSecrets } from "./EnvironmentSecrets";
+import { EnvironmentAccounts } from "./EnvironmentAccounts";
 import { NEXT_RUN } from "./EnvironmentEditor";
 import { Ways } from "./RunParts";
 import type { BotRunIO } from "./useBotRunIO";
@@ -161,6 +162,11 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
       <View style={styles.block}>
         <Text variant="eyebrow">Network secrets</Text>
         <EnvironmentSecrets {...(run === undefined ? {} : { io: run })} bot={bot} environment={name ?? nameOf(form.title)} saved={!isNew} compact={compact} startAdding={addSecret && !isNew} />
+      </View>
+
+      <View style={styles.block}>
+        <Text variant="eyebrow">Model accounts</Text>
+        {run === undefined ? <Text variant="treeMeta" style={styles.muted}>Account sign-ins are unavailable here.</Text> : <EnvironmentAccounts io={run} bot={bot} environment={name} />}
       </View>
 
       <TextField label="Setup script" multiline value={form.setup} onChangeText={(setup) => put({ setup })} autoCapitalize="none" autoCorrect={false} placeholder="pnpm install" style={[styles.mono, styles.tall]} hint="Runs before the bot starts, when its workspace is new or the script changed." testID="env-setup" />

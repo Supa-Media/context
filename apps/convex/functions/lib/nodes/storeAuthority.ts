@@ -5,6 +5,7 @@
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
+import { renderedRules } from "./renderedRules";
 import type { Audience } from "./rowAccess";
 
 /** The rules a store judges by: the rows rendered for a member or a guest, with the rows' version. */
@@ -35,7 +36,7 @@ export async function storePrivacyAuthority(
   audience: Audience = "member",
 ): Promise<StorePrivacyAuthority> {
   return {
-    rules: await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience }),
+    rules: renderedRules(await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience })),
     setAccess: async ({ path, base, expectedVersion, expectedRow, kind, grantees }) => {
       // A tier only: an operation never names people, and anything else is a caller's mistake.
       if (grantees !== undefined) return { ok: false, code: "INVALID" };

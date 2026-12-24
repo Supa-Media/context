@@ -72,6 +72,7 @@ import {
   removeInvite,
   setInviteRole,
   slugSuggestion,
+  workspaceStepBefore,
   type InviteDraftRejection,
   type InviteSendResult,
   type PendingInvite,
@@ -102,6 +103,8 @@ export interface CreateWorkspaceController {
   step: WorkspaceStepKey;
   shape: WorkspaceFlowShape;
   created: CreatedWorkspace | null;
+  /** Back one step, or `null` where there is nothing to go back to (`workspaceStepBefore`). */
+  back: (() => void) | null;
 
   // ── Step 1: the name ──────────────────────────────────────────────────────
   displayName: string;
@@ -161,7 +164,7 @@ export interface CreateWorkspaceController {
 
 export function useCreateWorkspace(): CreateWorkspaceController {
   const [step, setStep] = useState<WorkspaceStepKey>("name");
-  // Starts at `connected` so the step rail draws the full five before anything
+  // Starts at `connected` so the count reads the full six before anything
   // has gone wrong. Only ever narrowed, by an explicit choice on the storage
   // step. Same reasoning as `useOnboarding`.
   const [storage, setStorage] = useState<WorkspaceStorageOutcome>("connected");
@@ -379,6 +382,8 @@ export function useCreateWorkspace(): CreateWorkspaceController {
 
   const skipStructure = useCallback(() => setStep(afterWorkspaceLayout()), []);
 
+  // Once they are written, Back no longer returns to choosing them.
+  const [foldersMade, setFoldersMade] = useState(false);
   const applyStructure = useCallback(async () => {
     if (created === null || applying) return;
     if (!canApplyStructure(template, folders, folderErrors)) return;
@@ -387,6 +392,7 @@ export function useCreateWorkspace(): CreateWorkspaceController {
     try {
       const args = toApplyStructureArgs(created.workspaceId, template, folders);
       await applyStructureMutation({ ...args, workspaceId: created.workspaceId });
+      setFoldersMade(true);
       setStep(afterWorkspaceLayout());
     } catch (error) {
       setStructureFailure(describeStructureFailure(error));
@@ -442,7 +448,8 @@ export function useCreateWorkspace(): CreateWorkspaceController {
    *
    * A failure does not discard the successes — those invitations exist now, and
    * re-sending one supersedes a live row. So the queue is replaced by exactly
-   * what did not go, and the step reports both halves.
+   * what did not go, and the step reports both halves. When all of them went,
+   * the flow moves on: Continue is the one press the page promises.
    */
   const sendInvites = useCallback(async () => {
     if (created === null || sending) return;
@@ -466,17 +473,19 @@ export function useCreateWorkspace(): CreateWorkspaceController {
       }
     }
     setQueued(failed.map((entry) => entry.invite));
-    setSendResult({ sent, failed });
+    setSendResult((before) => ({ sent: [...(before?.sent ?? []), ...sent], failed }));
     setSending(false);
     if (failed.length === 0) setStep("done");
   }, [created, inviteMutation, queued, sending]);
 
   const skipInvites = useCallback(() => setStep("done"), []);
+  const before = workspaceStepBefore(step, { storage }, foldersMade);
 
   return {
     step,
     shape: { storage },
     created,
+    back: before === null || sending ? null : () => setStep(before),
 
     displayName,
     setDisplayName,

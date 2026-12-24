@@ -32,6 +32,8 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
 import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/grep.js";
+import { FILE_SHAPES } from "./rows.js";
+import { limitWorkspaceGrep } from "./grepConcurrency.js";
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
@@ -73,7 +75,7 @@ async function filesUnderInTurns(rows, prefix, yieldTo) {
   const out = [];
   let after = null;
   for (;;) {
-    const page = rows.filesUnder(prefix, after, GREP_LIST_ROWS);
+    const page = rows.filesUnder(prefix, after, GREP_LIST_ROWS, FILE_SHAPES.LISTED);
     if (page.length !== GREP_LIST_ROWS) {
       out.push(...page);
       return out;
@@ -97,7 +99,7 @@ async function filesUnderInTurns(rows, prefix, yieldTo) {
  * @param {ReturnType<import("./serve.js").judgeFor>} judge
  * @param {{pattern?: unknown, regex?: unknown, caseSensitive?: unknown, folder?: unknown, files?: unknown, cursor?: unknown, limit?: unknown}} fields
  */
-export async function grepHere(store, judge, fields, { yieldTo = yieldTurn } = {}) {
+export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, concurrencyEnabled = store.grepConcurrencyEnabled !== false } = {}) {
   if (judge.clearance === null || judge.parsed === null) return NOT_SERVED;
   const folder = folderPathOf(typeof fields?.folder === "string" ? fields.folder : "");
   if (folder === null) return { served: true, error: "invalid folder" };
@@ -132,6 +134,17 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn } = {
     const start = cursor === null ? 0 : candidates.findIndex((row) => compareKeys(row.path, cursor) > 0);
     const rest = start === -1 ? [] : candidates.slice(start);
 
+    if (total > 250) {
+      const queued = await limitWorkspaceGrep(store, concurrencyEnabled, () => readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo));
+      return { ...queued.value, queueWaitMs: queued.queueWaitMs };
+    }
+    return { ...await readCandidates(store, rest, total, total - rest.length, limit, matcher, yieldTo), queueWaitMs: 0 };
+  } finally {
+    matcher.release();
+  }
+}
+
+async function readCandidates(store, rest, total, before, limit, matcher, yieldTo) {
     let texHeld = null;
     const texNotes = () => (texHeld ??= texObjects(store.sql, { tables: TEX_TABLES }));
     const notes = [];
@@ -167,8 +180,5 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn } = {
       lines += found.length;
     }
     const more = read < rest.length;
-    return { served: true, notes, total, before: total - rest.length, read, encrypted, cursor: more ? last : null };
-  } finally {
-    matcher.release();
-  }
+    return { served: true, notes, total, before, read, encrypted, cursor: more ? last : null };
 }

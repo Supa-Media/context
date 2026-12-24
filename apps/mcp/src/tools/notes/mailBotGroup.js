@@ -15,6 +15,7 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { GROUP_FOLDER, GROUP_MAX, GROUP_MIN, GROUP_NAME_MAX, groupId, groupMembers, groupMembersOf, groupNoteText, groupPath, groupSlug, isGroupNote } from "../../mail/botGroups.js";
 import { botCards } from "./botCards.js";
 import { senderOf } from "./mailBotPair.js";
+import { SETTLES } from "./moreLines.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
@@ -65,7 +66,7 @@ export async function botGroupTarget(store, scope, rules, overrides, args, { mai
   const cards = await botCards(store).catch(() => []);
   if (!starting) {
     const members = await membersOf(store, scope, rules, overrides, path);
-    if (!members.includes(sender)) return { error: `refused: you (${sender}) are not in this group${members.length ? ` (${members.join(", ")})` : ""}. To bring bots together, ${START}` };
+    if (!members.includes(sender) && args[SETTLES] !== true) return { error: `refused: you (${sender}) are not in this group${members.length ? ` (${members.join(", ")})` : ""}. To bring bots together, ${START}` };
     return { path, sender, members, started: false };
   }
   const name = typeof request.group === "string" ? request.group.trim().replace(/\s+/g, " ") : "";
@@ -99,7 +100,8 @@ export async function sendBotGroupMail(store, scope, rules, overrides, args, sen
   if (target === null) return null;
   if (target.error) return toolError(target.error);
   const to = typeof args.mail.to === "string" ? mail.mailName(args.mail.to) : mail.EVERYONE;
-  if (to !== mail.EVERYONE && !target.members.includes(to)) return toolError(`refused: "${args.mail.to}" is not in this group (${target.members.join(", ")}): send to "everyone" or one member`);
+  // An ask opened again goes back to whoever it was on, in the group or not.
+  if (to !== mail.EVERYONE && !target.members.includes(to) && args[SETTLES] !== true) return toolError(`refused: "${args.mail.to}" is not in this group (${target.members.join(", ")}): send to "everyone" or one member`);
   const { group: _group, members: _members, ...request } = args.mail;
   const { mailbox: _old, ...rest } = args;
   const moved = { ...rest, path: target.path, mail: { ...request, as: target.sender }, ...(box?.path === target.path ? { mailbox: args.mailbox } : {}) };

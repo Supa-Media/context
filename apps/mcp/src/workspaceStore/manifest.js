@@ -20,6 +20,7 @@
 import { compareKeys } from "../tree/served.js";
 import { effectiveVisibility, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { folderPathOf, folderVisibleAtScope } from "./listing.js";
+import { FILE_SHAPES } from "./rows.js";
 import { FRONT_NOTES } from "../lists/grammar.js";
 
 /** Entries one answer carries: the tree's own page (`GATEWAY_PAGE_ENTRIES`). */
@@ -70,7 +71,7 @@ export function manifestPage(rows, fields, judge) {
   const prefix = folder === "" ? "" : `${folder}/`;
   const limit = Math.max(1, Math.min(MANIFEST_PAGE_ENTRIES, Number.isFinite(fields?.limit) ? Math.floor(fields.limit) : MANIFEST_PAGE_ENTRIES));
   // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does.
-  const under = rows.filesUnder(prefix, cursor.value);
+  const under = rows.filesUnder(prefix, cursor.value, null, FILE_SHAPES.LISTED);
   if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, entries: [], cursor: null };
   const visible = under
     .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && withinDepth(row.path.slice(prefix.length), depth) && judge.sees(row))
@@ -92,13 +93,51 @@ export function manifestPage(rows, fields, judge) {
 /** Folders one children ask may name: a note's path, root to parent, in one call. */
 export const CHILDREN_FOLDERS = 8;
 
+/** Rows one step of a level's walk reads: few right after a jump over a subfolder, more while none is found. */
+const LEVEL_FIRST_ROWS = 8;
+const LEVEL_MOST_ROWS = 512;
+
+/**
+ * One key per immediate child of `prefix` the reader may see, in byte order, without walking the subtrees: the rows
+ * are read in path order a few at a time, and once a key under a subfolder is seen the walk starts again past that
+ * subfolder's last possible path (`<folder>0`: "0" is the byte after "/"). So a level of ten folders holding ten
+ * thousand notes reads tens of rows, not all of them (@supa, 2026-12-24: every new connection listed the whole tree
+ * for its top-level names). A subfolder none of whose notes the reader sees is still walked to its end, because only
+ * each note's own judgment says so.
+ */
+function firstKeys(rows, prefix, judge) {
+  const keys = [];
+  let from = null;
+  let fromHere = false;
+  let size = LEVEL_FIRST_ROWS;
+  for (;;) {
+    const page = rows.filesUnder(prefix, from, size, FILE_SHAPES.PATHS, fromHere);
+    let jumped = false;
+    for (const row of page) {
+      from = row.path;
+      fromHere = false;
+      if (!judge.sees(row)) continue;
+      keys.push(row.path);
+      const rest = row.path.slice(prefix.length);
+      const slash = rest.indexOf("/");
+      if (slash === -1) continue;
+      from = `${prefix}${rest.slice(0, slash)}0`;
+      fromHere = true;
+      jumped = true;
+      break;
+    }
+    if (!jumped && page.length < size) return keys;
+    size = jumped ? LEVEL_FIRST_ROWS : Math.min(LEVEL_MOST_ROWS, size * 2);
+  }
+}
+
 /**
  * `ws.rows.children`: for each asked folder, one key per immediate child the reader may see, the first in byte order
- * (a file's own path, or the first visible key under a subfolder): what the name guards (`tree/twins.js`) need to know
- * which names a level holds and whether a folder holds anything, without a whole subtree's manifest page. Judged as
- * the manifest is (`manifestPage`): a folder the reader cannot see answers as an empty one, and no rules held is not
- * served. The witnesses are keys the manifest would hand this reader, so the gateway judges them again as it does a
- * listing.
+ * (a file's own path, or the first visible key under a subfolder): what the name guards (`tree/twins.js`) and the
+ * connect sketch (`tree/level.js`) need to know which names a level holds and whether a folder holds anything, without
+ * a whole subtree's manifest page. Judged as the manifest is (`manifestPage`): a folder the reader cannot see answers
+ * as an empty one, and no rules held is not served. The witnesses are keys the manifest would hand this reader, so the
+ * gateway judges them again as it does a listing.
  *
  * @param {ReturnType<import("./rows.js").workspaceRows>} rows
  * @param {{folders?: unknown}} fields
@@ -112,22 +151,13 @@ export function childrenPage(rows, fields, judge) {
   const folders = {};
   for (const folder of new Set(asked)) {
     const prefix = folder === "" ? "" : `${folder}/`;
-    // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does.
-    const under = rows.filesUnder(prefix);
     if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) {
+      // One read all the same, so a folder the reader cannot see costs what an empty or missing one does.
+      rows.filesUnder(prefix, null, LEVEL_FIRST_ROWS, FILE_SHAPES.PATHS);
       folders[folder] = [];
       continue;
     }
-    const first = new Map();
-    for (const row of under) {
-      if (!judge.sees(row)) continue;
-      const rest = row.path.slice(prefix.length);
-      const slash = rest.indexOf("/");
-      const child = slash === -1 ? `file:${rest}` : `folder:${rest.slice(0, slash)}`;
-      const held = first.get(child);
-      if (held === undefined || compareKeys(row.path, held) < 0) first.set(child, row.path);
-    }
-    folders[folder] = [...first.values()].sort(compareKeys);
+    folders[folder] = firstKeys(rows, prefix, judge).sort(compareKeys);
   }
   return { served: true, folders };
 }
@@ -161,7 +191,7 @@ export function treePage(rows, fields, judge) {
   const { rules, overrides } = judge.parsed;
   const limit = Math.max(1, Math.min(TREE_PAGE_ENTRIES, Number.isFinite(fields?.limit) ? Math.floor(fields.limit) : TREE_PAGE_ENTRIES));
   const under = rows
-    .filesUnder("", cursor.value)
+    .filesUnder("", cursor.value, null, FILE_SHAPES.LISTED)
     .filter((row) => cursor.value === null || compareKeys(row.path, cursor.value) > 0)
     .sort((a, b) => compareKeys(a.path, b.path));
 

@@ -136,6 +136,26 @@ test("the redesign's List is grouped P0 to P4, then No priority", async ({ page 
   await expect(page.getByText(/proposes|changed rank/)).toHaveCount(0);
 });
 
+/** Seyi, 2026-12-23: a long step name ran on under "Waiting on ...", and neither could be read. */
+for (const width of [1440, 1100]) {
+  test(`at ${width} wide a long step is cut before the health words, never under them`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openRedesign(page, "&lifecycle=1");
+    const step = page.getByTestId("projects-row-step").first();
+    // The page's own row and styles, with the step he saw in it.
+    await step.evaluate((node) => (node.textContent = "W2 own-workspace search boost (flag off, staff first), then live"));
+    expect(await step.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+    expect((await step.boundingBox())!.width).toBeGreaterThan(20);
+    for (const each of await page.getByTestId("projects-row").all()) {
+      const health = await each.getByTestId("projects-trail").boundingBox();
+      for (const words of await each.getByTestId("projects-row-step").all()) {
+        const box = (await words.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(health!.x);
+      }
+    }
+  });
+}
+
 test("Lanes draws one column per owner, bots by name, nobody's last", async ({ page }) => {
   await page.goto(`${REDESIGN}&view=lanes`);
   const columns = page.getByTestId("folder-board-column");

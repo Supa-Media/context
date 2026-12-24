@@ -4,6 +4,7 @@ import { listVisibleNoteKeys } from "../notes/visibleKeys.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
+import { readMarkdownForGateway } from "./markdownRead.js";
 import { factJobs } from "../tree/facts.js";
 import { servedListingStore } from "../tree/served.js";
 import { organizationPermissions } from "./organizationPermission.js";
@@ -13,15 +14,16 @@ import { isPositionNotePath, positionNotePath, preferFolders } from "./positionP
 
 const positionsRoot = "organization/positions";
 
-async function open(store, scope, path) {
-  const answer = await readNoteForGateway(store, scope, path);
+async function open(store, scope, path, markdownReads = false) {
+  // An internal read-only caller reads the stored Markdown alone, no editing history (`markdownRead.js`).
+  const answer = await (markdownReads ? readMarkdownForGateway : readNoteForGateway)(store, scope, path);
   const etag = /^etag: ([^\r\n]+)/.exec(answer.content?.[0]?.text ?? "")?.[1];
   if (answer.isError || answer.opened?.path !== path || !etag) return null;
   return { opened: answer.opened, properties: noteProperties(answer.opened.text), etag };
 }
 
 /** The org chart as this reader sees it, read from the notes (`positionsFromNotes.js`). */
-export async function organizationFiles({ store, session }) {
+export async function organizationFiles({ store, session, markdownReads = false }) {
   const numbered = orgCoreOn(store?.env, session?.workspaceSlug);
   const empty = { positions: [], issues: [], canCreate: false };
   if (!hasScope(session, SCOPE_READ)) return empty;
@@ -46,12 +48,12 @@ export async function organizationFiles({ store, session }) {
     const areasRoot = jobs?.jobs?.areas ?? "areas";
     const areaPaths = await paths(areasRoot, (path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
     return (await mapInBatches(areaPaths, 8, async ({ key: path }) => {
-      const props = (await open(store, scope, path))?.properties;
+      const props = (await open(store, scope, path, markdownReads))?.properties;
       return props ? { position: props.position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.metrics } : null;
     })).filter(Boolean);
   })());
   const opened = (await mapInBatches(positionNotes, 8, async ({ key: path }) => {
-    const note = await open(store, scope, path);
+    const note = await open(store, scope, path, markdownReads);
     if (!note) return null;
     // A failure surfaces when it is awaited below, never as an unhandled rejection.
     if (!positionOfNote({ path, properties: note.properties }, numbered).issue) startAreaReads().catch(() => {});

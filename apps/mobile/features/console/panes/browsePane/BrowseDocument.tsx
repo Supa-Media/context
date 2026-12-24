@@ -266,7 +266,7 @@ export function BrowseDocument({
   */
   const mapRoute = useMapRoute();
   const trashRoute = useTrashRoute();
-  const mailSlot = useMailSlot(compact, files.select); // `?mail=1`: the Mail page, in this slot
+  const mailSlot = useMailSlot(compact, files.select, { presence, folderLists }); // The Mail page, in this slot
   const orgSlot = useOrgSlot(compact); // `?org=1`: the Org chart page, in this slot
   const vaultPage = useVaultPage();
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
@@ -641,8 +641,8 @@ export function BrowseDocument({
         onTitleCaret={files.setTitleCaret}
         titleNote={files.titleEdit?.path === files.editor.path ? files.titleEdit.note : null}
         titleFocus={files.titleFocus}
-        // In the trash: read-only and dimmed, Restore the way back (`trashed.tsx`).
-        trashed={trashedViewOf(files)}
+        // In the trash: read-only, Restore the way back (`trashed.tsx`).
+        trashed={trashedViewOf(files, people)}
         nameEdit={trashedViewOf(files) === undefined ? noteNameEdit(files, files.editor.path, files.editor.readOnly) : undefined}
         onDiscard={files.discard}
         onUseTheirs={files.useTheirs}

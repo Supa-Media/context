@@ -149,7 +149,7 @@ const FOLDER_ENTRIES = [
 /* -------------------------------------------------------------------------- */
 
 type Fake = {
-  items: Row[] | undefined;
+  items: Row[] | Error | undefined;
   seenAt: number | null | undefined;
   readGrantedNote: (args: unknown) => Promise<unknown>;
   listGrantedFolder: (args: unknown) => Promise<unknown>;
@@ -189,7 +189,7 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("@convex-dev/auth/react", () => ({
-  useAuthActions: () => ({
+  useAuthToken: () => null, useAuthActions: () => ({
     signIn: async () => ({}),
     signOut: async () => {},
   }),
@@ -211,12 +211,20 @@ jest.mock("convex/react", () => {
   };
   return {
     useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+    useConvex: () => ({}),
     useQuery: (ref: unknown) => {
       const name = fnName(ref);
       if (name.endsWith("listSharedWithMe")) return mockShots.items;
       if (name.endsWith("sharedSeenAt")) return mockShots.seenAt;
       return undefined;
     },
+    useQueries: (spec: Record<string, { query: unknown }>) =>
+      Object.fromEntries(
+        Object.entries(spec).map(([key, { query }]) => {
+          const name = fnName(query);
+          return [key, name.endsWith("listSharedWithMe") ? mockShots.items : name.endsWith("sharedSeenAt") ? mockShots.seenAt : undefined];
+        }),
+      ),
     useMutation: () => mockStableNoop,
     /*
       The same function object on every render, as Convex's hook returns: the
@@ -242,6 +250,7 @@ const { StyleSheet, View } = require("react-native") as {
   View: unknown;
 };
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
+const { ErrorScreen } = require("../features/app/ErrorBoundary") as typeof import("../features/app/ErrorBoundary");
 const { SharedPane } = require("../features/console/shared/SharedPane") as typeof import("../features/console/shared/SharedPane");
 const { SharedSidebar } = require("../features/console/shared/SharedSidebar") as typeof import("../features/console/shared/SharedSidebar");
 const { SharedGrantView } = require("../features/console/shared/SharedGrantView") as typeof import("../features/console/shared/SharedGrantView");
@@ -563,5 +572,31 @@ describe("shared with me shots", () => {
         readGrantedNote: async () => ({ path: "tex/history.ledger.json", text: JSON.stringify(ledger), canEdit: false, etag: null }),
       },
     );
+  }, 120_000);
+
+  test("09 the list could not be loaded", async () => {
+    await board(
+      "09-shared-list-failed",
+      (viewport) =>
+        shell(
+          createElement(SharedPane, {
+            note: null,
+            grant: null,
+            phone: viewport.name === "phone",
+            me: "@ada",
+            onOpen: () => {},
+            onList: () => {},
+            onBack: () => {},
+            onGo: () => {},
+          }),
+          createElement(SharedSidebar, { items: undefined, selected: null, seenAt: undefined, onEverything: () => {}, onOpen: () => {}, foot: null }),
+          viewport,
+        ),
+      { items: new Error("[CONVEX Q(functions/shares:listSharedWithMe)] Server Error") as never },
+    );
+  }, 120_000);
+
+  test("10 the page after a crash, with no raw error on it", async () => {
+    await board("10-error-page", () => createElement(ErrorScreen, { onRetry: () => {} }));
   }, 120_000);
 });

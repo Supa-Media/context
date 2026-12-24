@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/**
+ * Scores the bot runner out of 100 on simulated days. Free: no model, network or container is used.
+ *
+ *   pnpm sim                       20 random days, and every named scenario
+ *   pnpm sim --seed 7              one day again, exactly as it was, with every gap
+ *   pnpm sim --scenario after-main one known failure on its own
+ *   pnpm sim --days 100            more days, for a steadier score
+ *   pnpm sim --against ../main     the same days on another checkout too, side by side
+ *   pnpm sim --var RELIABLE_ASKS=0  with one of the runner's own settings changed
+ *   pnpm sim --card coordinator=on with one line changed on every bot's card
+ *   pnpm sim --seed 7 --trace      what the runner and its work command did, minute by minute
+ */
+import { spawn } from "node:child_process";
+import { availableParallelism } from "node:os";
+import { resolve as resolvePath } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { stopwatch } from "./clock.mjs";
+import { SCENARIOS, namedDay, randomDay } from "./days.mjs";
+import { assumptionsOf, breakdownOf } from "./money.mjs";
+import { PARTS, scoreOf } from "./score.mjs";
+import { loadCode } from "./world.mjs";
+
+
+const { values: options } = parseArgs({
+  options: {
+    seed: { type: "string" }, days: { type: "string", default: "20" }, hours: { type: "string", default: "8" }, scenario: { type: "string" },
+    repo: { type: "string", default: fileURLToPath(new URL("../../../", import.meta.url)) }, against: { type: "string" }, var: { type: "string", multiple: true }, card: { type: "string", multiple: true },
+    calm: { type: "boolean" }, trace: { type: "boolean" }, json: { type: "boolean" }, markdown: { type: "boolean" },
+  },
+});
+
+/** Runner settings to try, as `--var HUMAN_REPLY_SLOT=0`; the box and gateway have none of their own. */
+const pairs = (list = []) => Object.fromEntries(list.map((each) => [each.split("=")[0], each.split("=").slice(1).join("=")]));
+const [switches, cardFields] = [pairs(options.var), pairs(options.card)];
+
+const mean = (list) => list.reduce((sum, each) => sum + each, 0) / Math.max(1, list.length);
+const clockOf = (minute) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`;
+
+/** Prints what the runner and its work command did, minute by minute. */
+function traced(world) {
+  if (!options.trace) return world;
+  let last = "";
+  world.trace = (host, what, answer) => {
+    const text = `${host.name} ${what}: ${(typeof answer === "string" ? answer : JSON.stringify(answer) ?? "").replaceAll(/([0-9a-f]{4})[0-9a-f]{20}/g, "$1").slice(0, 300)}`;
+    if (text !== last) process.stdout.write(`${clockOf(world.minute())} ${text}\n`);
+    last = text;
+  };
+  return world;
+}
+
+async function play(code, { name, seed }) {
+  const shared = { seed, switches, cardFields };
+  const { world, minutes } = name ? namedDay(code, name, shared) : randomDay(code, { ...shared, hours: Number(options.hours), trouble: options.calm !== true });
+  await traced(world).run(minutes);
+  return scoreOf(world);
+}
+
+/** This command again in a process of its own, for its JSON. */
+const passed = ["hours", "calm"].flatMap((name) => (options[name] === undefined ? [] : options[name] === true ? [`--${name}`] : [`--${name}`, options[name]])).concat(["var", "card"].flatMap((name) => (options[name] ?? []).flatMap((each) => [`--${name}`, each])));
+const another = (args) => new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, ["--no-warnings", fileURLToPath(import.meta.url), "--json", ...passed, ...args], { stdio: ["ignore", "pipe", "inherit"] });
+  const parts = [];
+  child.stdout.on("data", (part) => parts.push(part));
+  child.on("close", () => {
+    try {
+      resolve(JSON.parse(Buffer.concat(parts).toString("utf8")));
+    } catch {
+      reject(new Error(`no score came from: ${args.join(" ")}`));
+    }
+  });
+});
+
+/** Many days, shared out over this machine's processors. */
+async function shared(repo, seeds) {
+  const count = Math.min(seeds.length, availableParallelism());
+  const hands = Array.from({ length: count }, (_, i) => seeds.filter((_seed, at) => at % count === i));
+  const answers = await Promise.all(hands.map((hand) => another(["--repo", repo, "--seed", hand.join(",")])));
+  return answers.flatMap((answer) => answer.days).sort((a, b) => a.seed - b.seed);
+}
+
+/** Every day asked for, on one checkout. */
+async function scoresOf(repo) {
+  const seeds = options.scenario ? [] : options.seed ? options.seed.split(",").map(Number) : Array.from({ length: Number(options.days) }, (_, i) => i + 1);
+  const names = options.scenario ? [options.scenario] : options.seed ? [] : Object.keys(SCENARIOS);
+  const wide = !options.seed && seeds.length > 1 ? await shared(repo, seeds) : null;
+  const code = await loadCode(repo);
+  const days = wide ?? [];
+  if (wide === null) for (const seed of seeds) days.push(await play(code, { seed }));
+  const scenarios = [];
+  for (const name of names) scenarios.push({ name, ...(await play(code, { name, seed: Number(options.seed ?? 1) })) });
+  const all = days.length ? days : scenarios;
+  return { breakdown: breakdownOf(all), assumed: assumptionsOf(all, code), score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
+}
+
+const one = (value) => value.toFixed(1);
+const change = (now, before) => (before === undefined ? "" : `  (was ${one(before)}, ${now - before >= 0 ? "+" : ""}${one(now - before)})`);
+
+function report(result, before) {
+  const lines = [`Runner score: ${one(result.score)} / 100${change(result.score, before?.score)}`, ""];
+  for (const [key, { name, score, words }] of Object.entries(result.breakdown)) {
+    lines.push(`  ${name.padEnd(30)} ${one(score).padStart(5)} / 100${change(score, before?.breakdown[key].score)}`, `    ${words}.`);
+    if (before) lines.push(`    Was: ${before.breakdown[key].words}.`);
+  }
+  lines.push("", "What makes up the runner score:");
+  for (const [key, { name, points }] of Object.entries(PARTS)) lines.push(`  ${name.padEnd(30)} ${one(result.parts[key] * points).padStart(5)} / ${points}${before ? change(result.parts[key] * points, before.parts[key] * points) : ""}`);
+  if (result.days.length > 1) {
+    const worst = [...result.days].sort((a, b) => a.score - b.score).slice(0, 3);
+    lines.push("", `${result.days.length} days of ${options.hours} hours. Lowest: ${worst.map((day) => `seed ${day.seed} (${one(day.score)})`).join(", ")}`);
+    const kinds = Object.fromEntries(Object.keys(PARTS).map((key) => [key, result.days.flatMap((day) => day.gaps.filter((gap) => gap.part === key)).length]));
+    lines.push(`Gaps: ${Object.entries(kinds).filter(([, count]) => count > 0).map(([key, count]) => `${count} in "${PARTS[key].name}"`).join(", ") || "none"}`);
+  }
+  const shown = result.days.length > 1 ? [...result.days].sort((a, b) => a.score - b.score).slice(0, 1) : result.days;
+  for (const day of shown) {
+    lines.push("", `Seed ${day.seed}: ${one(day.score)}. ${day.facts.people} messages from people, half answered within ${day.facts.medianAnswerSeconds ?? "?"}s; ${day.facts.asks - day.facts.asksOpen} of ${day.facts.asks} asks closed; ${day.facts.tasksFinished} of ${day.facts.tasks} tasks finished in ${day.facts.runs} runs.`);
+    for (const gap of day.gaps) lines.push(`  ${clockOf(gap.minute)}  ${gap.words}`);
+  }
+  if (result.scenarios.length) {
+    lines.push("", "Known failures:");
+    for (const scenario of result.scenarios) {
+      const was = before?.scenarios.find((each) => each.name === scenario.name);
+      lines.push(`  ${scenario.name.padEnd(12)} ${one(scenario.score).padStart(5)}  ${SCENARIOS[scenario.name].about}${was ? change(scenario.score, was.score) : ""}`);
+      for (const gap of scenario.gaps) lines.push(`      minute ${gap.minute}: ${gap.words}`);
+    }
+  }
+  lines.push("", "Assumed:", ...result.assumed.map((line) => `  ${line}.`));
+  return lines.join("\n");
+}
+
+const started = stopwatch();
+// The other checkout is played in its own process, so the two never share a module.
+const same = options.seed ? ["--seed", options.seed] : options.scenario ? ["--scenario", options.scenario] : ["--days", options.days];
+const before = options.against ? await another(["--repo", resolvePath(options.against), ...same]) : undefined;
+const result = await scoresOf(resolvePath(options.repo));
+const broken = [...result.days, ...result.scenarios].flatMap((day) => day.errors);
+if (options.json) console.log(JSON.stringify(before ? { ...result, against: before } : result));
+else {
+  const text = report(result, before);
+  console.log(options.markdown ? `\`\`\`\n${text}\n\`\`\`` : `${text}\n\nTook ${((stopwatch() - started) / 1000).toFixed(1)}s. Run one day again with --seed <number>.`);
+}
+if (broken.length) {
+  console.error(`\nThe simulator itself broke ${broken.length} times, so the score can't be trusted. First: ${broken[0]}`);
+}
+// Large JSON to a pipe is written later than this line, so the exit waits for it.
+process.stdout.write("", () => process.exit(broken.length ? 1 : 0));

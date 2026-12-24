@@ -114,6 +114,20 @@ describe("lending the editor to the peek", () => {
     expect(browser.selectedPath).toBe("1-projects/cafe");
   });
 
+  test("lent over a selected note, closing hands the editor back to that note", async () => {
+    act(() => void browser.select("1-projects/cafe/budget.md"));
+    await settle();
+    act(() => void browser.openBeside!("1-projects/cafe/lease.md"));
+    await settle();
+    expect(browser.editor.path).toBe("1-projects/cafe/lease.md");
+    act(() => void browser.closeBeside!("1-projects/cafe/lease.md"));
+    await settle();
+    expect(browser.editor.path).toBe("1-projects/cafe/budget.md");
+    expect(browser.editor.draft).toBe("# 1-projects/cafe/budget.md\n");
+    expect(browser.beside).toBeNull();
+    expect(browser.selectedPath).toBe("1-projects/cafe/budget.md");
+  });
+
   test("a note the server refuses is not put in the editor", async () => {
     act(() => void browser.select("1-projects/cafe"));
     act(() => void browser.openBeside!("1-projects/cafe/hidden.md"));

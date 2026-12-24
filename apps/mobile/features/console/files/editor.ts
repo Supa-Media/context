@@ -72,6 +72,12 @@ export interface EditorState {
    */
   encrypted: boolean;
   /**
+   * The open note is a browser's saved copy, held read-only until the current version arrives (`OpenNote.heldCopy`).
+   * `readOnly` is set beside it and is what keeps typing out; this only stops the page calling it `privacy.md`.
+   * The `reloaded` that brings the current version drops it.
+   */
+  heldCopy?: boolean;
+  /**
    * What the open note's visibility is, carried from the `OpenNote` that
    * opened it.
    *
@@ -289,6 +295,14 @@ export type EditorAction =
   | { type: "externalWrite"; path: string; etag: string }
   | { type: "discarded" };
 
+/**
+ * The open note is read-only because it is `privacy.md` (or a note the control plane marks so), the case
+ * `ManifestNotice` explains. Not for a held browser copy: that is read-only only until the current version lands.
+ */
+export function isManifestReadOnly(state: Pick<EditorState, "readOnly" | "heldCopy">): boolean {
+  return state.readOnly && state.heldCopy !== true;
+}
+
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "opened": {
@@ -307,6 +321,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         exception: action.note.exception,
         fromCache: action.fromCache === true ? true : undefined,
         ...(action.fromCache === true && action.checking === true ? { checking: true } : {}),
+        ...(action.note.heldCopy === true ? { heldCopy: true } : {}),
         message: action.notice,
       };
       if (action.restored === undefined) return opened;

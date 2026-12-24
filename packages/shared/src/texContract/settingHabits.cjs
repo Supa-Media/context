@@ -9,6 +9,7 @@
 const { DREAMS_SETTINGS_PATH, HEARTBEAT_SETTINGS_PATH, HOUSEKEEPING_SETTINGS_PATH, frontSet, readCheckinSettings, readSwitches } = require("./settingsNotes.cjs");
 const { ATTENTION_SETTINGS_PATH, TOLERANCES, readAttentionSettings } = require("./attention.cjs");
 const { readQuietHours } = require("./quietHoursWindow.cjs");
+const { CHECK_IN_TIMES_KEY, DEFAULT_CHECK_IN_TIMES, asksForDefault, readCheckInTimes, sayCheckInTimes } = require("./checkInTimes.cjs");
 
 /** Read one note's front matter through the turn's own tool door, or null. */
 async function readFront(dispatch, path) {
@@ -34,6 +35,11 @@ const quietOff = (value) => /^(off|none|no|clear)$/i.test(String(value ?? "").tr
  */
 const SETTING_SETTERS = Object.freeze({
   checkins: (call, value) => (onOff(value) === null ? null : frontSet(call, HEARTBEAT_SETTINGS_PATH, "paused", onOff(value) ? "no" : "yes")),
+  checkin_times: (call, value) => {
+    if (asksForDefault(value)) return frontSet(call, HEARTBEAT_SETTINGS_PATH, CHECK_IN_TIMES_KEY, null);
+    const times = readCheckInTimes(value);
+    return times === null ? null : frontSet(call, HEARTBEAT_SETTINGS_PATH, CHECK_IN_TIMES_KEY, sayCheckInTimes(times));
+  },
   quiet_hours: (call, value) => {
     const words = String(value ?? "").trim();
     if (quietOff(words)) return frontSet(call, HEARTBEAT_SETTINGS_PATH, "quiet-hours", null);
@@ -64,6 +70,7 @@ async function readHabits(call) {
   const said = attention === null ? null : readAttentionSettings(attention);
   return {
     checkins: checkins === null ? null : !checkins.paused,
+    checkinTimes: checkins === null ? null : sayCheckInTimes(checkins.times ?? DEFAULT_CHECK_IN_TIMES),
     quietHours: checkins === null ? null : (checkins.quietHours ?? ""),
     pings: said === null ? null : said.paused ? "off" : said.tolerance,
     overnight: switches === null ? null : switches.dreams,

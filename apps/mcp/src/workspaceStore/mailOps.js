@@ -42,17 +42,21 @@ import { mailBots } from "./mailBots.js";
 import { mailFoldersOf, prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
 import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
 import { isArchivedPath } from "../mail/archive.js";
-import { stageUrgency } from "./mailUrgency.js";
+import { isRoleAddress, stageUrgency } from "./mailUrgency.js";
 import { stagePersonLine } from "./personLines.js";
 import { readersOf, waitingFor } from "./mailReaders.js";
 import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
 import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../mail/botPairs.js";
 import { adoptMail } from "./mailAdopt.js";
+import { MAIL_ROW_OPS, isMailRowOp, serveMailRows } from "./mailRows/index.js";
+import { ASKS_LIST_OP, serveAsksList } from "./asks/list.js";
+import { ASKS_LEAVE_OP, serveAsksLeave } from "./asks/looks.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
 export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", UNBIND: "ws.mail.unbind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key", ADOPT: "ws.mail.adopt" });
-const OPS = new Set(Object.values(MAIL_OPS));
+// Agent Mail's reads and marks from its rows are mail ops too, judged as a read is (`mailRows/index.js`, SUPA-292).
+const OPS = new Set([...Object.values(MAIL_OPS), ...Object.values(MAIL_ROW_OPS), ASKS_LIST_OP, ASKS_LEAVE_OP]);
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
 export const MAX_WAIT_MS = 120_000;
@@ -154,6 +158,9 @@ function answersIn(textNow, { from, to, since }) {
  */
 export async function serveMail(store, op, fields, judge, { now = Date.now, wait = sleep } = {}) {
   if (store.rows.home() !== HOMES.OBJECT || !store.sql) return { served: false };
+  if (isMailRowOp(op)) return await serveMailRows(store, op, fields, judge);
+  if (op === ASKS_LIST_OP) return serveAsksList(store, fields, judge, { now: now() });
+  if (op === ASKS_LEAVE_OP) return serveAsksLeave(store, fields, judge, { now: now() });
   if (op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND) {
     const bots = (store.mailBots ??= mailBots(store.sql));
     // Each with the one area it holds, if it holds one: its mail with another seat is kept under that seat's name.
@@ -162,7 +169,14 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
       return seat === null ? each : { ...each, seat };
     }) };
     if (op === MAIL_OPS.UNBIND) return { served: true, ...bots.unbind(fields.grantId, { bots: fields.bots }) };
-    return { served: true, ...bots.bind(fields.grantId, { bot: fields.bot, name: fields.name, drop: fields.drop }) };
+    const bind = () => bots.bind(fields.grantId, { bot: fields.bot, name: fields.name, drop: fields.drop });
+    let bound = bind();
+    // Full: the logins of connections that have ended go first (`botLogins.js`), then it is tried once more.
+    if (bound.full === true && store.botLogins) {
+      await store.botLogins.makeRoom();
+      bound = bind();
+    }
+    return { served: true, ...bound };
   }
   // The open threads in some mail folders, for an area's view and the org view (`mailThreadsOp.js`).
   if (op === MAIL_OPS.THREADS) {
@@ -193,7 +207,9 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
   if (op === MAIL_OPS.URGENT) {
     const unavailable = { served: true, ok: false, reason: "Urgent delivery unavailable." };
     // A person's line may rank first for any bot with a card (SUPA-267 rule 5); a bot's escalation only on the runner.
-    const reachable = store.unifiedInbox?.(fields.to) || (fields.human === true && store.isBotMail?.(fields.to) === true);
+    const reachable = store.unifiedInbox?.(fields.to) || (fields.human === true && store.isBotMail?.(fields.to) === true) ||
+      // What a person types in the app to a position: it reaches the bots the line is delivered to, and no others.
+      (fields.human === true && fields.typed === true && isRoleAddress(fields.to));
     // A person's first line to a bot starts their note with it (`bots/<bot>/mail/<handle>.md`), so the app chat's
     // ticket stages against a note that does not exist yet. A missing agent-mail note this reader may see once it
     // exists is staged by its path; a note that exists but is hidden stays refused, as missing and hidden stay alike

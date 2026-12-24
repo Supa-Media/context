@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
-import { leading, pointerType as t, radii } from "../tokens";
+import { leading as lineHeightOf, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
 import { Text, type TextVariant } from "./Text";
@@ -20,7 +20,9 @@ export { PressRow } from "./PressRow";
  *   fill, `ink` label) because `accent` is reserved for "here, active, yours";
  *   `quiet` is everything else, `.mini`'s materials; `icon` is a square that is
  *   borderless until hover, and takes its glyph from `icon`.
- * - `tone: "danger"` fills a primary red for a step that cannot be undone.
+ * - `tone: "danger"` fills a primary red, for the last step of something that
+ *   cannot be undone; on a quiet button it is red words in a red outline, for
+ *   the Delete that only opens that step (the owner, 2026-12-22).
  *
  * Primary is a matter of weight and colour, never of size: a Cancel and a
  * confirm side by side are the same box, so saying no is as easy as yes.
@@ -124,6 +126,10 @@ export interface ButtonProps {
   /** Older names; see the note above `ButtonVariant`. */
   variant?: ButtonVariant;
   disabled?: boolean;
+  /** The words' size where a row of settings sets its own; the button's size decides otherwise. */
+  labelSize?: number;
+  /** The words in the quiet colour, for a button that says which one is chosen now. */
+  labelMuted?: boolean;
   /** Rendered after the label — e.g. the ghost link's `↗`. */
   trailing?: ReactNode;
   /** Rendered before the label. */
@@ -154,6 +160,8 @@ function SizedButton({
   size,
   icon,
   disabled = false,
+  labelSize,
+  labelMuted = false,
   trailing,
   leading,
   style,
@@ -196,8 +204,8 @@ function SizedButton({
         styles[drawn],
         kind === "icon" && { width: HEIGHT[drawn], paddingHorizontal: 0 },
         styles[kind],
-        danger && styles.danger,
-        hovered && kind === "quiet" && styles.quietHover,
+        danger && (kind === "quiet" ? styles.quietDanger : styles.danger),
+        hovered && kind === "quiet" && (danger ? styles.quietDangerHover : styles.quietHover),
         hovered && kind === "primary" && styles.primaryHover,
         hovered && kind === "icon" && styles.iconHoverBox,
         group?.fill === "row" && styles.fill,
@@ -218,7 +226,10 @@ function SizedButton({
             numberOfLines={1}
             style={[
               styles[`${drawn}Label`],
+              labelSize !== undefined && { fontSize: labelSize, lineHeight: lineHeightOf(labelSize, 1.4) },
+              labelMuted && styles.mutedLabel,
               kind === "primary" && styles.primaryLabel,
+              danger && kind === "quiet" && styles.quietDangerLabel,
               disabled && kind === "primary" && !danger && styles.primaryDisabledLabel,
             ]}
           >
@@ -250,9 +261,11 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   sm: { height: HEIGHT.sm, gap: 6, paddingHorizontal: 10, borderRadius: radiusOf("sm") },
   md: { height: HEIGHT.md, gap: 7, paddingHorizontal: 14, borderRadius: radiusOf("md") },
   lg: { height: HEIGHT.lg, gap: 8, paddingHorizontal: 18, borderRadius: radiusOf("lg") },
-  smLabel: { fontSize: t.meta, lineHeight: leading(t.meta, 1.4) },
-  mdLabel: { fontSize: t.ui, lineHeight: leading(t.ui, 1.4) },
-  lgLabel: { fontSize: t.lede, lineHeight: leading(t.lede, 1.4) },
+  smLabel: { fontSize: t.meta, lineHeight: lineHeightOf(t.meta, 1.4) },
+  mdLabel: { fontSize: t.ui, lineHeight: lineHeightOf(t.ui, 1.4) },
+  lgLabel: { fontSize: t.lede, lineHeight: lineHeightOf(t.lede, 1.4) },
+
+  mutedLabel: { color: colors.muted },
 
   primary: { borderColor: colors.primaryFill, backgroundColor: colors.primaryFill },
   /** A disabled primary is neutral in both themes, never a faded accent. */
@@ -266,6 +279,9 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   quiet: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
   /** A theme colour, so the edge brightens on paper as well as on graphite. */
   quietHover: { borderColor: colors.muted },
+  quietDanger: { borderColor: colors.crit },
+  quietDangerLabel: { color: colors.crit },
+  quietDangerHover: { backgroundColor: colors.critWash },
 
   icon: { backgroundColor: "transparent" },
   iconHoverBox: { backgroundColor: colors.surface3 },

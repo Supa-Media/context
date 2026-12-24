@@ -27,7 +27,7 @@ test("fetch with render: true is a picture of that page; width and height pass t
 
 test("the app address: the map, mail, the front page, a note or a folder, in the named workspace", () => {
   assert.equal(appPathFor("map:", "supa"), "/console/@supa?map=1");
-  assert.equal(appPathFor("mail:", "supa"), "/console/@supa?mail=1");
+  assert.equal(appPathFor("mail:", "supa"), "/mail/supa");
   assert.equal(appPathFor("home:", "supa"), "/console/@supa");
   assert.equal(appPathFor("", "supa"), "/console/@supa");
   assert.equal(appPathFor("projects/", "supa"), "/console/@supa?note=projects");

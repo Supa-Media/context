@@ -26,7 +26,7 @@ import { internalMutation as watchedInternalMutation } from "../functions/lib/ro
 import { applyTexJobGrant } from "../functions/lib/texJobs";
 import { parseToken } from "../../mcp/src/workspaceStore/access.js";
 import { CONTROL_PLANE_CLIENTS } from "../../mcp/src/workspaceStore/personRows.js";
-import { asUser, captureError, createUser, createWorkspace, errorCode, setupTest, type TestConvex } from "./fixtures.helpers";
+import { asUser, captureError, createUser, createWorkspace, errorCode, provenSessionFor, setupTest, type TestConvex } from "./fixtures.helpers";
 
 const HOUR = 3_600_000;
 const DEVICE = "phone-0000-aaaa";
@@ -49,9 +49,10 @@ const grantsFor = (t: TestConvex, clientId: string) =>
 
 const grantRow = (t: TestConvex, grantId: Id<"oauthGrants">) => t.run((ctx) => ctx.db.get(grantId));
 
-async function consoleArgs(userId: Id<"users">, workspaceId: Id<"workspaces">) {
+async function consoleArgs(t: TestConvex, userId: Id<"users">, workspaceId: Id<"workspaces">) {
   return {
     actorUserId: userId,
+    authSessionId: await provenSessionFor(t, userId),
     workspaceId,
     hashedAccessToken: await hashToken("cat_fake-console-access-token-0001"),
     hashedRefreshToken: await hashToken("unissued_fake-console-refresh-0001"),
@@ -73,7 +74,7 @@ async function cardsArgs(userId: Id<"users">, workspaceId: Id<"workspaces">) {
 /** A switched person's console grant, written behind their object the way the mint does. */
 async function switchedConsoleGrant(t: TestConvex, userId: Id<"users">, workspaceId: Id<"workspaces">): Promise<Id<"oauthGrants">> {
   await switchPerson(t, workspaceId);
-  const { grantId } = await t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(userId, workspaceId));
+  const { grantId } = await t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(t, userId, workspaceId));
   return grantId;
 }
 
@@ -123,7 +124,7 @@ describe("an unswitched person", () => {
 
   test("applyConsoleGrantBehind and applyCardsKeyBehind refuse with NOT_SWITCHED", async () => {
     const { t, alice, aliceWs } = await world();
-    const console_ = await captureError(async () => t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(alice, aliceWs)));
+    const console_ = await captureError(async () => t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(t, alice, aliceWs)));
     expect(errorCode(console_)).toBe("NOT_SWITCHED");
     const cards = await captureError(async () => t.mutation(internal.functions.cardsKey.applyCardsKeyBehind, await cardsArgs(alice, aliceWs)));
     expect(errorCode(cards)).toBe("NOT_SWITCHED");
@@ -136,11 +137,11 @@ describe("a switched person", () => {
   test("the plain console apply is refused by the guard, and the behind twin writes the active row", async () => {
     const { t, alice, aliceWs } = await world();
     await switchPerson(t, aliceWs);
-    const refused = await captureError(async () => t.mutation(internal.functions.agentGrant.applyConsoleGrant, await consoleArgs(alice, aliceWs)));
+    const refused = await captureError(async () => t.mutation(internal.functions.agentGrant.applyConsoleGrant, await consoleArgs(t, alice, aliceWs)));
     expect(errorCode(refused)).toBe("workspace_switched");
     expect(await grantsFor(t, "context_console")).toEqual([]);
 
-    const { granted, grantId } = await t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(alice, aliceWs));
+    const { granted, grantId } = await t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(t, alice, aliceWs));
     expect(granted.length).toBeGreaterThan(0);
     expect(await grantRow(t, grantId)).toMatchObject({ status: "active", clientId: "context_console" });
   });

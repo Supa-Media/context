@@ -16,6 +16,17 @@ import { describe, expect, jest, test } from "@jest/globals";
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
+/*
+  The web can start the app over; the phone apps cannot (`reload.ts`). The page
+  offers the one way out each really has, so both are looked at here.
+*/
+const mockReload = { can: false, app: jest.fn() };
+jest.mock("../features/app/reload", () => ({
+  get canReload() {
+    return mockReload.can;
+  },
+  reloadApp: () => mockReload.app(),
+}));
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
@@ -95,17 +106,17 @@ describe("the root error boundary", () => {
     // The failure that mattered was a *blank* page. The assertion is therefore
     // that there is readable text, and a control, not merely that something
     // rendered.
-    expect(mounted.container.textContent).toContain("Something broke on this screen");
+    expect(mounted.container.textContent).toContain("This screen stopped working");
     expect(mounted.container.querySelector('[data-testid="error-retry"]')).not.toBeNull();
 
     unmount(mounted);
   });
 
-  test("the thrown message is shown, so a screenshot is a bug report", () => {
+  test("the thrown message is never shown: it goes to us, not to the reader", () => {
     const mounted = mount(
       createElement(ErrorBoundary, null, createElement(flaky({ throws: true }))),
     );
-    expect(mounted.container.textContent).toContain("NOT_AUTHENTICATED");
+    expect(mounted.container.textContent).not.toContain("NOT_AUTHENTICATED");
     unmount(mounted);
   });
 
@@ -128,6 +139,25 @@ describe("the root error boundary", () => {
     expect(mounted.container.querySelector('[data-testid="child"]')).not.toBeNull();
     expect(mounted.container.querySelector('[data-testid="error-boundary"]')).toBeNull();
     unmount(mounted);
+  });
+
+  test.each([
+    ["the web", true, "error-reload", "Reload"],
+    ["the phone apps", false, "error-retry", "Try again"],
+  ])("on %s there is one button, and the sentence names it", (_where, can, testID, label) => {
+    mockReload.can = can;
+    const mounted = mount(
+      createElement(ErrorBoundary, null, createElement(flaky({ throws: true }))),
+    );
+    const buttons = [...mounted.container.querySelectorAll('[role="button"]')];
+    expect(buttons.map((button) => button.getAttribute("data-testid"))).toEqual([testID]);
+    expect(buttons[0]!.textContent).toBe(label);
+    expect(mounted.container.textContent).toContain(`${label} to carry on.`);
+    act(() => (buttons[0] as HTMLElement).click());
+    expect(mockReload.app).toHaveBeenCalledTimes(can ? 1 : 0);
+    unmount(mounted);
+    mockReload.can = false;
+    mockReload.app.mockClear();
   });
 
   test("a failure that has not cleared shows the same screen rather than looping", () => {

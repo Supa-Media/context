@@ -1,7 +1,8 @@
 /**
  * An outsider reads what was granted to them, through the share read path.
  *
- * The decision is `authorizeGrant` in `lib/grants/outsider.ts`: the caller is
+ * The decision is `authorizeGrant` in `lib/grants/outsider.ts`, or, for a workspace on its object with
+ * `shares.grants-from-object` on, the object's own (`resolveGrant` in `lib/grants/fromObject.ts`): the caller is
  * an account that is not a member, the node is live, and `canSee` at `team`
  * scope with the caller's names opens it. This file is the reading half. It
  * reuses `readThroughShare` (`./readPath.ts`) in its one-path mode, so the note
@@ -48,6 +49,7 @@ import { personalNameFor } from "../filesFns/access";
 import { PERSONAL_HISTORY_FILE, takesOwnVisibility } from "../filesFns/visibility";
 import type { OperationResult } from "../filesFns/operationTypes";
 import { authorizeGrant, visibleGrantedPaths } from "../grants/outsider";
+import { resolveGrant } from "../grants/fromObject";
 import { grantFormRefused, notAuthenticated, shareUnavailable } from "./errors";
 import { readThroughShare } from "./readPath";
 
@@ -150,12 +152,7 @@ export async function readGrantedNoteHandler(
   args: ObjectType<typeof readGrantedNoteArgs>,
 ): Promise<Infer<typeof readGrantedNoteReturns>> {
   const userId = await signedInUser(ctx);
-  const grant = await ctx.runQuery(internal.functions.shares.authorizeGrantRead, {
-    userId,
-    workspaceId: args.workspaceId,
-    ...(args.noteId === undefined ? {} : { noteId: args.noteId }),
-    ...(args.path === undefined ? {} : { path: args.path }),
-  });
+  const grant = await resolveGrant(ctx, userId, args);
   // A note, or the person's own Tex history file, the one other file a row may be shared by (`takesOwnVisibility`).
   if (grant === null || grant.kind !== "file" || !takesOwnVisibility(grant.path)) {
     throw shareUnavailable();
@@ -177,12 +174,7 @@ export async function writeGrantedNoteHandler(
   args: ObjectType<typeof writeGrantedNoteArgs>,
 ): Promise<Infer<typeof writeGrantedNoteReturns>> {
   const userId = await signedInUser(ctx);
-  const grant = await ctx.runQuery(internal.functions.shares.authorizeGrantRead, {
-    userId,
-    workspaceId: args.workspaceId,
-    ...(args.noteId === undefined ? {} : { noteId: args.noteId }),
-    ...(args.path === undefined ? {} : { path: args.path }),
-  });
+  const grant = await resolveGrant(ctx, userId, args);
   if (grant === null || grant.kind !== "file" || !grant.canEdit || !grant.path.toLowerCase().endsWith(".md")) {
     throw shareUnavailable();
   }
@@ -229,12 +221,7 @@ export async function listGrantedFolderHandler(
   args: ObjectType<typeof listGrantedFolderArgs>,
 ): Promise<Infer<typeof listGrantedFolderReturns>> {
   const userId = await signedInUser(ctx);
-  const grant = await ctx.runQuery(internal.functions.shares.authorizeGrantRead, {
-    userId,
-    workspaceId: args.workspaceId,
-    ...(args.noteId === undefined ? {} : { noteId: args.noteId }),
-    ...(args.path === undefined ? {} : { path: args.path }),
-  });
+  const grant = await resolveGrant(ctx, userId, args, { list: true });
   if (grant === null || grant.kind !== "folder") throw shareUnavailable();
 
   let listing;
@@ -259,12 +246,16 @@ export async function listGrantedFolderHandler(
     name: entry.name,
     kind: entry.kind === "folder" ? ("folder" as const) : ("file" as const),
   }));
-  const open = new Set(
-    await ctx.runQuery(internal.functions.shares.visibleGrantedPaths, {
-      userId,
-      workspaceId: args.workspaceId,
-      paths: entries.map((entry) => entry.path),
-    }),
-  );
+  // Where the object judged the grant, its own list of what the reader may see inside (`ws.grants.view` with
+  // `list`); otherwise Convex's guest rendering, as before. Either can only narrow the engine's listing.
+  const open =
+    grant.visible ??
+    new Set(
+      await ctx.runQuery(internal.functions.shares.visibleGrantedPaths, {
+        userId,
+        workspaceId: args.workspaceId,
+        paths: entries.map((entry) => entry.path),
+      }),
+    );
   return { path: grant.path, entries: entries.filter((entry) => open.has(entry.path)) };
 }

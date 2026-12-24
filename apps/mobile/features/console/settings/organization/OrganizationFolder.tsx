@@ -1,3 +1,4 @@
+import { errorWords } from "../../files/browser/errorWords";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -114,9 +115,7 @@ function WorkspaceChart({
       } catch (issue) {
         if (active) {
           const error =
-            issue instanceof Error
-              ? issue.message
-              : "The workspace couldn’t load the chart.";
+            errorWords(issue, "The workspace couldn’t load the chart.");
           setLoaded({ mint, attempt, result: { error } });
         }
       }
@@ -141,7 +140,7 @@ function WorkspaceChart({
       <EmptyState
         headline="Chart unavailable"
         detail={
-          <Text variant="paneSub" accessibilityRole="alert">
+          <Text variant="paneSub" accessibilityRole="alert" style={{ textAlign: "center" }}>
             {result.error}
           </Text>
         }

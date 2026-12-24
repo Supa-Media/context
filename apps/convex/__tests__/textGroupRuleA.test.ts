@@ -1,18 +1,22 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
-import { groupRuleACovers, liveReach, ownerRoomNames } from "../functions/lib/textGroupReach";
+import { GROUP_RULE_A_FLAG, groupRuleAOn, liveReach, ownerRoomNames } from "../functions/lib/textGroupReach";
+import { turnOnFlagFor } from "./featureFlags.helpers";
+import type { TestConvex } from "./fixtures.helpers";
+import type { Id } from "../_generated/dataModel";
 
 /**
  * RULE A, CONTROL-PLANE HALF (signed 2026-12-11; `docs/decisions/texting-assistant/group-rule-a.md`).
  *
- * Behind `CONTEXT_GROUP_RULE_A`, on by default since SUPA-209 (`off` is the kill-switch): each workspace a chat reaches carries every person's own standing
+ * Behind the feature flag `tex.group-rule-a`, on by default (SUPA-209; the console's `off` row is the kill-switch): each workspace a chat reaches carries every person's own standing
  * there (role, tier, names), re-read on every call, so the gateway can open a note only when it opens for all of them.
  * Made-up workspaces and people only.
  *
  * ## Sabotage record (run by hand; each must fail a test here)
  *
- *   `groupRuleACovers` returning false when unset        -> "on by default" fails
- *   `groupRuleACovers` ignoring `off`                    -> "`off` is the kill-switch" fails
+ *   `groupRuleAOn` returning false with no flag row     -> "on by default" fails
+ *   `groupRuleAOn` ignoring the `off` row               -> "`off` is the kill-switch" fails
+ *   `groupRuleAOn` asking only the first person         -> "`people` mode covers a chat only when everyone is listed" fails
  *   `roomOf` giving an editor `private`                  -> "owners hold private, everyone else team" fails
  *   `liveReach` caching people between calls             -> "someone demoted is re-read on the next call" fails
  *   `liveReach` carrying people beside a guest's number  -> "a guest keeps today's rule" fails
@@ -36,27 +40,57 @@ async function world() {
   return { t, ana, ben, cal, meadow };
 }
 
-describe("CONTEXT_GROUP_RULE_A", () => {
-  test("on by default; on, or a list of handles", () => {
-    expect(groupRuleACovers("meadow-made-up", undefined)).toBe(true);
-    expect(groupRuleACovers("meadow-made-up", "")).toBe(true);
-    expect(groupRuleACovers("meadow-made-up", "on")).toBe(true);
-    expect(groupRuleACovers("meadow-made-up", "@other, @Meadow-Made-Up")).toBe(true);
-    expect(groupRuleACovers("meadow-made-up", "other")).toBe(false);
+/** The console's Features tab setting the flag to `off` for everyone. */
+async function turnRuleAOff(t: TestConvex, by: Id<"users">): Promise<void> {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("featureFlags", { flagId: GROUP_RULE_A_FLAG, mode: "off", updatedAt: 1, updatedBy: by });
+  });
+}
+
+describe("tex.group-rule-a", () => {
+  test("on by default: no console row covers every chat", async () => {
+    const w = await world();
+    await w.t.run(async (ctx) => {
+      expect(await groupRuleAOn(ctx, [w.ana, w.ben, w.cal])).toBe(true);
+    });
   });
 
-  test("`off` is the kill-switch everywhere, staging and production alike", () => {
+  test("`off` is the kill-switch everywhere, staging and production alike", async () => {
+    const w = await world();
+    await turnRuleAOff(w.t, w.ana);
     vi.stubEnv("APP_ENV", "staging");
-    expect(groupRuleACovers("meadow-made-up", "off")).toBe(false);
-    expect(groupRuleACovers("meadow-made-up", " OFF ")).toBe(false);
+    await w.t.run(async (ctx) => {
+      expect(await groupRuleAOn(ctx, [w.ana])).toBe(false);
+    });
     vi.stubEnv("APP_ENV", "production");
-    expect(groupRuleACovers("meadow-made-up", "off")).toBe(false);
-    expect(groupRuleACovers("meadow-made-up", undefined)).toBe(true);
+    await w.t.run(async (ctx) => {
+      expect(await groupRuleAOn(ctx, [w.ana])).toBe(false);
+    });
+  });
+
+  test("the old Convex env no longer switches it", async () => {
+    const w = await world();
+    vi.stubEnv("CONTEXT_GROUP_RULE_A", "off");
+    await w.t.run(async (ctx) => {
+      expect(await groupRuleAOn(ctx, [w.ana, w.ben])).toBe(true);
+      expect((await liveReach(ctx, [w.meadow], [w.ana, w.ben], w.ana))[0].people).toBeDefined();
+    });
+  });
+
+  test("`people` mode covers a chat only when everyone is listed", async () => {
+    const w = await world();
+    await turnOnFlagFor(w.t, GROUP_RULE_A_FLAG, w.ana);
+    await w.t.run(async (ctx) => {
+      expect(await groupRuleAOn(ctx, [w.ana])).toBe(true);
+      expect(await groupRuleAOn(ctx, [w.ana, w.ben])).toBe(false);
+      expect(await groupRuleAOn(ctx, [w.ben, w.ana])).toBe(false);
+      expect((await liveReach(ctx, [w.meadow], [w.ana, w.ben], w.ana))[0].people).toBeUndefined();
+    });
   });
 
   test("flag off: rows carry no people, as today", async () => {
     const w = await world();
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "off");
+    await turnRuleAOff(w.t, w.ana);
     await w.t.run(async (ctx) => {
       const rows = await liveReach(ctx, [w.meadow], [w.ana, w.ben], w.ana);
       expect(rows.map((row) => ({ role: row.role, people: row.people }))).toEqual([{ role: "owner", people: undefined }]);
@@ -65,7 +99,6 @@ describe("CONTEXT_GROUP_RULE_A", () => {
 
   test("owners hold private, everyone else team; the chat's role is still the lowest", async () => {
     const w = await world();
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "on");
     await w.t.run(async (ctx) => {
       const owners = await liveReach(ctx, [w.meadow], [w.ana, w.ben], w.ana);
       expect(owners[0].role).toBe("owner");
@@ -81,7 +114,6 @@ describe("CONTEXT_GROUP_RULE_A", () => {
 
   test("someone demoted is re-read on the next call", async () => {
     const w = await world();
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "on");
     await w.t.run(async (ctx) => {
       expect((await liveReach(ctx, [w.meadow], [w.ana, w.ben], w.ana))[0].people?.every((p) => p.tier === "private")).toBe(true);
       const row = await ctx.db
@@ -96,7 +128,6 @@ describe("CONTEXT_GROUP_RULE_A", () => {
 
   test("a guest keeps today's rule", async () => {
     const w = await world();
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "on");
     await w.t.run(async (ctx) => {
       const rows = await liveReach(ctx, [w.meadow], [w.ana, w.ben], w.ana, ["+15555550199"]);
       for (const row of rows) expect(row.people).toBeUndefined();
@@ -105,7 +136,6 @@ describe("CONTEXT_GROUP_RULE_A", () => {
 
   test("an ask's grant is judged by the whole chat, not the asker alone", async () => {
     const w = await world();
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "on");
     await w.t.run(async (ctx) => {
       // The asker's own grant reads for the asker alone; the room is everyone in the chat.
       const alone = await liveReach(ctx, [w.meadow], [w.ana], w.ana);
@@ -122,7 +152,6 @@ describe("CONTEXT_GROUP_RULE_A", () => {
 
   test("roomRoles name people, never addresses", async () => {
     const w = await world();
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "on");
     await w.t.run(async (ctx) => {
       await ctx.db.patch(w.ben, { name: "Ben Made-Up" });
       await ctx.db.patch(w.cal, { name: "cal@example.invalid" });

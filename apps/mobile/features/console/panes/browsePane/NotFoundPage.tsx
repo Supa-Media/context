@@ -38,7 +38,6 @@ export function NotFoundPage({
       rootLabel={contextLabel}
       listings={files.listings}
       ensureListing={files.ensureListing}
-      compact={compact}
       // The root is Home, not a selection of "".
       onOpen={(to) => (to === "" ? files.deselect() : files.select(to))}
       onSearch={onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, slug === undefined ? [] : [slug]))}

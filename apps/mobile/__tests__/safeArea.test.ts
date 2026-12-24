@@ -342,6 +342,11 @@ const ROUTES: Record<string, Coverage> = {
     kind: "screen",
     mount: () => createElement(requireRoute("preview/onboarding/[step].tsx")),
   },
+  /* The component sheet (SUPA-337): kit components on fake data, theme context only. */
+  "preview/kit.tsx": {
+    kind: "screen",
+    mount: () => createElement(requireRoute("preview/kit.tsx")),
+  },
 
   "(auth)/_layout.tsx": { kind: "gate", mount: () => createElement(requireRoute("(auth)/_layout.tsx")) },
   /*
@@ -432,14 +437,17 @@ const ROUTES: Record<string, Coverage> = {
     mount: () => createElement(requireRoute("(app)/meetings/[id].tsx")),
   },
 
-  "(app)/console/_layout.tsx": { kind: "framed" },
-  "(app)/console/index.tsx": { kind: "framed" },
-  "(app)/console/map.tsx": { kind: "framed" },
-  "(app)/console/search.tsx": { kind: "framed" },
-  "(app)/console/shared.tsx": { kind: "framed" },
-  "(app)/console/connections.tsx": { kind: "framed" },
-  "(app)/console/[slug]/index.tsx": { kind: "framed" },
-  "(app)/console/[slug]/[...note].tsx": { kind: "framed" },
+  "(app)/(workspace)/_layout.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/index.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/map.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/search.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/shared.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/connections.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/[slug]/index.tsx": { kind: "framed" },
+  "(app)/(workspace)/console/[slug]/[...note].tsx": { kind: "framed" },
+  "(app)/(workspace)/mail/index.tsx": { kind: "gate", mount: () => createElement(requireRoute("(app)/(workspace)/mail/index.tsx")) },
+  "(app)/(workspace)/mail/[slug]/index.tsx": { kind: "framed" },
+  "(app)/(workspace)/mail/[slug]/[...note].tsx": { kind: "framed" },
   /*
     A `<Redirect>` and nothing else since settings became an overlay — which
     is this census's own definition of a gate. It was left as `framed` for one
@@ -448,9 +456,9 @@ const ROUTES: Record<string, Coverage> = {
     walk cannot see. `Overlay` pays the insets itself; `overlayInsets.test.ts`
     is what actually holds that now.
   */
-  "(app)/console/[slug]/settings.tsx": {
+  "(app)/(workspace)/console/[slug]/settings.tsx": {
     kind: "gate",
-    mount: () => createElement(requireRoute("(app)/console/[slug]/settings.tsx")),
+    mount: () => createElement(requireRoute("(app)/(workspace)/console/[slug]/settings.tsx")),
   },
 };
 

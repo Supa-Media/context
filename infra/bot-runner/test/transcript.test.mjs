@@ -1,3 +1,4 @@
+import { scrubSecrets } from "../../../packages/shared/src/botTranscript.cjs";
 /**
  * A run's visible transcript, as the runner reads it (`src/transcript.js`): what the bot said and the tools it called,
  * never its thinking, cut to fit, with secrets already scrubbed before anything leaves the Worker. Fake values only.
@@ -69,7 +70,7 @@ test("transcript: every harness a Cloudflare run can start has a reader, and its
     const google = harness === "antigravity";
     const input = google ? JSON.stringify({event:"result",result:{status:"SUCCESS",response:"Ready"}}) : codex ? JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Ready" } }) : STREAM;
     const out = execFileSync("node", ["-e", readerOf(harness)], { input }).toString();
-    assert.deepEqual(JSON.parse(out), google || codex ? [{ who: "bot", helper: false, text: "Ready" }] : claudeCodeEventsOf(STREAM));
+    assert.deepEqual(JSON.parse(out), google || codex ? [{ who: "bot", helper: false, text: "Ready" }] : claudeCodeEventsOf(STREAM, scrubSecrets));
   }
   assert.equal(readerOf("grok"), null);
   // The reader comes in the environment and reads the run's own output file; nothing is an argument.
@@ -88,13 +89,13 @@ test("transcript: the reader still runs when the Worker bundle keeps function na
   const reader = mod.readerOf("claude-code");
   assert.match(String(mod.EVENT_READERS["claude-code"]), /__name\(/, "the bundle did not keep names, so this test proves nothing");
   const out = execFileSync("node", ["-e", reader], { input: STREAM }).toString();
-  assert.deepEqual(JSON.parse(out), claudeCodeEventsOf(STREAM));
+  assert.deepEqual(JSON.parse(out), claudeCodeEventsOf(STREAM, scrubSecrets));
 });
 
 test("transcript: a reader that throws answers only its error name and message, which the runner logs", () => {
   const secret = "SECRET-STREAM-TEXT";
   // Force a failure: swap the reader for one that throws a long message holding stream text.
-  const program = readerOf("claude-code").replace(/const read = [\s\S]*?;\nlet s = ""/, `const read = () => { throw new TypeError("bad ${secret} " + "x".repeat(500)); };\nlet s = ""`);
+  const program = readerOf("claude-code").replace(/const read = [\s\S]*?;\nconst scrub = [\s\S]*?;\nlet s = ""/, `const read = () => { throw new TypeError("bad ${secret} " + "x".repeat(500)); };\nconst scrub = () => "";\nlet s = ""`);
   assert.match(program, /new TypeError/, "the forced failure was not put in place");
   const out = execFileSync("node", ["-e", program], { input: STREAM }).toString();
   const failed = readerErrorOf(out);
@@ -102,13 +103,13 @@ test("transcript: a reader that throws answers only its error name and message, 
   assert.ok(failed.message.length <= 200);
   assert.deepEqual(Object.keys(failed).sort(), ["message", "name"]);
   assert.deepEqual(eventsOf(out), []);
-  assert.equal(readerErrorOf(JSON.stringify(claudeCodeEventsOf(STREAM))), null);
+  assert.equal(readerErrorOf(JSON.stringify(claudeCodeEventsOf(STREAM, scrubSecrets))), null);
   assert.equal(readerErrorOf("not json"), null);
   assert.match(readFileSync(new URL("../src/runner.js", import.meta.url), "utf8"), /transcript_reader_failed", name: failed\.name, message: failed\.message/);
 });
 
 test("transcript: what the Worker sends on is scrubbed and cut to fit the gateway's limit", () => {
-  const events = eventsOf(JSON.stringify(claudeCodeEventsOf(STREAM)));
+  const events = eventsOf(JSON.stringify(claudeCodeEventsOf(STREAM, scrubSecrets)));
   const text = JSON.stringify(events);
   assert.equal(text.includes(FAKE_KEY), false);
   assert.ok(text.includes("[redacted]"));
@@ -128,7 +129,7 @@ test("transcript: the run writes JSON lines, and the result's counts are read fr
   assert.match(result, /r\.type==="result"/);
   // Still counts only: the result's text never leaves. Its one read is a usage-limit test that yields a boolean.
   const reads = result.match(/o\.result[^,;]*/g) ?? [];
-  assert.deepEqual(reads, ['o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||undefined']);
+  assert.deepEqual(reads, ['o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined']);
 });
 
 test("transcript: a run's transcript is read and sent before its grant ends and its container goes", () => {

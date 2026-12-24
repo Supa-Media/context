@@ -4,9 +4,13 @@
  *
  * In a bot's or an area's mail (`<folder>/mail/<sender>.md`) every line opens a thread with a `topic` or answers one
  * with `reply_to`. A bot's line with neither is refused, and the refusal names the fix and the newest open threads to
- * reply in. Never refused (§2): a reply, a close, and mail from people and their own AI clients (any connection
- * not bound as a bot), whose thread is named by its first words (Q7). Elsewhere a topic is welcome and never
- * needed: a job note's mail stays as it was.
+ * reply in. Never refused (§2): a reply and a close. Elsewhere a topic is welcome and never needed: a job note's mail
+ * stays as it was.
+ *
+ * Mail from people and their own AI clients (any connection not bound as a bot) was never refused either, and its
+ * thread was named by its first words (Q7). With new Agent Mail on (`subjects`, SUPA-292) it is held to the same rule,
+ * and a new thread needs a message as well as a subject (Seyi, 2026-12-22: "this should enforce having a mail subject
+ * and body like regular mail does"). Tex's own connections are exempt by name: its chat has no subject.
  *
  *   write { action: "mail", path, args: { text, to, topic } }                 opens a thread
  *   write { action: "mail", path, args: { text, reply_to: "t_8f2" } }         answers one (a message's time works too)
@@ -29,8 +33,8 @@ import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../../mail/botPairs.js
  * New lines grouped by their thread, each group headed by the thread's id, name and how it stands, threads in the
  * order their newest line came; the lines inside keep the note's order.
  */
-export function byThread(lines, events, now = Date.now()) {
-  const states = new Map(threads.threadsOf(events, now).map((thread) => [thread.id, thread]));
+export function byThread(lines, events, now = Date.now(), path = null) {
+  const states = new Map(threads.threadsOf(events, now, path).map((thread) => [thread.id, thread]));
   const groups = new Map();
   for (const line of lines) {
     const key = typeof line.thread === "string" ? line.thread : "";
@@ -52,6 +56,10 @@ export function byThread(lines, events, now = Date.now()) {
  * dry run read no scripted sender without a topic (§5); chat bots are refused and retry.
  */
 export const THREADS_ENFORCED = true;
+
+/** What a person, or their own AI app, is told when a new thread has no subject, or no message. */
+export const NEEDS_SUBJECT = 'refused: a new thread needs a subject. Add topic: "<what this is about>", or answer a thread with reply_to: "<thread id>", then send again';
+export const NEEDS_MESSAGE = "refused: a new thread needs a message as well as a subject. Add text, then send again";
 
 const { isProjectMailNote } = projectMail;
 /**
@@ -114,16 +122,21 @@ export function rootOf(events, replyTo) {
  * one standing thread per job"): the open thread of that topic gets the line as a reply, and only when there is none
  * does the line open it, so a daily run never opens a thread a day.
  *
- * @param {{ events: any[], path: string, from: string, mailKind: string, text: string, topic?: unknown, standing?: boolean, replyTo: string|null, bot: boolean, now?: number, enforced?: boolean }} line
+ * A `reply_to` that names no thread here answers `unknown: true` beside its error, for a thread that was moved to the
+ * archive (`mailArchived.js`).
+ *
+ * `subjects` holds everyone but Tex (`tex`) to the rule bots are held to: a new thread has a subject and a message.
+ *
+ * @param {{ events: any[], path: string, from: string, mailKind: string, text: string, topic?: unknown, standing?: boolean, replyTo: string|null, bot: boolean, tex?: boolean, subjects?: boolean, now?: number, enforced?: boolean }} line
  */
-export function fileLine({ events, path, from, mailKind, text, topic, standing = false, replyTo, bot, now = Date.now(), enforced = THREADS_ENFORCED }) {
-  const listed = threads.threadsOf(events, now);
+export function fileLine({ events, path, from, mailKind, text, topic, standing = false, replyTo, bot, tex = false, subjects = false, now = Date.now(), enforced = THREADS_ENFORCED }) {
+  const listed = threads.threadsOf(events, now, path);
   const silent = mail.SILENT_KINDS.includes(mailKind);
   if (replyTo !== null) {
     if (topic !== undefined && mailKind !== "topic") return { error: "pass topic or reply_to, not both: a reply is in its thread's topic already" };
     const root = rootOf(events, replyTo);
     if (root === null) {
-      return { error: `mail.reply_to names no thread in this note: pass a thread id such as "t_8f2" or a message's time, as fetch { args: { mail: "all" } } lists them, then send again` };
+      return { error: `mail.reply_to names no thread in this note: pass a thread id such as "t_8f2" or a message's time, as fetch { args: { mail: "all" } } lists them, then send again`, unknown: true };
     }
     if (mailKind === "topic") {
       const opener = events.find((event) => event.kind === "mail" && event.at === root);
@@ -134,6 +147,8 @@ export function fileLine({ events, path, from, mailKind, text, topic, standing =
     return { replyTo: root, text };
   }
   if (silent) return { error: `${mailKind === "ack" ? "an" : "a"} ${mailKind} line answers a thread: pass reply_to: "<thread id>", then send again` };
+  const held = subjects && !tex && AGENT_MAIL_NOTE.test(path);
+  if (held && text.trim() === "") return { error: NEEDS_MESSAGE };
   if (topic !== undefined) {
     const cleaned = threads.cleanTopic(topic);
     if (cleaned.error) return cleaned;
@@ -143,9 +158,9 @@ export function fileLine({ events, path, from, mailKind, text, topic, standing =
     return { replyTo: null, text: `[topic: ${cleaned.topic}] ${text}` };
   }
   if (!AGENT_MAIL_NOTE.test(path)) return { replyTo: null, text };
-  // People's mail is never refused (Q7): a thread with no topic is named by its first words wherever it is listed
-  // (`mailThreads.cjs` `titleOf`), so nothing is added to their line. Only a bot's line is held to the rule.
-  if (!bot || from.startsWith("@")) return { replyTo: null, text };
+  // Until `subjects` is on, people's mail is not refused (Q7): a thread with no topic is named by its first words
+  // wherever it is listed (`mailThreads.cjs` `titleOf`), so nothing is added to their line.
+  if (!bot || from.startsWith("@")) return held ? { error: NEEDS_SUBJECT } : { replyTo: null, text };
   const refusal = threads.refusalText(listed, text);
   if (enforced) return { error: refusal, refused: true };
   return { replyTo: null, text, wouldRefuse: refusal };

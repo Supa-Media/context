@@ -87,8 +87,11 @@ export type TabsAction =
        * the note it sent you to are one thing, and they belong next to each
        * other however many tabs are open beyond them. Browsers have done this
        * with a followed link for fifteen years.
+       *
+       * A number is a place in the strip: an Undo puts a deleted note's tab
+       * back where it was.
        */
-      at?: "end" | "afterActive";
+      at?: "end" | "afterActive" | number;
       /**
        * Whether the strip moves to it. Default `true`.
        *
@@ -119,7 +122,7 @@ export type TabsAction =
   /** A rename must follow the tab, draft and all. */
   | { type: "renamed"; from: string; to: string }
   /** Deleted, archived, or moved away — the path no longer resolves. */
-  | { type: "removed"; path: string }
+  | { type: "removed"; path: string; /** `false` when the person goes back to a folder rather than on to the next tab. */ next?: boolean }
   /**
    * A different context is open. Every tab goes, and so does the reopen stack.
    *
@@ -164,7 +167,8 @@ function without(state: TabsState, path: string): { tabs: Tab[]; activePath: str
 }
 
 /** Insert a tab at the end, or immediately right of the active one. */
-function placed(tabs: readonly Tab[], tab: Tab, at: "end" | "afterActive", active: string | null): Tab[] {
+function placed(tabs: readonly Tab[], tab: Tab, at: "end" | "afterActive" | number, active: string | null): Tab[] {
+  if (typeof at === "number") return [...tabs.slice(0, at), tab, ...tabs.slice(at)];
   if (at === "end") return [...tabs, tab];
   const source = tabs.findIndex((existing) => existing.path === active);
   // No active tab is the first tab in an empty strip, and "right of nothing"
@@ -179,7 +183,7 @@ function open(
   state: TabsState,
   path: string,
   mode: "preview" | "pinned",
-  at: "end" | "afterActive" = "end",
+  at: "end" | "afterActive" | number = "end",
   activate = true,
 ): TabsState {
   const existing = state.tabs.find((tab) => tab.path === path);
@@ -255,7 +259,7 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       // UI confirms before dispatching. For a long time nothing did: the × and
       // ⌘W both reached this case directly, and this
       // paragraph described a guard that was never written. See
-      // `app/(app)/console/_layout.tsx`, which now asks. A reducer that refused would also be undoable only
+      // `app/(app)/(workspace)/_layout.tsx`, which now asks. A reducer that refused would also be undoable only
       // by a second, differently-named action, which is how "close anyway"
       // buttons end up bypassing the check entirely.
       const { tabs, activePath } = without(state, action.path);
@@ -345,7 +349,7 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       // was already there: a deleted, archived or moved-away note has no path
       // left to reopen, and ⌘⇧T handing somebody a 404 is worse than ⌘⇧T doing
       // nothing.
-      return { tabs, activePath, closed: state.closed.filter((path) => path !== action.path) };
+      return { tabs, activePath: action.next === false && state.activePath === action.path ? null : activePath, closed: state.closed.filter((path) => path !== action.path) };
     }
   }
 }

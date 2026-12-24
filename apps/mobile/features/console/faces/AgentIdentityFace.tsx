@@ -1,5 +1,5 @@
 /**
- * An agent's face wherever its activity is listed: its bot's own picture (or initial), else, unbound, its person's face
+ * An agent's face wherever its activity is listed: its bot's own picture (or character), else, unbound, its person's face
  * faded inside a dashed ring, never the app it runs in, a robot or a colour square (Seyi, 2026-12-03), and never the
  * person's own plain face, which is how a person is drawn (Seyi, 2026-12-05: "I'm not an agent"). Which is decided by
  * `agentShown` (`botIdentity.ts`), drawn again as the bot directory fills.

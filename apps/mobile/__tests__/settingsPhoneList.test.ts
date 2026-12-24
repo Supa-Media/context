@@ -111,7 +111,7 @@ describe("a phone opens Settings on its list", () => {
 
   test("sent to one page, it is that page, with the list one press back", () => {
     const host = overlay("storage");
-    expect(host.textContent ?? "").toContain("Plain files in storage you own");
+    expect(host.textContent ?? "").toContain("Cloudflare storage");
     expect(host.querySelector('[data-testid="settings-sections"]')).toBeNull();
     act(() => {
       (host.querySelector('[data-testid="settings-overlay-back"]') as HTMLElement).click();

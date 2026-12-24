@@ -69,9 +69,8 @@ cancellation either way round.
 
 ### What this does not close
 
-A signed-out device's access token can live up to about an hour for ordinary
-reads and writes; every big change is refused from it immediately, because
-proof checks require the session row to exist. Staff typing a phone in the
+A signed-out device's tokens open nothing from then on
+([session-checked-every-call](./session-checked-every-call.md)). Staff typing a phone in the
 admin People tab is unchanged: staff vouch for people they know.
 
 Simplifying any of this to "a confirmed phone is enough" hands the account to

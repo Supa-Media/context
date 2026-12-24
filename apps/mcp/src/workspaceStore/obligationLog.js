@@ -20,8 +20,7 @@
  * The id is the one `obligations.js` gives (`obligationId`): source, note, thread and who owes it. A queue row uses the
  * same parts, so an ask held in both is one obligation.
  *
- * Rollback flag: `CONTEXT_OBLIGATION_LOG = "off"` stops every write and read here (on for everyone otherwise); the
- * workspace object sets it once (`setObligationLog`). Writes never throw into the save they ride on.
+ * Writes never throw into the save they ride on.
  *
  * What it keeps: bot names, position ids, note ids and paths, kinds and times. Never a message's words.
  */
@@ -64,20 +63,7 @@ const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 const str = (value, max = 512) => (typeof value === "string" && value !== "" ? value.slice(0, max) : null);
 const median = (sorted) => percentile(sorted, 0.5);
 
-/** The rollback flag, per workspace object SQL: off only where `setObligationLog` was told so. */
-const off = new WeakSet();
 const made = new WeakMap();
-
-/** Whether `CONTEXT_OBLIGATION_LOG` in `env` leaves the log on: everything but "off". */
-export function obligationLogOn(env) {
-  return String(env?.CONTEXT_OBLIGATION_LOG ?? "").trim().toLowerCase() !== "off";
-}
-
-/** Turn the log on or off for one object's SQL (the workspace object, from its env). */
-export function setObligationLog(sql, on) {
-  if (on) off.delete(sql);
-  else off.add(sql);
-}
 
 /** Log the failure of one write by its event only: the save it rides on goes on. */
 function guarded(event, work) {
@@ -90,7 +76,7 @@ function guarded(event, work) {
 }
 
 /**
- * `{opened, fulfilled, cleared, stale, reassigned, isOpen, summary, prune, on}` over the object's SQL; one per `sql`.
+ * `{opened, fulfilled, cleared, stale, reassigned, isOpen, summary, prune}` over the object's SQL; one per `sql`.
  *
  * @param {any} sql
  * @param {{now?: () => number}} deps
@@ -104,7 +90,6 @@ export function obligationLog(sql, { now = Date.now } = {}) {
     for (const statement of SCHEMA) sql.exec(statement);
     ready = true;
   };
-  const on = () => !off.has(sql);
 
   function bump(bot, position, at, event) {
     const backlog = Number(all(sql.exec("SELECT COUNT(*) AS n FROM ws_obligation_open WHERE bot = ?", bot))[0]?.n ?? 0);
@@ -129,7 +114,7 @@ export function obligationLog(sql, { now = Date.now } = {}) {
 
   /** Close the open obligation `id` with `event`: nothing when it is not open (already closed, or never logged). */
   function close(event, { id, at, by = null, outcome = null, toBot = null }) {
-    if (!on() || typeof id !== "string" || id === "") return false;
+    if (typeof id !== "string" || id === "") return false;
     return guarded(event, () => {
       prepare();
       const held = openRow(id);
@@ -142,13 +127,12 @@ export function obligationLog(sql, { now = Date.now } = {}) {
   }
 
   const store = {
-    on,
     /**
      * `bot` now owes the obligation `id`. One already open stays as it is (the same ask reached through the queue and
      * `ws_obligations`, or saved twice); one closed before opens again as a new row, the earlier ones kept.
      */
     opened({ id, kind, bot, position = null, noteId = null, path = null, at, by = null }) {
-      if (!on() || typeof id !== "string" || id === "" || !OBLIGATION_KINDS.includes(kind) || typeof bot !== "string" || bot === "") return false;
+      if (typeof id !== "string" || id === "" || !OBLIGATION_KINDS.includes(kind) || typeof bot !== "string" || bot === "") return false;
       return guarded("opened", () => {
         prepare();
         if (openRow(id) !== null) return false;
@@ -170,7 +154,7 @@ export function obligationLog(sql, { now = Date.now } = {}) {
      */
     reassigned({ id, toId = id, toBot, toPosition, at, by = null, outcome = "handed_over" }) {
       if (typeof toBot !== "string" || toBot === "") return false;
-      const held = on() ? guarded("reassigned", () => (prepare(), openRow(id))) : null;
+      const held = guarded("reassigned", () => (prepare(), openRow(id)));
       if (!held || held.bot === toBot) return false;
       if (!close("reassigned", { id, at, by, outcome, toBot })) return false;
       store.opened({ id: toId, kind: held.obligation_kind, bot: toBot, position: toPosition === undefined ? held.position : toPosition, noteId: held.note_id, path: held.source_path, at, by });
@@ -178,7 +162,6 @@ export function obligationLog(sql, { now = Date.now } = {}) {
     },
     /** Whether `id` is open in the log. */
     isOpen(id) {
-      if (!on()) return false;
       prepare();
       return openRow(id) !== null;
     },
@@ -188,10 +171,9 @@ export function obligationLog(sql, { now = Date.now } = {}) {
      * `open_backlog`, `oldest_open_ms`, `median_ms` and `p95_ms` (time to fulfill), the `positions` it was owed under,
      * and `flags`. Only obligations whose note `sees` lets this reader open are counted; `pathOf(noteId)` gives a
      * note's path now (falling back to the path kept), and `holderOf(position)` the bot holding a position a review
-     * named. `{served: false}` with the flag off.
+     * named.
      */
     summary({ window = "24h", bot = null, position = null, at = now(), sees = () => true, pathOf = () => null, holderOf = () => null } = {}) {
-      if (!on()) return { served: false, reason: "off" };
       const span = LOG_WINDOWS[window];
       if (span === undefined) return { served: false, reason: "window" };
       prepare();
@@ -202,7 +184,7 @@ export function obligationLog(sql, { now = Date.now } = {}) {
       };
       const who = (row) => {
         const name = row.bot;
-        if (row.obligation_kind === "review" && row.position && name === row.position) return holderOf(row.position) ?? name;
+        if (["review", "comment"].includes(row.obligation_kind) && row.position && name === row.position) return holderOf(row.position) ?? name;
         return name;
       };
       const events = all(sql.exec("SELECT * FROM ws_obligation_events WHERE at >= ? AND at <= ? ORDER BY at DESC LIMIT ?", since, at, MAX_SUMMARY_ROWS));
@@ -252,7 +234,6 @@ export function obligationLog(sql, { now = Date.now } = {}) {
 
     /** Forget events older than the keep window; the open rows and daily rollups stay. */
     prune(at = now()) {
-      if (!on()) return;
       prepare();
       sql.exec("DELETE FROM ws_obligation_events WHERE at < ?", at - OBLIGATION_EVENTS_KEPT_MS);
     },
@@ -292,21 +273,22 @@ export const OBLIGATION_LOG_OP = "ws.obligations.log";
 /**
  * Serve `ws.obligations.log` `{window, bot?, position?}` at this reader's clearance: only obligations in notes the
  * reader may open are counted, as the office and the owed list count (`orgLive.js`, `owedList.js`). A position a review
- * named is read as the bot holding it on the org chart now. `{served: false}` where the notes are not yet in
- * this object, or with the flag off.
+ * or a comment named is read as the bot holding it on the org chart now. `{served: false}` where the notes are not yet in
+ * this object.
  *
  * @param {{sql: any, rows: any}} store
  * @param {{window?: string, bot?: string, position?: string}} fields
  * @param {{sees: (args: {path: string}) => boolean}} judge
- * @param {{seats?: () => Array<{id: string, actor?: string | null}>, now?: number}} deps
+ * @param {{seats?: () => Array<{id: string, kind?: string, actor?: string | null}>, now?: number}} deps
  */
 export function serveObligationLog(store, fields, judge, { seats = () => [], now = Date.now() } = {}) {
   const window = typeof fields?.window === "string" ? fields.window : "24h";
   if (LOG_WINDOWS[window] === undefined) return { served: true, error: "bad_window" };
   const pick = (value) => (typeof value === "string" && value !== "" && value.length <= 128 ? value : null);
   let chart = null;
+  // A person holds a position by account id, which no answer says: theirs reads as the position.
   const holderOf = (position) => {
-    chart ??= new Map(seats().filter((seat) => seat?.id && seat.actor).map((seat) => [seat.id, seat.actor]));
+    chart ??= new Map(seats().filter((seat) => seat?.id && seat.actor && seat.kind !== "human").map((seat) => [seat.id, seat.actor]));
     return chart.get(position) ?? null;
   };
   return obligationLog(store.sql).summary({

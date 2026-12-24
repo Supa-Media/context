@@ -40,6 +40,8 @@ export declare const SILENT_KINDS: readonly ["ack", "close", "topic"];
 export declare const MAX_TOPIC: 80;
 export declare function threadIdOf(at: string, salt?: number): string;
 export declare function topicOf(text: string): string | null;
+/** Whether a message's text says it is an approval (`[approval]` after its topic). */
+export declare function approvalOf(text: string): boolean;
 export declare function alsoOf(text: string, to?: string | null): string[];
 export declare const MAX_ALSO: 8;
 export declare const MAX_ASK_DEPTH: 3;
@@ -69,4 +71,5 @@ export declare function pairCount(
 ): number;
 export declare function askDepth(events: MailEvent[], from: string): number;
 /** The newest ask still waiting for an answer, or null. */
-export declare function openAsk(events: readonly MailEvent[]): { at: string; from: string; to: string } | null;
+/** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
+export declare function openAsk(events: readonly MailEvent[], place?: string | null): { at: string; from: string; to: string } | null;

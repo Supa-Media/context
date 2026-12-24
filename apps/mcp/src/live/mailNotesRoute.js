@@ -17,6 +17,12 @@
  * kept, and the answer is `{kind: "mailReads", path, reads: [{name, by, clientName, at}]}`, who has read it and when,
  * for its read receipts (`mail/reads.js`, `workspaceStore/mailReads.js`; Dev, 2026-11-26).
  *
+ * With `{ask}` it is one of Agent Mail's reads from the workspace's mail rows (SUPA-292,
+ * `workspaceStore/mailRows/reads.js`): `chats { view }`, `threads { chat, closed? }` (or `{ chats }`, up to ten at once),
+ * `thread { thread }`, `asks`, `closed`, `search { q }` or `chat { at }` (the chat the note at that path is shown in), each a
+ * page of at most 50 with a `next` to pass back. The answer is `{kind: "mailRows", ask, …, people, me, next}`. Where the
+ * rows are off it is 409 `not_object`, and the app asks as it did before.
+ *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which reads and names
  * only what the reader may see, and here again with `canSee` over the rules the session reads.
  */
@@ -27,7 +33,13 @@ import { hasScope, SCOPE_READ } from "../session.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { normalizePath } from "../notes/paths.js";
-import { personalNameFor } from "../context/identity.js";
+import { actorFor, personalNameFor } from "../context/identity.js";
+import { handleMailAct } from "./mailActRoute.js";
+import { mayEditNote } from "../asks/mayEdit.js";
+import { askRowsAhead, takeRowsAhead } from "../mail/rowsAhead.js";
+import { askMailRows } from "../mail/rowsRead.js";
+import { startLaps, timed } from "./laps.js";
+import { runAskRulesBehind } from "../asks/ruleRun.js";
 
 export const MAIL_NOTES_PATH = "/files/mail";
 
@@ -38,6 +50,50 @@ const notServed = () => json({ error: "not_object" }, 409);
 const MAX_PATH = 1024;
 const MAX_QUERY = 200;
 const MAX_HITS = 50;
+
+/** What each read from the rows takes besides `ask`. A bot's reads by a note's path come through its tools, not here. */
+const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "next"], thread: ["thread", "next"], asks: ["next"], closed: ["next"], search: ["q", "next"], chat: ["at"] });
+
+/** What a read is for on the page, in one of these words only: the live timings are kept for each (`agent-mail-speed.md`). */
+export function surfaceOf({ ask, view, chats, q }) {
+  if (ask === "chats") return view === "team" ? "team" : "inbox";
+  if (ask === "threads") return Array.isArray(chats) ? "ahead" : "chat";
+  if (ask === "search") return typeof q === "string" && q.trim() !== "" ? "search" : "names";
+  return { thread: "thread", asks: "asks", closed: "closed", chat: "page" }[ask] ?? null;
+}
+
+/** `{rows: {ask, …}}` for one of those reads, or null for a body that is not one: no other key is let through. */
+function rowsAskOf(body, keys) {
+  const takes = typeof body.ask === "string" && Object.hasOwn(ROW_ASKS, body.ask) ? ROW_ASKS[body.ask] : null;
+  if (takes === null || !keys.every((key) => key === "ask" || takes.includes(key))) return null;
+  // No cursor yet is `null` in the page's own state.
+  const { next, ...rest } = body;
+  return { rows: next === undefined || next === null ? rest : { ...rest, next } };
+}
+
+const REFUSED = Object.freeze({ not_served: ["not_object", 409], behind: ["unavailable", 503], failed: ["unavailable", 503], invalid: ["invalid_request", 400], not_found: ["not_found", 404] });
+
+/** Before the store opens: a read from the mail rows goes out beside the open (`mail/rowsAhead.js`); anything else waits. */
+export async function askMailAhead(request, session, env) {
+  if (request.method !== "POST") return;
+  const asked = await askOf(request.clone());
+  if (asked?.rows !== undefined) askRowsAhead(session, env, asked.rows);
+}
+
+/** One read from the mail rows, for the person this session is. */
+async function rowsRead(asked, store, session, laps) {
+  const privacy = await loadPrivacyState(store);
+  laps.lap("rules");
+  if (privacy.error) return json({ error: "unavailable" }, 503);
+  const { answer, refused } = await askMailRows(store, actorFor(session), asked, { scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, names: session.grantedGroups }, { again: onceMore, ahead: takeRowsAhead(session) });
+  laps.lap("object");
+  if (refused !== undefined) return json({ error: REFUSED[refused][0] }, REFUSED[refused][1]);
+  // A close is offered only where one would be taken: to whoever may edit the note the thread is in.
+  if (answer.thread?.may_close === true) answer.thread.may_close = mayEditNote(store, session, privacy, answer.thread.note);
+  // The reader's standing rules close what they fit behind this answer; the page hears of it as of any close.
+  if (asked.ask === "asks") runAskRulesBehind(store, session, { person: session.actorUserId, asks: answer.you });
+  return json({ kind: "mailRows", ask: asked.ask, ...answer });
+}
 
 /** `{}` for the list, `{read: path}` for one conversation's receipts, or null for anything else. */
 async function askOf(request) {
@@ -51,6 +107,7 @@ async function askOf(request) {
     if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
     const keys = Object.keys(body);
     if (keys.length === 0) return {};
+    if (Object.hasOwn(body, "ask")) return rowsAskOf(body, keys);
     // `{q}`: Agent Mail's search, its words at most `MAX_QUERY` characters.
     if (keys.length === 1 && keys[0] === "q") return typeof body.q === "string" && body.q.length <= MAX_QUERY && !body.q.includes("\0") ? { q: body.q } : null;
     if (keys.length !== 1 || typeof body.read !== "string" || body.read.length > MAX_PATH || body.read.includes("\0")) return null;
@@ -136,23 +193,32 @@ function rowOf(row) {
  * and how long it took, never a path or a name. Agent Mail went blank for some minutes on 2026-11-27 with nothing in
  * the gateway's logs to say whether the object refused, failed or was slow; this line says which next time.
  */
-export async function handleMailNotes(request, store, session) {
+export async function handleMailNotes(request, store, session, laps = startLaps()) {
   const started = Date.now();
-  const response = await serveMailNotes(request, store, session);
+  const response = await serveMailNotes(request, store, session, laps);
+  laps.lap("answer");
   if (response.status !== 200) {
     const reason = await response.clone().json().then((body) => (typeof body?.error === "string" ? body.error : null)).catch(() => null);
-    console.log(JSON.stringify({ event: "mail_notes", outcome: "refused", status: response.status, reason, ms: Date.now() - started }));
+    console.log(JSON.stringify({ event: "mail_notes", outcome: "refused", status: response.status, reason, ms: Date.now() - started, surface: laps.surface(), parts: laps.parts() }));
   } else {
-    console.log(JSON.stringify({ event: "mail_notes", outcome: "served", status: 200, ms: Date.now() - started }));
+    console.log(JSON.stringify({ event: "mail_notes", outcome: "served", status: 200, ms: Date.now() - started, surface: laps.surface(), parts: laps.parts() }));
   }
-  return response;
+  return timed(response, laps);
 }
 
-async function serveMailNotes(request, store, session) {
+async function serveMailNotes(request, store, session, laps) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
+  // What a person does on the page: start, reply, close, rename, seen. It answers null for anything else.
+  const acted = await handleMailAct(request, store, session);
+  if (acted !== null) {
+    laps.of("act");
+    return acted;
+  }
   const asked = await askOf(request);
   if (asked === null) return json({ error: "invalid_request" }, 400);
+  if (asked.rows !== undefined) laps.of(surfaceOf(asked.rows));
+  if (asked.rows !== undefined) return rowsRead(asked.rows, store, session, laps);
   if (asked.read !== undefined) return receipts(asked.read, store, session);
 
   const reader = objectReader(store?.objectReading ?? {});

@@ -150,7 +150,7 @@ diff that looks wrong on its own.
 `Platform.OS === "web" && getDesktopBridge()?.shell?.platform === "macos"` —
 stated as a pure function, `shouldShowShellTitleBand` in
 `apps/mobile/features/app/shellTitleBand.ts`, for the reason
-`app/(app)/console/_layout.tsx` already gives about `files/scope.ts`: *"in a
+`app/(app)/(workspace)/_layout.tsx` already gives about `files/scope.ts`: *"in a
 sabotage sweep of this codebase, every guard written as a pure module held and
 every guard written inside a component did not."* No band on a phone, none in
 an ordinary browser tab, none on a shell this bundle cannot identify as macOS —
@@ -160,7 +160,7 @@ means a Windows or Linux shell gets no band today, on the same honesty
 is claimed for a platform nobody has verified it against.
 
 **The band is mounted once, above every route, in `app/_layout.tsx` — not in
-`(app)/console/_layout.tsx` alone.** The defect names the console, but the
+`(app)/(workspace)/_layout.tsx` alone.** The defect names the console, but the
 shell hosts the sign-in screen before there is a session too, and a person who
 never gets that far would meet the same buttons over the same corner on
 `/login`. Mounting it above the route groups, inside the ground `View` every

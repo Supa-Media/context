@@ -191,7 +191,7 @@ describe("the Areas side panel", () => {
     await mount(host(writes, { notes }), LISTING);
     await press(one("area-row-areas/finance"));
     const panel = strip(one("area-panel").textContent);
-    for (const word of ["Owner", "Delegate", "Modes", "Phone", "Email", "Needs approval"]) expect(panel).toContain(word);
+    for (const word of ["Owner", "Executive assistant", "Modes", "Phone", "Email", "Needs approval"]) expect(panel).toContain(word);
     // Helper is gone (the owner, 2026-11-25): one delegate per area.
     expect(panel).not.toContain("Helper");
     expect(all("area-panel-helper")).toHaveLength(0);
@@ -393,6 +393,14 @@ describe("the Areas side panel", () => {
     expect(strip(one("area-row-areas/quality").textContent)).toContain("Quality · Tex Quality · Tex reply quality");
     expect(all("owner-face-logo")).toHaveLength(0);
     expect(reads).not.toContain("bots/tex-quality/about.md upload-55ce2aa2414a28d4.webp");
+  });
+
+  test("an area with no line of its own names the owner's executive assistant from their card, never Nobody", async () => {
+    windowOf(1440);
+    const notes = [...AREAS.map((note) => (note.path === "areas/about.md" ? { ...note, properties: { agents: ["Claude"] } } : note)).filter((note) => note.path !== "areas/people/nora.md"), { path: "areas/people/nora.md", properties: { kind: "person", delegate: "Claude" }, updatedAt: 1 }];
+    await mount(host([], { notes }), LISTING);
+    await press(one("area-row-areas/finance"));
+    expect(strip(one("area-panel").textContent)).toContain("Executive assistantClaude");
   });
 
   test("an area's delegate bot shows as its delegate, acting for the area's owner there", async () => {

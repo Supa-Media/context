@@ -50,7 +50,6 @@ function mountTrail(events: ConsoleAuditEvent[]): HTMLElement {
       createElement(ActivityPanel, {
         view: { events, loading: false, failure: null },
         members: [{ userId: "u1", role: "owner", name: "Sam", joinedAt: 0, isMe: true }],
-        sectioned: true,
       }),
     );
   });
@@ -99,7 +98,7 @@ describe("the activity panel", () => {
     const text = (row: Element | undefined) => plain(row?.textContent);
     expect(rows()).toHaveLength(1);
     expect(text(rows()[0])).toContain("Sam edited plan");
-    expect(container.textContent).toContain("hidden: 3 today, all by Context keeping you signed in");
+    expect(container.textContent).toContain("Show routine sign-ins3 today");
 
     act(() => {
       (container.querySelector('[data-testid="activity-show-routine"]') as HTMLElement).click();
@@ -109,14 +108,20 @@ describe("the activity panel", () => {
     expect(text(rows()[0])).toContain("3 times");
   });
 
-  test("a filter keeps only its kind of row", () => {
+  test("a filter keeps only its kind of row", async () => {
     const now = Date.now();
     const container = mountTrail([
       { eventId: "a", action: "member.invited", actorUserId: "u1", paths: [], at: now },
       { eventId: "b", action: "file.write", actorUserId: "u1", paths: ["x.md"], at: now - 1000 },
     ]);
     act(() => {
-      (container.querySelector('[data-testid="activity-filter-people"]') as HTMLElement).click();
+      (container.querySelector('[data-testid="activity-filter"]') as HTMLElement).click();
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    act(() => {
+      (document.body.querySelector('[data-testid="activity-filter-option-people"]') as HTMLElement).click();
     });
     const rows = container.querySelectorAll('[data-testid="audit-row"]');
     expect(rows).toHaveLength(1);
@@ -144,7 +149,7 @@ describe("the activity panel", () => {
     });
     expect(rows()).toHaveLength(1);
     expect(plain(rows()[0]?.textContent)).toContain("Finance edited y");
-    expect(plain(container.querySelector('[data-testid="activity-who"]')?.textContent)).toContain("Finance");
+    expect(plain(container.textContent)).toContain("Made byFinance");
   });
 
   test("a row about several notes lists them when asked", () => {
@@ -153,7 +158,8 @@ describe("the activity panel", () => {
       { eventId: "m", action: "file.write", actorUserId: "u1", paths: ["0-inbox/a.md", "0-inbox/b.md"], at: now },
     ]);
     const more = container.querySelector('[data-testid="audit-more-m"]') as HTMLElement;
-    expect(plain(more.textContent)).toBe("See the 2 notes");
+    expect(plain(more.textContent)).toBe("View");
+    expect(more.getAttribute("aria-label")).toContain("2 notes");
     expect(container.querySelector('[data-testid="audit-notes-m"]')).toBeNull();
     act(() => more.click());
     expect(plain(container.querySelector('[data-testid="audit-notes-m"]')?.textContent)).toBe("ab");

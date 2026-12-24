@@ -157,7 +157,7 @@ async function lifecycleInboxSection(store) {
   if (found.length > SHOWN) lines.push(`- (+${found.length - SHOWN} more)`);
   return (
     "## Lifecycle steps nobody receives\n" +
-    "An open step reaches its owner and approvers through their inboxes: a bot by its card, a person through their delegate. These names reach none, so fix the name in the sheet or give the person a card with a delegate:\n" +
+    "An open step reaches its owner and approvers through their inboxes: a bot by its card, a person through their executive assistant. These names reach none, so fix the name in the sheet or give the person a card whose delegate: line names their executive assistant:\n" +
     lines.join("\n")
   );
 }
@@ -360,7 +360,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   const checking = options.check === true || options.check === "true";
   if (checking && typeof options.for === "string" && options.for.trim() !== "") {
     const full = async (since = null) => await holderAnswer(store, scope, rules, overrides, options.for, { since });
-    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block });
+    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block, onAsks: options.onAsks });
   }
   if (typeof options.for === "string" && options.for.trim() !== "") {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the

@@ -6,13 +6,12 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../../../design/components/Text";
-import { pointerType, radii } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { connectStyles, Foot, Problem } from "./ConnectSource";
-import { SheetGlyph, SourceMark } from "./Marks";
-import { GITHUB_COLUMNS, GITHUB_DATASETS, type GithubRepo } from "./githubSync";
+import { Switch } from "../../../design/components/Switch";
+import { StatusWords } from "../../../design/components/StatusWords";
+import { FlowGroup } from "../../../flow/Flow";
+import { RowButton, SettingsRow } from "../../settings/rows/SettingsRow";
+import { Foot, Problem } from "./connectParts";
+import { GITHUB_DATASETS, type GithubRepo } from "./githubSync";
 
 /** What the dialog hands GitHub's steps: each resolves to null once done, or the sentence saying why not. */
 export interface GithubFlow {
@@ -25,11 +24,15 @@ export interface GithubFlow {
   readonly pick: (names: readonly string[]) => Promise<string | null>;
 }
 
+/** What each one holds, in words; the full columns are the folder's own. */
+const GITHUB_SAYS: Readonly<Record<(typeof GITHUB_DATASETS)[number], string>> = {
+  "pull-requests": "Who, when, and whether it merged",
+  deploys: "Where, when, and how it went",
+  "workflow-runs": "Which branch, when, and how it ended",
+};
+
 /** Board 02b. */
 export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; onConnected: () => void; onClose: () => void }) {
-  const shared = useThemedStyles(connectStyles);
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // "github" while the window is open; "connecting" once GitHub sent the owner back.
@@ -45,55 +48,21 @@ export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; o
   };
   return (
     <>
-      <View style={shared.way} testID="connect-github">
-        <SourceMark kind="github" size={28} />
-        <View style={shared.wayText}>
-          <Text style={shared.wayTitle}>GitHub</Text>
-          <Text style={shared.wayLine}>Read-only, for the whole workspace</Text>
-        </View>
-      </View>
-      <View style={styles.can}>
-        <Text style={styles.canLine}>
-          <Text style={{ color: colors.ok }}>✓ </Text>Reads pull requests, deploys and runs
-        </Text>
-        <Text style={styles.canLine}>
-          <Text style={{ color: colors.muted }}>✕ </Text>Can't change code, settings or secrets
-        </Text>
-      </View>
-      <View style={styles.eyebrowRow}>
-        <Text variant="eyebrow">It fills three datasets</Text>
-        <Text style={styles.eyebrowRight}>in data/github/</Text>
-      </View>
-      <View style={styles.sets}>
+      <FlowGroup testID="connect-github">
+        <SettingsRow icon="shield" title="Read-only, every hour" value="Starts with the last 90 days" />
+      </FlowGroup>
+      <FlowGroup title="What it fills">
         {GITHUB_DATASETS.map((dataset) => (
-          <View key={dataset} style={styles.set} testID={`github-set-${dataset}`}>
-            <View style={styles.setTop}>
-              <SheetGlyph size={14} color={colors.muted} />
-              <Text style={styles.setName}>{dataset}</Text>
-              <Text style={styles.setKind}>csv</Text>
-            </View>
-            <View style={styles.chips}>
-              {GITHUB_COLUMNS[dataset].map((column) => (
-                <Text key={column} style={styles.chip}>
-                  {column.replace("_", " ")}
-                </Text>
-              ))}
-            </View>
-          </View>
+          <SettingsRow key={dataset} icon="grid" title={sentence(dataset)} value={GITHUB_SAYS[dataset]} testID={`github-set-${dataset}`} />
         ))}
-      </View>
-      <Problem text={problem} />
+        <Problem text={problem} />
+      </FlowGroup>
       <Foot
-        lands={
-          !busy
-            ? "GitHub opens in a new window to ask you. The first sync brings in the last 90 days, then it syncs every hour. No AI model runs."
-            : step === "connecting"
-              ? "GitHub sent you back. Context is connecting it."
-              : "Finish on GitHub, in the window that opened. This waits for you."
-        }
+        note={busy ? (step === "connecting" ? "GitHub sent you back. Context is connecting it." : "Finish on GitHub, in the window that opened") : null}
         busy={busy}
         ready={!busy}
-        label="Connect GitHub (read-only)"
+        label="Connect"
+        accessibilityLabel="Connect GitHub, read-only"
         busyLabel={step === "connecting" ? "Connecting…" : "Waiting for GitHub…"}
         onMake={() => void begin()}
         onClose={onClose}
@@ -103,10 +72,14 @@ export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; o
   );
 }
 
+/** "pull-requests" and "merge_commit" as somebody would say them. */
+function sentence(name: string): string {
+  const words = name.replace(/[-_]/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** Board 02c. `firstRun`: the owner has just connected, so the first sync is still to come. */
 export function GithubRepos({ flow, firstRun = false, onClose }: { flow: GithubFlow; firstRun?: boolean; onClose: () => void }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [repos, setRepos] = useState<GithubRepo[] | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -154,77 +127,43 @@ export function GithubRepos({ flow, firstRun = false, onClose }: { flow: GithubF
   };
   return (
     <>
-      <View style={styles.connected}>
-        <Text style={[styles.connectedText, { color: colors.okText }]}>● Connected</Text>
-        <Text style={styles.connectedBy}>· read-only, by you</Text>
-      </View>
-      <Text variant="eyebrow">Repositories to read</Text>
-      <View style={styles.repos} testID="github-repos">
+      <FlowGroup>
+        <SettingsRow
+          icon="shield"
+          title="Read-only, by you"
+          value={firstRun ? "Syncing for the first time, then every hour" : "Syncs every hour"}
+          control={<StatusWords tone="ok">Connected</StatusWords>}
+        />
+      </FlowGroup>
+      <FlowGroup title="Repositories to read" aside="At most 10" testID="github-repos">
         {repos === null ? (
-          <Text style={styles.empty}>Asking GitHub…</Text>
-        ) : repos.length === 0 && listProblem !== null ? (
-          <View style={styles.listFailed}>
-            <Text style={styles.empty}>{listProblem}</Text>
-            <Pressable onPress={retry} role="button" accessibilityLabel="Try again" style={styles.retry} testID="github-repos-retry">
-              <Text style={[styles.retryText, { color: colors.noteLink }]}>Try again</Text>
-            </Pressable>
-          </View>
+          <SettingsRow logo="github" title="Asking GitHub…" />
+        ) : listProblem !== null ? (
+          <SettingsRow logo="github" title={listProblem} wrap control={<RowButton label="Try again" onPress={retry} testID="github-repos-retry" />} />
         ) : repos.length === 0 ? (
-          <Text style={styles.empty}>GitHub gave Context no repositories. Add some to the App's installation on GitHub.</Text>
+          <SettingsRow logo="github" title="None yet" value="Add some to the app's installation on GitHub" wrap />
         ) : (
-          repos.map((repo, index) => (
-            <Pressable
+          repos.map((repo) => (
+            <SettingsRow
               key={repo.name}
-              role="checkbox"
-              aria-checked={picked.has(repo.name)}
-              accessibilityLabel={repo.name}
-              onPress={() => toggle(repo.name)}
-              style={[styles.repo, index > 0 && styles.repoRule]}
-              testID={`github-repo-${repo.name}`}
-            >
-              <View style={[styles.box, picked.has(repo.name) && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-                {picked.has(repo.name) ? <Text style={styles.tick}>✓</Text> : null}
-              </View>
-              <SourceMark kind="github" size={13} />
-              <Text style={styles.repoName}>{repo.name}</Text>
-              {repo.private ? <Text style={styles.repoKind}>private</Text> : null}
-            </Pressable>
+              logo="github"
+              title={repo.name}
+              value={repo.private ? "Private" : null}
+              control={
+                <Switch
+                  value={picked.has(repo.name)}
+                  onValueChange={() => toggle(repo.name)}
+                  label={repo.name}
+                  disabled={busy || (!picked.has(repo.name) && picked.size >= 10)}
+                  testID={`github-repo-${repo.name}`}
+                />
+              }
+            />
           ))
         )}
-      </View>
-      <Text style={styles.hint}>New repositories are left out until you add them here. At most 10.</Text>
-      <Problem text={problem} />
-      <Foot lands={firstRun ? "Syncing for the first time… then every hour" : "Syncs every hour"} busy={busy} ready={!busy && picked.size > 0} label="Start syncing" busyLabel="Syncing…" onMake={() => void start()} onClose={onClose} testID="github-repos-start" />
+        <Problem text={problem} />
+      </FlowGroup>
+      <Foot busy={busy} ready={!busy && picked.size > 0} label="Start syncing" busyLabel="Syncing…" onMake={() => void start()} onClose={onClose} testID="github-repos-start" />
     </>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    can: { gap: 4, paddingHorizontal: 2 },
-    canLine: { fontSize: pointerType.meta, lineHeight: 17, color: colors.text },
-    eyebrowRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-    eyebrowRight: { fontSize: pointerType.label, lineHeight: 14, color: colors.muted },
-    sets: { gap: 6 },
-    set: { gap: 6, padding: 10, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface },
-    setTop: { flexDirection: "row", alignItems: "center", gap: 6 },
-    setName: { fontSize: pointerType.ui, lineHeight: 17, fontWeight: "600", color: colors.text, flexGrow: 1 },
-    setKind: { fontSize: pointerType.label, lineHeight: 14, color: colors.muted },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
-    chip: { fontSize: pointerType.label, lineHeight: 14, color: colors.text2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radii.xs, backgroundColor: colors.chipFill },
-    connected: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: -6 },
-    connectedText: { fontSize: pointerType.meta, lineHeight: 16, fontWeight: "600" },
-    connectedBy: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    repos: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface, overflow: "hidden" },
-    repo: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
-    repoRule: { borderTopWidth: 1, borderTopColor: colors.line },
-    box: { width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
-    tick: { fontSize: pointerType.label, lineHeight: 12, color: "#FFFFFF", fontWeight: "700" },
-    repoName: { fontSize: pointerType.ui, lineHeight: 17, color: colors.text, flexGrow: 1, flexShrink: 1 },
-    repoKind: { fontSize: pointerType.label, lineHeight: 14, color: colors.muted },
-    empty: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, padding: 12 },
-    hint: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, marginTop: -6 },
-    listFailed: { gap: 8 },
-    retry: { alignSelf: "flex-start", paddingHorizontal: 12, paddingBottom: 12 },
-    retryText: { fontSize: pointerType.meta, lineHeight: 16, fontWeight: "600" },
-  });

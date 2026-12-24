@@ -10,6 +10,8 @@
  *     handovers/    outstanding work and the next check   holder, its assistant, an owner
  *     routines/     the seat's recurring jobs, run for     holder, its assistant, an owner
  *                   whoever holds it (`positionRoutines.js`)
+ *     ask-rules/    how a kind of ask is settled, a rule  holder, its assistant, an owner
+ *                   a note (`asks/ruleNote.js`)
  *     AGENTS.md     approved operating instructions       an owner only
  *     decisions/    links to authoritative decisions      an owner only
  *
@@ -29,13 +31,13 @@ import { folderOfSeat, POSITIONS_ROOT } from "./positionPaths.js";
 
 export { POSITIONS_ROOT };
 /** Records a holder keeps; the rest of a position folder is an owner's (instructions and policy are not lessons). */
-const HOLDER_PARTS = new Set(["MEMORY.md", "lessons", "playbooks", "handovers", "routines"]);
+const HOLDER_PARTS = new Set(["MEMORY.md", "lessons", "playbooks", "handovers", "routines", "ask-rules"]);
 const OWNER_PARTS = new Set(["AGENTS.md", "decisions"]);
 /** The position's own note: written and searched like any note, so the chart editor keeps working for editors. */
 export const NOTE_PART = "about.md";
 /** Records signed with who wrote them and for which position. */
 const FILE_PARTS = new Set(["MEMORY.md", "AGENTS.md", NOTE_PART]);
-export const SIGNED_PARTS = new Set(["lessons", "playbooks", "handovers"]);
+export const SIGNED_PARTS = new Set(["lessons", "playbooks", "handovers", "ask-rules"]);
 const FOLDER = /^organization\/positions\/([a-z0-9][a-z0-9-]{0,62})\/(.+)$/;
 
 /**

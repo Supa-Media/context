@@ -219,7 +219,16 @@ export async function webSocketMessage(ws, raw) {
   if (decoded.msg.t === "ping") {
     touch(room, attachment.id, now);
     ws.serializeAttachment({ ...attachment, seen: now });
-    ws.send(JSON.stringify({ t: "pong" }));
+    try {
+      ws.send(JSON.stringify({ t: "pong" }));
+    } catch (error) {
+      // The client closed between its ping and our reply; its close event
+      // removes it. Nothing to answer, and not worth an error log. Any other
+      // failure is a real fault: log it, still don't throw.
+      if (!/send\(\) after close\(\)/.test(String(error?.message ?? error))) {
+        console.error("presence: pong send failed", error);
+      }
+    }
     return;
   }
 

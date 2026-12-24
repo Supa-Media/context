@@ -115,7 +115,7 @@ type VoicePage = import("../features/voice/VoiceButton").VoicePage;
 const PATH = "1-projects/weekly-sync.md";
 const FILE = ["# Weekly sync", "", "The first paragraph of the note itself.", ""].join("\n");
 
-/** Wired as `(app)/console/_layout.tsx` wires it, for a note you own. */
+/** Wired as `(app)/(workspace)/_layout.tsx` wires it, for a note you own. */
 const PAGE: VoicePage = {
   context: { slug: "nora", kind: "personal", role: "owner" },
   notePath: PATH,

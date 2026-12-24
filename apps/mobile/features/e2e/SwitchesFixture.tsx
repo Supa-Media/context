@@ -92,7 +92,7 @@ function ActivitySection() {
       { eventId: "sw-3", actorUserId: "u-alex", actorEmail: "alex@example.test", action: "agent.session.renewed", paths: [], at: now - 3 * 60 * minute },
     ],
   };
-  return <ActivityPanel view={view} members={undefined} sectioned={false} />;
+  return <ActivityPanel view={view} members={undefined} />;
 }
 
 /** StudioTransport: paused at 12 s of a 60 s show, Loop off until pressed. Rows are empty; the bar still draws. */

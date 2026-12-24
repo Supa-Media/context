@@ -48,6 +48,7 @@ import { PROJECT_LIST_PATH } from "../src/live/projectListRoute.js";
 import { TRASH_LIST_PATH } from "../src/live/trashListRoute.js";
 import { TREE_MANIFEST_PATH } from "../src/live/treeManifestRoute.js";
 import { MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
+import { ATTACHMENT_PATH } from "../src/live/attachmentRoute.js";
 import { METRICS_PATH } from "../src/live/metricsRoute.js";
 import { SEAT_PATH } from "../src/live/seatRoute.js";
 
@@ -88,6 +89,7 @@ const ROUTE_SETS = {
   TRASH_LIST_PATH: [TRASH_LIST_PATH],
   TREE_MANIFEST_PATH: [TREE_MANIFEST_PATH],
   MAIL_NOTES_PATH: [MAIL_NOTES_PATH],
+  ATTACHMENT_PATH: [ATTACHMENT_PATH],
   METRICS_PATH: [METRICS_PATH],
   SEAT_PATH: [SEAT_PATH],
   GRANT_PATHS,
@@ -126,6 +128,6 @@ test("every route constant the front door dispatches on is in ROUTE_SETS", () =>
   // `http/route.js` must name a set here (or one built from it).
   const route = readFileSync(new URL("../src/http/route.js", import.meta.url), "utf8");
   const named = new Set([...route.matchAll(/path === ([A-Z][A-Z0-9_]+)|([A-Z][A-Z0-9_]+)\.has\(path\)/g)].map((m) => m[1] ?? m[2]));
-  const covered = new Set([...Object.keys(ROUTE_SETS), "TREE_SOCKET_PATH", "ACCESS_SOCKET_PATH", "LIVE_TICKET_PATH"]);
+  const covered = new Set([...Object.keys(ROUTE_SETS), "TREE_SOCKET_PATH", "ACCESS_SOCKET_PATH", "MAIL_SOCKET_PATH", "LIVE_TICKET_PATH"]);
   assert.deepEqual([...named].filter((n) => !covered.has(n)), [], "route constants with no route set here");
 });

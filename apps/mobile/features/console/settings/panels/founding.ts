@@ -18,6 +18,9 @@ export const FOUNDING_PRICE_LINE = "Founding member: Premium at no charge.";
  */
 export const FOUNDING_NOTES_LINE = "Up to 1,000 notes on storage we run; full Premium lifts the cap.";
 
+/** Both, short enough for the row that offers the storage; the confirm page says them in full. */
+export const FOUNDING_ROW_LINE = "No charge for founding members · up to 1,000 notes";
+
 /**
  * Where the plan's card would say who is billed. A plan belongs to a workspace,
  * so a shared workspace a founder makes later pays as any other.

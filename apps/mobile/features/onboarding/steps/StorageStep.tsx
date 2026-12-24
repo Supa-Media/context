@@ -1,16 +1,11 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { TextLink } from "../../design/components/TextLink";
-import { FormError, Notice } from "../../design/components/Input";
-import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { FormError } from "../../design/components/Input";
 import { StorageChoice } from "../../console/storage/StorageChoice";
 import type { ConnectFormValues } from "../../console/storage/connect";
-import { connectProgressLabel } from "../verify";
+import { FlowButton, FlowFoot, FlowLead } from "../../flow/Flow";
 import type { ConnectState } from "../verify";
 import type { ManagedOffer } from "../useManagedOffer";
 import type { OnboardingController } from "../useOnboarding";
+import { ConnectProgress } from "./ConnectProgress";
 import { ManagedConfirm } from "./ManagedConfirm";
 import { ManagedSettling } from "./ManagedSettling";
 import { PointAtBucket } from "./PointAtBucket";
@@ -86,9 +81,6 @@ export function StorageStepBody({
   onSkip: () => void;
   onContinuePast: () => void;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const progress = connectProgressLabel(connectState);
   const busy = connectState.kind === "binding" || connectState.kind === "verifying";
 
   if (managed !== null && managed.mode === "settling") {
@@ -125,109 +117,31 @@ export function StorageStepBody({
   }
 
   return (
-    <View>
-      {/*
-        Deliberately short, and deliberately not a second pitch: the form below
-        already opens with what a bucket is for and what happens to the secret.
-        Repeating it here was the first thing that read as filler on screen.
-      */}
-      {route === "byo" ? null : (
-        <Text variant="rowSub" style={styles.lede}>
-          Your name is claimed. Context keeps your notes as plain Markdown files — this is
-          where those files go.
-        </Text>
-      )}
-
-      {connectState.kind === "connected" ? (
-        <Notice tone="ok">
-          <Text variant="check" role="status" style={styles.okText}>
-            Your storage is connected — we can list it and write to it.
-          </Text>
-        </Notice>
-      ) : route === "byo" ? (
+    <>
+      {connectState.kind === "connected" ? null : route === "byo" ? (
         <PointAtBucket connect={connect} onPickFree={onPickFree} />
       ) : (
-        <StorageChoice
-          connect={connect}
-          ours={managed?.ours ?? undefined}
-          managed={
-            managed === null || !managed.selling || managed.paid || !managed.available
-              ? undefined
-              : { price: managed.price, founding: managed.founding, stagingFreeStorage: managed.status?.stagingFreeStorage, onChoose: managed.choose }
-          }
-        />
+        <FlowLead>
+          <StorageChoice
+            connect={connect}
+            ours={managed?.ours ?? undefined}
+            managed={
+              managed === null || !managed.selling || managed.paid || !managed.available
+                ? undefined
+                : { price: managed.price, founding: managed.founding, stagingFreeStorage: managed.status?.stagingFreeStorage, onChoose: managed.choose }
+            }
+          />
+        </FlowLead>
       )}
+      <ConnectProgress state={connectState} />
+      {managed?.failure ? <FormError headline="Storage setup did not finish" next={managed.failure} /> : null}
 
-      {progress ? (
-        <Notice style={styles.progress}>
-          <View style={styles.progressRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="check" role="status" style={styles.progressBody}>
-              {progress}
-            </Text>
-          </View>
-        </Notice>
-      ) : null}
-
-      {connectState.kind === "failed" ? (
-        <FormError
-          headline={connectState.failure.headline}
-          next={[connectState.failure.next, connectState.failure.detail]
-            .filter(Boolean)
-            .join(" ")}
-          style={styles.progress}
-        />
-      ) : null}
-
-      {connectState.kind === "timeout" ? (
-        <Notice tone="warn" style={styles.progress}>
-          <Text variant="check" role="status" style={styles.warnText}>
-            {connectState.message}
-          </Text>
-        </Notice>
-      ) : null}
-
-      <View style={styles.actions}>
+      <FlowFoot>
         {connectState.kind === "failed" || connectState.kind === "timeout" ? (
-          <Button
-            label="Carry on anyway"
-            accessibilityLabel="Continue without a verified bucket"
-            onPress={onContinuePast}
-            testID="welcome-storage-continue"
-          />
+          <FlowButton label="Carry on" accessibilityLabel="Continue without a verified bucket" onPress={onContinuePast} testID="welcome-storage-continue" />
         ) : null}
-        {connectState.kind === "connected" ? null : (
-          <TextLink
-            label="I'll do this later"
-            disabled={busy}
-            onPress={onSkip}
-            testID="welcome-storage-skip"
-          />
-        )}
-      </View>
-
-      {/*
-        One line rather than the card this used to be. The card said the same
-        thing the button beside it says, at four times the size — which is the
-        ceremony this flow is supposed to be free of.
-      */}
-      {connectState.kind === "connected" ? null : (
-        <Text variant="foot" style={styles.later}>
-          No storage yet? Skipping is fine and nothing here expires. The console shows that
-          storage is not connected, with this form waiting behind it.
-        </Text>
-      )}
-    </View>
+        {connectState.kind === "connected" ? null : <FlowButton label="Later" accessibilityLabel="Do this later" disabled={busy} onPress={onSkip} testID="welcome-storage-skip" />}
+      </FlowFoot>
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 18, lineHeight: leading(12.5, 1.7) },
-  progress: { marginTop: 14 },
-  progressRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-  progressBody: { flex: 1, minWidth: 0 },
-  okText: { color: colors.okText },
-  warnText: { color: colors.warnText },
-  actions: { marginTop: 16, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  later: { marginTop: 14, lineHeight: leading(12.5, 1.7) },
-});

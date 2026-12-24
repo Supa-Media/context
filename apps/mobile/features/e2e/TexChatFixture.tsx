@@ -173,7 +173,7 @@ function mockRows(now: number): AppChatRow[] {
  * Timers are cleared on unmount, so leaving the screen cannot write into a view
  * that is gone.
  */
-function useFakeTexChat(mock = false): AppChatView {
+export function useFakeTexChat(mock = false): AppChatView {
   const [lines, setLines] = useState<ChatLine[]>(() => (mock ? mockRows : seedRows)(Date.now()));
   const [busy, setBusy] = useState(false);
   const [answers, setAnswers] = useState<Record<string, AskChoice>>({});

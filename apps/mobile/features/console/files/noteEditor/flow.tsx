@@ -7,11 +7,12 @@ import { NameField } from "../NameField";
 import { noteGutterFor } from "../../../app/frame";
 import { pointerType, touchType } from "../../../design/tokens";
 import { EncryptedNotice, ManifestNotice } from "./notices";
+import { isManifestReadOnly } from "../editor";
 import { noteDocument } from "./document";
 import { layout } from "../../../design/tokens";
 import { RecentRunsSection } from "../../routines/RecentRuns";
 import type { NoteView } from "./view";
-import { InTrashPill, RESTORE_BAR_ROOM, TrashedByline } from "./trashed";
+import { TrashedLine, restoreBarRoom } from "./trashed";
 
 /** How far the inline title's edit tint reaches past its text, each side. */
 const TITLE_INSET = 6;
@@ -44,7 +45,6 @@ export function noteFlow(view: NoteView) {
     activityList,
     docWidth,
     trashed,
-    commenter,
   } = view;
   /*
     THE NAME, AS A FIELD, WHERE THE NOTE HAS NO TITLE OF ITS OWN.
@@ -87,9 +87,9 @@ export function noteFlow(view: NoteView) {
       after a reload is read-only because it is trashed (`showTrashedInstead`),
       not because it is `privacy.md`, and the page itself says so.
     */}
-    {passphraseLocked ? null : state.encrypted ? <EncryptedNotice /> : state.readOnly && trashed === undefined ? <ManifestNotice /> : null}
-    {/* A phone has no path line, so "In trash" sits over the title (`trashed.tsx`). */}
-    {compact && trashed !== undefined ? <InTrashPill style={styles.trashedPill} /> : null}
+    {passphraseLocked ? null : state.encrypted ? <EncryptedNotice /> : isManifestReadOnly(state) && trashed === undefined ? <ManifestNotice /> : null}
+    {/* A phone has no path line, so the trash line sits over the title, unless it is pinned over Restore (`trashed.tsx`). */}
+    {compact && trashed !== undefined && !trashed.whileOpen ? <TrashedLine trashed={trashed} style={styles.trashedLine} /> : null}
 
     {/*
       The note's name, inside the note — Obsidian's inline title.
@@ -157,15 +157,6 @@ export function noteFlow(view: NoteView) {
       </Text>
     ) : null}
 
-    {/* Who moved it to the trash, and when: one quiet line, no box. */}
-    {trashed === undefined ? null : (
-      <TrashedByline
-        trashed={trashed}
-        viewer={commenter}
-        style={compact ? styles.trashedBylineCompact : [styles.trashedBylinePointer, { marginHorizontal: noteGutterFor(docWidth) }]}
-      />
-    )}
-
     {/*
       **A note you cannot edit is still a note.**
 
@@ -197,7 +188,7 @@ export function noteFlow(view: NoteView) {
     {/* A routine's recent runs, after the note's last line on a phone (`routines/RecentRuns.tsx`). */}
     {compact ? <RecentRunsSection where="below" gutter={layout.noteMargin} /> : null}
     {/* Room for the phone's Restore, so the last line scrolls out from under it. */}
-    {compact && trashed !== undefined ? <View style={{ height: RESTORE_BAR_ROOM }} /> : null}
+    {compact && trashed !== undefined ? <View style={{ height: restoreBarRoom(trashed) }} /> : null}
 
     <Reveal open={state.status === "conflict"}>
     {state.status === "conflict" ? (

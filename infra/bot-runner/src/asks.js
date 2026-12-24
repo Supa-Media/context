@@ -16,11 +16,12 @@ const KEYS = {
   "/codex/start": ["workspaceId", "bot", "owner"],
   "/codex/check": ["workspaceId", "bot", "owner", "loginId"],
   "/probe": ["workspaceId", "bot", "model", "secret", "env", "harness"],
-  "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "batchMinutes"],
+  "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "soon", "batchMinutes"],
   "/next-run": ["workspaceId","bot"],
   "/status": ["workspaceId", "bot"],
   "/live": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],
+  "/stop": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],
   "/login/start": ["workspaceId", "bot"],
   "/login/finish": ["workspaceId", "bot", "loginId", "code"],
@@ -85,7 +86,8 @@ export function askOf(path, text) {
     const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
     // The card's batch window: a whole number of minutes from 1 to 30, or left out for the default.
     if (body.batchMinutes !== undefined && !(Number.isInteger(body.batchMinutes) && body.batchMinutes >= 1 && body.batchMinutes <= 30)) return null;
-    return { ...ask, owner: body.owner, botName, item, urgent: body.urgent === true, ...(body.batchMinutes === undefined ? {} : { batchMinutes: body.batchMinutes }) };
+    if (body.soon !== undefined && body.soon !== true) return null;
+    return { ...ask, owner: body.owner, botName, item, urgent: body.urgent === true, ...(body.soon ? { soon: true } : {}), ...(body.batchMinutes === undefined ? {} : { batchMinutes: body.batchMinutes }) };
   }
   if (path === "/raise") {
     if (typeof body.usd !== "number" || !Number.isFinite(body.usd) || body.usd <= 0 || body.usd > 100) return null;

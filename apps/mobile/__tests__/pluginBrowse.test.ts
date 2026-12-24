@@ -119,14 +119,14 @@ describe("a vault plugin is offered nothing that writes", () => {
     expect(container.textContent).toBe("");
   });
 
-  test("a managed install gets Remove, and says what Remove keeps", () => {
+  test("a managed install gets Remove, and says what Remove leaves alone", () => {
     const container = mount(
       createElement(PluginManagedCard, {
         plugin: plugin({ id: "highlightr-plugin", source: "context" }),
         view: { query: "", limit: 20, searching: false, failure: null, actions: actions() },
       }),
     );
-    expect(container.textContent).toContain("stays in your");
+    expect(container.textContent).toContain("Your vault is untouched");
     expect(container.textContent).toContain("Remove from Context");
   });
 
@@ -138,9 +138,9 @@ describe("a vault plugin is offered nothing that writes", () => {
         view: { query: "", limit: 20, searching: false, failure: null, actions: actions() },
       }),
     );
-    press(container, "Remove from Context");
+    press(container, "Remove it from Context");
     expect(removed).toHaveLength(0);
-    press(container, "press again");
+    press(container, "Confirm removing it");
     expect(removed).toEqual(["highlightr-plugin@fp-highlightr-plugin"]);
   });
 
@@ -170,7 +170,7 @@ describe("the registry is not fetched until somebody asks", () => {
     const container = mount(
       createElement(PluginBrowse, { view: view(), installed: [] }),
     );
-    expect(container.querySelector("[data-testid='plugin-browse-closed']")).not.toBeNull();
+    expect(container.querySelector("[data-testid='plugin-browse-open']")).not.toBeNull();
     expect(container.querySelector("[data-testid='plugin-browse']")).toBeNull();
     expect(searched).toHaveLength(0);
   });
@@ -268,7 +268,7 @@ describe("a stuck lifecycle offers recovery, and only to the row it refused", ()
     );
     press(container, "It's stuck: recover");
     expect(recovered).toHaveLength(0);
-    press(container, "Recover — press again");
+    press(container, "Confirm recovering it");
     expect(recovered).toEqual(["highlightr-plugin"]);
   });
 });
@@ -298,8 +298,8 @@ describe("a result says what installing it would do to this bucket", () => {
 
   test("already managed reads as an update", () => {
     const container = opened([plugin({ id: "highlightr-plugin", source: "context" })]);
-    expect(container.textContent).toContain("Update to the latest release");
-    expect(container.textContent).toContain("Installed here");
+    expect(container.querySelector("[aria-label='Update Highlightr']")?.textContent).toBe("Update");
+    expect(container.querySelector("[aria-label='Install Highlightr']")).toBeNull();
   });
 
   /*
@@ -327,7 +327,7 @@ describe("a result says what installing it would do to this bucket", () => {
       Array.from(container.querySelectorAll("[role='button']")).map(
         (node) => (node.getAttribute("aria-label") ?? node.textContent) ?? "",
       ),
-    ).not.toContain("Install");
+    ).not.toContain("Install Highlightr");
   });
 
   test("installing sends the id, and the note says it will not run it", () => {
@@ -449,16 +449,6 @@ describe("the registry is browsable, not only searchable", () => {
     const container = open({ results: rows(50), limit: 50 });
     expect(container.querySelector("[data-testid='plugin-browse-more']")).toBeNull();
     expect(container.textContent).toContain("Showing the first 50");
-  });
-
-  test("an unsearched list says its order is not a ranking", () => {
-    const container = open({ results: rows(20) });
-    expect(container.textContent).toContain("not a popularity order");
-  });
-
-  test("a searched list drops that line, because the order is then a match order", () => {
-    const container = open({ results: rows(3), query: "highlight" });
-    expect(container.textContent).not.toContain("not a popularity order");
   });
 
   /*

@@ -1,13 +1,8 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
-import { Row } from "../../../design/components/Card";
-import { FieldList, Hint } from "../../../design/components/Field";
-import { FormError, Notice } from "../../../design/components/Input";
-import { Icon } from "../../../design/components/Icon";
-import { Text } from "../../../design/components/Text";
-import { leading, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { View } from "react-native";
+import { FieldList } from "../../../design/components/Field";
+import { FormError } from "../../../design/components/Input";
+import { RowButton, RowButtons, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
 import type { ConsoleStorage, StorageActions } from "../../types";
 import { useArming } from "../../useArming";
 import { EncryptionRow } from "../../storage/EncryptionRow";
@@ -15,27 +10,23 @@ import { forcePathStyleToAddressing } from "../../storage/connect";
 import { describeStorageFailure } from "../../storage/errors";
 import { useReverify } from "../../storage/useReverify";
 import type { ReverifyState } from "../../storage/reverify";
-import { StorageChecks, storageLine, storageVerdict } from "./StorageHealth";
+import { storageChecked, storageCompany, storageLine, storageName } from "./storageHealth";
 
 /**
- * Settings › Storage & search: the one card about where this workspace's
- * notes are kept.
+ * Settings › Storage: the rows about where this workspace's notes are kept.
  *
- * The approved settings artboard (2026-09-29) draws it in three bands. The
- * verdict first ("Healthy"), with what kind of storage it is, how many files,
- * when it was checked and "Check again". Then the two lines that verdict rests
- * on. Then "Connection details", closed: the provider, the bucket, the
- * endpoint and key, encryption, and the two presses that change the
- * connection (Rotate key, Disconnect). Those answer nothing somebody opening
- * this page is asking; they are there to be copied into a support thread or
- * checked against the provider's console, so they are one press away.
+ * Whether it works first, then anything it cannot do, then the connection,
+ * closed: the provider, the bucket, the endpoint and key, encryption, and the
+ * two presses that change them. Those answer nothing somebody opening this
+ * page is asking, so they are one press away. Every line is something that was
+ * measured (#25); what nobody looked at is absent.
  *
  * Every control comes from `actions`, which is **absent** in the demo console
  * and for anybody who is not an owner: `reverifyStorage`, `bindStorage` and
  * `disconnectStorage` are owner-only, so drawing them for an editor would be
  * offering a button whose only outcome is a permission error.
  */
-export function StorageCard({
+export function StorageRows({
   storage,
   actions,
   demo,
@@ -46,8 +37,6 @@ export function StorageCard({
   demo: boolean;
   onRebind: () => void;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
   // The third argument is which context is being verified. A probe's result
   // belongs to one workspace and must never be shown for another — see
   // `useReverify`.
@@ -58,6 +47,7 @@ export function StorageCard({
   );
   const [disconnecting, setDisconnecting] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [showVersions, setShowVersions] = useState(false);
   const disconnect = useArming(() => {
     if (actions === undefined) return;
     setDisconnecting(true);
@@ -96,167 +86,151 @@ export function StorageCard({
     storage.status === "error"
       ? describeStorageFailure(storage.errorCode, storage.lastError)
       : null;
-  const verdict = storageVerdict(storage, failure !== null);
+  const checked = storageChecked(storage, Date.now());
+  if (checked !== null) fields.push({ label: "Last checked", value: checked });
+  const where = storageCompany(storage) ?? "your provider";
   const running = reverify.state.kind === "running";
 
   return (
-    <View style={styles.card}>
-      <View style={styles.head}>
-        <View style={styles.grow}>
-          <Text variant="noteTitle" testID="storage-verdict">
-            {verdict.title}
-          </Text>
-          <Text variant="rowSub" style={styles.line}>
-            {storageLine(storage, Date.now())}
-          </Text>
-        </View>
-        {/*
-          Available in every status — including `connected`, which is exactly
-          when someone checks, because the gateway started failing and a
-          credential revoked at the provider still reads `connected` here until
-          something asks.
-        */}
-        {actions === undefined ? null : (
-          <Button
-            variant="mini"
-            label={running ? "Checking…" : "Check again"}
-            accessibilityLabel="Check this storage again"
-            disabled={reverify.start === null || running}
-            onPress={() => reverify.start?.()}
-            trailing={running ? <ActivityIndicator color={colors.text} size="small" /> : null}
-            testID="storage-reverify"
-          />
-        )}
-      </View>
+    <>
+      <SettingsRow
+        icon="drive"
+        title={storageName(storage)}
+        value={running ? "Checking" : storageLine(storage, failure !== null)}
+        testID="storage-capabilities"
+        valueTestID="storage-verdict"
+        control={
+          /*
+            Available in every status, `connected` included, which is exactly
+            when someone checks: a credential revoked at the provider still
+            reads `connected` here until something asks.
+          */
+          actions === undefined ? null : (
+            <RowButton
+              label="Check"
+              accessibilityLabel="Check this storage again"
+              disabled={reverify.start === null || running}
+              onPress={() => reverify.start?.()}
+              testID="storage-reverify"
+            />
+          )
+        }
+      />
+      {/*
+        A binding in `error` is the state this page exists to get someone out
+        of, so it gets the failure, the fix, and the provider's own words.
+      */}
+      {failure ? <FormError headline={failure.headline} next={joinSentences(failure.next, failure.detail)} /> : null}
+      <ReverifyStatus state={reverify.state} />
 
-      <View style={styles.band} testID="storage-capabilities">
-        <StorageChecks storage={storage} failed={failure !== null} />
-        {/*
-          A binding in `error` is the state this page exists to get someone out
-          of, so it gets the failure, the fix, and the provider's own words.
-        */}
-        {failure ? (
-          <FormError
-            headline={failure.headline}
-            next={joinSentences(failure.next, failure.detail)}
-            style={styles.notice}
+      {storage.conditionalWrite || !storage.connected ? null : (
+        <SettingsRow icon="people" title="Two saves at once" value="Can overwrite each other here" />
+      )}
+      {/* Kept is the good case and says nothing; nobody having looked says nothing either. */}
+      {storage.versioningOn !== false ? null : (
+        <>
+          <SettingsRow
+            icon="clock"
+            title="Older versions"
+            value={`Not kept · turn on at ${where}`}
+            control={
+              <RowButton
+                label={showVersions ? "Close" : "How"}
+                expanded={showVersions}
+                accessibilityLabel={showVersions ? "Close how to keep older versions" : "How to keep older versions"}
+                onPress={() => setShowVersions((open) => !open)}
+                testID="storage-versions-how"
+              />
+            }
           />
-        ) : null}
-        <ReverifyStatus state={reverify.state} />
-      </View>
+          {showVersions ? (
+            <RowDetail>
+              <RowNote>
+                {`Open this bucket at ${where} and turn on versioning. After that, a file that is changed or deleted by mistake can be brought back there.`}
+              </RowNote>
+            </RowDetail>
+          ) : null}
+        </>
+      )}
 
-      <Pressable
-        role="button"
-        aria-expanded={showDetails}
-        onPress={() => setShowDetails((open) => !open)}
-        style={[styles.band, styles.disclosure]}
-        testID="storage-details-toggle"
-      >
-        <Icon name={showDetails ? "chevronUp" : "chevronDown"} size={13} color={colors.accent} />
-        <Text variant="rowTitle" style={styles.disclosureText}>
-          Connection details
-        </Text>
-      </Pressable>
+      <SettingsRow
+        icon="link"
+        title="Connection"
+        value={isManaged ? "Run by Context" : "Bucket, key and endpoint"}
+        control={
+          <RowButton
+            label={showDetails ? "Close" : "View"}
+            expanded={showDetails}
+            accessibilityLabel={showDetails ? "Close the connection details" : "View the connection details"}
+            onPress={() => setShowDetails((open) => !open)}
+            testID="storage-details-toggle"
+          />
+        }
+      />
 
       {showDetails ? (
-        <View style={styles.details} testID="storage-binding">
+        <RowDetail testID="storage-binding">
           <FieldList fields={fields} testIDPrefix="storage-field" />
           <EncryptionRow storage={storage} />
 
+          {/*
+            Two presses, and the second expires. What it does is delete the
+            binding, and the encrypted secret goes with it: reconnecting
+            needs a value R2 or S3 shows exactly once, at creation.
+          */}
+          {!isManaged && disconnect.stage === "armed" ? (
+            <RowNote>
+              Your bucket and every file in it stay as they are. Context forgets how to reach them, and to connect again you
+              will need the secret your provider showed you when you made the key.
+            </RowNote>
+          ) : null}
           {isManaged || actions === undefined ? null : (
-            <Row style={styles.actions}>
-              <Button
+            <RowButtons stack>
+              <RowButton
                 label="Rotate key"
                 accessibilityLabel="Paste a new access key and secret"
                 disabled={disconnecting}
                 onPress={onRebind}
                 testID="storage-rebind"
               />
-              {/*
-                Two presses, and the second expires. What it does is delete the
-                binding, and the encrypted secret goes with it: reconnecting
-                needs a value R2 or S3 shows exactly once, at creation.
-              */}
-              <Button
-                label={
-                  disconnecting
-                    ? "Disconnecting…"
-                    : disconnect.stage === "armed"
-                      ? "Press again to disconnect"
-                      : "Disconnect"
-                }
-                variant="danger"
+              <RowButton
+                label={disconnecting ? "Disconnecting" : disconnect.stage === "armed" ? "Confirm" : "Disconnect"}
+                accessibilityLabel={disconnect.stage === "armed" ? "Confirm disconnecting this storage" : "Disconnect this storage"}
+                tone="danger"
+                confirm={disconnect.stage === "armed"}
                 disabled={disconnecting}
                 onPress={disconnect.press}
                 testID="storage-disconnect"
               />
-            </Row>
+            </RowButtons>
           )}
-
-          {!isManaged && disconnect.stage === "armed" ? (
-            <Hint>
-              <Text variant="hint">
-                Your bucket and every file in it are untouched — Context only forgets how
-                to reach them, and you can reconnect by pasting a key. What it cannot give
-                back is this secret: it is never sent down from the control plane, so you
-                will need the one your provider showed you when you created the key.
-              </Text>
-            </Hint>
-          ) : null}
-
-          {!demo && actions === undefined ? (
-            <Text variant="foot" style={styles.readOnly}>
-              You have read-only access to this workspace&apos;s storage. Only an owner
-              can check, rotate, or disconnect it.
-            </Text>
-          ) : null}
-        </View>
+          {!demo && actions === undefined ? <RowNote>Only an owner can check, rotate or disconnect it.</RowNote> : null}
+        </RowDetail>
       ) : null}
-    </View>
+    </>
   );
 }
 
-/** What Check again is doing, and what came back. */
+/** What came back from Check. While it runs, the row itself says so. */
 function ReverifyStatus({ state }: { state: ReverifyState }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
   switch (state.kind) {
     case "idle":
-      return null;
     case "running":
-      return (
-        <Notice style={styles.notice}>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="check" role="status" style={styles.noticeBody}>
-              Checking your bucket — listing it, writing a probe file, and cleaning up after
-              itself.
-            </Text>
-          </View>
-        </Notice>
-      );
+      return null;
     case "ok":
-      return (
-        <Notice tone="ok" style={styles.notice}>
-          <Text variant="check" role="status" style={styles.okText}>
-            {state.message}
-          </Text>
-        </Notice>
-      );
     case "timeout":
       return (
-        <Notice tone="warn" style={styles.notice}>
-          <Text variant="check" role="status" style={styles.warnText}>
-            {state.message}
-          </Text>
-        </Notice>
+        <View role="status">
+          <RowDetail testID="storage-reverify-answer">
+            <RowNote>{state.message}</RowNote>
+          </RowDetail>
+        </View>
       );
     case "failed":
       return (
         <FormError
           headline={state.failure.headline}
           next={joinSentences(state.failure.next, state.failure.detail)}
-          style={styles.notice}
         />
       );
   }
@@ -267,27 +241,3 @@ function joinSentences(...parts: Array<string | undefined>): string | undefined 
   const kept = parts.filter((part): part is string => part !== undefined && part.length > 0);
   return kept.length === 0 ? undefined : kept.join(" ");
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    /* Flat on the settings page (R10): no box, the hairlines between its bands say where it ends. */
-    card: { borderBottomWidth: 1, borderBottomColor: colors.line },
-    head: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x4 },
-    grow: { flex: 1, minWidth: 0 },
-    line: { marginTop: 1 },
-    band: {
-      borderTopWidth: 1,
-      borderTopColor: colors.line,
-      paddingVertical: space.x3,
-    },
-    disclosure: { flexDirection: "row", alignItems: "center", gap: 8 },
-    disclosureText: { color: colors.noteLink },
-    details: { paddingHorizontal: space.x4, paddingBottom: space.x4 },
-    notice: { marginTop: 12 },
-    noticeBody: { flex: 1, minWidth: 0 },
-    okText: { color: colors.okText },
-    warnText: { color: colors.warnText },
-    actions: { marginTop: 17, gap: 9, flexWrap: "wrap" },
-    readOnly: { marginTop: 12, lineHeight: leading(12.5, 1.6) },
-    loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-  });

@@ -1,0 +1,183 @@
+// The simulator that scores this Worker (`sim/`): its days replay exactly, use no network, and still see the failures
+// they were written for.
+import assert from "node:assert/strict";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { Box } from "../sim/box.mjs";
+import { Clock, seeded } from "../sim/clock.mjs";
+import { SCENARIOS, TROUBLE, namedDay, randomDay } from "../sim/days.mjs";
+import { SPENT, assumptionsOf, breakdownOf } from "../sim/money.mjs";
+import { ANSWER_LOST_MS, ANSWER_MS, NOTICE_MS, PARTS, answerCredit, noticeCredit, scoreOf } from "../sim/score.mjs";
+import { loadCode } from "../sim/world.mjs";
+import { humanInboxCommand } from "../src/humanReplyPlan.mjs";
+import { inboxCommand, itemsOf, leftoverCommand, parseExit, parseResult, pollCommand, prepareCommand, resultCommand } from "../src/scripts.js";
+
+const code = await loadCode(fileURLToPath(new URL("../../../", import.meta.url)));
+const calls = [];
+globalThis.fetch = async (url) => {
+  calls.push(String(url));
+  throw new Error("no network in a simulated day");
+};
+
+async function played({ world, minutes }) {
+  await world.run(minutes);
+  assert.deepEqual(world.errors, []);
+  return scoreOf(world);
+}
+const named = (name, options = {}) => played(namedDay(code, name, { seed: 1, ...options }));
+const words = (score) => score.gaps.map((gap) => gap.words).join("\n");
+
+test("a day with every kind of trouble replays exactly from its seed, and uses no network", async () => {
+  const day = (seed) => {
+    const made = randomDay(code, { seed, hours: 4 });
+    assert.deepEqual([...new Set(made.world.faults.map((fault) => fault.kind))].sort(), [...TROUBLE].sort());
+    return played(made);
+  };
+  const first = await day(3);
+  assert.ok(first.facts.people > 3 && first.facts.tasksFinished > 3 && first.facts.runs > 5, "the day did nothing");
+  assert.deepEqual(await day(3), first);
+  assert.notEqual((await day(4)).score, first.score);
+  assert.deepEqual(calls, []);
+});
+
+test("a kept box's next run is not stopped by the last run's 2-hour limit", async () => {
+  const { world, minutes } = randomDay(code, { seed: 1, hours: 4, trouble: false });
+  await world.run(minutes);
+  const exits = world.logs.filter((line) => line.event === "run_result").map((line) => line.exit);
+  assert.ok(exits.length > 10);
+  assert.deepEqual(exits.filter((exit) => exit !== 0), []);
+});
+
+test("a person who writes after the main session ends is answered at once, and without the reply slot is a named gap", async () => {
+  const now = await named("after-main");
+  assert.equal(now.facts.people, 1);
+  assert.equal(now.parts.people, 1);
+  const without = await named("after-main", { switches: { HUMAN_REPLY_SLOT: "0" } });
+  assert.match(words(without), /@nora's message to harbor waited \d+(\.\d+)? minutes \(the main session had ended, 4 helpers still running\)/);
+  assert.ok(without.score < now.score - 5);
+});
+
+test("a renamed bot still answers", async () => {
+  assert.equal((await named("renamed")).parts.people, 1);
+});
+
+test("the other known failures play to the end with something to score", async () => {
+  for (const name of Object.keys(SCENARIOS).filter((each) => !["after-main", "renamed"].includes(each))) {
+    const score = await named(name);
+    assert.ok(score.facts.asks + score.facts.people > 0, name);
+    assert.ok(score.score > 0 && score.score <= 100, name);
+    if (name.startsWith("hung")) assert.equal(score.facts.stalls, 1, name);
+  }
+});
+
+test("the money is split over what it bought, and many days are added up before they are scored", async () => {
+  const [fine, hung] = [await named("mid-run"), await named("hung")];
+  assert.equal(fine.counts.usd.retried, 0);
+  assert.equal(fine.counts.usd.unfinished, 0);
+  assert.ok(fine.counts.usd.reading > 0);
+  // The helper that went silent had spent money on a task another one finished.
+  assert.ok(hung.counts.usd.retried > 0);
+  const both = breakdownOf([fine, hung]);
+  const total = [fine, hung].flatMap((day) => Object.values(day.counts.usd)).reduce((sum, each) => sum + each, 0);
+  assert.equal(both.tokens.usdPerTask.toFixed(6), (total / 4).toFixed(6));
+  assert.equal(both.tokens.score.toFixed(6), ((100 * (fine.counts.usd.finished + hung.counts.usd.finished)) / total).toFixed(6));
+  assert.equal(both.work.score, 100);
+  for (const name of Object.values(SPENT)) assert.match(both.tokens.words, new RegExp(`\\d+% ${name}`));
+  const assumed = assumptionsOf([fine, hung], code).join("\n");
+  for (const said of [/claude-opus-5-5: \$\d/, /standard-\d box: \$\d/, /made up, not measured/]) assert.match(assumed, said);
+});
+
+test("a task left open is work not done, and its money is not finished work", async () => {
+  const score = await played({ world: namedDay(code, "mid-run", { seed: 1 }).world, minutes: 12 });
+  assert.equal(score.counts.tasksFinished, 0);
+  assert.ok(score.counts.usd.unfinished > 0);
+  const { work, tokens } = breakdownOf([score]);
+  assert.equal(work.score, 0);
+  assert.match(tokens.words, /with no task finished/);
+});
+
+test("a box kept for the next run is paid for only until its card's minutes are up", async () => {
+  // Harbor keeps its box 30 minutes; Quill keeps none.
+  const hours = async (mail) => {
+    const { world } = namedDay(code, "restart", { seed: 1 });
+    world.context.send({ from: "@nora", to: mail, kind: "message" });
+    await world.run(300);
+    return world.samples.filter((sample) => sample.bot === mail && sample.box !== null).length;
+  };
+  assert.ok((await hours("quill")) <= 5);
+  const kept = await hours("ledger");
+  assert.ok(kept >= 29 && kept <= 36, `kept ${kept} minutes`);
+});
+
+test("the points add up to 100, and credit falls with the wait", () => {
+  assert.equal(Object.values(PARTS).reduce((sum, { points }) => sum + points, 0), 100);
+  assert.equal(answerCredit(ANSWER_MS), 1);
+  assert.ok(answerCredit(5 * ANSWER_MS) < answerCredit(2 * ANSWER_MS));
+  assert.equal(answerCredit(ANSWER_LOST_MS), 0);
+  assert.equal(noticeCredit(NOTICE_MS), 1);
+  assert.equal(noticeCredit(30 * 60_000), 0);
+});
+
+// The box answers the runner's small file scripts from fast copies. Each must say what the real script says.
+const world = { clock: new Clock(1_800_000_000_000), random: seeded(1), code, exact: false, pulls: new Map(), sawItem() {}, broken(error) { throw error; } };
+const box = new Box(world, { bot: { mail: "harbor", name: "Harbor" }, runs: 0 }, "standard-1");
+after(() => box.end());
+
+function lay(files) {
+  rmSync(box.dir, { recursive: true, force: true });
+  mkdirSync(box.dir, { recursive: true });
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(join(box.dir, name, ".."), { recursive: true });
+    writeFileSync(join(box.dir, name), text);
+  }
+}
+async function asked(command, env = {}) {
+  const answers = [];
+  for (const exact of [false, true]) {
+    world.exact = exact;
+    const work = box.exec(command, { env });
+    await world.clock.run(world.clock.now + 60_000);
+    const out = await (await work).output();
+    answers.push({ text: Buffer.from(out.stdout).toString("utf8"), code: out.exitCode });
+  }
+  return answers;
+}
+
+const mail = '{"type":"mail","thread":"t_1","unified":"1"}';
+const stats = '{"started":2,"peak":2,"failed":1,"running":0,"usage":{"input_tokens":5,"output_tokens":7}}';
+const states = {
+  "nothing yet": {},
+  preparing: { preparing: "" },
+  running: { preparing: "", launched: "", prepare: "ok", "helper-stats.json": stats, "out.jsonl": '{"type":"system"}\n' },
+  "ended well": { launched: "", exit: "0\n", prepare: "ok", "model-exit": "0\n", "helper-stats.json": stats, "out.jsonl": '{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":3}}}\n{"type":"result","subtype":"success","is_error":false,"num_turns":4,"result":"done","usage":{"input_tokens":9,"output_tokens":2}}\n' },
+  "ended badly": { exit: "75\n", "pool-failed": "", "inbox-stage": "end", "inbox-error": "timeout", continue: "", cutoff: "", owed: `${mail}\n`, "inbox/1.json": mail, "human-inbox/1.json": mail, "human-active/1.json": mail, "steers/1.json": '{"type":"steer"}', "steers/2.json": '{"type":"steer","carried":true}' },
+  "hit the provider's limit": { exit: "1\n", "out.jsonl": '{"type":"result","is_error":true,"result":"You\'ve hit your session limit"}\n' },
+};
+
+test("the box's fast copies answer as the real scripts do", async () => {
+  for (const [name, files] of Object.entries(states)) {
+    lay(files);
+    const [poll, realPoll] = await asked(pollCommand(true));
+    assert.equal(parseExit(poll.text), parseExit(realPoll.text), `${name}: exit`);
+    assert.deepEqual(poll.text.split("\n").filter((line) => !line.startsWith("probe")), realPoll.text.split("\n").filter((line) => !line.startsWith("probe")), `${name}: poll`);
+    const [left, realLeft] = await asked(leftoverCommand());
+    assert.deepEqual(itemsOf(left.text), itemsOf(realLeft.text), `${name}: leftover`);
+    const [prepared, realPrepared] = await asked(prepareCommand());
+    assert.equal(prepared.text.trim(), realPrepared.text.trim(), `${name}: prepare`);
+    const [result, realResult] = (await asked(resultCommand())).map(({ text }) => parseResult(text));
+    for (const key of ["poolFailed", "modelExit", "inboxStage", "inboxCode", "usage", "helpers", "helpersAllFailed", "limited", "subtype", "is_error", "num_turns"]) assert.deepEqual(result[key], realResult[key], `${name}: ${key}`);
+  }
+});
+
+test("the box's fast copies put mail where the real scripts do", async () => {
+  lay({});
+  const [inbox, realInbox] = await asked(inboxCommand(), { ITEM: mail });
+  assert.equal(inbox.code, realInbox.code);
+  const taken = (await asked(leftoverCommand()))[1];
+  assert.deepEqual(itemsOf(taken.text), [JSON.parse(mail), JSON.parse(mail)]);
+  const [slot, realSlot] = await asked(humanInboxCommand(), { ITEM: mail });
+  assert.notEqual(slot.code, 0);
+  assert.notEqual(realSlot.code, 0);
+});

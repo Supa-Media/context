@@ -13,6 +13,8 @@ import { canonicalPositionIds, positionNumber } from "./positionIds.js";
 import { positionSlugOf } from "./positionPaths.js";
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A person's handle as a position note says it. */
+const HANDLE = /^@[a-z0-9][a-z0-9._-]{0,63}$/i;
 const field = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
 
 function removeCycles(positions) {
@@ -54,7 +56,9 @@ export function positionOfNote({ path, properties: props }, numbered) {
   if (!slug.test(id ?? "") || !["bot", "human"].includes(props.kind) || (Object.hasOwn(props, "actor") && !actor) || (parent && !slug.test(parent))) {
     return { issue: "A position note has invalid properties." };
   }
-  return { id, title: field(props.title) ?? id, kind: props.kind, actor, parent, areas: [], metrics: [], path, ...(pos ? { aliases: [named] } : {}) };
+  // Who a person-held seat says holds it, for a page to name them: `actor` is their account, which no page shows.
+  const handle = props.kind === "human" && actor ? [field(props.holder), actor].find((name) => HANDLE.test(name ?? "")) : undefined;
+  return { id, title: field(props.title) ?? id, kind: props.kind, actor, parent, areas: [], metrics: [], path, ...(handle ? { handle } : {}), ...(pos ? { aliases: [named] } : {}) };
 }
 
 /**

@@ -142,7 +142,7 @@ test("a running container is left as it is", async () => {
 
 test("keeping: the credentials are swept before the snapshot, and the handle is stored with the image", async () => {
   const box = container({ running: true });
-  const store = storage();
+  const store = storage({ boxImage: IMAGE_A });
   const answer = await keepWorkspace(box, store, { now: 5000 });
   assert.deepEqual(answer, { kept: true });
   const names = box.calls.map(([name]) => name);
@@ -154,7 +154,7 @@ test("keeping: the credentials are swept before the snapshot, and the handle is 
 test("keeping: a sweep that fails or finds a run's secret keeps nothing new", async () => {
   for (const sweep of [1, 3]) {
     const box = container({ running: true, sweep });
-    const store = storage(kept());
+    const store = storage({ ...kept(), boxImage: IMAGE_A });
     assert.equal((await keepWorkspace(box, store, { now: 5000 })).kept, false);
     assert.equal(box.calls.some(([name]) => name === "snapshot"), false, `sweep ${sweep}`);
     assert.deepEqual(store.map.get("workspace"), kept().workspace, "the last clean one stays");
@@ -167,15 +167,30 @@ test("keeping: nothing under the default policy, nothing after a reset during th
   assert.equal(plain.calls.length, 0);
 
   const reset = container({ running: true });
-  const store = storage({ workspaceDroppedAt: 2000 });
+  const store = storage({ workspaceDroppedAt: 2000, boxImage: IMAGE_A });
   assert.equal((await keepWorkspace(reset, store, { startedAt: 1500 })).kept, false);
   assert.equal(reset.calls.length, 0);
   assert.equal((await keepWorkspace(reset, store, { startedAt: 2500 })).kept, true, "a run started after the reset is kept");
 
   const broken = container({ running: true, snapshotThrows: true });
-  const fresh = storage();
+  const fresh = storage({ boxImage: IMAGE_A });
   assert.equal((await keepWorkspace(broken, fresh, {})).kept, false);
   assert.equal(fresh.map.has("workspace"), false);
+});
+
+test("a run that spans a deploy never keeps its old box under the new image", async () => {
+  const box = container();
+  const store = storage(kept());
+  await openWorkspace(box, store, { env: {} }, { sleep: noSleep });
+  assert.equal(store.map.get("boxImage"), IMAGE_A);
+  box.images = { [IMAGE]: IMAGE_B };
+  assert.equal((await keepWorkspace(box, store, { now: 5000 })).kept, false);
+  assert.equal(box.calls.some(([name]) => name === "snapshot"), false);
+  assert.notEqual(store.map.get("workspace")?.image, IMAGE_B);
+  // A run already going when this shipped has no note of its image, so it is not kept either.
+  const unknown = container({ running: true });
+  assert.equal((await keepWorkspace(unknown, storage(), {})).kept, false);
+  assert.equal(unknown.calls.length, 0);
 });
 
 test("reset drops the handle and stops a running run from keeping its workspace", async () => {
@@ -324,10 +339,12 @@ test("Google snapshot runs the real profile cleanup and keeps the last clean han
       if (scenario === "hardlink") linkSync(file, join(home, "work", "link"));
       if (scenario === "second home") mkdirSync(join(home, ".gemini"));
     }
-    const store = storage(kept());
+    const store = storage({ ...kept(), boxImage: IMAGE_A });
     const box = container({ running: true });
     let result;
-    box.exec = async ([, , script]) => {
+    box.exec = async ([, , script], options) => {
+      if (script.includes("agy-profile.mjs clean")) assert.equal(options?.user, "1001:1001");
+      else assert.equal(options?.user, "1000:1000");
       const safe = local(script, { home, run })
         .replaceAll("/tmp/agy-private", profile)
         .replaceAll("/usr/local/lib/agy-profile.mjs", fileURLToPath(new URL("../src/agy-profile.mjs", import.meta.url)))
@@ -391,13 +408,31 @@ test("all project launchers can find tools installed by setup in the bot home", 
 
 import { boxFor } from "../src/container.js";
 test("boxFor: off is always standard-1; on picks the smallest box that holds the limit", () => {
-  // The shared flag ships off, so a run with no argument stays on today's box whatever its limit.
-  assert.equal(boxFor(22), "standard-1");
+  // The shared flag is on (Seyi, 2026-12-23), so a run with no argument follows its helper limit. With helper classes
+  // on (SUPA-317), the limit must fit beside one heavy slot: up to 2 on standard-1, 3 to 6 on standard-2, 7 to 10 on
+  // standard-3, 11 and up on standard-4.
+  assert.equal(boxFor(2), "standard-1");
+  assert.equal(boxFor(6), "standard-2");
+  assert.equal(boxFor(10), "standard-3");
+  assert.equal(boxFor(22), "standard-4");
   for (const flag of [false, "1", "true", 1]) assert.equal(boxFor(22, flag), "standard-1");
-  assert.equal(boxFor(6, true), "standard-1");
-  assert.equal(boxFor(7, true), "standard-2");
-  assert.equal(boxFor(14, true), "standard-3");
-  assert.equal(boxFor(15, true), "standard-4");
-  assert.equal(boxFor(99, true), "standard-4");
-  assert.equal(boxFor(NaN, true), "standard-1");
+  for (const [limit, box] of [[1, "standard-1"], [2, "standard-1"], [3, "standard-2"], [6, "standard-2"], [7, "standard-3"], [10, "standard-3"], [11, "standard-4"], [18, "standard-4"], [19, "standard-4"], [20, "standard-4"], [99, "standard-4"], [NaN, "standard-1"]]) {
+    assert.equal(boxFor(limit, true), box, `helper_limit ${limit}`);
+    assert.equal(boxFor(limit, true, "1"), box, `helper_limit ${limit}`);
+  }
+  // Helper classes off (HELPER_CLASSES=0): the flat count of before.
+  assert.equal(boxFor(6, true, "0"), "standard-1");
+  assert.equal(boxFor(7, true, "0"), "standard-2");
+  assert.equal(boxFor(9, true, "0"), "standard-2");
+  // 10 helpers get standard-3 (8 GiB), with room for heavy builds beside the helpers.
+  assert.equal(boxFor(10, true, "0"), "standard-3");
+  assert.equal(boxFor(14, true, "0"), "standard-3");
+  assert.equal(boxFor(15, true, "0"), "standard-4");
+  assert.equal(boxFor(99, true, "0"), "standard-4");
+  assert.equal(boxFor(NaN, true, "0"), "standard-1");
+});
+
+test("asks: /stop takes a workspace and a bot, nothing else", () => {
+  assert.deepEqual(askOf("/stop", JSON.stringify({ workspaceId: "ws_1", bot: "workhorse" })), { workspaceId: "ws_1", bot: "workhorse" });
+  assert.equal(askOf("/stop", JSON.stringify({ workspaceId: "ws_1", bot: "workhorse", force: true })), null);
 });

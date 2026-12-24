@@ -32,7 +32,8 @@ export declare const AUTO_CLOSE_MS: number;
 export declare const ARCHIVE_QUIET_MS: number;
 export declare const THREADS_LAUNCH_AT: string;
 export declare const REFUSAL_LIST: number;
-export declare function threadsOf(events: readonly MailEvent[], now?: number): MailThread[];
+/** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
+export declare function threadsOf(events: readonly MailEvent[], now?: number, place?: string | null): MailThread[];
 export declare function titleOf(thread: MailThread): string;
 export declare function excerptOf(text: string): string;
 export declare function cleanTopic(raw: unknown): { topic: string; error?: undefined } | { error: string; topic?: undefined };

@@ -8,7 +8,7 @@ import { useMeetingsSnapshot } from "../../meetings/useMeetings";
 import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
-import { TexChatTab } from "../../tex/chat/TexChatTab";
+import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
 import type { SeenBody } from "../../tex/chat/appChatSeen";
 import { useMapSide } from "./mapSide";
 import { usePageSide } from "./pageSide";
@@ -52,6 +52,7 @@ export function AsidePanel({
   approvals,
   onJoin = null,
   tex = null,
+  warmTex = true,
   pastFrom = null,
   onSearch = null,
   texSeen = null,
@@ -107,6 +108,11 @@ export function AsidePanel({
    * 2026-11-21: "it should be more immediate"). Its one held-open read is all it costs meanwhile.
    */
   tex?: { workspaceId: string; endpoint: string } | null;
+  /**
+   * Whether the Tex chat may load before it is opened. Not on Agent Mail: the chat needs an access token for the
+   * person's own workspace, and that page takes one for the open workspace alone.
+   */
+  warmTex?: boolean;
   /** Open the search palette, from the rail's magnifier. `null` hides it. */
   onSearch?: (() => void) | null;
   /** What the person has open in the console, for the Tex chat's sends. Absent or `null` sends none. */
@@ -188,7 +194,7 @@ export function AsidePanel({
   // Folded, or shut where the frame keeps a column for it (`regionsFor`), the
   // panel is its rail alone. Drawn outside a frame it is whole.
   const strip = frame.state.asideFolded || (!frame.state.asideOpen && frame.regions?.aside === "column");
-  const texWarm = useWarmAfterLoad(tex !== null && showing === "tex");
+  const texWarm = useWarmAfterLoad(tex !== null && showing === "tex" && (warmTex || !strip), warmTex);
   // The warm chat is drawn only in the open panel: folded, it stays mounted and hidden behind the rail.
   const texShowing = showing === "tex" && tex !== null && !strip;
   const texChat: ReactNode =
@@ -276,8 +282,8 @@ export function AsidePanel({
 /** How long after the console loads the hidden Tex chat starts loading, so the page's own reads go first. */
 export const TEX_WARM_MS = 1500;
 
-/** True at once when `now`, else once the page has had `TEX_WARM_MS` to load; it never goes back to false. */
-function useWarmAfterLoad(now: boolean): boolean {
+/** True at once when `now`, else, where `ahead`, once the page has had `TEX_WARM_MS` to load; it never goes back to false. */
+function useWarmAfterLoad(now: boolean, ahead: boolean): boolean {
   const [warm, setWarm] = useState(now);
   useEffect(() => {
     if (warm) return;
@@ -285,9 +291,10 @@ function useWarmAfterLoad(now: boolean): boolean {
       setWarm(true);
       return;
     }
+    if (!ahead) return;
     const timer = setTimeout(() => setWarm(true), TEX_WARM_MS);
     return () => clearTimeout(timer);
-  }, [now, warm]);
+  }, [now, ahead, warm]);
   return warm || now;
 }
 

@@ -10,6 +10,8 @@ import { TrashRouteProvider, type TrashRoute } from "../console/trash/TrashRoute
 import { SaveMark } from "../console/SaveMark";
 import { SwitcherMenu } from "../console/SwitcherMenu";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
+import { FrameToastHost } from "../app/FrameToastHost";
+import { useTrashedFixture } from "./trashedFixture";
 import { selectedContext } from "../console/types";
 import { Explorer } from "../console/files/Explorer";
 import { TabStrip } from "../console/files/TabStrip";
@@ -121,10 +123,18 @@ export function AppFrameVisualFixture({
   aside: asideOverride,
   nextMeeting = false,
   main,
+  trashed = null,
+  line = null,
+  wholePage = false,
 }: {
   panel?: boolean;
+  /** `?trashed=` and `?line=`: a note in the trash, and the line a delete leaves (`trashedFixture.ts`). */
+  trashed?: string | null;
+  line?: string | null;
   /** The window's main area, instead of `BrowsePane`: a whole page (members, the bots list) drawn in the real frame. */
   main?: ReactNode;
+  /** `main` fills the window but for the right rail and the bottom bar, as `ConsoleFrame` gives Agent Mail. */
+  wholePage?: boolean;
   /**
    * `?panel=meetings-list`: the Meetings panel open beside the note on today's
    * list, with New meeting and Resume at its top, instead of a meeting running.
@@ -159,7 +169,7 @@ export function AppFrameVisualFixture({
    */
   shape?: { data?: (data: ConsoleData) => ConsoleData; tabs?: TabsState };
 }) {
-  const fixtureData = useE2EFixtureConsoleData();
+  const fixtureData = useTrashedFixture(useE2EFixtureConsoleData(), trashed, line);
   const data = shape?.data === undefined ? fixtureData : shape.data(fixtureData);
   const tabs = shape?.tabs ?? TABS;
   useFakeMeeting(fakeMeeting);
@@ -286,8 +296,9 @@ export function AppFrameVisualFixture({
           The presses are no-ops here; what this board is for is the geometry
           and the marks.
         */
+        wholePage={wholePage}
         topTrailing={
-          phone ? (
+          wholePage ? undefined : phone ? (
             <>
               <FrameIconButton label="Read this note" icon="eye" grouped onPress={() => {}} />
               <FrameIconButton
@@ -326,7 +337,7 @@ export function AppFrameVisualFixture({
           it was empty. Copying `console/_layout`'s own wiring is the point of a
           fixture meant to answer "does this look like the design".
         */
-        explorer={
+        explorer={wholePage ? undefined :
           <Explorer
             files={data.files}
             contextLabel={current === null ? "Your context" : atName(current.slug)}
@@ -365,14 +376,14 @@ export function AppFrameVisualFixture({
           the pane above it are.
         */
         status={
-          <Status data={data} />
+          <Status data={data} aboutNote={!wholePage} />
         }
         /*
           THE REAL SEVEN KEYS, NOT THE WORD "TOOLBAR".
 
           This slot held `<Text>toolbar</Text>`, which made the phone board
           useless for the one question it exists to answer. `ConsoleBottomBar`
-          was defined inside `app/(app)/console/_layout.tsx` and therefore
+          was defined inside `app/(app)/(workspace)/_layout.tsx` and therefore
           unmountable from anywhere else, so the stub was not laziness — it was
           the only thing that could go here. It is a module now.
 
@@ -390,7 +401,7 @@ export function AppFrameVisualFixture({
         /*
           The tab strip in the frame's own slot, which is the point of putting
           it here at all: what this fixture is for is the *boundary* — the
-          active tab filled in `pageSurface` against the bar's `chromeSurface`,
+          active tab filled in `noteSheet` against the bar's `chromeSurface`,
           meeting the page below it. Drawn as a child of the pane it would be a
           strip on the page with nothing to meet, which is the arrangement the
           slot exists to replace, and the screenshot would show the old design
@@ -400,7 +411,7 @@ export function AppFrameVisualFixture({
           layout and needs a `FileBrowser` behind it. Every rule about which tab
           a close lands on is `tabs.ts`'s and is tested there.
         */
-        tabs={
+        tabs={wholePage ? undefined :
           <TabStrip
             state={tabs}
             onActivate={() => {}}
@@ -437,6 +448,7 @@ export function AppFrameVisualFixture({
         }
       >
         {main ?? <BrowsePane data={data} />}
+        <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
         {panel ? <OpenAside /> : null}
         {sharing ? (
           <ShareDialog

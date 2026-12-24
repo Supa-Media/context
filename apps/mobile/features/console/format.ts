@@ -35,10 +35,17 @@ export function relativeTime(timestamp: number, now: number): string {
   return `${years} year${years === 1 ? "" : "s"} ago`;
 }
 
-/** "last used 4 minutes ago", or the mockup's "never used". */
+/** "4 min ago", "2 h ago": the last day's times on a settings row, short enough to sit beside its button; `relativeTime` past a day. */
+export function shortRelativeTime(timestamp: number, now: number): string {
+  const delta = now - timestamp;
+  if (delta < MINUTE || delta >= DAY) return relativeTime(timestamp, now);
+  return delta < HOUR ? `${Math.floor(delta / MINUTE)} min ago` : `${Math.floor(delta / HOUR)} h ago`;
+}
+
+/** "used 4 min ago", or "never used". */
 export function lastUsedLabel(lastUsedAt: number | undefined, now: number): string {
   if (lastUsedAt === undefined) return "never used";
-  return `last used ${relativeTime(lastUsedAt, now)}`;
+  return `used ${shortRelativeTime(lastUsedAt, now)}`;
 }
 
 /**

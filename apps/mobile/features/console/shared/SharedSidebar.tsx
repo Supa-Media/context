@@ -100,7 +100,8 @@ export function SharedSidebar({
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <PressRow
-          accessibilityLabel={`Everything, ${items?.length ?? 0} notes`}
+          // No count until the list is here: a list that is loading, or failed, is not an empty one.
+          accessibilityLabel={items === undefined ? "Everything" : `Everything, ${items.length} notes`}
           selected={selected === null}
           onPress={onEverything}
           radius={radii.sm}
@@ -115,7 +116,7 @@ export function SharedSidebar({
           <Text variant="tree" numberOfLines={1} style={[styles.grow, styles.strong]}>
             Everything
           </Text>
-          <Text variant="treeMeta">{items?.length ?? 0}</Text>
+          {items === undefined ? null : <Text variant="treeMeta">{items.length}</Text>}
         </PressRow>
 
         {people.length > 0 ? (

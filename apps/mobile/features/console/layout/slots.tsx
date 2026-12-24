@@ -61,7 +61,7 @@ export function consoleSyncSlot({
     phone && browsing ? (
       <SyncPill
         sync={data.files.sync}
-        save={saveChip({ editor: data.files.editor, now: Date.now() })}
+        save={saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null })}
         onPress={() => setSyncOpen(true)}
       />
     ) : undefined
@@ -128,6 +128,7 @@ export function consoleAsidePanel({
   joinMeeting = null,
   onSearch = null,
   texSeen = null,
+  warmTex = true,
   vaultAt = null,
   texAt = null,
   vaultIn = null,
@@ -136,6 +137,8 @@ export function consoleAsidePanel({
 }: {
   data: ConsoleData;
   meetingsAt: number | null;
+  /** Whether the Tex chat may load before it is opened (`AsidePanel`). */
+  warmTex?: boolean;
   /** When `?vault=1` last asked for the Vault tab. */
   vaultAt?: number | null;
   /** When `?tex=1` last asked for the Tex tab. */
@@ -191,6 +194,7 @@ export function consoleAsidePanel({
       <AsidePanel
         started={meetingsAt}
         tex={tex}
+        warmTex={warmTex}
         vault={vaultIn === null || data.demo ? null : { workspaceId: vaultIn }}
         vaultAt={vaultAt}
         texAt={texAt}

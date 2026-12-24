@@ -157,13 +157,13 @@ describe("the bucket step of a new workspace, while Context is free", () => {
 describe("the bucket step of a new workspace, where the deployment sells", () => {
   test("offers storage we run, at the price, beside the one they bring", () => {
     const container = mount(offer());
-    const card = container.querySelector('[data-testid="choose-managed"]');
+    const card = container.querySelector('[data-testid="storage-managed"]');
     expect(card).not.toBeNull();
     expect(card?.textContent ?? "").toContain("$5 a month");
     const order = [...container.querySelectorAll("[data-testid]")]
       .map((node) => node.getAttribute("data-testid"))
       .filter((id) => id !== null && id.startsWith("choose-"));
-    expect(order).toEqual(["choose-own-storage", "choose-managed"]);
+    expect(order).toEqual(["choose-managed", "choose-own-storage"]);
   });
 
   test("and never where the deployment cannot provide it", () => {

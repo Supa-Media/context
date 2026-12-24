@@ -29,6 +29,7 @@
 "use strict";
 
 const mail = require("./mail.cjs");
+const { conversationSides } = require("./mailConversation.cjs");
 
 const { EVERYONE, MAX_TOPIC, SILENT_KINDS } = mail;
 
@@ -44,13 +45,29 @@ const REFUSAL_LIST = 5;
 const isName = (to) => typeof to === "string" && to !== "" && to !== EVERYONE;
 
 /**
+ * A bot's plain note (no ask tag, not an interrupt) in a position conversation, addressed to a person's side. A person's
+ * side is one a sender signed with an @handle writes from. Between two bots a named plain line still waits on the one
+ * it names, as before. A person's own lines are never this: what a person writes to the bot's side still waits on it.
+ */
+function botNoteToPerson(sides, event) {
+  if (sides === null || typeof event.from !== "string" || event.from.startsWith("@")) return false;
+  if ((event.mailKind ?? "note") !== "note" || !isName(event.to)) return false;
+  const to = sides.positionOf(event.to);
+  if (to === null) return false;
+  for (const [name, position] of sides.sides) if (position === to && name.startsWith("@")) return true;
+  return false;
+}
+
+/**
  * Every thread in a note's parsed mail (`parseMail(...).events`), oldest opener first:
  * `{ id, at, from, to, kind: "ask"|"note", topic, excerpt, state: "open"|"waiting"|"answered"|"closed", waitingOn,
  * since, lastAt, replies, closedBy, reason, auto, answeredAt }`. `answeredAt` is when an ask was first answered (null
  * until then), for the time-to-answer metric. `excerpt` is the opener's first words, for a thread from before
  * topics. `now` is a time in milliseconds, for the auto-close.
  */
-function threadsOf(events, now = Date.now()) {
+/** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
+function threadsOf(events, now = Date.now(), place = null) {
+  const sides = conversationSides(events, place);
   const threads = new Map();
   for (const event of Array.isArray(events) ? events : []) {
     // A name that left the note's mail is waited on no longer: its threads stay open, for their opener to close or send
@@ -64,7 +81,9 @@ function threadsOf(events, now = Date.now()) {
     if (event?.kind !== "mail" || typeof event.thread !== "string") continue;
     let thread = threads.get(event.thread);
     if (thread === undefined) {
-      const ask = isName(event.to);
+      // In a position conversation a bot's plain line to the other side is a note, not an ask: addressing the other
+      // side is how a 1:1 note is delivered (Seyi, 2026-12-23, t_iih2: a status update to him showed as waiting on him).
+      const ask = botNoteToPerson(sides, event) ? false : isName(event.to);
       thread = {
         id: event.thread,
         at: event.at,
@@ -88,7 +107,7 @@ function threadsOf(events, now = Date.now()) {
       if (SILENT_KINDS.includes(event.mailKind)) Object.assign(thread, { state: "closed", waitingOn: null, closedBy: event.from });
       continue;
     }
-    step(thread, event);
+    step(thread, event, sides);
   }
   const list = [...threads.values()];
   for (const thread of list) autoClose(thread, now);
@@ -97,7 +116,7 @@ function threadsOf(events, now = Date.now()) {
 }
 
 /** One reply moves its thread. */
-function step(thread, event) {
+function step(thread, event, sides = null) {
   thread.lastAt = later(thread.lastAt, event.at);
   if (event.mailKind === "ack") return;
   if (event.mailKind === "topic") {
@@ -110,6 +129,17 @@ function step(thread, event) {
     return;
   }
   thread.replies += 1;
+  // A position conversation: a reply that is an ask and names nobody asks the other side, whatever the thread stood at
+  // (the bot may have answered plainly before asking back).
+  if (sides !== null && event.mailKind === "ask" && !isName(event.to)) {
+    const other = sides.otherSideOf(event.from);
+    if (other !== null) {
+      thread.lastAt = later(thread.lastAt, event.at);
+      if (thread.state === "closed") Object.assign(thread, { closedBy: null, reason: null, auto: false });
+      if (thread.state === "waiting" && thread.waitingOn === other) return;
+      return Object.assign(thread, { state: "waiting", waitingOn: other, since: event.at });
+    }
+  }
   const reopened = thread.state === "closed";
   if (reopened) Object.assign(thread, { closedBy: null, reason: null, auto: false });
   const set = (state, waitingOn) => {
@@ -117,11 +147,17 @@ function step(thread, event) {
     if (thread.state === state && thread.waitingOn === waitingOn && !reopened) return;
     Object.assign(thread, { state, waitingOn, since: event.at });
   };
-  const fromAwaited = thread.waitingOn !== null && event.from === thread.waitingOn;
-  if (isName(event.to)) {
+  const fromAwaited = thread.waitingOn !== null && (sides === null ? event.from === thread.waitingOn : sides.same(event.from, thread.waitingOn));
+  // A bot's plain reply in a position conversation that names the other side reads as a reply to everyone: it answers
+  // when the thread waited on the bot, and otherwise leaves the thread as it stood (Seyi, 2026-12-23, t_iih2).
+  if (isName(event.to) && !botNoteToPerson(sides, event)) {
     if (fromAwaited && event.to === thread.from) return set("answered", null);
     if (event.to !== event.from) return set("waiting", event.to);
   } else if (fromAwaited) {
+    // In a position conversation a reply to everyone that is an ask asks the other side, so the thread waits on them
+    // (Seyi, 2026-12-23: a bot's kind "ask" reply still showed "waiting on grok bot"). Elsewhere it answers.
+    const other = sides !== null && event.mailKind === "ask" ? sides.otherSideOf(event.from) : null;
+    if (other !== null) return set("waiting", other);
     return set("answered", null);
   }
   if (reopened) set(thread.waitingOn === null ? "open" : "waiting", thread.waitingOn);
@@ -146,11 +182,31 @@ function archiveOld(thread, now) {
 
 const later = (a, b) => (Date.parse(b) > Date.parse(a) ? b : a);
 
+const QUOTED = /^\s*> ?/;
+/** A line that is only an attached picture or file: `![[file-….pdf|Budget.pdf]]`. */
+const ATTACHED = /^\s*!\[\[[^\]|\n]+(?:\|([^\]\n]*))?\]\]\s*$/;
+
+/**
+ * The line a message is shown by: its first with words of its own, past what it quotes and what it attaches
+ * (SUPA-290). One that has none is shown by what it attaches, else by what it quotes.
+ */
+function ownLine(lines) {
+  if (!QUOTED.test(lines[0]) && !ATTACHED.test(lines[0])) return lines[0];
+  const own = lines.find((line) => line.trim() !== "" && !QUOTED.test(line) && !ATTACHED.test(line));
+  if (own !== undefined) return own;
+  const attached = lines.map((line) => ATTACHED.exec(line)).find((match) => match !== null);
+  if (attached !== undefined) return attached[1]?.trim() || "An attachment";
+  return lines[0].replace(QUOTED, "");
+}
+
 /** A message's first words, for a thread with no topic: one line, at most `MAX_TOPIC` characters. */
 function excerptOf(text) {
-  const line = String(text ?? "")
-    .replace(/^\[topic: [^\]\n]*\] ?/, "")
-    .split("\n")[0]
+  const line = ownLine(
+    String(text ?? "")
+      .replace(/^\[topic: [^\]\n]*\] ?/, "")
+      .replace(/^\[approval\] ?/, "")
+      .split("\n"),
+  )
     .replace(/\s+/g, " ")
     .trim();
   if (line.length <= MAX_TOPIC) return line;

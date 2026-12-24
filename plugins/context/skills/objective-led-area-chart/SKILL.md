@@ -59,8 +59,9 @@ say what is missing.
    `area: true` or a seat line to count as an area. A
    target the user has not agreed is written `· proposed target 200`: the
    app draws it grey with no verdict until someone marks it agreed.
-5. **Owner, delegate, approvals.** The owner is the person accountable for
-   the outcome. A bot can be the delegate when it has the inputs, tools and
+5. **Owner, executive assistant, approvals.** The owner is the person accountable for
+   the outcome. A bot can act for the owner (the
+   `delegate:` line), as their executive assistant or for this area only, when it has the inputs, tools and
    permissions to move the number; it never holds a human judgment (approving
    designs, checking physical stock, signing contracts). Anything that spends
    money, sends outside, or cannot be taken back goes in `approvals`.

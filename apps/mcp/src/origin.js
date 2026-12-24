@@ -97,6 +97,8 @@ export function isTransportPath(path) {
     // The live file tree's socket names every folder a member can see, and a
     // WebSocket handshake is not subject to CORS, as `/presence` above.
     path === "/presence/tree" ||
+    // Agent Mail's live update names which thread changed, never its words: likewise.
+    path === "/presence/mail" ||
     // The access socket names members, invitations and connected apps, and writes them: likewise.
     path === "/presence/access" ||
     // A ticket opens one of those sockets: minted for this app's pages only.
@@ -125,6 +127,8 @@ export function isTransportPath(path) {
     path === "/files/tree" ||
     // The Mail page's notes (`live/mailNotesRoute.js`): it names notes and answers their newest message.
     path === "/files/mail" ||
+    // A file attached to a message (`live/attachmentRoute.js`): it stores bytes, and answers a note's own.
+    path === "/files/attachment" ||
     // The Areas page's metric readings (`live/metricsRoute.js`): it answers values worked out from the reader's sheets.
     path === "/files/metrics" ||
     // The bots page's delegate bar (`live/seatRoute.js`): it names the reader's bots and sets their seat.

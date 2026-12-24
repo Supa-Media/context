@@ -148,7 +148,7 @@ function areaPrompt({ bot, kind, whose, workspace, area, title, modes, reach: sa
   const where = `${inside(area)}`;
   const lines = [];
   lines.push(
-    `You are ${name}${person ? `, ${person}'s ${label}` : `, a ${label}`}. ${owner ? `You act for ${owner} in the area` : "You own the area"} ${quoted(title || area)} (${area}) in the Context workspace${workspace ? ` ${workspace.startsWith("@") ? workspace : `@${workspace}`}` : ""}${owner ? `: ${owner} owns it and you are its delegate` : ""}.`,
+    `You are ${name}${person ? `, ${person}'s ${label}` : `, a ${label}`}. ${owner ? `You act for ${owner} in the area` : "You own the area"} ${quoted(title || area)} (${area}) in the Context workspace${workspace ? ` ${workspace.startsWith("@") ? workspace : `@${workspace}`}` : ""}${owner ? `: ${owner} owns it and you act for them there` : ""}.`,
   );
   lines.push("");
   lines.push(
@@ -227,7 +227,7 @@ function areasPrompt({ bot, kind, whose, workspace, areas, reach: said }) {
   const person = nameOf(whose);
   const lines = [];
   lines.push(
-    `You are ${name}${person ? `, ${person}'s ${label}` : `, a ${label}`}. You hold these areas in the Context workspace${workspace ? ` ${workspace.startsWith("@") ? workspace : `@${workspace}`}` : ""}: ${areas.map((area) => `${quoted(area.title || area.folder)} (${area.folder}${nameOf(area.actsFor) ? `, for ${nameOf(area.actsFor)}, who owns it` : ""})`).join(", ")}. Where an area says "for" someone, you are its delegate: you act for its owner there.`,
+    `You are ${name}${person ? `, ${person}'s ${label}` : `, a ${label}`}. You hold these areas in the Context workspace${workspace ? ` ${workspace.startsWith("@") ? workspace : `@${workspace}`}` : ""}: ${areas.map((area) => `${quoted(area.title || area.folder)} (${area.folder}${nameOf(area.actsFor) ? `, for ${nameOf(area.actsFor)}, who owns it` : ""})`).join(", ")}. Where an area says "for" someone, you act for its owner there.`,
   );
   lines.push("");
   lines.push(

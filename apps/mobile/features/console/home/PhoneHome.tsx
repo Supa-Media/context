@@ -183,8 +183,8 @@ export function PhoneHome({
 
       {home.tagged === null ? null : (
         <View style={styles.tagged} testID="phone-home-tagged">
-          <SketchBox look="loop" color={colors.text} seed={`home-tagged:${home.tagged.tag}`} style={styles.taggedOn}>
-            <Icon name="tag" size={18} color={colors.text} />
+          <SketchBox look="pick" color={colors.pickWash} seed={`home-tagged:${home.tagged.tag}`} style={styles.taggedOn}>
+            <Icon name="tag" size={18} color={colors.pickInk} />
             <Text style={styles.taggedText} numberOfLines={1}>
               {`Tagged ${home.tagged.tag} · ${countLabel(home.tagged.count, 0)}`}
             </Text>
@@ -291,9 +291,9 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "space-between",
       minHeight: 44,
     },
-    // The tag Home is narrowed to is circled in pencil (owner, 2026-11-04, `sketch/`).
+    // The tag Home is narrowed to is swiped with the highlighter (the owner, 2026-12-22, `sketch/`).
     taggedOn: { flexShrink: 1, gap: space.x2, minHeight: 36, paddingHorizontal: space.x3 },
-    taggedText: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, fontWeight: "600", color: colors.text },
+    taggedText: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, fontWeight: "600", color: colors.pickInk },
     taggedClear: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.x3 },
     taggedClearText: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.noteLink },
     empty: { paddingHorizontal: space.x1 },

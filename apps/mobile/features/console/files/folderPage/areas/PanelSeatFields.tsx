@@ -19,7 +19,7 @@ import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions, 
 import { densityFor } from "../../../../app/frame";
 import { Icon, type IconName } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
-import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -34,7 +34,7 @@ import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPres
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { KEY_WIDTH, Row } from "./panelFields";
 import { SeatPicker } from "./SeatPicker";
-import { MODES, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, actingLabel, assistantOf, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
@@ -95,6 +95,8 @@ export function PanelOwnerRows({
   const card = owner === null ? null : cardFor(owner, ownerIsAgent ? "agent" : "person");
   // An area a bot owns has no delegate; a person owner has at most one here.
   const delegate = owner === null || ownerIsAgent ? null : seat.delegate;
+  // With no line of its own, the area shows the owner's executive assistant from their card, never "Nobody".
+  const acting = delegate ?? assistantOf(card);
   const delegateBot = delegate === null ? null : bots.find((bot) => same(bot, delegate)) ?? null;
   const writeCard = (patch: Partial<Card>) => {
     if (card === null) return;
@@ -181,11 +183,11 @@ export function PanelOwnerRows({
       {addingBot ? <AddBotForm people={known} label={label} onAdd={addBot} onCancel={() => setAddingBot(false)} /> : null}
       {owner === null || ownerIsAgent ? null : (
         <>
-          <Row label="Delegate">
-            <DropValue editable={canEdit} label="Change delegate" expanded={picking === "delegate"} onPress={() => toggle("delegate")} pressRef={delegateRef} testID="area-panel-delegate">
-              {delegate === null ? null : <OwnerFace face={faceOf(delegate)} size={18} />}
-              <Text variant="tree" style={[styles.value, delegate === null && styles.muted]} numberOfLines={1}>
-                {delegate === null ? "Nobody" : label(delegate)}
+          <Row label={actingLabel(delegate, card)}>
+            <DropValue editable={canEdit} label="Change who acts for the owner" expanded={picking === "delegate"} onPress={() => toggle("delegate")} pressRef={delegateRef} testID="area-panel-delegate">
+              {acting === null ? null : <OwnerFace face={faceOf(acting)} size={18} />}
+              <Text variant="tree" style={[styles.value, acting === null && styles.muted]} numberOfLines={1}>
+                {acting === null ? "Nobody" : label(acting)}
               </Text>
             </DropValue>
           </Row>
@@ -200,7 +202,7 @@ export function PanelOwnerRows({
           {/* A holder picks each mode as a loop; a reader sees only the modes that are on, as plain words. */}
           {canEdit
             ? MODES.map((mode) => (
-                <LoopChoice key={mode} label={mode} on={seat.modes.includes(mode)} onPress={() => toggleMode(mode)} accessibilityLabel={`${mode} mode`} testID={`area-panel-mode-${mode}`} />
+                <SwipeChoice key={mode} label={mode} on={seat.modes.includes(mode)} onPress={() => toggleMode(mode)} accessibilityLabel={`${mode} mode`} testID={`area-panel-mode-${mode}`} />
               ))
             : MODES.filter((mode) => seat.modes.includes(mode)).map((mode) => (
                 <Text key={mode} variant="tree" testID={`area-panel-mode-${mode}`}>{mode}</Text>

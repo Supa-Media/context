@@ -59,9 +59,35 @@ export interface Approval {
   kind: "vault_use" | "vault_pay" | null;
 }
 
-/** What a listing answers with: the held calls, or a sentence for why not. */
+/** Something Tex asked in the person's own chat, which is answered there and only named here. */
+export interface TexText {
+  id: string;
+  summary: string;
+  tool: string;
+  /** Epoch milliseconds, both. */
+  createdAt: number;
+  expiresAt: number;
+}
+
+/** What waits in the person's own workspace, read beside another's (`?own=1`). */
+export interface OwnListing {
+  /** None where the workspace listed is that one: its own list has them. */
+  approvals: Approval[];
+  texts: TexText[];
+}
+
+/** The listing's question: the person's own workspace beside the shown one, and the others to read on the same token. */
+export function listingQuery(own: boolean, also: readonly string[]): string {
+  const asked = [...(own ? ["own=1"] : []), ...also.map((id) => `also=${encodeURIComponent(id)}`)];
+  return asked.length === 0 ? "" : `?${asked.join("&")}`;
+}
+
+/**
+ * What a listing answers with: the held calls, or a sentence for why not. `own` is null where it was not asked for or
+ * did not answer; `also` has each other workspace asked for, null for one that did not answer.
+ */
 export type ListingRead =
-  | { kind: "listed"; approvals: Approval[] }
+  | { kind: "listed"; approvals: Approval[]; own: OwnListing | null; also: ReadonlyMap<string, Approval[] | null> }
   | { kind: "failed"; sentence: string };
 
 /** What an approve or deny settled as. */
@@ -196,15 +222,36 @@ function approvalFrom(raw: unknown): Approval | null {
  */
 export function readListing(status: number, body: unknown): ListingRead {
   if (status !== 200) return { kind: "failed", sentence: listingSentence(status) };
-  const list = objectOf(body)?.approvals;
-  if (!Array.isArray(list)) return { kind: "failed", sentence: listingSentence(status) };
-  const approvals: Approval[] = [];
-  for (const raw of list) {
-    const approval = approvalFrom(raw);
-    if (approval === null) return { kind: "failed", sentence: listingSentence(200) };
-    approvals.push(approval);
+  const approvals = everyOne(objectOf(body)?.approvals, approvalFrom);
+  if (approvals === null) return { kind: "failed", sentence: listingSentence(status) };
+  // Unreadable is the same as unanswered: the workspace shown keeps its own list either way.
+  const own = objectOf(objectOf(body)?.own);
+  const held = everyOne(own?.approvals, approvalFrom);
+  const texts = everyOne(own?.texts, texTextFrom);
+  const also = new Map<string, Approval[] | null>();
+  const others = objectOf(body)?.also;
+  for (const raw of Array.isArray(others) ? others : []) {
+    const id = nonEmptyString(objectOf(raw)?.workspace);
+    if (id !== null) also.set(id, everyOne(objectOf(raw)?.approvals, approvalFrom));
   }
-  return { kind: "listed", approvals };
+  return { kind: "listed", approvals, own: held === null || texts === null ? null : { approvals: held, texts }, also };
+}
+
+/** Each record of a list read, or null when it is not a list or one of them cannot be read. */
+function everyOne<T>(list: unknown, read: (raw: unknown) => T | null): T[] | null {
+  if (!Array.isArray(list)) return null;
+  const all = list.map(read);
+  return all.some((each) => each === null) ? null : (all as T[]);
+}
+
+function texTextFrom(raw: unknown): TexText | null {
+  const record = objectOf(raw);
+  const id = nonEmptyString(record?.id);
+  const tool = nonEmptyString(record?.tool);
+  const createdAt = epochMs(record?.created_at);
+  const expiresAt = epochMs(record?.expires_at);
+  if (id === null || tool === null || createdAt === null || expiresAt === null || typeof record?.summary !== "string") return null;
+  return { id, tool, summary: record.summary, createdAt, expiresAt };
 }
 
 /**
