@@ -11,6 +11,7 @@ import { WorkspaceRowRefused } from "./rows.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
 import { WriteBatchStopped } from "./writeRefusal.js";
 import { committed } from "./committed.js";
+import { settleCopies } from "./pageCopies.js";
 
 const WORKSPACE_ID = /^[A-Za-z0-9_-]+$/;
 
@@ -25,20 +26,20 @@ export const isWriteOp = (op) => typeof op === "string" && op.startsWith("ws.wri
  */
 export function runWriteOp(store, handler, fields, now = Date.now(), mintId = objectRowId) {
   const result = store.transact(() => {
-    const result = handler(
+    const ctx =
       {
         rows: store.rows,
         sql: store.sql,
         members: store.members ?? null,
         access: store.access ?? null,
         handles: store.handles ?? null,
+        pageCopies: store.pageCopies ?? null,
         mirrorPending: () => store.mirror.pending(1).length > 0,
         now,
         lookupLive: (path) => liveRowByPath(store.sql, path),
         mintId,
-      },
-      fields,
-    );
+      };
+    const result = settled(ctx, handler(ctx, fields));
     // An op that makes more than one change (a move and its narrowing) hands them over in order as `changes`.
     for (const change of changesOf(result)) store.mirror.enqueue(fields.workspaceId, change, now);
     return result;
@@ -67,6 +68,21 @@ function timesOf(timing, started) {
     // An alarm that began after the call arrived, before its answer left: it shares the object's one thread with the
     // call's last steps, and the object's clock does not move while either computes, so its time shows only as legs.
     ...(typeof timing.alarmsNow === "function" && timing.alarmsNow() > (timing.alarmsBefore ?? 0) ? { alarmDuring: true } : {}),
+  };
+}
+
+/**
+ * An op's result with what it did to the originals of converted pages (`pageCopies.js`): a further change for each one
+ * closed with its note, and in the answer how many could not be (`originals`), which `ws.write.originals` names.
+ */
+function settled(ctx, result) {
+  if (result.answer?.ok !== true) return result;
+  const { changes, open } = settleCopies(ctx, changesOf(result));
+  if (changes.length === 0 && open === 0 && result.names === undefined) return result;
+  return {
+    ...result,
+    answer: { ...result.answer, ...(open > 0 ? { originals: open } : {}), ...(result.names === undefined ? {} : { paths: result.names() }) },
+    ...(changes.length === 0 ? {} : { changes: [...changesOf(result), ...changes], rules: true }),
   };
 }
 
