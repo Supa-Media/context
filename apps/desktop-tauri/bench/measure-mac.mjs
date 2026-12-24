@@ -99,7 +99,8 @@ async function launch(arm, n) {
   child.kill("SIGTERM");
   await sleep(1500);
   if (child.exitCode === null) child.kill("SIGKILL");
-  await sleep(1000);
+  // Long enough for WebKit's helpers to be gone, so the next launch is not slowed by this one.
+  await sleep(4000);
   const since = (t) => (t ? Math.round(t - started) : null);
   return { arm, n, window: since(Number(watched)), navigation: since(page?.navStart), paint: since(page?.fcp), words: since(page?.words), picture: page?.picture ?? false, ...mem, page };
 }
