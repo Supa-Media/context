@@ -420,7 +420,7 @@ It enables auto-merge with `GH_ADMIN_TOKEN`, because a merge made by
 must never reach branch code (`packages/sandbox/src/trust.mjs`), so the
 sweep runs only main's copy: on `workflow_run` after the secretless
 `ready-signal.yml` (opened, pushed, marked ready, unlabelled), and on a
-15-minute schedule as a backstop. It checks nothing out, and each run sweeps
+once-a-day schedule as a backstop. It checks nothing out, and each run sweeps
 every open pull request into main. A draft is
 never marked ready by the workflow: it can't tell a finished draft from an
 unfinished one, even when it is green. The person or agent who gives the last
@@ -435,17 +435,29 @@ the time in the slowest tenth of pull requests that week.
 - **Asking for approval says the work is finished** at the commit named in the
   ask. An author who still has something to do first says so in the ask.
 - **Whoever gives the last required approval marks the pull request ready**
-  within 15 minutes, if its head is still the approved commit. Auto-merge then
-  turns itself on. Checks still running are fine, because auto-merge waits.
-- **Leave it a draft, and tell the author why,** when there is a hold, an open
-  objection, a condition on an approval not yet met, a failed or missing
-  required check, a required review or QA pass not recorded, a merge order it
-  has to wait for, or a path whose owner has not said yes.
+  within 15 minutes. Last means every yes it needs is in, a person's or
+  product's included, and each one names the commit that is the head now. An
+  approval of an older commit doesn't count. Read the head, the description
+  and the thread again just before, because marking it ready can merge it
+  within seconds. Then run
+  `gh pr merge <n> --auto --squash --match-head-commit <sha>`: the workflow
+  won't turn auto-merge on if it was ever switched off without a hold label.
+  Required checks still running are fine, because auto-merge waits for them.
+- **Leave it a draft, and tell the author why,** when there is a hold (a label,
+  HOLD in the title, or words in the description or thread), auto-merge
+  switched off by anyone other than the author for a new push, an open
+  objection, a condition on an approval not yet met, something the author said
+  is still to do, a failed required check or one that never started, a required
+  review, QA pass, preview check, live test or real run not recorded for this
+  commit, another pull request that has to merge or go live first, or a path
+  whose owner has not said yes.
+- **If you can't mark it ready,** tell the author within the same 15 minutes.
+  The author does it, under the same list.
 - **With no approval needed,** the author marks it ready within 15 minutes of
   finishing.
 - **Auto-merge does not stay on one commit.** An author who pushes again first
-  turns auto-merge off and makes it a draft; the new commit needs its
-  approvals again.
+  turns auto-merge off, makes it a draft and says so in the thread. The new
+  commit needs every approval again.
 
 This adds no approval: which changes need one is decided elsewhere
 ([lanes](#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
