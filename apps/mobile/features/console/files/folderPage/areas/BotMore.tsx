@@ -11,6 +11,7 @@ import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
 import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowGroup, RowText } from "./RowText";
 import { useMailLook } from "../../../agentMail/parts/look";
 import { timeLabel } from "../../mail/model";
 import type { ListNote } from "../../listBlock/model";
@@ -114,21 +115,21 @@ export function BotMore({ bot, root, notes, mail, threads, canEdit, me, create, 
             {...(runRows === undefined ? {} : { runRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
         )}
         <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} />
-        <Text variant="treeMeta" style={styles.group}>Mail</Text>
+        <RowGroup>Mail</RowGroup>
         {/* How much it is asked and how it answers, in one line; pressed, the full scorecard (projects/bot-scorecard). */}
         {week === null ? null : (
           <Pressable onPress={() => setNumbers(!numbers)} accessibilityRole="button" aria-expanded={numbers} style={[styles.week, compact && styles.touch]} testID="bot-panel-week">
-            <Text variant="tree" style={styles.muted} numberOfLines={1}>
+            <RowText style={styles.muted} numberOfLines={1}>
               {week.typical === "–" ? week.line : `${week.line} · ${week.typical} typical reply`}
-            </Text>
+            </RowText>
           </Pressable>
         )}
         {numbers ? <BotScorecardView card={scorecard} feedback={feedback} obligations={obligations} now={Date.now()} open={open} /> : null}
         <View style={[styles.fact, compact && styles.touch]} testID="bot-panel-card">
-          <Text variant="tree" style={styles.factLabel}>Backup bot</Text>
-          <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
+          <RowText label style={styles.factLabel}>Backup bot</RowText>
+          <RowText style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
             {facts.backup === null ? "None" : facts.backupRefused === null ? facts.backup : `${facts.backup}, ignored: ${facts.backupRefused}`}
-          </Text>
+          </RowText>
         </View>
         {/* Refresh is mail to the bot: with no webhook and no check-ins nothing would reach it. */}
         {canWrite && health?.state !== "not set up" ? (
@@ -152,9 +153,8 @@ const makeStyles = (colors: Colors) =>
     muted: { color: colors.muted },
     warn: { color: colors.warnText },
     problem: { color: colors.critText },
-    week: { justifyContent: "center", minHeight: 32 },
-    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
-    fact: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
+    week: { justifyContent: "center", minHeight: 36 },
+    fact: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36 },
     touch: { minHeight: layout.minTouchTarget },
     factLabel: { flexGrow: 1, flexShrink: 0 },
     refresh: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingTop: space.x3 },

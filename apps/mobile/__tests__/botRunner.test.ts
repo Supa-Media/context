@@ -257,7 +257,7 @@ describe("the panel", () => {
     expect(one("bot-panel-seat-problem", container).textContent).toContain("Mail the bot directly");
   });
 
-  test("on a phone every run row (Harness to Keys, and Daily limit among them) is 44px tall for touch, like the Setup rows above it; desktop keeps 32px (A-B4 follow-up)", async () => {
+  test("on a phone every run row (Harness to Keys, and Daily limit among them) is 44px tall for touch, like the Setup rows above it; desktop keeps 36px (A-B4 follow-up)", async () => {
     // Urkel scored #780 at 92 but found Harness through Keys still 32 at 390 while Webhook and Works in were 44, so
     // the Setup tab was spaced unevenly on a phone (t_ifcl, 02:51Z Dec 14).
     const heights = async (width: number, me?: string) => {
@@ -274,7 +274,28 @@ describe("the panel", () => {
     try {
       expect(await heights(390)).toEqual(new Set(["44px"]));
       expect(await heights(390, "@tess")).toEqual(new Set(["44px"]));
-      expect(await heights(1440)).toEqual(new Set(["32px"]));
+      expect(await heights(1440)).toEqual(new Set(["36px"]));
+    } finally {
+      delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+      act(() => void window.dispatchEvent(new Event("resize")));
+    }
+  });
+
+  test("on a phone every row's words are the phone's size, on a computer the tree's, so the panel is never in two sizes", async () => {
+    // Settings, Limits and More stayed at 13 under 16 above them once the phone's rows went back to 16 (#1599's review).
+    const sizes = async (width: number) => {
+      Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+      act(() => void window.dispatchEvent(new Event("resize")));
+      const { container } = await panel({ run: fakeIO(status("idle", 1)) });
+      if (all("bot-panel-card", container).length === 0) await press(one("bot-panel-more", container));
+      const rows = ["bot-run-row-", "bot-spend-limit", "bot-spend", "bot-panel-card", "bot-panel-tab-", "agent-mail-bot-status"].map((id) => `[data-testid^="${id}"]`).join(", ");
+      const words = Array.from(container.querySelectorAll<HTMLElement>(rows)).flatMap((row) => Array.from(row.querySelectorAll<HTMLElement>("*"))).filter((each) => each.children.length === 0 && strip(each.textContent) !== "");
+      expect(words.length).toBeGreaterThan(25);
+      return new Set(words.map((each) => getComputedStyle(each).fontSize));
+    };
+    try {
+      expect(await sizes(390)).toEqual(new Set(["16px"]));
+      expect(await sizes(1440)).toEqual(new Set(["13px"]));
     } finally {
       delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
       act(() => void window.dispatchEvent(new Event("resize")));

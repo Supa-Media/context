@@ -103,7 +103,7 @@ describe("the panel", () => {
     expect(style.maxWidth).toBe("360px");
   });
 
-  test("on a phone a Setup row is 44px tall for touch and keeps its value on one line; desktop keeps 32px rows (A-B4)", async () => {
+  test("on a phone a Setup row is 44px tall for touch and keeps its value on one line; desktop keeps 36px rows (A-B4)", async () => {
     const row = async (width: number) => {
       // react-native-web reads the window width from the document element on resize.
       Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
@@ -115,7 +115,7 @@ describe("the panel", () => {
       const phone = await row(390);
       expect(getComputedStyle(phone).minHeight).toBe("44px");
       expect(strip(phone.textContent)).toBe("Daily limit$10");
-      expect(getComputedStyle(await row(1440)).minHeight).toBe("32px");
+      expect(getComputedStyle(await row(1440)).minHeight).toBe("36px");
     } finally {
       delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
       act(() => void window.dispatchEvent(new Event("resize")));

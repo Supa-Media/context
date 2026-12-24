@@ -15,8 +15,9 @@ import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { densityFor } from "../../../../app/frame";
-import { layout, radii, space } from "../../../../design/tokens";
+import { layout, radii, space, touchType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { RowText } from "./RowText";
 import { BILLINGS, BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ManagedHarness } from "./ManagedHarness";
@@ -88,9 +89,10 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   const billing =
     run.harness === "claude-code" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
       <View style={styles.linked}>
-        <Text variant="tree" style={styles.linkedWords}>{billingWords(run)}</Text>
+        <RowText style={styles.linkedWords}>{billingWords(run)}</RowText>
         <TextLink
           label="Reconnect"
+          style={compact && { fontSize: touchType.ui }}
           onPress={() => {
             setReconnect(true);
             setOpen("billing");
@@ -131,8 +133,8 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
         if (readOnly || id === "box") {
           return (
             <View key={id} style={[styles.row, compact && styles.touchRow, id === "box" && styles.boxRow]} testID={`bot-run-row-${id}`}>
-              <Text variant="tree" style={styles.label}>{label}</Text>
-              {typeof value === "string" ? <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</Text> : value}
+              <RowText label style={styles.label}>{label}</RowText>
+              {typeof value === "string" ? <RowText style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</RowText> : value}
             </View>
           );
         }
@@ -146,13 +148,13 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
               style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, compact && styles.touchRow, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
               testID={`bot-run-row-${id}`}
             >
-              <Text variant="tree" style={styles.label}>
+              <RowText label style={styles.label}>
                 {label}
-              </Text>
+              </RowText>
               {typeof value === "string" ? (
-                <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>
+                <RowText style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>
                   {value}
-                </Text>
+                </RowText>
               ) : (
                 value
               )}
@@ -190,13 +192,13 @@ function BoxLine({ run, scaling }: { run: RunSettings; scaling: boolean }) {
   const [size, ...rest] = boxParts(box, run.helperLimit);
   const larger = box.instance !== BOXES[0]?.instance;
   return (
-    <Text variant="tree" style={[styles.value, styles.box]} testID="bot-run-value-box">
+    <RowText style={[styles.value, styles.box]} testID="bot-run-value-box">
       {size}
       {larger ? " · " : null}
-      {larger ? <Text variant="tree" style={styles.badge} testID="bot-run-box-larger">Larger than default</Text> : null}
+      {larger ? <RowText style={styles.badge} testID="bot-run-box-larger">Larger than default</RowText> : null}
       {/* No-break spaces inside each item, so a line never breaks as "10 / helpers". */}
       {rest.map((part) => "\n" + part.replace(/ /g, NBSP)).join("")}
-    </Text>
+    </RowText>
   );
 }
 
@@ -308,7 +310,7 @@ const makeStyles = (colors: Colors) =>
     minutes: { position: "relative" },
     minutesBox: { width: 72 },
     minutesUnit: { position: "absolute", left: 72 + space.x2, top: 0, lineHeight: 28 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     touchRow: { minHeight: layout.minTouchTarget },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
