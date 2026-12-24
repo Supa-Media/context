@@ -16,7 +16,7 @@ const EXTRA = [
  * The organization folder opens as the org (Dev2, Dec 16, 2026: "this should open up when I click the organization
  * folder … and then the right panel should open up whenever I click on an individual"): the live Office first, then the
  * Chart, the Positions editor and the folder's Files, under one switch. Pressing anyone opens their side panel beside
- * it (`orgPage/OrgSlot.tsx`).
+ * it (`orgPage/OrgViews.tsx`).
  */
 export function OrganizationBrowserPage({
   context,

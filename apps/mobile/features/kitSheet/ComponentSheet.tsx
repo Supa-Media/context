@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { ScreenScroll } from "../app/Screen";
 import { Banner } from "../design/components/Banner";
+import { BackButton } from "../design/components/BackButton";
+import { CloseButton } from "../design/components/CloseButton";
 import { Button, PressRow } from "../design/components/Button";
 import { Card, Row as CardRow } from "../design/components/Card";
 import { Dialog, DialogActions } from "../design/components/Dialog";
@@ -288,6 +290,18 @@ function ButtonSection() {
           <Button kind="icon" size="sm" label="More" icon={more} onPress={noop} />
           <Button kind="icon" size="md" label="New note" icon={plus} onPress={noop} />
           <Button kind="icon" size="md" label="Disabled" icon={plus} disabled onPress={noop} />
+        </View>
+      </State>
+      <State label="back (left) and close (right): one or the other">
+        <View style={styles.wrapRow}>
+          <BackButton to="Projects" onPress={noop} />
+          <BackButton to="Projects" bare onPress={noop} />
+          <CloseButton onPress={noop} />
+          <CloseButton size="sm" onPress={noop} />
+        </View>
+        <View style={styles.wrapRow}>
+          <BackButton to="Projects" touch onPress={noop} />
+          <CloseButton touch onPress={noop} />
         </View>
       </State>
       <State label="consent (Approve and Deny weigh the same)">

@@ -12,6 +12,7 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { BackButton } from "../../../design/components/BackButton";
 import { Text } from "../../../design/components/Text";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -106,11 +107,7 @@ export function FilterMenu({
     body = (
       <>
         <View style={styles.step}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to columns" onPress={back} style={styles.back}>
-            <Text variant="tree" style={styles.muted}>
-              ‹
-            </Text>
-          </Pressable>
+          <BackButton to="columns" onPress={back} bare />
           <Text variant="tree" style={styles.title}>
             {current.name}
           </Text>
@@ -235,7 +232,6 @@ const makeStyles = (colors: Colors) =>
     accent: { color: colors.accentText },
     title: { color: colors.text, fontWeight: "600" },
     step: { flexDirection: "row", alignItems: "center", gap: space.x1, marginBottom: space.x1 },
-    back: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     ops: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingVertical: space.x1 },
     op: { height: 26, justifyContent: "center", paddingHorizontal: space.x2, borderRadius: radii.sm, backgroundColor: colors.chipFill },
     typed: { gap: space.x1, paddingTop: space.x1 },

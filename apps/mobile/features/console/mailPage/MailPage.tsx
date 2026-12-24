@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useFieldFont } from "../../design/fieldFont";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
 import { PageTitle } from "../../design/components/PageTitle";
 import { pointerType } from "../../design/tokens";
@@ -407,11 +408,7 @@ export function MailPage({
   );
 
   const close = (
-    <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Agent Mail" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.closeHover]} testID="mail-close">
-      <Text variant="treeMeta" style={styles.muted}>
-        Close
-      </Text>
-    </Pressable>
+    <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
   );
   const search = (
     <View style={[styles.search, !compact && styles.searchWide]}>

@@ -2,9 +2,6 @@ import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { AsidePanel } from "../aside/AsidePanel";
 import { ownPersonalContext } from "../identity";
 import { ConsoleBottomBar } from "../ConsoleBottomBar";
-import { isPagePath } from "@context/shared/src/pages/index.cjs";
-import { PAGE_VIEW_AVAILABLE } from "../files/pageView/PageView";
-import { pageAsText } from "../files/pageView/pageText";
 import { Explorer, type Dialog } from "../files/Explorer";
 import type { TreePick } from "../files/selection";
 import { saveChip } from "../files/status";
@@ -84,10 +81,10 @@ export function consoleAccountSlot({
   map,
   view = "inbox",
   previous = null,
-  onNote = false,
+  overCover = false,
 }: {
-  /** Over a note: ‹ and where it goes, plain on the note's paper. */
-  onNote?: boolean;
+  /** The bar lies over a page's cover or the map, not on paper: ‹ is a round key there. */
+  overCover?: boolean;
   phone: boolean;
   browsing: boolean;
   data: ConsoleData;
@@ -114,8 +111,7 @@ export function consoleAccountSlot({
         goToLevel(target, data.files);
       }}
       after={switcherProps.onSignIn !== undefined ? account : undefined}
-      plain={onNote}
-      bare={isPagePath(data.files.selectedPath ?? "") && PAGE_VIEW_AVAILABLE && !pageAsText(data.files.selectedPath ?? "")}
+      over={overCover}
     />
   );
 }

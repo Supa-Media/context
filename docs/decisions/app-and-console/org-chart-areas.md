@@ -28,6 +28,9 @@ Areas page are unchanged.
 - **Metrics are asked for together**, 40 names a call
   (`askEveryReading` in `areas/gatewayReadings.ts`), never one call a box. Past
   40 names used to be dropped, and a bigger workspace has more than that.
+- **The Office and Chart load with the note and folder views**
+  (`files/workspaceViews.ts`), not with the first screen: the chart shares the
+  Areas page's code, which is over the first-load budget otherwise.
 
 **What a reversal costs.** Guessing from `owner:` shows a person responsible
 for work nobody gave them, and hiding the unheld areas hides exactly the gaps

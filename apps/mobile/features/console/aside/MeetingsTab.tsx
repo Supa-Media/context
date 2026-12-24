@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
+import { BackButton } from "../../design/components/BackButton";
 import { Button } from "../../design/components/Button";
 import { Dot } from "../../design/components/Dot";
 import { Icon } from "../../design/components/Icon";
@@ -409,17 +410,9 @@ function PastMeeting({
 
   return (
     <ScrollView contentContainerStyle={styles.body} testID="aside-meetings">
-      <Pressable
-        onPress={onBack}
-        role="button"
-        accessibilityLabel="Back to all meetings"
-        style={styles.back}
-        testID="aside-meeting-back"
-      >
-        <Text variant="foot" style={styles.backLabel}>
-          ‹ All meetings
-        </Text>
-      </Pressable>
+      <View style={styles.back}>
+        <BackButton alone to="All meetings" onPress={onBack} label="Back to all meetings" testID="aside-meeting-back" />
+      </View>
 
       <View style={styles.pastHead}>
         <Text variant="paneTitle" role="heading" aria-level={2}>
@@ -611,6 +604,7 @@ function Stranded({ record }: { record: MeetingRecord }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    back: { paddingHorizontal: space.x4, paddingTop: space.x2 },
     body: { paddingBottom: space.x4 },
     listFrame: { flex: 1, minHeight: 0 },
     listBody: { flex: 1, minHeight: 0 },
@@ -666,8 +660,6 @@ const makeStyles = (colors: Colors) =>
     stream: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: space.x1 },
     notes: { color: colors.text2 },
     segment: { color: colors.muted },
-    back: { paddingHorizontal: space.x4, paddingTop: space.x3 },
-    backLabel: { color: colors.noteLink },
     pastHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: 2 },
     pastActions: {
       paddingHorizontal: space.x4,
