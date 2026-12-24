@@ -301,9 +301,11 @@ upload worked. A failed upload leaves that build's stacks unreadable and never
 holds a release. Repository variable `POSTHOG_WEB_SOURCEMAPS=0` turns it off.
 
 The gateway and the incident inbox each run as one bundled file, so a frame's
-line is a line of that file. Their deploys build the bundle once more, upload its
-map (`scripts/server-source-map.mjs`) and hand the Worker `ERROR_SOURCE_MAP`:
-the file, the map's id and which lines are ours. The Worker leaves out every
+line is a line of that file. A job of its own (`upload-server-source-map.yml`),
+with PostHog's key and no other secret, builds the bundle once more and uploads its
+map (`scripts/server-source-map.mjs`). The deploy builds what it is about to ship
+and, only when that is the bundle whose map was uploaded, hands the Worker
+`ERROR_SOURCE_MAP`: the file, the map's id and which lines are ours. The Worker leaves out every
 frame outside those lines, a dependency's included, and PostHog reads the rest
 back as our files. The stack's text is never read, because it starts with the
 error's message; frames come from V8's call sites. When the upload fails, that

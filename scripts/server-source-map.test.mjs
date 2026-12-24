@@ -1,10 +1,14 @@
 /** What the deploy uploads so a server error reads back as our source, and the line list it hands the Worker (SUPA-256). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ourLines, prepare, repoPath, sourcesByLine, upload } from "./server-source-map.mjs";
+import { fileURLToPath } from "node:url";
+import { check, ourLines, prepare, repoPath, sourcesByLine, upload } from "./server-source-map.mjs";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 /** Six bundled lines: two of ours with an unmapped one between, two of a dependency, one with no mapping, one of ours. */
 function fixture() {
@@ -65,20 +69,108 @@ test("the setting is handed over only after the upload worked, and the copies ar
   assert.throws(() => upload(bundle, { ...options, run() { throw new Error("refused"); } }), /refused/);
 });
 
-for (const { file, name, release } of [
-  { file: "deploy-mcp.yml", name: "gateway", release: "context-gateway" },
-  { file: "deploy-sentry-worker.yml", name: "worker", release: "context-incident-inbox" },
+test("the deploy takes the setting only for the bundle it is about to ship", () => {
+  const { root, bundle } = fixture();
+  const { setting } = prepare(bundle, root);
+  assert.equal(check(bundle, setting, root), setting);
+  assert.throws(() => check(bundle, setting.replace("1-3", "1-4"), root), /another bundle/);
+  writeFileSync(bundle, readFileSync(bundle, "utf8").replace("dep();", "dep(1);"));
+  assert.throws(() => check(bundle, setting, root), /another bundle/);
+});
+
+const read = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+/** One step, and the shell it runs. */
+function stepOf(workflow, name) {
+  const text = workflow.split(`      - name: ${name}\n`)[1]?.split(/\n {6}(?:- |# )/)[0];
+  // Up to the next key of the step, such as the `env:` that may follow.
+  const lines = text?.split(/^ {8}run: /m)[1]?.split(/^ {8}(?=\w)/m)[0].split("\n");
+  assert.ok(lines, `${name} must have a run block`);
+  const script = lines[0] === "|" ? lines.slice(1).map((line) => line.slice(10)).join("\n") : lines[0];
+  return { text, script };
+}
+const jobOf = (workflow, id) => workflow.split(new RegExp(`^  ${id}:\\n`, "m"))[1].split(/^ {2}[\w-]+:$/m)[0];
+/** A folder of stub programs, first on the path. */
+function stubs(programs) {
+  const dir = mkdtempSync(join(tmpdir(), "server-map-bin-"));
+  for (const [name, body] of Object.entries(programs)) writeFileSync(join(dir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  return dir;
+}
+
+for (const works of [true, false]) {
+  test(`nothing posthog-cli says reaches the log when it ${works ? "works" : "fails"}`, () => {
+    const upload = stepOf(read("upload-server-source-map.yml"), "Upload the map");
+    const { bundle } = fixture();
+    const temp = mkdtempSync(join(tmpdir(), "server-map-step-"));
+    const tools = join(temp, "posthog-tools/node_modules/.bin");
+    mkdirSync(tools, { recursive: true });
+    mkdirSync(join(temp, "bundle"));
+    // From the repository's root, as the job builds it: a source of ours by its real path.
+    const map = JSON.parse(readFileSync(`${bundle}.map`, "utf8"));
+    map.sources[0] = join(ROOT, "apps/mcp/src/a.js");
+    writeFileSync(join(temp, "bundle/index.js"), readFileSync(bundle));
+    writeFileSync(join(temp, "bundle/index.js.map"), JSON.stringify(map));
+    writeFileSync(join(tools, "posthog-cli"), `#!/bin/bash\ntouch "${temp}/called"\necho PRIVATE-WORDS\necho PRIVATE-WORDS >&2\nexit ${works ? 0 : 1}\n`, { mode: 0o755 });
+    const output = join(temp, "output");
+    writeFileSync(output, "");
+    const ran = spawnSync("bash", ["-c", upload.script], { cwd: ROOT, encoding: "utf8", env: {
+      PATH: process.env.PATH, RUNNER_TEMP: temp, GITHUB_OUTPUT: output, GITHUB_SHA: "abc", BUNDLE: "index.js", RELEASE: "context-gateway",
+      POSTHOG_PERSONAL_API_KEY: "phx_fake", POSTHOG_PROJECT_ID: "1", EXPO_PUBLIC_POSTHOG_HOST: "",
+    } });
+    assert.ok(existsSync(join(temp, "called")), "the stub ran");
+    assert.equal(ran.status, works ? 0 : 1);
+    assert.doesNotMatch(ran.stdout + ran.stderr + readFileSync(output, "utf8"), /PRIVATE-WORDS|phx_fake/);
+    assert.match(readFileSync(output, "utf8"), works ? /^setting=index\.js\/[0-9a-f-]{36}\/1-3,7-7\n$/ : /^$/);
+  });
+}
+
+test("the upload job holds PostHog's key and no other secret, and its failure is not the run's", () => {
+  const workflow = read("upload-server-source-map.yml");
+  const secrets = new Set([...workflow.matchAll(/secrets\.(\w+)/g)].map(([, name]) => name));
+  assert.deepEqual([...secrets].sort(), ["EXPO_PUBLIC_POSTHOG_HOST", "POSTHOG_PERSONAL_API_KEY", "POSTHOG_PROJECT_ID"]);
+  assert.doesNotMatch(workflow.split("- name: Upload the map\n")[0], /secrets\./, "the unlocked install sees no key");
+  assert.match(workflow, /persist-credentials: false/);
+  assert.match(workflow, /^ {4}continue-on-error: true$/m);
+  // A job over its own limit is cancelled, which continue-on-error does not cover: the steps must run out first.
+  const limits = [...workflow.matchAll(/^ {8}timeout-minutes: (\d+)$/gm)].map(([, minutes]) => Number(minutes));
+  assert.equal(limits.length, workflow.match(/^ {6}- /gm).length, "every step has a limit");
+  assert.ok(limits.reduce((sum, minutes) => sum + minutes, 0) <= Number(/^ {4}timeout-minutes: (\d+)$/m.exec(workflow)[1]));
+  assert.match(workflow, /value: \$\{\{ jobs\.upload\.outputs\.setting \}\}/);
+  assert.match(workflow, /setting: \$\{\{ steps\.upload\.outputs\.setting \}\}/);
+});
+
+for (const { file, folder, bundle, name, release } of [
+  { file: "deploy-mcp.yml", folder: "apps/mcp", bundle: "index.js", name: "gateway", release: "context-gateway" },
+  { file: "deploy-sentry-worker.yml", folder: "infra/sentry-worker", bundle: "worker.js", name: "worker", release: "context-incident-inbox" },
 ]) {
-  test(`${file} uploads before it deploys, and a failed upload never holds the deploy`, () => {
-    const workflow = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8");
-    const at = workflow.indexOf(`- name: Upload the ${name}'s private source map\n`);
-    const deploy = workflow.indexOf(`- name: Deploy ${name}\n`);
-    assert.ok(at > 0 && at < deploy);
-    const step = workflow.slice(at, deploy);
-    assert.match(step, /^ +continue-on-error: true$/m);
-    assert.match(step, /^ +timeout-minutes: \d$/m);
-    assert.match(step, /wrangler deploy --dry-run --outdir/);
-    assert.match(step, new RegExp(`server-source-map\\.mjs "\\$out/\\w+\\.js" ${release} >> "\\$GITHUB_OUTPUT"`));
-    assert.match(workflow.slice(deploy), /ERROR_SOURCE_MAP: \$\{\{ steps\.frames\.outputs\.setting \}\}/);
+  test(`${file} hands its Worker the setting, and deploys without one`, () => {
+    const workflow = read(file);
+    const sourceMap = jobOf(workflow, "source-map");
+    assert.match(sourceMap, /uses: \.\/\.github\/workflows\/upload-server-source-map\.yml\n/);
+    assert.ok(sourceMap.includes(`folder: ${folder}\n      bundle: ${bundle}\n      release: ${release}\n`));
+
+    // The deploy waits for the map, and never asks how it went.
+    const job = jobOf(workflow, "deploy");
+    assert.match(job, /^ {4}needs: \[test, source-map\]$/m);
+    assert.match(job, /^ {4}if: \$\{\{ !cancelled\(\) && .*needs\.test\.result == 'success'/m);
+    assert.doesNotMatch(job, /needs\.source-map\.result|posthog\/cli|posthog-cli|POSTHOG_PERSONAL_API_KEY/);
+
+    const checked = stepOf(job, "Check the uploaded source map is this bundle's");
+    assert.match(checked.text, /^ +id: frames$/m);
+    assert.match(checked.text, /^ +continue-on-error: true$/m);
+    assert.match(checked.text, /UPLOADED: \$\{\{ needs\.source-map\.outputs\.setting \}\}/);
+    assert.ok(checked.script.includes(`server-source-map.mjs check "$RUNNER_TEMP/bundle/${bundle}" >> "$GITHUB_OUTPUT"`));
+
+    const deploy = stepOf(job, `Deploy ${name}`);
+    assert.ok(job.indexOf("- name: Check the uploaded source map") < job.indexOf(`- name: Deploy ${name}\n`));
+    assert.match(job.split(`- name: Deploy ${name}\n`)[1].split("\n      - name: ")[0], /ERROR_SOURCE_MAP: \$\{\{ steps\.frames\.outputs\.setting \}\}/);
+    // The step's own shell, with a stub in Wrangler's place.
+    const bin = stubs({ pnpm: 'echo "$*"' });
+    const run = (setting) => execFileSync("bash", ["-c", deploy.script], { cwd: join(ROOT, folder), encoding: "utf8", env: {
+      PATH: `${bin}:${process.env.PATH}`, GITHUB_SHA: "abc", MCP_WRANGLER_CONFIG: "wrangler.toml", POSTHOG_PROJECT_TOKEN: "phc_fake", ERROR_SOURCE_MAP: setting,
+    } });
+    assert.match(run(`${bundle}/fake/1-9,12-40`), new RegExp(`wrangler deploy.* --var ERROR_SOURCE_MAP:${bundle}/fake/1-9,12-40\\n`));
+    const without = run("");
+    assert.match(without, /wrangler deploy/);
+    assert.doesNotMatch(without, /ERROR_SOURCE_MAP/);
   });
 }

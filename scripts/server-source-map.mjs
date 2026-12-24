@@ -2,12 +2,17 @@
 /**
  * Let PostHog read a bundled Worker's error frames back as our own source (SUPA-256).
  *
- *   node scripts/server-source-map.mjs <built bundle> <release name>
+ *   node scripts/server-source-map.mjs upload <built bundle> <release name>
+ *   node scripts/server-source-map.mjs check <built bundle>
  *
- * Run by the deploy on what `wrangler deploy --dry-run --outdir` built, before the real deploy of the same commit. It
- * uploads that bundle's source map with `posthog-cli`, then prints `setting=<value>`, the Worker's `ERROR_SOURCE_MAP`
+ * `upload` runs in a job of its own (`upload-server-source-map.yml`), on what `wrangler deploy --dry-run --outdir` built,
+ * before the deploy of the same commit. It uploads that bundle's source map with `posthog-cli`, then prints `setting=<value>`, the Worker's `ERROR_SOURCE_MAP`
  * (`packages/shared/src/stackFrames.cjs`): the file, the map's id, and which of its lines are ours. Nothing is printed
  * unless the upload worked, so a Worker never sends frames nothing can read.
+ *
+ * `check` runs in the deploy job, on the bundle it is about to ship. It works the setting out again from that bundle and
+ * prints it only when it is the one `upload` answered (`UPLOADED`): the id is a digest, so a map of any other bundle, or
+ * an answer something else wrote, is refused.
  *
  * The bundle that ships is not changed. The id is a digest of the bundle and its map, stamped on the uploaded copies
  * where the CLI's own `inject` step would write it. The uploaded map names files from the repository's root, never
@@ -121,17 +126,28 @@ export function upload(bundlePath, { cli, host, name, release, env, run = execFi
   return made.setting;
 }
 
+/** The setting of the bundle about to ship, when it is the one whose map was uploaded. Else throws. */
+export function check(bundlePath, uploaded, root = ROOT) {
+  const { setting } = prepare(bundlePath, root);
+  if (setting !== uploaded) throw new Error("the uploaded map is another bundle's");
+  return setting;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const [command, bundlePath, name] = process.argv.slice(2);
   try {
-    const [bundlePath, name] = process.argv.slice(2);
-    const { POSTHOG_PERSONAL_API_KEY: key, POSTHOG_PROJECT_ID: project, GITHUB_SHA: release, POSTHOG_CLI: cli } = process.env;
-    if (!bundlePath || !name || !key || !project || !release || !cli) throw new Error("missing configuration");
-    const host = apiHost(process.env.EXPO_PUBLIC_POSTHOG_HOST?.trim() || "https://us.i.posthog.com");
-    const env = { ...process.env, POSTHOG_CLI_API_KEY: key, POSTHOG_CLI_PROJECT_ID: project, POSTHOG_CLI_TOKEN: key, POSTHOG_CLI_ENV_ID: project };
-    console.log(`setting=${upload(bundlePath, { cli, host, name, release, env })}`);
+    if (command === "check") {
+      console.log(`setting=${check(bundlePath, process.env.UPLOADED)}`);
+    } else {
+      const { POSTHOG_PERSONAL_API_KEY: key, POSTHOG_PROJECT_ID: project, GITHUB_SHA: release, POSTHOG_CLI: cli } = process.env;
+      if (command !== "upload" || !bundlePath || !name || !key || !project || !release || !cli) throw new Error("missing configuration");
+      const host = apiHost(process.env.EXPO_PUBLIC_POSTHOG_HOST?.trim() || "https://us.i.posthog.com");
+      const env = { ...process.env, POSTHOG_CLI_API_KEY: key, POSTHOG_CLI_PROJECT_ID: project, POSTHOG_CLI_TOKEN: key, POSTHOG_CLI_ENV_ID: project };
+      console.log(`setting=${upload(bundlePath, { cli, host, name, release, env })}`);
+    }
   } catch {
     // This log is public, and the CLI's own words can name the project.
-    console.error("Source map upload failed; this deploy's errors carry no frames.");
+    console.error(`::warning::Source map ${command === "check" ? "is not this bundle's" : "upload failed"}; this deploy's errors carry no frames.`);
     process.exitCode = 1;
   }
 }
