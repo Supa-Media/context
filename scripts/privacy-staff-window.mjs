@@ -100,6 +100,7 @@ export function table(opens, answer) {
     `| all | ${ids.length} | ${total} |`,
     "",
     `Of the staff_judged workspaces, with a share link to a named reader live in the window: ${Number.isInteger(answer.namedShares) ? answer.namedShares : "not read"}`,
+    `Notes there whose only grants come from share links now (upper bound on rows that could read wider): ${Number.isInteger(answer.shareOnly) ? answer.shareOnly : "not read"}`,
   ].join("\n");
 }
 
@@ -117,7 +118,7 @@ export function parseAdminEmails(raw) {
  * for every member. Groups named on the flag are counted in the table, not followed, so a nonzero group count means
  * `not_all_staff` may be short by those members.
  */
-export function judge(workspaceIds, { homes, members, users, flagRows, flagPeople, flagGroups, adminEmails, shares = [], from = 0 }) {
+export function judge(workspaceIds, { homes, members, users, flagRows, flagPeople, flagGroups, adminEmails, shares = [], grants = null, from = 0 }) {
   const flagRow = flagRows.find((row) => row.flagId === FLAG) ?? null;
   const named = new Set(flagPeople.filter((row) => row.flagId === FLAG).map((row) => row.userId));
   const groups = flagGroups.filter((row) => row.flagId === FLAG).length;
@@ -150,8 +151,23 @@ export function judge(workspaceIds, { homes, members, users, flagRows, flagPeopl
       .filter((row) => (row.recipientKind === "name" || row.recipientKind === "email") && (row.status === "active" || (typeof row.revokedAt === "number" && row.revokedAt >= from)))
       .map((row) => row.workspaceId),
   );
-  const namedShares = workspaceIds.filter((id, i) => words[i] === "staff_judged" && withNamed.has(id)).length;
-  return { flagRow: flagRow?.mode ?? null, named: named.size, groups, words, namedShares };
+  const atRisk = new Set(workspaceIds.filter((id, i) => words[i] === "staff_judged" && withNamed.has(id)));
+  const namedShares = atRisk.size;
+  // Where the object could have read wider than Convex (#1395 with an inherit write): Convex kept a row whose only
+  // grants came from share links, which renders token-only for members, while the object's row had no list and
+  // inherited. Counted per note from `nodeAccess`, without the base (on `nodes`, too large for one read), so this is
+  // an upper bound: a note counted here may have a team or private base, where the two agree or the object is narrower.
+  let shareOnly = null;
+  if (Array.isArray(grants)) {
+    const sources = new Map();
+    for (const row of grants) {
+      if (!atRisk.has(row.workspaceId)) continue;
+      if (!sources.has(row.nodeId)) sources.set(row.nodeId, new Set());
+      sources.get(row.nodeId).add(row.source);
+    }
+    shareOnly = [...sources.values()].filter((set) => set.size === 1 && set.has("share")).length;
+  }
+  return { flagRow: flagRow?.mode ?? null, named: named.size, groups, words, namedShares, shareOnly };
 }
 
 // Convex refuses a page over 32,000 items and the CLI asks for --limit + 1 (reserved-names-occupancy.yml), so a
@@ -197,6 +213,7 @@ export function readConvex(env, run = (args) => npx(args, env)) {
     flagPeople: read("featureFlagPeople"),
     flagGroups: read("featureFlagGroups"),
     shares: read("noteShares"),
+    grants: read("nodeAccess"),
     adminEmails: parseAdminEmails(raw),
   };
 }

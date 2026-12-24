@@ -83,7 +83,7 @@ test("too many members is out of range even when all are staff", () => {
 test("a console row of off turns it off for staff; a named person counts as on", () => {
   const off = base();
   off.flagRows = [{ flagId: FLAG, mode: "off" }, { flagId: "other.flag", mode: "everyone" }];
-  assert.deepEqual(judge(["ws_staff"], off), { flagRow: "off", named: 0, groups: 0, words: ["not_all_staff"], namedShares: 0 });
+  assert.deepEqual(judge(["ws_staff"], off), { flagRow: "off", named: 0, groups: 0, words: ["not_all_staff"], namedShares: 0, shareOnly: null });
   const people = base();
   people.flagRows = [{ flagId: FLAG, mode: "people" }];
   people.flagPeople = [{ flagId: FLAG, userId: "u_person" }, { flagId: "other.flag", userId: "u_unverified" }];
@@ -115,6 +115,7 @@ test("readConvex reads existing tables only and refuses a table one read may hav
     "convex data featureFlagPeople",
     "convex data featureFlagGroups",
     "convex data noteShares",
+    "convex data nodeAccess",
   ]);
   const full = (args) => (args[1] === "env" ? "" : '{"a":1}\n'.repeat(31999));
   assert.throws(() => readConvex({}, full), /too many rows for one read/);
@@ -136,4 +137,21 @@ test("only staff_judged workspaces with a named reader's link live in the window
   assert.deepEqual(answer.words, ["staff_judged", "staff_judged", "staff_judged", "not_all_staff"]);
   assert.equal(answer.namedShares, 2);
   assert.ok(table(new Map([["a", 1], ["b", 1], ["c", 1], ["d", 1]]), answer).includes("live in the window: 2"));
+});
+
+test("share-only notes are counted in the at-risk workspaces only", () => {
+  const tables = { ...base(), from: 1000 };
+  tables.shares = [{ workspaceId: "ws_staff", recipientKind: "name", status: "active" }, { workspaceId: "ws_mixed", recipientKind: "name", status: "active" }];
+  tables.grants = [
+    { workspaceId: "ws_staff", nodeId: "n1", source: "share" },
+    { workspaceId: "ws_staff", nodeId: "n1", source: "share" },
+    { workspaceId: "ws_staff", nodeId: "n2", source: "share" },
+    { workspaceId: "ws_staff", nodeId: "n2", source: "privacy.md" },
+    { workspaceId: "ws_staff", nodeId: "n3", source: "owner" },
+    { workspaceId: "ws_mixed", nodeId: "n4", source: "share" },
+  ];
+  const answer = judge(["ws_staff", "ws_mixed"], tables);
+  assert.equal(answer.shareOnly, 1);
+  assert.ok(table(new Map([["a", 1], ["b", 1]]), answer).includes("could read wider): 1"));
+  assert.equal(judge(["ws_staff"], { ...tables, grants: [] }).shareOnly, 0);
 });
