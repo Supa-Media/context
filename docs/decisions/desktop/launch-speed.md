@@ -173,6 +173,19 @@ after the first, the apps taking turns, medians:
 
 Rust finished first in nine rounds of ten and used more memory in all ten. It is
 one run on one Mac in ordinary use, with no notes loaded.
+
+The same Mac an hour later, signed in with notes loaded, ten launches each after
+the first:
+
+| | Electron | Rust |
+|---|---|---|
+| Window | 1.21 s | 0.47 s |
+| All but 2% of the page in place | 1.41 s | 0.90 s |
+| Page filled in (8 rounds, worked out afterwards) | 2.8 s | 2.5 s |
+| Memory | 506 MB (448 to 639) | 595 MB (451 to 988) |
+
+Rust's extra memory, and its swings, are in WebKit's page process. The reason is
+not known.
 `apps/desktop-tauri/bench/RealMac.swift` is the program that did it.
 
 Nor does it matter where the console's code comes from. The app's files, the
