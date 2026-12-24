@@ -161,7 +161,10 @@ fn build(
         builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
-            .traffic_light_position(tauri::LogicalPosition::new(x, y));
+            .traffic_light_position(tauri::LogicalPosition::new(
+                x,
+                crate::window_buttons::y_for(y),
+            ));
         if let Some(begun) = crate::head_start::take() {
             builder = builder.with_webview_configuration(begun);
         } else if shell.flags.custom_data_dir {
