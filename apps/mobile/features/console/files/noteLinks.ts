@@ -10,6 +10,7 @@ import {
 } from "@codemirror/view";
 import { indexByName, linkAnchor, looseName, parseLinks, resolveLink, styleOf } from "@context/shared/src/links";
 
+import { absentPath } from "./absentPath";
 import { webUrl } from "./webUrl";
 import { tagUnder } from "./tagUnder";
 import { linkHoldGesture, type HeldLink } from "./linkHold";
@@ -90,7 +91,9 @@ import {
  * in an unexpanded folder — the normal case — rendering as plain text, which is
  * a worse lie than the one it avoids. Following a link to a note that is not
  * there lands on the editor's own "that file does not exist", which is the same
- * answer Obsidian gives and an honest one.
+ * answer Obsidian gives and an honest one. Where the whole list has arrived and
+ * notes can be made (`NoteLinkContext.whole`), the question can be answered, and
+ * a path with no note is drawn missing.
  *
  * A **bare** `[[name]]` is the exception and is drawn only when the paths this
  * surface does know resolve it unambiguously. It has no path to resolve to
@@ -141,6 +144,11 @@ export interface NoteLinkContext {
    * module comment.
    */
   paths?: readonly string[];
+  /**
+   * `paths` is every note this person can see. A link to a path that isn't in
+   * it is then a missing note, drawn and pressed as one, where notes can be made.
+   */
+  whole?: boolean;
   /**
    * A click, a ⌘-click, a middle-click, or a tap. `anchor` is the place inside
    * the note the link names (`[[day#msg-…]]`), for the note to scroll to.
@@ -315,8 +323,23 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   const tied = (name: string): boolean =>
     [...indexByName(ref.current.paths ?? []).keys()].some((known) => looseName(known) === looseName(name));
 
-  const spansOf = (view: EditorView): NoteLinkSpan[] =>
-    noteLinksIn(view.state.doc.toString(), ref.current);
+  /** The links in the text: those that open, and those with no note (`target` is what a press asks for). */
+  const linksOf = (text: string): { open: NoteLinkSpan[]; missing: { from: number; to: number; name: string; target: string }[] } => {
+    const { paths, whole } = ref.current;
+    const open: NoteLinkSpan[] = [];
+    const missing = unresolvedNoteLinksIn(text, ref.current).map((span) => ({ ...span, target: span.name }));
+    for (const span of noteLinksIn(text, ref.current)) {
+      // Rooted, so a note at the top of the workspace is not read as a bare name.
+      if (canMake() && whole === true && text[span.from] !== "!" && absentPath(span.path, paths ?? [])) {
+        missing.push({ from: span.from, to: span.to, name: span.path.replace(/\.md$/, ""), target: `/${span.path}` });
+      } else open.push(span);
+    }
+    return { open, missing };
+  };
+  const missingAt = (view: EditorView, pos: number) =>
+    linksOf(view.state.doc.toString()).missing.find((span) => pos >= span.from && pos <= span.to);
+
+  const spansOf = (view: EditorView): NoteLinkSpan[] => linksOf(view.state.doc.toString()).open;
 
   const decorations = ViewPlugin.fromClass(
     class {
@@ -333,10 +356,10 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   );
 
   function build(view: EditorView): DecorationSet {
-    const text = view.state.doc.toString();
+    const { open, missing } = linksOf(view.state.doc.toString());
     const marks = [
-      ...noteLinksIn(text, ref.current).map((span) => linkMark.range(span.from, span.to)),
-      ...unresolvedNoteLinksIn(text, ref.current).map((span) =>
+      ...open.map((span) => linkMark.range(span.from, span.to)),
+      ...missing.map((span) =>
         (canMake() ? makesNoteMark : unresolvedMark).range(span.from, span.to),
       ),
     ];
@@ -372,9 +395,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
 
   /** Over a bare name nothing answers to: say so, rather than look followable. */
   const unresolvedTooltip = (view: EditorView, pos: number): Tooltip | null => {
-    const missing = unresolvedNoteLinksIn(view.state.doc.toString(), ref.current).find(
-      (span) => pos >= span.from && pos <= span.to,
-    );
+    const missing = missingAt(view, pos);
     if (missing === undefined) return null;
     return {
       pos: missing.from,
@@ -390,7 +411,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         hint.className = "cm-note-link-hint";
         hint.textContent = !noteUxOn()
           ? "No note has this name, or more than one does"
-          : tied(missing.name)
+          : missing.target === missing.name && tied(missing.name)
             ? "Two notes have this name"
             : canMake()
               ? "No note yet. Click to create it"
@@ -471,8 +492,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
     const note = noteLinkAt(spansOf(view), pos);
     if (note !== null) return note;
     if (canMake()) {
-      const missing = unresolvedNoteLinksIn(view.state.doc.toString(), ref.current).find((span) => pos >= span.from && pos <= span.to);
-      if (missing !== undefined) return { from: missing.from, to: missing.to, missing: missing.name };
+      const missing = missingAt(view, pos);
+      if (missing !== undefined) return { from: missing.from, to: missing.to, missing: missing.target };
     }
     if (ref.current.onOpenUrl === undefined) return null;
     return webLinkAt(view.state, pos);

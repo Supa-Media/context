@@ -126,6 +126,7 @@ export function LiveEditor({
   onLinkHold,
   notePath,
   notePaths,
+  notePathsWhole,
   onSubmitForm,
   onReadFormResponses,
   onVoteForm,
@@ -525,8 +526,8 @@ export function LiveEditor({
     relative link in it as plain prose.
   */
   useEffect(() => {
-    bridge.setLinks(notePath ?? null, notePaths, makesNotes);
-  }, [bridge, notePath, notePaths, makesNotes]);
+    bridge.setLinks(notePath ?? null, notePaths, makesNotes, notePathsWhole);
+  }, [bridge, notePath, notePaths, makesNotes, notePathsWhole]);
 
   /*
     Whether a plugin can be asked for suggestions right now.

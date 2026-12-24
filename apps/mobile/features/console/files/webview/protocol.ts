@@ -305,7 +305,7 @@ export type ToGuest =
    * is a nice-to-have for one link style, and a bucket's entire key list across
    * a `postMessage` on every note open is not a trade worth making for it.
    */
-  | { v: number; type: "links"; path: string | null; paths?: readonly string[]; makes?: boolean } // `makes`: answer a pressed name with `missing-note`
+  | { v: number; type: "links"; path: string | null; paths?: readonly string[]; makes?: boolean; whole?: boolean } // `whole`: `paths` is every note; `makes`: answer a pressed name with `missing-note`
   /**
    * A key on the accessory bar was pressed. Run it against the real editor.
    *

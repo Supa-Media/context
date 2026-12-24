@@ -696,6 +696,7 @@ export function BrowseDocument({
         // to every note in a folder nobody had expanded — which on a phone,
         // where no file tree is drawn at all, was close to every note.
         notePaths={files.linkPaths}
+        notePathsWhole={files.notePathsIndexed === true}
         /*
           Absent wherever there is no context to run the passphrase machinery
           against — `noteEncryption` refuses cleanly with no workspace, but a

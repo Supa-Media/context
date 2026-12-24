@@ -838,6 +838,7 @@ export function mountGuest(
           ...links.current,
           path: message.path,
           paths: message.paths,
+          whole: message.whole === true,
           onMissing: message.makes === true ? (target, at) => bridge.post({ v: PROTOCOL_VERSION, type: "missing-note", target, at }) : undefined,
         };
         // The decorations are built by a view plugin keyed on document and

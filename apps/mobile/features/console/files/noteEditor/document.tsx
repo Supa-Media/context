@@ -88,6 +88,7 @@ export function noteDocument(view: NoteView) {
     scroller,
     offset,
     notePaths,
+    notePathsWhole,
     onOpenLink,
     onOpenTag,
     onMissingNote,
@@ -538,6 +539,7 @@ export function noteDocument(view: NoteView) {
           accessibilityLabel={`${state.path} markdown`}
           notePath={state.path}
           notePaths={notePaths}
+          notePathsWhole={notePathsWhole}
           /*
             A click and a tap go to the note; a ⌘-click opens it behind. The
             asymmetry is the gesture's, not the destination's — see

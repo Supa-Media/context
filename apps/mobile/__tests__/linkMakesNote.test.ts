@@ -113,12 +113,12 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-function mounted(context: Partial<NoteLinkContext>) {
+function mounted(context: Partial<NoteLinkContext>, doc = "see [[Romans 8]] today") {
   const ref: { current: NoteLinkContext } = { current: { path: FROM, paths: [FROM], onOpen: () => {}, ...context } };
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   const view = new EditorView({
-    state: EditorState.create({ doc: "see [[Romans 8]] today", extensions: [markdownLanguage(), livePreview(), noteLinks(ref)] }),
+    state: EditorState.create({ doc, extensions: [markdownLanguage(), livePreview(), noteLinks(ref)] }),
     parent,
   });
   cleanup = () => (view.destroy(), parent.remove());
@@ -176,6 +176,32 @@ describe("in the editor", () => {
     expect(onMissing).toHaveBeenCalledTimes(1);
     expect(held).toEqual([{ label: "Romans 8", missing: "Romans 8", removable: true }]);
     expect(linkHoldActions(held[0]!, true)).toEqual(["edit", "remove"]);
+  });
+});
+
+describe("a link written as a path", () => {
+  const paths = [FROM, "bible/Romans 8.md", "bible/study/monday.md"];
+  const faded = (doc: string, context: Partial<NoteLinkContext> = {}) =>
+    mounted({ paths, whole: true, onMissing: () => {}, ...context }, doc).link();
+
+  test("with no note there, it is faded like a name and a press asks for that path", () => {
+    const onMissing = jest.fn();
+    const onOpen = jest.fn();
+    const link = faded("[[bible/hope]] here", { onMissing, onOpen });
+    expect(link.classList.contains("cm-note-link-makes")).toBe(true);
+    click(link);
+    expect(onMissing.mock.calls[0]![0]).toBe("/bible/hope.md");
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(plan("/bible/hope.md", paths)).toEqual({ kind: "make", folder: "bible", name: "hope.md" });
+    expect(plan("/hope.md", paths)).toEqual({ kind: "make", folder: "", name: "hope.md" });
+  });
+
+  test("stays solid for a note or folder that is there, a picture, or a list that isn't whole", () => {
+    for (const doc of ["[[bible/romans-8]] x", "[[bible/study]] x", "[a](bible/Romans%208.md) x", "![[bible/hope]] x"]) {
+      expect(faded(doc)).toBeNull();
+    }
+    expect(faded("[[bible/hope]] x", { whole: false })).toBeNull();
+    expect(faded("[[bible/hope]] x", { onMissing: undefined })).toBeNull();
   });
 });
 

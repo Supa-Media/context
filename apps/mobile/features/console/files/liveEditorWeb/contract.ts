@@ -269,6 +269,8 @@ export interface LiveEditorProps {
   notePath?: string | null;
   /** Paths this surface knows of, for bare `[[name]]` links. Usually partial. */
   notePaths?: readonly string[];
+  /** `notePaths` is every note this person can see (`NoteLinkContext.whole`). */
+  notePathsWhole?: boolean;
   /**
    * Send one filled-in form block.
    *

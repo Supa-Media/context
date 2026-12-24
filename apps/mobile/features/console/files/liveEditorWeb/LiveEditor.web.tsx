@@ -103,6 +103,7 @@ export function LiveEditor({
   onLinkHold,
   notePath,
   notePaths,
+  notePathsWhole,
   onSubmitForm,
   onReadFormResponses,
   onVoteForm,
@@ -186,6 +187,7 @@ export function LiveEditor({
   links.current = {
     path: notePath ?? null,
     paths: notePaths,
+    whole: notePathsWhole,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
     onOpenUrl,
     onOpenTag,
@@ -419,7 +421,7 @@ export function LiveEditor({
   // The note list often lands after the note, and no transaction carries it: draw the links again (`noteLinks.ts`).
   useEffect(() => {
     view.current?.dispatch({ effects: refreshNoteLinks.of(null) });
-  }, [notePaths, onMissingNote !== undefined]);
+  }, [notePaths, notePathsWhole, onMissingNote !== undefined]);
 
   const shownPath = useRef(notePath ?? null);
   useEffect(() => {

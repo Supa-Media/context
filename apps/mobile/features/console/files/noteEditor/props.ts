@@ -170,6 +170,8 @@ export interface NoteEditorProps {
   onMissingNote?: (target: string, at?: LinkRect) => void;
   /** Paths the console knows of, for bare `[[name]]` links. Usually partial. */
   notePaths?: readonly string[];
+  /** `notePaths` is every note this person can see (`NoteLinkContext.whole`). */
+  notePathsWhole?: boolean;
   /**
    * The phone's path bar, above the notices and above the inline title.
    *

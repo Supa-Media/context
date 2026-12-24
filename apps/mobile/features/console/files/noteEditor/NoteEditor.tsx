@@ -121,6 +121,7 @@ export function NoteEditor({
   onOpenTag,
   onMissingNote,
   notePaths,
+  notePathsWhole,
   onSuggest,
   onPickSuggestion,
   onPreviewLinks,
@@ -510,7 +511,7 @@ export function NoteEditor({
     texInNote,
     // Props, as destructured above.
     state, presence, drawingCollaboration, visibility, say, canEdit, reading, notices, pathBar,
-    onChange, onSave, onDiscard, onUseTheirs, onKeepMine, onOpenLink, onOpenTag, onMissingNote, notePaths, onSuggest,
+    onChange, onSave, onDiscard, onUseTheirs, onKeepMine, onOpenLink, onOpenTag, onMissingNote, notePaths, notePathsWhole, onSuggest,
     onPickSuggestion, onPreviewLinks, onSubmitForm, onReadFormResponses, onVoteForm,
     onUpdateFormResponse, onRetractFormResponse, onLoadImage, onStoreImage, onImageProblem,
     folderLists, people, onTitleCaret, titleNote, nameEdit, encryption, activity, activityShared, activityEditable, onOpenNote, trashed,

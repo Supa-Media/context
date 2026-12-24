@@ -588,6 +588,10 @@ SUPA-341, 2026-12-24, behind `notes.editor-ux` (off until QA passes). A faded
 - **Where it goes.** A bare name is made beside the note it is in. A path is made
   at that path, only in a folder that exists: a mistyped one would leave a folder
   behind.
+- **A link to a path fades too, once the whole list is here.** `notePathsIndexed`
+  says the list holds every note this person can see, so a path not in it is a
+  missing note, drawn and pressed as one. Before that, or where notes can't be
+  added, a path link stays solid: a short list proves nothing.
 - **Only a plain click or a tap.** ⌘-click and middle-click do nothing, a hold
   opens the link's menu without Open, and a read-only note has nothing to press.
 - **The phone's bridge message goes one way.** `missing-note` carries the name

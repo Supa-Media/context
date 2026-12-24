@@ -175,7 +175,7 @@ export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" 
    * A relative link cannot be resolved without the first, and the guest has no
    * other way to learn it — a note's path is not in its bytes.
    */
-  setLinks: (path: string | null, paths?: readonly string[], makes?: boolean) => void;
+  setLinks: (path: string | null, paths?: readonly string[], makes?: boolean, whole?: boolean) => void;
   /**
    * Run one of the accessory bar's commands against the editor.
    *
@@ -247,7 +247,8 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
   let vars: Readonly<Record<string, string>> = {};
   let showMarkdown = false;
   let linkMakes = false;
-  const linksMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "links", path: linkPath, paths: linkPaths, ...(linkMakes ? { makes: true } : {}) });
+  let linkWhole = false;
+  const linksMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "links", path: linkPath, paths: linkPaths, ...(linkMakes ? { makes: true } : {}), ...(linkWhole ? { whole: true } : {}) });
   let inset = 0;
   let askSlot: number | null = null;
   /**
@@ -396,7 +397,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
       inset = bottom;
       post({ v: PROTOCOL_VERSION, type: "inset", bottom });
     },
-    setLinks: (path, paths, makes = false) => {
+    setLinks: (path, paths, makes = false, whole = false) => {
       /*
         Capped rather than sent whole. `paths` only improves one link style — a
         bare `[[name]]` — and a bucket's whole key list across a `postMessage`
@@ -405,10 +406,11 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
         degradation that costs one style and never a wrong destination.
       */
       const capped = paths === undefined || paths.length > LINK_PATHS_CAP ? undefined : paths;
-      if (path === linkPath && sameList(capped, linkPaths) && makes === linkMakes && ready) return;
+      if (path === linkPath && sameList(capped, linkPaths) && makes === linkMakes && whole === linkWhole && ready) return;
       linkPath = path;
       linkPaths = capped;
       linkMakes = makes;
+      linkWhole = whole;
       post(linksMessage());
     },
     setSuggest: (available) => {
