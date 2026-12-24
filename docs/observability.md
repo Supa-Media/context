@@ -49,6 +49,12 @@ The design was approved on the private-beta artboard (2026-09-29).
   public DSN) is the only address, and `FEEDBACK_INTAKE=disabled` stops intake
   without a deploy. With neither, `feedbackAvailable` is false and the app
   draws no report button.
+- During the PostHog move, with `POSTHOG_ERRORS_ENABLED=true` and
+  `POSTHOG_PROJECT_TOKEN` set, each delivered report also sends one
+  `feedback_report` event to PostHog (`lib/observability/posthog.ts`), linked
+  to the error by `$exception_event_id`. It carries only fixed-list values
+  (source, channel, platform, whether a picture was attached) and the report id:
+  never the message, screen, activity log, picture, account or build.
 - The server checks every limit the report screen promises, whatever client
   sent it (`lib/feedback/report.ts`, shapes shared with the app in
   `packages/shared/src/feedbackReport.ts`): signed in; a message of at most
