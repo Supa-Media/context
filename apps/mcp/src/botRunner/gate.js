@@ -56,6 +56,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
+import { heldForTex } from "./onTex.js";
 import { chooseSignIn } from "./signInSteps.js";
 
 const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
@@ -186,6 +187,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, mine, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
+  // A bot on Tex's system is answered there, so the box starts nothing for it (`onTex.js`).
+  const held = await heldForTex(card, session, env);
+  if (held !== null) return end(held);
   const primary = runSettings(card.props);
   const primaryAdapter = harnessOf(primary.harness);
   if (!primaryAdapter) return end("self-hosted");

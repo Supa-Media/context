@@ -259,7 +259,7 @@ export function BotsPage(props: BotsPageProps) {
     const inPanel = onPanel !== undefined;
     const back = inPanel || helper !== undefined ? () => setSelected(slug) : () => setChatting(null);
     chatProps = {
-      bot: chatBot, me, path, exists: helperNotes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
+      bot: chatBot, me, path, exists: helperNotes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine), card: notes.find((note) => note.path === chatBot.card.path)?.properties ?? {},
       ...(helper === undefined ? {} : { helper }),
       ...(workspaceId === undefined ? {} : { workspaceId }), ...(lookups === undefined ? {} : { lookups }),
       onBack: back,
