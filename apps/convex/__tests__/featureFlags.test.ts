@@ -162,11 +162,12 @@ describe("a flag on for staff in code", () => {
     expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual(["app.default-on"]);
   });
 
-  test("the flags launched to staff: shared with me, share cards and visibility in objects (reads launched to everyone, 2026-12-02; saves, 2026-12-07; the trash list, 2026-12-09), Projects PR state (Steve Jobs, 2026-12-06), the project lifecycle (Seyi, 2026-12-07; on for everyone since, Dev2), and the starter notes (SUPA-205, Steve Jobs, 2026-12-09; on for everyone since, Sayo, 2026-12-10); bots on Cloudflare (SUPA-208, Seyi, 2026-12-11); the browser copy of opened notes (SUPA-272 option C, Dev, 2026-12-22); privacy judged from the workspace object (SUPA-93, Seyi, 2026-12-22, staff first); grants judged by the workspace object (SUPA-93 step 2, Linus, 2026-12-24, staff first)", async () => {
+  test("the flags launched to staff: shared with me, share cards and visibility in objects (reads launched to everyone, 2026-12-02; saves, 2026-12-07; the trash list, 2026-12-09), Projects PR state (Steve Jobs, 2026-12-06), the project lifecycle (Seyi, 2026-12-07; on for everyone since, Dev2), and the starter notes (SUPA-205, Steve Jobs, 2026-12-09; on for everyone since, Sayo, 2026-12-10); bots on Cloudflare (SUPA-208, Seyi, 2026-12-11); the browser copy of opened notes (SUPA-272 option C, Dev, 2026-12-22); privacy judged from the workspace object (SUPA-93, Seyi, 2026-12-22, staff first); grants judged by the workspace object (SUPA-93 step 2, Linus, 2026-12-24, staff first); one kind of bot (SUPA-367, Seyi, 2026-12-24)", async () => {
     const real = createRequire(import.meta.url)("../../../packages/shared/src/texShared/flags.cjs") as { FLAGS: Record<string, { staff?: boolean }> };
     const staffFirst = Object.entries(real.FLAGS).filter(([, flag]) => flag.staff === true).map(([id]) => id).sort();
     expect(staffFirst).toEqual([
       "app.browser-copy",
+      "bots.own-computers",
       "files.privacy-from-object",
       "files.share-cards-in-objects",
       "mcp.orient-bound-held",

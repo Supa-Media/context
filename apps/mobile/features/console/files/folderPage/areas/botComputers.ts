@@ -105,6 +105,7 @@ export function waitingReason(reason: string | undefined): string {
   if (reason === "botsNotAllowed") return "That computer isn't lent to bots";
   if (reason === "offline") return "That computer is offline";
   if (reason === "off" || reason === "inUse") return "That computer is in use";
+  if (reason === "notOn") return "Bots on computers aren't switched on for you yet";
   if (reason === "cloudRun") return "Its last run in Context's cloud is still finishing";
   if (reason === "tool") return "That computer can't run its coding tool for it";
   return "No computer has room right now";

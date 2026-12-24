@@ -110,12 +110,16 @@ jest.mock("../features/tex/chat/TexChatTab", () => ({
   },
 }));
 
+let mockFlags: string[] = [];
+jest.mock("../features/flags/useFlag", () => ({ useFlagWhereConnected: (flag: string) => mockFlags.includes(flag) }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { AsidePanel } from "../features/console/aside/AsidePanel";
 import { forgetAsideChoice } from "../features/console/aside/asideChoice";
+import type { ComputersTarget } from "../features/console/computers/ComputersTab";
 import { NO_MEETING } from "../features/console/aside/tabs";
 import { APPROVALS } from "./approvalsFixture";
 import type { ApprovalsView } from "../features/approvals/useApprovals";
@@ -223,6 +227,7 @@ afterEach(() => {
   mockRecords = [];
   mockCalls.length = 0;
   mockTexProps.length = 0;
+  mockFlags = [];
 });
 
 /** Let pending promises resolve and React commit what they changed. */
@@ -239,6 +244,7 @@ function mount(
     started?: number | null;
     approvals?: ApprovalsView;
     tex?: typeof TEX | null;
+    computers?: ComputersTarget | null;
     onNewMeeting?: (() => void) | null;
     resume?: { detail: string; onResume: () => void } | null;
   } = {},
@@ -256,6 +262,7 @@ function mount(
         started: options.started ?? null,
         approvals: options.approvals,
         tex: options.tex ?? null,
+        computers: options.computers ?? null,
         onOpenNote: options.onOpenNote === undefined ? () => {} : options.onOpenNote,
         onNewMeeting: options.onNewMeeting ?? null,
         resume: options.resume ?? null,
@@ -292,6 +299,15 @@ describe("the tabs", () => {
     expect(panel.find("aside-tab-chat")).toBeNull();
     expect(panel.find("aside-chat")).toBeNull();
     expect(panel.text()).not.toContain("Chat");
+  });
+
+  test("Computers is on the rail only for someone it is switched on for", () => {
+    const computers = { ...TEX, handle: "nora", open: () => {} };
+    expect(mount({ tex: TEX, computers }).find("aside-tab-computers")).toBeNull();
+    mockFlags = ["bots.own-computers"];
+    expect(mount({ tex: TEX, computers }).find("aside-tab-computers")).not.toBeNull();
+    // Nothing to list for someone with no workspace of their own, switched on or not.
+    expect(mount({ tex: TEX }).find("aside-tab-computers")).toBeNull();
   });
 
   // That Approvals is no longer a tab, and that the Tex chat carries it: `asidePanelTexApprovals.test.ts`.

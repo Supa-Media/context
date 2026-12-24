@@ -129,6 +129,7 @@ describe("the status the gateway gives", () => {
     expect(waitingReason("off")).toBe("That computer is in use");
     expect(waitingReason("inUse")).toBe("That computer is in use");
     expect(waitingReason("cloudRun")).toBe("Its last run in Context's cloud is still finishing");
+    expect(waitingReason("notOn")).toBe("Bots on computers aren't switched on for you yet");
     expect(waitingReason("tool")).toBe("That computer can't run its coding tool for it");
     expect(waitingReason(undefined)).toBe("No computer has room right now");
     expect(waitingReason("somethingNew")).toBe("No computer has room right now");
@@ -153,6 +154,13 @@ describe("the bot's panel", () => {
     await press(one("bot-run-runs-on-computer", container));
     await press(one("bot-run-runs_on-save", container));
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["runs_on", "computer"], ["computer", "any"]]]]);
+  });
+
+  test("with bots on computers switched off there is no computer to pick, and a card that already names one keeps its choice", async () => {
+    // Switched off, the page is handed no way to read computers (`useBotRunIO`).
+    const off = await panel({ run: fakeIO(status("idle", 0)) });
+    await press(one("bot-run-row-runs_on", off.container));
+    expect(all("bot-run-runs-on-computer", off.container)).toHaveLength(0);
   });
 
   /*

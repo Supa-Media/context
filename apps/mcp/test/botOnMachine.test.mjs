@@ -51,7 +51,7 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false } = {}) {
+function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, vault = [], vaultThrows = false, flags = ["bots.own-computers"] } = {}) {
   const clock = { at: 1_793_770_000_000 };
   const now = () => clock.at;
   const sql = sqlite();
@@ -85,7 +85,7 @@ function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade"
         return { status: "ended" };
       },
     },
-    resolve: async (token) => ({ workspaceId: WS, actorUserId: users[token.slice(TOKEN.length)], scope: "team", flags: [] }),
+    resolve: async (token) => ({ workspaceId: WS, actorUserId: users[token.slice(TOKEN.length)], scope: "team", flags }),
     openStore: async (session) => ({ userId: session.actorUserId }),
     attach: (opened, session) => {
       opened.actor = { userId: session.actorUserId, workspaceId: WS, name: null };
@@ -481,6 +481,15 @@ test("Tex receives no event for a bot's run, and still receives every event of i
   await w.frame(server, { type: "accept", runId: job.runId });
   await w.frame(server, { type: "result", runId: job.runId, outcome: "finished", answer: "done", wallMs: 1000 });
   assert.deepEqual(w.tex.slice(1).map((event) => [event.kind, event.jobId]), [["accepted", "job_1"], ["result", "job_1"]]);
+});
+
+test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
+  const w = world({ flags: [] });
+  const server = await w.connect(await w.add("mch_nora", "user_nora"));
+  await w.deliver();
+  assert.equal(w.assigns(server).length, 0);
+  assert.equal(w.row().reason, "notOn");
+  assert.equal(w.calls.ended.length, w.calls.minted.length);
 });
 
 test("a run the computer refuses ends its grant, writes no transcript and waits; stop cancels the run on the machine", async () => {

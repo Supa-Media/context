@@ -313,7 +313,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
       {id === "runs_on" ? (
         <>
           {/* Three places, as rows like the Computer row's list: side by side they wrapped to a second line in the panel. */}
-          <OptionRows<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(run.harness) }, { id: "self-hosted", label: "Self-hosted" }, { id: "computer", label: "A computer", disabled: !computerAllowed(run.harness) }]} value={draft.runsOn} onPick={(runsOn) => put({ runsOn })} testID="bot-run-runs-on" />
+          <OptionRows<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(run.harness) }, { id: "self-hosted", label: "Self-hosted" }, ...(io.computers !== undefined || run.runsOn === "computer" ? [{ id: "computer" as const, label: "A computer", disabled: !computerAllowed(run.harness) }] : [])]} value={draft.runsOn} onPick={(runsOn) => put({ runsOn })} testID="bot-run-runs-on" />
           {!cloudAllowed(run.harness) ? <Note testID="bot-run-cloud-only">{CLOUD_ONLY_WORDS}</Note> : null}
           <Note>{runsOnNote(draft.runsOn)}</Note>
         </>

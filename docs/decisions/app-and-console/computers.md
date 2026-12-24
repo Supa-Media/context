@@ -9,6 +9,12 @@ word `machine`.
 This file is the contract between the pieces. A change to one side changes this file in
 the same pull request.
 
+## Who has it
+
+Behind `bots.own-computers`, on for staff and nobody else (Seyi, 2026-12-24: "behind on flags though", and "straight
+to prod, behind a flag for staff only"). Off, the rail has no Computers panel, a bot's card and Add a bot offer no
+computer, and the gateway starts no bot on one (`notOn`), so a card written by hand gets nowhere either.
+
 ## What a person sees
 
 **A side panel of its own, on the right rail** (Seyi, 2026-12-24: "do option A", after

@@ -8,6 +8,8 @@ import { useMeetingsSnapshot } from "../../meetings/useMeetings";
 import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
 import { ComputersTab, type ComputersTarget } from "../computers/ComputersTab";
+import { OWN_COMPUTERS_FLAG } from "../computers/ownComputersFlag";
+import { useFlagWhereConnected } from "../../flags/useFlag";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
 import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
 import type { SeenBody } from "../../tex/chat/appChatSeen";
@@ -60,7 +62,7 @@ export function AsidePanel({
   texSeen = null,
   vault = null,
   vaultAt = null,
-  computers = null,
+  computers: computersOffered = null,
   texAt = null,
   onNewMeeting = null,
   resume = null,
@@ -130,6 +132,8 @@ export function AsidePanel({
   /** Carry on a meeting that just stopped, from the top of the Meetings list. `null` hides the row. */
   resume?: { detail: string; onResume: () => void } | null;
 }) {
+  // Staff only until its flag is launched.
+  const computers = useFlagWhereConnected(OWN_COMPUTERS_FLAG) ? computersOffered : null;
   const styles = useThemedStyles(makeStyles);
   const [chosen, setChosen] = useAsideChoice();
   const waiting = approvals?.items.length ?? 0;

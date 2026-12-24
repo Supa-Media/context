@@ -298,6 +298,8 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
+  // One kind of bot (SUPA-367): off for everyone, on for staff.
+  "bots.own-computers": { label: "Answer on your own computer", description: "A turn may run on a computer the same person owns, with the cloud as the backup. Off: turns stay in the cloud.", added: "2026-12-24", expires: "2026-12-31", staff: true },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

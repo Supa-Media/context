@@ -13,6 +13,8 @@ import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { runPlaceOf, type RunComputer } from "./botComputers";
 import { computersReader } from "./botComputersIO";
+import { OWN_COMPUTERS_FLAG } from "../../../computers/ownComputersFlag";
+import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
 export type Refused = { readonly error: string };
@@ -254,6 +256,7 @@ export function setupTimeout(body: Record<string, unknown>) {
 /** The live IO for a workspace, or undefined where the gateway can't be asked. */
 export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefined {
   const latest = useConsoleGrant();
+  const ownComputers = useFlagWhereConnected(OWN_COMPUTERS_FLAG);
   const grant = useRef(latest);
   grant.current = latest;
   return useMemo(() => {
@@ -261,6 +264,6 @@ export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefin
     if (workspaceId === undefined || url === null) return undefined;
     const id = workspaceId as Id<"workspaces">;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
-    return { ...botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: setupTimeout(body) })), computers: computersReader(MCP_ENDPOINT, workspaceId, token) };
-  }, [workspaceId]);
+    return { ...botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: setupTimeout(body) })), ...(ownComputers ? { computers: computersReader(MCP_ENDPOINT, workspaceId, token) } : {}) };
+  }, [workspaceId, ownComputers]);
 }
