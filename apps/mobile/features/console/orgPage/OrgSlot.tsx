@@ -1,10 +1,11 @@
 /** The org's Office and Chart, with the side panel beside them: in the organization folder, or at `?org=1`. */
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useColors } from "../../design/theme";
+import type { Listings } from "../files/data/useDataWorkspace";
 import type { FolderPageHost } from "../files/folderPage/useFolderPage";
 import { OfficePane } from "../office/OfficePane";
 import type { OfficeSelection, OrgLiveSnapshot } from "../office/officeModel";
@@ -32,6 +33,7 @@ export function OrgViews({
   role,
   compact,
   host,
+  listings,
   onSelect,
   onClose,
   view,
@@ -43,8 +45,10 @@ export function OrgViews({
   slug?: string;
   role?: string;
   compact: boolean;
-  /** The folder page's host, so a bot's panel is the Bots page's own; absent at `?org=1` outside a folder. */
+  /** The folder page's host, so a bot's panel is the Bots page's own; the chart reads its areas through it too. */
   host?: FolderPageHost;
+  /** The file browser's listings, which find the metrics the chart's areas track. */
+  listings?: Listings;
   onSelect?: (path: string) => void;
   /** Close, where the page can be closed (`?org=1`); in the folder there is nothing to close. */
   onClose?: () => void;
@@ -96,6 +100,9 @@ export function OrgViews({
       {...(slug === undefined ? {} : { slug })}
       compact={compact}
       {...(onClose === undefined ? {} : { onClose })}
+      {...(host === undefined ? {} : { host })}
+      {...(listings === undefined ? {} : { listings })}
+      {...(onSelect === undefined ? {} : { onArea: onSelect })}
       onSeat={(position) => setSelected({ kind: "position", id: position.id })}
       title={view === "office" ? "Office" : view === "chart" ? "Org chart" : "Organization"}
       beside={
@@ -122,16 +129,20 @@ export function OrgViews({
 }
 
 /** The Org page at `?org=1`, or null when it is closed, for `BrowseDocument`. */
-export function useOrgSlot(compact: boolean): ReactNode | null {
+export function useOrgSlot(compact: boolean, reads: Pick<ComponentProps<typeof OrgViews>, "host" | "listings" | "onSelect"> = {}): ReactNode | null {
   const route = useOrgRoute();
   const [view, setView] = useState("office");
   if (!route?.open) return null;
+  const { onSelect } = reads;
   return (
     <OrgViews
       workspaceId={route.workspaceId}
       {...(route.slug === undefined ? {} : { slug: route.slug })}
       {...(route.role === undefined ? {} : { role: route.role })}
       compact={compact}
+      {...reads}
+      // An area already selected under the chart moves no selection, so nothing else would close it (`leaveFullPage.ts`).
+      {...(onSelect === undefined ? {} : { onSelect: (path: string) => (onSelect(path), route.closeOrg()) })}
       onClose={route.closeOrg}
       view={view}
       onView={setView}

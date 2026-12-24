@@ -4,6 +4,7 @@ import { layout, space } from "../../design/tokens";
 import { OrgViews } from "../orgPage/OrgSlot";
 import { OrganizationFolder } from "../settings/organization/OrganizationFolder";
 import type { ConsoleContext } from "../types";
+import type { Listings } from "./data/useDataWorkspace";
 import type { FolderPageHost } from "./folderPage/useFolderPage";
 
 const EXTRA = [
@@ -21,6 +22,7 @@ export function OrganizationBrowserPage({
   context,
   compact,
   host,
+  listings,
   onSelect,
   children,
 }: {
@@ -28,11 +30,12 @@ export function OrganizationBrowserPage({
   compact: boolean;
   /** The folder page's host, so a bot's side panel is the Bots page's own. */
   host?: FolderPageHost;
+  listings?: Listings;
   onSelect?: (path: string) => void;
   children: ReactNode;
 }) {
   return context ? (
-    <OrganizationFolderViews key={context.id} context={context} compact={compact} {...(host === undefined ? {} : { host })} {...(onSelect === undefined ? {} : { onSelect })}>
+    <OrganizationFolderViews key={context.id} context={context} compact={compact} {...(host === undefined ? {} : { host })} {...(listings === undefined ? {} : { listings })} {...(onSelect === undefined ? {} : { onSelect })}>
       {children}
     </OrganizationFolderViews>
   ) : (
@@ -44,12 +47,14 @@ function OrganizationFolderViews({
   context,
   compact,
   host,
+  listings,
   onSelect,
   children,
 }: {
   context: ConsoleContext;
   compact: boolean;
   host?: FolderPageHost;
+  listings?: Listings;
   onSelect?: (path: string) => void;
   children: ReactNode;
 }) {
@@ -61,7 +66,7 @@ function OrganizationFolderViews({
         slug={context.slug}
         role={context.role}
         compact={compact}
-        {...(host === undefined ? {} : { host })}
+        {...(host === undefined ? {} : { host })} {...(listings === undefined ? {} : { listings })}
         {...(onSelect === undefined ? {} : { onSelect })}
         view={view}
         onView={setView}

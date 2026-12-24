@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { EmptyState } from "../../design/components/EmptyState";
@@ -6,9 +6,12 @@ import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { radii, space } from "../../design/tokens";
+import type { Listings } from "../files/data/useDataWorkspace";
+import type { FolderPageHost } from "../files/folderPage/useFolderPage";
 import type { Position } from "../settings/organization/projectAuthority";
 import { OrgChartTree } from "./OrgChartTree";
 import { seatCounts } from "./orgTree";
+import { useOrgAreas, type OrgAreas } from "./useOrgAreas";
 import { useOrgChart, type OrgChartState } from "./useOrgChart";
 
 /**
@@ -30,6 +33,10 @@ export function OrgPage({
   view,
   title = "Org chart",
   state: given,
+  areas,
+  host,
+  listings,
+  onArea,
 }: {
   workspaceId: string;
   slug?: string;
@@ -44,6 +51,13 @@ export function OrgPage({
   title?: string;
   /** The chart as already read, for a fixture or a test; the page reads it itself when absent. */
   state?: OrgChartState;
+  /** The areas as already read, for a fixture or a test, beside `state`. */
+  areas?: OrgAreas;
+  /** Where the areas and their metrics are read from (`useOrgAreas`); absent, the chart draws positions alone. */
+  host?: FolderPageHost;
+  listings?: Listings;
+  /** Opens an area's own page. */
+  onArea?: (folder: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const read = useOrgChart(workspaceId, given === undefined ? slug : undefined);
@@ -85,25 +99,27 @@ export function OrgPage({
         </View>
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        {view ?? <Body state={state} compact={compact} selected={selected} onSeat={press} onRetry={read.reload} />}
+        {view ?? (
+          <Body
+            state={state}
+            onRetry={read.reload}
+            chart={(positions) => {
+              const drawn = { positions, compact, selected, onSeat: press, workspaceId, ...(onArea === undefined ? {} : { onArea }) };
+              return areas !== undefined ? <OrgChartTree {...drawn} areas={areas} /> : <LiveChart {...drawn} host={host} listings={listings} />;
+            }}
+          />
+        )}
       </ScrollView>
     </View>
   );
 }
 
-function Body({
-  state,
-  compact,
-  selected,
-  onSeat,
-  onRetry,
-}: {
-  state: OrgChartState;
-  compact: boolean;
-  selected: string | null;
-  onSeat: (position: Position) => void;
-  onRetry: () => void;
-}) {
+/** The chart with its areas and metrics read as it opens. */
+function LiveChart({ host, listings, ...chart }: ComponentProps<typeof OrgChartTree> & { host: FolderPageHost | undefined; listings: Listings | undefined }) {
+  return <OrgChartTree {...chart} areas={useOrgAreas(chart.positions, host, listings)} />;
+}
+
+function Body({ state, onRetry, chart }: { state: OrgChartState; onRetry: () => void; chart: (positions: readonly Position[]) => ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   // Loading stays quiet, then says what is happening after about a second (guide section 7).
   const [slow, setSlow] = useState(false);
@@ -140,7 +156,7 @@ function Body({
         />
       </View>
     );
-  return <OrgChartTree positions={state.positions} compact={compact} selected={selected} onSeat={onSeat} />;
+  return chart(state.positions);
 }
 
 const makeStyles = (colors: Colors) =>

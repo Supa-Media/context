@@ -26,10 +26,11 @@ export function holderName(position: OrgLivePosition, people: ReadonlyMap<string
   const holder = position.holder;
   if (holder === null) return position.title ?? position.id;
   if (holder.kind === "human") return people.get(holder.handle) ?? holder.handle;
-  return holder.name ?? words(holder.handle);
+  return holder.name ?? handleWords(holder.handle);
 }
 
-function words(handle: string): string {
+/** A bot's folder or mail name as words, for one whose card is not read: `bug-basher` is "Bug basher". */
+export function handleWords(handle: string): string {
   const plain = handle.replace(/^@/, "").replace(/[-_]+/g, " ").trim();
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 }

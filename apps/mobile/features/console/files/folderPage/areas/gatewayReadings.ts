@@ -123,3 +123,19 @@ export async function askReadings(options: {
   if (answer?.status === 409) return "not_served";
   return answer?.status === 200 ? readingsAnswer(answer.body) : null;
 }
+
+/**
+ * Every path's reading, asked `MAX_METRICS` at a time, all at once. A workspace that tracks more metrics than one ask
+ * names would have the rest drawn "…" for good (the org chart, 2026-12-24). A batch that does not come is the whole ask not coming, as one ask was.
+ */
+export async function askEveryReading(options: Parameters<typeof askReadings>[0]): Promise<Awaited<ReturnType<typeof askReadings>>> {
+  const batches: (readonly string[])[] = [];
+  for (let at = 0; at < options.paths.length; at += MAX_METRICS) batches.push(options.paths.slice(at, at + MAX_METRICS));
+  const answers = await Promise.all(batches.map((paths) => askReadings({ ...options, paths })));
+  const all = new Map<string, GatewayReading | null>();
+  for (const answer of answers) {
+    if (answer === null || answer === "not_served") return answer;
+    for (const [path, reading] of answer) all.set(path, reading);
+  }
+  return answers.length === 0 ? null : all;
+}

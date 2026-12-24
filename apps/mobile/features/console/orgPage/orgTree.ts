@@ -5,34 +5,22 @@ import { positionName, type Position } from "../settings/organization/projectAut
  * The org chart's shape, from the workspace's positions (`organization/positions/<slug>/about.md`, each with its permanent
  * `pos-N` ID, its holder and the position it reports to; the gateway's `organizationFiles` reads them).
  *
- * Drawn as the Supa HQ mockup's Org chart tab draws it (Dev2, 2026-12-16): each top position is one box, its direct
- * reports are one column each, and everyone under a column's head stacks beneath it, indented by depth. A
- * workspace with several top positions draws one such block per top position.
+ * Each top position is one tree: its box, a column for each direct report, and everyone under a column's head stacked
+ * beneath it (the Areas chart's shape, Dev 2026-12-24). A workspace with several top positions draws one tree for each.
  *
  * Kept pure so the drawing only draws: a position whose parent is missing is a top position, and a reporting loop
  * (the gateway already removes them; this is belt and braces) never draws anyone twice or hangs.
  */
-export interface Seat {
+export interface OrgNode {
   position: Position;
-  /** Under a column's head: 0 is the head, 1 its direct report, and so on. */
-  depth: number;
-}
-
-export interface OrgColumn {
-  head: Position;
-  /** Everyone under the head, in reading order, each with its depth below the head. */
-  below: Seat[];
-}
-
-export interface OrgBlock {
-  top: Position;
-  columns: OrgColumn[];
+  /** Its direct reports, by name. */
+  reports: OrgNode[];
 }
 
 const byName = (a: Position, b: Position) =>
   positionName(a).localeCompare(positionName(b)) || a.id.localeCompare(b.id);
 
-export function orgBlocks(positions: readonly Position[]): OrgBlock[] {
+export function orgTrees(positions: readonly Position[]): OrgNode[] {
   const ids = new Set(positions.map((position) => position.id));
   const reports = new Map<string, Position[]>();
   for (const position of positions) {
@@ -44,31 +32,17 @@ export function orgBlocks(positions: readonly Position[]): OrgBlock[] {
   }
   for (const list of reports.values()) list.sort(byName);
   const placed = new Set<string>();
-  const under = (id: string, depth: number, into: Seat[]) => {
-    for (const child of reports.get(id) ?? []) {
-      if (placed.has(child.id)) continue;
-      placed.add(child.id);
-      into.push({ position: child, depth });
-      under(child.id, depth + 1, into);
-    }
-  };
-  const block = (top: Position): OrgBlock => {
-    placed.add(top.id);
-    const columns: OrgColumn[] = [];
-    for (const head of reports.get(top.id) ?? []) {
-      if (placed.has(head.id)) continue;
-      placed.add(head.id);
-      const below: Seat[] = [];
-      under(head.id, 1, below);
-      columns.push({ head, below });
-    }
-    return { top, columns };
+  const node = (position: Position): OrgNode => {
+    placed.add(position.id);
+    const under: OrgNode[] = [];
+    for (const child of reports.get(position.id) ?? []) if (!placed.has(child.id)) under.push(node(child));
+    return { position, reports: under };
   };
   const tops = positions.filter((p) => !p.parent || !ids.has(p.parent) || p.parent === p.id).sort(byName);
-  const blocks = tops.map(block);
+  const trees = tops.map(node);
   // Anyone left is caught in a loop with no top: each loop is drawn once, from its first position by name.
-  for (const position of [...positions].sort(byName)) if (!placed.has(position.id)) blocks.push(block(position));
-  return blocks;
+  for (const position of [...positions].sort(byName)) if (!placed.has(position.id)) trees.push(node(position));
+  return trees;
 }
 
 /**
