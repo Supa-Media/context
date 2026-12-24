@@ -24,6 +24,7 @@ import { NOTE_SHORTCUTS_FLAG, setNoteShortcuts } from "../noteShortcutsFlag";
 import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { useNoteUx } from "../useNoteUx";
 import { LinkSheet } from "../LinkSheet";
+import { useLinkAsk } from "./useLinkAsk";
 import { LinkHoldMenu, runLinkHold } from "../LinkHoldMenu";
 import type { HeldLink } from "../linkHold";
 import type { LinkRect } from "../linkRect";
@@ -317,10 +318,7 @@ export function NoteEditor({
   /** What the caret's line is, for the Aa panel; Body until the editor says. */
   const [lineState, setLineState] = useState<LineState>(BODY_LINE);
   useEffect(() => setLineState(BODY_LINE), [state.path]);
-  /** The selected words the Link sheet is open over, or `null` when it is shut. */
-  const [linkWords, setLinkWords] = useState<string | null>(null);
-  // A different note is a different editor, which holds no saved selection.
-  useEffect(() => setLinkWords(null), [state.path]);
+  const linkAsk = useLinkAsk(controls, state.path);
   /** A link held on a touch screen, whose menu is open (`linkHold.ts`). */
   const [heldLink, setHeldLink] = useState<{ link: HeldLink; at?: LinkRect } | null>(null);
   const holdLink = (link: HeldLink, at?: LinkRect) => setHeldLink({ link, at });
@@ -523,7 +521,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, holdLink, onAskLink: setLinkWords, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, holdLink, onAskLink: linkAsk.ask, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 
@@ -587,7 +585,7 @@ export function NoteEditor({
       {barUp ? (
         <NoteAccessory
           controls={() => controls.current}
-          onAskLink={setLinkWords}
+          onAskLink={linkAsk.ask}
           active={lineState}
           highlight={noteUx}
           // The microphone lives in the bar now (board 3): a press asks the
@@ -609,22 +607,16 @@ export function NoteEditor({
           editable={editable}
           anchor={heldLink.at}
           onDismiss={() => setHeldLink(null)}
-          onRun={(action) => runLinkHold(action, heldLink.link, { controls: controls.current, openNote: onOpenLink, ask: setLinkWords })}
+          onRun={(action) => runLinkHold(action, heldLink.link, { controls: controls.current, openNote: onOpenLink, ask: linkAsk.ask })}
         />
       )}
-      {linkWords === null ? null : (
+      {linkAsk.words === null ? null : (
         <LinkSheet
-          words={linkWords}
+          words={linkAsk.words}
           paths={notePaths ?? []}
           self={state.path}
-          onPick={(link) => {
-            setLinkWords(null);
-            controls.current?.applyLink(link);
-          }}
-          onCancel={() => {
-            setLinkWords(null);
-            controls.current?.cancelLink();
-          }}
+          onPick={linkAsk.pick}
+          onCancel={linkAsk.cancel}
         />
       )}
 
