@@ -354,6 +354,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
+- [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
 
 ## [Bucket-backed websites](./websites.md)
