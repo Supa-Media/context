@@ -6,14 +6,15 @@ import { EmptyState } from "../../../design/components/EmptyState";
 import { useThemedStyles } from "../../../design/theme";
 import type { Following } from "../data/useMailAddress";
 import { makeStyles } from "./appStyles";
-import { Bar, DidNotLoad, Working } from "./Bits";
+import { Loading } from "../../../design/components/Loading";
+import { Bar, DidNotLoad } from "./Bits";
 
 export function Finding({ finding, back, onRetry }: { finding: NonNullable<Following["finding"]>; back: ReactNode; onRetry: () => void }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.empty}>
       {back === null ? null : <Bar>{back}</Bar>}
-      <View style={[styles.centre, MIDDLE]}>{finding === "looking" ? <Working words="Opening" testID="agent-mail-finding" /> : <DidNotLoad what="This chat" retry={onRetry} />}</View>
+      <View style={[styles.centre, MIDDLE]}>{finding === "looking" ? <Loading words="Opening" place="pane" testID="agent-mail-finding" /> : <DidNotLoad what="This chat" retry={onRetry} />}</View>
     </View>
   );
 }
