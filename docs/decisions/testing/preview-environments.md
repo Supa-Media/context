@@ -264,7 +264,12 @@ ours to leave stuck. `queue: max` keeps up to 100 runs waiting in order; the
 default keeps one and cancels the rest. `scripts/preview-room.mjs` decides who
 takes it: a new, recreated or half-made preview, one adding Tex, one leaving the
 shared host, and any it cannot answer for. A push to a finished preview does not
-wait. If a run would add namespaces without the place, `namespaces.mjs check`
+wait. That includes one made before `BotStore` (#1780) with a namespace per
+class or four classes in one: it comes out two short of the budget, not one, so
+`headroomFor` allows an existing preview in those layouts a slack of two. It may
+then add that one namespace, once, without the place, and still only while the
+20 stay free on its count. A preview with every class in one keeps a slack of
+one, since two short there is half made. If a run would add namespaces without the place, `namespaces.mjs check`
 stops it. A cancelled, failed or pending run also stops the Tex deploy it
 started, which would otherwise go on adding namespaces after the next run had
 counted. While GitHub's rate limit is spent that stop cannot get through either,

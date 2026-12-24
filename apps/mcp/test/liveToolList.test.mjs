@@ -148,6 +148,8 @@ test("the full list stays compact", () => {
   // Raised to 22,100 on 2026-12-24 for `mail_pins` (SUPA-292: the chats a person pinned in Agent Mail): one line.
   // Raised to 22,200 on 2026-12-24 for `computer` on manage area (SUPA-316: which lent computer runs a bot): the list
   // stood at 22,100, ten characters of it this argument.
+  // `to`, `id`, `do` and `text` on bot_run (SUPA-367: a bot moved to Tex and back, and one thread of its work list acted
+  // on) add 18 more, under the same bound.
   // Raised to 22,400 the same day for `send_text` (SUPA-345: a text from the person's own Mac, asked for by Dev): one line.
   assert.ok(baseline < 22_400);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
