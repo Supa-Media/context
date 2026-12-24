@@ -18,7 +18,9 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { treeSockets, TREE_READER_HEADER } from "../src/workspaceStore/treeSockets.js";
+import { movedNarrower } from "../src/workspaceStore/treeHead.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { HELD, NEW, object, OPEN } from "./pushedObject.mjs";
 
 const WS = "ws_one";
 const ROWS = [
@@ -131,7 +133,7 @@ test("a note moved into a private folder moves the access half, by the object's 
   assert.notEqual(headAccess(token(team)), last);
   last = headAccess(token(team));
   const moved = async (from, to) => {
-    w.store.onTreeChange({ paths: [from, to], rules: false, moves: [{ kind: "file", from, to }] });
+    w.store.onTreeChange({ paths: [from, to], rules: false, renamed: [{ from, to }] });
     await w.tree.flushHeads();
   };
   await moved("projects/plan.md", ".context/trash/plan.md");
@@ -174,4 +176,25 @@ test("a head from before the access half says nothing about access", () => {
   assert.equal(headAccess("ab".repeat(16)), null);
   assert.equal(headAccess(""), null);
   assert.equal(headAccess(undefined), null);
+});
+
+test("the object's own moves say where each note went, a batch that also changed the rules included", async () => {
+  // Sabotage: `renamed` left out of the `rules: true` change in `serveWrites.js` `treeChanged` fails this.
+  const vault = { token: "row-vault", kind: "folder", path: "vault", base: "private", grantees: [] };
+  const o = await object();
+  o.store.rows.put([
+    { id: "row-vault", path: "vault", kind: "folder", at: 1 },
+    { id: "row-open", noteId: NEW, path: "areas/open.md", kind: "file", storageKey: `notes/${NEW}.md`, etag: "e2", at: 1 },
+  ]);
+  await o.push(110, { rows: [OPEN, HELD, vault] });
+  const told = [];
+  o.store.onTreeChange = (change) => told.push(change);
+  const moves = [{ from: "areas/plan.md", to: "areas/offer.md" }, { from: "areas/open.md", to: "vault/open.md" }];
+  await o.write("ws.write.moveMany", { moves, scope: "private", groups: [], userId: "u1" }, 400);
+  assert.equal(told.length, 1);
+  assert.equal(told[0].rules, true, "the renamed private note's rule moved with it");
+  assert.ok(movedNarrower(o.store.rows.rules("member"), told[0].renamed), "and the other note went somewhere private");
+  told.length = 0;
+  await o.rename("vault/open.md", "vault/kept.md", 500);
+  assert.equal(movedNarrower(o.store.rows.rules("member"), told[0].renamed), false, "it was private already");
 });

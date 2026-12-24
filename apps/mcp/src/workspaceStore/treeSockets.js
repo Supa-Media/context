@@ -348,11 +348,11 @@ export function treeSockets(state, sql, store, deps = {}) {
 
     /**
      * The object's `onTreeChange` (`serve.js`): `paths` a row write touched
-     * before and after, `null` for a whole copy; `rules` when the rules changed. `moves` (the object's own op) or
-     * `renamed` (a push) are the rows that changed path, as `{from, to}`.
+     * before and after, `null` for a whole copy; `rules` when the rules changed. `renamed` is the rows that
+     * changed path, as `{from, to}`, by the object's own op or a push.
      */
-    changed({ paths, rules = false, moves, renamed } = {}) {
-      if (movedNarrower(store.rows.rules("member"), moves ?? renamed ?? [])) {
+    changed({ paths, rules = false, renamed } = {}) {
+      if (movedNarrower(store.rows.rules("member"), renamed ?? [])) {
         sql.exec("INSERT INTO ws_tree_narrowed (id, moves) VALUES (1, 1) ON CONFLICT(id) DO UPDATE SET moves = moves + 1");
       }
       if (paths === null || paths === undefined || rules) return this.notice({ all: true });
