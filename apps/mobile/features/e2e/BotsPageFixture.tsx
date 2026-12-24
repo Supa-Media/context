@@ -288,15 +288,24 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
   const lookups = useMemo(() => {
     const now = Date.now();
     const hooks: HookRow[] = [{ bot: "Grok Bot", host: "bot.example.com", headerEnds: null, setByName: "Ada", lastCallAt: now - 20 * 60_000, lastCallOk: true, lastCallStatus: 200, canReplace: true }];
-    return botLookups(hooks, { week: "2026-12-07", routines: [], usage: [], checks: [{ bot: "Capabilities", at: now - 4 * 60_000 }], inbox: [{ bot: "Grok Bot", count: 3, unread: 1 }] }, now);
+    return botLookups(hooks, { week: "2026-12-07", routines: [], usage: [], checks: [{ bot: "Capabilities", at: now - 4 * 60_000 }], inbox: [
+      { bot: "Grok Bot", count: 3, unread: 1 },
+      // `?offline=1`: Pipeline, which Context runs, has had mail waiting since long past its window.
+      ...(param("offline") === "1" ? [{ bot: "Pipeline", count: 2, unread: 2, unreadSince: now - 5 * HOUR }] : []),
+    ] }, now);
   }, []);
   return { host, lookups };
 }
 
 export function BotsPageFixture() {
+  const { host, lookups } = useBotsFixtureHost();
+  return <BotsFixturePage host={host} lookups={lookups} />;
+}
+
+/** The page alone, for a window that holds the host itself so its side panel reads the same lookups. */
+export function BotsFixturePage({ host, lookups }: ReturnType<typeof useBotsFixtureHost>) {
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const { host, lookups } = useBotsFixtureHost();
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
       <View style={styles.inner}>

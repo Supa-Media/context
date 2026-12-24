@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useMailIO } from "../console/mailPage/useMailIO";
 import { OwnerFace, type Face } from "../console/files/folderPage/Glyphs";
 import type { Bot } from "../console/files/folderPage/areas/bots";
-import { BotLookupsScope, cardPresence, unreachable, useBotHealth, type BotLookups } from "../console/files/folderPage/areas/botHealth";
+import { BotLookupsScope, botStatusNow, cardPresence, unreachable, useBotHealth, type BotLookups } from "../console/files/folderPage/areas/botHealth";
 import { useBotRun } from "../console/files/folderPage/areas/useBotRun";
 import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
 import { helperOfBot, helperParts } from "../console/faces/helperName";
@@ -32,6 +32,8 @@ export interface BotChatScreenProps {
   readonly workspaceId?: string;
   readonly lookups?: BotLookups;
   readonly onBack?: () => void;
+  /** Drawn in the console's side panel, where Back goes to the bot's profile; else it is a phone's page. */
+  readonly inPanel?: boolean;
   readonly onOpenPanel: () => void;
   readonly onOpenThread?: () => void;
   /** Keeps a picture in the workspace (`storeNoteImage`); absent where the reader can't add one, and there is no attach key. */
@@ -89,6 +91,8 @@ function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "cre
       view={shown}
       face={(size) => <OwnerFace face={face} size={size} />}
       onOpenPanel={props.onOpenPanel}
+      status={botStatusNow(health, status?.state)}
+      inPanel={props.inPanel === true}
       {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
       {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
       onSetUp={props.onOpenPanel}
