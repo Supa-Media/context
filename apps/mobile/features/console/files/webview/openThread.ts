@@ -10,7 +10,7 @@
  */
 
 import type { Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, ViewPlugin } from "@codemirror/view";
 import { setActiveThread } from "../comments/extension";
 import { PROTOCOL_VERSION, type ToHost } from "./protocol";
 
@@ -59,6 +59,8 @@ export function threadOpener(post: (message: ToHost) => void, now: () => number 
     tell(view);
   };
 
+  /** Anywhere in the editor, ahead of what was touched: the open thread is drawn beside the text, not in it. */
+  const TOUCHES = ["touchstart", "mousedown", "wheel", "keydown"] as const;
   const touched = () => {
     opened = null;
     reading = true;
@@ -74,8 +76,10 @@ export function threadOpener(post: (message: ToHost) => void, now: () => number 
           else tell(update.view);
         }
       }),
-      // Observers, so a handler that takes the touch for itself can't hide it from this.
-      EditorView.domEventObservers({ touchstart: touched, mousedown: touched, wheel: touched, keydown: touched }),
+      ViewPlugin.define((view) => {
+        for (const type of TOUCHES) view.dom.addEventListener(type, touched, { capture: true, passive: true });
+        return { destroy: () => TOUCHES.forEach((type) => view.dom.removeEventListener(type, touched, { capture: true })) };
+      }),
     ],
     want: (thread, view) => {
       opened = null;

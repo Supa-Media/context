@@ -10,7 +10,7 @@
 import { afterEach, beforeAll, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { commentUi } from "../../features/console/files/comments/extension";
+import { commentUi, setActiveThread } from "../../features/console/files/comments/extension";
 import { wantThreadIn } from "../../features/console/files/comments/wantedThread";
 import { SETTLES_MS } from "../../features/console/files/webview/openThread";
 import { scrollToThread, threadScroll, useWantedThread } from "../../features/console/files/webview/host/useWantedThread";
@@ -47,9 +47,9 @@ afterEach(() => {
 
 /** Past the guest's microtask and CodeMirror's measuring frame. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
-const touch = () => {
+const touch = (where: Element = wired!.view.contentDOM) => {
   const at = [{ clientX: 0, clientY: 0 }];
-  wired!.view.contentDOM.dispatchEvent(Object.assign(new Event("touchstart", { bubbles: true }), { touches: at, targetTouches: at }));
+  where.dispatchEvent(Object.assign(new Event("touchstart", { bubbles: true }), { touches: at, targetTouches: at }));
 };
 const active = () => wired!.view.state.field(commentUi).active;
 
@@ -134,10 +134,29 @@ describe("the guest opens at a comment", () => {
     expect(active()).toBe("k7f2");
     expect(onThreadAt).not.toHaveBeenCalled();
 
+    // The host was still told it is open: a page that starts over doesn't open what the reader has closed.
+    wired.view.dispatch({ effects: setActiveThread.of(null) });
+    wired.fromWebView(JSON.stringify({ v: PROTOCOL_VERSION, type: "ready" }));
+    expect(active()).toBeNull();
+
     // Asked for again, after the touch: now it moves.
     wired.host.setThread("k7f2");
     await settle();
     expect(onThreadAt).toHaveBeenCalled();
+  });
+
+  test.each(["touchstart", "mousedown", "wheel", "keydown"])("%s on the open thread itself stops the page moving", async (type) => {
+    const onThreadAt = jest.fn();
+    wired = connect({ doc: COMMENTED, editable: true }, { onThreadAt });
+    wired.host.setThread("k7f2");
+    await settle();
+    onThreadAt.mockClear();
+    const sheet = wired.view.scrollDOM.querySelector(".cm-cmt-sheet-inline")!;
+    if (type === "touchstart") touch(sheet);
+    else sheet.dispatchEvent(new Event(type, { bubbles: true }));
+    wired.view.dispatch({ changes: { from: 0, insert: "More\n" } });
+    await settle();
+    expect(onThreadAt).not.toHaveBeenCalled();
   });
 
   test("a copy opened while the first note settles isn't scrolled", async () => {
