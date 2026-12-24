@@ -56,7 +56,7 @@ export interface BotView {
   files: { of: string; what: "the position" | "the bot"; rows: BotFile[] }[];
   /** How it runs, in the Bots page's own rows; absent for a bot that runs outside Context. */
   run?: { rows: Omit<BotRunRowsProps, "only">; now: RunNow; editable: boolean; onLimit: (dollars: number) => Promise<string | null>; /** Raises today's limit. */ onRaise?: () => Promise<string | null> };
-  /** Rows only the Bots page can change, last under More settings. */
+  /** How it is reached, where it works, its mail and its backup, last under More settings (`areas/BotMore.tsx`). */
   more?: ReactNode;
   /** Opens More settings each time it changes to another number. */
   askMore?: number;

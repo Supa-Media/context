@@ -87,8 +87,8 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   };
   const billing =
     run.harness === "claude-code" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
-      <Text variant="tree" style={[styles.value, styles.linked]}>
-        {`${billingWords(run)} · `}
+      <View style={styles.linked}>
+        <Text variant="tree" style={styles.linkedWords}>{billingWords(run)}</Text>
         <TextLink
           label="Reconnect"
           onPress={() => {
@@ -97,7 +97,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
           }}
           testID="bot-run-reconnect"
         />
-      </Text>
+      </View>
     ) : (
       billingWords(run)
     );
@@ -315,7 +315,8 @@ const makeStyles = (colors: Colors) =>
     label: { flexGrow: 1, flexShrink: 0 },
     value: { color: colors.text, flexShrink: 1, maxWidth: "62%", textAlign: "right" },
     // Its value ends in a link, which goes to a second line in a narrow panel and is never cut.
-    linked: { maxWidth: "100%" },
+    linked: { flexShrink: 1, flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", columnGap: space.x2 },
+    linkedWords: { color: colors.text },
     editor: { gap: space.x3, paddingTop: space.x1, paddingBottom: space.x3, paddingHorizontal: space.x2, marginHorizontal: -space.x2, marginBottom: space.x1, backgroundColor: colors.chipFill, borderBottomLeftRadius: radii.sm, borderBottomRightRadius: radii.sm },
     problem: { color: colors.critText },
     box: { maxWidth: "100%" },

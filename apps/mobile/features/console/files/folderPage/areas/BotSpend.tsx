@@ -28,6 +28,7 @@ export interface BotSpendProps {
 /** Today's spend under the status line, one line and its meter (the compact panel, Dev 2026-12-12). */
 export function BotSpend({ run, now, editable, onRaise }: BotSpendProps) {
   const styles = useThemedStyles(makeStyles);
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const spend = spendOf(run, now);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -50,7 +51,7 @@ export function BotSpend({ run, now, editable, onRaise }: BotSpendProps) {
             Raised for today
           </Text>
         ) : (
-          <TextLink label={busy ? "Raising…" : "Raise"} accessibilityLabel="Raise the limit for today" onPress={() => void raise()} disabled={busy} style={[styles.raise, spend.paused && styles.hot]} testID="bot-spend-raise" />
+          <TextLink label={busy ? "Raising…" : "Raise"} accessibilityLabel="Raise the limit for today" onPress={() => void raise()} disabled={busy} style={[styles.raise, compact && styles.raiseTouch, spend.paused && styles.hot]} testID="bot-spend-raise" />
         )}
       </View>
       <Meter pct={spend.pct} full={spend.atLimit} />
@@ -138,6 +139,7 @@ const makeStyles = (colors: Colors) =>
     of: { color: colors.text2, flexShrink: 1, minWidth: 0 },
     grow: { flexGrow: 1 },
     raise: { flexShrink: 0 },
+    raiseTouch: { paddingVertical: 12, paddingRight: space.x3 },
     hot: { color: colors.warnText },
     ok: { color: colors.okText },
     ink: { color: colors.text },

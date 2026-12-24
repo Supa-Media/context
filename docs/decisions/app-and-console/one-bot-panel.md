@@ -9,8 +9,9 @@ has at work, the agent and memory files of its position and of itself, then Sett
 place says what it knows as a `BotView` (`agentMail/ports.ts`); none draws a panel of its own.
 
 - **The Bots page's Activity, Mail and Setup tabs are gone.** A bot's mail is in Agent Mail and its chat, one press away
-  under Open. What was in Setup is under More settings, with what only the Bots page can change: how a bot outside
-  Context is reached, where it works and its caps, its routines, its scorecard, its backup bot and Refresh.
+  under Open. What was in Setup is under More settings: how a bot outside Context is reached, where it works and its
+  caps, its routines, its scorecard, its backup bot and Refresh (`areas/BotMore.tsx`). Agent Mail draws the same rows,
+  and reads what they need only once More settings is open (`agentMail/live/LiveBotMore.tsx`).
 - **Helpers are listed, one row each**, the ended folded; this replaces the closed "2 helpers working · Helpers" line
   of 2026-12-21. A press opens the helper's thread: the chat on the Bots page, its note beside the panel in Agent Mail.
 - **The office adds two sections**, mail to the bot's position and its seats and powers (Dev2, 2026-12-16), which the
@@ -19,4 +20,4 @@ place says what it knows as a `BotView` (`agentMail/ports.ts`); none draws a pan
 
 **What a "simplification" would cost.** Two panels say different things of one bot: one showed a bot's position and
 files, the other its helpers and spend. `__tests__/botPanelShared.test.ts` holds what the Bots page must say, and
-`__tests__/agentMail/page.test.ts` what Agent Mail must.
+`__tests__/agentMail/page.test.ts` and `botMore.test.ts` what Agent Mail must.

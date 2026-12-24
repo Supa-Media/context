@@ -1,49 +1,42 @@
 /**
  * A bot's panel from the Bots page, its own page and the office: the same panel Agent Mail opens beside its chat
  * (`agentMail/parts/BotDetails.tsx`; Seyi, 2026-12-24: "can we use the same bot panel as the /mail page?"). This file
- * says what the page knows of the bot as a `BotView`, and adds what only this page can change, under More settings:
- * how it is reached, where it works with its caps, its routines, its scorecard, its backup and Refresh.
+ * says what the page knows of the bot as a `BotView`; the rows under More settings that both places share are
+ * `BotMore.tsx`.
  *
  * Only its person changes where it works and its caps (the owner, 2026-11-25: "only they can assign their bots to
  * areas, adjust usage caps"); everyone else sees them. Refresh asks the bot, by mail, to send its name and logo again;
  * Context never fetches a picture itself.
  */
 
-import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
 import { botSign, type BotSign } from "@context/shared/src/botSign.cjs";
 import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { BackButton } from "../../../../design/components/BackButton";
-import { Button } from "../../../../design/components/Button";
-import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { ViewSwitch } from "../../../../design/components/ViewSwitch";
-import { layout, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { OUTSIDE_HINT, POSITIONS, filesOf, outsideFacts, seatsOf, statusOf } from "../../../agentMail/live/botFiles";
 import { CloseKey } from "../../../agentMail/parts/Bits";
 import { BotDetails, type PanelLink } from "../../../agentMail/parts/BotDetails";
-import { useMailLook } from "../../../agentMail/parts/look";
 import { Section } from "../../../agentMail/parts/Section";
 import type { BotView } from "../../../agentMail/ports";
 import { MAIL_HOME } from "../../../mailPage/mailAddress";
 import { useMailRoute } from "../../../mailPage/MailRouteContext";
-import { timeLabel } from "../../mail/model";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
 import type { Thread } from "./areaMail";
-import { botMailNote, cardFacts, mailOfBot, routinesOfBot, type Bot, type Conversation } from "./bots";
-import { BotSetup, setupPromptOf } from "./BotSetup";
+import { botMailNote, mailOfBot, type Bot, type Conversation } from "./bots";
+import { setupPromptOf } from "./BotSetup";
+import { BotMore } from "./BotMore";
 import { BotPanelStatus } from "./BotPanelStatus";
-import { BotWorksRows } from "./BotWorksRows";
 import { botKindLine } from "./botKindLine";
-import { headline } from "./botScorecard";
 import { GoogleApproval } from "./GoogleSetup";
 import { useGoogleLogin, useLinkedCodex } from "./linkedEnvironment";
-import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotObligations, useBotScorecard } from "./botHealth";
-import { BotScorecardView } from "./BotScorecardView";
+import { cardPresence, useBotHealth, useBotHookRow, useBotMail } from "./botHealth";
 import { helpersOf } from "./botHelpers";
 import { runOfCard } from "./runSetup";
 import { useBotPanelOrg, type BotPanelOrg } from "./botPanelOrg";
@@ -54,7 +47,7 @@ import { environmentFolderOf, environmentsIn } from "./environments";
 import { useBotRun } from "./useBotRun";
 import type { BotRunIO } from "./useBotRunIO";
 import { useNotesIn } from "./useNotesIn";
-import { noteStarted, refreshBot, refreshedThisSession, refreshesVersion, startedMail, subscribeRefreshes } from "./refreshBot";
+import { startedMail } from "./refreshBot";
 
 export interface BotPanelProps {
   bot: Bot;
@@ -90,32 +83,25 @@ export interface BotPanelProps {
   openPage?: () => void;
   /** Drawn as its own page, whose title already says its name: no Close and no name of its own. */
   page?: boolean;
+  /** The page draws its Back above it, where it stays put as the panel scrolls (a phone). */
+  barAbove?: boolean;
   /** Reads the folders the page's notes don't hold: its memory, and the positions it holds. */
   source?: FolderListSource;
 }
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper, openChat, openPage, page: onPage = false, source }: BotPanelProps) {
+export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper, openChat, openPage, page: onPage = false, barAbove = false, source }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
-  const { compact } = useMailLook();
   const linkedCodex = useLinkedCodex();
   const loginId = useGoogleLogin();
   const org = useBotPanelOrg();
   // The office draws a bot's page inside its side panel, where nothing else says its name or closes it.
   const page = onPage && org === null;
-  const [problem, setProblem] = useState<string | null>(null);
-  const [numbers, setNumbers] = useState(false);
   const mail = mailOfBot(bot, conversations);
   // Its health, from its webhook's last call or its last check-in, and its routines' answers (`botHealth.tsx`).
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
   const waiting = useBotMail(bot.slug);
-  const scorecard = useBotScorecard(bot.slug);
-  const feedback = useBotFeedback(bot.slug);
-  const obligations = useBotObligations(bot.slug);
-  const routines = routinesOfBot(bot, root, notes);
-  // What its card states: its same-owner backup (agent mail v2, change 7).
-  const facts = cardFacts(bot, root, notes);
   const beyond = useNotesIn(source, [folderOf(bot.card.path), POSITIONS]);
   const seats = useMemo(() => seatsOf(bot, beyond ?? []), [bot, beyond]);
   const files = useMemo(() => filesOf(bot, seats, [...notes, ...(beyond ?? [])]), [bot, seats, notes, beyond]);
@@ -168,39 +154,6 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   };
   const lastRun = managed ? lastRunNote(bot.card.path, notes.map((note) => note.path)) : null;
 
-  // Refresh mails the bot its setup again and stays here (Dev, 2026-11-26: "clicking on refresh here keeps you on
-  // the page"): a line added to the reader's mail with it, or that mail started. It can go again any time, and says
-  // when it last went (Dev, 2026-11-26: "show the last time it was refreshed, and also allow it to send more than once").
-  // When it last went is this bot's own: what this session sent it, else the newest Refresh in its mail (Dev2,
-  // 2026-11-27: refreshing one bot showed the others as refreshed too, from one time kept for the whole panel).
-  useSyncExternalStore(subscribeRefreshes, refreshesVersion, refreshesVersion);
-  const [refreshing, setRefreshing] = useState(false);
-  const lastRefreshed = [refreshedThisSession(bot.slug) ?? null, ...mail.map((each) => threads.get(each.path)?.refreshedAt ?? null)]
-    .filter((at): at is string => typeof at === "string" && !Number.isNaN(Date.parse(at)))
-    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-  const refresh = async () => {
-    if (refreshing || !canWrite || mine === null || me === undefined || create === undefined) return;
-    if (hasMine && io === undefined) return openMail(mine);
-    setRefreshing(true);
-    try {
-      const sentNow = await refreshBot(bot, { me, ...(workspace === undefined ? {} : { workspace }), exists: hasMine, create, ...(io === undefined ? {} : { io }) });
-      if ("error" in sentNow) return setProblem(sentNow.error);
-      if (sentNow.started) {
-        noteStarted(sentNow.path);
-      }
-      setProblem(null);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const setCap = async (folder: string, raw: string) => {
-    const cap = raw.trim() === "" ? null : Number(raw.replace("%", "").trim());
-    if (cap !== null && (!Number.isInteger(cap) || cap < 0 || cap > 100)) return setProblem("A cap is a whole percent from 0 to 100, or empty for none.");
-    const lines = bot.areas.map((area) => worksInLine({ area: area.folder, cap: area.folder === folder ? cap : area.cap }));
-    setProblem(await chooseMany(bot.card.path, [["works_in", lines]], false));
-  };
-
   const card = notes.find((note) => note.path === bot.card.path)?.properties ?? {};
   // Pause stops the runner starting it (`botRunner/gate.js` reads the card's `paused`); Resume clears it.
   const paused = card.paused === "true";
@@ -218,7 +171,6 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     live === null || run === undefined
       ? null
       : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps };
-  const week = scorecard === undefined ? null : headline(scorecard, "week");
   const manual = managed && editsCaps && live.manual === true && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
 
   const view: BotView = {
@@ -243,47 +195,12 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     ...(bot.mine ? (managedCard ? {} : { hint: OUTSIDE_HINT }) : { hint: `Only ${bot.whose || "its person"} changes its setup.` }),
     askMore,
     more: (
-      <>
-        {managedCard ? null : (
-          <BotSetup
-            bot={bot}
-            health={health}
-            canEdit={canEdit}
-            cardPath={bot.card.path}
-            chooseMany={chooseMany}
-            compact
-            steps={stepsShown}
-            {...(rows === null ? {} : { runRows: <BotRunRows {...rows} only={["harness", "model", "billing", "runs_on"]} /> })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
-        )}
-        <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} />
-        <Text variant="treeMeta" style={styles.group}>Mail</Text>
-        {/* How much it is asked and how it answers, in one line; pressed, the full scorecard (projects/bot-scorecard). */}
-        {week === null ? null : (
-          <Pressable onPress={() => setNumbers(!numbers)} accessibilityRole="button" aria-expanded={numbers} style={[styles.week, compact && styles.touch]} testID="bot-panel-week">
-            <Text variant="tree" style={styles.muted} numberOfLines={1}>
-              {week.typical === "–" ? week.line : `${week.line} · ${week.typical} typical reply`}
-            </Text>
-          </Pressable>
-        )}
-        {numbers ? <BotScorecardView card={scorecard} feedback={feedback} obligations={obligations} now={Date.now()} open={open} /> : null}
-        <View style={[styles.fact, compact && styles.touch]} testID="bot-panel-card">
-          <Text variant="tree" style={styles.factLabel}>Backup bot</Text>
-          <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
-            {facts.backup === null ? "None" : facts.backupRefused === null ? facts.backup : `${facts.backup}, ignored: ${facts.backupRefused}`}
-          </Text>
-        </View>
-        {/* Refresh is mail to the bot: with no webhook and no check-ins nothing would reach it. */}
-        {canWrite && health?.state !== "not set up" ? (
-          <View style={styles.refresh}>
-            <Button label={refreshing ? "Sending…" : "Refresh name and logo"} kind="quiet" size={compact ? "lg" : "sm"} onPress={() => void refresh()} disabled={refreshing} accessibilityLabel={`Ask ${bot.name} to refresh its setup, name and logo`} testID="bot-panel-refresh" />
-            {lastRefreshed === undefined ? null : (
-              <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-refreshed">
-                {`Refreshed ${timeLabel(lastRefreshed)}`}
-              </Text>
-            )}
-          </View>
-        ) : null}
-      </>
+      <BotMore
+        bot={bot} root={root} notes={notes} mail={mail} threads={threads} canEdit={canEdit} chooseMany={chooseMany} open={open} openMail={openMail} managed={managedCard} steps={stepsShown}
+        {...(rows === null || managedCard ? {} : { runRows: <BotRunRows {...rows} only={["harness", "model", "billing", "runs_on"]} /> })}
+        {...(me === undefined ? {} : { me })} {...(create === undefined ? {} : { create })} {...(io === undefined ? {} : { io })}
+        {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })}
+      />
     ),
   };
 
@@ -301,8 +218,8 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
   return (
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
-      {page ? null : (
-        <View style={[styles.bar, back === undefined && styles.barEnd]}>
+      {page || barAbove ? null : (
+        <View style={[styles.bar, back === undefined && styles.barEnd, org === null && styles.pinned]}>
           {back === undefined ? <CloseKey label={`Close ${bot.name}`} onPress={onClose} testID="bot-panel-close" /> : <BackButton alone to={back} onPress={onClose} touch testID="bot-panel-back" />}
         </View>
       )}
@@ -322,7 +239,6 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         >
           {org === null ? null : <OrgSections org={org} holder={bot.name} open={openMail} />}
         </BotDetails>
-        {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
       </View>
     </View>
   );
@@ -374,20 +290,12 @@ const makeStyles = (colors: Colors) =>
     panel: { gap: space.x1 },
     bar: { flexDirection: "row", alignItems: "center" },
     barEnd: { justifyContent: "flex-end" },
+    // Close stays in view as the panel scrolls, as it does in Agent Mail. The side panel is the web's; a phone has `barAbove`.
+    pinned: Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 1, marginHorizontal: -space.x4, paddingHorizontal: space.x4, backgroundColor: colors.chromeSurface } as never) : {},
     // Every place this panel sits in pads its sides; its rows carry their own, so a pressed one reaches the edges.
     full: { marginHorizontal: -space.x4 },
     // On its own page the rows line up with the title above them.
     flush: { marginHorizontal: -space.x5 },
     inset: { gap: space.x2, paddingHorizontal: space.x5 },
     seats: { minHeight: 0 },
-    strong: { color: colors.text },
-    muted: { color: colors.muted },
-    warn: { color: colors.warnText },
-    problem: { color: colors.critText, paddingHorizontal: space.x5 },
-    week: { justifyContent: "center", minHeight: 32 },
-    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
-    fact: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
-    touch: { minHeight: layout.minTouchTarget },
-    factLabel: { flexGrow: 1, flexShrink: 0 },
-    refresh: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingTop: space.x3 },
   });

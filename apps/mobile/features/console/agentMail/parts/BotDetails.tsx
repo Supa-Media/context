@@ -104,7 +104,7 @@ function Open({ label, onPress, testID }: { label: string; onPress: () => void; 
   const look = useMailLook();
   return (
     <View style={[lines.open, look.compact && lines.openTouch]}>
-      <TextLink label={label} onPress={onPress} testID={testID} style={{ fontSize: look.compact ? look.row : look.sub }} />
+      <TextLink label={label} onPress={onPress} testID={testID} style={[{ fontSize: look.compact ? look.row : look.sub }, look.compact && lines.linkTouch]} />
     </View>
   );
 }
@@ -213,6 +213,8 @@ function Body({ sign, bot, file, onFile, onHelper }: { sign: BotSign | undefined
 const lines = StyleSheet.create({
   open: { minHeight: 36, justifyContent: "center", paddingHorizontal: space.x5 },
   openTouch: { minHeight: 48 },
+  // The words themselves are what is pressed, so they fill the row.
+  linkTouch: { paddingVertical: 14 },
 });
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({

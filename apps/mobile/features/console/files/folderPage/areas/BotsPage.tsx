@@ -21,7 +21,6 @@ import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
 import { DelegateBar, type SeatIO } from "./DelegateBar";
-import { threadOf, type Thread } from "./areaMail";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
 import { botsFolder } from "./seat";
 import { AnyBotPanel } from "./LiveBotPanel";
@@ -57,7 +56,9 @@ import { useChatLasts } from "../../../../botChat/useChatLasts";
 import { chatListOrder, lastLineWords, listTime, type ChatListItem } from "../../../../botChat/botChatModel";
 import { PushedPage } from "../../../../design/components/PushedPage";
 import type { FolderListSource } from "../../listBlock/model";
+import { BackButton } from "../../../../design/components/BackButton";
 import { useBotHelperNotes } from "./useBotHelperNotes";
+import { useThreads } from "./useThreads";
 
 export interface BotsPageProps {
   root: string;
@@ -104,28 +105,6 @@ export interface BotsPageProps {
 /** The mail notes the page reads in full: the open bot's own, none while only the list shows. */
 export function threadPathsFor(bot: Bot | undefined, conversations: readonly Conversation[]): string[] {
   return bot === undefined ? [] : mailOfBot(bot, conversations).map((each) => each.path);
-}
-
-/** Each note's count and newest line, read once per path list. */
-export function useThreads(paths: readonly string[], read: BotsPageProps["read"]): ReadonlyMap<string, Thread> {
-  const [threads, setThreads] = useState<ReadonlyMap<string, Thread>>(new Map());
-  const key = paths.join("\n");
-  useEffect(() => {
-    if (read === undefined || paths.length === 0) return;
-    let live = true;
-    void Promise.all(paths.slice(0, 60).map(async (path) => [path, await read(path).catch(() => null)] as const)).then((found) => {
-      if (!live) return;
-      const next = new Map<string, Thread>();
-      for (const [path, body] of found) if (body !== null && !body.encrypted) next.set(path, threadOf(body.text));
-      setThreads(next);
-    });
-    return () => {
-      live = false;
-    };
-    // `key` stands for `paths`, whose array is new on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, read]);
-  return threads;
 }
 
 export function BotsPage(props: BotsPageProps) {
@@ -346,7 +325,10 @@ export function BotsPage(props: BotsPageProps) {
       </PushedPage>
     ) : bot !== undefined && "bot" in panel ? (
       <PushedPage onBack={panel.onClose} testID="bots-phone-page">
-        {phonePanel(<AnyBotPanel {...panel} width={phoneWidth} />)}
+        <View style={styles.phoneBar}>
+          <BackButton alone to={back ?? "Bots"} onPress={panel.onClose} touch testID="bot-panel-back" />
+        </View>
+        {phonePanel(<AnyBotPanel {...panel} barAbove width={phoneWidth} />)}
       </PushedPage>
     ) : null;
   if (listOnly !== undefined) {
@@ -494,6 +476,7 @@ const makeStyles = (colors: Colors) =>
     end: { alignSelf: "flex-end" },
     muted: { color: colors.muted },
     group: { gap: 2, marginTop: space.x2 },
+    phoneBar: { flexDirection: "row", paddingHorizontal: space.x4 },
     phoneScroll: { flex: 1 },
     phoneBody: { paddingHorizontal: space.x4, paddingVertical: space.x2, alignItems: "center" },
   });

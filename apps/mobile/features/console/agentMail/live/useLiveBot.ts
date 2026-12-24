@@ -1,7 +1,7 @@
 /** One bot's settings beside its chat, from its card, the runner and its saved webhook: what the Bots page reads. */
 
 import { useQuery } from "convex/react";
-import { useMemo } from "react";
+import { createElement, useMemo } from "react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { botHealth, cardPresence } from "../../files/folderPage/areas/botHealth";
@@ -19,11 +19,12 @@ import { areasFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import type { FolderListSource, ListNote } from "../../files/listBlock/model";
 import type { MailParty } from "../data/types";
 import type { BotView } from "../ports";
+import { LiveBotMore } from "./LiveBotMore";
 import { OUTSIDE_HINT, POSITIONS, botFiles, botOf, outsideFacts, seatsOf, statusOf } from "./botFiles";
 
 const NONE: readonly ListNote[] = [];
 
-export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party: MailParty | null; workspaceId: string; me: string | undefined; source: FolderListSource | undefined; canEdit: boolean }): BotView | null | undefined {
+export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit, onOpen }: { party: MailParty | null; workspaceId: string; workspace: string | undefined; me: string | undefined; source: FolderListSource | undefined; canEdit: boolean; onOpen: (path: string) => void }): BotView | null | undefined {
   const root = areasFolderNow();
   const cards = useNotesIn(party === null ? undefined : source, [botsFolder(root), legacyBotsFolder(root), POSITIONS]);
   const bots = useMemo(() => (cards === null ? [] : botsOf(root, cards, me)), [cards, root, me]);
@@ -61,6 +62,7 @@ export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party:
     files: botFiles(party, bot, notes),
     helpers: helpersOf(bot, deep),
     facts: [],
+    more: createElement(LiveBotMore, { key: bot.slug, bot, root, held: notes, hooks, source, workspaceId, workspace, me, canEdit: canEdit && source.setProperties !== undefined, managed, open: onOpen }),
     page: bot.card.path.slice(0, bot.card.path.lastIndexOf("/")),
     ...(mine ? { onPause: () => write([["paused", paused ? null : "true"]]) } : {}),
   };
