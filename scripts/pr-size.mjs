@@ -126,6 +126,13 @@ function selfTest() {
     ["whose bot a card is trips 2", of("apps/mcp/src/botRunner/cards.js", test).includes(2)],
     ["a workflow trips 2", of(".github/workflows/ci.yml").includes(2)],
     ["the control plane trips 2", of("apps/convex/functions/grants.ts", test).includes(2)],
+    ...[
+      "asks/personWake", "chatRules", "commentReach", "mailRows/live", "moveWrites", "parsedRules",
+      "pushBehind", "setupRules", "shareTokens", "treeHead", "treeSockets", "treeWrites",
+    ].map((name) => [
+      `${name}.js, which decides or changes who can see something, trips 2`,
+      of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",
+    ]),
     ["a schema trips 3", of("apps/convex/schema.ts", test).includes(3)],
     ["a new table trips 3", trippedItems([{ path: helper, lines: 2, text: "+  sql.exec(`CREATE TABLE x (id)`)" }, { path: test, lines: 1 }]).join() === "3"],
     ["a dependency trips 4", of("pnpm-lock.yaml").includes(4)],
