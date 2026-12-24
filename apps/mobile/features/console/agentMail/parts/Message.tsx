@@ -9,7 +9,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { MailParty, MessageRow, PeopleMap } from "../data/types";
 import { shownName } from "../data/names";
-import { appOf, closedWords, closeReason, cutLong, LONG, messageTime, nameOf, NOT_GONE, unsentWords } from "../data/words";
+import { appOf, closedWords, closeReason, cutLong, LONG, messageTime, nameOf, refusedWords, unsentWords } from "../data/words";
 import { Waiting } from "./Bits";
 import { AttachedFiles } from "./AttachedFiles";
 import { AppFace, MailFace } from "./Faces";
@@ -85,7 +85,7 @@ export function Message({
         <View style={[styles.bubble, app !== null && styles.forMe]}>{words}</View>
         {message.unsent !== undefined && message.unsent.problem !== null ? (
           <View style={styles.refused}>
-            <Text role="alert" style={[styles.warn, small]}>{`${NOT_GONE}. ${message.unsent.problem}`}</Text>
+            <Text role="alert" style={[styles.warn, small]}>{refusedWords(message.unsent.problem)}</Text>
             <View style={styles.again}>
               <TextLink label="Try again" onPress={() => onUnsent(message.unsent!.id, "retry")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-retry" />
               {message.unsent.group === true ? <TextLink label="Change the group" onPress={() => onUnsent(message.unsent!.id, "group")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-group" /> : null}

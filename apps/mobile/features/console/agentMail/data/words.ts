@@ -211,6 +211,10 @@ export function answeredAt(messages: readonly MessageRow[], me: string): Record<
 
 /** On a thread or a chat holding something the server would not take. */
 export const NOT_GONE = "Didn’t send";
+/** What is said of a send that gave no reason of its own. */
+export const NOT_SENT = "Couldn’t send. Try again in a moment.";
+/** Under a message the server refused: why, or only that it did not go where it gave no reason. */
+export const refusedWords = (problem: string): string => (problem === NOT_SENT ? `${NOT_GONE}.` : `${NOT_GONE}. ${problem}`);
 
 /** Under a message that has not gone yet. It is only "sending" once there is something to send it over. */
 export const unsentWords = (offline: boolean): string => (offline ? "Waiting to send. It goes when you’re back online." : "Sending");

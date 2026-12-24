@@ -269,7 +269,7 @@ describe("answering", () => {
   test("a send that fails says so", async () => {
     const { store, mail } = await opened();
     mail.api.reply = async () => Promise.reject(new Error("down"));
-    expect(await store.reply(FIRST, "Larch.")).toEqual({ ok: false, problem: "That didn’t send. Your words are still here." });
+    expect(await store.reply(FIRST, "Larch.")).toEqual({ ok: false, problem: "Couldn’t send. Try again in a moment." });
   });
   test("a closed thread moves under the fold, and a reply opens it again", async () => {
     const { store } = await opened();

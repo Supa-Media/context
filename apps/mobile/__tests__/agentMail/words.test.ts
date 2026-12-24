@@ -1,7 +1,7 @@
 /** What Agent Mail says and in what order (`agentMail/data/words.ts`). */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { answeredAt, closedWords, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage } from "../../features/console/agentMail/data/words";
+import { answeredAt, closedWords, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -132,4 +132,9 @@ describe("a person's name", () => {
     knowPeople([{ handle: "ada", name: "Ada Reyes" }]);
     expect(shownName({ id: "@ada", name: "@ada", kind: "bot" })).toBe("@ada");
   });
+});
+
+test("a refused message gives the reason once, and only that it didn't go where there was none", () => {
+  expect(refusedWords("They aren't in this conversation any more.")).toBe("Didn’t send. They aren't in this conversation any more.");
+  expect(refusedWords(NOT_SENT)).toBe("Didn’t send.");
 });

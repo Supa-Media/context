@@ -12,7 +12,7 @@ import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState
 import { learnBot } from "./botState";
 import { sameSides } from "./names";
 import { NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
-import { join, keepOrder, orderChats } from "./words";
+import { join, keepOrder, NOT_SENT, orderChats } from "./words";
 
 export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./held";
 
@@ -671,4 +671,4 @@ const notTheirs = (error: unknown): boolean => [403, 404].includes((error as { s
 export const NOT_CHANGED = "That didn’t change. Try again in a moment.";
 export const NOT_CLOSED = "That didn’t close. Try again in a moment.";
 export const NOT_REOPENED = "That didn’t open again. Try again in a moment.";
-export const NOT_SENT = "That didn’t send. Your words are still here.";
+export { NOT_SENT };
