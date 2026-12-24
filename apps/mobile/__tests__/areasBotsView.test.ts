@@ -280,7 +280,7 @@ describe("The bots folder", () => {
     expect(strip(one("areas-bot-health-Ledger").textContent)).toBe("Paused");
     await press(one("areas-bot-Ledger"));
     await settle();
-    expect(strip(one("bot-panel-health").textContent)).toBe("Paused it isn't expected to check in");
+    expect(strip(one("bot-panel-health").textContent)).toBe("Paused, it isn't expected to check in");
     await press(one("bot-panel-tab-setup"));
     expect(strip(one("bot-panel-card").textContent)).toBe("BackupSocials");
     // Another person's bot is never a backup: said so, and not used.

@@ -17,11 +17,10 @@
  */
 
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewProps } from "react-native";
-import { Path, Svg } from "react-native-svg";
 import { Icon } from "../../../../design/components/Icon";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { areasType, pointerType } from "../../../../design/tokens";
 import { folderLabel } from "../../paths";
 import { OwnerFace, type Face } from "../Glyphs";
@@ -296,7 +295,6 @@ function PhoneBranch({ node, depth, shared }: { node: AreaNode; depth: number; s
 
 /** The chevron that folds an area's sub-areas, or the same width of nothing when it has none. */
 function Chevron({ node, open, size, shared, phone = false }: { node: AreaNode; open: boolean; size: number; shared: Shared; phone?: boolean }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const { seat } = node;
   if (node.areas.length === 0) return <View style={{ width: phone ? 18 : size, flexShrink: 0 }} />;
@@ -309,11 +307,7 @@ function Chevron({ node, open, size, shared, phone = false }: { node: AreaNode; 
       style={[styles.chevron, { width: size, height: size }, phone && styles.chevronPhone]}
       testID={`area-toggle-${seat.folder}`}
     >
-      <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
-        <Svg width={14} height={14} viewBox="0 0 14 14" aria-hidden>
-          <Path d="M5 3l4 4-4 4" fill="none" stroke={colors.muted} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-        </Svg>
-      </View>
+      <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
     </Pressable>
   );
 }
