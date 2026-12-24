@@ -4,7 +4,6 @@ import { densityFor } from "../../../app/frame";
 import { BackButton } from "../../../design/components/BackButton";
 import { Button, type ButtonProps } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
-import { ROW_FACE } from "../../../design/components/ListRow";
 import { PageTitle } from "../../../design/components/PageTitle";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { StatusWords, type StatusTone } from "../../../design/components/StatusWords";
@@ -163,7 +162,7 @@ export function SettingsRow({
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} color={iconMuted ? colors.muted : undefined} /> : null);
-  const line = <View style={[styles.line, { left: (nested ? SETTINGS_ICON_SIZE + 14 : 0) + (mark === null ? 0 : (picture === undefined ? SETTINGS_ICON_SIZE : ROW_FACE) + 14) }]} pointerEvents="none" />;
+  const line = <View style={[styles.line, { left: (nested ? SETTINGS_ICON_SIZE + 14 : 0) + (mark === null ? 0 : SETTINGS_ICON_SIZE + 14) }]} pointerEvents="none" />;
   const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} />;
   const name = (
     <Text style={[styles.name, compact ? styles.nameTouch : null, strong ? styles.nameStrong : null, chosen ? styles.nameChosen : null, idle ? styles.idle : null]} numberOfLines={wrap ? undefined : 2}>
@@ -194,7 +193,7 @@ export function SettingsRow({
     <>
       {line}
       {mark === null ? null : (
-        <View style={[styles.mark, picture !== undefined ? styles.face : null, idle ? styles.idle : null]} aria-hidden>
+        <View style={[styles.mark, idle ? styles.idle : null]} aria-hidden>
           {mark}
         </View>
       )}
@@ -389,7 +388,6 @@ const makeStyles = (colors: Colors) =>
     rowTouch: { minHeight: 60 },
     nested: { paddingLeft: SETTINGS_ICON_SIZE + 14 },
     mark: { width: SETTINGS_ICON_SIZE, alignItems: "center", flexShrink: 0 },
-    face: { width: ROW_FACE },
     words: { flex: 1, minWidth: 0, gap: 1 },
     /* The strength a switched-off button is drawn at (`Button.tsx`), so the row and its control grey together. */
     idle: { opacity: 0.45 },
