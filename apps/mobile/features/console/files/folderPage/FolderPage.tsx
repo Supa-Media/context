@@ -211,7 +211,7 @@ export function FolderPage({
   const bots = useBotsFolderNotes(given?.source, areasFolderNow(), botsShelf !== null, notes, read.round);
   const botsNotes = bots.notes;
   // A page drawn from this browser's saved copy has nothing on it that writes until the current one lands.
-  const { host, loaded, cachedCopy } = useSavedPage(given, read, bots, rowsSaved);
+  const { host, loaded, holding, cachedCopy } = useSavedPage(given, read, bots, rowsSaved);
   // How long the Areas folder waits, empty, for its notes before it draws the plain listing instead.
   const [gaveUp, setGaveUp] = useState<string | null>(null);
   useEffect(() => {
@@ -518,7 +518,7 @@ export function FolderPage({
   const isProject = tracks && status !== "";
   // A folder is offered a status on its own page when it is not a top-level
   // area and is not being shown as the list of what is in it.
-  const offersStatus = tracks && summary !== null && loaded.canEdit && folder.includes("/") && view === "list";
+  const offersStatus = tracks && summary !== null && (loaded.canEdit || holding) && folder.includes("/") && view === "list";
   const edit = loaded.canEdit ? loaded.choose : null;
   // Every status in the folder's list is a column, empty or not: somewhere to drop a card.
   // Lanes are the same tasks in one column per owner (`projects/laneBands.ts`); the Board is one per status.
@@ -737,6 +737,7 @@ export function FolderPage({
             owners={ownerChoiceFor(siblingOwners, summary.creates ? null : summary.target)}
             {...(areaChoices === undefined ? {} : { area: areaChoices })}
             onChoose={edit === null ? null : (key, value) => void edit(summary.target, key, value, summary.creates)}
+            holding={holding}
           />
         ) : null}
         {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way,
@@ -748,6 +749,8 @@ export function FolderPage({
           source={host.source}
           compact={compact}
           create={createAbout}
+          holding={holding}
+          holdsPrompt={holding && createTarget !== null}
           setLede={setLede === undefined || !loaded.canEdit ? null : (path, text) => setLede(path, text)}
           onReadMore={(path) => (panel.fits ? panel.show(path) : setSheet(path))}
           // The device's copy holds the front note's opening paragraph before the bucket answers.
@@ -820,7 +823,7 @@ export function FolderPage({
           </>
         ) : view === "list" ? (
           tracks ? (
-            <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
+            <RowExtrasProvider extras={extras} edit={rowEdit} holding={holding} onArea={onSelect}>
               {ranked ? (
                 couldNotLoad ?? (waiting ? (
                   <View style={styles.waiting} accessibilityLabel="Loading" testID="projects-waiting" />

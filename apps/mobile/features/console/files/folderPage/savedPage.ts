@@ -101,6 +101,8 @@ export function readOnlyHost(host: FolderPageHost): FolderPageHost {
 export interface SavedPage {
   readonly host: FolderPageHost | undefined;
   readonly loaded: FolderNotes;
+  /** A writer's page still drawn from its copy: what only a writer is shown keeps its room, with nothing to press. */
+  readonly holding: boolean;
   /** The page is still a saved copy, and reading the current one failed: say so. */
   readonly cachedCopy: boolean;
 }
@@ -118,6 +120,7 @@ export function useSavedPage(host: FolderPageHost | undefined, read: FolderNotes
   return {
     host: host !== undefined && saved ? readOnlyHost(host) : host,
     loaded: saved ? { ...read, saved: true, canEdit: false } : read,
+    holding: saved && host?.source.setProperty !== undefined,
     cachedCopy: (read.saved && read.stale) || (bots.saved && bots.stale) || (rowsSaved && rowsLate),
   };
 }

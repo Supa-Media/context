@@ -223,6 +223,7 @@ export function PropertyLine({
   statusMenu,
   owners,
   onChoose,
+  holding = false,
   area,
 }: {
   summary: FolderSummary;
@@ -235,6 +236,8 @@ export function PropertyLine({
   owners?: OwnerChoice;
   /** Null for somebody who may not write. */
   onChoose: ((key: string, value: string | null) => void) | null;
+  /** A writer's page drawn from its saved copy (`savedPage.ts`): the unset words keep their room, with nothing to press. */
+  holding?: boolean;
   /** A project's area: the areas it can serve, each read by its name (`areas/areaProjects.ts`). Absent off a project. */
   area?: { readonly choices: readonly string[]; readonly named: (folder: string) => string };
 }) {
@@ -249,8 +252,10 @@ export function PropertyLine({
   const owner = text("owner");
   const savesTo = summary.creates ? NEW_FRONT_NOTE : null;
   const parts: ReactNode[] = [];
+  const offers = onChoose !== null || holding;
   const editable = (key: string, value: string) => (
     <PropertyValue
+      {...(holding ? { unsetLabel: `Set ${key}` } : {})}
       key={key}
       property={key}
       value={value}
@@ -264,12 +269,12 @@ export function PropertyLine({
       testID={`folder-property-${key}`}
     />
   );
-  if (status !== "" || onChoose !== null) parts.push(editable("status", status));
+  if (status !== "" || offers) parts.push(editable("status", status));
   // Owner is offered once there is a status: a plain folder asks one question.
-  if (owner !== "" || (onChoose !== null && status !== "")) parts.push(editable("owner", owner));
+  if (owner !== "" || (offers && status !== "")) parts.push(editable("owner", owner));
   // Which area the project serves, after its owner: "area Finance", or "Set area" to a writer (the owner, 2026-11-25).
   const areaValue = text("area");
-  if (area !== undefined && status !== "" && (areaValue !== "" || onChoose !== null)) {
+  if (area !== undefined && status !== "" && (areaValue !== "" || offers)) {
     parts.push(
       <View key="area" style={styles.areaPart}>
         {areaValue === "" ? null : (
@@ -282,7 +287,7 @@ export function PropertyLine({
           value={areaValue}
           choices={area.choices}
           named={area.named}
-          unsetLabel={onChoose === null ? undefined : "Set area"}
+          unsetLabel={offers ? "Set area" : undefined}
           savesTo={savesTo}
           onChoose={onChoose === null ? null : (next) => onChoose("area", next)}
           variant={variant}

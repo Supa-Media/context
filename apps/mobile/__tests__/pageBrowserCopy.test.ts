@@ -141,7 +141,10 @@ describe("a page opened before", () => {
     // Nothing that writes, and nothing said yet: the current page is on its way.
     expect(view.container.querySelectorAll('[aria-haspopup="menu"], [aria-haspopup="listbox"]').length).toBe(0);
     expect(view.find("folder-cached-copy")).toBeNull();
+    const said = view.container.textContent;
     await server.answer(WHOLE);
+    // The same words before and after, so nothing moves as it lands.
+    expect(view.container.textContent).toBe(said);
     expect(folderIsSaved(server.source, CAFE)).toBe(false);
     expect(view.container.querySelectorAll('[aria-haspopup="menu"], [aria-haspopup="listbox"]').length).toBeGreaterThan(0);
     expect(writes).toEqual([]);
