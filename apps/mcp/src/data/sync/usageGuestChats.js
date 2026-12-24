@@ -38,3 +38,15 @@ export function guestChatRows(weeks) {
   }
   return rows;
 }
+
+/**
+ * What a run says when the export was cut. The guest count starts again from the newest chats every run, so nothing reads
+ * the rest of it later, as the other lists do (`listsCut`; an older control plane sends only `cut`).
+ */
+export function cutSaid(exported) {
+  const guests = exported.guestChatsCut === true;
+  const said = [];
+  if (!guests || exported.listsCut === true) said.push("Some rows were written, but there were more than one read holds; the next run reads the rest.");
+  if (guests) said.push("There were more group chats or guests than one run can count, so guest-chats.csv is incomplete. Each run starts that count again, so the next one won't fill it in.");
+  return said.join(" ");
+}
