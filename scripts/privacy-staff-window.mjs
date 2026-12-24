@@ -3,13 +3,15 @@
  * Of the gateway's `none_kept` binding opens in one stretch, how many were on a workspace that
  * `files.privacy-from-object` judged by the object's rules while it was on for staff (SUPA-93 step 1: 2026-12-23
  * 18:43Z to 20:44Z). Those opens asked `/gateway/binding` holding the object's rules (`apps/mcp/src/sessionStore.js`),
- * so they are the only ones the flag could change; `functions/privacyStaffWindow:judged` says for each workspace whether
- * the flag was on for it (on its object, every member staff).
+ * so they are the only ones the flag could change. `judge` says for each workspace whether the flag was on for it then
+ * (on its object, every member staff), from the deployment's existing tables read with `convex data`: no Convex
+ * function is added for it (scripts/check-convex-scope.mjs).
  *
- * The workspace ids stay in this process: they are read from Workers Observability, handed to the Convex query, and
- * dropped. The run page of this public repository is read by anyone, so only counts are printed. Read-only.
+ * The workspace ids, member rows and addresses stay in this process: they are read, joined, and dropped. The run page
+ * of this public repository is read by anyone, so only counts are printed, and the CLI's stderr is never passed
+ * through. Read-only.
  *
- *   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... CONVEX_DEPLOY_KEY=... FROM=2026-12-23T18:43:00Z MINUTES=121 node scripts/privacy-staff-window.mjs
+ *   cd apps/convex && CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... CONVEX_DEPLOY_KEY=... FROM=2026-12-23T18:43:00Z MINUTES=121 node ../../scripts/privacy-staff-window.mjs
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -20,6 +22,9 @@ const PAGE = 500;
 const PAGES = 40;
 const ID = /^[a-z0-9]{10,64}$/;
 export const WORDS = Object.freeze(["staff_judged", "not_all_staff", "members_out_of_range", "not_object", "unknown"]);
+const FLAG = "files.privacy-from-object";
+/** `PRIVACY_FROM_OBJECT_MAX_MEMBERS` in `apps/convex/functions/nodesPrivacy.ts`. */
+const MAX_MEMBERS = 25;
 
 function sourceOf(event) {
   if (typeof event?.source !== "string") return event?.source;
@@ -76,7 +81,7 @@ export async function readOpens({ from, to, accountId, token, fetchImpl = fetch 
 
 /** The table: workspaces and opens per word, then the totals. Counts only. */
 export function table(opens, answer) {
-  if (!Array.isArray(answer?.words) || answer.words.length !== opens.size) throw new Error("the query answered a different number of workspaces");
+  if (!Array.isArray(answer?.words) || answer.words.length !== opens.size) throw new Error("the reads answered a different number of workspaces");
   const ids = [...opens.keys()];
   const rows = WORDS.map((word) => {
     const at = ids.filter((_, i) => answer.words[i] === word);
@@ -84,30 +89,111 @@ export function table(opens, answer) {
   });
   const total = [...opens.values()].reduce((n, k) => n + k, 0);
   const flagRow = typeof answer.flagRow === "string" && /^[a-z]{1,16}$/.test(answer.flagRow) ? answer.flagRow : answer.flagRow === null ? "none" : "other";
-  return [`Console row for the flag: ${flagRow}`, "", "| flag on for it then | workspaces | opens |", "| --- | ---: | ---: |", ...rows, `| all | ${ids.length} | ${total} |`].join("\n");
+  const named = Number.isInteger(answer.named) ? answer.named : 0;
+  const groups = Number.isInteger(answer.groups) ? answer.groups : 0;
+  return [
+    `Console row for the flag: ${flagRow}; people named on it: ${named}; groups named on it: ${groups}`,
+    "",
+    "| flag on for it then | workspaces | opens |",
+    "| --- | ---: | ---: |",
+    ...rows,
+    `| all | ${ids.length} | ${total} |`,
+  ].join("\n");
 }
 
-function judged(workspaceIds, env) {
-  if (workspaceIds.length === 0) return { flagRow: null, words: [] };
-  // The ids are an argument to the CLI, never printed; its stderr is not passed through, since it can echo arguments.
-  const out = execFileSync("npx", ["--yes", "convex@1.31.3", "run", "functions/privacyStaffWindow:judged", JSON.stringify({ workspaceIds })], {
+/** `parseAdminEmails` (`apps/convex/functions/lib/admin.ts`): split on commas and whitespace, trimmed, lowercased. */
+export function parseAdminEmails(raw) {
+  if (typeof raw !== "string") return new Set();
+  return new Set(raw.split(/[\s,]+/).map((entry) => entry.trim().toLowerCase()).filter((entry) => entry.length > 0));
+}
+
+/**
+ * For each workspace, whether the flag was on for it with `staff: true` in code (#1345 to #1373): what
+ * `privacyFromObject` (`nodesPrivacy.ts`) asks of `flagOnForEveryMember` (`lib/featureFlags.ts`). On its object
+ * (`workspaceObjectHomes`), 1 to `MAX_MEMBERS` members, and every member on: verified and on `ADMIN_EMAILS`
+ * (`userIsStaff`), or named on the flag. A console row of `off` turns it off for staff too; `everyone` turns it on
+ * for every member. Groups named on the flag are counted in the table, not followed, so a nonzero group count means
+ * `not_all_staff` may be short by those members.
+ */
+export function judge(workspaceIds, { homes, members, users, flagRows, flagPeople, flagGroups, adminEmails }) {
+  const flagRow = flagRows.find((row) => row.flagId === FLAG) ?? null;
+  const named = new Set(flagPeople.filter((row) => row.flagId === FLAG).map((row) => row.userId));
+  const groups = flagGroups.filter((row) => row.flagId === FLAG).length;
+  const home = new Map(homes.map((row) => [row.workspaceId, row.home]));
+  const byWorkspace = new Map();
+  for (const row of members) {
+    if (!byWorkspace.has(row.workspaceId)) byWorkspace.set(row.workspaceId, []);
+    byWorkspace.get(row.workspaceId).push(row.userId);
+  }
+  const user = new Map(users.map((row) => [row._id, row]));
+  const mode = flagRow?.mode ?? "people";
+  const staff = (userId) => {
+    const row = user.get(userId);
+    return row !== undefined && row.emailVerificationTime !== undefined && typeof row.email === "string" && adminEmails.has(row.email.trim().toLowerCase());
+  };
+  const words = workspaceIds.map((id) => {
+    if (!home.has(id) && !byWorkspace.has(id)) return "unknown";
+    if (home.get(id) !== "object") return "not_object";
+    const people = byWorkspace.get(id) ?? [];
+    if (people.length === 0 || people.length > MAX_MEMBERS) return "members_out_of_range";
+    if (mode === "off") return "not_all_staff";
+    if (mode === "everyone") return "staff_judged";
+    return people.every((userId) => staff(userId) || (mode === "people" && named.has(userId))) ? "staff_judged" : "not_all_staff";
+  });
+  return { flagRow: flagRow?.mode ?? null, named: named.size, groups, words };
+}
+
+// Convex refuses a page over 32,000 items and the CLI asks for --limit + 1 (reserved-names-occupancy.yml), so a
+// read that returns LIMIT rows may be cut short, and the job refuses rather than count from part of a table.
+const LIMIT = 31999;
+
+/** One table's rows, as `convex data` JSON lines. Run from apps/convex. Its stderr is never printed. */
+function tableRows(name, run) {
+  const out = run(["convex", "data", name, "--limit", String(LIMIT), "--format", "jsonLines"]);
+  const rows = out.split("\n").filter((text) => text.startsWith("{")).map((text) => JSON.parse(text));
+  if (rows.length >= LIMIT) throw new Error(`${name} holds more rows than one read returns`);
+  return rows;
+}
+
+function npx(args, env) {
+  return execFileSync("npx", args, {
     env: { ...process.env, CONVEX_DEPLOY_KEY: env.CONVEX_DEPLOY_KEY },
     stdio: ["ignore", "pipe", "ignore"],
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: 512 * 1024 * 1024,
   }).toString();
-  return JSON.parse(out.slice(out.indexOf("{")));
+}
+
+/** Every read the judgement needs, from the deployment's existing tables and env. Nothing is added to Convex. */
+export function readConvex(env, run = (args) => npx(args, env)) {
+  const read = (name) => {
+    try {
+      return tableRows(name, run);
+    } catch (error) {
+      throw new Error(`reading ${name} failed${/more rows/.test(error.message) ? ": too many rows for one read" : ""}`);
+    }
+  };
+  let raw;
+  try {
+    raw = run(["convex", "env", "get", "ADMIN_EMAILS"]);
+  } catch {
+    throw new Error("reading ADMIN_EMAILS failed");
+  }
+  return {
+    homes: read("workspaceObjectHomes"),
+    members: read("workspaceMembers"),
+    users: read("users"),
+    flagRows: read("featureFlags"),
+    flagPeople: read("featureFlagPeople"),
+    flagGroups: read("featureFlagGroups"),
+    adminEmails: parseAdminEmails(raw),
+  };
 }
 
 async function main(env) {
   const stretch = windowOf(env.FROM, Number(env.MINUTES));
   const { opens, whole } = await readOpens({ ...stretch, accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN });
-  let answer;
-  try {
-    answer = judged([...opens.keys()], env);
-  } catch {
-    throw new Error("the Convex query failed (its output is not printed: it can carry the ids)");
-  }
-  const out = `### none_kept binding opens, by whether files.privacy-from-object was on for their workspace${whole ? "" : " (cut short: too many lines)"}\n\n${table(opens, answer)}\n`;
+  const answer = judge([...opens.keys()], readConvex(env));
+  const out = `### none_kept binding opens, by whether files.privacy-from-object was on for their workspace${whole ? "" : " (cut short: too many lines)"}\n\nMembership and homes as read now, not as they were in the window.\n\n${table(opens, answer)}\n`;
   console.log(out);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, out);
 }

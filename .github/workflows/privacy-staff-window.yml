@@ -1,8 +1,8 @@
 # Of the gateway's none_kept binding opens in one stretch, how many were on a workspace that files.privacy-from-object
 # judged by the object's rules while it was on for staff (SUPA-93 step 1, 2026-12-23 18:43Z to 20:44Z).
 # THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: the workspace ids stay inside the script, which prints
-# counts only (`scripts/privacy-staff-window.mjs`). Read-only: one Workers Observability query and one internal Convex
-# query (`functions/privacyStaffWindow:judged`). Manual only, from main (the production environment's branch policy).
+# counts only (`scripts/privacy-staff-window.mjs`). Read-only: one Workers Observability query and `convex data` reads of
+# existing tables (no Convex function is added). Manual only, from main (the production environment's branch policy).
 name: Privacy staff window
 
 on:
@@ -27,15 +27,18 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          package-manager-cache: false
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
       - name: Count the window's none_kept opens by whether the flag was on for them
+        working-directory: apps/convex
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           FROM: ${{ inputs.from }}
           MINUTES: ${{ inputs.minutes }}
-        run: node scripts/privacy-staff-window.mjs
+        run: node ../../scripts/privacy-staff-window.mjs

@@ -1,7 +1,7 @@
 /** `privacy-staff-window.mjs`: only none_kept opens are kept, and only counts leave it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readOpens, table, workspaceOf } from "./privacy-staff-window.mjs";
+import { judge, parseAdminEmails, readConvex, readOpens, table, workspaceOf } from "./privacy-staff-window.mjs";
 
 const line = (source) => ({ timestamp: 1, $metadata: { id: "e1" }, source });
 
@@ -38,4 +38,84 @@ test("pages are followed and only none_kept is asked for", async () => {
   assert.deepEqual([...opens.values()], [250, 250]);
   assert.equal(bodies.length, 2);
   assert.deepEqual(bodies[0].parameters.filters.map((f) => f.value), ["context-mcp", "workspace_binding_opened", "control_plane", "none_kept"]);
+});
+
+const FLAG = "files.privacy-from-object";
+const base = () => ({
+  homes: [
+    { workspaceId: "ws_staff", home: "object" },
+    { workspaceId: "ws_mixed", home: "object" },
+    { workspaceId: "ws_bucket", home: "bucket" },
+    { workspaceId: "ws_empty", home: "object" },
+    { workspaceId: "ws_unverified", home: "object" },
+  ],
+  members: [
+    { workspaceId: "ws_staff", userId: "u_staff1" },
+    { workspaceId: "ws_staff", userId: "u_staff2" },
+    { workspaceId: "ws_mixed", userId: "u_staff1" },
+    { workspaceId: "ws_mixed", userId: "u_person" },
+    { workspaceId: "ws_bucket", userId: "u_staff1" },
+    { workspaceId: "ws_unverified", userId: "u_unverified" },
+  ],
+  users: [
+    { _id: "u_staff1", email: "One@Example.test ", emailVerificationTime: 1 },
+    { _id: "u_staff2", email: "two@example.test", emailVerificationTime: 1 },
+    { _id: "u_person", email: "person@example.test", emailVerificationTime: 1 },
+    { _id: "u_unverified", email: "two@example.test" },
+  ],
+  flagRows: [],
+  flagPeople: [],
+  flagGroups: [],
+  adminEmails: parseAdminEmails("one@example.test,\n two@example.test"),
+});
+const IDS = ["ws_staff", "ws_mixed", "ws_bucket", "ws_empty", "ws_unverified", "ws_gone"];
+
+test("judge follows flagOnForEveryMember with the staff default", () => {
+  assert.deepEqual(judge(IDS, base()).words, ["staff_judged", "not_all_staff", "not_object", "members_out_of_range", "not_all_staff", "unknown"]);
+});
+
+test("too many members is out of range even when all are staff", () => {
+  const tables = base();
+  for (let i = 0; i < 25; i += 1) tables.members.push({ workspaceId: "ws_staff", userId: "u_staff1" });
+  assert.equal(judge(["ws_staff"], tables).words[0], "members_out_of_range");
+});
+
+test("a console row of off turns it off for staff; a named person counts as on", () => {
+  const off = base();
+  off.flagRows = [{ flagId: FLAG, mode: "off" }, { flagId: "other.flag", mode: "everyone" }];
+  assert.deepEqual(judge(["ws_staff"], off), { flagRow: "off", named: 0, groups: 0, words: ["not_all_staff"] });
+  const people = base();
+  people.flagRows = [{ flagId: FLAG, mode: "people" }];
+  people.flagPeople = [{ flagId: FLAG, userId: "u_person" }, { flagId: "other.flag", userId: "u_unverified" }];
+  people.flagGroups = [{ flagId: FLAG, groupId: "g1" }];
+  const answer = judge(["ws_mixed", "ws_unverified"], people);
+  assert.deepEqual(answer.words, ["staff_judged", "not_all_staff"]);
+  assert.equal(answer.named, 1);
+  assert.equal(answer.groups, 1);
+  assert.ok(table(new Map([["a", 1], ["b", 2]]), answer).includes("groups named on it: 1"));
+});
+
+test("readConvex reads existing tables only and refuses a table one read may have cut", () => {
+  const asked = [];
+  const run = (args) => {
+    asked.push(args.slice(0, 3).join(" "));
+    if (args[1] === "env") return "one@example.test\n";
+    if (args[2] === "users") return '{"_id":"u1","email":"one@example.test","emailVerificationTime":1}\n';
+    return "";
+  };
+  const tables = readConvex({}, run);
+  assert.equal(tables.users.length, 1);
+  assert.ok(tables.adminEmails.has("one@example.test"));
+  assert.deepEqual(asked, [
+    "convex env get",
+    "convex data workspaceObjectHomes",
+    "convex data workspaceMembers",
+    "convex data users",
+    "convex data featureFlags",
+    "convex data featureFlagPeople",
+    "convex data featureFlagGroups",
+  ]);
+  const full = (args) => (args[1] === "env" ? "" : '{"a":1}\n'.repeat(31999));
+  assert.throws(() => readConvex({}, full), /too many rows for one read/);
+  assert.throws(() => readConvex({}, () => { throw new Error("secret one@example.test"); }), (error) => !error.message.includes("example"));
 });
