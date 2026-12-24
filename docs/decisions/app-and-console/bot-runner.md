@@ -525,6 +525,9 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
   ack (`state: "accepted"`; on role mail, `positionAccepted`), whatever the run recorded locally (`work.mjs` `owedOf`).
 - **Exit gate.** Owed asks queue one narrow continuation each, now, at most 3 runs per ask (a new line from the person
   starts the count again) and 6 narrow runs in a row (`settleOwed`). Past that the ask stays in the bot's work list.
+- **Missed by seconds.** A person's line with no wake of its own (past `humanWake`'s bounds) joins the run going. When
+  that run was already closing, the line starts the next run now, as a fast run (`missedRun`), not after the batch
+  window: on Dec 23 one sent 4 seconds before a run ended waited 5 minutes. It gets nothing past the daily limit.
 
 Off switch: the runner Worker's `RELIABLE_ASKS` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
 off, runs start and end as before. Reversing it: `infra/bot-runner/test/reliableAsks.test.mjs` fails, including the

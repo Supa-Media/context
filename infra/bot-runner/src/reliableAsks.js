@@ -49,6 +49,16 @@ export function isPersonAsk(item) {
 }
 
 /**
+ * A person's line still queued as a run ends: it arrived with no wake of its own (its sender's wakes were used up, or
+ * one had just run) to join a run that was already closing. It missed that run, so it starts the next one now, as a
+ * fast run, instead of waiting out the batch window (Torvalds, Dec 23, 2026, 8:49 PM ET: 5 minutes). Never `human`, so
+ * it gets nothing past the daily limit.
+ */
+export function missedRun(item) {
+  return item?.unified === "1" && item.urgency !== "urgent" && fromPerson(item) ? { ...item, urgency: "urgent" } : item;
+}
+
+/**
  * The scope of a fast run: the people whose lines woke it and the exact threads it owes. A work row is in scope when
  * it names one of those people or sits in an exact triggering thread (`work.mjs` `inScope`).
  */
