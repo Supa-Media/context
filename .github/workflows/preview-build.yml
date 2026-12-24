@@ -141,7 +141,6 @@ jobs:
           EXPO_PUBLIC_SITE_ORIGIN="https://ctxph-router.invalid" \
           EXPO_PUBLIC_APP_ORIGIN="https://ctxph-router.invalid" \
           EXPO_PUBLIC_APP_BUILD="$GITHUB_SHA" \
-          EXPO_PUBLIC_POSTHOG_KEY="phc_previewproofnotarealproject" \
           EXPO_PUBLIC_CLEAN_URLS="$CLEAN_URLS_MODE" \
           EXPO_PUBLIC_CODE_SPLIT="$CODE_SPLIT_MODE" \
           APP_ENV=preview \
