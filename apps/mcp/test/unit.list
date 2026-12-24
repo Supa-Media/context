@@ -285,6 +285,7 @@ test/objectTree.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
+test/objectBindingFailure.test.mjs
 test/setupRulesMembers.test.mjs
 test/sessionOpen.test.mjs
 test/bindingRefreshBehind.test.mjs
