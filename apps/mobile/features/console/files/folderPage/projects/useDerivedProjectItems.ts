@@ -4,7 +4,8 @@
  *
  * Reads synchronously from `pageCache` (populated by the folder's bulk read via `rememberLifecycles`) and subscribes
  * to `pageCache` updates so bulk sheet landings apply immediately with zero per-row network calls. Falls back to
- * bounded `readAbout` reads only for items not yet in cache, never re-fetching all rows on `source.subscribe`.
+ * the project index's answer the item carries (`FolderItem.lifecycle`, SUPA-310), then to bounded `readAbout` reads
+ * only for items with neither, never re-fetching all rows on `source.subscribe`.
  */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -12,10 +13,18 @@ import type { FolderListSource } from "../../listBlock/model";
 import type { FolderItem } from "../model";
 import { cachedBody, pageCacheVersion, readAbout, subscribePageCache } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
+import { nearestFromIndex } from "./useNearestLifecycle";
 import { deriveProjectStatus, lifecyclePathOf, parseLifecycle, type LifecycleStep } from "./lifecycle";
 
 /** Fallback per-row lifecycle reads in flight at once when a source did not deliver bulk sheets. */
 const READ_CONCURRENCY = 6;
+
+/** What the project index says of a project's own sheet: its words, or missing where a folder's above it governs. */
+function indexedOwn(item: FolderItem, ownPath: string): PanelBody | undefined {
+  if (item.lifecycle === undefined) return undefined;
+  const nearest = nearestFromIndex(item.lifecycle);
+  return nearest.path === ownPath ? nearest.body : { kind: "missing" };
+}
 
 /** Apply `deriveProjectStatus` to one `FolderItem`, keeping the same reference when status is unchanged. */
 export function deriveItemStatus(item: FolderItem, steps: readonly LifecycleStep[] | null): FolderItem {
@@ -57,7 +66,9 @@ export function useDerivedProjectItemsState(
   const cacheVersion = useSyncExternalStore(subscribePageCache, pageCacheVersion, pageCacheVersion);
 
   const ownPaths = useMemo(() => items.map((item) => lifecyclePathOf(item.path, item.kind)), [items]);
-  const pathsKey = ownPaths.join("\n");
+  // A project the index answered needs no read of its own, and its answer is known.
+  const askedPaths = useMemo(() => ownPaths.filter((_, at) => items[at]!.lifecycle === undefined), [items, ownPaths]);
+  const pathsKey = askedPaths.join("\n");
 
   useEffect(() => {
     if (source === undefined || source.readBody === undefined || pathsKey === "") return;
@@ -95,14 +106,14 @@ export function useDerivedProjectItemsState(
     if (source === undefined) return [...items];
     return items.map((item, at) => {
       const ownPath = ownPaths[at]!;
-      const body = cachedBody(source, ownPath) ?? loaded.get(ownPath);
+      const body = cachedBody(source, ownPath) ?? indexedOwn(item, ownPath) ?? loaded.get(ownPath);
       if (body === undefined || body.kind !== "text") return item;
       return deriveItemStatus(item, parseLifecycle(body.text));
     });
   }, [items, ownPaths, source, loaded, cacheVersion]);
   const known = useMemo(() => {
     void cacheVersion;
-    return lifecyclesKnown(source, ownPaths, loaded);
-  }, [source, ownPaths, loaded, cacheVersion]);
+    return lifecyclesKnown(source, askedPaths, loaded);
+  }, [source, askedPaths, loaded, cacheVersion]);
   return { items: derived, known };
 }

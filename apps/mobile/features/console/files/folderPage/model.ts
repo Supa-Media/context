@@ -28,7 +28,7 @@ import { isDrawingPath } from "@context/drawings";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import { compareGroups, isDoneStatus } from "../../../../../mcp/src/lists.js";
-import type { ListNote, PropertyValue } from "../listBlock/model";
+import type { IndexedLifecycle, ListNote, PropertyValue } from "../listBlock/model";
 import { groupLabel } from "../listBlock/words";
 import { valueChoices } from "../listBlock/valueMenu";
 import { baseName, displayName, folderLabel, isMarkdown, repeatsFolderName } from "../paths";
@@ -83,6 +83,8 @@ export interface FolderItem extends FolderSummary {
   readonly priority: Priority | null;
   /** Sub-items closed out of all of them, for a folder that has any. */
   readonly progress: { readonly done: number; readonly total: number } | null;
+  /** A project's lifecycle as the project index told it (`projects/projectIds.ts`), drawn until the page holds its sheet. */
+  readonly lifecycle?: IndexedLifecycle;
 }
 
 export interface FolderGroup {

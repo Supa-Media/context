@@ -37,12 +37,13 @@ export function folderNotesUrl(mcpEndpoint: string): string | null {
 /** Reject malformed index metadata without discarding the ordinary list row. */
 function indexedLifecycle(value: unknown): IndexedLifecycle | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const { path, own, etag, sealed, steps } = value as Record<string, unknown>;
+  const { path, own, etag, sealed, text } = value as Record<string, unknown>;
   if (typeof path !== "string" || typeof own !== "boolean" || (etag !== null && typeof etag !== "string")) return undefined;
   if (sealed !== undefined && typeof sealed !== "boolean") return undefined;
-  if (steps !== null && (!Array.isArray(steps) || !steps.every((step) => step !== null && typeof step === "object" && !Array.isArray(step)))) return undefined;
-  if (steps === null && sealed !== true) return undefined;
-  return { path, own, etag, ...(sealed === undefined ? {} : { sealed }), steps: steps as IndexedLifecycle["steps"] };
+  // No words only where there is no sheet, or it is sealed; anything else is a shape this build does not know.
+  if (text !== null && typeof text !== "string") return undefined;
+  if ((text === null) !== (etag === null || sealed === true)) return undefined;
+  return { path, own, etag, ...(sealed === undefined ? {} : { sealed }), text };
 }
 
 /** The gateway's answer as a page, or `null` for a body this build cannot read. */

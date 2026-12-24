@@ -465,7 +465,7 @@ function RankedRow({
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: () => onDrop(item.path) });
   const narrow = density === "narrow";
   // The health words, the Board card's (`healthWordsOf`); the trail draws them at its own density.
-  const lifecycle = useCardLifecycle(lifecycleSource, item.path, item.kind);
+  const lifecycle = useCardLifecycle(lifecycleSource, item.path, item.kind, item.lifecycle);
   const health = healthWordsOf(item, now, done, lifecycleSource, lifecycle);
   const trail = (
     <RankedTrail
@@ -518,7 +518,7 @@ function RankedRow({
             {statusLabel}
           </Text>
         ) : null}
-        {showStep ? <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> : null}
+        {showStep ? <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} indexed={item.lifecycle} /> : null}
       </View>
     ) : undefined;
   return (

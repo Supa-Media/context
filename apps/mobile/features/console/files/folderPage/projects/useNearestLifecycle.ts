@@ -5,6 +5,10 @@
  * above it, which the panel shows as not started. Read again whenever the device's notes change. What the page's
  * level read already holds is used as it is (Dev2, 2026-12-16: one bulk read, not one per row).
  *
+ * A sheet the page does not hold is drawn from the project index's answer where the row carries one (SUPA-310,
+ * `FolderItem.lifecycle`), with no read. Only as a first answer: what the page holds wins, and after a change the sheet
+ * itself is read as below, so an edit made here is never drawn from an older answer.
+ *
  * On a change, the page re-reads its folder at once, and that one read brings every row's sheet back
  * (`pageCache.rememberLifecycles`). So a row waits for it and reads by name only a sheet it did not refresh, at most
  * `FRESH_READS` at a time across the page, one read per path however many rows ask (SUPA-203, 2026-12-23: every row
@@ -13,7 +17,7 @@
  */
 
 import { useEffect, useState } from "react";
-import type { FolderListSource } from "../../listBlock/model";
+import type { FolderListSource, IndexedLifecycle } from "../../listBlock/model";
 import { bodyClock, bodyKeptAt, cachedBody, folderReadsSettled, readAbout } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
 
@@ -36,6 +40,12 @@ function kept(source: FolderListSource, paths: readonly string[]): NearestLifecy
     if (found(body)) return { path, body };
   }
   return { path: paths[0]!, body: { kind: "missing" } };
+}
+
+/** The project index's answer as the read it stands in for: the governing sheet's words, sealed, or no sheet at all. */
+export function nearestFromIndex(indexed: IndexedLifecycle): NearestLifecycle {
+  if (indexed.etag === null) return { path: indexed.path, body: { kind: "missing" } };
+  return { path: indexed.path, body: indexed.text === null ? { kind: "locked" } : { kind: "text", text: indexed.text } };
 }
 
 let running = 0;
@@ -93,11 +103,17 @@ export function forgetFreshLifecycleReads(): void {
   queue.length = 0;
 }
 
-export function useNearestLifecycle(source: FolderListSource | undefined, paths: readonly string[] | null): NearestLifecycle | null {
+export function useNearestLifecycle(
+  source: FolderListSource | undefined,
+  paths: readonly string[] | null,
+  indexed?: IndexedLifecycle,
+): NearestLifecycle | null {
   const key = paths === null ? null : paths.join("\n");
   const [read, setRead] = useState<{ key: string; nearest: NearestLifecycle } | null>(null);
   const [changes, setChanges] = useState(0);
   const subscribe = source?.subscribe;
+  // Only before any change: from then on the sheet itself is read.
+  const first = changes === 0 ? indexed : undefined;
 
   useEffect(() => {
     if (subscribe === undefined) return;
@@ -109,7 +125,7 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
     const list = key.split("\n");
     // What the page's level read already kept (`pageCache.rememberLifecycles`) is the answer: no read per row. Only a
     // change to the device's notes reads again.
-    const known = changes === 0 ? kept(source, list) : null;
+    const known = changes === 0 ? (kept(source, list) ?? (first === undefined ? null : nearestFromIndex(first))) : null;
     if (known !== null) {
       setRead({ key, nearest: known });
       return;
@@ -140,9 +156,9 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
     return () => {
       current = false;
     };
-  }, [key, source, changes]);
+  }, [key, source, changes, first]);
 
   if (key === null || paths === null || paths.length === 0 || source?.readBody === undefined) return null;
   if (read?.key === key) return read.nearest;
-  return kept(source, paths) ?? { path: paths[0]!, body: { kind: "loading" } };
+  return kept(source, paths) ?? (first === undefined ? null : nearestFromIndex(first)) ?? { path: paths[0]!, body: { kind: "loading" } };
 }
