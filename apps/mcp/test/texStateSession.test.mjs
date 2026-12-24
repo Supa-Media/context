@@ -1,5 +1,5 @@
 /**
- * The session check of `tex_state` (`src/tools/texState.js` `sessionMay`), asked over the `TexMcp` door with a grant for
+ * The session check of `tex_state` (`src/tools/texState.js` `sessionKey`), asked over the `TexMcp` door with a grant for
  * each role and client. Each case fails without the check it covers (run and reverted, 2026-12-24).
  */
 
@@ -67,6 +67,7 @@ const LOGINS = {
   memberWrites: { workspaceId: "ws_tst_own", role: "member", scopes: WRITE, clientId: "some_mcp_client" },
   editor: { workspaceId: "ws_tst_own", role: "editor", scopes: WRITE, clientId: "some_mcp_client" },
   editorRoutine: { workspaceId: "ws_tst_own", role: "editor", scopes: WRITE, clientId: "context_routines" },
+  editorRoutine2: { workspaceId: "ws_tst_own", role: "editor", scopes: WRITE, clientId: "context_routines" },
   sharedOwner: { workspaceId: "ws_tst_shared", role: "owner", scopes: ALL, clientId: "some_mcp_client" },
   group: { workspaceId: "ws_tst_shared", role: "editor", scopes: WRITE, clientId: "context_texts_group", texChatId: GROUP },
 };
@@ -133,12 +134,22 @@ test("tex_state: the session check, for every client, op and record", async () =
   for (const key of RECORDS) assert.equal((await state("owner", { op: "get", key })).structuredContent.text, KEPT, key);
 });
 
-test("tex_state: a routine's own login keeps its runs' record", async () => {
+test("tex_state: a routine's own login keeps its own runs' record", async () => {
   for (const who of OTHERS.filter((name) => name !== "editorRoutine")) {
     for (const args of [{ op: "get", key: RUNS }, { op: "put", key: RUNS, value: SENT }]) assert.equal((await state(who, args)).isError, true, `${who} ${args.op}`);
   }
+  const none = { found: false, text: null };
+  const read = async (who) => (await state(who, { op: "get", key: RUNS })).structuredContent;
+  assert.deepEqual(await read("ownerRoutine"), { found: true, text: KEPT });
+  assert.deepEqual(await read("editorRoutine"), none);
   assert.equal((await state("editorRoutine", { op: "put", key: RUNS, value: SENT })).isError, undefined);
-  assert.deepEqual((await state("editorRoutine", { op: "get", key: RUNS })).structuredContent, { found: true, text: SENT });
+  assert.deepEqual(await read("editorRoutine"), { found: true, text: SENT });
+  assert.deepEqual(await read("editorRoutine2"), none);
+  for (const who of OWNERS) assert.deepEqual(await read(who), { found: true, text: KEPT }, who);
+  // The account is the session's: a call names neither another's folder nor an account.
+  for (const args of [{ op: "get", key: `${AGENT}runs-by/user_tst_editorRoutine/tex/routines/daily/brief.json` }, { op: "get", key: RUNS, actorUserId: "user_tst_owner" }]) {
+    for (const who of ["owner", "editorRoutine", "editorRoutine2"]) assert.equal((await state(who, args)).isError, true, `${who} ${args.key}`);
+  }
 });
 
 test("tex_state: a shared workspace and a group chat, as before", async () => {
