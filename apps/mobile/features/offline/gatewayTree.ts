@@ -89,7 +89,8 @@ export async function treeThroughGateway(options: {
     body: JSON.stringify(options.cursor === undefined ? {} : { cursor: options.cursor }),
     timeoutMs: options.timeoutMs ?? GATEWAY_TREE_TIMEOUT_MS,
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-    ...(known === undefined || options.cursor !== undefined
+    // A phone's runtime cannot mark an answer, so it reads it as JSON, as before.
+    ...(known === undefined || options.cursor !== undefined || !canMark()
       ? {}
       : {
           read: async (response: Response) => {
@@ -110,11 +111,11 @@ export async function treeThroughGateway(options: {
   return page === null || mark === null || page.cursor !== null ? page : { ...page, mark };
 }
 
-/** SHA-256 of the answer as it came, or `null` where the runtime has none. */
-async function markOf(bytes: ArrayBuffer): Promise<string | null> {
-  const subtle = globalThis.crypto?.subtle;
-  if (subtle === undefined) return null;
-  const digest = new Uint8Array(await subtle.digest("SHA-256", bytes));
+const canMark = (): boolean => globalThis.crypto?.subtle !== undefined && typeof TextDecoder === "function";
+
+/** SHA-256 of the answer as it came. */
+async function markOf(bytes: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

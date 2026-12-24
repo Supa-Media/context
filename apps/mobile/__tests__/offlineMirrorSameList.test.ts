@@ -142,6 +142,20 @@ describe("the same list again", () => {
   });
 });
 
+test("a runtime with no way to mark an answer reads it as JSON, and marks nothing", async () => {
+  const real = Object.getOwnPropertyDescriptor(globalThis, "crypto")!;
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: undefined });
+  try {
+    const body = JSON.parse(answer()) as unknown;
+    const phone = (async () => ({ status: 200, json: async () => body })) as unknown as typeof fetch;
+    const page = await treeThroughGateway({ url: "https://gateway.test/files/tree", token: async () => "t", cursor: undefined, known: "", fetchImpl: phone });
+    expect(page?.entries).toHaveLength(remote.size);
+    expect(page?.mark).toBeUndefined();
+  } finally {
+    Object.defineProperty(globalThis, "crypto", real);
+  }
+});
+
 test("one with nothing to download is finished before the next is asked for", async () => {
   const order: string[] = [];
   const base = deps();
