@@ -508,7 +508,11 @@ describe("Later", () => {
     await press(`agent-mail-chat-${MARLOW}`);
     expect(find(`agent-mail-later-${other.thread}`)).toBeNull();
     await press(`agent-mail-later-${one.thread}`);
+    const item = find("menu-item-later:tomorrow")!;
+    await act(async () => void item.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
     await press("menu-item-later:tomorrow");
+    // The menu went from under the pointer, so the row's keys go too.
+    expect(getComputedStyle(find(`agent-mail-later-${one.thread}`)!.parentElement!).opacity).toBe("0");
     const row = () => find(`agent-mail-topic-${one.thread}`)!.textContent;
     expect(row()).toContain("Comes back tomorrow at 9:00 AM.");
     // The bar has it only while everything picked is their turn.

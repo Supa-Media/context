@@ -147,7 +147,11 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
           onDismiss={() => setMenu(null)}
         />
       )}
-      {when === null ? null : <Menu<LaterItem> items={laterItems(back !== null, acts.now())} anchor={when.anchor} onSelect={put} onDismiss={() => setWhen(null)} />}
+      {when === null ? null : <Menu<LaterItem> items={laterItems(back !== null, acts.now())} anchor={when.anchor} onSelect={put} onDismiss={() => {
+        setWhen(null);
+        // Passing over the menu counted as passing over the row.
+        setOver(false);
+      }} />}
       {box === null ? null : (
         <View style={[styles.box, narrow && styles.boxNarrow]} testID={`${id}-box`}>
           {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later(ask, until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} asker={asker} acts={acts} />}

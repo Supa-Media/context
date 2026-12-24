@@ -56,6 +56,11 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
   const [marked, setMarked] = useState(false);
   const shown = !done && !picking && (over || focused || choosing);
   const id = `agent-mail-topic-${thread}`;
+  const chose = (open: boolean) => {
+    setChoosing(open);
+    // Passing over the menu counts as passing over the row it opened from, and a menu that goes says nothing of leaving.
+    if (!open) setOver(false);
+  };
   const unread = () => {
     // The key goes as the row turns unread, and a key that goes while it is focused never says it lost the focus.
     setFocused(false);
@@ -79,7 +84,7 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
         // Always there for the keyboard, which shows it by reaching it. A menu that closes under a pointer leaves the focus here too.
         <View style={[styles.keys, shown ? null : styles.away]} onFocus={() => setFocused(focusFromKeyboard())} onBlur={() => setFocused(false)}>
           <Button kind="icon" size="sm" label={`Mark done: ${subject}`} onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />
-          {later === null ? null : <LaterKey {...later} subject={subject} onOpen={setChoosing} testID={`agent-mail-later-${thread}`} />}
+          {later === null ? null : <LaterKey {...later} subject={subject} onOpen={chose} testID={`agent-mail-later-${thread}`} />}
           {/* Its place is kept, or Mark done would slide under a second press. */}
           {fresh ? <View style={styles.none} /> : <Button kind="icon" size="sm" label={`Mark as unread: ${subject}`} onPress={unread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-unread-${thread}`} />}
         </View>
